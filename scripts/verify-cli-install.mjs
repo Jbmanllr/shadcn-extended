@@ -18,6 +18,7 @@ const INTERNAL_UI_ITEMS = new Set([
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
+  "date-picker-base",
 ])
 
 const BARREL_FILENAMES = new Set([
