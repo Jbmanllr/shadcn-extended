@@ -684,6 +684,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     }) {
       const [barOpen, setBarOpen] = useState(true)
       const [notify, setNotify] = useState(false)
+      const [priority, setPriority] = useState("normal")
 
       return (
         <main>
@@ -726,6 +727,18 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
                       </ResponsiveActionBarOverflowShortcut>
                     </ResponsiveActionBarOverflowItem>
                   </ResponsiveActionBarOverflowGroup>
+                  <ResponsiveActionBarOverflowSeparator />
+                  <ResponsiveActionBarOverflowRadioGroup
+                    value={priority}
+                    onValueChange={(next) => setPriority(next)}
+                  >
+                    <ResponsiveActionBarOverflowRadioItem value="normal">
+                      Normal priority
+                    </ResponsiveActionBarOverflowRadioItem>
+                    <ResponsiveActionBarOverflowRadioItem value="high">
+                      High priority
+                    </ResponsiveActionBarOverflowRadioItem>
+                  </ResponsiveActionBarOverflowRadioGroup>
                   <ResponsiveActionBarOverflowSeparator />
                   <ResponsiveActionBarOverflowSub>
                     <ResponsiveActionBarOverflowSubTrigger>
