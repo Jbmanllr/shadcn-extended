@@ -134,6 +134,37 @@
       }
     },
     {
+      "name": "hybrid-tooltip",
+      "type": "registry:ui",
+      "title": "Hybrid Tooltip",
+      "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse tooltip-styled dual-modality Popover with arrow) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "tooltip",
+        "popover",
+        "Jbmanllr/shadcn-extended/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/hybrid-tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hybrid",
+        "tooltip"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `HybridTooltip` for dedicated infotips (`surface=\"auto\"` adapts by Input Capability without Drawer or Sheet; `surface=\"popover\"` forces hover + tap everywhere) and `HybridActionTooltip` for action buttons and `<a href>` links so coarse touch taps execute immediately with zero Popover interception.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-action-sheet",
       "type": "registry:ui",
       "title": "Responsive Action Sheet",
@@ -364,6 +395,36 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "hybrid-tooltip-demo",
+      "type": "registry:component",
+      "title": "Hybrid Tooltip Demo",
+      "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/hybrid-tooltip"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/hybrid-tooltip-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hybrid",
+        "tooltip",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `HybridTooltip`, `HybridActionTooltip`, and `HybridTooltipProvider` using unmodified host `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 3
       }
     },
     {

@@ -31,6 +31,7 @@ export default defineConfig({
             "@base-ui/react/popover",
             "@base-ui/react/select",
             "@base-ui/react/separator",
+            "@base-ui/react/tooltip",
             "@base-ui/react/use-render",
             "axe-core",
           ],
