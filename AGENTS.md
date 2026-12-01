@@ -38,3 +38,4 @@ Before exploring the codebase, naming domain concepts, or proposing architectura
 ## shadcn/ui
 
 - Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](/Users/jb/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](/Users/jb/.agents/skills/shadcn-guardrails/SKILL.md).
+- After making UI changes, run `pnpm lint` (includes `@shadcn/lint`) and fix all errors.
