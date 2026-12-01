@@ -323,7 +323,8 @@ interface ResponsiveInspectorInternalContextValue {
   readonly registerPanelTitleId: (id: string) => () => void
   readonly registerPanelDescriptionId: (id: string) => () => void
   readonly registerFooter: () => () => void
-  readonly setPanelElement: (element: HTMLElement | null) => void
+  readonly setContentElement: (element: HTMLElement | null) => void
+  readonly getFocusWasInsideOnClose: () => boolean
 }
 
 const ResponsiveInspectorContext =
@@ -551,9 +552,13 @@ function ResponsiveInspector<
     }
   }, [])
 
-  const panelElementRef = useRef<HTMLElement | null>(null)
-  const setPanelElement = useCallback((element: HTMLElement | null) => {
-    panelElementRef.current = element
+  const contentElementRef = useRef<HTMLElement | null>(null)
+  const focusWasInsideOnCloseRef = useRef<boolean>(false)
+  const setContentElement = useCallback((element: HTMLElement | null) => {
+    contentElementRef.current = element
+  }, [])
+  const getFocusWasInsideOnClose = useCallback(() => {
+    return focusWasInsideOnCloseRef.current
   }, [])
 
   const primitiveHandleRef = useRef<
@@ -578,7 +583,7 @@ function ResponsiveInspector<
   const isVerticalSnapActiveRef = useRef(false)
 
   const restorePanelTriggerFocus = useCallback(() => {
-    const panelEl = panelElementRef.current
+    const panelEl = contentElementRef.current
     if (panelEl === null || typeof document === "undefined") {
       return
     }
@@ -693,6 +698,14 @@ function ResponsiveInspector<
       }
 
       if (!nextOpen) {
+        const contentEl = contentElementRef.current
+        const activeEl =
+          contentEl?.ownerDocument?.activeElement ??
+          (typeof document !== "undefined" ? document.activeElement : null)
+        focusWasInsideOnCloseRef.current =
+          contentEl !== null &&
+          activeEl !== null &&
+          contentEl.contains(activeEl)
         if (!isSnapPointControlledRef.current) {
           setUncontrolledSnapPoint(initialSnapPointRef.current)
         }
@@ -1003,6 +1016,22 @@ function ResponsiveInspector<
     ],
   )
 
+  const prevOpenForFocusRef = useRef(controller.open)
+  useIsomorphicLayoutEffect(() => {
+    const wasOpen = prevOpenForFocusRef.current
+    prevOpenForFocusRef.current = controller.open
+    if (wasOpen && !controller.open && !focusWasInsideOnCloseRef.current) {
+      const contentEl = contentElementRef.current
+      const activeEl =
+        contentEl?.ownerDocument?.activeElement ??
+        (typeof document !== "undefined" ? document.activeElement : null)
+      focusWasInsideOnCloseRef.current =
+        contentEl !== null && activeEl !== null && contentEl.contains(activeEl)
+    } else if (!wasOpen && controller.open) {
+      focusWasInsideOnCloseRef.current = false
+    }
+  }, [controller.open])
+
   const internalContextValue = useMemo<ResponsiveInspectorInternalContextValue>(
     () => ({
       panelProps,
@@ -1015,18 +1044,20 @@ function ResponsiveInspector<
       registerPanelTitleId,
       registerPanelDescriptionId,
       registerFooter,
-      setPanelElement,
+      setContentElement,
+      getFocusWasInsideOnClose,
     }),
     [
       drawerFinalFocus,
       drawerInitialFocus,
+      getFocusWasInsideOnClose,
       panelDescriptionId,
       panelProps,
       panelTitleId,
       registerFooter,
       registerPanelDescriptionId,
       registerPanelTitleId,
-      setPanelElement,
+      setContentElement,
       sheetFinalFocus,
       sheetInitialFocus,
     ],
@@ -1335,11 +1366,9 @@ function ResponsiveInspectorContent({
   const handlePopupRef = useCallback(
     (node: HTMLElement | null) => {
       popupElementRef.current = node
-      if (state.surface === "panel") {
-        internal.setPanelElement(node)
-      }
+      internal.setContentElement(node)
     },
-    [internal, state.surface],
+    [internal],
   )
 
   const mergedContentRef = useCallback(
@@ -1357,12 +1386,21 @@ function ResponsiveInspectorContent({
   >(
     (interactionType) => {
       const popupEl = popupElementRef.current
-      const activeEl =
-        popupEl?.ownerDocument?.activeElement ??
-        (typeof document !== "undefined" ? document.activeElement : null)
+      const doc =
+        popupEl?.ownerDocument ??
+        (typeof document !== "undefined" ? document : null)
+      const activeEl = doc?.activeElement ?? null
       const focusInsidePopup =
         popupEl !== null && activeEl !== null && popupEl.contains(activeEl)
-      if (!focusInsidePopup) {
+      const focusDroppedToDocument =
+        activeEl === null ||
+        activeEl === doc?.body ||
+        activeEl === doc?.documentElement
+      const shouldRestore =
+        focusInsidePopup ||
+        (focusDroppedToDocument && internal.getFocusWasInsideOnClose())
+
+      if (!shouldRestore) {
         return false
       }
       const fallback = meta.resolveFinalFocus()
@@ -1385,7 +1423,7 @@ function ResponsiveInspectorContent({
       }
       return true
     },
-    [meta],
+    [internal, meta],
   )
 
   const resolvedShowClose = resolveShowCloseButton(
