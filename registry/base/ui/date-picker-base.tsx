@@ -1470,13 +1470,21 @@ export type DatePickerFooterBaseProps = SelectionCommitFooterProps
 
 export function DatePickerFooterBase({
   className,
+  children,
   ...props
 }: DatePickerFooterBaseProps) {
   return (
     <SelectionCommitFooter
       className={cn("order-3 col-span-full", className)}
       {...props}
-    />
+    >
+      {children ?? (
+        <>
+          <DatePickerClearBase className="mr-auto" />
+          <DatePickerApplyBase />
+        </>
+      )}
+    </SelectionCommitFooter>
   )
 }
 

@@ -39,6 +39,7 @@ export default defineConfig({
             "date-fns/isSameMonth",
             "date-fns/startOfDay",
             "date-fns/startOfMonth",
+            "date-fns/subDays",
             "date-fns/subMonths",
             "react-day-picker",
           ],
