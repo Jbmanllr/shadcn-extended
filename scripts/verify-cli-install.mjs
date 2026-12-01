@@ -6,6 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { assembleRegistryObject } from "./build-registry.mjs"
+import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const repoPkg = JSON.parse(
@@ -33,41 +34,6 @@ function quoteShellArg(arg) {
     return arg
   }
   return `'${arg.replaceAll("'", "'\\''")}'`
-}
-
-function walkFiles(dir) {
-  if (!fs.existsSync(dir)) {
-    return []
-  }
-  const results = []
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...walkFiles(fullPath))
-    } else if (entry.isFile()) {
-      results.push(fullPath)
-    }
-  }
-  return results
-}
-
-function extractImportSpecifiers(source) {
-  const specifiers = []
-  const staticRe =
-    /(?:^|[\s;])(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm
-  const dynamicRe = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
-
-  for (const match of source.matchAll(staticRe)) {
-    if (match[1]) {
-      specifiers.push(match[1])
-    }
-  }
-  for (const match of source.matchAll(dynamicRe)) {
-    if (match[1]) {
-      specifiers.push(match[1])
-    }
-  }
-  return specifiers
 }
 
 export function collectTargetRegistryItems(registryObj) {

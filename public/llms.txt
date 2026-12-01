@@ -18,10 +18,10 @@
 
 ## Tier 1 Component Documentation
 
-- [ResponsiveDialog](docs/components/responsive-dialog.md): 3-way overlay adapting across `"dialog"` **Native Surface**, **Drawer**, and **Sheet** (`responsive-dialog`).
-- [ResponsivePopover](docs/components/responsive-popover.md): 3-way overlay adapting across `"popover"` **Native Surface**, **Drawer**, and **Sheet** with per-**Surface** `modal` defaults (`responsive-popover`).
-- [ResponsiveDropdownMenu](docs/components/responsive-dropdown-menu.md): 3-way overlay adapting across `"dropdown"` **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** with nested submenu navigation (`responsive-dropdown-menu`).
-- [ResponsiveSheet](docs/components/responsive-sheet.md): 2-way overlay adapting between `"sheet"` **Native Surface** and **Drawer** with zero-unmount same-**Surface** **Edge Direction** morphing (`responsive-sheet`).
+- [ResponsiveDialog](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-dialog.md): 3-way overlay adapting across `"dialog"` **Native Surface**, **Drawer**, and **Sheet** (`responsive-dialog`).
+- [ResponsivePopover](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-popover.md): 3-way overlay adapting across `"popover"` **Native Surface**, **Drawer**, and **Sheet** with per-**Surface** `modal` defaults (`responsive-popover`).
+- [ResponsiveDropdownMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-dropdown-menu.md): 3-way overlay adapting across `"dropdown"` **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** with nested submenu navigation (`responsive-dropdown-menu`).
+- [ResponsiveSheet](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-sheet.md): 2-way overlay adapting between `"sheet"` **Native Surface** and **Drawer** with zero-unmount same-**Surface** **Edge Direction** morphing (`responsive-sheet`).
 
 ## Tier 1 Registry Catalog (15 Items)
 
@@ -51,9 +51,9 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Action Sheet**).
-- [ADR-0001](docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
-- [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
-- [ADR-0003](docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.
-- [ADR-0004](docs/adr/0004-registry-architecture-and-verification.md): OSS registry architecture, capability-scoped granularity, and T0–T3 verification strategy.
-- [ADR-0006](docs/adr/0006-action-sheet-primitives-and-nested-submenu-navigation.md): Shared Action Sheet primitives and nested submenu navigation.
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Action Sheet**).
+- [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
+- [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
+- [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.
+- [ADR-0004](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0004-registry-architecture-and-verification.md): OSS registry architecture, capability-scoped granularity, and T0–T3 verification strategy.
+- [ADR-0006](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0006-action-sheet-primitives-and-nested-submenu-navigation.md): Shared Action Sheet primitives and nested submenu navigation.

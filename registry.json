@@ -144,6 +144,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "drawer",
         "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay"
@@ -399,7 +400,9 @@
       "type": "registry:component",
       "title": "Responsive Popover Demo",
       "description": "Runnable 3-way ResponsivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
-      "dependencies": [],
+      "dependencies": [
+        "@base-ui/react"
+      ],
       "registryDependencies": [
         "button",
         "input",
@@ -428,7 +431,9 @@
       "type": "registry:component",
       "title": "Responsive Sheet Demo",
       "description": "Runnable demo of ResponsiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
-      "dependencies": [],
+      "dependencies": [
+        "@base-ui/react"
+      ],
       "registryDependencies": [
         "button",
         "input",

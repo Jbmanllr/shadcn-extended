@@ -1,9 +1,6 @@
 "use client"
 
 import {
-  useEffect,
-  useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   type ComponentProps,
@@ -45,6 +42,8 @@ import {
   ResponsiveOverlayProvider,
   mergeRefs,
   useAccessibleDialogNameWarning,
+  useDetachedOverlayTrigger,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
   useResponsiveOverlay,
   useResponsiveOverlayController,
@@ -70,9 +69,6 @@ import {
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 export type ResponsiveDialogSurface = "dialog" | "drawer" | "sheet"
 
@@ -139,10 +135,7 @@ export interface ResponsiveDialogContentProps extends Omit<
   "className" | "render" | "style"
 > {
   readonly showCloseButton?: ResponsiveDialogContentShowCloseButton | undefined
-  readonly className?:
-    | string
-    | ((state: ResponsiveDialogContentState) => string | undefined)
-    | undefined
+  readonly className?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsiveDialogContentState) => CSSProperties | undefined)
@@ -259,6 +252,7 @@ function ResponsiveDialog<
     triggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDialog",
+    actionsRef,
     primitiveHandleAdapter:
       handle !== undefined ? primitiveHandleAdapter : undefined,
   })
@@ -306,7 +300,7 @@ function ResponsiveDialog<
           disablePointerDismissal={disablePointerDismissal}
           onOpenChange={controller.onOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
+          actionsRef={controller.actionsRef}
           handle={dialogHandle}
           triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
@@ -322,7 +316,7 @@ function ResponsiveDialog<
           disablePointerDismissal={drawerDisablePointerDismissal}
           onOpenChange={controller.onOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
+          actionsRef={controller.actionsRef}
           handle={drawerHandle}
           triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
@@ -337,7 +331,7 @@ function ResponsiveDialog<
           disablePointerDismissal={sheetDisablePointerDismissal}
           onOpenChange={controller.onOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={actionsRef}
+          actionsRef={controller.actionsRef}
           handle={sheetHandle}
           triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
@@ -358,26 +352,14 @@ function ResponsiveDialogTrigger<Payload = unknown>({
 }: ResponsiveDialogTriggerProps<Payload>) {
   const overlayContext = useOptionalResponsiveOverlay()
   const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
-  const generatedId = useId()
-  const triggerElRef = useRef<HTMLButtonElement | null>(null)
-  const refUnregisterRef = useRef<(() => void) | null>(null)
-
-  const resolvedId = id ?? (handle !== undefined ? generatedId : undefined)
-
-  useEffect(() => {
-    if (handle === undefined || resolvedId === undefined) {
-      return
-    }
-    const unregister = handle.registerTrigger(resolvedId, {
+  const { triggerId: resolvedId, triggerRef: mergedTriggerRef } =
+    useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
+      handle,
+      id,
       payload,
-      element: triggerElRef.current,
+      overlayContext,
+      userRef: ref,
     })
-    return () => {
-      unregister()
-      refUnregisterRef.current?.()
-      refUnregisterRef.current = null
-    }
-  }, [handle, payload, resolvedId])
 
   if (overlayContext === null && handle === undefined) {
     throw new Error(
@@ -397,25 +379,6 @@ function ResponsiveDialogTrigger<Payload = unknown>({
     surface === "drawer" || surface === "sheet"
       ? overlayContext?.state.edge
       : undefined
-
-  const attachTriggerRef = (node: HTMLButtonElement | null) => {
-    triggerElRef.current = node
-    if (overlayContext !== null) {
-      overlayContext.actions.setTriggerElement(node)
-    }
-    if (handle !== undefined && resolvedId !== undefined) {
-      refUnregisterRef.current?.()
-      refUnregisterRef.current =
-        node !== null
-          ? handle.registerTrigger(resolvedId, {
-              payload,
-              element: node,
-            })
-          : null
-    }
-  }
-
-  const mergedTriggerRef = mergeRefs(attachTriggerRef, ref)
 
   if (surface === "dialog") {
     const dialogHandle =
@@ -537,10 +500,7 @@ function ResponsiveDialogContent({
       data-edge={edge}
       finalFocus={finalFocus}
       componentName="ResponsiveDialog"
-      className={cn(
-        "max-h-dvh",
-        typeof className === "string" ? className : undefined,
-      )}
+      className={cn("max-h-dvh", className)}
       {...props}
     >
       <div

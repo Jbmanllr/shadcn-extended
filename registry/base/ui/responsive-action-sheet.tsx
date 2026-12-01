@@ -4,9 +4,7 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -22,6 +20,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
+import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerClose,
@@ -32,6 +31,7 @@ import {
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   mergeRefs,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
@@ -40,9 +40,6 @@ import {
   toDrawerSwipeDirection,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 function noop(): void {}
 
@@ -205,7 +202,7 @@ export interface ResponsiveMenuState<S extends string = string> {
 }
 
 export interface ResponsiveMenuActions {
-  readonly closeAll: () => void
+  readonly closeAll: () => boolean | void
   readonly closeCurrent: () => void
 }
 
@@ -240,7 +237,7 @@ export interface ResponsiveMenuProviderProps<S extends string = string> {
   readonly edge?: EdgeDirection | undefined
   readonly open?: boolean | undefined
   readonly isSubmenu?: boolean | undefined
-  readonly closeAll?: (() => void) | undefined
+  readonly closeAll?: (() => boolean | void) | undefined
   readonly closeCurrent?: (() => void) | undefined
   readonly drilldownController?: ActionSheetDrilldownController | undefined
   readonly children: ReactNode
@@ -336,6 +333,7 @@ export interface ActionSheetDrilldownEntry {
   readonly id: string
   readonly title: string
   readonly triggerElement: HTMLElement | null
+  readonly onRequestClose?: (() => void) | undefined
 }
 
 export interface ActionSheetDrilldownState {
@@ -348,6 +346,7 @@ export interface ActionSheetDrilldownState {
 export interface ActionSheetDrilldownActions {
   readonly push: (entry: ActionSheetDrilldownEntry) => void
   readonly pop: () => boolean
+  readonly remove: (id: string) => boolean
   readonly reset: () => void
 }
 
@@ -520,6 +519,10 @@ export function ActionSheetDrilldownProvider({
       return false
     }
     const popped = currentPath[currentPath.length - 1]
+    if (popped?.onRequestClose !== undefined) {
+      popped.onRequestClose()
+      return true
+    }
     pendingPopFocusRef.current = popped?.triggerElement ?? null
 
     if (currentPath.length === 1) {
@@ -533,6 +536,30 @@ export function ActionSheetDrilldownProvider({
     setInternalPath(currentPath.slice(0, -1))
     return true
   }, [isControlled])
+
+  const remove = useCallback(
+    (targetId: string): boolean => {
+      const currentPath = effectivePathRef.current
+      const index = currentPath.findIndex((entry) => entry.id === targetId)
+      if (index === -1) {
+        return false
+      }
+      const removed = currentPath[index]
+      pendingPopFocusRef.current = removed?.triggerElement ?? null
+
+      if (index === 0) {
+        if (!isControlled) {
+          setInternalPath(EMPTY_DRILLDOWN_PATH)
+        }
+        onRootSectionChangeRef.current?.(null)
+        return true
+      }
+
+      setInternalPath(currentPath.slice(0, index))
+      return true
+    },
+    [isControlled],
+  )
 
   const reset = useCallback(() => {
     const currentPath = effectivePathRef.current
@@ -580,6 +607,7 @@ export function ActionSheetDrilldownProvider({
       actions: {
         push,
         pop,
+        remove,
         reset,
       },
       meta: {
@@ -593,6 +621,7 @@ export function ActionSheetDrilldownProvider({
       effectivePath,
       pop,
       push,
+      remove,
       reset,
       rootSectionId,
       setBackButtonElement,
@@ -1194,13 +1223,14 @@ export function ActionSheetSub({
     menuContext?.state.edge ??
     (resolvedSurface === "sheet" ? "right" : "bottom")
 
-  const isDrawerControlled = openProp !== undefined
+  const isControlled = openProp !== undefined
   const [uncontrolledDrawerOpen, setUncontrolledDrawerOpen] =
     useState<boolean>(defaultOpen)
-  const drawerOpen = isDrawerControlled ? openProp : uncontrolledDrawerOpen
+  const drawerOpen = isControlled ? openProp : uncontrolledDrawerOpen
 
   const [capturedTitle, setCapturedTitle] = useState<string>("")
   const triggerElementRef = useRef<HTMLButtonElement | null>(null)
+  const initializedSheetDefaultOpenRef = useRef<boolean>(false)
   const onOpenChangeRef = useRef(onOpenChange)
 
   useIsomorphicLayoutEffect(() => {
@@ -1215,12 +1245,12 @@ export function ActionSheetSub({
 
   const handleDrawerOpenChange = useCallback(
     (nextOpen: boolean) => {
-      if (!isDrawerControlled) {
+      if (!isControlled) {
         setUncontrolledDrawerOpen(nextOpen)
       }
       onOpenChangeRef.current?.(nextOpen)
     },
-    [isDrawerControlled],
+    [isControlled],
   )
 
   const sheetStackIndex =
@@ -1235,18 +1265,90 @@ export function ActionSheetSub({
 
   const prevSheetOpenRef = useRef(sheetInPath)
   useIsomorphicLayoutEffect(() => {
-    if (resolvedSurface !== "sheet") {
+    if (resolvedSurface !== "sheet" || isControlled) {
       return
     }
     if (prevSheetOpenRef.current !== sheetInPath) {
       prevSheetOpenRef.current = sheetInPath
       onOpenChangeRef.current?.(sheetInPath)
     }
-  }, [resolvedSurface, sheetInPath])
+  }, [isControlled, resolvedSurface, sheetInPath])
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      resolvedSurface !== "sheet" ||
+      drilldown === null ||
+      isControlled ||
+      !defaultOpen ||
+      initializedSheetDefaultOpenRef.current
+    ) {
+      return
+    }
+    initializedSheetDefaultOpenRef.current = true
+    if (sheetInPath) {
+      prevSheetOpenRef.current = true
+      return
+    }
+    prevSheetOpenRef.current = true
+    const entryTitle =
+      typeof title === "string" && title.length > 0
+        ? title
+        : (triggerElementRef.current?.textContent?.trim() ?? "")
+    drilldown.actions.push({
+      id: subId,
+      title: entryTitle,
+      triggerElement: triggerElementRef.current,
+    })
+  }, [
+    defaultOpen,
+    drilldown,
+    isControlled,
+    resolvedSurface,
+    sheetInPath,
+    subId,
+    title,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (resolvedSurface !== "sheet" || drilldown === null || !isControlled) {
+      return
+    }
+    if (openProp && !sheetInPath) {
+      const entryTitle =
+        typeof title === "string" && title.length > 0
+          ? title
+          : capturedTitle.length > 0
+            ? capturedTitle
+            : (triggerElementRef.current?.textContent?.trim() ?? "")
+      drilldown.actions.push({
+        id: subId,
+        title: entryTitle,
+        triggerElement: triggerElementRef.current,
+        onRequestClose: () => {
+          onOpenChangeRef.current?.(false)
+        },
+      })
+    } else if (!openProp && sheetInPath) {
+      drilldown.actions.remove(subId)
+    }
+  }, [
+    capturedTitle,
+    drilldown,
+    isControlled,
+    openProp,
+    resolvedSurface,
+    sheetInPath,
+    subId,
+    title,
+  ])
 
   const openSub = useCallback(
     (capturedLabel: string, triggerElement: HTMLButtonElement | null) => {
       if (resolvedSurface === "sheet") {
+        if (isControlled) {
+          onOpenChangeRef.current?.(true)
+          return
+        }
         const entryTitle =
           typeof title === "string" && title.length > 0 ? title : capturedLabel
         drilldown?.actions.push({
@@ -1258,19 +1360,40 @@ export function ActionSheetSub({
       }
       handleDrawerOpenChange(true)
     },
-    [drilldown, handleDrawerOpenChange, resolvedSurface, subId, title],
+    [
+      drilldown,
+      handleDrawerOpenChange,
+      isControlled,
+      resolvedSurface,
+      subId,
+      title,
+    ],
   )
 
   const closeSub = useCallback(() => {
     if (resolvedSurface === "sheet") {
+      if (isControlled) {
+        onOpenChangeRef.current?.(false)
+        return
+      }
       drilldown?.actions.pop()
       return
     }
     handleDrawerOpenChange(false)
-  }, [drilldown, handleDrawerOpenChange, resolvedSurface])
+  }, [drilldown, handleDrawerOpenChange, isControlled, resolvedSurface])
 
-  const subOpen = resolvedSurface === "sheet" ? sheetInPath : drawerOpen
-  const subIsActive = resolvedSurface === "sheet" ? sheetIsActive : drawerOpen
+  const subOpen =
+    resolvedSurface === "sheet"
+      ? isControlled
+        ? openProp && sheetInPath
+        : sheetInPath
+      : drawerOpen
+  const subIsActive =
+    resolvedSurface === "sheet"
+      ? isControlled
+        ? openProp && sheetIsActive
+        : sheetIsActive
+      : drawerOpen
 
   const contextValue = useMemo<ActionSheetSubContextValue>(
     () => ({
@@ -1438,14 +1561,18 @@ export function ActionSheetSubContent({
     }
   }, [menuContext?.state.open, subContext.open])
 
-  const closeAllFromSub = useCallback(() => {
+  const closeAllFromSub = useCallback((): boolean => {
+    const parentResult = menuContext?.actions.closeAll()
+    if (parentResult === false) {
+      return false
+    }
     closingAllRef.current = true
     if (subContext.surface === "sheet") {
       drilldown?.actions.reset()
     } else {
       subContext.closeSub()
     }
-    menuContext?.actions.closeAll()
+    return true
   }, [drilldown, menuContext, subContext])
 
   const resolveNestedDrawerFinalFocus = useCallback<
@@ -1514,7 +1641,7 @@ export function ActionSheetSubContent({
               <ChevronLeftIcon aria-hidden="true" className="size-4 shrink-0" />
               <span>{backLabel}</span>
             </DrawerClose>
-            <DrawerTitle className="min-w-0 flex-1 truncate pr-2 text-sm font-medium">
+            <DrawerTitle className="min-w-0 flex-1 truncate pr-2">
               {resolvedTitle ?? <span className="sr-only">{backLabel}</span>}
             </DrawerTitle>
           </div>
@@ -1557,19 +1684,21 @@ export function ActionSheetSubContent({
           data-slot="action-sheet-sub-header"
           className="flex shrink-0 items-center gap-1 border-b px-2 py-1 pr-12"
         >
-          <button
+          <Button
             ref={(node) => {
               drilldown.meta.setBackButtonElement(subContext.id, node)
             }}
             type="button"
+            variant="ghost"
+            size="lg"
             data-slot="action-sheet-sub-back"
             aria-label={backLabel}
             onClick={subContext.closeSub}
-            className={ACTION_SHEET_BACK_BUTTON_CLASS}
+            className="min-h-11 min-w-11 shrink-0 gap-1 px-2"
           >
-            <ChevronLeftIcon aria-hidden="true" className="size-4 shrink-0" />
+            <ChevronLeftIcon aria-hidden="true" data-icon="inline-start" />
             <span>{backLabel}</span>
-          </button>
+          </Button>
           <span
             data-slot="action-sheet-sub-title"
             className="min-w-0 flex-1 truncate font-heading text-sm font-medium text-foreground"

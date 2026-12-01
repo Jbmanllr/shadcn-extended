@@ -5,6 +5,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -43,14 +44,92 @@ import {
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
-const useIsomorphicLayoutEffect =
+export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
-function isDevEnvironment(): boolean {
+export function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
   } catch {
     return false
+  }
+}
+
+/**
+ * Pure anchor resolver shared by anchored overlays (Popover, DropdownMenu) for
+ * detached `ResponsiveOverlayHandle` usage:
+ * - When `requestedTriggerId` is provided, requires it to be mounted.
+ * - When unanchored (`null` / `undefined`), falls back to a lone mounted inline
+ *   trigger or lone mounted detached trigger; returns `null` when absent or
+ *   ambiguous so anchored overlays close gracefully instead of letting Base UI throw.
+ */
+export function resolveAnchoredTriggerId(
+  requestedTriggerId: string | null | undefined,
+  detachedTriggerIds: readonly string[],
+  inlineTriggerIds: readonly string[],
+): string | null {
+  const mounted = new Set<string>([...inlineTriggerIds, ...detachedTriggerIds])
+
+  if (
+    requestedTriggerId !== null &&
+    requestedTriggerId !== undefined &&
+    requestedTriggerId.length > 0
+  ) {
+    return mounted.has(requestedTriggerId) ? requestedTriggerId : null
+  }
+
+  if (inlineTriggerIds.length === 1) {
+    return inlineTriggerIds[0] ?? null
+  }
+
+  if (inlineTriggerIds.length === 0 && detachedTriggerIds.length === 1) {
+    return detachedTriggerIds[0] ?? null
+  }
+
+  return null
+}
+
+export interface InlineTriggerRegistry {
+  readonly inlineTriggerIds: readonly string[]
+  readonly inlineTriggerIdsRef: RefObject<readonly string[]>
+  readonly registerInlineTrigger: (inlineId: string) => () => void
+}
+
+/**
+ * Tracks mounted inline trigger ids for anchored overlays that also accept a
+ * detached `ResponsiveOverlayHandle`.
+ */
+export function useInlineTriggerRegistry(): InlineTriggerRegistry {
+  const [inlineTriggerIds, setInlineTriggerIds] = useState<readonly string[]>(
+    () => [],
+  )
+  const inlineTriggerIdsRef = useRef<readonly string[]>(inlineTriggerIds)
+
+  const registerInlineTrigger = useCallback((inlineId: string) => {
+    setInlineTriggerIds((previous) => {
+      if (previous.includes(inlineId)) {
+        return previous
+      }
+      const next = [...previous, inlineId]
+      inlineTriggerIdsRef.current = next
+      return next
+    })
+    return () => {
+      setInlineTriggerIds((previous) => {
+        if (!previous.includes(inlineId)) {
+          return previous
+        }
+        const next = previous.filter((id) => id !== inlineId)
+        inlineTriggerIdsRef.current = next
+        return next
+      })
+    }
+  }, [])
+
+  return {
+    inlineTriggerIds,
+    inlineTriggerIdsRef,
+    registerInlineTrigger,
   }
 }
 
@@ -350,6 +429,152 @@ export function mergeRefs<T>(
   }
 }
 
+export interface ResponsiveOverlayPrimitiveActions {
+  readonly unmount: () => void
+  readonly close: () => void
+}
+
+function createImperativeCloseEventDetails<
+  TEventDetails extends ResponsiveOverlayChangeEventDetails,
+>(): TEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+  const details: ResponsiveOverlayChangeEventDetails & {
+    preventUnmountOnClose: () => void
+  } = {
+    reason: "imperative-action",
+    event: new Event("close"),
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    preventUnmountOnClose() {},
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+  }
+  return details as unknown as TEventDetails
+}
+
+export interface UseDetachedOverlayTriggerOptions<
+  Payload = unknown,
+  TElement extends HTMLElement = HTMLElement,
+> {
+  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly id: string | undefined
+  readonly payload: Payload | undefined
+  readonly overlayContext: ResponsiveOverlayContextValue | null
+  readonly userRef: Ref<TElement> | undefined
+  readonly registerInlineTrigger?:
+    ((triggerId: string) => () => void) | undefined
+}
+
+export interface UseDetachedOverlayTriggerResult<
+  TElement extends HTMLElement = HTMLElement,
+> {
+  readonly triggerId: string | undefined
+  readonly triggerRef: (node: TElement | null) => void
+  readonly isDetached: boolean
+}
+
+/**
+ * Shared leak-free trigger registration hook for all responsive overlays:
+ * - Tracks and invokes the latest `registerTrigger` cleanup across re-renders,
+ *   prop changes, surface swaps, StrictMode double-invocations, and unmounts
+ *   so `handle.getTriggerIds()` never retains stale IDs or leaked DOM nodes.
+ * - Registers inline trigger IDs when an anchored overlay also uses a handle.
+ * - Captures inline trigger DOM elements for post-swap `finalFocus`.
+ */
+export function useDetachedOverlayTrigger<
+  Payload = unknown,
+  TElement extends HTMLElement = HTMLElement,
+>({
+  handle,
+  id,
+  payload,
+  overlayContext,
+  userRef,
+  registerInlineTrigger,
+}: UseDetachedOverlayTriggerOptions<
+  Payload,
+  TElement
+>): UseDetachedOverlayTriggerResult<TElement> {
+  const generatedId = useId()
+  const elementRef = useRef<TElement | null>(null)
+  const activeUnregisterRef = useRef<(() => void) | null>(null)
+
+  const isDetached = handle !== undefined
+  const needsStableInlineId = !isDetached && registerInlineTrigger !== undefined
+  const resolvedId =
+    id ?? (isDetached || needsStableInlineId ? generatedId : undefined)
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+      return
+    }
+    activeUnregisterRef.current?.()
+    activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+      payload,
+      element: elementRef.current,
+    })
+    return () => {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+    }
+  }, [handle, isDetached, payload, resolvedId])
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      isDetached ||
+      registerInlineTrigger === undefined ||
+      resolvedId === undefined
+    ) {
+      return
+    }
+    return registerInlineTrigger(resolvedId)
+  }, [isDetached, registerInlineTrigger, resolvedId])
+
+  const attachElementRef = useCallback(
+    (node: TElement | null) => {
+      elementRef.current = node
+      if (!isDetached && overlayContext !== null) {
+        overlayContext.actions.setTriggerElement(node)
+      }
+      if (isDetached && handle !== undefined && resolvedId !== undefined) {
+        activeUnregisterRef.current?.()
+        activeUnregisterRef.current =
+          node !== null
+            ? handle.registerTrigger(resolvedId, {
+                payload,
+                element: node,
+              })
+            : null
+      }
+    },
+    [handle, isDetached, overlayContext, payload, resolvedId],
+  )
+
+  const triggerRef = useCallback(
+    (node: TElement | null) => {
+      mergeRefs<TElement>(attachElementRef, userRef)(node)
+    },
+    [attachElementRef, userRef],
+  )
+
+  return {
+    triggerId: resolvedId,
+    triggerRef,
+    isDetached,
+  }
+}
+
 export interface ResponsiveOverlayState<
   S extends string = string,
   Payload = unknown,
@@ -367,7 +592,7 @@ export interface ResponsiveOverlayState<
 
 export interface ResponsiveOverlayActions {
   readonly setOpen: (open: boolean) => void
-  readonly close: () => void
+  readonly close: () => boolean | void
   readonly onOpenChange: (
     open: boolean,
     eventDetails: ResponsiveOverlayChangeEventDetails,
@@ -453,6 +678,9 @@ export interface UseResponsiveOverlayControllerOptions<
   readonly triggerId?: string | null | undefined
   readonly drawerSnapPoints?: DrawerSnapPointsConfig | undefined
   readonly componentName?: string | undefined
+  readonly actionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+  readonly closePrimitive?: (() => boolean) | undefined
   readonly primitiveHandleAdapter?:
     ResponsiveOverlayHandleRootBridge<Payload> | undefined
 }
@@ -473,6 +701,7 @@ export interface ResponsiveOverlayControllerResult<
   readonly snapPointsProps: DrawerSnapPointsConfig
   readonly triggerId: string | null | undefined
   readonly payload: Payload | undefined
+  readonly actionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
   readonly onOpenChange: (open: boolean, eventDetails: TEventDetails) => void
   readonly contextValue: ResponsiveOverlayContextValue<S | "drawer", Payload>
   readonly renderPayloadChildren: (
@@ -505,6 +734,8 @@ export function useResponsiveOverlayController<
   triggerId: triggerIdProp,
   drawerSnapPoints,
   componentName = "ResponsiveOverlay",
+  actionsRef: actionsRefProp,
+  closePrimitive,
   primitiveHandleAdapter,
 }: UseResponsiveOverlayControllerOptions<
   S,
@@ -565,7 +796,16 @@ export function useResponsiveOverlayController<
   const prevSurfaceRef = useRef<string>(resolved.surface)
   const swappedWhileOpenRef = useRef<boolean>(false)
   const openChangeDispatchedRef = useRef<boolean>(false)
+  const lastCloseCanceledRef = useRef<boolean>(false)
   const initializedHandleDefaultOpenRef = useRef<boolean>(false)
+
+  const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
+    null,
+  )
+  const effectiveActionsRef = actionsRefProp ?? internalActionsRef
+  const primitiveActionsRefHolder = useRef(effectiveActionsRef)
+  const closePrimitiveRef = useRef(closePrimitive)
+  const effectiveOpenRef = useRef(effectiveOpen)
 
   const onOpenChangeRef = useRef(onOpenChangeProp)
   const primitiveHandleAdapterRef = useRef(primitiveHandleAdapter)
@@ -573,7 +813,16 @@ export function useResponsiveOverlayController<
   useIsomorphicLayoutEffect(() => {
     onOpenChangeRef.current = onOpenChangeProp
     primitiveHandleAdapterRef.current = primitiveHandleAdapter
-  }, [onOpenChangeProp, primitiveHandleAdapter])
+    primitiveActionsRefHolder.current = effectiveActionsRef
+    closePrimitiveRef.current = closePrimitive
+    effectiveOpenRef.current = effectiveOpen
+  }, [
+    closePrimitive,
+    effectiveActionsRef,
+    effectiveOpen,
+    onOpenChangeProp,
+    primitiveHandleAdapter,
+  ])
 
   useIsomorphicLayoutEffect(() => {
     if (prevSurfaceRef.current !== resolved.surface) {
@@ -662,6 +911,9 @@ export function useResponsiveOverlayController<
       onOpenChangeRef.current?.(nextOpen, eventDetails)
 
       if (eventDetails.isCanceled) {
+        if (!nextOpen) {
+          lastCloseCanceledRef.current = true
+        }
         return
       }
 
@@ -718,26 +970,57 @@ export function useResponsiveOverlayController<
     [handle, isControlled],
   )
 
+  const closeImperative = useCallback((): boolean => {
+    if (!effectiveOpenRef.current && !(handle?.isOpen ?? false)) {
+      return true
+    }
+
+    lastCloseCanceledRef.current = false
+    openChangeDispatchedRef.current = false
+
+    if (handle !== undefined) {
+      handle.close()
+      if (!openChangeDispatchedRef.current) {
+        handleOpenChange(
+          false,
+          createImperativeCloseEventDetails<TEventDetails>(),
+        )
+      }
+      return !lastCloseCanceledRef.current
+    }
+
+    const primitiveActions = primitiveActionsRefHolder.current.current
+    if (primitiveActions !== null) {
+      primitiveActions.close()
+      if (openChangeDispatchedRef.current) {
+        return !lastCloseCanceledRef.current
+      }
+    }
+
+    if (closePrimitiveRef.current?.() && openChangeDispatchedRef.current) {
+      return !lastCloseCanceledRef.current
+    }
+
+    handleOpenChange(false, createImperativeCloseEventDetails<TEventDetails>())
+    return !lastCloseCanceledRef.current
+  }, [handle, handleOpenChange])
+
   const setOpenImperative = useCallback(
     (nextOpen: boolean) => {
+      if (!nextOpen) {
+        closeImperative()
+        return
+      }
       if (handle !== undefined) {
-        if (nextOpen) {
-          handle.open(null)
-        } else {
-          handle.close()
-        }
+        handle.open(null)
         return
       }
       if (!isControlled) {
-        setUncontrolledOpen(nextOpen)
+        setUncontrolledOpen(true)
       }
     },
-    [handle, isControlled],
+    [closeImperative, handle, isControlled],
   )
-
-  const closeImperative = useCallback(() => {
-    setOpenImperative(false)
-  }, [setOpenImperative])
 
   const setTriggerElement = useCallback((element: HTMLElement | null) => {
     triggerRef.current = element
@@ -866,6 +1149,7 @@ export function useResponsiveOverlayController<
     snapPointsProps,
     triggerId: effectiveTriggerId,
     payload: effectivePayload,
+    actionsRef: effectiveActionsRef,
     onOpenChange: handleOpenChange,
     contextValue,
     renderPayloadChildren,
@@ -902,8 +1186,11 @@ export function ResponsiveOverlayBody({
   )
 }
 
-export interface ResponsiveDrawerContentShellProps
-  extends DrawerPrimitive.Popup.Props {
+export interface ResponsiveDrawerContentShellProps extends Omit<
+  DrawerPrimitive.Popup.Props,
+  "className"
+> {
+  readonly className?: string | undefined
   readonly edge: EdgeDirection
   readonly innerClassName?: string | undefined
   readonly innerDataSlot?: string | undefined
@@ -980,8 +1267,11 @@ export function ResponsiveDrawerContentShell({
   )
 }
 
-export interface ResponsiveNonModalSheetContentProps
-  extends DialogPrimitive.Popup.Props {
+export interface ResponsiveNonModalSheetContentProps extends Omit<
+  DialogPrimitive.Popup.Props,
+  "className"
+> {
+  readonly className?: string | undefined
   readonly side?: EdgeDirection | undefined
   readonly modal?: OverlayModalMode | undefined
   readonly showCloseButton?: boolean | undefined

@@ -3,7 +3,7 @@
   "type": "registry:component",
   "title": "Responsive Sheet Demo",
   "description": "Runnable demo of ResponsiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
-  "dependencies": [],
+  "dependencies": ["@base-ui/react"],
   "registryDependencies": [
     "button",
     "input",

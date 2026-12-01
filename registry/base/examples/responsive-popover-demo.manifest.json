@@ -3,7 +3,7 @@
   "type": "registry:component",
   "title": "Responsive Popover Demo",
   "description": "Runnable 3-way ResponsivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
-  "dependencies": [],
+  "dependencies": ["@base-ui/react"],
   "registryDependencies": [
     "button",
     "input",

@@ -1,6 +1,7 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useState } from "react"
+import { Field } from "@base-ui/react/field"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,8 +22,6 @@ import {
  * Drawer (`< sm`), Sheet (`sm` to `< lg`), and Popover Native Surface (`>= lg`).
  */
 export function ResponsivePopoverDemo() {
-  const widthLabelId = useId()
-  const heightLabelId = useId()
   const [width, setWidth] = useState("100%")
   const [height, setHeight] = useState("25px")
 
@@ -42,32 +41,24 @@ export function ResponsivePopoverDemo() {
         </ResponsivePopoverHeader>
         <ResponsivePopoverBody>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
-              <span
-                id={widthLabelId}
-                className="text-sm font-medium text-foreground"
-              >
+            <Field.Root className="flex flex-col gap-1.5">
+              <Field.Label className="text-sm font-medium text-foreground">
                 Width
-              </span>
+              </Field.Label>
               <Input
-                aria-labelledby={widthLabelId}
                 value={width}
                 onChange={(event) => setWidth(event.target.value)}
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <span
-                id={heightLabelId}
-                className="text-sm font-medium text-foreground"
-              >
+            </Field.Root>
+            <Field.Root className="flex flex-col gap-1.5">
+              <Field.Label className="text-sm font-medium text-foreground">
                 Height
-              </span>
+              </Field.Label>
               <Input
-                aria-labelledby={heightLabelId}
                 value={height}
                 onChange={(event) => setHeight(event.target.value)}
               />
-            </div>
+            </Field.Root>
           </div>
         </ResponsivePopoverBody>
         <ResponsivePopoverFooter>

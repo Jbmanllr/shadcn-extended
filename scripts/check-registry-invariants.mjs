@@ -7,6 +7,7 @@ import {
   discoverManifestPaths,
   serializeRegistry,
 } from "./build-registry.mjs"
+import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 const registryBaseDir = path.join(rootDir, "registry", "base")
@@ -34,47 +35,12 @@ const BARREL_FILENAMES = new Set([
 
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
-function walkFiles(dir) {
-  if (!fs.existsSync(dir)) {
-    return []
-  }
-  const results = []
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const fullPath = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...walkFiles(fullPath))
-    } else if (entry.isFile()) {
-      results.push(fullPath)
-    }
-  }
-  return results
-}
-
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) =>
     pkg.endsWith("/")
       ? specifier.startsWith(pkg)
       : specifier === pkg || specifier.startsWith(`${pkg}/`),
   )
-}
-
-function extractImportSpecifiers(source) {
-  const specifiers = []
-  const staticRe =
-    /(?:^|[\s;])(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?["']([^"']+)["']/gm
-  const dynamicRe = /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g
-
-  for (const match of source.matchAll(staticRe)) {
-    if (match[1]) {
-      specifiers.push(match[1])
-    }
-  }
-  for (const match of source.matchAll(dynamicRe)) {
-    if (match[1]) {
-      specifiers.push(match[1])
-    }
-  }
-  return specifiers
 }
 
 const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])

@@ -3,13 +3,9 @@
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
-  useId,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type ComponentProps,
   type CSSProperties,
   type HTMLAttributes,
@@ -46,11 +42,16 @@ import {
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
+  isDevEnvironment,
   mergeRefs,
+  resolveAnchoredTriggerId,
+  useDetachedOverlayTrigger,
+  useInlineTriggerRegistry,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  type DrawerSnapPoint,
+  type DrawerSnapPointsConfig,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
@@ -76,20 +77,13 @@ import {
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
 export type ResponsivePopoverSurface = "popover" | "drawer" | "sheet"
+
+function isResponsivePopoverSurface(
+  value: string | null | undefined,
+): value is ResponsivePopoverSurface {
+  return value === "popover" || value === "drawer" || value === "sheet"
+}
 
 export const RESPONSIVE_POPOVER_DEFAULT_MODAL: Readonly<
   Record<ResponsivePopoverSurface, OverlayModalMode>
@@ -109,14 +103,8 @@ export interface ResponsivePopoverActions {
   readonly close: () => void
 }
 
-export interface ResponsivePopoverDrawerProps {
+export interface ResponsivePopoverDrawerProps extends DrawerSnapPointsConfig {
   readonly showSwipeHandle?: boolean | undefined
-  readonly snapPoints?: DrawerSnapPoint[] | undefined
-  readonly snapPoint?: DrawerSnapPoint | null | undefined
-  readonly defaultSnapPoint?: DrawerSnapPoint | null | undefined
-  readonly onSnapPointChange?:
-    DrawerPrimitive.Root.Props["onSnapPointChange"] | undefined
-  readonly snapToSequentialPoints?: boolean | undefined
   readonly disablePointerDismissal?: boolean | undefined
 }
 
@@ -166,25 +154,11 @@ export function resolvePopoverAnchorTriggerId(
   detachedTriggerIds: readonly string[],
   inlineTriggerIds: readonly string[],
 ): string | null {
-  const mounted = new Set<string>([...inlineTriggerIds, ...detachedTriggerIds])
-
-  if (
-    requestedTriggerId !== null &&
-    requestedTriggerId !== undefined &&
-    requestedTriggerId.length > 0
-  ) {
-    return mounted.has(requestedTriggerId) ? requestedTriggerId : null
-  }
-
-  if (inlineTriggerIds.length === 1) {
-    return inlineTriggerIds[0] ?? null
-  }
-
-  if (inlineTriggerIds.length === 0 && detachedTriggerIds.length === 1) {
-    return detachedTriggerIds[0] ?? null
-  }
-
-  return null
+  return resolveAnchoredTriggerId(
+    requestedTriggerId,
+    detachedTriggerIds,
+    inlineTriggerIds,
+  )
 }
 
 interface ResponsivePopoverInternalContextValue {
@@ -244,31 +218,8 @@ export function ResponsivePopover<
   sheetProps,
   children,
 }: ResponsivePopoverProps<Payload, TBreakpoint>) {
-  const [inlineTriggerIds, setInlineTriggerIds] = useState<readonly string[]>(
-    () => [],
-  )
-  const inlineTriggerIdsRef = useRef<readonly string[]>(inlineTriggerIds)
-
-  const registerInlineTrigger = useCallback((inlineId: string) => {
-    setInlineTriggerIds((previous) => {
-      if (previous.includes(inlineId)) {
-        return previous
-      }
-      const next = [...previous, inlineId]
-      inlineTriggerIdsRef.current = next
-      return next
-    })
-    return () => {
-      setInlineTriggerIds((previous) => {
-        if (!previous.includes(inlineId)) {
-          return previous
-        }
-        const next = previous.filter((id) => id !== inlineId)
-        inlineTriggerIdsRef.current = next
-        return next
-      })
-    }
-  }, [])
+  const { inlineTriggerIds, inlineTriggerIdsRef, registerInlineTrigger } =
+    useInlineTriggerRegistry()
 
   const activeSurfaceRef = useRef<ResponsivePopoverSurface>("popover")
   const activePopoverHandleRef =
@@ -387,21 +338,7 @@ export function ResponsivePopover<
         return true
       },
     }),
-    [],
-  )
-
-  const drawerSnapPointsConfig = useMemo(
-    () =>
-      drawerProps
-        ? {
-            snapPoints: drawerProps.snapPoints,
-            snapPoint: drawerProps.snapPoint,
-            defaultSnapPoint: drawerProps.defaultSnapPoint,
-            onSnapPointChange: drawerProps.onSnapPointChange,
-            snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-          }
-        : undefined,
-    [drawerProps],
+    [inlineTriggerIdsRef],
   )
 
   const controller = useResponsiveOverlayController<
@@ -419,8 +356,9 @@ export function ResponsivePopover<
     defaultModal: RESPONSIVE_POPOVER_DEFAULT_MODAL,
     handle,
     triggerId,
-    drawerSnapPoints: drawerSnapPointsConfig,
+    drawerSnapPoints: drawerProps,
     componentName: "ResponsivePopover",
+    actionsRef,
     primitiveHandleAdapter: handle ? primitiveHandleAdapter : undefined,
   })
 
@@ -488,8 +426,15 @@ export function ResponsivePopover<
         '[shadcn-extended] ResponsivePopover: Cannot open anchored "popover" Surface without a mounted trigger. Pass a mounted trigger id to `handle.open(triggerId)` or mount a single trigger as fallback; closing gracefully.',
       )
     }
-    handle.syncState({ open: false })
-  }, [controller.open, controller.triggerId, handle, inlineTriggerIds, surface])
+    controller.contextValue.actions.close()
+  }, [
+    controller.contextValue.actions,
+    controller.open,
+    controller.triggerId,
+    handle,
+    inlineTriggerIds,
+    surface,
+  ])
 
   const internalContextValue = useMemo<ResponsivePopoverInternalContextValue>(
     () => ({
@@ -516,7 +461,7 @@ export function ResponsivePopover<
             modal={controller.modal}
             onOpenChange={controller.onOpenChange}
             onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
+            actionsRef={controller.actionsRef}
             handle={
               popoverHandle as PopoverPrimitive.Handle<unknown> | undefined
             }
@@ -534,7 +479,7 @@ export function ResponsivePopover<
             disablePointerDismissal={drawerProps?.disablePointerDismissal}
             onOpenChange={controller.onOpenChange}
             onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
+            actionsRef={controller.actionsRef}
             handle={drawerHandle as DrawerPrimitive.Handle<unknown> | undefined}
             triggerId={controller.triggerId}
             defaultTriggerId={defaultTriggerId}
@@ -549,7 +494,7 @@ export function ResponsivePopover<
             disablePointerDismissal={sheetProps?.disablePointerDismissal}
             onOpenChange={controller.onOpenChange}
             onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={actionsRef}
+            actionsRef={controller.actionsRef}
             handle={sheetHandle as DialogPrimitive.Handle<unknown> | undefined}
             triggerId={controller.triggerId}
             defaultTriggerId={defaultTriggerId}
@@ -607,8 +552,20 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
   const overlayContext = useOptionalResponsiveOverlay()
   const internalContext = use(ResponsivePopoverInternalContext)
   const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
-  const generatedId = useId()
-  const elementRef = useRef<HTMLElement | null>(null)
+  const {
+    triggerId: effectiveId,
+    triggerRef: mergedRef,
+    isDetached,
+  } = useDetachedOverlayTrigger<Payload, HTMLElement>({
+    handle: handleProp,
+    id: idProp,
+    payload,
+    overlayContext,
+    userRef: ref,
+    registerInlineTrigger: internalContext?.hasHandle
+      ? internalContext.registerInlineTrigger
+      : undefined,
+  })
 
   if (overlayContext === null && handleProp === undefined) {
     throw new Error(
@@ -616,55 +573,18 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
     )
   }
 
-  const isDetached = handleProp !== undefined
-  const activeSurface: ResponsivePopoverSurface = isDetached
-    ? ((detachedSnapshot.activeSurface as ResponsivePopoverSurface | null) ??
-      "popover")
-    : (overlayContext!.state.surface as ResponsivePopoverSurface)
-  const activeEdge: EdgeDirection | undefined = isDetached
-    ? undefined
-    : overlayContext!.state.edge
-
-  const needsStableInlineId =
-    !isDetached && (internalContext?.hasHandle ?? false)
-  const effectiveId =
-    idProp ?? (isDetached || needsStableInlineId ? generatedId : undefined)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isDetached || handleProp === undefined || effectiveId === undefined) {
-      return
-    }
-    return handleProp.registerTrigger(effectiveId, {
-      payload,
-      element: elementRef.current,
-    })
-  }, [effectiveId, handleProp, isDetached, payload])
-
-  useIsomorphicLayoutEffect(() => {
-    if (
-      isDetached ||
-      internalContext === null ||
-      !internalContext.hasHandle ||
-      effectiveId === undefined
-    ) {
-      return
-    }
-    return internalContext.registerInlineTrigger(effectiveId)
-  }, [effectiveId, internalContext, isDetached])
-
-  const handleElementRef = (node: HTMLElement | null) => {
-    elementRef.current = node
-    if (!isDetached && overlayContext !== null) {
-      overlayContext.actions.setTriggerElement(node)
-    }
-    if (isDetached && handleProp !== undefined && effectiveId !== undefined) {
-      if (node !== null) {
-        handleProp.registerTrigger(effectiveId, { payload, element: node })
-      }
-    }
-  }
-
-  const mergedRef = mergeRefs<HTMLElement>(handleElementRef, ref)
+  const activeSurface: ResponsivePopoverSurface =
+    !isDetached &&
+    overlayContext !== null &&
+    isResponsivePopoverSurface(overlayContext.state.surface)
+      ? overlayContext.state.surface
+      : isResponsivePopoverSurface(detachedSnapshot.activeSurface)
+        ? detachedSnapshot.activeSurface
+        : "popover"
+  const activeEdge: EdgeDirection | undefined =
+    !isDetached && overlayContext !== null
+      ? overlayContext.state.edge
+      : undefined
 
   if (activeSurface === "popover") {
     const popoverHandle = handleProp
@@ -750,10 +670,7 @@ export interface ResponsivePopoverContentProps
   readonly showCloseButton?: boolean | undefined
   readonly initialFocus?: PopoverPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
-  readonly className?:
-    | string
-    | ((state: ResponsivePopoverPopupState) => string | undefined)
-    | undefined
+  readonly className?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsivePopoverPopupState) => CSSProperties | undefined)
@@ -846,7 +763,7 @@ export function ResponsivePopoverContent({
         initialFocus={initialFocus}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
-        className={className as PopoverPrimitive.Popup.Props["className"]}
+        className={className}
         style={style as PopoverPrimitive.Popup.Props["style"]}
         render={render as PopoverPrimitive.Popup.Props["render"]}
         {...props}
@@ -869,7 +786,7 @@ export function ResponsivePopoverContent({
         innerClassName={POPOVER_DRAWER_INNER_CLASS}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
-        className={className as DrawerPrimitive.Popup.Props["className"]}
+        className={className}
         style={style as DrawerPrimitive.Popup.Props["style"]}
         render={render as DrawerPrimitive.Popup.Props["render"]}
         {...props}
@@ -893,7 +810,7 @@ export function ResponsivePopoverContent({
       data-edge={edge}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
-      className={className as DialogPrimitive.Popup.Props["className"]}
+      className={className}
       style={style as DialogPrimitive.Popup.Props["style"]}
       render={render as DialogPrimitive.Popup.Props["render"]}
       {...props}

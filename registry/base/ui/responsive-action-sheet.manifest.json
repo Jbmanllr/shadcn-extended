@@ -5,6 +5,7 @@
   "description": "Decoupled internal Action Sheet primitive layer and zero-motion nested submenu navigation for Drawer and Sheet Surfaces (ResponsiveMenuContext, ActionSheetList, ActionSheetGroup, ActionSheetLabel, ActionSheetItem via use-render, ActionSheetCheckboxItem, ActionSheetRadioGroup, ActionSheetRadioItem, ActionSheetSeparator, ActionSheetShortcut, ActionSheetSub*, and ActionSheetDrilldownProvider).",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
+    "button",
     "drawer",
     "sheet",
     "Jbmanllr/shadcn-extended/responsive-overlay"

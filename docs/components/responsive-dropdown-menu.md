@@ -115,7 +115,7 @@ export function Example() {
 Exports all 15 drop-in `DropdownMenu` parts plus 5 opt-in **Action Sheet** helpers:
 
 - **Drop-in parts**: `ResponsiveDropdownMenu`, `ResponsiveDropdownMenuPortal`, `ResponsiveDropdownMenuTrigger`, `ResponsiveDropdownMenuContent`, `ResponsiveDropdownMenuGroup`, `ResponsiveDropdownMenuLabel`, `ResponsiveDropdownMenuItem` (preserves Base UI `render` via `@base-ui/react/use-render`, `variant="default" | "destructive"`, `inset`, `disabled`, `closeOnClick`), `ResponsiveDropdownMenuCheckboxItem`, `ResponsiveDropdownMenuRadioGroup`, `ResponsiveDropdownMenuRadioItem`, `ResponsiveDropdownMenuSeparator`, `ResponsiveDropdownMenuShortcut`, `ResponsiveDropdownMenuSub`, `ResponsiveDropdownMenuSubTrigger`, `ResponsiveDropdownMenuSubContent`.
-- **Opt-in Action Sheet helpers**: `ResponsiveDropdownMenuHeader`, `ResponsiveDropdownMenuTitle`, `ResponsiveDropdownMenuDescription`, `ResponsiveDropdownMenuFooter` (render `null` on `"dropdown"`), and `ResponsiveDropdownMenuClose` (calls `closeAll()` across **Surfaces**).
+- **Opt-in Action Sheet helpers**: `ResponsiveDropdownMenuHeader`, `ResponsiveDropdownMenuTitle`, `ResponsiveDropdownMenuDescription`, `ResponsiveDropdownMenuFooter` (render `null` on `"dropdown"`), and `ResponsiveDropdownMenuClose` (calls `closeAll()` on `"dropdown"`, and delegates to host `DrawerClose` / `SheetClose` on **Drawer** and **Sheet**).
 
 ## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
 

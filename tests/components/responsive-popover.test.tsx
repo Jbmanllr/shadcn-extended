@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -17,6 +18,7 @@ import {
   ResponsivePopoverTitle,
   ResponsivePopoverTrigger,
 } from "@/components/ui/responsive-popover"
+import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../setup/axe"
@@ -755,5 +757,158 @@ describe("ResponsivePopover in Playwright Chromium", () => {
     await expect.element(dialog).not.toBeInTheDocument()
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("cleans up detached trigger registrations after re-renders and unmount (F1 regression)", async () => {
+    await page.viewport(1200, 800)
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const stablePayload = { label: "stable-item" }
+
+    function DetachedLifecycleHarness() {
+      const [mounted, setMounted] = useState(true)
+      const [count, setCount] = useState(0)
+
+      return (
+        <div>
+          <Button type="button" onClick={() => setCount((n) => n + 1)}>
+            Rerender ({count})
+          </Button>
+          <Button type="button" onClick={() => setMounted(false)}>
+            Unmount trigger
+          </Button>
+          {mounted ? (
+            <ResponsivePopoverTrigger
+              id="detached-popover-trigger"
+              handle={handle}
+              payload={stablePayload}
+              render={<Button variant="outline" />}
+            >
+              Detached trigger ({count})
+            </ResponsivePopoverTrigger>
+          ) : null}
+          <ResponsivePopover handle={handle}>
+            {({ payload }) => (
+              <ResponsivePopoverContent aria-label="Detached popover">
+                <p>{payload?.label ?? "empty"}</p>
+              </ResponsivePopoverContent>
+            )}
+          </ResponsivePopover>
+        </div>
+      )
+    }
+
+    const view = await render(<DetachedLifecycleHarness />)
+    expect(handle.getTriggerIds()).toEqual(["detached-popover-trigger"])
+
+    // Re-render multiple times to trigger ref re-attachment
+    await page.getByRole("button", { name: "Rerender (0)" }).click()
+    await page.getByRole("button", { name: "Rerender (1)" }).click()
+    expect(handle.getTriggerIds()).toEqual(["detached-popover-trigger"])
+
+    // Unmount detached trigger -> handle must not retain stale IDs or leaked DOM nodes
+    await page.getByRole("button", { name: "Unmount trigger" }).click()
+    await expect.poll(() => handle.getTriggerIds()).toEqual([])
+    expect(handle.getTrigger("detached-popover-trigger")).toBeUndefined()
+
+    await view.unmount()
+  })
+
+  it("routes overlay actions.close() through onOpenChange + details.cancel() and notifies controlled unanchored guard (F10 regression)", async () => {
+    await page.viewport(1200, 800)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Uncontrolled without handle: actions.close() fires onOpenChange and respects details.cancel()
+    let shouldCancel = true
+    const uncontrolledReasons: string[] = []
+
+    function OverlayCloseButton() {
+      const { actions } = useResponsiveOverlay()
+      return (
+        <Button type="button" onClick={() => actions.close()}>
+          Imperative overlay close
+        </Button>
+      )
+    }
+
+    const uncontrolledView = await render(
+      <ResponsivePopover
+        defaultOpen
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) {
+            uncontrolledReasons.push(details.reason)
+            if (shouldCancel) {
+              details.cancel()
+            }
+          }
+        }}
+      >
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Open uncontrolled
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent aria-label="Uncontrolled popover">
+          <OverlayCloseButton />
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const uncontrolledDialog = page.getByRole("dialog", {
+      name: "Uncontrolled popover",
+    })
+    await expect.element(uncontrolledDialog).toBeVisible()
+
+    // Canceled close -> stays open and onOpenChange was invoked
+    await page.getByRole("button", { name: "Imperative overlay close" }).click()
+    expect(uncontrolledReasons).toEqual(["imperative-action"])
+    await expect.element(uncontrolledDialog).toBeVisible()
+
+    // Allowed close -> closes cleanly
+    shouldCancel = false
+    await page.getByRole("button", { name: "Imperative overlay close" }).click()
+    expect(uncontrolledReasons).toEqual([
+      "imperative-action",
+      "imperative-action",
+    ])
+    await expect.element(uncontrolledDialog).not.toBeInTheDocument()
+    await uncontrolledView.unmount()
+
+    // 2. Controlled + handle unanchored guard notifies onOpenChange(false, details)
+    const handle = createResponsiveOverlayHandle<string>()
+    const controlledCalls: Array<{
+      readonly open: boolean
+      readonly reason: string
+    }> = []
+
+    function ControlledUnanchoredProbe() {
+      const [open, setOpen] = useState(true)
+      return (
+        <div>
+          <output data-testid="controlled-open">{String(open)}</output>
+          <ResponsivePopover
+            handle={handle}
+            open={open}
+            onOpenChange={(nextOpen, details) => {
+              controlledCalls.push({ open: nextOpen, reason: details.reason })
+              setOpen(nextOpen)
+            }}
+          >
+            <ResponsivePopoverContent aria-label="Controlled unanchored">
+              <p>Body</p>
+            </ResponsivePopoverContent>
+          </ResponsivePopover>
+        </div>
+      )
+    }
+
+    const controlledView = await render(<ControlledUnanchoredProbe />)
+    await expect
+      .element(page.getByTestId("controlled-open"))
+      .toHaveTextContent("false")
+    expect(controlledCalls).toEqual([
+      { open: false, reason: "imperative-action" },
+    ])
+    expect(handle.isOpen).toBe(false)
+    expect(warnSpy).toHaveBeenCalled()
+
+    await controlledView.unmount()
   })
 })

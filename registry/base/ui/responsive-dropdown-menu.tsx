@@ -6,9 +6,6 @@ import {
   isValidElement,
   use,
   useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -78,11 +75,15 @@ import {
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
-  mergeRefs,
+  isDevEnvironment,
+  resolveAnchoredTriggerId,
+  useDetachedOverlayTrigger,
+  useInlineTriggerRegistry,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  type DrawerSnapPoint,
+  type DrawerSnapPointsConfig,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
@@ -108,20 +109,13 @@ import {
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
 export type ResponsiveDropdownMenuSurface = "dropdown" | "drawer" | "sheet"
+
+function isResponsiveDropdownMenuSurface(
+  value: string | null | undefined,
+): value is ResponsiveDropdownMenuSurface {
+  return value === "dropdown" || value === "drawer" || value === "sheet"
+}
 
 export type ResponsiveDropdownMenuChangeEventDetails =
   | MenuPrimitive.Root.ChangeEventDetails
@@ -133,14 +127,8 @@ export interface ResponsiveDropdownMenuActions {
   readonly close: () => void
 }
 
-export interface ResponsiveDropdownMenuDrawerProps {
+export interface ResponsiveDropdownMenuDrawerProps extends DrawerSnapPointsConfig {
   readonly showSwipeHandle?: boolean | undefined
-  readonly snapPoints?: DrawerSnapPoint[] | undefined
-  readonly snapPoint?: DrawerSnapPoint | null | undefined
-  readonly defaultSnapPoint?: DrawerSnapPoint | null | undefined
-  readonly onSnapPointChange?:
-    DrawerPrimitive.Root.Props["onSnapPointChange"] | undefined
-  readonly snapToSequentialPoints?: boolean | undefined
   readonly disablePointerDismissal?: boolean | undefined
 }
 
@@ -192,25 +180,11 @@ export function resolveDropdownMenuAnchorTriggerId(
   detachedTriggerIds: readonly string[],
   inlineTriggerIds: readonly string[],
 ): string | null {
-  const mounted = new Set<string>([...inlineTriggerIds, ...detachedTriggerIds])
-
-  if (
-    requestedTriggerId !== null &&
-    requestedTriggerId !== undefined &&
-    requestedTriggerId.length > 0
-  ) {
-    return mounted.has(requestedTriggerId) ? requestedTriggerId : null
-  }
-
-  if (inlineTriggerIds.length === 1) {
-    return inlineTriggerIds[0] ?? null
-  }
-
-  if (inlineTriggerIds.length === 0 && detachedTriggerIds.length === 1) {
-    return detachedTriggerIds[0] ?? null
-  }
-
-  return null
+  return resolveAnchoredTriggerId(
+    requestedTriggerId,
+    detachedTriggerIds,
+    inlineTriggerIds,
+  )
 }
 
 interface ResponsiveDropdownMenuInternalContextValue {
@@ -289,35 +263,9 @@ export function ResponsiveDropdownMenu<
   sheetProps,
   children,
 }: ResponsiveDropdownMenuProps<Payload, TBreakpoint>) {
-  const [inlineTriggerIds, setInlineTriggerIds] = useState<readonly string[]>(
-    () => [],
-  )
-  const inlineTriggerIdsRef = useRef<readonly string[]>(inlineTriggerIds)
+  const { inlineTriggerIds, inlineTriggerIdsRef, registerInlineTrigger } =
+    useInlineTriggerRegistry()
 
-  const registerInlineTrigger = useCallback((inlineId: string) => {
-    setInlineTriggerIds((previous) => {
-      if (previous.includes(inlineId)) {
-        return previous
-      }
-      const next = [...previous, inlineId]
-      inlineTriggerIdsRef.current = next
-      return next
-    })
-    return () => {
-      setInlineTriggerIds((previous) => {
-        if (!previous.includes(inlineId)) {
-          return previous
-        }
-        const next = previous.filter((id) => id !== inlineId)
-        inlineTriggerIdsRef.current = next
-        return next
-      })
-    }
-  }, [])
-
-  const internalActionsRef = useRef<ResponsiveDropdownMenuActions | null>(null)
-  const effectiveActionsRef = actionsRef ?? internalActionsRef
-  const activeActionsRefHolder = useRef(effectiveActionsRef)
   const drilldownController = useActionSheetDrilldownController()
 
   const activeSurfaceRef = useRef<ResponsiveDropdownMenuSurface>("dropdown")
@@ -436,21 +384,7 @@ export function ResponsiveDropdownMenu<
         return true
       },
     }),
-    [],
-  )
-
-  const drawerSnapPointsConfig = useMemo(
-    () =>
-      drawerProps
-        ? {
-            snapPoints: drawerProps.snapPoints,
-            snapPoint: drawerProps.snapPoint,
-            defaultSnapPoint: drawerProps.defaultSnapPoint,
-            onSnapPointChange: drawerProps.onSnapPointChange,
-            snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-          }
-        : undefined,
-    [drawerProps],
+    [inlineTriggerIdsRef],
   )
 
   const controller = useResponsiveOverlayController<
@@ -468,8 +402,9 @@ export function ResponsiveDropdownMenu<
     defaultModal: true,
     handle,
     triggerId,
-    drawerSnapPoints: drawerSnapPointsConfig,
+    drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDropdownMenu",
+    actionsRef,
     primitiveHandleAdapter: handle ? primitiveHandleAdapter : undefined,
   })
 
@@ -502,15 +437,7 @@ export function ResponsiveDropdownMenu<
     activeMenuHandleRef.current = menuHandle ?? null
     activeDrawerHandleRef.current = drawerHandle ?? null
     activeSheetHandleRef.current = sheetHandle ?? null
-    activeActionsRefHolder.current = effectiveActionsRef
-  }, [
-    drawerHandle,
-    effectiveActionsRef,
-    handle,
-    menuHandle,
-    sheetHandle,
-    surface,
-  ])
+  }, [drawerHandle, handle, menuHandle, sheetHandle, surface])
 
   // Reset open Sheet drill-down levels on any live Breakpoint Surface swap
   // while preserving root overlay open state (ADR-0006 Invariant 3).
@@ -552,18 +479,20 @@ export function ResponsiveDropdownMenu<
         '[shadcn-extended] ResponsiveDropdownMenu: Cannot open anchored "dropdown" Surface without a mounted trigger. Pass a mounted trigger id to `handle.open(triggerId)` or mount a single trigger as fallback; closing gracefully.',
       )
     }
-    handle.syncState({ open: false })
-  }, [controller.open, controller.triggerId, handle, inlineTriggerIds, surface])
-
-  const closeAll = useCallback(() => {
-    drilldownController.reset()
-    const currentActions = activeActionsRefHolder.current.current
-    if (currentActions !== null) {
-      currentActions.close()
-      return
-    }
     controller.contextValue.actions.close()
-  }, [controller.contextValue.actions, drilldownController])
+  }, [
+    controller.contextValue.actions,
+    controller.open,
+    controller.triggerId,
+    handle,
+    inlineTriggerIds,
+    surface,
+  ])
+
+  const closeAll = useCallback(
+    () => controller.contextValue.actions.close(),
+    [controller.contextValue.actions],
+  )
 
   const handleSheetOpenChange = useCallback(
     (
@@ -611,7 +540,7 @@ export function ResponsiveDropdownMenu<
               modal={resolveDropdownMenuModal(controller.modal)}
               onOpenChange={controller.onOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={effectiveActionsRef}
+              actionsRef={controller.actionsRef}
               handle={menuHandle as MenuPrimitive.Handle<unknown> | undefined}
               triggerId={dropdownTriggerId}
               defaultTriggerId={defaultTriggerId}
@@ -633,7 +562,7 @@ export function ResponsiveDropdownMenu<
               disablePointerDismissal={drawerProps?.disablePointerDismissal}
               onOpenChange={controller.onOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={effectiveActionsRef}
+              actionsRef={controller.actionsRef}
               handle={
                 drawerHandle as DrawerPrimitive.Handle<unknown> | undefined
               }
@@ -650,7 +579,7 @@ export function ResponsiveDropdownMenu<
               disablePointerDismissal={sheetProps?.disablePointerDismissal}
               onOpenChange={handleSheetOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={effectiveActionsRef}
+              actionsRef={controller.actionsRef}
               handle={
                 sheetHandle as DialogPrimitive.Handle<unknown> | undefined
               }
@@ -729,8 +658,20 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   const overlayContext = useOptionalResponsiveOverlay()
   const internalContext = use(ResponsiveDropdownMenuInternalContext)
   const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
-  const generatedId = useId()
-  const elementRef = useRef<HTMLElement | null>(null)
+  const {
+    triggerId: effectiveId,
+    triggerRef: mergedRef,
+    isDetached,
+  } = useDetachedOverlayTrigger<Payload, HTMLElement>({
+    handle: handleProp,
+    id: idProp,
+    payload,
+    overlayContext,
+    userRef: ref,
+    registerInlineTrigger: internalContext?.hasHandle
+      ? internalContext.registerInlineTrigger
+      : undefined,
+  })
 
   if (overlayContext === null && handleProp === undefined) {
     throw new Error(
@@ -738,55 +679,18 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     )
   }
 
-  const isDetached = handleProp !== undefined
-  const activeSurface: ResponsiveDropdownMenuSurface = isDetached
-    ? ((detachedSnapshot.activeSurface as ResponsiveDropdownMenuSurface | null) ??
-      "dropdown")
-    : (overlayContext!.state.surface as ResponsiveDropdownMenuSurface)
-  const activeEdge: EdgeDirection | undefined = isDetached
-    ? undefined
-    : overlayContext!.state.edge
-
-  const needsStableInlineId =
-    !isDetached && (internalContext?.hasHandle ?? false)
-  const effectiveId =
-    idProp ?? (isDetached || needsStableInlineId ? generatedId : undefined)
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isDetached || handleProp === undefined || effectiveId === undefined) {
-      return
-    }
-    return handleProp.registerTrigger(effectiveId, {
-      payload,
-      element: elementRef.current,
-    })
-  }, [effectiveId, handleProp, isDetached, payload])
-
-  useIsomorphicLayoutEffect(() => {
-    if (
-      isDetached ||
-      internalContext === null ||
-      !internalContext.hasHandle ||
-      effectiveId === undefined
-    ) {
-      return
-    }
-    return internalContext.registerInlineTrigger(effectiveId)
-  }, [effectiveId, internalContext, isDetached])
-
-  const handleElementRef = (node: HTMLElement | null) => {
-    elementRef.current = node
-    if (!isDetached && overlayContext !== null) {
-      overlayContext.actions.setTriggerElement(node)
-    }
-    if (isDetached && handleProp !== undefined && effectiveId !== undefined) {
-      if (node !== null) {
-        handleProp.registerTrigger(effectiveId, { payload, element: node })
-      }
-    }
-  }
-
-  const mergedRef = mergeRefs<HTMLElement>(handleElementRef, ref)
+  const activeSurface: ResponsiveDropdownMenuSurface =
+    !isDetached &&
+    overlayContext !== null &&
+    isResponsiveDropdownMenuSurface(overlayContext.state.surface)
+      ? overlayContext.state.surface
+      : isResponsiveDropdownMenuSurface(detachedSnapshot.activeSurface)
+        ? detachedSnapshot.activeSurface
+        : "dropdown"
+  const activeEdge: EdgeDirection | undefined =
+    !isDetached && overlayContext !== null
+      ? overlayContext.state.edge
+      : undefined
 
   if (activeSurface === "dropdown") {
     const menuHandle = handleProp
@@ -950,10 +854,7 @@ export interface ResponsiveDropdownMenuContentProps
   readonly showCloseButton?: boolean | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
-  readonly className?:
-    | string
-    | ((state: ResponsiveDropdownMenuPopupState) => string | undefined)
-    | undefined
+  readonly className?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsiveDropdownMenuPopupState) => CSSProperties | undefined)
@@ -1022,7 +923,7 @@ export function ResponsiveDropdownMenuContent({
         sideOffset={sideOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={className as MenuPrimitive.Popup.Props["className"]}
+        className={className}
         style={style as MenuPrimitive.Popup.Props["style"]}
         render={render as MenuPrimitive.Popup.Props["render"]}
         {...dropdownAriaProps}
@@ -1072,7 +973,7 @@ export function ResponsiveDropdownMenuContent({
           innerDataSlot="responsive-dropdown-menu-inner"
           initialFocus={initialFocus}
           finalFocus={finalFocus}
-          className={className as DrawerPrimitive.Popup.Props["className"]}
+          className={className}
           style={style as DrawerPrimitive.Popup.Props["style"]}
           render={render as DrawerPrimitive.Popup.Props["render"]}
           {...popupAriaProps}
@@ -1107,7 +1008,7 @@ export function ResponsiveDropdownMenuContent({
         data-edge={edge}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
-        className={className as DialogPrimitive.Popup.Props["className"]}
+        className={className}
         style={style as DialogPrimitive.Popup.Props["style"]}
         render={render as DialogPrimitive.Popup.Props["render"]}
         {...popupAriaProps}
@@ -1788,6 +1689,7 @@ export function ResponsiveDropdownMenuSubContent({
 
   return (
     <ActionSheetSubContent
+      ref={ref}
       data-surface={state.surface}
       data-edge={edge}
       title={title}

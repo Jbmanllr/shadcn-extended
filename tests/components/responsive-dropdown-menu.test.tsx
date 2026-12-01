@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1251,5 +1251,235 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
     await view.unmount()
+  })
+
+  it("cleans up detached trigger registrations after re-renders and unmount (F1 regression)", async () => {
+    await page.viewport(1440, 900)
+    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    const stablePayload = { id: "stable-row" }
+
+    function DetachedMenuHarness() {
+      const [mounted, setMounted] = useState(true)
+      const [count, setCount] = useState(0)
+
+      return (
+        <div>
+          <Button type="button" onClick={() => setCount((n) => n + 1)}>
+            Rerender menu ({count})
+          </Button>
+          <Button type="button" onClick={() => setMounted(false)}>
+            Unmount menu trigger
+          </Button>
+          {mounted ? (
+            <ResponsiveDropdownMenuTrigger
+              id="detached-menu-trigger"
+              handle={handle}
+              payload={stablePayload}
+              render={<Button variant="outline" />}
+            >
+              Detached menu ({count})
+            </ResponsiveDropdownMenuTrigger>
+          ) : null}
+          <ResponsiveDropdownMenu handle={handle}>
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        </div>
+      )
+    }
+
+    const view = await render(<DetachedMenuHarness />)
+    expect(handle.getTriggerIds()).toEqual(["detached-menu-trigger"])
+
+    await page.getByRole("button", { name: "Rerender menu (0)" }).click()
+    await page.getByRole("button", { name: "Rerender menu (1)" }).click()
+    expect(handle.getTriggerIds()).toEqual(["detached-menu-trigger"])
+
+    await page.getByRole("button", { name: "Unmount menu trigger" }).click()
+    await expect.poll(() => handle.getTriggerIds()).toEqual([])
+    expect(handle.getTrigger("detached-menu-trigger")).toBeUndefined()
+
+    await view.unmount()
+  })
+
+  it("forwards ref on ResponsiveDropdownMenuSubContent to the submenu list element on Drawer and Sheet (F2 regression)", async () => {
+    const captured: { current: HTMLDivElement | null } = { current: null }
+    const readCaptured = (): HTMLDivElement | null => captured.current
+
+    function SubContentRefHarness() {
+      const localRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <ResponsiveDropdownMenu
+          defaultOpen
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+        >
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Menu with sub ref
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuSub>
+              <ResponsiveDropdownMenuSubTrigger>
+                Share
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuSubContent
+                ref={(node) => {
+                  localRef.current = node
+                  captured.current = node
+                }}
+              >
+                <ResponsiveDropdownMenuItem>
+                  Copy link
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuSubContent>
+            </ResponsiveDropdownMenuSub>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>
+      )
+    }
+
+    // Drawer surface
+    await page.viewport(390, 844)
+    const drawerView = await render(<SubContentRefHarness />)
+    await page.getByRole("menuitem", { name: "Share" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Copy link" }))
+      .toBeVisible()
+    const drawerSubEl = readCaptured()
+    expect(drawerSubEl).toBeInstanceOf(HTMLDivElement)
+    expect(drawerSubEl?.getAttribute("role")).toBe("menu")
+    expect(drawerSubEl?.getAttribute("data-surface")).toBe("drawer")
+    await drawerView.unmount()
+
+    // Sheet surface
+    captured.current = null
+    await page.viewport(768, 800)
+    const sheetView = await render(<SubContentRefHarness />)
+    await page.getByRole("menuitem", { name: "Share" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Copy link" }))
+      .toBeVisible()
+    const sheetSubEl = readCaptured()
+    expect(sheetSubEl).toBeInstanceOf(HTMLDivElement)
+    expect(sheetSubEl?.getAttribute("role")).toBe("menu")
+    expect(sheetSubEl?.getAttribute("data-surface")).toBe("sheet")
+    await sheetView.unmount()
+  })
+
+  it("preserves nested submenus when details.cancel() vetoes closeAll() and supports controlled dismissal on Drawer and Sheet (F10 regression)", async () => {
+    for (const { label, width } of [
+      { label: "drawer", width: 390 },
+      { label: "sheet", width: 768 },
+    ] as const) {
+      await page.viewport(width, 844)
+      let allowClose = false
+      const reasons: string[] = []
+
+      function ControlledVetoMenu() {
+        const [open, setOpen] = useState(true)
+        return (
+          <div>
+            <output data-testid={`menu-open-${label}`}>{String(open)}</output>
+            <ResponsiveDropdownMenu
+              open={open}
+              responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+              onOpenChange={(nextOpen, details) => {
+                if (!nextOpen) {
+                  reasons.push(details.reason)
+                  if (!allowClose) {
+                    details.cancel()
+                    return
+                  }
+                }
+                setOpen(nextOpen)
+              }}
+            >
+              <ResponsiveDropdownMenuTrigger
+                render={<Button variant="outline" />}
+              >
+                Open {label}
+              </ResponsiveDropdownMenuTrigger>
+              <ResponsiveDropdownMenuContent>
+                <ResponsiveDropdownMenuSub>
+                  <ResponsiveDropdownMenuSubTrigger>
+                    Share
+                  </ResponsiveDropdownMenuSubTrigger>
+                  <ResponsiveDropdownMenuSubContent>
+                    <ResponsiveDropdownMenuItem>
+                      Copy link
+                    </ResponsiveDropdownMenuItem>
+                  </ResponsiveDropdownMenuSubContent>
+                </ResponsiveDropdownMenuSub>
+              </ResponsiveDropdownMenuContent>
+            </ResponsiveDropdownMenu>
+          </div>
+        )
+      }
+
+      const view = await render(<ControlledVetoMenu />)
+      await page.getByRole("menuitem", { name: "Share" }).click()
+      const copyLink = page.getByRole("menuitem", { name: "Copy link" })
+      await expect.element(copyLink).toBeVisible()
+
+      // Vetoed closeAll() -> root AND nested submenu must stay open!
+      await copyLink.click()
+      expect(reasons).toEqual(["imperative-action"])
+      await expect.element(copyLink).toBeVisible()
+      await expect
+        .element(page.getByTestId(`menu-open-${label}`))
+        .toHaveTextContent("true")
+
+      // Now allow dismissal -> controlled menu closes cleanly
+      allowClose = true
+      await copyLink.click()
+      expect(reasons).toEqual(["imperative-action", "imperative-action"])
+      await expect
+        .element(page.getByTestId(`menu-open-${label}`))
+        .toHaveTextContent("false")
+      await expect.element(copyLink).not.toBeInTheDocument()
+
+      await view.unmount()
+    }
+
+    // Controlled + handle unanchored guard on "dropdown" notifies onOpenChange(false, details)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await page.viewport(1440, 900)
+    const handle = createResponsiveOverlayHandle<string>()
+    const unanchoredCalls: Array<{
+      readonly open: boolean
+      readonly reason: string
+    }> = []
+
+    function ControlledUnanchoredDropdown() {
+      const [open, setOpen] = useState(true)
+      return (
+        <div>
+          <output data-testid="dropdown-unanchored-open">{String(open)}</output>
+          <ResponsiveDropdownMenu
+            handle={handle}
+            open={open}
+            onOpenChange={(nextOpen, details) => {
+              unanchoredCalls.push({ open: nextOpen, reason: details.reason })
+              setOpen(nextOpen)
+            }}
+          >
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>Edit</ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        </div>
+      )
+    }
+
+    const unanchoredView = await render(<ControlledUnanchoredDropdown />)
+    await expect
+      .element(page.getByTestId("dropdown-unanchored-open"))
+      .toHaveTextContent("false")
+    expect(unanchoredCalls).toEqual([
+      { open: false, reason: "imperative-action" },
+    ])
+    expect(handle.isOpen).toBe(false)
+    expect(warnSpy).toHaveBeenCalled()
+    await unanchoredView.unmount()
   })
 })

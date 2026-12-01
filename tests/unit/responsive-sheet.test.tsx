@@ -103,6 +103,8 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
 
     expect(firstPass).toBe(secondPass)
     expect(firstPass).toContain('data-slot="sheet-trigger"')
+    expect(firstPass).toContain('data-surface="sheet"')
+    expect(firstPass).toContain('data-edge="right"')
     expect(firstPass).toContain("Open sheet")
     expect(firstPass).not.toContain('data-slot="drawer-trigger"')
   })
@@ -125,6 +127,8 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
     )
 
     expect(html).toContain('data-slot="drawer-trigger"')
+    expect(html).toContain('data-surface="drawer"')
+    expect(html).toContain('data-edge="right"')
     expect(html).toContain("Open drawer")
     expect(html).not.toContain('data-slot="sheet-trigger"')
   })

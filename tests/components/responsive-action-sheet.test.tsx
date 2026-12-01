@@ -965,4 +965,142 @@ describe("responsive-action-sheet in Chromium", () => {
       .poll(() => document.activeElement)
       .toBe(statusTrigger.element())
   })
+
+  it("honors defaultOpen and controlled open/onOpenChange on ActionSheetSub when rendered on Sheet (F9 regression)", async () => {
+    await page.viewport(900, 768)
+
+    // 1. Uncontrolled defaultOpen={true} opens the submenu immediately on mount
+    const defaultOpenChange = vi.fn()
+    const defaultOpenView = await render(
+      <SheetActionSheetHarness defaultOpen>
+        <ActionSheetSub
+          id="share-default"
+          title="Share"
+          defaultOpen
+          onOpenChange={defaultOpenChange}
+        >
+          <ActionSheetSubTrigger>Share</ActionSheetSubTrigger>
+          <ActionSheetSubContent>
+            <ActionSheetItem closeOnClick={false}>Copy link</ActionSheetItem>
+          </ActionSheetSubContent>
+        </ActionSheetSub>
+      </SheetActionSheetHarness>,
+    )
+
+    await expect
+      .element(page.getByRole("menuitem", { name: "Copy link" }))
+      .toBeVisible()
+    expect(defaultOpenChange).not.toHaveBeenCalled()
+
+    // Clicking Back pops the submenu and fires onOpenChange(false)
+    await page.getByRole("button", { name: "Back" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Share" }))
+      .toBeVisible()
+    expect(defaultOpenChange).toHaveBeenCalledWith(false)
+    await defaultOpenView.unmount()
+
+    // 2. Controlled open + onOpenChange on Sheet Sub
+    const controlledCalls: boolean[] = []
+
+    function ControlledSheetSubDemo({
+      subOpen,
+      onSubOpenChange,
+    }: {
+      readonly subOpen: boolean
+      readonly onSubOpenChange: (next: boolean) => void
+    }) {
+      return (
+        <SheetActionSheetHarness defaultOpen>
+          <ActionSheetSub
+            id="share-controlled"
+            title="Share Controlled"
+            open={subOpen}
+            onOpenChange={onSubOpenChange}
+          >
+            <ActionSheetSubTrigger>Share Controlled</ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem closeOnClick={false}>
+                Controlled Leaf
+              </ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </SheetActionSheetHarness>
+      )
+    }
+
+    let currentSubOpen = false
+    let blockClose = false
+    const handleControlledSubOpenChange = (next: boolean) => {
+      controlledCalls.push(next)
+      if (!next && blockClose) {
+        return
+      }
+      currentSubOpen = next
+      void controlledView.rerender(
+        <ControlledSheetSubDemo
+          subOpen={currentSubOpen}
+          onSubOpenChange={handleControlledSubOpenChange}
+        />,
+      )
+    }
+
+    const controlledView = await render(
+      <ControlledSheetSubDemo
+        subOpen={currentSubOpen}
+        onSubOpenChange={handleControlledSubOpenChange}
+      />,
+    )
+    const subTrigger = page.getByRole("menuitem", { name: "Share Controlled" })
+    const leaf = page.getByRole("menuitem", { name: "Controlled Leaf" })
+
+    await expect.element(subTrigger).toBeVisible()
+    await expect.element(leaf).not.toBeInTheDocument()
+
+    // Clicking SubTrigger delegates to onOpenChange(true) -> parent sets open=true -> drills in
+    await subTrigger.click()
+    expect(controlledCalls).toEqual([true])
+    await expect.element(leaf).toBeVisible()
+
+    // Clicking Back delegates to onOpenChange(false) -> parent sets open=false -> pops back
+    await page.getByRole("button", { name: "Back" }).click()
+    expect(controlledCalls).toEqual([true, false])
+    await expect.element(subTrigger).toBeVisible()
+    await expect.poll(() => document.activeElement).toBe(subTrigger.element())
+
+    // Programmatic open=true pushes onto drilldown without firing redundant onOpenChange
+    currentSubOpen = true
+    await controlledView.rerender(
+      <ControlledSheetSubDemo
+        subOpen={currentSubOpen}
+        onSubOpenChange={handleControlledSubOpenChange}
+      />,
+    )
+    await expect.element(leaf).toBeVisible()
+    expect(controlledCalls).toEqual([true, false])
+
+    // Escape delegates to onOpenChange(false) and pops when allowed
+    await userEvent.keyboard("{Escape}")
+    expect(controlledCalls).toEqual([true, false, false])
+    await expect.element(subTrigger).toBeVisible()
+
+    // When parent refuses to close (blockClose=true), Back & Escape keep submenu open
+    blockClose = true
+    currentSubOpen = true
+    await controlledView.rerender(
+      <ControlledSheetSubDemo
+        subOpen={currentSubOpen}
+        onSubOpenChange={handleControlledSubOpenChange}
+      />,
+    )
+    await expect.element(leaf).toBeVisible()
+    await page.getByRole("button", { name: "Back" }).click()
+    expect(controlledCalls).toEqual([true, false, false, false])
+    await expect.element(leaf).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    expect(controlledCalls).toEqual([true, false, false, false, false])
+    await expect.element(leaf).toBeVisible()
+
+    await controlledView.unmount()
+  })
 })
