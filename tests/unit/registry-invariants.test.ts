@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 
+import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
 import {
+  validateCapabilityIsolation,
   validateImportSpecifier,
   validateManifestRegistryDependency,
 } from "../../scripts/check-registry-invariants.mjs"
@@ -88,5 +90,82 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         "registry/base/ui/date-picker-base.manifest.json",
       ),
     ).toBeNull()
+  })
+
+  it("verifies Tier 2 capability isolation across the full transitive registry graph", () => {
+    const registry = assembleRegistryObject()
+    expect(validateCapabilityIsolation(registry.items)).toEqual([])
+
+    const leakyItems = [
+      {
+        name: "responsive-faceted-filter",
+        dependencies: [],
+        registryDependencies: ["Jbmanllr/shadcn-extended/helper-a"],
+      },
+      {
+        name: "helper-a",
+        dependencies: [],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/responsive-filters",
+          "Jbmanllr/shadcn-extended/responsive-action-sheet",
+          "Jbmanllr/shadcn-extended/responsive-command",
+        ],
+      },
+      {
+        name: "responsive-command",
+        dependencies: ["cmdk", "@radix-ui/react-dialog"],
+        registryDependencies: ["Jbmanllr/shadcn-extended/selection-commit"],
+      },
+      {
+        name: "responsive-context-menu",
+        dependencies: [],
+        registryDependencies: ["dropdown-menu"],
+      },
+    ]
+
+    const errors = validateCapabilityIsolation(leakyItems)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("responsive-filters"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("responsive-action-sheet"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("responsive-command"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-command") && e.includes("selection-commit"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) => e.includes("responsive-command") && e.includes("cmdk"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) => e.includes("responsive-command") && e.includes("@radix-ui/"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-context-menu") && e.includes("dropdown-menu"),
+      ),
+    ).toBe(true)
   })
 })

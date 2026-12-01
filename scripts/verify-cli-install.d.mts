@@ -45,6 +45,8 @@ export interface LoopbackRegistryServer {
   readonly close: () => Promise<void>
 }
 
+export const PRECUSTOMIZED_HOST_PRIMITIVES: readonly string[]
+
 export function collectTargetRegistryItems(registryObj: {
   readonly items: readonly Record<string, unknown>[]
 }): TargetRegistryItems
@@ -58,6 +60,12 @@ export function findUnrewrittenAliasImports(
   srcDir: string,
   forbiddenPrefix?: string,
 ): AliasViolation[]
+
+export function scaffoldPrecustomizedHostPrimitives(
+  uiDir: string,
+): Map<string, string>
+
+export function verifyBuiltCapabilityIsolation(builtDir: string): void
 
 export function startLoopbackRegistryServer(
   outputDir: string,

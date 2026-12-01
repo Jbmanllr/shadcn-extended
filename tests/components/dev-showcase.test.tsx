@@ -16,7 +16,7 @@ describe("Tier 1 Vite dev harness showcase", () => {
       .mockImplementation(() => {})
 
     await page.viewport(1280, 900)
-    await render(<App />)
+    const view = await render(<App />)
 
     await expect
       .element(page.getByRole("heading", { name: "shadcn-extended" }))
@@ -76,6 +76,7 @@ describe("Tier 1 Vite dev harness showcase", () => {
     await expect.element(desktopSheet).not.toBeInTheDocument()
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
   })
 
   it("adapts demos across Breakpoints and ResponsiveProvider presets", async () => {
@@ -84,7 +85,7 @@ describe("Tier 1 Vite dev harness showcase", () => {
       .mockImplementation(() => {})
 
     await page.viewport(1280, 900)
-    await render(<App />)
+    const view = await render(<App />)
 
     // Switch ResponsiveProvider preset to Left Sheet / Top Drawer.
     await page
@@ -123,5 +124,107 @@ describe("Tier 1 Vite dev harness showcase", () => {
       .toHaveTextContent("Input Capability: coarse")
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+})
+
+describe("Tier 2 Vite dev harness showcase", () => {
+  it("mounts all 8 runnable Tier 2 demos alongside Tier 1 on desktop with zero console errors and passes axe", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    const tier2Regions = [
+      "ResponsiveCombobox",
+      "ResponsiveCommand",
+      "ResponsiveDatePicker",
+      "ResponsiveDateRangePicker",
+      "ResponsiveSelect",
+      "ResponsiveContextMenu",
+      "ResponsiveFacetedFilter",
+      "ResponsiveFilters",
+    ] as const
+
+    for (const regionName of tier2Regions) {
+      await expect
+        .element(page.getByRole("region", { name: regionName }))
+        .toBeVisible()
+    }
+
+    const baseAxe = await runAxe(document.body)
+    expect(baseAxe.violations).toEqual([])
+
+    // Open and close ResponsiveCommandDialog on desktop ("dialog" Native Surface).
+    const commandSection = page.getByRole("region", {
+      name: "ResponsiveCommand",
+    })
+    await commandSection
+      .getByRole("button", { name: /Open Command Palette/i })
+      .click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Command Palette" }))
+      .toHaveAttribute("data-surface", "dialog")
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(page.getByRole("dialog", { name: "Command Palette" }))
+      .not.toBeInTheDocument()
+
+    // Open and close ResponsiveDatePicker on desktop ("popover" Native Surface).
+    const datePickerSection = page.getByRole("region", {
+      name: "ResponsiveDatePicker",
+    })
+    await datePickerSection
+      .getByRole("button", { name: /Pick a date/i })
+      .click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Schedule date" }))
+      .toHaveAttribute("data-surface", "popover")
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(page.getByRole("dialog", { name: "Schedule date" }))
+      .not.toBeInTheDocument()
+
+    // Verify ResponsiveFilters renders inline bar controls on desktop.
+    const filtersSection = page.getByRole("region", {
+      name: "ResponsiveFilters",
+    })
+    await expect
+      .element(filtersSection.getByRole("button", { name: /Status/i }))
+      .toBeVisible()
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("adapts Tier 2 showcase demos to Drawer on phone width with zero console errors and passes axe", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(390, 844)
+    const view = await render(<App />)
+
+    const filtersSection = page.getByRole("region", {
+      name: "ResponsiveFilters",
+    })
+    await filtersSection.getByRole("button", { name: /Filters/i }).click()
+    const filtersDrawer = page.getByRole("dialog", { name: "Filters" })
+    await expect
+      .element(filtersDrawer)
+      .toHaveAttribute("data-surface", "drawer")
+
+    const mobileAxe = await runAxe(document.body)
+    expect(mobileAxe.violations).toEqual([])
+
+    await filtersDrawer.getByRole("button", { name: "Cancel" }).click()
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
   })
 })

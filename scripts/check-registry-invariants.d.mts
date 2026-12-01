@@ -12,3 +12,7 @@ export function validateManifestRegistryDependency(
   regDep: string,
   relManifest: string,
 ): string | null
+
+export function validateCapabilityIsolation(
+  items: readonly Record<string, unknown>[],
+): string[]

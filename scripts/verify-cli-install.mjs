@@ -6,6 +6,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { assembleRegistryObject } from "./build-registry.mjs"
+import { validateCapabilityIsolation } from "./check-registry-invariants.mjs"
 import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -20,6 +21,26 @@ const INTERNAL_UI_ITEMS = new Set([
   "selection-commit",
   "date-picker-base",
 ])
+
+export const PRECUSTOMIZED_HOST_PRIMITIVES = Object.freeze([
+  "badge",
+  "calendar",
+  "command",
+  "context-menu",
+  "drawer",
+  "select",
+])
+
+const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
+  command: [
+    'import type { ReactNode } from "react"',
+    "",
+    "export function Command({ children }: { readonly children?: ReactNode }) {",
+    '  return <div data-slot="custom-host-command">{children}</div>',
+    "}",
+    "",
+  ].join("\n"),
+}
 
 const BARREL_FILENAMES = new Set([
   "index.ts",
@@ -286,6 +307,60 @@ function runCommandOrThrow(command, args, options = {}) {
   })
 }
 
+export function scaffoldPrecustomizedHostPrimitives(uiDir) {
+  fs.mkdirSync(uiDir, { recursive: true })
+  const sentinels = new Map()
+
+  for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
+    const stockPath = path.join(
+      rootDir,
+      "src",
+      "components",
+      "ui",
+      `${primitive}.tsx`,
+    )
+    const baseSource = fs.existsSync(stockPath)
+      ? fs.readFileSync(stockPath, "utf8")
+      : PRECUSTOMIZED_SYNTHETIC_HOST_FILES[primitive]
+
+    if (typeof baseSource !== "string") {
+      throw new Error(
+        `Unable to scaffold pre-customized host primitive "${primitive}": missing stock file and synthetic template`,
+      )
+    }
+
+    const sentinelTag = `CUSTOM_HOST_${primitive.toUpperCase().replaceAll("-", "_")}_SENTINEL`
+    const destPath = path.join(uiDir, `${primitive}.tsx`)
+    const customizedContent = `${baseSource}\n// ${sentinelTag}\n`
+    fs.writeFileSync(destPath, customizedContent, "utf8")
+    sentinels.set(destPath, customizedContent)
+  }
+
+  return sentinels
+}
+
+export function verifyBuiltCapabilityIsolation(builtDir) {
+  const builtItems = []
+  for (const fileName of fs.readdirSync(builtDir)) {
+    if (!fileName.endsWith(".json") || fileName === "registry.json") {
+      continue
+    }
+    const parsed = JSON.parse(
+      fs.readFileSync(path.join(builtDir, fileName), "utf8"),
+    )
+    if (typeof parsed?.name === "string") {
+      builtItems.push(parsed)
+    }
+  }
+
+  const errors = validateCapabilityIsolation(builtItems)
+  if (errors.length > 0) {
+    throw new Error(
+      `Built registry capability isolation failed:\n${errors.map((err) => `  - ${err}`).join("\n")}`,
+    )
+  }
+}
+
 function resolveAliasToSrcPath(alias, fixtureDir) {
   if (alias.startsWith("@/")) {
     return path.join(fixtureDir, "src", alias.slice(2))
@@ -363,24 +438,10 @@ function scaffoldConsumerFixture({
     "utf8",
   )
 
-  const sentinels = new Map()
+  let sentinels = new Map()
   if (precustomizeHostPrimitives) {
     const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
-    fs.mkdirSync(uiDir, { recursive: true })
-
-    for (const primitive of ["drawer", "badge"]) {
-      const stockPath = path.join(
-        rootDir,
-        "src",
-        "components",
-        "ui",
-        `${primitive}.tsx`,
-      )
-      const destPath = path.join(uiDir, `${primitive}.tsx`)
-      const customizedContent = `${fs.readFileSync(stockPath, "utf8")}\n// CUSTOM_HOST_${primitive.toUpperCase()}_SENTINEL\n`
-      fs.writeFileSync(destPath, customizedContent, "utf8")
-      sentinels.set(destPath, customizedContent)
-    }
+    sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
   }
 
   return { componentsJson, sentinels }
@@ -418,6 +479,9 @@ function writeConsumerSmokeFile({
 
   if (includeBadgeImport) {
     lines.push(`import { Badge } from "${componentsJson.aliases.ui}/badge"`)
+    lines.push(
+      `import { Command as CustomHostCommand } from "${componentsJson.aliases.ui}/command"`,
+    )
   }
 
   const refs = Array.from({ length: idx }, (_, i) => {
@@ -431,7 +495,7 @@ function writeConsumerSmokeFile({
   })
 
   if (includeBadgeImport) {
-    refs.push("Badge")
+    refs.push("Badge", "CustomHostCommand")
   }
 
   lines.push(`export const verifiedExports = [${refs.join(", ")}] as const`)
@@ -590,6 +654,9 @@ async function runCliVerification(mode) {
         )
       }
     }
+
+    // Verify strict Tier 2 capability isolation across built flat dependency graphs.
+    verifyBuiltCapabilityIsolation(builtDir)
 
     const scenarios =
       mode === "multi-style"

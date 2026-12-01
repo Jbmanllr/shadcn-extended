@@ -5,10 +5,13 @@ import { describe, expect, it } from "vitest"
 
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
 import {
+  PRECUSTOMIZED_HOST_PRIMITIVES,
   collectTargetRegistryItems,
   createFixtureConfig,
   findUnrewrittenAliasImports,
+  scaffoldPrecustomizedHostPrimitives,
   startLoopbackRegistryServer,
+  verifyBuiltCapabilityIsolation,
 } from "../../scripts/verify-cli-install.mjs"
 
 describe("verify-cli-install helpers", () => {
@@ -25,10 +28,21 @@ describe("verify-cli-install helpers", () => {
         "responsive-dropdown-menu",
         "responsive-popover",
         "responsive-sheet",
+        "responsive-combobox",
+        "responsive-command",
+        "responsive-context-menu",
+        "responsive-date-picker",
+        "responsive-date-range-picker",
+        "responsive-faceted-filter",
+        "responsive-filters",
+        "responsive-select",
       ]),
     )
     expect(targets.overlays).not.toContain("responsive-overlay")
     expect(targets.overlays).not.toContain("responsive-action-sheet")
+    expect(targets.overlays).not.toContain("responsive-picker-frame")
+    expect(targets.overlays).not.toContain("selection-commit")
+    expect(targets.overlays).not.toContain("date-picker-base")
 
     expect(targets.hooks).toEqual(
       expect.arrayContaining([
@@ -45,6 +59,14 @@ describe("verify-cli-install helpers", () => {
         "responsive-dropdown-menu-demo",
         "responsive-popover-demo",
         "responsive-sheet-demo",
+        "responsive-combobox-demo",
+        "responsive-command-demo",
+        "responsive-context-menu-demo",
+        "responsive-date-picker-demo",
+        "responsive-date-range-picker-demo",
+        "responsive-faceted-filter-demo",
+        "responsive-filters-demo",
+        "responsive-select-demo",
       ]),
     )
     expect(targets.allTargetNames).toEqual([
@@ -124,6 +146,109 @@ describe("verify-cli-install helpers", () => {
       expect(missingRes.status).toBe(404)
     } finally {
       await server.close()
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it("scaffolds sentinels for all pre-customized host primitives including calendar, select, context-menu, drawer, badge, and pre-existing command", () => {
+    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toEqual(
+      expect.arrayContaining([
+        "badge",
+        "calendar",
+        "command",
+        "context-menu",
+        "drawer",
+        "select",
+      ]),
+    )
+
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-precustom-"),
+    )
+    try {
+      const uiDir = path.join(tmpDir, "ui")
+      const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
+
+      for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
+        const filePath = path.join(uiDir, `${primitive}.tsx`)
+        expect(fs.existsSync(filePath), `Missing ${primitive}.tsx`).toBe(true)
+        const expected = sentinels.get(filePath)
+        expect(expected).toContain(
+          `CUSTOM_HOST_${primitive.toUpperCase().replaceAll("-", "_")}_SENTINEL`,
+        )
+        expect(fs.readFileSync(filePath, "utf8")).toBe(expected)
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it("verifies Tier 2 capability isolation on built flat registry JSONs and rejects transitive leaks", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-built-isolation-"),
+    )
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, "responsive-faceted-filter.json"),
+        JSON.stringify({
+          name: "responsive-faceted-filter",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: [
+            "badge",
+            "http://127.0.0.1:4321/r/responsive-popover.json",
+          ],
+          files: [{ path: "ui/responsive-faceted-filter.tsx", content: "" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "responsive-command.json"),
+        JSON.stringify({
+          name: "responsive-command",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: [
+            "http://127.0.0.1:4321/r/responsive-dialog.json",
+          ],
+          files: [
+            {
+              path: "ui/responsive-command.tsx",
+              content: `import { Autocomplete } from "@base-ui/react/autocomplete"\n`,
+            },
+          ],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "responsive-context-menu.json"),
+        JSON.stringify({
+          name: "responsive-context-menu",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: ["context-menu"],
+          files: [{ path: "ui/responsive-context-menu.tsx", content: "" }],
+        }),
+        "utf8",
+      )
+
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).not.toThrow()
+
+      // Inject a transitive leak via loopback URL and embedded import.
+      fs.writeFileSync(
+        path.join(tmpDir, "responsive-popover.json"),
+        JSON.stringify({
+          name: "responsive-popover",
+          dependencies: [],
+          registryDependencies: [
+            "http://127.0.0.1:4321/r/responsive-action-sheet.json",
+          ],
+          files: [],
+        }),
+        "utf8",
+      )
+
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /responsive-faceted-filter.*responsive-action-sheet/,
+      )
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true })
     }
   })
