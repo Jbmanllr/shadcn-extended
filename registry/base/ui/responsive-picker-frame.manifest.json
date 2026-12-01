@@ -1,0 +1,20 @@
+{
+  "name": "responsive-picker-frame",
+  "type": "registry:ui",
+  "title": "Responsive Picker Frame",
+  "description": "Shared 3-zone vertical flex picker frame (ResponsivePickerFrame, ResponsivePickerHeader, ResponsivePickerScrollBody, ResponsivePickerFooter), touch-safe initialFocus helper (createTouchSafeInitialFocus), CSS-gated bottom Drawer safe-area / --drawer-keyboard-inset clearance, and max-h-dvh Sheet hygiene with zero button or selection-commit dependency.",
+  "dependencies": ["cn"],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-engine"],
+  "files": [
+    {
+      "path": "registry/base/ui/responsive-picker-frame.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "categories": ["responsive", "overlay", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal capability-scoped 3-zone picker frame and touch-safe initialFocus foundation with zero `button` or `selection-commit` dependency.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

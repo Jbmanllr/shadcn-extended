@@ -16,6 +16,8 @@ const repoPkg = JSON.parse(
 const INTERNAL_UI_ITEMS = new Set([
   "responsive-overlay",
   "responsive-action-sheet",
+  "responsive-picker-frame",
+  "selection-commit",
 ])
 
 const BARREL_FILENAMES = new Set([

@@ -1,0 +1,836 @@
+import { useRef, useState } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { cdp, page, userEvent } from "vitest/browser"
+
+import {
+  ResponsivePickerFrame,
+  ResponsivePickerHeader,
+  ResponsivePickerScrollBody,
+} from "@/components/ui/responsive-picker-frame"
+import {
+  ResponsivePopover,
+  ResponsivePopoverContent,
+  ResponsivePopoverDescription,
+  ResponsivePopoverHeader,
+  ResponsivePopoverTitle,
+  ResponsivePopoverTrigger,
+} from "@/components/ui/responsive-popover"
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import {
+  STAGED_ADAPTED_COMMIT_DEFAULTS,
+  SelectionCommitApply,
+  SelectionCommitCancel,
+  SelectionCommitClear,
+  SelectionCommitFooter,
+  SelectionCommitProvider,
+  SelectionCommitReset,
+  areDateRangesEqual,
+  areSetValuesEqual,
+  useSelectionCommit,
+  useSelectionCommitContext,
+  type SelectionCommitInput,
+  type SelectionCommitOpenChangeDetails,
+  type SelectionDateRange,
+  type StagedDismissPolicy,
+} from "@/components/ui/selection-commit"
+import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
+import { runAxe } from "../setup/axe"
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+async function dispatchVerticalSwipeDismiss(
+  element: HTMLElement,
+): Promise<void> {
+  const rect = element.getBoundingClientRect()
+  const startX = Math.round(rect.left + rect.width / 2)
+  const startY = Math.round(rect.top + Math.min(48, rect.height / 3))
+  const endY = Math.round(startY + 260)
+
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: startX, y: startY, id: 1 }],
+  })
+
+  const steps = 8
+  for (let i = 1; i <= steps; i += 1) {
+    const y = Math.round(startY + ((endY - startY) * i) / steps)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: startX, y, id: 1 }],
+    })
+    await nextFrames(1)
+  }
+
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await page.viewport(1024, 768)
+})
+
+const OPTIONS = ["alpha", "beta", "gamma"] as const
+
+interface MultiSelectHarnessProps {
+  readonly responsive?: ResponsiveOverlayInput<"popover">
+  readonly commitMode?: SelectionCommitInput
+  readonly dismissPolicy?: StagedDismissPolicy
+  readonly defaultValue?: string[]
+  readonly defaultOpen?: boolean
+  readonly showAllActions?: boolean
+  readonly isDraftValid?: (value: string[]) => boolean
+  readonly onValueChange?: (next: string[]) => void
+  readonly onCancel?: (
+    draft: string[],
+    details?: SelectionCommitOpenChangeDetails,
+  ) => void
+  readonly onDirtyDismissAttempt?: (
+    details: SelectionCommitOpenChangeDetails,
+  ) => void
+  readonly exposeHandleOpenChange?: (
+    fn: (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => void,
+  ) => void
+}
+
+function MultiSelectPickerHarness({
+  responsive = { base: "drawer", md: "sheet", lg: "popover" },
+  defaultOpen = false,
+  commitMode,
+  dismissPolicy,
+  defaultValue = [],
+  showAllActions = true,
+  isDraftValid,
+  onValueChange,
+  onCancel,
+  onDirtyDismissAttempt,
+  exposeHandleOpenChange,
+}: MultiSelectHarnessProps) {
+  const resolved = useResponsiveSurface(responsive, "popover")
+  const edge = "edge" in resolved ? resolved.edge : undefined
+  const [open, setOpen] = useState(defaultOpen)
+  const popupRef = useRef<HTMLDivElement | null>(null)
+
+  const commit = useSelectionCommit<string[]>({
+    defaultValue,
+    emptyValue: [],
+    onValueChange,
+    surface: resolved.surface,
+    edge,
+    commitMode,
+    defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+    dismissPolicy,
+    isEqual: areSetValuesEqual,
+    isDraftValid,
+    requestClose: () => {
+      setOpen(false)
+    },
+    onCancel,
+    onDirtyDismissAttempt,
+    popupRef,
+  })
+
+  exposeHandleOpenChange?.(commit.handleOpenChange)
+
+  return (
+    <SelectionCommitProvider value={commit.contextValue}>
+      <div
+        data-testid="commit-telemetry"
+        data-surface={commit.meta.activeSurface}
+        data-edge={commit.meta.edge ?? "none"}
+        data-has-vkp={String(commit.meta.hasVirtualKeyboardProvider)}
+        data-mode={commit.state.mode}
+        data-dirty={String(commit.state.isDirty)}
+        data-empty={String(commit.state.isEmpty)}
+        data-can-commit={String(commit.state.canCommit)}
+        data-committed={commit.state.committedValue.join(",")}
+        data-draft={commit.state.value.join(",")}
+        data-open={String(open)}
+      />
+      <ResponsivePopover
+        responsive={responsive}
+        open={open}
+        onOpenChange={(nextOpen, details) => {
+          commit.handleOpenChange(nextOpen, details)
+          if (!details.isCanceled) {
+            setOpen(nextOpen)
+          }
+        }}
+      >
+        <ResponsivePopoverTrigger data-testid="open-picker">
+          Open Picker ({commit.state.committedValue.length})
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent
+          ref={popupRef}
+          className="p-0"
+          data-testid="picker-content"
+        >
+          <ResponsivePickerFrame
+            surface={commit.meta.activeSurface}
+            edge={commit.meta.edge}
+          >
+            <ResponsivePickerHeader>
+              <ResponsivePopoverHeader>
+                <ResponsivePopoverTitle>Select tags</ResponsivePopoverTitle>
+                <ResponsivePopoverDescription>
+                  Choose one or more tags.
+                </ResponsivePopoverDescription>
+              </ResponsivePopoverHeader>
+            </ResponsivePickerHeader>
+            <ResponsivePickerScrollBody>
+              <div className="flex flex-col gap-1 p-3">
+                {OPTIONS.map((option) => {
+                  const selected = commit.state.value.includes(option)
+                  return (
+                    <button
+                      key={option}
+                      type="button"
+                      data-testid={`opt-${option}`}
+                      aria-pressed={selected}
+                      onClick={() => {
+                        commit.actions.select((prev) =>
+                          prev.includes(option)
+                            ? prev.filter((item) => item !== option)
+                            : [...prev, option],
+                        )
+                      }}
+                    >
+                      {option} {selected ? "(selected)" : ""}
+                    </button>
+                  )
+                })}
+              </div>
+            </ResponsivePickerScrollBody>
+            {showAllActions ? (
+              <SelectionCommitFooter>
+                <SelectionCommitClear />
+                <SelectionCommitReset />
+                <SelectionCommitCancel />
+                <SelectionCommitApply />
+              </SelectionCommitFooter>
+            ) : (
+              <SelectionCommitFooter />
+            )}
+          </ResponsivePickerFrame>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>
+    </SelectionCommitProvider>
+  )
+}
+
+function ContextConsumerReadout() {
+  const { state, meta } = useSelectionCommitContext<
+    SelectionDateRange | undefined
+  >()
+  return (
+    <div
+      data-testid="range-readout"
+      data-mode={state.mode}
+      data-dirty={String(state.isDirty)}
+      data-can-commit={String(state.canCommit)}
+      data-from={state.value?.from?.toISOString() ?? ""}
+      data-to={state.value?.to?.toISOString() ?? ""}
+      data-committed-from={state.committedValue?.from?.toISOString() ?? ""}
+      data-committed-to={state.committedValue?.to?.toISOString() ?? ""}
+      data-surface={meta.activeSurface}
+    />
+  )
+}
+
+function DateRangeImmediateHarness({
+  onValueChange,
+}: {
+  readonly onValueChange: (next: SelectionDateRange | undefined) => void
+}) {
+  const responsive = { base: "drawer", lg: "popover" } as const
+  const resolved = useResponsiveSurface(responsive, "popover")
+  const edge = "edge" in resolved ? resolved.edge : undefined
+  const [open, setOpen] = useState(false)
+  const [range, setRange] = useState<SelectionDateRange | undefined>(undefined)
+
+  const DAY_1 = new Date("2026-07-10T00:00:00.000Z")
+  const DAY_2 = new Date("2026-07-15T00:00:00.000Z")
+
+  const commit = useSelectionCommit<SelectionDateRange | undefined>({
+    value: range,
+    isControlled: true,
+    emptyValue: undefined,
+    onValueChange: (next) => {
+      setRange(next)
+      onValueChange(next)
+    },
+    surface: resolved.surface,
+    edge,
+    defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+    isEqual: areDateRangesEqual,
+    isDraftValid: (draft) =>
+      draft === undefined ||
+      (draft.from !== undefined && draft.to !== undefined),
+    closeOnImmediateSelect: true,
+    requestClose: () => {
+      setOpen(false)
+    },
+  })
+
+  return (
+    <SelectionCommitProvider value={commit.contextValue}>
+      <ContextConsumerReadout />
+      <ResponsivePopover
+        responsive={responsive}
+        open={open}
+        onOpenChange={(nextOpen, details) => {
+          commit.handleOpenChange(nextOpen, details)
+          if (!details.isCanceled) {
+            setOpen(nextOpen)
+          }
+        }}
+      >
+        <ResponsivePopoverTrigger data-testid="open-range">
+          Open Range
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent className="p-0">
+          <ResponsivePickerFrame
+            surface={commit.meta.activeSurface}
+            edge={commit.meta.edge}
+          >
+            <ResponsivePickerHeader>
+              <ResponsivePopoverHeader>
+                <ResponsivePopoverTitle>Date range</ResponsivePopoverTitle>
+              </ResponsivePopoverHeader>
+            </ResponsivePickerHeader>
+            <ResponsivePickerScrollBody>
+              <div className="flex gap-2 p-3">
+                <button
+                  type="button"
+                  data-testid="pick-half"
+                  onClick={() => {
+                    commit.actions.select({ from: DAY_1, to: undefined })
+                  }}
+                >
+                  Pick start
+                </button>
+                <button
+                  type="button"
+                  data-testid="pick-complete"
+                  onClick={() => {
+                    commit.actions.select({ from: DAY_1, to: DAY_2 })
+                  }}
+                >
+                  Pick end
+                </button>
+              </div>
+            </ResponsivePickerScrollBody>
+            <SelectionCommitFooter />
+          </ResponsivePickerFrame>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>
+    </SelectionCommitProvider>
+  )
+}
+
+describe("selection-commit in real Chromium", () => {
+  it("supports immediate mode on Native Surface and full staged Apply/Clear/Reset/Cancel lifecycle with 44px touch targets on Drawer & Sheet", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+
+    const view = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        onValueChange={onValueChange}
+        onCancel={onCancel}
+      />,
+    )
+
+    const telemetry = page.getByTestId("commit-telemetry")
+    await expect.element(telemetry).toHaveAttribute("data-surface", "native")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "immediate")
+    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "false")
+
+    // Desktop Native Surface ("popover"): immediate commit, no footer rendered.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+
+    await page.getByTestId("opt-beta").click()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["alpha", "beta"])
+    await userEvent.keyboard("{Escape}")
+    await expect.element(telemetry).toHaveAttribute("data-open", "false")
+
+    // Mobile Drawer ("drawer"): staged commit, 44px touch targets, Clear/Reset/Apply/Cancel.
+    await page.viewport(390, 844)
+    await expect.element(telemetry).toHaveAttribute("data-surface", "drawer")
+    await expect.element(telemetry).toHaveAttribute("data-edge", "bottom")
+    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "true")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
+
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-gamma")).toBeVisible()
+
+    const resetBtn = document.querySelector(
+      '[data-slot="selection-commit-reset"]',
+    ) as HTMLButtonElement
+    const applyBtn = document.querySelector(
+      '[data-slot="selection-commit-apply"]',
+    ) as HTMLButtonElement
+    const clearBtn = document.querySelector(
+      '[data-slot="selection-commit-clear"]',
+    ) as HTMLButtonElement
+    const cancelBtn = document.querySelector(
+      '[data-slot="selection-commit-cancel"]',
+    ) as HTMLButtonElement
+
+    // Verify 44px touch targets on Drawer.
+    expect(applyBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(clearBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(resetBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(cancelBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    // Reset is disabled when clean.
+    expect(resetBtn.disabled).toBe(true)
+
+    // Edit staged draft: does NOT call onValueChange yet, enables Reset.
+    await page.getByTestId("opt-gamma").click()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await expect
+      .element(telemetry)
+      .toHaveAttribute("data-draft", "alpha,beta,gamma")
+    await expect
+      .element(telemetry)
+      .toHaveAttribute("data-committed", "alpha,beta")
+    expect(resetBtn.disabled).toBe(false)
+
+    // Clear empties Staged Draft without closing.
+    await userEvent.click(clearBtn)
+    await expect.element(telemetry).toHaveAttribute("data-empty", "true")
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+
+    // Reset reverts Staged Draft to committedValue without closing and disables Reset.
+    await userEvent.click(resetBtn)
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "false")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    expect(resetBtn.disabled).toBe(true)
+
+    // Edit again and click Apply -> fires onValueChange once and closes.
+    await page.getByTestId("opt-gamma").click()
+    await userEvent.click(applyBtn)
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(onValueChange).toHaveBeenLastCalledWith(["alpha", "beta", "gamma"])
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    // Reopen and click Apply when clean -> closes WITHOUT firing onValueChange.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
+    const applyBtnClean = document.querySelector(
+      '[data-slot="selection-commit-apply"]',
+    ) as HTMLButtonElement
+    await userEvent.click(applyBtnClean)
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    // Switch to Sheet (800x800): verify Cancel discards + calls onCancel + closes + 44px targets.
+    await page.viewport(800, 800)
+    await expect.element(telemetry).toHaveAttribute("data-surface", "sheet")
+    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "false")
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
+
+    const sheetApply = document.querySelector(
+      '[data-slot="selection-commit-apply"]',
+    ) as HTMLButtonElement
+    const sheetCancel = document.querySelector(
+      '[data-slot="selection-commit-cancel"]',
+    ) as HTMLButtonElement
+    expect(sheetApply.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    await page.getByTestId("opt-alpha").click()
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await userEvent.click(sheetCancel)
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    // Zero axe violations on open Sheet & Drawer.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
+    const sheetAxe = await runAxe()
+    expect(sheetAxe.violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("cancels item-press closure in staged mode and enforces dismissPolicy discard, commit, and prevent (including Drawer swipe bounce-back)", async () => {
+    await page.viewport(390, 844)
+
+    // 1. dismissPolicy="discard" (default) + item-press cancellation
+    const onValueChangeDiscard = vi.fn()
+    const onCancelDiscard = vi.fn()
+    const openChangeBox: {
+      current:
+        | ((
+            nextOpen: boolean,
+            details: SelectionCommitOpenChangeDetails,
+          ) => void)
+        | null
+    } = { current: null }
+
+    const discardView = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        dismissPolicy="discard"
+        onValueChange={onValueChangeDiscard}
+        onCancel={onCancelDiscard}
+        exposeHandleOpenChange={(fn) => {
+          openChangeBox.current = fn
+        }}
+      />,
+    )
+
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    await page.getByTestId("opt-beta").click()
+
+    // item-press in staged mode must be canceled.
+    let itemPressCanceled = false
+    openChangeBox.current?.(false, {
+      reason: "item-press",
+      cancel() {
+        itemPressCanceled = true
+      },
+      get isCanceled() {
+        return itemPressCanceled
+      },
+    })
+    expect(itemPressCanceled).toBe(true)
+
+    await userEvent.keyboard("{Escape}")
+    expect(onValueChangeDiscard).not.toHaveBeenCalled()
+    expect(onCancelDiscard).toHaveBeenCalledTimes(1)
+    await expect
+      .poll(
+        () =>
+          page
+            .getByTestId("commit-telemetry")
+            .element()
+            .getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+    await discardView.unmount()
+
+    // 2. dismissPolicy="commit": commits valid dirty draft, discards invalid dirty draft.
+    const onValueChangeCommit = vi.fn()
+    const onCancelCommit = vi.fn()
+    const commitView = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        dismissPolicy="commit"
+        isDraftValid={(draft) => draft.length >= 2}
+        onValueChange={onValueChangeCommit}
+        onCancel={onCancelCommit}
+      />,
+    )
+
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    await page.getByTestId("opt-beta").click()
+    await userEvent.keyboard("{Escape}")
+    expect(onValueChangeCommit).toHaveBeenCalledTimes(1)
+    expect(onValueChangeCommit).toHaveBeenLastCalledWith(["alpha", "beta"])
+    await expect
+      .poll(
+        () =>
+          page
+            .getByTestId("commit-telemetry")
+            .element()
+            .getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    // Now clear to invalid draft (length 0 < 2) and dismiss -> must discard, not commit!
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    const clearBtn = document.querySelector(
+      '[data-slot="selection-commit-clear"]',
+    ) as HTMLButtonElement
+    await userEvent.click(clearBtn)
+    await userEvent.keyboard("{Escape}")
+    expect(onValueChangeCommit).toHaveBeenCalledTimes(1)
+    expect(onCancelCommit).toHaveBeenCalledTimes(1)
+    await commitView.unmount()
+
+    // 3. dismissPolicy="prevent": blocks Escape, backdrop, close-watcher, and Drawer swipe ONLY when dirty; Apply/Cancel always close.
+    const onValueChangePrevent = vi.fn()
+    const onCancelPrevent = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+    const preventOpenChangeBox: {
+      current:
+        | ((
+            nextOpen: boolean,
+            details: SelectionCommitOpenChangeDetails,
+          ) => void)
+        | null
+    } = { current: null }
+
+    const preventView = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        dismissPolicy="prevent"
+        onValueChange={onValueChangePrevent}
+        onCancel={onCancelPrevent}
+        onDirtyDismissAttempt={onDirtyDismissAttempt}
+        exposeHandleOpenChange={(fn) => {
+          preventOpenChangeBox.current = fn
+        }}
+      />,
+    )
+
+    const telemetry = page.getByTestId("commit-telemetry")
+
+    // When clean, Escape closes normally with zero onDirtyDismissAttempt.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    // Open and make dirty.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    await page.getByTestId("opt-beta").click()
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+
+    // Escape is canceled when dirty.
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(1)
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+
+    // Backdrop click (outside-press) is canceled when dirty.
+    const backdrop = document.querySelector(
+      '[data-slot="drawer-overlay"]',
+    ) as HTMLElement
+    expect(backdrop).not.toBeNull()
+    const session = cdp()
+    await session.send("Input.dispatchMouseEvent", {
+      type: "mousePressed",
+      x: 10,
+      y: 10,
+      button: "left",
+      clickCount: 1,
+    })
+    await session.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased",
+      x: 10,
+      y: 10,
+      button: "left",
+      clickCount: 1,
+    })
+    await nextFrames(4)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(2)
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+
+    // CloseWatcher dismissal is canceled when dirty.
+    let closeWatcherCanceled = false
+    preventOpenChangeBox.current?.(false, {
+      reason: "close-watcher",
+      cancel() {
+        closeWatcherCanceled = true
+      },
+      get isCanceled() {
+        return closeWatcherCanceled
+      },
+    })
+    expect(closeWatcherCanceled).toBe(true)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(3)
+
+    // Real CDP touch swipe dismissal on Drawer is canceled and bounces back!
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+    const drawerPopup = document.querySelector(
+      '[data-slot="drawer-popup"]',
+    ) as HTMLElement
+    expect(drawerPopup).not.toBeNull()
+    await dispatchVerticalSwipeDismiss(drawerPopup)
+    await nextFrames(8)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(4)
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
+
+    // Explicit Cancel ALWAYS closes even under dismissPolicy="prevent" and fires onCancel once.
+    const cancelBtn = document.querySelector(
+      '[data-slot="selection-commit-cancel"]',
+    ) as HTMLButtonElement
+    await userEvent.click(cancelBtn)
+    expect(onCancelPrevent).toHaveBeenCalledTimes(1)
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    // Reopen, edit, and verify explicit Apply ALWAYS closes and commits once.
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-gamma")).toBeVisible()
+    await page.getByTestId("opt-gamma").click()
+    const applyBtn = document.querySelector(
+      '[data-slot="selection-commit-apply"]',
+    ) as HTMLButtonElement
+    await userEvent.click(applyBtn)
+    expect(onValueChangePrevent).toHaveBeenCalledTimes(1)
+    expect(onValueChangePrevent).toHaveBeenLastCalledWith(["alpha", "gamma"])
+    await expect
+      .poll(() => telemetry.element().getAttribute("data-open"), {
+        timeout: 2000,
+      })
+      .toBe("false")
+
+    await preventView.unmount()
+  })
+
+  it("latches mode to staged across live Breakpoint resize when dirty, and never latches or flashes footer for transient immediate half-ranges", async () => {
+    // 1. Live Breakpoint resize from dirty staged Drawer -> immediate Popover latches staged.
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        onValueChange={onValueChange}
+      />,
+    )
+
+    const telemetry = page.getByTestId("commit-telemetry")
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+    await page.getByTestId("opt-beta").click()
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
+
+    // Resize to desktop Popover (whose resolvedMode is "immediate").
+    await page.viewport(1280, 800)
+    await expect.element(telemetry).toHaveAttribute("data-surface", "native")
+    // Effective mode MUST latch to "staged" with draft and footer intact!
+    await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).not.toBeNull()
+
+    // Deselecting beta reverts to committedValue -> deactivates DraftBuffer -> unlatches to immediate!
+    await page.getByTestId("opt-beta").click()
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "false")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "immediate")
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+
+    await view.unmount()
+
+    // 2. Transient immediate draft (half-range) never triggers latch or flashes SelectionCommitFooter.
+    await page.viewport(1280, 800)
+    const onRangeChange = vi.fn()
+    const rangeView = await render(
+      <DateRangeImmediateHarness onValueChange={onRangeChange} />,
+    )
+
+    const readout = page.getByTestId("range-readout")
+    await page.getByTestId("open-range").click()
+    await expect.element(page.getByTestId("pick-half")).toBeVisible()
+
+    // First click: half-range preview -> dirty but staged=false -> mode stays immediate, no footer flash, no commit!
+    await page.getByTestId("pick-half").click()
+    await expect.element(readout).toHaveAttribute("data-dirty", "true")
+    await expect.element(readout).toHaveAttribute("data-can-commit", "false")
+    await expect.element(readout).toHaveAttribute("data-mode", "immediate")
+    expect(onRangeChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+
+    // Escape discards transient half-range cleanly.
+    await userEvent.keyboard("{Escape}")
+    await expect.element(readout).toHaveAttribute("data-dirty", "false")
+    expect(onRangeChange).not.toHaveBeenCalled()
+
+    // Reopen and pick complete range -> commits once and closes.
+    await page.getByTestId("open-range").click()
+    await expect.element(page.getByTestId("pick-complete")).toBeVisible()
+    await page.getByTestId("pick-complete").click()
+    expect(onRangeChange).toHaveBeenCalledTimes(1)
+    await expect
+      .element(readout)
+      .toHaveAttribute("data-committed-to", "2026-07-15T00:00:00.000Z")
+
+    await rangeView.unmount()
+  })
+
+  it("exposes hasVirtualKeyboardProvider=true across all four Drawer Edge Directions", async () => {
+    await page.viewport(390, 844)
+
+    for (const edge of ["bottom", "top", "left", "right"] as const) {
+      const view = await render(
+        <MultiSelectPickerHarness
+          responsive={{ base: { surface: "drawer", edge }, lg: "popover" }}
+        />,
+      )
+      const telemetry = page.getByTestId("commit-telemetry")
+      await expect.element(telemetry).toHaveAttribute("data-surface", "drawer")
+      await expect.element(telemetry).toHaveAttribute("data-edge", edge)
+      await expect.element(telemetry).toHaveAttribute("data-has-vkp", "true")
+      await view.unmount()
+    }
+  })
+})

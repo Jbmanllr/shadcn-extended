@@ -1,0 +1,102 @@
+import { renderToString } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import {
+  ResponsivePickerFooter,
+  ResponsivePickerFrame,
+  ResponsivePickerHeader,
+  ResponsivePickerScrollBody,
+  createTouchSafeInitialFocus,
+  normalizePickerSurface,
+} from "@/components/ui/responsive-picker-frame"
+
+describe("responsive-picker-frame pure logic and SSR", () => {
+  it("normalizes concrete Native Surface literals to 'native' while preserving drawer and sheet", () => {
+    expect(normalizePickerSurface("drawer")).toBe("drawer")
+    expect(normalizePickerSurface("sheet")).toBe("sheet")
+    expect(normalizePickerSurface("native")).toBe("native")
+    expect(normalizePickerSurface("popover")).toBe("native")
+    expect(normalizePickerSurface("dialog")).toBe("native")
+    expect(normalizePickerSurface("combobox")).toBe("native")
+    expect(normalizePickerSurface("select")).toBe("native")
+    expect(normalizePickerSurface("bar")).toBe("native")
+  })
+
+  it("createTouchSafeInitialFocus focuses popupRef on touch and targetRef on keyboard/mouse/programmatic open", () => {
+    const targetEl = { id: "search-input" } as unknown as HTMLElement
+    const popupEl = { id: "drawer-popup" } as unknown as HTMLElement
+
+    const initialFocus = createTouchSafeInitialFocus(
+      { current: targetEl },
+      { current: popupEl },
+    )
+
+    expect(initialFocus("touch")).toBe(popupEl)
+    expect(initialFocus("keyboard")).toBe(targetEl)
+    expect(initialFocus("mouse")).toBe(targetEl)
+    expect(initialFocus("pen")).toBe(targetEl)
+    expect(initialFocus("")).toBe(targetEl)
+  })
+
+  it("createTouchSafeInitialFocus supports lazy target resolver functions and graceful null fallbacks", () => {
+    const dynamicDay = { id: "active-day" } as unknown as HTMLElement
+    const popupEl = { id: "popover-popup" } as unknown as HTMLElement
+    let resolvedTarget: HTMLElement | null = dynamicDay
+
+    const initialFocus = createTouchSafeInitialFocus(() => resolvedTarget, {
+      current: popupEl,
+    })
+
+    expect(initialFocus("keyboard")).toBe(dynamicDay)
+    expect(initialFocus("touch")).toBe(popupEl)
+
+    resolvedTarget = null
+    expect(initialFocus("keyboard")).toBe(popupEl)
+
+    const emptyFocus = createTouchSafeInitialFocus(
+      { current: null },
+      { current: null },
+    )
+    expect(emptyFocus("touch")).toBeNull()
+    expect(emptyFocus("keyboard")).toBeNull()
+  })
+
+  it("renders 3-zone picker frame cleanly on the server across Surfaces", () => {
+    const drawerHtml = renderToString(
+      <ResponsivePickerFrame surface="drawer" edge="bottom">
+        <ResponsivePickerHeader>
+          <input aria-label="Search" data-base-ui-swipe-ignore="" />
+        </ResponsivePickerHeader>
+        <ResponsivePickerScrollBody>
+          <div>Option A</div>
+        </ResponsivePickerScrollBody>
+        <ResponsivePickerFooter>
+          <button type="button">Apply</button>
+        </ResponsivePickerFooter>
+      </ResponsivePickerFrame>,
+    )
+
+    expect(drawerHtml).toContain('data-slot="responsive-picker-frame"')
+    expect(drawerHtml).toContain('data-surface="drawer"')
+    expect(drawerHtml).toContain('data-edge="bottom"')
+    expect(drawerHtml).toContain('data-slot="responsive-picker-header"')
+    expect(drawerHtml).toContain('data-picker-zone="header"')
+    expect(drawerHtml).toContain('data-slot="responsive-picker-scroll-body"')
+    expect(drawerHtml).toContain('data-picker-zone="body"')
+    expect(drawerHtml).toContain('data-responsive-overlay-body=""')
+    expect(drawerHtml).toContain('data-slot="responsive-picker-footer"')
+    expect(drawerHtml).toContain('data-picker-zone="footer"')
+
+    const sheetHtml = renderToString(
+      <ResponsivePickerFrame surface="sheet" edge="right">
+        <ResponsivePickerScrollBody>
+          <div>Option B</div>
+        </ResponsivePickerScrollBody>
+      </ResponsivePickerFrame>,
+    )
+
+    expect(sheetHtml).toContain('data-surface="sheet"')
+    expect(sheetHtml).toContain('data-edge="right"')
+    expect(sheetHtml).toContain("max-h-dvh")
+  })
+})
