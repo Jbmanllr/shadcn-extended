@@ -1,0 +1,29 @@
+{
+  "name": "responsive-overlay",
+  "type": "registry:ui",
+  "title": "Responsive Overlay Runtime",
+  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayContext, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "drawer",
+    "sheet",
+    "button",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/responsive-overlay.tsx",
+      "type": "registry:ui"
+    },
+    {
+      "path": "registry/base/lib/responsive-overlay-handle.ts",
+      "type": "registry:lib"
+    }
+  ],
+  "categories": ["responsive", "overlay"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
