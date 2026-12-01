@@ -16,7 +16,6 @@ import {
   ResponsiveDatePickerCancel,
   ResponsiveDatePickerClear,
   ResponsiveDatePickerContent,
-  ResponsiveDatePickerDescription,
   ResponsiveDatePickerFooter,
   ResponsiveDatePickerHeader,
   ResponsiveDatePickerPreset,
@@ -130,13 +129,13 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
                 startMonth={new Date(2024, 0, 1)}
                 endMonth={new Date(2028, 11, 1)}
                 classNames={{
-                  root: "custom-root-marker",
-                  nav: "custom-nav-marker",
-                  button_previous: "custom-prev-marker",
-                  button_next: "custom-next-marker",
-                  caption_label: "custom-caption-marker",
-                  dropdown: "custom-dropdown-marker",
-                  dropdown_root: "custom-dropdown-root-marker",
+                  root: "tracking-normal",
+                  nav: "opacity-100",
+                  button_previous: "shadow-none",
+                  button_next: "ring-0",
+                  caption_label: "font-semibold",
+                  dropdown: "cursor-pointer",
+                  dropdown_root: "overflow-visible",
                 }}
               />
             </ResponsiveDatePickerContent>
@@ -191,33 +190,33 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     ) as HTMLSelectElement
 
     expect(calendarRootAfter?.className).toContain(defaultClasses.root)
-    expect(calendarRootAfter?.className).toContain("custom-root-marker")
+    expect(calendarRootAfter?.className).toContain("tracking-normal")
 
     expect(navEl).not.toBeNull()
-    expect(navEl.className).toContain("custom-nav-marker")
+    expect(navEl.className).toContain("opacity-100")
     expect(getComputedStyle(navEl).pointerEvents).toBe("none")
     expect(getComputedStyle(navEl).position).toBe("absolute")
 
     expect(prevBtn).not.toBeNull()
-    expect(prevBtn.className).toContain("custom-prev-marker")
+    expect(prevBtn.className).toContain("shadow-none")
     expect(prevBtn.className).toContain("inline-flex")
     expect(getComputedStyle(prevBtn).pointerEvents).toBe("auto")
 
     expect(nextBtn).not.toBeNull()
-    expect(nextBtn.className).toContain("custom-next-marker")
+    expect(nextBtn.className).toContain("ring-0")
     expect(nextBtn.className).toContain("inline-flex")
     expect(getComputedStyle(nextBtn).pointerEvents).toBe("auto")
 
     expect(captionLabel).not.toBeNull()
-    expect(captionLabel.className).toContain("custom-caption-marker")
+    expect(captionLabel.className).toContain("font-semibold")
 
     expect(dropdownRoot).not.toBeNull()
-    expect(dropdownRoot.className).toContain("custom-dropdown-root-marker")
+    expect(dropdownRoot.className).toContain("overflow-visible")
     expect(dropdownRoot.hasAttribute("data-base-ui-swipe-ignore")).toBe(true)
     expect(getComputedStyle(dropdownRoot).position).toBe("relative")
 
     expect(dropdownSelect).not.toBeNull()
-    expect(dropdownSelect.className).toContain("custom-dropdown-marker")
+    expect(dropdownSelect.className).toContain("cursor-pointer")
     expect(getComputedStyle(dropdownSelect).position).toBe("absolute")
 
     // 3. Clickable captionLayout="dropdown" <select> under navLayout="after" + 16px touch font sizing
