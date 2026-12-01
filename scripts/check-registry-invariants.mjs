@@ -7,6 +7,7 @@ import {
   discoverManifestPaths,
   serializeRegistry,
 } from "./build-registry.mjs"
+import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -249,8 +250,14 @@ function main() {
     }
   }
 
-  // 5. Verify root registry.json matches deterministic assembly.
-  const expected = serializeRegistry(assembleRegistryObject())
+  // 5. Verify root registry.json matches deterministic assembly and capability isolation.
+  const assembledRegistry = assembleRegistryObject()
+  const itemByName = new Map(
+    assembledRegistry.items.map((item) => [item.name, item]),
+  )
+  errors.push(...validateCapabilityIsolation(itemByName, { rootDir }))
+
+  const expected = serializeRegistry(assembledRegistry)
   if (!fs.existsSync(rootRegistryPath)) {
     errors.push(
       "Missing root registry.json (run `pnpm registry:sync` to generate)",
