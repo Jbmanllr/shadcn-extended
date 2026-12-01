@@ -20,6 +20,7 @@ export default defineConfig({
         plugins: [registryAliasPlugin(), react(), tailwindcss()],
         optimizeDeps: {
           include: [
+            "@base-ui/react/autocomplete",
             "@base-ui/react/button",
             "@base-ui/react/combobox",
             "@base-ui/react/context-menu",

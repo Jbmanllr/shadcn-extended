@@ -1,0 +1,535 @@
+import { useState } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { cdp, page, userEvent } from "vitest/browser"
+
+import {
+  ResponsiveCommand,
+  ResponsiveCommandEmpty,
+  ResponsiveCommandFooter,
+  ResponsiveCommandGroup,
+  ResponsiveCommandInput,
+  ResponsiveCommandItem,
+  ResponsiveCommandList,
+  ResponsiveCommandLoading,
+  ResponsiveCommandSeparator,
+  ResponsiveCommandShortcut,
+} from "@/components/ui/responsive-command"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
+import { runAxe } from "../setup/axe"
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await page.viewport(1024, 768)
+})
+
+function EmbeddedCommandHarness({
+  onSelect,
+  loading = false,
+  shouldFilter = true,
+  virtualized = false,
+  filter,
+  defaultValue = "",
+}: {
+  readonly onSelect?: (value: string) => void
+  readonly loading?: boolean
+  readonly shouldFilter?: boolean
+  readonly virtualized?: boolean
+  readonly filter?: (
+    value: string,
+    search: string,
+    keywords?: readonly string[],
+  ) => boolean | number
+  readonly defaultValue?: string
+}) {
+  return (
+    <main className="mx-auto w-96 p-4">
+      <ResponsiveCommand
+        defaultValue={defaultValue}
+        shouldFilter={shouldFilter}
+        virtualized={virtualized}
+        filter={filter}
+      >
+        <ResponsiveCommandInput
+          data-testid="command-input"
+          placeholder="Type a command or search..."
+        />
+        <ResponsiveCommandList data-testid="command-list">
+          <ResponsiveCommandGroup
+            data-testid="group-suggestions"
+            heading="Suggestions"
+          >
+            <ResponsiveCommandItem
+              data-testid="item-calendar"
+              value="calendar"
+              keywords={["date", "schedule"]}
+              onSelect={onSelect}
+            >
+              Calendar
+              <ResponsiveCommandShortcut data-testid="shortcut-calendar">
+                ⌘C
+              </ResponsiveCommandShortcut>
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem
+              data-testid="item-cafe"
+              value="café"
+              onSelect={onSelect}
+            >
+              Café Menu
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem
+              data-testid="item-email"
+              value="e-mail"
+              onSelect={onSelect}
+            >
+              E-mail Preferences
+            </ResponsiveCommandItem>
+          </ResponsiveCommandGroup>
+          <ResponsiveCommandSeparator data-testid="command-separator" />
+          <ResponsiveCommandGroup
+            data-testid="group-settings"
+            heading="Settings"
+          >
+            <ResponsiveCommandItem
+              data-testid="item-profile"
+              value="profile"
+              onSelect={onSelect}
+            >
+              Profile
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem
+              data-testid="item-billing"
+              value="billing"
+              disabled
+              onSelect={onSelect}
+            >
+              Billing (Disabled)
+            </ResponsiveCommandItem>
+          </ResponsiveCommandGroup>
+        </ResponsiveCommandList>
+        <ResponsiveCommandEmpty data-testid="command-empty">
+          No results found.
+        </ResponsiveCommandEmpty>
+        {loading ? (
+          <ResponsiveCommandLoading data-testid="command-loading">
+            Loading commands...
+          </ResponsiveCommandLoading>
+        ) : null}
+        <ResponsiveCommandFooter data-testid="command-footer">
+          <span>Use arrow keys to navigate</span>
+        </ResponsiveCommandFooter>
+      </ResponsiveCommand>
+    </main>
+  )
+}
+
+describe("ResponsiveCommand embedded core in real Chromium", () => {
+  it("hydrates SSR HTML with zero console warnings or errors", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const element = <EmbeddedCommandHarness />
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(element)
+    document.body.appendChild(container)
+
+    const root = hydrateRoot(container, element)
+    await nextFrames(4)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    const input = page.getByTestId("command-input")
+    await userEvent.click(input)
+    await userEvent.type(input, "cafe")
+
+    await expect.element(page.getByTestId("item-cafe")).toBeVisible()
+    await expect
+      .element(page.getByTestId("group-settings"))
+      .toHaveAttribute("hidden", "")
+
+    root.unmount()
+    container.remove()
+  })
+
+  it("filters via accent-/punctuation-insensitive Intl.Collator + keywords, hides empty groups via hidden, renders Empty/Loading outside listbox, and passes axe-core with zero violations", async () => {
+    const view = await render(<EmbeddedCommandHarness />)
+    await nextFrames(3)
+
+    // 1. Populated state: zero axe violations.
+    const populatedAxe = await runAxe()
+    expect(populatedAxe.violations).toEqual([])
+
+    const listEl = page.getByTestId("command-list").element() as HTMLElement
+    const emptyEl = page.getByTestId("command-empty").element() as HTMLElement
+    expect(listEl.contains(emptyEl)).toBe(false)
+    expect(listEl.hasAttribute("data-empty")).toBe(false)
+
+    const input = page.getByTestId("command-input")
+    await userEvent.click(input)
+
+    // 2. Accent-insensitive match ("cafe" -> "café") hides empty Settings group via `hidden`.
+    await userEvent.type(input, "cafe")
+    await expect.element(page.getByTestId("item-cafe")).toBeVisible()
+    await expect
+      .element(page.getByTestId("group-suggestions"))
+      .not.toHaveAttribute("hidden")
+    await expect
+      .element(page.getByTestId("group-settings"))
+      .toHaveAttribute("hidden", "")
+
+    const filteredAxe = await runAxe()
+    expect(filteredAxe.violations).toEqual([])
+
+    // 3. Punctuation-insensitive match ("email" -> "e-mail").
+    await userEvent.clear(input)
+    await userEvent.type(input, "email")
+    await expect.element(page.getByTestId("item-email")).toBeVisible()
+    await expect
+      .element(page.getByTestId("group-settings"))
+      .toHaveAttribute("hidden", "")
+
+    // 4. Keyword match ("schedule" -> "calendar").
+    await userEvent.clear(input)
+    await userEvent.type(input, "schedule")
+    await expect.element(page.getByTestId("item-calendar")).toBeVisible()
+
+    // 5. No-match state: hides both groups, sets data-empty (hidden) on listbox, shows Empty outside listbox, zero axe violations.
+    await userEvent.clear(input)
+    await userEvent.type(input, "zzz-no-match")
+    await expect
+      .element(page.getByTestId("command-list"))
+      .toHaveAttribute("data-empty", "")
+    expect(getComputedStyle(listEl).display).toBe("none")
+    await expect
+      .element(page.getByTestId("command-empty"))
+      .toHaveTextContent("No results found.")
+    await expect.element(page.getByTestId("command-empty")).toBeVisible()
+
+    const emptyAxe = await runAxe()
+    expect(emptyAxe.violations).toEqual([])
+
+    await view.unmount()
+
+    // 6. Loading state outside listbox suppresses Empty and passes axe-core with zero violations.
+    const loadingView = await render(
+      <EmbeddedCommandHarness loading defaultValue="zzz-no-match" />,
+    )
+    await nextFrames(3)
+
+    const loadingList = page
+      .getByTestId("command-list")
+      .element() as HTMLElement
+    const loadingEl = page
+      .getByTestId("command-loading")
+      .element() as HTMLElement
+    const emptyWhileLoading = page
+      .getByTestId("command-empty")
+      .element() as HTMLElement
+    expect(loadingList.contains(loadingEl)).toBe(false)
+    expect(loadingEl.textContent).toContain("Loading commands...")
+    expect(emptyWhileLoading.textContent).toBe("")
+
+    const loadingAxe = await runAxe()
+    expect(loadingAxe.violations).toEqual([])
+
+    await loadingView.unmount()
+  })
+
+  it("ignores item-press in onValueChange so search text stays intact while running onSelect, and supports focusableWhenDisabled", async () => {
+    const selected: string[] = []
+    const view = await render(
+      <EmbeddedCommandHarness
+        onSelect={(val) => {
+          selected.push(val)
+        }}
+      />,
+    )
+    await nextFrames(3)
+
+    const input = page.getByTestId("command-input")
+    await userEvent.click(input)
+    await userEvent.type(input, "cal")
+
+    // First matching item auto-highlights and pressing Enter triggers onSelect without overwriting input.
+    await expect
+      .element(page.getByTestId("item-calendar"))
+      .toHaveAttribute("data-highlighted", "")
+    await userEvent.keyboard("{Enter}")
+
+    expect(selected).toEqual(["calendar"])
+    await expect.element(input).toHaveValue("cal")
+
+    // Pointer click on matching item also triggers onSelect without overwriting search text.
+    await userEvent.clear(input)
+    await userEvent.type(input, "prof")
+    await userEvent.click(page.getByTestId("item-profile"))
+    expect(selected).toEqual(["calendar", "profile"])
+    await expect.element(input).toHaveValue("prof")
+
+    // Disabled item has data-disabled, remains keyboard-highlightable (focusableWhenDisabled), and never runs onSelect.
+    await userEvent.clear(input)
+    await userEvent.type(input, "billing")
+    const billingItem = page.getByTestId("item-billing")
+    await expect.element(billingItem).toHaveAttribute("data-disabled", "")
+    await expect.element(billingItem).toHaveAttribute("data-highlighted", "")
+    await userEvent.keyboard("{Enter}")
+    expect(selected).toEqual(["calendar", "profile"])
+
+    await view.unmount()
+  })
+
+  it("supports custom filter, shouldFilter={false}, and disables content-visibility:auto when virtualized", async () => {
+    // 1. Custom prefix filter.
+    const prefixView = await render(
+      <EmbeddedCommandHarness
+        filter={(value, search) =>
+          value.toLowerCase().startsWith(search.toLowerCase())
+        }
+      />,
+    )
+    await nextFrames(2)
+
+    const prefixInput = page.getByTestId("command-input")
+    await userEvent.click(prefixInput)
+    await userEvent.type(prefixInput, "al")
+    // "al" is a substring of "calendar", NOT a prefix -> no matches under custom prefix filter.
+    await expect
+      .element(page.getByTestId("command-empty"))
+      .toHaveTextContent("No results found.")
+
+    // Non-virtualized items carry content-visibility: auto and contain-intrinsic-size: auto 44px.
+    await userEvent.clear(prefixInput)
+    const nonVirtItem = page
+      .getByTestId("item-calendar")
+      .element() as HTMLElement
+    const nonVirtStyle = getComputedStyle(nonVirtItem)
+    expect(nonVirtStyle.contentVisibility).toBe("auto")
+    expect(nonVirtStyle.containIntrinsicHeight).toBe("auto 44px")
+
+    await prefixView.unmount()
+
+    // 2. shouldFilter={false} + virtualized={true} escape hatch.
+    const virtView = await render(
+      <EmbeddedCommandHarness shouldFilter={false} virtualized />,
+    )
+    await nextFrames(2)
+
+    const virtInput = page.getByTestId("command-input")
+    await userEvent.click(virtInput)
+    await userEvent.type(virtInput, "zzz-external-query")
+
+    // All items remain visible when shouldFilter={false}.
+    await expect.element(page.getByTestId("item-calendar")).toBeVisible()
+    await expect.element(page.getByTestId("item-profile")).toBeVisible()
+
+    // content-visibility: auto is disabled when virtualized={true}.
+    const virtItem = page.getByTestId("item-calendar").element() as HTMLElement
+    expect(getComputedStyle(virtItem).contentVisibility).toBe("visible")
+
+    await virtView.unmount()
+  })
+
+  it("drives highlightItemOnHover from useInputCapability (!isCoarse) and hides Shortcut/Footer under any-hover: none", async () => {
+    // 1. Fine pointer (hover capable): hovering highlights items, Shortcut & Footer visible.
+    const fineView = await render(
+      <ResponsiveProvider inputCapability="fine">
+        <EmbeddedCommandHarness />
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+
+    const fineCafe = page.getByTestId("item-cafe")
+    await userEvent.hover(fineCafe)
+    await expect.element(fineCafe).toHaveAttribute("data-highlighted", "")
+
+    const fineShortcut = page
+      .getByTestId("shortcut-calendar")
+      .element() as HTMLElement
+    const fineFooter = page
+      .getByTestId("command-footer")
+      .element() as HTMLElement
+    expect(getComputedStyle(fineShortcut).display).not.toBe("none")
+    expect(getComputedStyle(fineFooter).display).not.toBe("none")
+
+    await fineView.unmount()
+
+    // 2. Coarse pointer + pure touch emulation (any-hover: none): hover does NOT highlight, Shortcut & Footer hidden via CSS.
+    const session = cdp()
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    })
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+
+    const coarseView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <EmbeddedCommandHarness />
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+
+    expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
+
+    const coarseShortcut = page
+      .getByTestId("shortcut-calendar")
+      .element() as HTMLElement
+    const coarseFooter = page
+      .getByTestId("command-footer")
+      .element() as HTMLElement
+    expect(getComputedStyle(coarseShortcut).display).toBe("none")
+    expect(getComputedStyle(coarseFooter).display).toBe("none")
+
+    // Hovering an item under coarse inputCapability must not highlight it.
+    const coarseProfileEl = page
+      .getByTestId("item-profile")
+      .element() as HTMLElement
+    coarseProfileEl.dispatchEvent(
+      new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }),
+    )
+    coarseProfileEl.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true }),
+    )
+    await nextFrames(2)
+    expect(coarseProfileEl.hasAttribute("data-highlighted")).toBe(false)
+
+    await coarseView.unmount()
+  })
+
+  it("wires useCommandShortcut in real DOM with LIFO order and contenteditable suppression vs input allowance", async () => {
+    const events: string[] = []
+
+    function PrimaryLayer() {
+      useCommandShortcut("mod+k", () => {
+        events.push("primary")
+      })
+      return null
+    }
+
+    function SecondaryLayer({ active }: { readonly active: boolean }) {
+      useCommandShortcut(
+        active ? "mod+k" : false,
+        () => {
+          events.push("secondary")
+        },
+        { ignoreEditable: "contenteditable" },
+      )
+      return null
+    }
+
+    function ShortcutHarness() {
+      const [showSecondary, setShowSecondary] = useState(true)
+
+      return (
+        <main className="flex flex-col gap-2 p-4">
+          <PrimaryLayer />
+          <SecondaryLayer active={showSecondary} />
+          <button
+            type="button"
+            data-testid="toggle-secondary"
+            onClick={() => setShowSecondary((prev) => !prev)}
+          >
+            Toggle secondary
+          </button>
+          <input
+            type="text"
+            aria-label="Regular text input"
+            data-testid="regular-input"
+          />
+          <div
+            contentEditable
+            suppressContentEditableWarning
+            role="textbox"
+            aria-label="Rich editor"
+            data-testid="rich-editor"
+          >
+            Editable text
+          </div>
+        </main>
+      )
+    }
+
+    const view = await render(<ShortcutHarness />)
+    await nextFrames(2)
+
+    const isMac = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+    const modInit = isMac ? { metaKey: true } : { ctrlKey: true }
+
+    // 1. Inside regular <input>, default ignoreEditable="contenteditable" ALLOWS mod+k -> LIFO triggers secondary only.
+    const regularInput = page
+      .getByTestId("regular-input")
+      .element() as HTMLInputElement
+    regularInput.focus()
+    regularInput.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        bubbles: true,
+        cancelable: true,
+        ...modInit,
+      }),
+    )
+    expect(events).toEqual(["secondary"])
+
+    // 2. Inside contenteditable="true", mod+k is suppressed.
+    const richEditor = page
+      .getByTestId("rich-editor")
+      .element() as HTMLDivElement
+    richEditor.focus()
+    richEditor.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        bubbles: true,
+        cancelable: true,
+        ...modInit,
+      }),
+    )
+    expect(events).toEqual(["secondary"])
+
+    // 3. Disabling secondary restores primary handler.
+    await userEvent.click(page.getByTestId("toggle-secondary"))
+    regularInput.focus()
+    regularInput.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        bubbles: true,
+        cancelable: true,
+        ...modInit,
+      }),
+    )
+    expect(events).toEqual(["secondary", "primary"])
+
+    await view.unmount()
+  })
+})

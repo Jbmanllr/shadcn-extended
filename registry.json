@@ -27,6 +27,30 @@
       }
     },
     {
+      "name": "keyboard-shortcut-store",
+      "type": "registry:lib",
+      "title": "Keyboard Shortcut Store",
+      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/keyboard-shortcut-store.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "keyboard"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `responsive-command`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "media-query-store",
       "type": "registry:lib",
       "title": "Media Query Store",
@@ -191,6 +215,38 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-command",
+      "type": "registry:ui",
+      "title": "Responsive Command",
+      "description": "Embedded ResponsiveCommand core built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with commit-phase useSyncExternalStore group/empty visibility, accent- and punctuation-insensitive Intl.Collator filtering, custom filter and virtualization escape hatches, Input Capability hover control, and touch-hidden shortcuts/footer.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "input-group",
+        "kbd",
+        "Jbmanllr/shadcn-extended/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-command.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
