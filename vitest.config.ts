@@ -22,6 +22,7 @@ export default defineConfig({
           include: [
             "@base-ui/react/autocomplete",
             "@base-ui/react/button",
+            "@base-ui/react/combobox",
             "@base-ui/react/context-menu",
             "@base-ui/react/dialog",
             "@base-ui/react/drawer",
@@ -34,6 +35,12 @@ export default defineConfig({
             "@base-ui/react/separator",
             "@base-ui/react/use-render",
             "axe-core",
+            "date-fns/addDays",
+            "date-fns/isSameMonth",
+            "date-fns/startOfDay",
+            "date-fns/startOfMonth",
+            "date-fns/subMonths",
+            "react-day-picker",
           ],
         },
         test: {
