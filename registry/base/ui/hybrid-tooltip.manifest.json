@@ -1,0 +1,24 @@
+{
+  "name": "hybrid-tooltip",
+  "type": "registry:ui",
+  "title": "Hybrid Tooltip",
+  "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse tooltip-styled dual-modality Popover with arrow) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "tooltip",
+    "popover",
+    "Jbmanllr/shadcn-extended/use-input-capability"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/hybrid-tooltip.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "categories": ["responsive", "hybrid", "tooltip"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `HybridTooltip` for dedicated infotips (`surface=\"auto\"` adapts by Input Capability without Drawer or Sheet; `surface=\"popover\"` forces hover + tap everywhere) and `HybridActionTooltip` for action buttons and `<a href>` links so coarse touch taps execute immediately with zero Popover interception.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

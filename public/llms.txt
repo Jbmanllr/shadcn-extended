@@ -5,12 +5,15 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `badge`, `button`, `input`, `separator`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `input`, `separator`, `slider`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
   ```
-- **Base UI Quick Start peer CSS** (recommended in your app's global CSS):
+- **Viewport safe area & Base UI Quick Start peer CSS** (recommended in your app's HTML & global CSS):
+  ```html
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  ```
   ```css
   body { position: relative; }
   .root { isolation: isolate; }
@@ -91,6 +94,41 @@
 - `responsive-picker-frame` (`registry:ui`): 3-zone vertical flex picker shell (`ResponsivePickerFrame`, `ResponsivePickerScrollBody`), `createTouchSafeInitialFocus`, CSS-gated bottom safe-area / `--drawer-keyboard-inset` clearance, and `max-h-dvh` Sheet hygiene.
 - `selection-commit` (`registry:ui`): zero-`useEffect` `useSelectionCommit<T>`, `resolveCommitMode`, fast comparators, React 19 `SelectionCommitContext`, and composable sticky `SelectionCommitFooter` (`Apply`, `Clear`, `Reset`, `Cancel`).
 - `date-picker-base` (`registry:ui`): shared `react-day-picker` v10 host `Calendar` adapter with hoisted zero-fork overrides, adaptive preset layout shell, lifted month alignment, and cached `Intl.DateTimeFormat`.
+
+## Tier 3 Component Documentation
+
+- [HybridTooltip & HybridActionTooltip](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/hybrid-tooltip.md): Strict **Input Capability** **Hybrid Component** adapting dedicated infotips between `"tooltip"` **Native Surface** and dual-modality `"popover"` with zero **Drawer**/**Sheet** dependency (`hybrid-tooltip`).
+- [ResponsiveAlertDialog](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-alert-dialog.md): Strict-lock 3-way confirmation overlay adapting across `"alert-dialog"` **Native Surface**, **Drawer**, and **Sheet** with zero-drag-flash lock and zero transitive icon-library dependency (`responsive-alert-dialog`).
+- [ResponsiveHoverCard & ResponsiveLinkHoverCard](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-hover-card.md): 2-axis **Breakpoint** × **Input Capability** hover card separating non-link entity cards from `<a href>` link previews (`responsive-hover-card`).
+- [ResponsiveBreadcrumb](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-breadcrumb.md): 3-way responsive breadcrumb composing host `Breadcrumb` with `ResponsiveDropdownMenu` plus opt-in tree-shakable `useResponsiveBreadcrumbCollapse` (`responsive-breadcrumb`).
+- [ResponsiveNavigationMenu & ResponsiveNavigationMenuDrilldown](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-navigation-menu.md): 3-way navigation menu adapting across `"navigation-menu"` **Native Surface**, **Drawer**, and **Sheet** with decoupled Accordion and Drilldown roots (`responsive-navigation-menu`).
+- [ResponsiveMenubar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-menubar.md): 3-way application menubar adapting across `"menubar"` **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** with pure-CSS **Input Capability** ergonomics (`responsive-menubar`).
+- [ResponsiveActionBar](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-action-bar.md): Bulk-selection floating/sticky action bar encapsulating `@base-ui/react/toolbar` across `"bar"` **Native Surface**, non-modal **Drawer**, and zero-backdrop **Sheet** with responsive `Overflow` (`responsive-action-bar`).
+- [ResponsiveInspector](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-inspector.md): 9-part persistent companion workspace and `useResponsiveInspector()` adapting across inline docked `<aside>` `"panel"` **Native Surface**, snap-point **Drawer**, and non-modal/modal **Sheet** (`responsive-inspector`).
+
+## Tier 3 Registry Catalog (16 Items)
+
+### Public Components (`registry:ui`)
+
+- `hybrid-tooltip`: Strict **Input Capability** **Hybrid Component** (`HybridTooltip` + `HybridActionTooltip`), `"tooltip" | "popover"`, zero **Drawer**/**Sheet**/**Breakpoint** engine dependency.
+- `responsive-alert-dialog`: 10-part locked confirmation overlay (`"alert-dialog" | "drawer" | "sheet"`), `data-base-ui-swipe-ignore=""`, `role="alertdialog"`, WAI-ARIA `Cancel` `initialFocus`, zero `use-input-capability`, zero transitive icon library.
+- `responsive-hover-card`: 2-axis **Breakpoint** × **Input Capability** entity card & link preview (`ResponsiveHoverCard` + `ResponsiveLinkHoverCard`), delegating adapted `"popover"`/**Drawer**/**Sheet** **Surfaces** to `ResponsivePopover`.
+- `responsive-breadcrumb`: Host `Breadcrumb` + `ResponsiveDropdownMenu` composition (`"dropdown" | "drawer" | "sheet"`) co-packaging `useResponsiveBreadcrumbCollapse` and `ResponsiveBreadcrumbItems`, zero `use-input-capability`, zero direct icon library.
+- `responsive-navigation-menu`: 3-way navigation menu (`ResponsiveNavigationMenu` Accordion + `ResponsiveNavigationMenuDrilldown`), zero `NavigationMenu.Viewport` on adapted **Surfaces**, zero `use-input-capability`.
+- `responsive-menubar`: 16-part drop-in `Menubar` + 5 opt-in **Action Sheet** helpers (`"menubar" | "drawer" | "sheet"`), arbitrary-depth drill-down via `responsive-action-sheet`, pure-CSS shortcuts & coarse targets, zero `use-input-capability`.
+- `responsive-action-bar`: Encapsulated `@base-ui/react/toolbar` bulk-selection bar (`"bar" | "drawer" | "sheet"`) with hoisted zero-listener `{ base: "bar" }` default and responsive `Overflow` (`"dropdown" | "drawer" | "sheet"`), zero standalone `toolbar`, zero `responsive-dropdown-menu`, zero `use-input-capability`.
+- `responsive-inspector`: 9-part persistent companion workspace + `useResponsiveInspector()` (`"panel" | "drawer" | "sheet"`), zero extra root wrapper DOM, `dismissible` vs `peek-locked`, selective `data-base-ui-swipe-ignore=""`, zero `use-input-capability`, zero `responsive-action-sheet`.
+
+### Runnable Demos (`registry:component`)
+
+- `hybrid-tooltip-demo`: Runnable demo showcasing `HybridTooltip` (`auto` & `popover`), `HybridActionTooltip` on buttons and links, and `HybridTooltipProvider`.
+- `responsive-alert-dialog-demo`: Runnable 3-way confirmation demo with async delete lock, typed-confirmation **Drawer** input, and detached multi-row API key triggers.
+- `responsive-hover-card-demo`: Runnable 2-axis demo with non-link entity card, default native-touch link preview, and opted-in touch preview link.
+- `responsive-breadcrumb-demo`: Runnable demo with manual 3-way ellipsis/segment menus and declarative **Breakpoint**-collapsed `ResponsiveBreadcrumbItems`.
+- `responsive-navigation-menu-demo`: Runnable demo showcasing both `ResponsiveNavigationMenu` (Accordion) and `ResponsiveNavigationMenuDrilldown` with nested mega-menus.
+- `responsive-menubar-demo`: Runnable 3-way File/Edit/View application menubar demo with checkboxes, radio groups, nested submenus, and CSS-gated shortcuts.
+- `responsive-action-bar-demo`: Runnable selectable data-table demo driving `ResponsiveActionBar` with primary/disabled actions, nested `Overflow` submenus, and non-modal **Drawer**/**Sheet** presets.
+- `responsive-inspector-demo`: Runnable topology canvas demo of `ResponsiveInspector` with detached node switching, keyboard `cycleSnapPoint()`, `dismissible`/`peek-locked` toggle, and swipe-ignored `Slider`.
 
 ## Domain Glossary & Architecture Decisions
 

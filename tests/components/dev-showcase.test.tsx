@@ -9,8 +9,8 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("Tier 1 Vite dev harness showcase", () => {
-  it("mounts all 4 runnable Tier 1 demos on desktop with zero console errors and passes axe", async () => {
+describe("Vite dev harness showcase (Tier 1 & Tier 3)", () => {
+  it("mounts all runnable Tier 1 and Tier 3 demos on desktop with zero console errors and passes axe", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -35,6 +35,41 @@ describe("Tier 1 Vite dev harness showcase", () => {
     await expect.element(popoverSection).toBeVisible()
     await expect.element(dropdownSection).toBeVisible()
     await expect.element(sheetSection).toBeVisible()
+
+    // Tier 3 runnable demos are mounted alongside Tier 1 demos.
+    const hybridTooltipSection = page.getByRole("region", {
+      name: "HybridTooltip",
+    })
+    const alertDialogSection = page.getByRole("region", {
+      name: "ResponsiveAlertDialog",
+    })
+    const hoverCardSection = page.getByRole("region", {
+      name: "ResponsiveHoverCard",
+    })
+    const breadcrumbSection = page.getByRole("region", {
+      name: "ResponsiveBreadcrumb",
+    })
+    const navMenuSection = page.getByRole("region", {
+      name: "ResponsiveNavigationMenu",
+    })
+    const menubarSection = page.getByRole("region", {
+      name: "ResponsiveMenubar",
+    })
+    const actionBarSection = page.getByRole("region", {
+      name: "ResponsiveActionBar",
+    })
+    const inspectorSection = page.getByRole("region", {
+      name: "ResponsiveInspector",
+    })
+
+    await expect.element(hybridTooltipSection).toBeVisible()
+    await expect.element(alertDialogSection).toBeVisible()
+    await expect.element(hoverCardSection).toBeVisible()
+    await expect.element(breadcrumbSection).toBeVisible()
+    await expect.element(navMenuSection).toBeVisible()
+    await expect.element(menubarSection).toBeVisible()
+    await expect.element(actionBarSection).toBeVisible()
+    await expect.element(inspectorSection).toBeVisible()
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -114,7 +149,7 @@ describe("Tier 1 Vite dev harness showcase", () => {
     await page.getByRole("button", { name: "Cancel" }).click()
     await expect.element(topDrawer).not.toBeInTheDocument()
 
-    // Switch to Coarse Pointer preset and verify Input Capability indicator updates.
+    // Switch to Coarse Pointer preset and verify Input Capability indicator and HybridTooltip adaptation.
     await page
       .getByRole("combobox", { name: "ResponsiveProvider preset" })
       .click()
@@ -122,6 +157,54 @@ describe("Tier 1 Vite dev harness showcase", () => {
     await expect
       .element(page.getByTestId("showcase-input-capability"))
       .toHaveTextContent("Input Capability: coarse")
+
+    const hybridTooltipSection = page.getByRole("region", {
+      name: "HybridTooltip",
+    })
+    await hybridTooltipSection
+      .getByRole("button", { name: "Billing cycle details" })
+      .click()
+    await expect
+      .element(
+        page.getByText(
+          "Invoices renew on the first day of each billing period.",
+        ),
+      )
+      .toBeVisible()
+    await expect
+      .poll(() =>
+        document
+          .querySelector(
+            '[data-slot="popover-content"][data-surface="popover"]',
+          )
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+    await userEvent.keyboard("{Escape}")
+
+    // HybridActionTooltip button still fires its primary action directly on coarse pointer.
+    await hybridTooltipSection
+      .getByRole("button", { name: "Archive (0)" })
+      .click()
+    await expect
+      .element(
+        hybridTooltipSection.getByRole("button", { name: "Archive (1)" }),
+      )
+      .toBeVisible()
+
+    // ResponsiveAlertDialog adapts to locked Drawer on mobile width.
+    const alertDialogSection = page.getByRole("region", {
+      name: "ResponsiveAlertDialog",
+    })
+    await alertDialogSection
+      .getByRole("button", { name: "Delete project" })
+      .click()
+    const alertDrawer = page.getByRole("alertdialog", {
+      name: "Delete project?",
+    })
+    await expect.element(alertDrawer).toHaveAttribute("data-surface", "drawer")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect.element(alertDrawer).not.toBeInTheDocument()
 
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()

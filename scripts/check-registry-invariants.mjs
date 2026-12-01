@@ -7,6 +7,7 @@ import {
   discoverManifestPaths,
   serializeRegistry,
 } from "./build-registry.mjs"
+import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -70,125 +71,7 @@ export function validateManifestRegistryDependency(regDep, relManifest) {
 
 const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
 
-const CAPABILITY_ISOLATION_RULES = [
-  {
-    root: "responsive-faceted-filter",
-    forbiddenRegistryDeps: [
-      "responsive-filters",
-      "responsive-action-sheet",
-      "responsive-command",
-    ],
-    forbiddenPackages: [],
-  },
-  {
-    root: "responsive-command",
-    forbiddenRegistryDeps: ["selection-commit", "command"],
-    forbiddenPackages: ["cmdk", "@radix-ui/"],
-  },
-  {
-    root: "responsive-context-menu",
-    forbiddenRegistryDeps: ["dropdown-menu"],
-    forbiddenPackages: [],
-  },
-]
-
-function normalizeRegistryDepName(regDep) {
-  if (typeof regDep !== "string") {
-    return ""
-  }
-  const trimmed = regDep.trim()
-  if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-    try {
-      const parsed = new URL(trimmed)
-      const base = path.posix.basename(parsed.pathname)
-      return base.endsWith(".json") ? base.slice(0, -".json".length) : base
-    } catch {
-      return trimmed
-    }
-  }
-  if (trimmed.includes("/")) {
-    const base = trimmed.slice(trimmed.lastIndexOf("/") + 1)
-    return base.endsWith(".json") ? base.slice(0, -".json".length) : base
-  }
-  return trimmed
-}
-
-function matchesPackagePattern(specifier, pattern) {
-  if (pattern.endsWith("/")) {
-    return specifier.startsWith(pattern)
-  }
-  return specifier === pattern || specifier.startsWith(`${pattern}/`)
-}
-
-export function validateCapabilityIsolation(items) {
-  const errors = []
-  const itemByName = new Map()
-  for (const item of items ?? []) {
-    if (typeof item?.name === "string" && item.name.length > 0) {
-      itemByName.set(item.name, item)
-    }
-  }
-
-  for (const rule of CAPABILITY_ISOLATION_RULES) {
-    const rootItem = itemByName.get(rule.root)
-    if (!rootItem) {
-      continue
-    }
-
-    const forbiddenRegDepSet = new Set(rule.forbiddenRegistryDeps)
-    const visited = new Set([rule.root])
-    const queue = [rootItem]
-
-    while (queue.length > 0) {
-      const current = queue.shift()
-
-      for (const depField of ["dependencies", "devDependencies"]) {
-        for (const dep of current[depField] ?? []) {
-          for (const forbiddenPkg of rule.forbiddenPackages) {
-            if (matchesPackagePattern(dep, forbiddenPkg)) {
-              errors.push(
-                `Capability isolation violation: "${rule.root}" pulls forbidden package "${dep}" (matching "${forbiddenPkg}") via "${current.name}" (${depField})`,
-              )
-            }
-          }
-        }
-      }
-
-      for (const file of current.files ?? []) {
-        if (typeof file?.content !== "string") {
-          continue
-        }
-        for (const spec of extractImportSpecifiers(file.content)) {
-          for (const forbiddenPkg of rule.forbiddenPackages) {
-            if (matchesPackagePattern(spec, forbiddenPkg)) {
-              errors.push(
-                `Capability isolation violation: "${rule.root}" imports forbidden package "${spec}" (matching "${forbiddenPkg}") in "${current.name}" (${file.path ?? "file"})`,
-              )
-            }
-          }
-        }
-      }
-
-      for (const rawRegDep of current.registryDependencies ?? []) {
-        const depName = normalizeRegistryDepName(rawRegDep)
-        if (forbiddenRegDepSet.has(depName)) {
-          errors.push(
-            `Capability isolation violation: "${rule.root}" transitively depends on forbidden registry item "${depName}" via "${current.name}"`,
-          )
-        }
-        if (depName && !visited.has(depName)) {
-          visited.add(depName)
-          const nextItem = itemByName.get(depName)
-          if (nextItem) {
-            queue.push(nextItem)
-          }
-        }
-      }
-    }
-  }
-
-  return errors
-}
+export { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 
 export function validateManifestItemMetadata(item, relManifest) {
   const errors = []
@@ -393,10 +276,13 @@ function main() {
   }
 
   // 5. Verify root registry.json matches deterministic assembly and capability isolation.
-  const assembled = assembleRegistryObject()
-  errors.push(...validateCapabilityIsolation(assembled.items))
+  const assembledRegistry = assembleRegistryObject()
+  const itemByName = new Map(
+    assembledRegistry.items.map((item) => [item.name, item]),
+  )
+  errors.push(...validateCapabilityIsolation(itemByName, { rootDir }))
 
-  const expected = serializeRegistry(assembled)
+  const expected = serializeRegistry(assembledRegistry)
   if (!fs.existsSync(rootRegistryPath)) {
     errors.push(
       "Missing root registry.json (run `pnpm registry:sync` to generate)",

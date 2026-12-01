@@ -224,6 +224,74 @@
       }
     },
     {
+      "name": "hybrid-tooltip",
+      "type": "registry:ui",
+      "title": "Hybrid Tooltip",
+      "description": "Strict Input Capability Hybrid Component separating dedicated infotips (HybridTooltip: fine Tooltip vs coarse tooltip-styled dual-modality Popover with arrow) from action buttons and links (HybridActionTooltip: statically locked Tooltip with zero MediaQueryStore listeners).",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "tooltip",
+        "popover",
+        "Jbmanllr/shadcn-extended/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/hybrid-tooltip.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hybrid",
+        "tooltip"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `HybridTooltip` for dedicated infotips (`surface=\"auto\"` adapts by Input Capability without Drawer or Sheet; `surface=\"popover\"` forces hover + tap everywhere) and `HybridActionTooltip` for action buttons and `<a href>` links so coarse touch taps execute immediately with zero Popover interception.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-action-bar",
+      "type": "registry:ui",
+      "title": "Responsive Action Bar",
+      "description": "Bulk-selection floating or sticky action bar encapsulating @base-ui/react/toolbar across bar Native Surface (hoisted zero-listener default), non-modal Drawer, and zero-backdrop non-modal Sheet with a responsive Overflow menu (DropdownMenu, Drawer Action Sheet, or Sheet Action Sheet).",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "badge",
+        "dropdown-menu",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-action-bar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "toolbar",
+        "action-bar"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners), adapts Overflow (`\"dropdown\" | \"drawer\" | \"sheet\"`) via `responsive-action-sheet` with strict portal `CompositeList` isolation, reuses `ResponsiveNonModalSheetContent` when non-modal on Sheet, and tracks `visualViewport` via passive DOM-ref writes on fixed bottom `bar`. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-action-sheet",
       "type": "registry:ui",
       "title": "Responsive Action Sheet",
@@ -254,6 +322,76 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-alert-dialog",
+      "type": "registry:ui",
+      "title": "Responsive Alert Dialog",
+      "description": "Strict-lock 3-way confirmation overlay adapting cleanly across AlertDialog (Native Surface), Drawer, and Sheet by Breakpoint, blocking pointer/swipe dismissal with zero drag flash, enforcing role=\"alertdialog\" and WAI-ARIA Cancel initialFocus, and supporting detached handles.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "alert-dialog",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-alert-dialog.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "alert-dialog"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 10 composable parts (`ResponsiveAlertDialog`, `ResponsiveAlertDialogTrigger`, `ResponsiveAlertDialogContent`, `ResponsiveAlertDialogHeader`, `ResponsiveAlertDialogFooter`, `ResponsiveAlertDialogMedia`, `ResponsiveAlertDialogTitle`, `ResponsiveAlertDialogDescription`, `ResponsiveAlertDialogAction`, `ResponsiveAlertDialogCancel`) wrapping unmodified host `AlertDialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-breadcrumb",
+      "type": "registry:ui",
+      "title": "Responsive Breadcrumb",
+      "description": "3-way responsive breadcrumb composing unmodified host Breadcrumb primitives with ResponsiveDropdownMenu across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet, co-packaging the opt-in tree-shakable useResponsiveBreadcrumbCollapse engine and ResponsiveBreadcrumbItems.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "breadcrumb",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-dropdown-menu",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-breadcrumb.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/base/hooks/use-responsive-breadcrumb-collapse.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "breadcrumb"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes unmodified host `Breadcrumb*` primitives with Tier 1 `ResponsiveDropdownMenu` (`\"dropdown\"` | Drawer | Sheet) while preserving strict `<nav> > <ol> > <li>` DOM validity, pure-CSS `44x44px` coarse hit-area expansion on `ResponsiveBreadcrumbEllipsisTrigger`, full router `<Link>` `render` prop parity across all 3 Surfaces, and opt-in tree-shakable Breakpoint collapsing via `useResponsiveBreadcrumbCollapse` and `ResponsiveBreadcrumbItems`.",
+      "meta": {
+        "base": "base",
+        "tier": 3
       }
     },
     {
@@ -578,6 +716,144 @@
       }
     },
     {
+      "name": "responsive-hover-card",
+      "type": "registry:ui",
+      "title": "Responsive Hover Card",
+      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), delegating adapted Popover, Drawer, and Sheet Surfaces to ResponsivePopover with zero double-tap traps.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "hover-card",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/use-input-capability"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-hover-card.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "hover-card"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `<ResponsiveHoverCard>` for non-link entity cards (defaults `responsive=\"md\"`, `coarseSurface=\"popover\"`, `<button type=\"button\">` trigger) and `<ResponsiveLinkHoverCard>` for `<a href>` link previews (defaults `responsive=\"base\"`, `coarseSurface=\"hover-card\"`, native link navigation on coarse touch; when opted into an adapted Surface, include a reachable `<a href>` inside `<ResponsiveHoverCardContent>`).",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-inspector",
+      "type": "registry:ui",
+      "title": "Responsive Inspector",
+      "description": "9-part persistent companion workspace and useResponsiveInspector() hook adapting across inline docked aside panel (Native Surface), non-modal snap-point Drawer, and zero-backdrop non-modal or modal Sheet, with dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-inspector.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "inspector"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`) and `useResponsiveInspector()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[\"148px\", 0.5, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-menubar",
+      "type": "registry:ui",
+      "title": "Responsive Menubar",
+      "description": "3-way responsive menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 16-export Menubar parity, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "menubar",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-menubar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "menubar"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `ResponsiveMenubarMenu` to prevent Base UI nested-menu warnings, hides `ResponsiveMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-navigation-menu",
+      "type": "registry:ui",
+      "title": "Responsive Navigation Menu",
+      "description": "3-way responsive navigation menu adapting across NavigationMenu Native Surface, Drawer, and Sheet with decoupled Accordion (ResponsiveNavigationMenu) and tree-shakable Drilldown (ResponsiveNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "navigation-menu",
+        "accordion",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-navigation-menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "navigation-menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `ActionSheetDrilldownProvider` on Sheet.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
@@ -767,6 +1043,127 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "hybrid-tooltip-demo",
+      "type": "registry:component",
+      "title": "Hybrid Tooltip Demo",
+      "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/hybrid-tooltip"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/hybrid-tooltip-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hybrid",
+        "tooltip",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `HybridTooltip`, `HybridActionTooltip`, and `HybridTooltipProvider` using unmodified host `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-action-bar-demo",
+      "type": "registry:component",
+      "title": "Responsive Action Bar Demo",
+      "description": "Runnable ResponsiveActionBar demo featuring a selectable data table driving a bulk-selection bar with primary actions, disabled action, responsive Overflow with nested Sub, and opt-in non-modal Drawer and Sheet presets.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-action-bar"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-action-bar-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "toolbar",
+        "action-bar",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveActionBar` demonstrating selectable table rows, primary and disabled toolbar actions, responsive Overflow menus with nested submenus, and non-modal Drawer/Sheet presets.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-alert-dialog-demo",
+      "type": "registry:component",
+      "title": "Responsive Alert Dialog Demo",
+      "description": "Runnable 3-way ResponsiveAlertDialog demo showcasing destructive async confirmation with Cancel focus parity, typed-confirmation input on bottom Drawer, and detached multi-row table triggers.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "input",
+        "Jbmanllr/shadcn-extended/responsive-alert-dialog",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-alert-dialog-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "alert-dialog",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating destructive async confirmation, WAI-ARIA Cancel focus parity, typed confirmation on bottom Drawer, and detached multi-row table triggers.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-breadcrumb-demo",
+      "type": "registry:component",
+      "title": "Responsive Breadcrumb Demo",
+      "description": "Runnable ResponsiveBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven ResponsiveBreadcrumbItems collapsing and router Link render prop parity.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-breadcrumb"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-breadcrumb-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "breadcrumb",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveBreadcrumb` and `ResponsiveBreadcrumbItems` across Drawer, Sheet, and DropdownMenu Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 3
       }
     },
     {
@@ -1050,6 +1447,126 @@
       "meta": {
         "base": "base",
         "tier": 2
+      }
+    },
+    {
+      "name": "responsive-hover-card-demo",
+      "type": "registry:component",
+      "title": "Responsive Hover Card Demo",
+      "description": "Runnable 2-axis ResponsiveHoverCard and ResponsiveLinkHoverCard demo showcasing non-link entity cards alongside default native-touch and opted-in touch preview links.",
+      "dependencies": [],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-hover-card"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-hover-card-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "hover-card",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `<ResponsiveHoverCard>` entity cards and `<ResponsiveLinkHoverCard>` default vs opted-in touch link previews.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-inspector-demo",
+      "type": "registry:component",
+      "title": "Responsive Inspector Demo",
+      "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "slider",
+        "Jbmanllr/shadcn-extended/responsive-inspector",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-inspector-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "inspector",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable canvas/map workspace showcasing ResponsiveInspector with selectable nodes, peek summary + keyboard cycleSnapPoint() toggle, inner `<Slider data-base-ui-swipe-ignore=\"\" />`, dismissible vs peek-locked modes, and detached handle switching.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-menubar-demo",
+      "type": "registry:component",
+      "title": "Responsive Menubar Demo",
+      "description": "Runnable 3-way ResponsiveMenubar demo showcasing File, Edit, and View application menus with CheckboxItem, RadioGroup/RadioItem, nested Sub menus, shortcuts, and disabled items.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-menubar"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-menubar-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "menubar",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveMenubar` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-navigation-menu-demo",
+      "type": "registry:component",
+      "title": "Responsive Navigation Menu Demo",
+      "description": "Runnable ResponsiveNavigationMenu and ResponsiveNavigationMenuDrilldown demo showcasing Accordion and Drilldown roots, top-level links, multi-level nested mega-menus, and opt-in Panel, Header, Title, Description, and Footer shells.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-navigation-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-navigation-menu-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "navigation-menu",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveNavigationMenu` (Accordion) and `ResponsiveNavigationMenuDrilldown` across Drawer, Sheet, and NavigationMenu Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 3
       }
     },
     {

@@ -45,11 +45,23 @@ export interface LoopbackRegistryServer {
   readonly close: () => Promise<void>
 }
 
-export const PRECUSTOMIZED_HOST_PRIMITIVES: readonly string[]
+export declare const PRECUSTOMIZED_HOST_PRIMITIVES: readonly string[]
 
-export function collectTargetRegistryItems(registryObj: {
-  readonly items: readonly Record<string, unknown>[]
-}): TargetRegistryItems
+export interface VerifyCliOptions {
+  readonly mode: "t2" | "multi-style"
+  readonly tier: number | undefined
+}
+
+export function parseVerifyCliArgs(argv: readonly string[]): VerifyCliOptions
+
+export function collectTargetRegistryItems(
+  registryObj: {
+    readonly items: readonly Record<string, unknown>[]
+  },
+  options?: {
+    readonly tier?: number | undefined
+  },
+): TargetRegistryItems
 
 export function createFixtureConfig(options: {
   readonly style: string
@@ -65,7 +77,7 @@ export function scaffoldPrecustomizedHostPrimitives(
   uiDir: string,
 ): Map<string, string>
 
-export function verifyBuiltCapabilityIsolation(builtDir: string): void
+export function verifyBuiltCapabilityIsolation(builtDir: string): number
 
 export function startLoopbackRegistryServer(
   outputDir: string,

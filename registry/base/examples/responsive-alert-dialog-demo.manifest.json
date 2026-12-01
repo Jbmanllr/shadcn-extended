@@ -1,0 +1,25 @@
+{
+  "name": "responsive-alert-dialog-demo",
+  "type": "registry:component",
+  "title": "Responsive Alert Dialog Demo",
+  "description": "Runnable 3-way ResponsiveAlertDialog demo showcasing destructive async confirmation with Cancel focus parity, typed-confirmation input on bottom Drawer, and detached multi-row table triggers.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "button",
+    "input",
+    "Jbmanllr/shadcn-extended/responsive-alert-dialog",
+    "Jbmanllr/shadcn-extended/responsive-overlay"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/responsive-alert-dialog-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "alert-dialog", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating destructive async confirmation, WAI-ARIA Cancel focus parity, typed confirmation on bottom Drawer, and detached multi-row table triggers.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}
