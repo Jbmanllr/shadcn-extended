@@ -21,6 +21,7 @@ export default defineConfig({
         optimizeDeps: {
           include: [
             "@base-ui/react/button",
+            "@base-ui/react/context-menu",
             "@base-ui/react/dialog",
             "@base-ui/react/drawer",
             "@base-ui/react/field",

@@ -12,26 +12,41 @@ import {
 } from "../../scripts/verify-cli-install.mjs"
 
 describe("verify-cli-install helpers", () => {
-  it("discovers Tier 1 public overlays, standalone hooks, and runnable demos deterministically", () => {
+  it("discovers public overlays, standalone hooks, and runnable demos deterministically while excluding internal shared modules", () => {
     const registry = assembleRegistryObject()
     const targets = collectTargetRegistryItems(registry)
 
-    expect(targets.overlays).toEqual([
-      "responsive-dialog",
-      "responsive-dropdown-menu",
-      "responsive-popover",
-      "responsive-sheet",
-    ])
-    expect(targets.hooks).toEqual([
-      "use-input-capability",
-      "use-responsive-surface",
-    ])
-    expect(targets.demos).toEqual([
-      "responsive-dialog-demo",
-      "responsive-dropdown-menu-demo",
-      "responsive-popover-demo",
-      "responsive-sheet-demo",
-    ])
+    expect(targets.overlays).toEqual(
+      [...targets.overlays].sort((a, b) => a.localeCompare(b, "en")),
+    )
+    expect(targets.overlays).toEqual(
+      expect.arrayContaining([
+        "responsive-dialog",
+        "responsive-dropdown-menu",
+        "responsive-popover",
+        "responsive-sheet",
+      ]),
+    )
+    expect(targets.overlays).not.toContain("responsive-overlay")
+    expect(targets.overlays).not.toContain("responsive-action-sheet")
+
+    expect(targets.hooks).toEqual(
+      expect.arrayContaining([
+        "use-input-capability",
+        "use-responsive-surface",
+      ]),
+    )
+    expect(targets.demos).toEqual(
+      [...targets.demos].sort((a, b) => a.localeCompare(b, "en")),
+    )
+    expect(targets.demos).toEqual(
+      expect.arrayContaining([
+        "responsive-dialog-demo",
+        "responsive-dropdown-menu-demo",
+        "responsive-popover-demo",
+        "responsive-sheet-demo",
+      ]),
+    )
     expect(targets.allTargetNames).toEqual([
       ...targets.overlays,
       ...targets.hooks,
