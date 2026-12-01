@@ -154,7 +154,7 @@ export function ResponsiveInspectorDemo() {
 
           return (
             <>
-              <main className="flex min-w-0 flex-1 flex-col gap-4 p-4">
+              <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
                     <h2 className="font-heading text-base font-medium text-foreground">
@@ -216,7 +216,7 @@ export function ResponsiveInspectorDemo() {
                     </div>
                   ))}
                 </div>
-              </main>
+              </div>
 
               <ResponsiveInspectorContent>
                 <ResponsiveInspectorHeader>

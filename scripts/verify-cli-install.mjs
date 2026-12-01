@@ -6,6 +6,11 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { assembleRegistryObject } from "./build-registry.mjs"
+import {
+  ICON_LIBRARY_PACKAGES,
+  loadBuiltRegistryItemsMap,
+  validateCapabilityIsolation,
+} from "./lib/capability-isolation.mjs"
 import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
@@ -17,6 +22,20 @@ const INTERNAL_UI_ITEMS = new Set([
   "responsive-overlay",
   "responsive-action-sheet",
 ])
+
+export const PRECUSTOMIZED_HOST_PRIMITIVES = [
+  "tooltip",
+  "popover",
+  "alert-dialog",
+  "hover-card",
+  "breadcrumb",
+  "navigation-menu",
+  "accordion",
+  "menubar",
+  "badge",
+  "drawer",
+  "sheet",
+]
 
 const BARREL_FILENAMES = new Set([
   "index.ts",
@@ -36,13 +55,44 @@ function quoteShellArg(arg) {
   return `'${arg.replaceAll("'", "'\\''")}'`
 }
 
-export function collectTargetRegistryItems(registryObj) {
+export function parseVerifyCliArgs(argv) {
+  let mode = "t2"
+  let tier
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === "--multi-style") {
+      mode = "multi-style"
+    } else if (arg === "--tier" && argv[i + 1]) {
+      const parsed = Number.parseInt(argv[i + 1], 10)
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`Invalid --tier value: ${argv[i + 1]}`)
+      }
+      tier = parsed
+      i += 1
+    } else if (arg.startsWith("--tier=")) {
+      const raw = arg.slice("--tier=".length)
+      const parsed = Number.parseInt(raw, 10)
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`Invalid --tier value: ${raw}`)
+      }
+      tier = parsed
+    }
+  }
+
+  return { mode, tier }
+}
+
+export function collectTargetRegistryItems(registryObj, { tier } = {}) {
   const overlays = []
   const hooks = []
   const demos = []
 
   for (const item of registryObj.items ?? []) {
     if (typeof item.name !== "string") {
+      continue
+    }
+    if (tier !== undefined && item.meta?.tier !== tier) {
       continue
     }
     if (item.type === "registry:ui" && !INTERNAL_UI_ITEMS.has(item.name)) {
@@ -365,7 +415,7 @@ function scaffoldConsumerFixture({
     const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
     fs.mkdirSync(uiDir, { recursive: true })
 
-    for (const primitive of ["drawer", "badge"]) {
+    for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
       const stockPath = path.join(
         rootDir,
         "src",
@@ -374,7 +424,7 @@ function scaffoldConsumerFixture({
         `${primitive}.tsx`,
       )
       const destPath = path.join(uiDir, `${primitive}.tsx`)
-      const customizedContent = `${fs.readFileSync(stockPath, "utf8")}\n// CUSTOM_HOST_${primitive.toUpperCase()}_SENTINEL\n`
+      const customizedContent = `${fs.readFileSync(stockPath, "utf8")}\n// CUSTOM_HOST_${primitive.replaceAll("-", "_").toUpperCase()}_SENTINEL\n`
       fs.writeFileSync(destPath, customizedContent, "utf8")
       sentinels.set(destPath, customizedContent)
     }
@@ -539,7 +589,149 @@ async function verifyFixture({
   }
 }
 
-async function runCliVerification(mode) {
+async function verifyIsolatedCapabilityInstall({
+  name,
+  itemName,
+  urlPrefix,
+  shadcnBin,
+  tscBin,
+  requiredBasenames,
+  forbiddenBasenames,
+  forbidIconImportsInBasenames = [],
+  forbidPackageJsonDeps = [],
+  installHostIconLibraryForTypecheck = false,
+}) {
+  const fixtureDir = fs.mkdtempSync(
+    path.join(os.tmpdir(), `shadcn-extended-isolation-${name}-`),
+  )
+
+  try {
+    console.log(
+      `\n[verify-cli] Capability-isolation install fixture: ${name} (${itemName})`,
+    )
+    const { componentsJson } = scaffoldConsumerFixture({
+      fixtureDir,
+      style: "base-nova",
+      aliasMode: "standard",
+      precustomizeHostPrimitives: false,
+    })
+
+    await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
+      cwd: fixtureDir,
+      env: {
+        ...process.env,
+        npm_config_prefer_offline: "true",
+      },
+    })
+
+    const itemUrl = `${urlPrefix}/${itemName}.json`
+    const addCommand = `yes n | ${quoteShellArg(shadcnBin)} add --yes ${quoteShellArg(itemUrl)}`
+    await runCommandOrThrow("sh", ["-c", addCommand], {
+      cwd: fixtureDir,
+      env: {
+        ...process.env,
+        npm_config_prefer_offline: "true",
+      },
+    })
+
+    if (forbidPackageJsonDeps.length > 0) {
+      const installedPkg = JSON.parse(
+        fs.readFileSync(path.join(fixtureDir, "package.json"), "utf8"),
+      )
+      const installedDeps = new Set([
+        ...Object.keys(installedPkg.dependencies ?? {}),
+        ...Object.keys(installedPkg.devDependencies ?? {}),
+      ])
+      for (const forbiddenPkg of forbidPackageJsonDeps) {
+        if (installedDeps.has(forbiddenPkg)) {
+          throw new Error(
+            `Capability isolation violation on installed "${itemName}": forbidden npm package "${forbiddenPkg}" was added to package.json`,
+          )
+        }
+      }
+    }
+
+    const srcDir = path.join(fixtureDir, "src")
+    assertNoBarrelFiles(srcDir)
+
+    const installedFiles = walkFiles(srcDir)
+    const installedByBase = new Map(
+      installedFiles.map((filePath) => [path.basename(filePath), filePath]),
+    )
+
+    for (const requiredBase of requiredBasenames) {
+      if (!installedByBase.has(requiredBase)) {
+        throw new Error(
+          `Isolated install "${itemName}" missing expected file "${requiredBase}" (found: ${[...installedByBase.keys()].sort().join(", ")})`,
+        )
+      }
+    }
+
+    for (const forbiddenBase of forbiddenBasenames) {
+      if (installedByBase.has(forbiddenBase)) {
+        throw new Error(
+          `Capability isolation violation on installed "${itemName}": forbidden file "${forbiddenBase}" was installed`,
+        )
+      }
+    }
+
+    for (const baseName of forbidIconImportsInBasenames) {
+      const filePath = installedByBase.get(baseName)
+      if (!filePath) {
+        continue
+      }
+      const content = fs.readFileSync(filePath, "utf8")
+      for (const specifier of extractImportSpecifiers(content)) {
+        if (
+          ICON_LIBRARY_PACKAGES.some(
+            (pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`),
+          )
+        ) {
+          throw new Error(
+            `Capability isolation violation on installed "${itemName}": "${baseName}" imports forbidden icon package "${specifier}"`,
+          )
+        }
+      }
+    }
+
+    if (installHostIconLibraryForTypecheck) {
+      // Stock shadcn/ui host `sheet.tsx` uses the project's configured iconLibrary (`lucide-react`).
+      // Install it strictly AFTER verifying that `shadcn add` itself added zero icon libraries.
+      await runCommandOrThrow(
+        "pnpm",
+        [
+          "add",
+          "--prefer-offline",
+          `lucide-react@${repoPkg.dependencies["lucide-react"]}`,
+        ],
+        {
+          cwd: fixtureDir,
+          env: {
+            ...process.env,
+            npm_config_prefer_offline: "true",
+          },
+        },
+      )
+    }
+
+    writeConsumerSmokeFile({
+      fixtureDir,
+      componentsJson,
+      targets: { overlays: [itemName], hooks: [], demos: [] },
+      includeBadgeImport: false,
+    })
+
+    await runCommandOrThrow(tscBin, ["--noEmit"], {
+      cwd: fixtureDir,
+    })
+
+    console.log(`[verify-cli] PASS: isolation-${name}`)
+  } finally {
+    fs.rmSync(fixtureDir, { recursive: true, force: true })
+  }
+}
+
+async function runCliVerification({ mode, tier }) {
   const shadcnBin = path.join(rootDir, "node_modules", ".bin", "shadcn")
   const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc")
 
@@ -548,9 +740,11 @@ async function runCliVerification(mode) {
   await runCommandOrThrow("pnpm", ["registry:validate"], { cwd: rootDir })
 
   const registryObj = assembleRegistryObject()
-  const targets = collectTargetRegistryItems(registryObj)
+  const targets = collectTargetRegistryItems(registryObj, { tier })
   if (targets.allTargetNames.length === 0) {
-    throw new Error("No target registry items discovered in registry.json")
+    throw new Error(
+      `No target registry items discovered in registry.json${tier !== undefined ? ` for tier ${tier}` : ""}`,
+    )
   }
 
   // 2. Start ephemeral 127.0.0.1 loopback server and build flat artifacts with REGISTRY_DEP_PREFIX.
@@ -587,6 +781,18 @@ async function runCliVerification(mode) {
         )
       }
     }
+
+    // Verify Tier 3 capability isolation on the built flat artifact dependency graph.
+    const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
+    const isolationErrors = validateCapabilityIsolation(builtItemsMap)
+    if (isolationErrors.length > 0) {
+      throw new Error(
+        `Built registry artifact capability-isolation check failed:\n${isolationErrors.map((err) => `  - ${err}`).join("\n")}`,
+      )
+    }
+    console.log(
+      `[verify-cli] Built artifact capability isolation passed (${builtItemsMap.size} built items verified).`,
+    )
 
     const scenarios =
       mode === "multi-style"
@@ -631,8 +837,69 @@ async function runCliVerification(mode) {
       })
     }
 
+    // Verify real installed filesystem capability isolation for key Tier 3 items in T2 mode.
+    if (mode === "t2") {
+      const targetOverlaySet = new Set(targets.overlays)
+      if (targetOverlaySet.has("hybrid-tooltip")) {
+        await verifyIsolatedCapabilityInstall({
+          name: "hybrid-tooltip",
+          itemName: "hybrid-tooltip",
+          urlPrefix: server.urlPrefix,
+          shadcnBin,
+          tscBin,
+          requiredBasenames: [
+            "hybrid-tooltip.tsx",
+            "tooltip.tsx",
+            "popover.tsx",
+            "use-input-capability.ts",
+            "media-query-store.ts",
+            "input-capability-context.ts",
+          ],
+          forbiddenBasenames: [
+            "drawer.tsx",
+            "sheet.tsx",
+            "responsive-engine.ts",
+            "use-responsive-surface.ts",
+            "responsive-overlay.tsx",
+          ],
+        })
+      }
+
+      if (targetOverlaySet.has("responsive-alert-dialog")) {
+        await verifyIsolatedCapabilityInstall({
+          name: "responsive-alert-dialog",
+          itemName: "responsive-alert-dialog",
+          urlPrefix: server.urlPrefix,
+          shadcnBin,
+          tscBin,
+          requiredBasenames: [
+            "responsive-alert-dialog.tsx",
+            "responsive-overlay.tsx",
+            "input-capability-context.ts",
+            "alert-dialog.tsx",
+            "drawer.tsx",
+            "sheet.tsx",
+          ],
+          forbiddenBasenames: ["use-input-capability.ts"],
+          forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
+          installHostIconLibraryForTypecheck: true,
+          forbidIconImportsInBasenames: [
+            "responsive-alert-dialog.tsx",
+            "responsive-overlay.tsx",
+            "use-responsive-surface.ts",
+            "responsive-engine.ts",
+            "media-query-store.ts",
+            "input-capability-context.ts",
+            "responsive-provider.tsx",
+            "responsive-config.ts",
+            "responsive-overlay-handle.ts",
+          ],
+        })
+      }
+    }
+
     console.log(
-      `\n[verify-cli] All ${scenarios.length} hermetic CLI fixture(s) passed (${mode} mode, ${targets.allTargetNames.length} items installed per fixture).`,
+      `\n[verify-cli] All ${scenarios.length} hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per fixture).`,
     )
   } finally {
     await server.close()
@@ -641,8 +908,8 @@ async function runCliVerification(mode) {
 }
 
 async function main() {
-  const mode = process.argv.includes("--multi-style") ? "multi-style" : "t2"
-  await runCliVerification(mode)
+  const options = parseVerifyCliArgs(process.argv.slice(2))
+  await runCliVerification(options)
 }
 
 if (

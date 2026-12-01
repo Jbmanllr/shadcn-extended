@@ -1,0 +1,241 @@
+import fs from "node:fs"
+import path from "node:path"
+
+import { extractImportSpecifiers } from "./registry-scan.mjs"
+
+const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+
+export const ICON_LIBRARY_PACKAGES = [
+  "lucide-react",
+  "@tabler/icons-react",
+  "hugeicons-react",
+  "@hugeicons/react",
+  "@phosphor-icons/react",
+  "react-icons",
+  "remixicon",
+]
+
+export const TIER3_CAPABILITY_ISOLATION_RULES = {
+  "hybrid-tooltip": {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "responsive-engine",
+      "use-responsive-surface",
+      "responsive-overlay",
+    ],
+  },
+  "responsive-alert-dialog": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitivePackages: ICON_LIBRARY_PACKAGES,
+  },
+  "responsive-breadcrumb": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenDirectPackages: ICON_LIBRARY_PACKAGES,
+  },
+  "responsive-navigation-menu": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+  },
+  "responsive-menubar": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+  },
+  "responsive-action-bar": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "toolbar",
+      "responsive-dropdown-menu",
+    ],
+  },
+  "responsive-inspector": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+    ],
+  },
+}
+
+export function normalizeRegistryDependencyName(dep) {
+  if (typeof dep !== "string") {
+    return ""
+  }
+  let normalized = dep.trim()
+  if (normalized.startsWith(INTERNAL_GITHUB_PREFIX)) {
+    normalized = normalized.slice(INTERNAL_GITHUB_PREFIX.length)
+  } else if (
+    normalized.startsWith("http://") ||
+    normalized.startsWith("https://")
+  ) {
+    try {
+      const parsed = new URL(normalized)
+      normalized = path.posix.basename(parsed.pathname)
+    } catch {
+      // Keep original string if malformed URL.
+    }
+  } else if (normalized.includes("/")) {
+    normalized = path.posix.basename(normalized)
+  }
+
+  if (normalized.endsWith(".json")) {
+    normalized = normalized.slice(0, -".json".length)
+  }
+  return normalized
+}
+
+function isPackageMatch(specifier, forbiddenPackage) {
+  return (
+    specifier === forbiddenPackage ||
+    specifier.startsWith(`${forbiddenPackage}/`)
+  )
+}
+
+function collectItemSourceSpecifiers(item, rootDir) {
+  const specifiers = new Set()
+  for (const file of item.files ?? []) {
+    if (typeof file.content === "string") {
+      for (const spec of extractImportSpecifiers(file.content)) {
+        specifiers.add(spec)
+      }
+      continue
+    }
+    if (rootDir && typeof file.path === "string") {
+      const fullPath = path.join(rootDir, file.path)
+      if (fs.existsSync(fullPath)) {
+        const content = fs.readFileSync(fullPath, "utf8")
+        for (const spec of extractImportSpecifiers(content)) {
+          specifiers.add(spec)
+        }
+      }
+    }
+  }
+  return specifiers
+}
+
+export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
+  const rootItem = itemsByName.get(itemName)
+  const visitedInternal = new Set()
+  const registryDependencies = new Set()
+  const directDependencies = new Set()
+  const transitiveDependencies = new Set()
+
+  if (!rootItem) {
+    return {
+      found: false,
+      visitedInternal,
+      registryDependencies,
+      directDependencies,
+      transitiveDependencies,
+    }
+  }
+
+  for (const dep of rootItem.dependencies ?? []) {
+    directDependencies.add(dep)
+    transitiveDependencies.add(dep)
+  }
+  for (const spec of collectItemSourceSpecifiers(rootItem, rootDir)) {
+    directDependencies.add(spec)
+    transitiveDependencies.add(spec)
+  }
+
+  const queue = [itemName]
+  visitedInternal.add(itemName)
+
+  while (queue.length > 0) {
+    const currentName = queue.shift()
+    const currentItem = itemsByName.get(currentName)
+    if (!currentItem) {
+      continue
+    }
+
+    for (const dep of currentItem.dependencies ?? []) {
+      transitiveDependencies.add(dep)
+    }
+    for (const spec of collectItemSourceSpecifiers(currentItem, rootDir)) {
+      transitiveDependencies.add(spec)
+    }
+
+    for (const rawRegDep of currentItem.registryDependencies ?? []) {
+      const normalized = normalizeRegistryDependencyName(rawRegDep)
+      if (!normalized) {
+        continue
+      }
+      registryDependencies.add(normalized)
+      if (itemsByName.has(normalized) && !visitedInternal.has(normalized)) {
+        visitedInternal.add(normalized)
+        queue.push(normalized)
+      }
+    }
+  }
+
+  return {
+    found: true,
+    visitedInternal,
+    registryDependencies,
+    directDependencies,
+    transitiveDependencies,
+  }
+}
+
+export function validateCapabilityIsolation(
+  itemsByName,
+  { rootDir, rules = TIER3_CAPABILITY_ISOLATION_RULES } = {},
+) {
+  const errors = []
+
+  for (const [itemName, rule] of Object.entries(rules)) {
+    if (!itemsByName.has(itemName)) {
+      continue
+    }
+
+    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir)
+
+    for (const forbiddenRegDep of rule.forbiddenTransitiveRegistryDeps ?? []) {
+      if (graph.registryDependencies.has(forbiddenRegDep)) {
+        errors.push(
+          `Capability isolation violation: "${itemName}" transitively depends on forbidden registry item "${forbiddenRegDep}"`,
+        )
+      }
+    }
+
+    for (const forbiddenPkg of rule.forbiddenTransitivePackages ?? []) {
+      for (const dep of graph.transitiveDependencies) {
+        if (isPackageMatch(dep, forbiddenPkg)) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" transitively depends on forbidden package "${dep}"`,
+          )
+        }
+      }
+    }
+
+    for (const forbiddenPkg of rule.forbiddenDirectPackages ?? []) {
+      for (const dep of graph.directDependencies) {
+        if (isPackageMatch(dep, forbiddenPkg)) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" directly depends on forbidden package "${dep}"`,
+          )
+        }
+      }
+    }
+  }
+
+  return errors
+}
+
+export function loadBuiltRegistryItemsMap(builtDir) {
+  const itemsByName = new Map()
+  if (!fs.existsSync(builtDir)) {
+    return itemsByName
+  }
+
+  for (const entry of fs.readdirSync(builtDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith(".json")) {
+      continue
+    }
+    const raw = fs.readFileSync(path.join(builtDir, entry.name), "utf8")
+    const parsed = JSON.parse(raw)
+    if (typeof parsed.name === "string" && parsed.name.length > 0) {
+      itemsByName.set(parsed.name, parsed)
+    }
+  }
+
+  return itemsByName
+}
