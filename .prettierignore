@@ -1,0 +1,8 @@
+node_modules
+dist
+public/r
+coverage
+pnpm-lock.yaml
+src/components/ui
+registry.json
+

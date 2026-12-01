@@ -1,0 +1,34 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "shadcn-extended",
+  "homepage": "https://github.com/Jbmanllr/shadcn-extended",
+  "items": [
+    {
+      "name": "responsive-engine",
+      "type": "registry:lib",
+      "title": "Responsive Engine",
+      "description": "Zero-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mappers, and editable responsive configuration for shadcn-extended Base UI components.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/responsive-config.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/lib/responsive-engine.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit `lib/responsive-config.ts` directly to customize Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, or SSR fallback defaults.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    }
+  ]
+}
