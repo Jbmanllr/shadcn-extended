@@ -68,6 +68,7 @@ async function enableCoarseTouchEmulation() {
 
 async function resetEmulation() {
   const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
   await session.send("Emulation.clearDeviceMetricsOverride")
   await session.send("Emulation.setEmulatedMedia", { features: [] })
@@ -88,7 +89,13 @@ async function dispatchTouchTap(x: number, y: number): Promise<void> {
 
 async function tapElement(element: Element): Promise<void> {
   const rect = element.getBoundingClientRect()
-  await dispatchTouchTap(rect.left + rect.width / 2, rect.top + rect.height / 2)
+  const frameRect = window.frameElement?.getBoundingClientRect()
+  const offsetX = frameRect?.left ?? 0
+  const offsetY = frameRect?.top ?? 0
+  await dispatchTouchTap(
+    offsetX + rect.left + rect.width / 2,
+    offsetY + rect.top + rect.height / 2,
+  )
 }
 
 async function moveMouseTo(x: number, y: number): Promise<void> {
