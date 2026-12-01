@@ -1,0 +1,17 @@
+# Responsive Resolution Engine and Public API Contract
+
+We use a single `responsive` prop accepting either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map with mobile-first ascending **Resolution Cascade**, anchor-edge **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`), component-specific **Native Surface** literals (`"dialog"`, `"popover"`, `"dropdown"`, and `"sheet" | "drawer"` for `ResponsiveSheet`), and an editable zero-Provider config file (`@/lib/responsive-config.ts`) backed by an optional `<ResponsiveProvider>`.
+
+## Considered Options
+
+- **Floor Breakpoint `xs` instead of `base`**: Rejected because Tailwind CSS v4 has no built-in `xs` breakpoint and users frequently define custom `--breakpoint-xs` tokens; naming the `0px` floor `base` matches Tailwind's unprefixed utilities and lets custom breakpoints extend `responsiveBreakpoints` (`as const`) without collisions.
+- **Swipe-vector Edge Direction (`"down" | "up" | "left" | "right"`)**: Rejected because `Sheet` has no swipe gesture—`"down"` on a `Sheet` is ambiguous ("anchored at bottom" vs "opens downward from top"). Anchor-edge tokens match `Sheet`'s `side` prop and map bijectively to Base UI `Drawer`'s `swipeDirection` (`bottom ↔ down`, `top ↔ up`, `left ↔ left`, `right ↔ right`).
+- **Generic `"native"` surface literal on component props**: Rejected on individual components in favor of concrete literals (`"dialog"`, `"popover"`, `"dropdown"`) for self-documenting JSX and compile-time narrowing; `"native"` is reserved for the generic global `defaultResponsive` preset in `responsive-config.ts`.
+- **Separate `breakpoint`, `surfaces`, and `edges` props**: Rejected because parallel props create precedence ambiguity and allow invalid combinations (such as attaching an `edge` to `"dialog"`). A single `responsive` prop with colocated `{ surface, edge }` discriminated entries makes impossible states unrepresentable.
+- **Cross-Surface Edge Direction inheritance**: Rejected because configuring `base: "drawer"` (bottom) followed by `sm: "sheet"` should produce a standard right-anchored `Sheet`, not a bottom `Sheet`. Unspecified breakpoints inherit the full entry from the nearest lower configured tier, while explicit entries without `edge` reset to that **Surface**'s configured default edge.
+
+## Consequences
+
+- One conditional discriminated type (`SurfaceEntry<S>` / `ResolvedSurfaceVariant<S>`), one input contract (`ResponsiveInput<S>`, taking the **full** allowed **Surface** union `S` such as `"dialog" | "drawer" | "sheet"`, paired with the optional convenience alias `ResponsiveOverlayInput<Native extends string> = ResponsiveInput<Native | "drawer" | "sheet">` for 3-way overlays while keeping `ResponsiveInput<S>` for 2-way `ResponsiveSheet`), and one pure `compileResponsiveTable()` engine handle both 3-way overlays and 2-way `ResponsiveSheet` without special cases.
+- Pre-expanding the config into a frozen `O(1)` lookup table plus minimal active transition breakpoints allows the viewport hook (`useResponsiveSurface`) to subscribe only to media queries where the resolved **Surface** or **Edge Direction** actually changes.
+- Editing `responsiveBreakpoints` in `@/lib/responsive-config.ts` automatically widens the `Breakpoint` TypeScript union for the host project, while runtime resolution reads `--breakpoint-*` from `:root` and falls back to Tailwind v4 `rem` defaults.

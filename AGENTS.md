@@ -8,8 +8,8 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 ## Boundaries
 
-- Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce Radix UI (`@radix-ui/*`) or `vaul` dependencies.
-- Build responsive components by composing and customizing official `shadcn/ui` (Base UI) components, starting with Modal/Dialog, Popover, and DropdownMenu adapting into `Drawer` on small screens.
+- Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+- Build responsive components by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
 
 ## Agent skills
 

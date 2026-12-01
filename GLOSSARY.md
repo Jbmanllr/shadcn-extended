@@ -1,0 +1,57 @@
+# shadcn-extended
+
+An open-source responsive component registry for shadcn/ui that adapts overlay and interactive components across screen sizes and input capabilities.
+
+## Language
+
+**Surface**:
+The presentation form rendered for a responsive component at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.
+_Avoid_: Mode, variant, target
+
+**Native Surface**:
+A component's original, unadapted presentation—such as a dialog, popover, menu, or docked panel—independent of screen size.
+_Avoid_: Desktop surface, default mode, base surface
+
+**Drawer**:
+An edge-anchored overlay **Surface** with gesture-driven dismissal and drag physics along its **Edge Direction**.
+_Avoid_: Bottom sheet, modal drawer
+
+**Sheet**:
+An edge-anchored dialog **Surface** anchored to a viewport edge along its **Edge Direction**, without swipe-to-dismiss gestures.
+_Avoid_: Side drawer, slide-over
+
+**Breakpoint**:
+A named viewport-width tier used as an input to resolve a component's active **Surface** and **Edge Direction**.
+_Avoid_: Screen size, viewport tier
+
+**Edge Direction**:
+The viewport edge to which a **Drawer** or **Sheet** is anchored and the axis along which it opens and dismisses.
+_Avoid_: Side (when used interchangeably with direction), placement
+
+**Resolution Cascade**:
+The mobile-first ascending rule that derives an unspecified **Breakpoint**'s active **Surface** and **Edge Direction** from the nearest lower configured **Breakpoint**, falling back to the **Default Fallback Surface** below the lowest configured tier; switching **Surface** without an explicit **Edge Direction** uses that **Surface**'s own default edge rather than inheriting across surfaces.
+_Avoid_: Fallback (when referring to breakpoint inheritance)
+
+**Default Fallback Surface**:
+The **Surface** a responsive component adapts to by default when leaving its **Native Surface** without an explicit choice—a **Drawer**.
+_Avoid_: Mobile mode, unqualified fallback
+
+**Input Capability**:
+The interaction modality of the user's primary pointing device—hover-capable fine pointer versus coarse touch pointer—evaluated independently of **Breakpoint**.
+_Avoid_: Mobile detection, touch breakpoint, screen size
+
+**Hybrid Component**:
+A registry component that switches its interaction model based on **Input Capability** rather than **Breakpoint**, without adapting to a **Drawer** or **Sheet** (such as `HybridTooltip`).
+_Avoid_: Responsive tooltip, touch fallback
+
+**Selection Commit**:
+The policy governing when selection edits inside an overlay picker take effect on the committed value—either immediately on each interaction or buffered in a **Staged Draft** until explicitly applied.
+_Avoid_: Save mode, confirmation mode, pending mode
+
+**Staged Draft**:
+A transient working copy of a picker's selection maintained while an overlay is open in staged **Selection Commit** mode, committed atomically on confirmation or discarded on dismissal.
+_Avoid_: Pending value, local buffer, temp selection
+
+**Action Sheet**:
+The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and nested drill-down navigation.
+_Avoid_: Mobile menu, drawer menu, menu list

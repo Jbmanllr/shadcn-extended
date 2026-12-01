@@ -1,0 +1,22 @@
+# ADR-0008: ResponsiveSelect Adapted WAI-ARIA Listbox and Stateless Value Resolution
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Source:** [Issue #25](https://github.com/Jbmanllr/shadcn-extended/issues/25), [Issue #7](https://github.com/Jbmanllr/shadcn-extended/issues/7)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md)
+
+## Context
+
+Unlike `@base-ui/react/combobox`, `@base-ui/react/select` (`v1.9.0`) has no `inline` mode; `Select.List` and `Select.Popup` require `<Select.Positioner>` context and conflict with `Drawer`/`Sheet` scroll locking and focus management. Repurposing `<Combobox.Root inline>` without an input breaks keyboard navigation and listbox semantics, and populating `SelectValue` via a DOM registration table fails during SSR and before first open.
+
+## Decision
+
+1. **Dual-Engine Single-Root Architecture:** `ResponsiveSelect` owns one root controller (`{ state, actions, meta }` + `useSelectionCommit`) that delegates `"select"` (**Native Surface**) to unmodified host `@/components/ui/select`, and delegates `"drawer"` / `"sheet"` to a dedicated WAI-ARIA listbox (`role="listbox"`/`"option"`, roving `tabIndex`, `Arrow`/`Home`/`End`/`PageUp`/`PageDown`, 500 ms typeahead on item `label`, `createTouchSafeInitialFocus`) inside `ResponsivePickerFrame` — never mounting `@base-ui/react/select` inside `Drawer`/`Sheet`.
+2. **Full HTML Form Parity on Adapted Surfaces:** Emit hidden `<input name form value>` elements (`single` and `multiple`), a visually hidden `required` validation proxy redirecting `onInvalid` focus to `ResponsiveSelectTrigger`, and passive `<form>` `reset` handling.
+3. **Stateless O(1) `ResponsiveSelectValue` Resolution:** Mirror Base UI's `resolveValueLabel` precedence (`children` render fn → static `children` → `placeholder` unless `{ value: null }` in `items` → `itemToStringLabel` → `value.label` → `items` indexed in `Map` → serialized value), reading `committedValue` (never an uncommitted **Staged Draft**) with zero DOM registration or `keepMounted`.
+4. **Rich Rows & Usage Guardrails:** Support rich rows via composable `ItemMedia`/`ItemContent`/`ItemTitle`/`ItemDescription` slots (`min-h-12`, `content-visibility: auto` on adapted surfaces only so `alignItemWithTrigger` on `"select"` stays unaffected), and document excluding short 2–4 plain-text selects (`NativeSelect`/`ToggleGroup`/stock `Select`) and routing searchable or > 30–50-item lists to `ResponsiveCombobox`.
+
+## Consequences
+
+- Clean SSR and unmounted trigger rendering on all 3 **Surfaces** without keeping overlays mounted.
+- Zero conflict with Base UI `Select.Positioner` or `FloatingFocusManager` inside `Drawer`/`Sheet`.

@@ -1,0 +1,38 @@
+# ADR-0003: Input Capability Hook Contract and Breakpoint × Input Capability Arbitration
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Source:** [Issue #23](https://github.com/Jbmanllr/shadcn-extended/issues/23), [Issue #21](https://github.com/Jbmanllr/shadcn-extended/issues/21)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md)
+
+## Context
+
+Hover- and pointer-dependent components (`HybridTooltip`, `ResponsiveHoverCard`, `ResponsiveContextMenu`, `ResponsiveMenubar`) must degrade gracefully on coarse touch devices and hybrid hardware (iPad + Magic Keyboard/trackpad, Windows/ChromeOS touch laptops, Android OEMs with phantom virtual mice) without hydration mismatches, unnecessary re-renders, or modality lock-out.
+
+## Decision
+
+1. **Three atomic primitive hooks on ADR-0002's shared `MediaQueryStore`:**
+   - `useInputCapability(): "fine" | "coarse"` subscribing to `(hover: hover) and (pointer: fine)`
+   - `useHasCoarsePointer(): boolean` subscribing to `(any-pointer: coarse)`
+   - `useHasAnyHover(): boolean` subscribing to `(any-hover: hover)`
+   - Each returns a primitive via React 19 `useSyncExternalStore` (never a combined object bag), sharing the singleton client-only `Map<string, MediaQueryStore>` from ADR-0002.
+2. **Deterministic SSR & Subtree Override:**
+   - Extend `@/lib/responsive-config.ts` with `ssrInputCapability: "fine"` (aligned with `ssrBreakpoint: "md"`).
+   - Support `<ResponsiveProvider inputCapability={...}>` for deterministic previews/tests without mocking `window.matchMedia`.
+   - Always-visible first-paint visual differences (e.g. hiding keyboard shortcuts, expanding `44px` touch targets) use pure CSS interaction media queries (`@media (any-hover: none)`, `@media (pointer: coarse)`).
+3. **2-Stage Breakpoint × Input Capability Arbitration:**
+   - Stage 1 resolves **Breakpoint** → **Native Surface** | **Drawer** | **Sheet** (per ADR-0001; strict **Hybrid Components** skip Stage 1).
+   - Stage 2 applies **only** when Stage 1 yields a hover/pointer-dependent **Native Surface** (never downgrading a resolved **Drawer** or **Sheet**):
+     - **Action triggers (`<button>` / `<a href>` on `HybridTooltip`)**: keep `Tooltip` (never hijack tap with a `Popover`).
+     - **Dedicated infotips (`ⓘ`) & non-link `ResponsiveHoverCard` triggers**: arbitrate to dual-modality `Popover` with `openOnHover` (preserves both hover on iPad+trackpad and tap on touch).
+     - **Link-preview `<a href>` (`ResponsiveHoverCard`)**: preserve native link navigation by default unless opted into `coarseSurface`.
+     - **`ResponsiveContextMenu`**: keep right-click active, no long-press by default, expose explicit touch trigger (`⋮`).
+     - **`ResponsiveMenubar`**: keep `Menubar` surface, hide `Shortcut` via CSS `@media (any-hover: none)` (preserving shortcuts on iPad + Magic Keyboard).
+4. **Zero Boolean Prop Proliferation:**
+   - Use explicit composition variants plus at most one narrow discriminated prop: `surface?: "auto" | "tooltip" | "popover"` on `HybridTooltip`, and `coarseSurface?: SurfaceEntry<AllowedCoarseSurfaces>` (reusing ADR-0001's `SurfaceEntry<S>`) on 2-axis overlays.
+
+## Consequences
+
+- Shared zero-flicker contract across Tier 2 and Tier 3 with zero coupling into `ResponsiveSurfaceMap`.
+- Zero modality lock-out on hybrid touch+trackpad hardware.
+- Strict compliance with `vercel-react-best-practices` (atomic primitive snapshots, module-level MQL deduplication) and `vercel-composition-patterns` (explicit variants, zero boolean flags).
