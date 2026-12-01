@@ -75,7 +75,7 @@ export function HybridTooltipDemo() {
             }
           >
             <ArchiveIcon data-icon="inline-start" />
-            Archive ({archiveCount})
+            {`Archive (${archiveCount})`}
           </HybridTooltipTrigger>
           <HybridTooltipContent>
             Move selected items to the archive
