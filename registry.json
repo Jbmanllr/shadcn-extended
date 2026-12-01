@@ -4,6 +4,52 @@
   "homepage": "https://github.com/Jbmanllr/shadcn-extended",
   "items": [
     {
+      "name": "input-capability-context",
+      "type": "registry:lib",
+      "title": "Input Capability Context",
+      "description": "Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/input-capability-context.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal leaf context shared between `use-responsive-surface` (`ResponsiveProvider`) and `use-input-capability`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "media-query-store",
+      "type": "registry:lib",
+      "title": "Media Query Store",
+      "description": "Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/media-query-store.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared matchMedia store used by `use-responsive-surface` and `use-input-capability`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-engine",
       "type": "registry:lib",
       "title": "Responsive Engine",
@@ -25,6 +71,63 @@
         "foundation"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit `lib/responsive-config.ts` directly to customize Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, or SSR fallback defaults.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "use-input-capability",
+      "type": "registry:hook",
+      "title": "useInputCapability Hooks",
+      "description": "Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/hooks/use-input-capability.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useInputCapability`, `useHasCoarsePointer`, and `useHasAnyHover` with zero dependency on `responsive-engine`, `use-responsive-surface`, or `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "use-responsive-surface",
+      "type": "registry:hook",
+      "title": "useResponsiveSurface & ResponsiveProvider",
+      "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/hooks/use-responsive-surface.ts",
+          "type": "registry:hook"
+        },
+        {
+          "path": "registry/base/ui/responsive-provider.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)` and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
       "meta": {
         "base": "base",
         "tier": 1
