@@ -418,39 +418,11 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
 export function ResponsiveSheetContent({
   showCloseButton,
   className,
-  style,
-  render,
   ref,
   children,
   ...props
 }: ResponsiveSheetContentProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
-
-  const resolvedClassName =
-    typeof className === "function"
-      ? className({ open: state.open, transitionStatus: undefined })
-      : className
-
-  const resolvedStyle =
-    typeof style === "function"
-      ? (popupState: ResponsiveSheetPopupState) =>
-          style({
-            open: popupState.open,
-            transitionStatus: popupState.transitionStatus,
-          })
-      : style
-
-  const resolvedRender =
-    typeof render === "function"
-      ? (
-          htmlProps: PopupRenderHtmlProps,
-          popupState: ResponsiveSheetPopupState,
-        ) =>
-          render(htmlProps, {
-            open: popupState.open,
-            transitionStatus: popupState.transitionStatus,
-          })
-      : render
 
   if (state.surface === "drawer") {
     const edge = state.edge ?? "bottom"
@@ -463,9 +435,7 @@ export function ResponsiveSheetContent({
         innerDataSlot="responsive-sheet-inner"
         innerClassName="gap-4"
         componentName="ResponsiveSheet"
-        className={resolvedClassName}
-        style={resolvedStyle}
-        render={resolvedRender}
+        className={className}
         {...props}
       >
         {children}
@@ -502,10 +472,8 @@ export function ResponsiveSheetContent({
       componentName="ResponsiveSheet"
       className={cn(
         "data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh",
-        resolvedClassName,
+        className,
       )}
-      style={resolvedStyle}
-      render={resolvedRender}
       {...props}
     >
       <div

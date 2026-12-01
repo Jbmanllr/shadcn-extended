@@ -33,34 +33,36 @@ export function ResponsiveSheetDemo() {
             above.
           </ResponsiveSheetDescription>
         </ResponsiveSheetHeader>
-        <ResponsiveSheetBody className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span
-              id="sheet-demo-name-label"
-              className="text-sm font-medium text-foreground"
-            >
-              Name
-            </span>
-            <Input
-              id="sheet-demo-name"
-              aria-labelledby="sheet-demo-name-label"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span
-              id="sheet-demo-username-label"
-              className="text-sm font-medium text-foreground"
-            >
-              Username
-            </span>
-            <Input
-              id="sheet-demo-username"
-              aria-labelledby="sheet-demo-username-label"
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-            />
+        <ResponsiveSheetBody>
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-1.5">
+              <span
+                id="sheet-demo-name-label"
+                className="text-sm font-medium text-foreground"
+              >
+                Name
+              </span>
+              <Input
+                id="sheet-demo-name"
+                aria-labelledby="sheet-demo-name-label"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span
+                id="sheet-demo-username-label"
+                className="text-sm font-medium text-foreground"
+              >
+                Username
+              </span>
+              <Input
+                id="sheet-demo-username"
+                aria-labelledby="sheet-demo-username-label"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </div>
           </div>
         </ResponsiveSheetBody>
         <ResponsiveSheetFooter>
