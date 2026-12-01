@@ -67,6 +67,8 @@ export type HybridTooltipPositioningProps = Pick<
 const DEFAULT_POPOVER_OPEN_DELAY = 300
 const DEFAULT_POPOVER_CLOSE_DELAY = 0
 
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
 function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
