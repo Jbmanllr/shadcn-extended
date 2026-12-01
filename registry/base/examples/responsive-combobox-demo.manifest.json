@@ -1,0 +1,23 @@
+{
+  "name": "responsive-combobox-demo",
+  "type": "registry:component",
+  "title": "Responsive Combobox Demo",
+  "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with showClear, Pattern A multi-select chips with Staged Draft footer and horizontal summary rail, and Pattern B button trigger + panel input with async status ergonomics across Drawer, Sheet, and Combobox.",
+  "dependencies": ["@base-ui/react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-combobox"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/responsive-combobox-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "combobox", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveCombobox` showcasing Pattern A single and multi-select with Staged Draft commits and Pattern B async/status ergonomics.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
