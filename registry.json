@@ -231,6 +231,43 @@
       }
     },
     {
+      "name": "responsive-breadcrumb",
+      "type": "registry:ui",
+      "title": "Responsive Breadcrumb",
+      "description": "3-way responsive breadcrumb composing unmodified host Breadcrumb primitives with ResponsiveDropdownMenu across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet, co-packaging the opt-in tree-shakable useResponsiveBreadcrumbCollapse engine and ResponsiveBreadcrumbItems.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "breadcrumb",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-dropdown-menu",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-breadcrumb.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/base/hooks/use-responsive-breadcrumb-collapse.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "breadcrumb"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes unmodified host `Breadcrumb*` primitives with Tier 1 `ResponsiveDropdownMenu` (`\"dropdown\"` | Drawer | Sheet) while preserving strict `<nav> > <ol> > <li>` DOM validity, pure-CSS `44x44px` coarse hit-area expansion on `ResponsiveBreadcrumbEllipsisTrigger`, full router `<Link>` `render` prop parity across all 3 Surfaces, and opt-in tree-shakable Breakpoint collapsing via `useResponsiveBreadcrumbCollapse` and `ResponsiveBreadcrumbItems`.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-dialog",
       "type": "registry:ui",
       "title": "Responsive Dialog",
@@ -454,6 +491,34 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating destructive async confirmation, WAI-ARIA Cancel focus parity, typed confirmation on bottom Drawer, and detached multi-row table triggers.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-breadcrumb-demo",
+      "type": "registry:component",
+      "title": "Responsive Breadcrumb Demo",
+      "description": "Runnable ResponsiveBreadcrumb demo showcasing 3-way manual ellipsis and segment menus alongside declarative Breakpoint-driven ResponsiveBreadcrumbItems collapsing and router Link render prop parity.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-breadcrumb"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-breadcrumb-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "breadcrumb",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveBreadcrumb` and `ResponsiveBreadcrumbItems` across Drawer, Sheet, and DropdownMenu Surfaces.",
       "meta": {
         "base": "base",
         "tier": 3
