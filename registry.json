@@ -635,6 +635,42 @@
       }
     },
     {
+      "name": "responsive-select",
+      "type": "registry:ui",
+      "title": "Responsive Select",
+      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless O(1) ResponsiveSelectValue resolution, rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "select",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-select.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "select",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` and `Sheet` (never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `ResponsiveSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `ResponsiveCombobox`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-sheet",
       "type": "registry:ui",
       "title": "Responsive Sheet",
@@ -976,6 +1012,37 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-select-demo",
+      "type": "registry:component",
+      "title": "Responsive Select Demo",
+      "description": "Runnable demo showcasing ResponsiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
+      "dependencies": [
+        "@base-ui/react",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-select"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-select-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "select",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `ResponsiveSelect` rich-row selection, single and `multiple` Selection Commit, and native HTML `<form>` integration across Drawer, Sheet, and Select Native Surface.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
