@@ -199,6 +199,41 @@
       }
     },
     {
+      "name": "responsive-dropdown-menu",
+      "type": "registry:ui",
+      "title": "Responsive Dropdown Menu",
+      "description": "3-way responsive dropdown menu adapting across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "dropdown-menu",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-dropdown-menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "dropdown-menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu`, `Drawer`, and `Sheet` primitives with shared `responsive-action-sheet` rows and nested submenu navigation. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Drawer/Sheet Content (superseded whenever `ResponsiveDropdownMenuTitle` mounts), hides `ResponsiveDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
@@ -323,6 +358,37 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating 3-way Breakpoint adaptation, structured ResponsiveDialogBody scrolling, and form submission.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-dropdown-menu-demo",
+      "type": "registry:component",
+      "title": "Responsive Dropdown Menu Demo",
+      "description": "Runnable 3-way ResponsiveDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-dropdown-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-dropdown-menu-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "dropdown-menu",
+        "demo"
+      ],
+      "docs": "Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
       "meta": {
         "base": "base",
         "tier": 1
