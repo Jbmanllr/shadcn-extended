@@ -1,15 +1,40 @@
 # AGENTS.md
 
+Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@base-ui/react`).
+
+## Release status
+
+`pre-release` (no external installed base).
+
+## Boundaries
+
+- Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce Radix UI (`@radix-ui/*`) or `vaul` dependencies.
+- Build responsive components by composing and customizing official `shadcn/ui` (Base UI) components, starting with Modal/Dialog, Popover, and DropdownMenu adapting into `Drawer` on small screens.
+
 ## Agent skills
 
 ### Issue tracker
 
-Issues and specs are tracked in GitHub Issues (`Jbmanllr/shadcn-extended`) via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/shadcn-extended`, use the `gh` CLI and read [docs/agents/issue-tracker.md](docs/agents/issue-tracker.md).
 
 ### Triage labels
 
-Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+When applying or mapping triage labels, use the default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) defined in [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 
 ### Domain docs
 
-Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+Before exploring the codebase, naming domain concepts, or proposing architectural changes, check the single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root) per [docs/agents/domain.md](docs/agents/domain.md).
+
+## TypeScript
+
+- Before reading or editing `.ts` or `.tsx` files, read and follow [typescript-best-practices](/Users/jb/.agents/skills/typescript-best-practices/SKILL.md).
+
+## React
+
+- When writing, reviewing, or refactoring React web code, read and follow [vercel-react-best-practices](/Users/jb/.agents/skills/vercel-react-best-practices/SKILL.md).
+- When creating components or changing effects, read and follow [writing-react-effects](/Users/jb/.agents/skills/writing-react-effects/SKILL.md).
+- When designing component interfaces, compound components, or context providers, read and follow [vercel-composition-patterns](/Users/jb/.agents/skills/vercel-composition-patterns/SKILL.md).
+
+## shadcn/ui
+
+- Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](/Users/jb/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](/Users/jb/.agents/skills/shadcn-guardrails/SKILL.md).
