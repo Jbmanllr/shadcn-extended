@@ -1,0 +1,20 @@
+{
+  "name": "keyboard-shortcut-store",
+  "type": "registry:lib",
+  "title": "Keyboard Shortcut Store",
+  "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/lib/keyboard-shortcut-store.ts",
+      "type": "registry:lib"
+    }
+  ],
+  "categories": ["responsive", "command", "keyboard"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `responsive-command`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
