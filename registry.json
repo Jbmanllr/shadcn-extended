@@ -260,7 +260,7 @@
       "name": "responsive-command",
       "type": "registry:ui",
       "title": "Responsive Command",
-      "description": "Embedded ResponsiveCommand core built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with commit-phase useSyncExternalStore group/empty visibility, accent- and punctuation-insensitive Intl.Collator filtering, custom filter and virtualization escape hatches, Input Capability hover control, and touch-hidden shortcuts/footer.",
+      "description": "Embedded ResponsiveCommand core and 3-way ResponsiveCommandDialog overlay built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with opt-in deduplicated keyboard shortcuts, in-place nested sub-pages, touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -269,7 +269,10 @@
       "registryDependencies": [
         "input-group",
         "kbd",
-        "Jbmanllr/shadcn-extended/use-input-capability"
+        "Jbmanllr/shadcn-extended/responsive-dialog",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
       ],
       "files": [
         {
@@ -282,7 +285,7 @@
         "command",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision. Composes `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, and `keyboard-shortcut-store` for 3-way command palettes and nested sub-pages.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -654,6 +657,36 @@
         "picker"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Selection Commit and Staged Draft lifecycle foundation wrapping unmodified host `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-command-demo",
+      "type": "registry:component",
+      "title": "Responsive Command Demo",
+      "description": "Runnable demo showcasing embedded ResponsiveCommand and 3-way ⌘K ResponsiveCommandDialog with in-place nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-command"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-command-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing embedded `ResponsiveCommand` and `⌘K` `ResponsiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
       "meta": {
         "base": "base",
         "tier": 2
