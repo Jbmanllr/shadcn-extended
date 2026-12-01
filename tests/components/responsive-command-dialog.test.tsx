@@ -1,0 +1,803 @@
+import { useState } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { cdp, page, userEvent } from "vitest/browser"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveCommandBreadcrumb,
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
+  ResponsiveCommandEmpty,
+  ResponsiveCommandFooter,
+  ResponsiveCommandGroup,
+  ResponsiveCommandInput,
+  ResponsiveCommandItem,
+  ResponsiveCommandList,
+  ResponsiveCommandPage,
+  ResponsiveCommandPageTrigger,
+  ResponsiveCommandSeparator,
+  ResponsiveCommandShortcut,
+  ResponsiveCommandTrigger,
+  type ResponsiveCommandDialogProps,
+} from "@/components/ui/responsive-command"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { ResponsiveCommandDemo } from "../../registry/base/examples/responsive-command-demo"
+import { runAxe } from "../setup/axe"
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+async function dispatchTouchTap(element: HTMLElement): Promise<void> {
+  const rect = element.getBoundingClientRect()
+  const x = Math.round(rect.left + rect.width / 2)
+  const y = Math.round(rect.top + rect.height / 2)
+
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1 }],
+  })
+  await nextFrames(1)
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+async function dispatchVerticalSwipeDown(element: HTMLElement): Promise<void> {
+  const rect = element.getBoundingClientRect()
+  const startX = Math.round(rect.left + rect.width / 2)
+  const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
+  const endY = Math.round(startY + 260)
+
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: startX, y: startY, id: 1 }],
+  })
+
+  const steps = 8
+  for (let i = 1; i <= steps; i += 1) {
+    const y = Math.round(startY + ((endY - startY) * i) / steps)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: startX, y, id: 1 }],
+    })
+    await nextFrames(1)
+  }
+
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+function dispatchModK(): void {
+  const isMac = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+  window.dispatchEvent(
+    new KeyboardEvent("keydown", {
+      key: "k",
+      bubbles: true,
+      cancelable: true,
+      ...(isMac ? { metaKey: true } : { ctrlKey: true }),
+    }),
+  )
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await page.viewport(1024, 768)
+})
+
+const LONG_ITEMS = Array.from({ length: 40 }, (_, i) => `Command ${i + 1}`)
+
+function PaletteHarness({
+  shortcut,
+  responsive = { base: "drawer", sm: "sheet", lg: "dialog" },
+  drawerProps,
+  sheetProps,
+  defaultOpen,
+  onSelect,
+  includeLongList = false,
+}: {
+  readonly shortcut?: ResponsiveCommandDialogProps["shortcut"]
+  readonly responsive?: ResponsiveCommandDialogProps["responsive"]
+  readonly drawerProps?: ResponsiveCommandDialogProps["drawerProps"]
+  readonly sheetProps?: ResponsiveCommandDialogProps["sheetProps"]
+  readonly defaultOpen?: boolean
+  readonly onSelect?: (value: string) => void
+  readonly includeLongList?: boolean
+}) {
+  const [open, setOpen] = useState(defaultOpen ?? false)
+
+  return (
+    <main data-testid="palette-state" data-open={String(open)} className="p-4">
+      <ResponsiveCommandDialog
+        open={open}
+        onOpenChange={setOpen}
+        shortcut={shortcut}
+        responsive={responsive}
+        drawerProps={drawerProps}
+        sheetProps={sheetProps}
+      >
+        <ResponsiveCommandTrigger
+          render={<Button variant="outline" data-testid="palette-trigger" />}
+        >
+          Open Palette
+        </ResponsiveCommandTrigger>
+        <ResponsiveCommandDialogContent>
+          <ResponsiveCommandInput
+            data-testid="palette-input"
+            placeholder="Type a command or search..."
+          />
+          <ResponsiveCommandBreadcrumb data-testid="palette-breadcrumb" />
+          <ResponsiveCommandList data-testid="palette-list">
+            <ResponsiveCommandPage>
+              <ResponsiveCommandGroup heading="Actions">
+                <ResponsiveCommandItem
+                  data-testid="item-calendar"
+                  value="calendar"
+                  onSelect={onSelect}
+                >
+                  Calendar
+                  <ResponsiveCommandShortcut data-testid="palette-shortcut">
+                    ⌘C
+                  </ResponsiveCommandShortcut>
+                </ResponsiveCommandItem>
+                <ResponsiveCommandItem
+                  data-testid="item-pin"
+                  value="pin"
+                  closeOnSelect={false}
+                  onSelect={onSelect}
+                >
+                  Pin Workspace (Stay Open)
+                </ResponsiveCommandItem>
+                <ResponsiveCommandPageTrigger
+                  data-testid="trigger-theme"
+                  page="theme"
+                  pageLabel="Theme"
+                  value="change theme"
+                >
+                  Change Theme
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandGroup>
+              {includeLongList ? (
+                <>
+                  <ResponsiveCommandSeparator />
+                  <ResponsiveCommandGroup heading="All Commands">
+                    {LONG_ITEMS.map((label) => (
+                      <ResponsiveCommandItem
+                        key={label}
+                        value={label.toLowerCase()}
+                        onSelect={onSelect}
+                      >
+                        {label}
+                      </ResponsiveCommandItem>
+                    ))}
+                  </ResponsiveCommandGroup>
+                </>
+              ) : null}
+            </ResponsiveCommandPage>
+
+            <ResponsiveCommandPage page="theme">
+              <ResponsiveCommandGroup heading="Appearance">
+                <ResponsiveCommandItem
+                  data-testid="item-dark"
+                  value="dark"
+                  onSelect={onSelect}
+                >
+                  Dark
+                </ResponsiveCommandItem>
+                <ResponsiveCommandItem
+                  data-testid="item-light"
+                  value="light"
+                  onSelect={onSelect}
+                >
+                  Light
+                </ResponsiveCommandItem>
+                <ResponsiveCommandPageTrigger
+                  data-testid="trigger-accent"
+                  page="accent"
+                  pageLabel="Accent"
+                  value="accent color"
+                >
+                  Accent Color
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandGroup>
+            </ResponsiveCommandPage>
+
+            <ResponsiveCommandPage page="accent">
+              <ResponsiveCommandGroup heading="Accent">
+                <ResponsiveCommandItem
+                  data-testid="item-slate"
+                  value="slate"
+                  onSelect={onSelect}
+                >
+                  Slate
+                </ResponsiveCommandItem>
+              </ResponsiveCommandGroup>
+            </ResponsiveCommandPage>
+          </ResponsiveCommandList>
+          <ResponsiveCommandEmpty data-testid="palette-empty">
+            No results found.
+          </ResponsiveCommandEmpty>
+          <ResponsiveCommandFooter data-testid="palette-footer">
+            <span>↑↓ Navigate · Esc Close</span>
+          </ResponsiveCommandFooter>
+        </ResponsiveCommandDialogContent>
+      </ResponsiveCommandDialog>
+    </main>
+  )
+}
+
+describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium", () => {
+  it("hydrates SSR renderToString markup with zero console errors or warnings", async () => {
+    await page.viewport(1024, 768)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const element = (
+      <ResponsiveCommandDialog shortcut="mod+k">
+        <ResponsiveCommandTrigger render={<Button variant="outline" />}>
+          Hydrated Palette
+        </ResponsiveCommandTrigger>
+        <ResponsiveCommandDialogContent>
+          <ResponsiveCommandInput
+            data-testid="hydrated-input"
+            placeholder="Search..."
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem value="alpha">Alpha</ResponsiveCommandItem>
+          </ResponsiveCommandList>
+          <ResponsiveCommandEmpty>No results.</ResponsiveCommandEmpty>
+        </ResponsiveCommandDialogContent>
+      </ResponsiveCommandDialog>
+    )
+
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(element)
+    document.body.appendChild(container)
+
+    const root = hydrateRoot(container, element)
+    try {
+      await nextFrames(4)
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      await page.getByRole("button", { name: "Hydrated Palette" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Command Palette" }))
+        .toHaveAttribute("data-surface", "dialog")
+    } finally {
+      root.unmount()
+      container.remove()
+    }
+  })
+
+  it("adapts across dialog, sheet, and drawer with drawerProps/sheetProps pass-through, closeOnSelect default vs false, and zero axe violations", async () => {
+    const selected: string[] = []
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <div>
+        <button type="button" data-testid="outside-btn">
+          Outside
+        </button>
+        <PaletteHarness
+          drawerProps={{
+            showSwipeHandle: true,
+            snapPoints: [0.6, 1],
+            defaultSnapPoint: 1,
+          }}
+          sheetProps={{ disablePointerDismissal: true }}
+          onSelect={(val) => {
+            selected.push(val)
+          }}
+        />
+      </div>,
+    )
+
+    // 1. Desktop (1200px) -> "dialog" with sr-only default "Command Palette" title and zero axe violations.
+    await page.getByTestId("palette-trigger").click()
+    const dialog = page.getByRole("dialog", { name: "Command Palette" })
+    await expect.element(dialog).toHaveAttribute("data-surface", "dialog")
+    await expect.element(dialog).toHaveAttribute("data-slot", "dialog-content")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // closeOnSelect={false} keeps palette open while firing onSelect.
+    await page.getByTestId("item-pin").click()
+    expect(selected).toEqual(["pin"])
+    await expect.element(dialog).toBeVisible()
+
+    // closeOnSelect defaults to true inside ResponsiveCommandDialog -> closes overlay.
+    await page.getByTestId("item-calendar").click()
+    expect(selected).toEqual(["pin", "calendar"])
+    await expect.element(dialog).not.toBeInTheDocument()
+
+    // 2. Tablet (720px) -> "sheet" with sheetProps.disablePointerDismissal pass-through and zero axe violations.
+    await page.viewport(720, 800)
+    await page.getByTestId("palette-trigger").click()
+    await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
+    await expect.element(dialog).toHaveAttribute("data-slot", "sheet-content")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Clicking outside backdrop does NOT dismiss because sheetProps.disablePointerDismissal={true}.
+    const sheetOverlay = document.querySelector(
+      '[data-slot="sheet-overlay"]',
+    ) as HTMLElement
+    sheetOverlay.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0 }),
+    )
+    sheetOverlay.click()
+    await nextFrames(3)
+    await expect.element(dialog).toBeVisible()
+
+    // 3. Phone (390px) -> "drawer" with drawerProps.showSwipeHandle & snapPoints pass-through and zero axe violations.
+    await page.viewport(390, 844)
+    await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
+    await expect.element(dialog).toHaveAttribute("data-slot", "drawer-popup")
+    expect(
+      document.querySelector('[data-slot="drawer-swipe-handle"]'),
+    ).not.toBeNull()
+    expect(
+      document
+        .querySelector('[data-slot="drawer-popup"]')
+        ?.hasAttribute("data-snap-points"),
+    ).toBe(true)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("opens via opt-in ⌘K/Ctrl+K focusing ResponsiveCommandInput, and opens via touch tap on Trigger focusing popupRef without keyboard pop-up", async () => {
+    await page.viewport(1200, 800)
+
+    // 1. Without `shortcut`, mod+k does NOT open the palette (opt-in by default).
+    const noShortcutView = await render(<PaletteHarness />)
+    dispatchModK()
+    await nextFrames(2)
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "false")
+    await noShortcutView.unmount()
+
+    // 2. With `shortcut="mod+k"`, mod+k opens across dialog/sheet/drawer and focuses ResponsiveCommandInput.
+    const shortcutView = await render(<PaletteHarness shortcut="mod+k" />)
+    dispatchModK()
+    await expect
+      .poll(
+        () =>
+          document.activeElement?.getAttribute("data-testid") ===
+          "palette-input",
+        { timeout: 2000 },
+      )
+      .toBe(true)
+    await expect
+      .element(page.getByRole("dialog", { name: "Command Palette" }))
+      .toHaveAttribute("data-surface", "dialog")
+
+    // Second mod+k toggles closed.
+    dispatchModK()
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    // Keyboard open via ResponsiveCommandTrigger also focuses ResponsiveCommandInput.
+    await page.viewport(390, 844)
+    await expect
+      .element(page.getByTestId("palette-trigger"))
+      .toHaveAttribute("data-surface", "drawer")
+    const triggerEl = page
+      .getByTestId("palette-trigger")
+      .element() as HTMLElement
+    triggerEl.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect
+      .poll(
+        () =>
+          document.activeElement?.getAttribute("data-testid") ===
+          "palette-input",
+        { timeout: 2000 },
+      )
+      .toBe(true)
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    // 3. Touch tap on ResponsiveCommandTrigger focuses popupRef (NOT inputRef) so mobile virtual keyboard stays closed.
+    const session = cdp()
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    })
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+
+    await dispatchTouchTap(triggerEl)
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("true")
+    await nextFrames(4)
+
+    expect(document.activeElement?.getAttribute("data-slot")).toBe(
+      "drawer-popup",
+    )
+    expect(document.activeElement?.getAttribute("data-testid")).not.toBe(
+      "palette-input",
+    )
+
+    // Coarse-pointer search input uses 16px (`text-base`) to prevent iOS Safari focus auto-zoom.
+    const inputEl = page.getByTestId("palette-input").element() as HTMLElement
+    expect(getComputedStyle(inputEl).fontSize).toBe("16px")
+
+    await shortcutView.unmount()
+  })
+
+  it("navigates in-place nested sub-pages, clears search & resets scroll on push, pops on empty Backspace & non-root Escape/close-watcher, renders >=44px Back breadcrumb on mobile, and resets on reopen", async () => {
+    await page.viewport(1200, 800)
+    const view = await render(
+      <PaletteHarness shortcut="mod+k" includeLongList />,
+    )
+
+    // Open via mod+k on Dialog.
+    dispatchModK()
+    const input = page.getByTestId("palette-input")
+    await expect
+      .poll(
+        () =>
+          document.activeElement?.getAttribute("data-testid") ===
+          "palette-input",
+        { timeout: 2000 },
+      )
+      .toBe(true)
+
+    // At root: breadcrumb is not mounted.
+    expect(
+      document.querySelector('[data-slot="responsive-command-breadcrumb"]'),
+    ).toBeNull()
+
+    // Scroll list down and type filter query before pushing sub-page.
+    const listEl = page.getByTestId("palette-list").element() as HTMLElement
+    listEl.scrollTop = 180
+    expect(listEl.scrollTop).toBeGreaterThan(0)
+    await userEvent.type(input, "theme")
+
+    // Activate ResponsiveCommandPageTrigger -> pushes "theme", clears search, resets scroll to 0, retains input focus.
+    await page.getByTestId("trigger-theme").click()
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(listEl.scrollTop).toBe(0)
+    expect(document.activeElement?.getAttribute("data-testid")).toBe(
+      "palette-input",
+    )
+    await expect.element(page.getByTestId("palette-breadcrumb")).toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Push depth-2 sub-page ("accent").
+    await page.getByTestId("trigger-accent").click()
+    await expect.element(page.getByTestId("item-slate")).toBeVisible()
+    await expect
+      .element(page.getByRole("button", { name: "Theme" }))
+      .toBeVisible()
+    const currentCrumb = document.querySelector(
+      '[data-slot="responsive-command-breadcrumb-current"]',
+    ) as HTMLElement
+    expect(currentCrumb.textContent).toBe("Accent")
+    expect(currentCrumb.getAttribute("aria-current")).toBe("page")
+
+    // Clicking the intermediate "Theme" breadcrumb segment jumps straight back to depth 1.
+    await page.getByRole("button", { name: "Theme" }).click()
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+    await page.getByTestId("trigger-accent").click()
+    await expect.element(page.getByTestId("item-slate")).toBeVisible()
+
+    // Non-empty Backspace edits search text without popping sub-page.
+    await userEvent.type(input, "s")
+    await expect.element(input).toHaveValue("s")
+    await userEvent.keyboard("{Backspace}")
+    await expect.element(input).toHaveValue("")
+    await expect.element(page.getByTestId("item-slate")).toBeVisible()
+
+    // Empty-search Backspace pops ONE level ("accent" -> "theme").
+    await userEvent.keyboard("{Backspace}")
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "true")
+
+    // Push "accent" again, type query, then press Escape -> pops ONE level via ResponsiveDialog onOpenChange details.cancel()!
+    await page.getByTestId("trigger-accent").click()
+    await expect.element(page.getByTestId("item-slate")).toBeVisible()
+    await userEvent.type(input, "sl")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "true")
+
+    // Second Escape pops from "theme" -> root (still open!).
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByTestId("item-calendar")).toBeVisible()
+    expect(
+      document.querySelector('[data-slot="responsive-command-breadcrumb"]'),
+    ).toBeNull()
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "true")
+
+    // Third Escape at root closes the overlay!
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    // Switch to mobile Drawer (390px): verify >= 44px Back button & reset on reopen after closing from sub-page.
+    await page.viewport(390, 844)
+    dispatchModK()
+    await expect.element(page.getByTestId("trigger-theme")).toBeVisible()
+    await page.getByTestId("trigger-theme").click()
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+
+    const backBtn = document.querySelector(
+      '[data-slot="responsive-command-breadcrumb-back"]',
+    ) as HTMLElement
+    expect(backBtn).not.toBeNull()
+    expect(backBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Select item on sub-page (closeOnSelect defaults true) -> closes and resets pages & search on reopen.
+    await userEvent.type(input, "da")
+    await page.getByTestId("item-dark").click()
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    // Reopen -> back at root with empty search and no breadcrumb.
+    dispatchModK()
+    await expect.element(page.getByTestId("item-calendar")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(
+      document.querySelector('[data-slot="responsive-command-breadcrumb"]'),
+    ).toBeNull()
+
+    await view.unmount()
+  })
+
+  it("intercepts Android close-watcher on non-root sub-page via ResponsiveDialog onOpenChange details.cancel()", async () => {
+    // Verify CloseWatcher interception when Chromium supports CloseWatcher API (or via real Drawer escape).
+    await page.viewport(390, 844)
+    const view = await render(
+      <PaletteHarness shortcut="mod+k" responsive={{ base: "drawer" }} />,
+    )
+
+    dispatchModK()
+    await expect.element(page.getByTestId("trigger-theme")).toBeVisible()
+    await page.getByTestId("trigger-theme").click()
+    await expect.element(page.getByTestId("item-dark")).toBeVisible()
+
+    // Non-root Escape on Drawer pops sub-page without closing Drawer.
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByTestId("item-calendar")).toBeVisible()
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "true")
+
+    // Root Escape on Drawer closes cleanly.
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    await view.unmount()
+  })
+
+  it("hides Shortcut/Footer via [@media(any-hover:none)]:hidden on dialog/sheet (preserving hover-capable tablets) and returns null on Drawer; arbitrates Zone 2 scroll vs Drawer swipe & keyboard inset", async () => {
+    // 1. Sheet with hover capability (e.g. desktop / iPad + Magic Keyboard) -> Shortcut & Footer visible.
+    await page.viewport(720, 800)
+    const hoverView = await render(
+      <ResponsiveProvider inputCapability="fine">
+        <PaletteHarness defaultOpen includeLongList />
+      </ResponsiveProvider>,
+    )
+    await nextFrames(3)
+
+    const sheetDialog = page.getByRole("dialog", { name: "Command Palette" })
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    expect(
+      getComputedStyle(page.getByTestId("palette-shortcut").element()).display,
+    ).not.toBe("none")
+    expect(
+      getComputedStyle(page.getByTestId("palette-footer").element()).display,
+    ).not.toBe("none")
+
+    // 2. Dialog with hover capability -> Shortcut & Footer visible.
+    await page.viewport(1200, 800)
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "dialog")
+    expect(
+      getComputedStyle(page.getByTestId("palette-shortcut").element()).display,
+    ).not.toBe("none")
+    expect(
+      getComputedStyle(page.getByTestId("palette-footer").element()).display,
+    ).not.toBe("none")
+
+    // 3. Sheet under pure touch emulation (`any-hover: none`) -> Shortcut & Footer hidden via CSS.
+    const session = cdp()
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: 720,
+      height: 800,
+      deviceScaleFactor: 2,
+      mobile: true,
+    })
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+    await page.viewport(720, 800)
+    await nextFrames(3)
+
+    expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
+    expect(
+      getComputedStyle(page.getByTestId("palette-shortcut").element()).display,
+    ).toBe("none")
+    expect(
+      getComputedStyle(page.getByTestId("palette-footer").element()).display,
+    ).toBe("none")
+
+    await hoverView.unmount()
+    await resetEmulation()
+
+    // 4. Drawer: Shortcut & Footer return null; Zone 2 scrolls with overscroll-contain + --drawer-keyboard-inset without blocking Drawer swipe!
+    await page.viewport(390, 700)
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+
+    const drawerView = await render(
+      <PaletteHarness defaultOpen includeLongList />,
+    )
+    await nextFrames(4)
+
+    expect(
+      document.querySelector('[data-slot="responsive-command-shortcut"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="responsive-command-footer"]'),
+    ).toBeNull()
+
+    const listEl = page.getByTestId("palette-list").element() as HTMLElement
+    const inputEl = page.getByTestId("palette-input").element() as HTMLElement
+    const drawerViewport = document.querySelector(
+      '[data-slot="drawer-viewport"]',
+    ) as HTMLElement
+
+    const listStyle = getComputedStyle(listEl)
+    expect(listStyle.overflowY).toBe("auto")
+    expect(listStyle.overscrollBehaviorY).toBe("contain")
+    expect(listStyle.touchAction).toBe("auto")
+    expect(listEl.scrollHeight).toBeGreaterThan(listEl.clientHeight)
+
+    // Verify single --drawer-keyboard-inset clearance on Zone 2 (zero double-padding).
+    drawerViewport.style.setProperty("--drawer-keyboard-inset", "180px")
+    const listPaddingBottom = Number.parseFloat(
+      getComputedStyle(listEl).paddingBottom,
+    )
+    expect(listPaddingBottom).toBeGreaterThanOrEqual(180)
+    expect(listPaddingBottom).toBeLessThan(210)
+    drawerViewport.style.removeProperty("--drawer-keyboard-inset")
+
+    // Zone 2 scrolls cleanly.
+    listEl.scrollTop = 140
+    expect(listEl.scrollTop).toBeGreaterThan(0)
+    listEl.scrollTop = 0
+
+    // Swipe starting on Zone 1 input (`data-base-ui-swipe-ignore`) does NOT dismiss Drawer.
+    await dispatchVerticalSwipeDown(inputEl)
+    await nextFrames(6)
+    await expect
+      .element(page.getByTestId("palette-state"))
+      .toHaveAttribute("data-open", "true")
+
+    // Swipe starting on Zone 2 list at scrollTop=0 DOES dismiss Drawer.
+    await dispatchVerticalSwipeDown(listEl)
+    await expect
+      .poll(
+        () =>
+          page.getByTestId("palette-state").element().getAttribute("data-open"),
+        { timeout: 2000 },
+      )
+      .toBe("false")
+
+    await drawerView.unmount()
+  })
+
+  it("renders runnable ResponsiveCommandDemo across desktop, tablet, and phone with sub-page selection and zero axe violations", async () => {
+    await page.viewport(1200, 800)
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCommandDemo />
+      </main>,
+    )
+
+    // Embedded inline command renders and passes axe-core.
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Open 3-way Command Palette on Desktop Dialog.
+    await page.getByRole("button", { name: /Open Command Palette/i }).click()
+    const dialog = page.getByRole("dialog", { name: "Command Palette" })
+    await expect.element(dialog).toHaveAttribute("data-surface", "dialog")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Navigate into Theme sub-page on Tablet Sheet.
+    await page.viewport(720, 800)
+    await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
+    await page.getByText("Change Theme").click()
+    await expect.element(page.getByText("Dark")).toBeVisible()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Resize to Phone Drawer and execute sub-page command -> closes and updates status.
+    await page.viewport(390, 844)
+    await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await page.getByText("Dark").click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    await expect.element(page.getByText("Theme: Dark")).toBeVisible()
+
+    await view.unmount()
+  })
+})
