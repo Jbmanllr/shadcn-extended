@@ -134,6 +134,38 @@
       }
     },
     {
+      "name": "responsive-action-sheet",
+      "type": "registry:ui",
+      "title": "Responsive Action Sheet",
+      "description": "Decoupled internal Action Sheet primitive layer and zero-motion nested submenu navigation for Drawer and Sheet Surfaces (ResponsiveMenuContext, ActionSheetList, ActionSheetGroup, ActionSheetLabel, ActionSheetItem via use-render, ActionSheetCheckboxItem, ActionSheetRadioGroup, ActionSheetRadioItem, ActionSheetSeparator, ActionSheetShortcut, ActionSheetSub*, and ActionSheetDrilldownProvider).",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-action-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet primitive layer reused by menu and drill-down responsive components without mounting `@base-ui/react/menu` parts on Drawer or Sheet Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-dialog",
       "type": "registry:ui",
       "title": "Responsive Dialog",
