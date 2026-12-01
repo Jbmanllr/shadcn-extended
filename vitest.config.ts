@@ -33,6 +33,7 @@ export default defineConfig({
             "@base-ui/react/preview-card",
             "@base-ui/react/select",
             "@base-ui/react/separator",
+            "@base-ui/react/toolbar",
             "@base-ui/react/tooltip",
             "@base-ui/react/use-render",
             "axe-core",
