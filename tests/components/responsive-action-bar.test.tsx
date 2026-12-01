@@ -1161,7 +1161,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     await resizeView.unmount()
   })
 
-  it("renders ResponsiveActionBarDemo cleanly and supports table selection, disabled Delete, Overflow Sub, and Drawer/Sheet presets", async () => {
+  it("renders ResponsiveActionBarDemo cleanly and supports list selection, disabled Delete, Overflow Sub, and Drawer/Sheet presets", async () => {
     await page.viewport(1200, 800)
     const demoView = await render(
       <main className="p-4">
@@ -1175,9 +1175,13 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     await expect.element(deleteBtn).not.toHaveAttribute("aria-disabled", "true")
 
     // Selecting locked row disables Delete while keeping it focusable
-    await page
-      .getByRole("checkbox", { name: "Select Billing Migration" })
-      .click()
+    const lockedRowButton = page.getByRole("button", {
+      name: "Select Billing Migration",
+    })
+    await lockedRowButton.click()
+    await expect
+      .element(page.getByRole("button", { name: "Deselect Billing Migration" }))
+      .toBeVisible()
     await expect.element(page.getByText("3 selected")).toBeVisible()
     await expect.element(deleteBtn).toHaveAttribute("aria-disabled", "true")
 
@@ -1200,5 +1204,76 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     expect(demoAxe.violations).toEqual([])
 
     await demoView.unmount()
+  })
+
+  it("keeps OverflowShortcut visible on dropdown under hybrid pointer/any-hover:hover and hides only under any-hover:none", async () => {
+    const session = cdp()
+    await page.viewport(1200, 800)
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveActionBar defaultOpen>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarSelection>
+              <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
+            </ResponsiveActionBarSelection>
+            <ResponsiveActionBarOverflow defaultOpen>
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                  <ResponsiveActionBarOverflowShortcut data-testid="overflow-shortcut">
+                    ⌘D
+                  </ResponsiveActionBarOverflowShortcut>
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    try {
+      const shortcut = page.getByTestId("overflow-shortcut")
+      await expect.element(shortcut).toBeVisible()
+      expect(
+        shortcut
+          .element()
+          .classList.contains("[@media(any-hover:none)]:hidden"),
+      ).toBe(true)
+      expect(
+        shortcut.element().classList.contains("pointer-coarse:hidden"),
+      ).toBe(false)
+
+      // Hybrid hardware (touch + hover capability -> any-hover: hover): stays visible
+      await session.send("Emulation.setEmitTouchEventsForMouse", {
+        enabled: true,
+        configuration: "desktop",
+      })
+      await nextFrames(2)
+      expect(window.matchMedia("(any-hover: hover)").matches).toBe(true)
+      expect(getComputedStyle(shortcut.element()).display).not.toBe("none")
+
+      // Pure touch hardware (pointer: coarse + any-hover: none): hidden via CSS
+      await session.send("Emulation.setEmitTouchEventsForMouse", {
+        enabled: false,
+      })
+      await session.send("Emulation.setDeviceMetricsOverride", {
+        width: 1200,
+        height: 800,
+        deviceScaleFactor: 2,
+        mobile: true,
+      })
+      await session.send("Emulation.setTouchEmulationEnabled", {
+        enabled: true,
+        maxTouchPoints: 5,
+      })
+      await nextFrames(2)
+      expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
+      expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
+      expect(getComputedStyle(shortcut.element()).display).toBe("none")
+    } finally {
+      await resetEmulation()
+      await view.unmount()
+    }
   })
 })

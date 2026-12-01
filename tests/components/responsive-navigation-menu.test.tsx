@@ -1112,4 +1112,88 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     await demoView.unmount()
   })
+
+  it("restores focus to the drilldown trigger on Back when controlled open is toggled programmatically on Drawer", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await page.viewport(375, 812)
+
+    function ControlledDrilldownFixture() {
+      const [open, setOpen] = useState(false)
+      return (
+        <main className="p-4">
+          <Button
+            variant="outline"
+            onClick={() => setOpen((previous) => !previous)}
+          >
+            Toggle Controlled Drawer
+          </Button>
+          <ResponsiveNavigationMenuDrilldown
+            responsive={THREE_WAY}
+            open={open}
+            onOpenChange={(nextOpen) => setOpen(nextOpen)}
+          >
+            <ResponsiveNavigationMenuPanel>
+              <ResponsiveNavigationMenuHeader>
+                <ResponsiveNavigationMenuTitle>
+                  Controlled Drilldown
+                </ResponsiveNavigationMenuTitle>
+              </ResponsiveNavigationMenuHeader>
+              <ResponsiveNavigationMenuList>
+                <ResponsiveNavigationMenuItem value="products">
+                  <ResponsiveNavigationMenuTrigger>
+                    Products
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <ResponsiveNavigationMenuLink href="#analytics">
+                      Analytics
+                    </ResponsiveNavigationMenuLink>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+            </ResponsiveNavigationMenuPanel>
+          </ResponsiveNavigationMenuDrilldown>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledDrilldownFixture />)
+    try {
+      // Open root Drawer programmatically via controlled `open` prop
+      await page
+        .getByRole("button", { name: "Toggle Controlled Drawer" })
+        .click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled Drilldown" }))
+        .toHaveAttribute("data-surface", "drawer")
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="drawer-popup"]')!,
+      )
+
+      const productsTrigger = page.getByRole("button", { name: "Products" })
+      await productsTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Analytics" }))
+        .toBeVisible()
+
+      const popups = document.querySelectorAll<HTMLElement>(
+        '[data-slot="drawer-popup"]',
+      )
+      expect(popups.length).toBeGreaterThanOrEqual(2)
+      await waitForSettled(popups[popups.length - 1]!)
+
+      // Press Back inside nested drawer -> focus returns to Products trigger
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Analytics" }))
+        .not.toBeInTheDocument()
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(productsTrigger.element())
+    } finally {
+      await view.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
 })

@@ -66,7 +66,7 @@ const SHEET_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
 }
 
 /**
- * Runnable demo showcasing a selectable data table driving `ResponsiveActionBar`
+ * Runnable demo showcasing a selectable document list driving `ResponsiveActionBar`
  * with primary actions, a disabled action (`focusableWhenDisabled`), a responsive
  * `Overflow` menu with nested `Sub` and `CheckboxItem`, and opt-in non-modal
  * Drawer / Sheet presets.
@@ -136,44 +136,34 @@ export function ResponsiveActionBarDemo() {
         </span>
       </div>
 
-      <div className="overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b bg-muted/50 text-xs text-muted-foreground">
-            <tr>
-              <th className="w-10 px-3 py-2">
-                <span className="sr-only">Select</span>
-              </th>
-              <th className="px-3 py-2 font-medium">Document</th>
-              <th className="px-3 py-2 font-medium">Owner</th>
-              <th className="px-3 py-2 font-medium">Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {DEMO_ITEMS.map((item) => {
-              const checked = selectedIds.includes(item.id)
-              return (
-                <tr key={item.id} className="border-b last:border-b-0">
-                  <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
-                      aria-label={`Select ${item.name}`}
-                      checked={checked}
-                      onChange={() => toggleRow(item.id)}
-                    />
-                  </td>
-                  <td className="px-3 py-2 font-medium">{item.name}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {item.owner}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {item.status}
-                  </td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
+      <ul aria-label="Selectable documents" className="flex flex-col gap-2">
+        {DEMO_ITEMS.map((item) => {
+          const selected = selectedIds.includes(item.id)
+          return (
+            <li
+              key={item.id}
+              className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm"
+            >
+              <div className="flex min-w-0 flex-col">
+                <span className="truncate font-medium text-foreground">
+                  {item.name}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  {item.owner} · {item.status}
+                </span>
+              </div>
+              <Button
+                variant={selected ? "secondary" : "outline"}
+                size="sm"
+                onClick={() => toggleRow(item.id)}
+              >
+                {selected ? "Deselect" : "Select"}
+                <span className="sr-only"> {item.name}</span>
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
 
       <ResponsiveActionBar
         responsive={activeResponsive}
@@ -218,7 +208,7 @@ export function ResponsiveActionBarDemo() {
               Archive
             </ResponsiveActionBarAction>
             <ResponsiveActionBarAction
-              variant="destructive"
+              variant="outline"
               disabled={hasLockedSelection}
               onClick={() =>
                 setLastAction(`Deleted ${selectedCount} document(s)`)

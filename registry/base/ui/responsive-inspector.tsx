@@ -574,6 +574,7 @@ function ResponsiveInspector<
   })
   const handleRef = useRef(handle)
   const onOpenChangePropRef = useRef(onOpenChange)
+  const onOpenChangeCompleteRef = useRef(onOpenChangeComplete)
   const onSnapPointChangePropRef = useRef(onSnapPointChangeProp)
   const dismissBehaviorRef = useRef(dismissBehavior)
   const isSnapPointControlledRef = useRef(isSnapPointControlled)
@@ -796,6 +797,32 @@ function ResponsiveInspector<
   const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
     null,
   )
+  const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
+    () => ({
+      close() {
+        if (!effectiveOpenRef.current) {
+          return
+        }
+        controllerOnOpenChangeRef.current(
+          false,
+          createInspectorChangeEventDetails("imperative-action"),
+        )
+      },
+      unmount() {
+        if (!effectiveOpenRef.current) {
+          return
+        }
+        controllerOnOpenChangeRef.current(
+          false,
+          createInspectorChangeEventDetails("imperative-action"),
+        )
+      },
+    }),
+    [],
+  )
+  const panelActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
+    panelActions,
+  )
   const effectiveDrawerActionsRef =
     drawerActionsRefProp ?? actionsRefProp ?? internalActionsRef
   const effectiveSheetActionsRef =
@@ -895,6 +922,7 @@ function ResponsiveInspector<
     triggerRefHolder.current = controller.contextValue.meta.triggerRef
     handleRef.current = handle
     onOpenChangePropRef.current = onOpenChange
+    onOpenChangeCompleteRef.current = onOpenChangeComplete
     onSnapPointChangePropRef.current = onSnapPointChangeProp
     dismissBehaviorRef.current = dismissBehavior
     isSnapPointControlledRef.current = isSnapPointControlled
@@ -902,10 +930,13 @@ function ResponsiveInspector<
     activeSnapPointRef.current = activeSnapPoint
     initialSnapPointRef.current = initialSnapPoint
     isVerticalSnapActiveRef.current = isVerticalSnapActive
+    panelActionsRef.current = resolved.surface === "panel" ? panelActions : null
     activeActionsRefHolder.current =
       resolved.surface === "drawer"
         ? effectiveDrawerActionsRef
-        : effectiveSheetActionsRef
+        : resolved.surface === "sheet"
+          ? effectiveSheetActionsRef
+          : panelActionsRef
   }, [
     activePrimitiveHandle,
     activeSnapPoint,
@@ -921,9 +952,45 @@ function ResponsiveInspector<
     isSnapPointControlled,
     isVerticalSnapActive,
     onOpenChange,
+    onOpenChangeComplete,
     onSnapPointChangeProp,
+    panelActions,
     resolved.surface,
   ])
+
+  useIsomorphicLayoutEffect(() => {
+    const targetActionsRef = actionsRefProp
+    if (resolved.surface !== "panel" || targetActionsRef === undefined) {
+      return
+    }
+    targetActionsRef.current = panelActions
+    return () => {
+      if (targetActionsRef.current === panelActions) {
+        targetActionsRef.current = null
+      }
+    }
+  }, [actionsRefProp, panelActions, resolved.surface])
+
+  const prevPanelOpenRef = useRef(controller.open)
+  const prevPanelSurfaceRef = useRef<ResponsiveInspectorSurface>(
+    resolved.surface,
+  )
+  useEffect(() => {
+    const wasPanel = prevPanelSurfaceRef.current === "panel"
+    prevPanelSurfaceRef.current = resolved.surface
+    if (resolved.surface !== "panel") {
+      prevPanelOpenRef.current = controller.open
+      return
+    }
+    if (!wasPanel) {
+      prevPanelOpenRef.current = controller.open
+      return
+    }
+    if (prevPanelOpenRef.current !== controller.open) {
+      prevPanelOpenRef.current = controller.open
+      onOpenChangeCompleteRef.current?.(controller.open)
+    }
+  }, [controller.open, resolved.surface])
 
   const setOpenAction = useCallback(
     (

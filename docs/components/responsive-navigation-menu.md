@@ -124,6 +124,6 @@ When resolved to **Drawer**, `ResponsiveNavigationMenu` unconditionally wraps ho
 
 ## Inherited Host Primitive Boundaries
 
-- **Unmodified host wrapping**: wraps your project's host `@/components/ui/navigation-menu`, `@/components/ui/accordion`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` files untouched.
+- **Unmodified host wrapping (with narrow ADR-0002 exception)**: default top-level `"navigation-menu"` usage and all adapted **Drawer**/**Sheet** surfaces wrap your project's host `@/components/ui/navigation-menu`, `@/components/ui/accordion`, `@/components/ui/drawer`, `@/components/ui/sheet`, and `@/components/ui/button` files untouched. Per [ADR-0002](../adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), custom-positioner (`<ResponsiveNavigationMenuPositioner />`) and nested `<ResponsiveNavigationMenu>` subtrees render `NavigationMenuPrimitive.Root` (and `NavigationMenuPrimitive.Viewport` for nested menus) directly because read-only stock `@/components/ui/navigation-menu` unconditionally renders its own `<NavigationMenuPositioner />`.
 - **Capability isolation**: Stage 1 **Breakpoint**-only component installing zero `use-input-capability` dependencies.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

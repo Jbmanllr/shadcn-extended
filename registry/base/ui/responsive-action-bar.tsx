@@ -77,6 +77,7 @@ import {
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
+  mergeRefs,
   useIsomorphicLayoutEffect,
   useResponsiveOverlayController,
   type DrawerSnapPointsConfig,
@@ -133,15 +134,11 @@ export interface ResponsiveActionBarSheetProps {
   readonly showCloseButton?: boolean | undefined
 }
 
-export interface ResponsiveActionBarOverflowDrawerProps extends DrawerSnapPointsConfig {
-  readonly showSwipeHandle?: boolean | undefined
-  readonly disablePointerDismissal?: boolean | undefined
-}
+export type ResponsiveActionBarOverflowDrawerProps =
+  ResponsiveActionBarDrawerProps
 
-export interface ResponsiveActionBarOverflowSheetProps {
-  readonly disablePointerDismissal?: boolean | undefined
-  readonly showCloseButton?: boolean | undefined
-}
+export type ResponsiveActionBarOverflowSheetProps =
+  ResponsiveActionBarSheetProps
 
 export type ResponsiveActionBarOverflowPositioningProps = Pick<
   MenuPrimitive.Positioner.Props,
@@ -211,6 +208,93 @@ function isExternalEditableElement(
 
 function resolveDropdownMenuModal(modal: OverlayModalMode): boolean {
   return modal !== false
+}
+
+function normalizeActionBarDrawerSnapConfig(
+  drawerProps: DrawerSnapPointsConfig | undefined,
+): DrawerSnapPointsConfig | undefined {
+  if (drawerProps === undefined) {
+    return undefined
+  }
+  if (
+    drawerProps.snapPoints !== undefined &&
+    drawerProps.snapPoints.length > 0
+  ) {
+    return {
+      ...drawerProps,
+      snapToSequentialPoints: drawerProps.snapToSequentialPoints ?? true,
+    }
+  }
+  return drawerProps
+}
+
+interface PartitionedChildren {
+  readonly leading: ReactNode[]
+  readonly body: ReactNode[]
+}
+
+function collectPartitionedChildren(
+  node: ReactNode,
+  isLeading: (element: ReactElement) => boolean,
+  buckets: PartitionedChildren,
+): void {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectPartitionedChildren(item, isLeading, buckets)
+    }
+    return
+  }
+  if (isValidElement(node)) {
+    if (node.type === Fragment) {
+      collectPartitionedChildren(
+        (node.props as { readonly children?: ReactNode }).children,
+        isLeading,
+        buckets,
+      )
+      return
+    }
+    if (isLeading(node)) {
+      buckets.leading.push(node)
+      return
+    }
+  }
+  buckets.body.push(node)
+}
+
+function partitionChildren(
+  children: ReactNode,
+  isLeading: (element: ReactElement) => boolean,
+): PartitionedChildren {
+  const buckets: PartitionedChildren = {
+    leading: [],
+    body: [],
+  }
+  collectPartitionedChildren(children, isLeading, buckets)
+  return buckets
+}
+
+function containsChildType(node: ReactNode, targetType: unknown): boolean {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return false
+  }
+  if (Array.isArray(node)) {
+    return node.some((item) => containsChildType(item, targetType))
+  }
+  if (isValidElement(node)) {
+    if (node.type === targetType) {
+      return true
+    }
+    if (node.type === Fragment) {
+      return containsChildType(
+        (node.props as { readonly children?: ReactNode }).children,
+        targetType,
+      )
+    }
+  }
+  return false
 }
 
 /**
@@ -387,21 +471,7 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
 
   const normalizedDrawerSnapConfig = useMemo<
     DrawerSnapPointsConfig | undefined
-  >(() => {
-    if (drawerProps === undefined) {
-      return undefined
-    }
-    if (
-      drawerProps.snapPoints !== undefined &&
-      drawerProps.snapPoints.length > 0
-    ) {
-      return {
-        ...drawerProps,
-        snapToSequentialPoints: drawerProps.snapToSequentialPoints ?? true,
-      }
-    }
-    return drawerProps
-  }, [drawerProps])
+  >(() => normalizeActionBarDrawerSnapConfig(drawerProps), [drawerProps])
 
   const controller = useResponsiveOverlayController<
     ResponsiveActionBarSurface,
@@ -549,72 +619,11 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
 // ResponsiveActionBarContent
 // ---------------------------------------------------------------------------
 
-interface PartitionedActionBarChildren {
-  readonly leading: ReactNode[]
-  readonly body: ReactNode[]
-}
-
-function collectActionBarChildren(
-  node: ReactNode,
-  buckets: PartitionedActionBarChildren,
-): void {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      collectActionBarChildren(item, buckets)
-    }
-    return
-  }
-  if (isValidElement(node)) {
-    if (node.type === Fragment) {
-      collectActionBarChildren(
-        (node.props as { readonly children?: ReactNode }).children,
-        buckets,
-      )
-      return
-    }
-    if (
-      node.type === ResponsiveActionBarTitle ||
-      node.type === ResponsiveActionBarDescription
-    ) {
-      buckets.leading.push(node)
-      return
-    }
-  }
-  buckets.body.push(node)
-}
-
-function partitionActionBarChildren(
-  children: ReactNode,
-): PartitionedActionBarChildren {
-  const buckets: PartitionedActionBarChildren = {
-    leading: [],
-    body: [],
-  }
-  collectActionBarChildren(children, buckets)
-  return buckets
-}
-
-function containsActionBarTitle(node: ReactNode): boolean {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return false
-  }
-  if (Array.isArray(node)) {
-    return node.some((item) => containsActionBarTitle(item))
-  }
-  if (isValidElement(node)) {
-    if (node.type === ResponsiveActionBarTitle) {
-      return true
-    }
-    if (node.type === Fragment) {
-      return containsActionBarTitle(
-        (node.props as { readonly children?: ReactNode }).children,
-      )
-    }
-  }
-  return false
+function isActionBarLeadingElement(element: ReactElement): boolean {
+  return (
+    element.type === ResponsiveActionBarTitle ||
+    element.type === ResponsiveActionBarDescription
+  )
 }
 
 export interface ResponsiveActionBarContentProps extends Omit<
@@ -668,15 +677,7 @@ export function ResponsiveActionBarContent({
 
   const assignBarRef = useCallback(
     (node: HTMLDivElement | null) => {
-      barElementRef.current = node
-      if (ref == null) {
-        return
-      }
-      if (typeof ref === "function") {
-        ref(node)
-      } else {
-        ref.current = node
-      }
+      mergeRefs<HTMLDivElement>(barElementRef, ref)(node)
     },
     [ref],
   )
@@ -822,8 +823,13 @@ export function ResponsiveActionBarContent({
     )
   }
 
-  const { leading, body } = partitionActionBarChildren(children)
-  const hasTitle = mountedTitleCount > 0 || containsActionBarTitle(leading)
+  const { leading, body } = partitionChildren(
+    children,
+    isActionBarLeadingElement,
+  )
+  const hasTitle =
+    mountedTitleCount > 0 ||
+    containsChildType(leading, ResponsiveActionBarTitle)
   const resolvedPopupAriaLabel =
     ariaLabel !== undefined
       ? ariaLabel
@@ -917,12 +923,10 @@ export function ResponsiveActionBarContent({
           data-edge={edge}
           className={cn(
             RESPONSIVE_OVERLAY_INNER_CLASS,
-            "p-3 data-[edge=bottom]:pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]",
+            "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
           )}
         >
-          {leading.length > 0 ? (
-            <SheetHeader className="p-0 pb-2">{leading}</SheetHeader>
-          ) : null}
+          {leading.length > 0 ? <SheetHeader>{leading}</SheetHeader> : null}
           <ToolbarPrimitive.Root
             data-slot="responsive-action-bar-toolbar"
             data-surface="sheet"
@@ -930,7 +934,10 @@ export function ResponsiveActionBarContent({
             orientation={resolvedOrientation}
             disabled={state.disabled}
             loopFocus={state.loopFocus}
-            className="flex flex-wrap items-center gap-1.5 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch"
+            className={cn(
+              "flex flex-wrap items-center gap-1.5 p-3 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
+              leading.length > 0 && "pt-0",
+            )}
             {...toolbarAriaProps}
           >
             {body}
@@ -1368,21 +1375,7 @@ export function ResponsiveActionBarOverflow<
 
   const normalizedDrawerSnapConfig = useMemo<
     DrawerSnapPointsConfig | undefined
-  >(() => {
-    if (drawerProps === undefined) {
-      return undefined
-    }
-    if (
-      drawerProps.snapPoints !== undefined &&
-      drawerProps.snapPoints.length > 0
-    ) {
-      return {
-        ...drawerProps,
-        snapToSequentialPoints: drawerProps.snapToSequentialPoints ?? true,
-      }
-    }
-    return drawerProps
-  }, [drawerProps])
+  >(() => normalizeActionBarDrawerSnapConfig(drawerProps), [drawerProps])
 
   const controller = useResponsiveOverlayController<
     ResponsiveActionBarOverflowSurface,
@@ -1583,17 +1576,12 @@ export function ResponsiveActionBarOverflowTrigger({
 
   const assignTriggerRef = useCallback(
     (node: HTMLButtonElement | null) => {
-      overflow.actions.setTriggerElement(node)
-      if (ref == null) {
-        return
-      }
-      if (typeof ref === "function") {
-        ref(node)
-      } else {
-        ref.current = node
-      }
+      mergeRefs<HTMLButtonElement>(
+        overflow.actions.setTriggerElement,
+        ref,
+      )(node)
     },
-    [overflow.actions, ref],
+    [overflow.actions.setTriggerElement, ref],
   )
 
   return (
@@ -1625,69 +1613,8 @@ export function ResponsiveActionBarOverflowTrigger({
   )
 }
 
-interface PartitionedOverflowChildren {
-  readonly leading: ReactNode[]
-  readonly body: ReactNode[]
-}
-
-function collectOverflowChildren(
-  node: ReactNode,
-  buckets: PartitionedOverflowChildren,
-): void {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      collectOverflowChildren(item, buckets)
-    }
-    return
-  }
-  if (isValidElement(node)) {
-    if (node.type === Fragment) {
-      collectOverflowChildren(
-        (node.props as { readonly children?: ReactNode }).children,
-        buckets,
-      )
-      return
-    }
-    if (node.type === ResponsiveActionBarOverflowTitle) {
-      buckets.leading.push(node)
-      return
-    }
-  }
-  buckets.body.push(node)
-}
-
-function partitionOverflowChildren(
-  children: ReactNode,
-): PartitionedOverflowChildren {
-  const buckets: PartitionedOverflowChildren = {
-    leading: [],
-    body: [],
-  }
-  collectOverflowChildren(children, buckets)
-  return buckets
-}
-
-function containsOverflowTitle(node: ReactNode): boolean {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return false
-  }
-  if (Array.isArray(node)) {
-    return node.some((item) => containsOverflowTitle(item))
-  }
-  if (isValidElement(node)) {
-    if (node.type === ResponsiveActionBarOverflowTitle) {
-      return true
-    }
-    if (node.type === Fragment) {
-      return containsOverflowTitle(
-        (node.props as { readonly children?: ReactNode }).children,
-      )
-    }
-  }
-  return false
+function isOverflowLeadingElement(element: ReactElement): boolean {
+  return element.type === ResponsiveActionBarOverflowTitle
 }
 
 export interface ResponsiveActionBarOverflowContentProps
@@ -1752,8 +1679,13 @@ export function ResponsiveActionBarOverflowContent({
     )
   }
 
-  const { leading, body } = partitionOverflowChildren(children)
-  const hasTitle = mountedTitleCount > 0 || containsOverflowTitle(leading)
+  const { leading, body } = partitionChildren(
+    children,
+    isOverflowLeadingElement,
+  )
+  const hasTitle =
+    mountedTitleCount > 0 ||
+    containsChildType(leading, ResponsiveActionBarOverflowTitle)
   const resolvedAriaLabel =
     ariaLabel !== undefined
       ? ariaLabel
@@ -2273,7 +2205,7 @@ export function ResponsiveActionBarOverflowShortcut({
     return (
       <DropdownMenuShortcut
         data-surface="dropdown"
-        className={cn("pointer-coarse:hidden", className)}
+        className={cn("[@media(any-hover:none)]:hidden", className)}
         {...props}
       />
     )

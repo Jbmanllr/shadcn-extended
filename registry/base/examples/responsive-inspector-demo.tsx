@@ -28,7 +28,7 @@ interface WorkspaceNode {
   readonly opacity: number
 }
 
-const INITIAL_NODES: readonly WorkspaceNode[] = [
+const INITIAL_NODES: readonly [WorkspaceNode, ...WorkspaceNode[]] = [
   {
     id: "node-gateway",
     name: "Edge Gateway",
@@ -150,11 +150,16 @@ export function ResponsiveInspectorDemo() {
           const activeNode =
             (payload !== undefined
               ? nodes.find((item) => item.id === payload.id)
-              : undefined) ?? nodes[0]!
+              : undefined) ??
+            nodes[0] ??
+            INITIAL_NODES[0]
 
           return (
             <>
-              <div className="flex min-w-0 flex-1 flex-col gap-4 p-4">
+              <section
+                aria-label="Topology Canvas"
+                className="flex min-w-0 flex-1 flex-col gap-4 p-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
                     <h2 className="font-heading text-base font-medium text-foreground">
@@ -216,7 +221,7 @@ export function ResponsiveInspectorDemo() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </section>
 
               <ResponsiveInspectorContent>
                 <ResponsiveInspectorHeader>

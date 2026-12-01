@@ -94,7 +94,7 @@ export function Example() {
 
 Exports 10 composable parts:
 
-- `ResponsiveAlertDialog` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps` (omits `modal` and `disablePointerDismissal` overrides so modal lock cannot be weakened).
+- `ResponsiveAlertDialog` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, and `defaultTriggerId` (intentionally omits `modal`, `disablePointerDismissal`, `drawerProps`, and `sheetProps` so modal lock cannot be weakened).
 - `ResponsiveAlertDialogTrigger` — preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`, and `payload`, and composes cleanly inside `<ResponsiveActionBarAction render={<ResponsiveAlertDialogTrigger />} />`.
 - `ResponsiveAlertDialogContent` — accepts `size?: "default" | "sm"` (on `"alert-dialog"`) and stamps `data-surface` and `data-edge`.
 - `ResponsiveAlertDialogHeader`, `ResponsiveAlertDialogMedia`, `ResponsiveAlertDialogTitle`, `ResponsiveAlertDialogDescription` — semantic confirmation header and media slots.

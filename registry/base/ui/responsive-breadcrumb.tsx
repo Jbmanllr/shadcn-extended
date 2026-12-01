@@ -52,11 +52,11 @@ import {
   type ResponsiveDropdownMenuTitleProps,
   type ResponsiveDropdownMenuTriggerProps,
 } from "@/components/ui/responsive-dropdown-menu"
+import { useOptionalResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import {
   useResponsiveBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import type {
   Breakpoint,
   ResponsiveOverlayInput,
@@ -83,9 +83,6 @@ const DEFAULT_BREADCRUMB_CONTEXT: ResponsiveBreadcrumbContextValue =
 
 const ResponsiveBreadcrumbContext =
   createContext<ResponsiveBreadcrumbContextValue>(DEFAULT_BREADCRUMB_CONTEXT)
-
-const ResponsiveBreadcrumbMenuSurfaceContext =
-  createContext<ResponsiveBreadcrumbSurface | null>(null)
 
 export interface ResponsiveBreadcrumbProps<
   TBreakpoint extends string = Breakpoint,
@@ -202,14 +199,11 @@ export function ResponsiveBreadcrumbMenu<
   const breadcrumbContext = use(ResponsiveBreadcrumbContext)
   const effectiveResponsive = (responsive ?? breadcrumbContext.responsive) as
     ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined
-  const resolved = useResponsiveSurface(effectiveResponsive, "dropdown")
 
   return (
-    <ResponsiveBreadcrumbMenuSurfaceContext value={resolved.surface}>
-      <ResponsiveDropdownMenu responsive={effectiveResponsive} {...props}>
-        {children}
-      </ResponsiveDropdownMenu>
-    </ResponsiveBreadcrumbMenuSurfaceContext>
+    <ResponsiveDropdownMenu responsive={effectiveResponsive} {...props}>
+      {children}
+    </ResponsiveDropdownMenu>
   )
 }
 
@@ -322,7 +316,7 @@ export function ResponsiveBreadcrumbMenuContent({
   children,
   ...props
 }: ResponsiveBreadcrumbMenuContentProps) {
-  const surface = use(ResponsiveBreadcrumbMenuSurfaceContext)
+  const surface = useOptionalResponsiveOverlay()?.state.surface
   const isAdaptedSurface = surface === "drawer" || surface === "sheet"
   const resolvedAriaLabel =
     ariaLabel !== undefined

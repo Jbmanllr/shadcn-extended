@@ -74,9 +74,9 @@ export function Example() {
 `HybridTooltip` and `HybridActionTooltip` are intentionally separate roots so tap behavior is explicit and safe on touch devices:
 
 - **`HybridTooltip` (dedicated infotips, e.g. `ⓘ` buttons)**:
-  - `surface="auto"` (default): resolves via `useInputCapability()` (`fine` → `"tooltip"` **Native Surface**; `coarse` → tooltip-styled `"popover"` with `openOnHover` so hybrid devices such as iPad + Magic Keyboard or touch laptops still hover cleanly while finger taps toggle the tooltip).
-  - `surface="popover"`: forces the tooltip-styled dual-modality `"popover"` **Surface** across all pointers with zero `MediaQueryStore` listeners.
-  - `surface="tooltip"`: locks to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
+  - Calls `useInputCapability()` so `surface="auto"` (default) resolves dynamically (`fine` → `"tooltip"` **Native Surface**; `coarse` → tooltip-styled `"popover"` with `openOnHover` so hybrid devices such as iPad + Magic Keyboard or touch laptops still hover cleanly while finger taps toggle the tooltip).
+  - `surface="popover"`: forces the tooltip-styled dual-modality `"popover"` **Surface** across all pointers.
+  - `surface="tooltip"`: locks the infotip root to `"tooltip"` **Native Surface** across all pointers (use `HybridActionTooltip` when you want zero `MediaQueryStore` listeners).
 - **`HybridActionTooltip` (action buttons and `<a href>` links)**:
   - Statically locked to `"tooltip"` **Native Surface** with zero `MediaQueryStore` listeners.
   - Coarse touch taps execute the button's `onClick` or follow `<a href>` immediately without double-tap traps, dual-fire mutations, or `aria-haspopup="dialog"` pollution.
@@ -87,7 +87,7 @@ export function Example() {
 - **Strict Hybrid Component boundary**: `hybrid-tooltip` never escalates to a **Drawer** or **Sheet** and installs zero `drawer`, `sheet`, `responsive-engine`, `use-responsive-surface`, or `responsive-overlay` dependencies.
 - **DOM attributes**: `HybridTooltipContent` preserves host `data-slot` attributes while stamping `data-surface="tooltip" | "popover"`.
 - **Dual-modality Popover arrow & styling**: on `"popover"`, `HybridTooltipContent` mirrors host `TooltipContent` visual tokens and renders Base UI's `Popover.Arrow` (`@base-ui/react/popover`) so the adapted coarse **Surface** matches the fine **Tooltip** geometry.
-- **Focus & modal defaults**: adapted `"popover"` defaults to non-modal (`modal={false}`) and `initialFocus={false}` so tapping an infotip never steals keyboard focus or traps the page.
+- **Focus & modal defaults**: adapted `"popover"` renders non-modal (`modal={false}`) using unmodified host `PopoverContent` (inheriting Base UI's default non-modal popover focus behavior without forcing `initialFocus={false}`), so `openOnHover` previews without trapping the page and tapping/clicking toggles the non-modal popup cleanly.
 - **SSR safety**: `useInputCapability()` defaults to `ssrInputCapability: "fine"` (overridable per subtree via `<ResponsiveProvider inputCapability="coarse" />`), hydrating cleanly with zero hydration mismatches.
 
 ## Composable Parts & Key Props
@@ -95,7 +95,7 @@ export function Example() {
 Exports 5 composable parts:
 
 - `HybridTooltipProvider` — wraps Base UI `Tooltip.Provider` for shared warmup `delay`, `closeDelay`, and `timeout` across sibling `HybridTooltip` and `HybridActionTooltip` instances.
-- `HybridTooltip` — infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"auto"`), `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `delay`, `closeDelay`, `disableHoverablePopup`, `trackCursorAxis`, and `disabled`.
+- `HybridTooltip` — infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"auto"`), `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `disableHoverablePopup`, `trackCursorAxis`, and `disabled` (`delay` and `closeDelay` are configured on `HybridTooltipProvider` or `HybridTooltipTrigger`).
 - `HybridActionTooltip` — statically locked `"tooltip"` root for action buttons and `<a href>` links; omits `surface` so it cannot accidentally hijack taps into a **Popover**.
 - `HybridTooltipTrigger` — preserves Base UI `render` and `nativeButton` (`nativeButton={false}` when rendering an `<a href>` link); accepts `delay` and `closeDelay`.
 - `HybridTooltipContent` — accepts `side`, `sideOffset`, `align`, `alignOffset`, and `className`.

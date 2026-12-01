@@ -126,7 +126,7 @@ function CrossFamilyCompositionFixture({
 
                   {/* ResponsiveActionBarAction composing ResponsiveAlertDialogTrigger via render */}
                   <ResponsiveActionBarAction
-                    variant="destructive"
+                    variant="outline"
                     render={<ResponsiveAlertDialogTrigger />}
                   >
                     Delete selected

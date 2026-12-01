@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { createRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -21,6 +21,7 @@ import {
   type InspectorDismissBehavior,
   type InspectorSnapPoint,
 } from "@/components/ui/responsive-inspector"
+import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
 import { Slider } from "@/components/ui/slider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../setup/axe"
@@ -1313,5 +1314,99 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
     } finally {
       await view.unmount()
     }
+  })
+
+  it('populates actionsRef and fires onOpenChangeComplete on "panel" open/close transitions without firing on mount or surface swap', async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    await page.viewport(1280, 800)
+
+    const completeCalls: boolean[] = []
+    const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
+    let vetoClose = false
+
+    function PanelActionsFixture() {
+      return (
+        <main className="flex min-h-80">
+          <ResponsiveInspector
+            responsive={{ base: "drawer", md: "panel" }}
+            actionsRef={actionsRef}
+            onOpenChange={(nextOpen, details) => {
+              if (!nextOpen && vetoClose) {
+                details.cancel()
+              }
+            }}
+            onOpenChangeComplete={(nextOpen) => {
+              completeCalls.push(nextOpen)
+            }}
+          >
+            <div className="flex-1 p-4">
+              <ResponsiveInspectorTrigger render={<Button variant="outline" />}>
+                Open Panel
+              </ResponsiveInspectorTrigger>
+            </div>
+            <ResponsiveInspectorContent>
+              <ResponsiveInspectorHeader>
+                <ResponsiveInspectorTitle>
+                  Panel Inspector
+                </ResponsiveInspectorTitle>
+              </ResponsiveInspectorHeader>
+              <ResponsiveInspectorBody>
+                <p>Panel details</p>
+              </ResponsiveInspectorBody>
+            </ResponsiveInspectorContent>
+          </ResponsiveInspector>
+        </main>
+      )
+    }
+
+    const view = await render(<PanelActionsFixture />)
+    try {
+      await nextFrames(3)
+      // Does NOT fire on initial mount
+      expect(completeCalls).toEqual([])
+      expect(actionsRef.current).not.toBeNull()
+
+      // Open panel -> fires onOpenChangeComplete(true)
+      await page.getByRole("button", { name: "Open Panel" }).click()
+      await expect
+        .element(page.getByRole("complementary", { name: "Panel Inspector" }))
+        .toBeVisible()
+      await expect.poll(() => completeCalls).toEqual([true])
+
+      // Live resize panel -> drawer -> panel while open does NOT spuriously fire onOpenChangeComplete on swap
+      await page.viewport(390, 844)
+      await expect
+        .element(page.getByRole("dialog", { name: "Panel Inspector" }))
+        .toHaveAttribute("data-surface", "drawer")
+      await page.viewport(1280, 800)
+      await expect
+        .element(page.getByRole("complementary", { name: "Panel Inspector" }))
+        .toBeVisible()
+      await nextFrames(3)
+      const countBeforeClose = completeCalls.length
+
+      // Veto close via onOpenChange details.cancel() keeps panel open
+      vetoClose = true
+      actionsRef.current?.close()
+      await nextFrames(3)
+      await expect
+        .element(page.getByRole("complementary", { name: "Panel Inspector" }))
+        .toBeVisible()
+      expect(completeCalls.length).toBe(countBeforeClose)
+
+      // actionsRef.current.close() closes panel and fires onOpenChangeComplete(false)
+      vetoClose = false
+      actionsRef.current?.close()
+      await expect
+        .element(page.getByRole("complementary", { name: "Panel Inspector" }))
+        .not.toBeInTheDocument()
+      await expect.poll(() => completeCalls.at(-1)).toBe(false)
+      expect(completeCalls.length).toBe(countBeforeClose + 1)
+    } finally {
+      await view.unmount()
+    }
+
+    expect(actionsRef.current).toBeNull()
+    expect(errorSpy).not.toHaveBeenCalled()
   })
 })

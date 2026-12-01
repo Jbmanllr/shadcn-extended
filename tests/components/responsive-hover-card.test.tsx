@@ -1039,4 +1039,216 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
   })
+
+  it("routes imperative handle calls through ResponsivePopover when initially mounted on drawer, sheet, or popover", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    interface CardPayload {
+      readonly name: string
+    }
+
+    // 1. Initial mount on "drawer" with controlled open + details.cancel() veto
+    await page.viewport(390, 844)
+    const drawerHandle = createResponsiveOverlayHandle<CardPayload>()
+    const drawerEvents: Array<{
+      readonly open: boolean
+      readonly canceled: boolean
+    }> = []
+    let vetoDrawer = true
+
+    function ControlledDrawerFixture() {
+      const [open, setOpen] = useState(false)
+      return (
+        <main className="p-4">
+          <output data-testid="drawer-open-state">{String(open)}</output>
+          <ResponsiveHoverCardTrigger
+            handle={drawerHandle}
+            id="drawer-t1"
+            payload={{ name: "Ada" }}
+          >
+            Ada trigger
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveProvider inputCapability="fine">
+            <ResponsiveHoverCard
+              handle={drawerHandle}
+              responsive="md"
+              open={open}
+              onOpenChange={(nextOpen, details) => {
+                if (vetoDrawer) {
+                  details.cancel()
+                  drawerEvents.push({ open: nextOpen, canceled: true })
+                  return
+                }
+                drawerEvents.push({ open: nextOpen, canceled: false })
+                setOpen(nextOpen)
+              }}
+            >
+              {({ payload }) => (
+                <ResponsiveHoverCardContent aria-label="Controlled drawer card">
+                  <p data-testid="drawer-payload">{payload?.name ?? "Empty"}</p>
+                </ResponsiveHoverCardContent>
+              )}
+            </ResponsiveHoverCard>
+          </ResponsiveProvider>
+        </main>
+      )
+    }
+
+    const drawerView = await render(<ControlledDrawerFixture />)
+    try {
+      drawerHandle.openWithPayload({ name: "Ada" })
+      await nextFrames(3)
+      expect(drawerEvents).toEqual([{ open: true, canceled: true }])
+      await expect
+        .element(page.getByTestId("drawer-open-state"))
+        .toHaveTextContent("false")
+      expect(
+        document.querySelector(
+          '[role="dialog"][aria-label="Controlled drawer card"]',
+        ),
+      ).toBeNull()
+
+      vetoDrawer = false
+      drawerHandle.openWithPayload({ name: "Ada" })
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled drawer card" }))
+        .toHaveAttribute("data-surface", "drawer")
+      await expect
+        .element(page.getByTestId("drawer-open-state"))
+        .toHaveTextContent("true")
+      await expect
+        .element(page.getByTestId("drawer-payload"))
+        .toHaveTextContent("Ada")
+
+      vetoDrawer = true
+      drawerHandle.close()
+      await nextFrames(3)
+      expect(drawerEvents.at(-1)).toEqual({ open: false, canceled: true })
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled drawer card" }))
+        .toBeVisible()
+
+      vetoDrawer = false
+      drawerHandle.close()
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled drawer card" }))
+        .not.toBeInTheDocument()
+      await expect
+        .element(page.getByTestId("drawer-open-state"))
+        .toHaveTextContent("false")
+    } finally {
+      await drawerView.unmount()
+    }
+
+    // 2. Initial mount on "sheet" with controlled open + handle.open(id) / handle.close()
+    await page.viewport(700, 800)
+    const sheetHandle = createResponsiveOverlayHandle<CardPayload>()
+    const sheetNotifications: boolean[] = []
+
+    function ControlledSheetFixture() {
+      const [open, setOpen] = useState(false)
+      return (
+        <main className="p-4">
+          <ResponsiveHoverCardTrigger
+            handle={sheetHandle}
+            id="sheet-t1"
+            payload={{ name: "Grace" }}
+          >
+            Grace trigger
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveProvider inputCapability="fine">
+            <ResponsiveHoverCard
+              handle={sheetHandle}
+              responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
+              open={open}
+              onOpenChange={(nextOpen) => {
+                sheetNotifications.push(nextOpen)
+                setOpen(nextOpen)
+              }}
+            >
+              {({ payload }) => (
+                <ResponsiveHoverCardContent aria-label="Controlled sheet card">
+                  <p data-testid="sheet-payload">{payload?.name ?? "Empty"}</p>
+                </ResponsiveHoverCardContent>
+              )}
+            </ResponsiveHoverCard>
+          </ResponsiveProvider>
+        </main>
+      )
+    }
+
+    const sheetView = await render(<ControlledSheetFixture />)
+    try {
+      sheetHandle.open("sheet-t1")
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled sheet card" }))
+        .toHaveAttribute("data-surface", "sheet")
+      await expect
+        .element(page.getByTestId("sheet-payload"))
+        .toHaveTextContent("Grace")
+      expect(sheetNotifications).toEqual([true])
+
+      sheetHandle.close()
+      await expect
+        .element(page.getByRole("dialog", { name: "Controlled sheet card" }))
+        .not.toBeInTheDocument()
+      expect(sheetNotifications).toEqual([true, false])
+    } finally {
+      await sheetView.unmount()
+    }
+
+    // 3. Initial mount on coarse "popover" with lone-trigger anchor resolution + onOpenChange
+    await page.viewport(1200, 800)
+    const popoverHandle = createResponsiveOverlayHandle<CardPayload>()
+    const popoverNotifications: boolean[] = []
+
+    const popoverView = await render(
+      <main className="p-8">
+        <ResponsiveProvider inputCapability="coarse">
+          <ResponsiveHoverCard
+            handle={popoverHandle}
+            responsive="md"
+            onOpenChange={(nextOpen) => {
+              popoverNotifications.push(nextOpen)
+            }}
+          >
+            {({ payload }) => (
+              <>
+                <ResponsiveHoverCardTrigger>
+                  Lone popover trigger
+                </ResponsiveHoverCardTrigger>
+                <ResponsiveHoverCardContent aria-label="Coarse popover card">
+                  <p data-testid="popover-payload">
+                    {payload?.name ?? "Empty"}
+                  </p>
+                </ResponsiveHoverCardContent>
+              </>
+            )}
+          </ResponsiveHoverCard>
+        </ResponsiveProvider>
+      </main>,
+    )
+    try {
+      popoverHandle.openWithPayload({ name: "Linus" })
+      await expect
+        .element(page.getByRole("dialog", { name: "Coarse popover card" }))
+        .toHaveAttribute("data-surface", "popover")
+      await expect
+        .element(page.getByTestId("popover-payload"))
+        .toHaveTextContent("Linus")
+      expect(popoverNotifications).toEqual([true])
+
+      popoverHandle.close()
+      await expect
+        .element(page.getByRole("dialog", { name: "Coarse popover card" }))
+        .not.toBeInTheDocument()
+      expect(popoverNotifications).toEqual([true, false])
+    } finally {
+      await popoverView.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
 })

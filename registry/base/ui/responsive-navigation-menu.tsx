@@ -66,6 +66,7 @@ import {
   mergeRefs,
   resolveSurfaceModal,
   useDrawerSnapPointsGuard,
+  useIsomorphicLayoutEffect,
   type DrawerSnapPointsConfig,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
@@ -542,6 +543,10 @@ function TopLevelNavigationMenuRoot<TBreakpoint extends string = Breakpoint>({
     null,
   )
 
+  useIsomorphicLayoutEffect(() => {
+    effectiveOpenRef.current = effectiveOpen
+  }, [effectiveOpen])
+
   const setTriggerElement = useCallback((element: HTMLElement | null) => {
     triggerElementRef.current = element
   }, [])
@@ -564,8 +569,8 @@ function TopLevelNavigationMenuRoot<TBreakpoint extends string = Breakpoint>({
       if (nextOpen) {
         closingAllRef.current = false
       }
-      effectiveOpenRef.current = nextOpen
       if (!isOpenControlled) {
+        effectiveOpenRef.current = nextOpen
         setUncontrolledOpen(nextOpen)
       }
       if (!nextOpen && presentation === "drilldown") {
@@ -1206,6 +1211,54 @@ function NavigationDrilldownItem({
   )
 }
 
+interface NavigationSheetDrilldownTriggerProps {
+  readonly triggerRef: Ref<HTMLButtonElement>
+  readonly disabled: boolean | undefined
+  readonly expanded: boolean
+  readonly className: string | undefined
+  readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly children: ReactNode
+  readonly restProps: NavigationDrilldownTriggerRenderProps["restProps"]
+}
+
+function NavigationSheetDrilldownTrigger({
+  triggerRef,
+  disabled,
+  expanded,
+  className,
+  onClick,
+  children,
+  restProps,
+}: NavigationSheetDrilldownTriggerProps) {
+  return useRender({
+    defaultTagName: "button",
+    ref: triggerRef,
+    props: {
+      type: "button",
+      disabled,
+      "aria-expanded": expanded,
+      "data-slot": "responsive-navigation-menu-trigger",
+      "data-surface": "sheet",
+      "data-disabled": disabled ? "" : undefined,
+      className: cn(
+        "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
+        className,
+      ),
+      onClick,
+      ...restProps,
+      children: (
+        <>
+          <span className="min-w-0 truncate">{children}</span>
+          <ChevronRightIcon
+            aria-hidden="true"
+            className="ml-auto size-4 shrink-0 text-muted-foreground"
+          />
+        </>
+      ),
+    },
+  })
+}
+
 function NavigationDrilldownTrigger({
   disabled,
   className,
@@ -1225,6 +1278,13 @@ function NavigationDrilldownTrigger({
       item.setTriggerElement(node)
     },
     [item],
+  )
+
+  const mergedTriggerRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      mergeRefs(attachTriggerRef, ref)(node)
+    },
+    [attachTriggerRef, ref],
   )
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -1304,27 +1364,16 @@ function NavigationDrilldownTrigger({
   }
 
   return (
-    <button
-      ref={mergeRefs(attachTriggerRef, ref)}
-      type="button"
+    <NavigationSheetDrilldownTrigger
+      triggerRef={mergedTriggerRef}
       disabled={disabled}
-      aria-expanded={item.isInPath}
-      data-slot="responsive-navigation-menu-trigger"
-      data-surface="sheet"
-      data-disabled={disabled ? "" : undefined}
-      className={cn(
-        "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
-        className,
-      )}
+      expanded={item.isInPath}
+      className={className}
       onClick={handleClick}
-      {...restProps}
+      restProps={restProps}
     >
-      <span className="min-w-0 truncate">{children}</span>
-      <ChevronRightIcon
-        aria-hidden="true"
-        className="ml-auto size-4 shrink-0 text-muted-foreground"
-      />
-    </button>
+      {children}
+    </NavigationSheetDrilldownTrigger>
   )
 }
 
