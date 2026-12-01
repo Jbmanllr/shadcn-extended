@@ -77,6 +77,84 @@ function extractImportSpecifiers(source) {
   return specifiers
 }
 
+const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
+
+export function validateManifestItemMetadata(item, relManifest) {
+  const errors = []
+
+  if (typeof item.title !== "string" || item.title.trim().length === 0) {
+    errors.push(
+      `Manifest "${item.name}" missing non-empty "title": ${relManifest}`,
+    )
+  }
+
+  if (
+    typeof item.description !== "string" ||
+    item.description.trim().length === 0
+  ) {
+    errors.push(
+      `Manifest "${item.name}" missing non-empty "description": ${relManifest}`,
+    )
+  }
+
+  if (
+    !Array.isArray(item.categories) ||
+    item.categories.length === 0 ||
+    item.categories.some(
+      (cat) => typeof cat !== "string" || cat.trim().length === 0,
+    )
+  ) {
+    errors.push(
+      `Manifest "${item.name}" missing non-empty string array "categories": ${relManifest}`,
+    )
+  }
+
+  if (typeof item.docs !== "string" || item.docs.trim().length === 0) {
+    errors.push(
+      `Manifest "${item.name}" missing non-empty "docs": ${relManifest}`,
+    )
+  } else if (!/base-\*/i.test(item.docs) || !/Base UI/i.test(item.docs)) {
+    errors.push(
+      `Manifest "${item.name}" "docs" must state the Base UI (\`base-*\`) requirement: ${relManifest}`,
+    )
+  }
+
+  if (
+    typeof item.meta !== "object" ||
+    item.meta === null ||
+    Array.isArray(item.meta) ||
+    item.meta.base !== "base" ||
+    typeof item.meta.tier !== "number"
+  ) {
+    errors.push(
+      `Manifest "${item.name}" missing valid "meta" ({ base: "base", tier: number }): ${relManifest}`,
+    )
+  }
+
+  if (item.cssVars !== undefined) {
+    if (typeof item.cssVars !== "object" || item.cssVars === null) {
+      errors.push(
+        `Manifest "${item.name}" has invalid "cssVars": ${relManifest}`,
+      )
+    } else {
+      for (const [key, value] of Object.entries(item.cssVars)) {
+        if (
+          FORBIDDEN_CSS_VARS_KEYS.has(key) &&
+          value !== undefined &&
+          value !== null &&
+          Object.keys(value).length > 0
+        ) {
+          errors.push(
+            `Manifest "${item.name}" must not define :root/.dark "cssVars.${key}": ${relManifest}`,
+          )
+        }
+      }
+    }
+  }
+
+  return errors
+}
+
 function main() {
   const errors = []
 
@@ -155,6 +233,8 @@ function main() {
       )
     }
 
+    errors.push(...validateManifestItemMetadata(item, relManifest))
+
     for (const depField of ["dependencies", "devDependencies"]) {
       for (const dep of item[depField] ?? []) {
         if (isForbiddenSpecifier(dep)) {
@@ -231,4 +311,9 @@ function main() {
   )
 }
 
-main()
+if (
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  main()
+}

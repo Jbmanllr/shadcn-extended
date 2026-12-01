@@ -15,7 +15,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "menu", "dropdown-menu", "demo"],
-  "docs": "Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
   "meta": {
     "base": "base",
     "tier": 1

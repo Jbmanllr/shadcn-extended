@@ -21,7 +21,11 @@
     "registry:build": "node scripts/build-registry.mjs",
     "registry:validate": "node scripts/build-registry.mjs --sync-only && pnpm exec shadcn registry validate ./registry.json",
     "registry:check": "node scripts/check-registry-invariants.mjs",
-    "check:t1": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm registry:validate && pnpm registry:check && pnpm test:unit"
+    "verify:cli": "node scripts/verify-cli-install.mjs",
+    "verify:cli:multi-style": "node scripts/verify-cli-install.mjs --multi-style",
+    "check:t1": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm registry:validate && pnpm registry:check && pnpm test:unit",
+    "check:t2": "pnpm check:t1 && pnpm test:browser && pnpm registry:build && pnpm verify:cli && pnpm build",
+    "check:t3": "pnpm check:t2 && pnpm verify:cli:multi-style"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
