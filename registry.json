@@ -185,6 +185,45 @@
       }
     },
     {
+      "name": "date-picker-base",
+      "type": "registry:ui",
+      "title": "Date Picker Base",
+      "description": "Internal shared date-picker foundation wrapping unmodified host Calendar (react-day-picker v10) with module-level hoisted overrides, full stock classNames composition, responsive cell sizing and fixedWeeks, composable adaptive presets, lifted controlled month alignment, touch-safe initialFocus, and cached Intl.DateTimeFormat formatting.",
+      "dependencies": [
+        "cn",
+        "date-fns",
+        "lucide-react",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "calendar",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/date-picker-base.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` wrapping unmodified host `Calendar` (`react-day-picker` v10) and `Button` primitives using subpath `date-fns/*` imports only.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-action-sheet",
       "type": "registry:ui",
       "title": "Responsive Action Sheet",
@@ -281,6 +320,37 @@
         "context-menu"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()` + `select-auto`), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px`) that opens a non-remounting Action Sheet portal on `context-menu`, defaults `modal` to `true`, and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-picker",
+      "type": "registry:ui",
+      "title": "Responsive Date Picker",
+      "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with responsive touch cells, composable adaptive presets, lifted month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/date-picker-base",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-date-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -575,6 +645,38 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveContextMenu` showcasing selectable text, universal right-click, explicit `MobileTrigger`, and 2-stage Breakpoint x Input Capability adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-picker-demo",
+      "type": "registry:component",
+      "title": "Responsive Date Picker Demo",
+      "description": "Runnable 3-way ResponsiveDatePicker demo showcasing single-date selection, composable presets, captionLayout dropdown navigation, and live Breakpoint adaptation across Drawer, Sheet, and Popover Native Surface.",
+      "dependencies": [
+        "date-fns",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-date-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-date-picker-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDatePicker` showcasing single-date selection, composable presets, `captionLayout=\"dropdown\"`, and live Breakpoint adaptation.",
       "meta": {
         "base": "base",
         "tier": 2
