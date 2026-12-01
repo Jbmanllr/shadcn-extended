@@ -1277,7 +1277,7 @@ export function ResponsiveFiltersContent({
     return (
       <div
         ref={ref}
-        role="region"
+        role="group"
         aria-label={fallbackAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         data-slot="responsive-filters-content"

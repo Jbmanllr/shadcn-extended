@@ -231,7 +231,7 @@ function MultiFacetHubHarness({
   const [filters, setFilters] = useState<HubFilters>(initialFilters)
 
   return (
-    <div className="p-4">
+    <main className="p-4">
       <ResponsiveFilters<HubFilters>
         value={filters}
         emptyValue={EMPTY_HUB_FILTERS}
@@ -321,7 +321,7 @@ function MultiFacetHubHarness({
         </ResponsiveFiltersContent>
       </ResponsiveFilters>
       <output data-testid="committed-json">{JSON.stringify(filters)}</output>
-    </div>
+    </main>
   )
 }
 
@@ -1186,7 +1186,11 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
     await page.viewport(1280, 800)
-    const desktopView = await render(<ResponsiveFiltersDemo />)
+    const desktopView = await render(
+      <main>
+        <ResponsiveFiltersDemo />
+      </main>,
+    )
     expect(
       document
         .querySelector("[data-filters-content]")
@@ -1197,7 +1201,11 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     await desktopView.unmount()
 
     await page.viewport(375, 812)
-    const mobileView = await render(<ResponsiveFiltersDemo />)
+    const mobileView = await render(
+      <main>
+        <ResponsiveFiltersDemo />
+      </main>,
+    )
     const trigger = document.querySelector(
       '[data-slot="responsive-filters-trigger"]',
     ) as HTMLElement
