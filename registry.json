@@ -369,6 +369,42 @@
       }
     },
     {
+      "name": "responsive-menubar",
+      "type": "registry:ui",
+      "title": "Responsive Menubar",
+      "description": "3-way responsive menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 16-export Menubar parity, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "menubar",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-menubar.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "menubar"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `ResponsiveMenubarMenu` to prevent Base UI nested-menu warnings, hides `ResponsiveMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-navigation-menu",
       "type": "registry:ui",
       "title": "Responsive Navigation Menu",
@@ -679,6 +715,35 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `<ResponsiveHoverCard>` entity cards and `<ResponsiveLinkHoverCard>` default vs opted-in touch link previews.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-menubar-demo",
+      "type": "registry:component",
+      "title": "Responsive Menubar Demo",
+      "description": "Runnable 3-way ResponsiveMenubar demo showcasing File, Edit, and View application menus with CheckboxItem, RadioGroup/RadioItem, nested Sub menus, shortcuts, and disabled items.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-menubar"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-menubar-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "menubar",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveMenubar` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
       "meta": {
         "base": "base",
         "tier": 3

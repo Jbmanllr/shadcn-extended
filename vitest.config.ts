@@ -28,6 +28,7 @@ export default defineConfig({
             "@base-ui/react/field",
             "@base-ui/react/input",
             "@base-ui/react/menu",
+            "@base-ui/react/menubar",
             "@base-ui/react/merge-props",
             "@base-ui/react/navigation-menu",
             "@base-ui/react/popover",
