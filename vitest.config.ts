@@ -20,6 +20,7 @@ export default defineConfig({
         plugins: [registryAliasPlugin(), react(), tailwindcss()],
         optimizeDeps: {
           include: [
+            "@base-ui/react/accordion",
             "@base-ui/react/alert-dialog",
             "@base-ui/react/button",
             "@base-ui/react/dialog",
@@ -28,6 +29,7 @@ export default defineConfig({
             "@base-ui/react/input",
             "@base-ui/react/menu",
             "@base-ui/react/merge-props",
+            "@base-ui/react/navigation-menu",
             "@base-ui/react/popover",
             "@base-ui/react/select",
             "@base-ui/react/separator",
