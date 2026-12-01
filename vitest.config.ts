@@ -20,6 +20,7 @@ export default defineConfig({
         plugins: [registryAliasPlugin(), react(), tailwindcss()],
         optimizeDeps: {
           include: [
+            "@base-ui/react/alert-dialog",
             "@base-ui/react/button",
             "@base-ui/react/dialog",
             "@base-ui/react/drawer",
