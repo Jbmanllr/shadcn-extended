@@ -1865,7 +1865,7 @@ export function ResponsiveComboboxList({
         "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:flex-none data-empty:p-0",
         state.surface === "combobox" && "max-h-72",
         isAdapted &&
-          "touch-auto group-data-[surface=drawer]/picker-frame:group-data-[edge=bottom]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-data-[surface=sheet]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+          "touch-auto group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
         className,
       )}
       {...props}

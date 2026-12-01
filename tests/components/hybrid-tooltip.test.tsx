@@ -348,6 +348,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
       enabled: true,
       maxTouchPoints: 5,
     })
+    await nextFrames(1)
     await tapElement(trigger.element())
     await expect.element(page.getByText("Dual modality help")).toBeVisible()
 

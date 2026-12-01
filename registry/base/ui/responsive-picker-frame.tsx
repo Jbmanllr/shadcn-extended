@@ -152,8 +152,8 @@ export function ResponsivePickerScrollBody({
       data-responsive-overlay-body=""
       className={cn(
         "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain",
-        "group-data-[surface=drawer]/picker-frame:group-data-[edge=bottom]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
-        "group-data-[surface=sheet]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+        "group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
+        "group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
         className,
       )}
       {...props}
@@ -178,7 +178,7 @@ export function ResponsivePickerFooter({
       data-picker-zone="footer"
       className={cn(
         "shrink-0",
-        "group-data-[surface=drawer]/picker-frame:group-data-[edge=bottom]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
+        "group-[[data-surface=drawer][data-edge=bottom]]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
         "group-data-[surface=sheet]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
         className,
       )}
