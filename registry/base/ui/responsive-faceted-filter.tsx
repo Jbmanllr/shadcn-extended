@@ -1076,9 +1076,21 @@ export function ResponsiveFacetedFilterList({
   ref,
   onKeyDown,
   children,
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
   ...props
 }: ResponsiveFacetedFilterListProps) {
   const { state, meta } = useResponsiveFacetedFilterContext()
+
+  const fallbackAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp !== undefined
+      ? undefined
+      : typeof state.title === "string" && state.title.length > 0
+        ? state.title
+        : state.name !== undefined && state.name.length > 0
+          ? state.name
+          : "Filter options")
 
   const handleKeyDown = (event: ComboboxListKeyDownEvent) => {
     onKeyDown?.(event)
@@ -1105,6 +1117,8 @@ export function ResponsiveFacetedFilterList({
       <Combobox.List
         ref={mergeRefs(meta.listRef, ref)}
         data-slot="responsive-faceted-filter-list"
+        aria-label={fallbackAriaLabel}
+        aria-labelledby={ariaLabelledByProp}
         aria-multiselectable={
           state.selectionMode === "multiple" ? "true" : undefined
         }
