@@ -388,7 +388,7 @@
         "dropdown-menu",
         "demo"
       ],
-      "docs": "Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
       "meta": {
         "base": "base",
         "tier": 1
@@ -399,6 +399,7 @@
       "type": "registry:component",
       "title": "Responsive Popover Demo",
       "description": "Runnable 3-way ResponsivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
+      "dependencies": [],
       "registryDependencies": [
         "button",
         "input",
@@ -416,7 +417,7 @@
         "popover",
         "demo"
       ],
-      "docs": "Runnable demo for `ResponsivePopover` using unmodified host `Button` and `Input` primitives.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsivePopover` using unmodified host `Button` and `Input` primitives.",
       "meta": {
         "base": "base",
         "tier": 1
