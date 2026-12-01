@@ -1,0 +1,857 @@
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { startOfMonth } from "date-fns/startOfMonth"
+import { subDays } from "date-fns/subDays"
+import type { DateRange } from "react-day-picker"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { cdp, page, userEvent } from "vitest/browser"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDateRangePicker,
+  ResponsiveDateRangePickerApply,
+  ResponsiveDateRangePickerCalendar,
+  ResponsiveDateRangePickerCancel,
+  ResponsiveDateRangePickerClear,
+  ResponsiveDateRangePickerContent,
+  ResponsiveDateRangePickerFooter,
+  ResponsiveDateRangePickerHeader,
+  ResponsiveDateRangePickerPreset,
+  ResponsiveDateRangePickerPresets,
+  ResponsiveDateRangePickerReset,
+  ResponsiveDateRangePickerTitle,
+  ResponsiveDateRangePickerTrigger,
+  ResponsiveDateRangePickerValue,
+} from "@/components/ui/responsive-date-range-picker"
+import { ResponsiveDateRangePickerDemo } from "../../registry/base/examples/responsive-date-range-picker-demo"
+import { runAxe } from "../setup/axe"
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+function getMonthCaptions(): string[] {
+  return Array.from(document.querySelectorAll(".rdp-caption_label")).map(
+    (el) => el.textContent?.trim() ?? "",
+  )
+}
+
+function findDayButton(
+  dayNumber: string,
+  monthIndex = 0,
+): HTMLButtonElement | undefined {
+  const months = document.querySelectorAll('[data-slot="calendar"] .rdp-month')
+  const scope = months[monthIndex] ?? document
+  return Array.from(
+    scope.querySelectorAll<HTMLButtonElement>("button[data-day]"),
+  ).find((btn) => {
+    const isOutside =
+      btn.closest("td")?.classList.contains("rdp-outside") ?? false
+    return !isOutside && btn.textContent?.trim() === dayNumber
+  })
+}
+
+async function waitForPopupOpacity(selector: string): Promise<void> {
+  await expect
+    .poll(() => {
+      const el = document.querySelector<HTMLElement>(selector)
+      return el ? getComputedStyle(el).opacity : "0"
+    })
+    .toBe("1")
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await page.viewport(1280, 800)
+})
+
+describe("ResponsiveDateRangePicker in real Chromium", () => {
+  it("adapts numberOfMonths (2 on popover <-> 1 on drawer/sheet) across live Breakpoint resize while preserving lifted month, in-progress selection, and axe-core compliance", async () => {
+    await page.viewport(1280, 800)
+
+    const view = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+        drawerProps={{ showSwipeHandle: false }}
+        sheetProps={{ disablePointerDismissal: false }}
+      >
+        <ResponsiveDateRangePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="range-trigger"
+        >
+          <ResponsiveDateRangePickerValue placeholder="Select range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Date range
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(2)
+    await waitForPopupOpacity('[data-slot="popover-content"]')
+
+    // Confirm 2 months rendered side-by-side: July 2026 and August 2026
+    expect(getMonthCaptions()).toEqual(["July 2026", "August 2026"])
+    const popoverMonths = Array.from(
+      document.querySelectorAll<HTMLElement>(".rdp-month"),
+    )
+    expect(popoverMonths[0]!.getBoundingClientRect().right).toBeLessThanOrEqual(
+      popoverMonths[1]!.getBoundingClientRect().left + 2,
+    )
+
+    // Navigate forward 1 month -> August 2026 + September 2026
+    const nextMonthBtn =
+      document.querySelector<HTMLButtonElement>(".rdp-button_next")
+    expect(nextMonthBtn).not.toBeNull()
+    await userEvent.click(nextMonthBtn!)
+    await expect
+      .poll(() => getMonthCaptions())
+      .toEqual(["August 2026", "September 2026"])
+
+    // Start an in-progress half-range selection on August 10
+    // (react-day-picker v10 marks a single-endpoint half-range with `selected` / `data-selected-single="true"`)
+    const aug10 = findDayButton("10", 0)
+    expect(aug10).toBeDefined()
+    await userEvent.click(aug10!)
+    await expect
+      .poll(() => findDayButton("10", 0)?.getAttribute("data-selected-single"))
+      .toBe("true")
+
+    const popoverAxe = await runAxe()
+    expect(popoverAxe.violations).toEqual([])
+
+    // Live resize to Drawer (390x844): adapts to 1 month, preserves August 2026 + in-progress Aug 10, respects drawerProps.showSwipeHandle=false
+    await page.viewport(390, 844)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(1)
+    await waitForPopupOpacity('[data-slot="drawer-popup"]')
+
+    expect(getMonthCaptions()).toEqual(["August 2026"])
+    expect(findDayButton("10", 0)?.getAttribute("data-selected-single")).toBe(
+      "true",
+    )
+    expect(document.querySelector('[data-slot="drawer-popup"]')).not.toBeNull()
+    expect(
+      document.querySelector("[data-date-range-picker-content]"),
+    ).not.toBeNull()
+
+    const drawerAxe = await runAxe()
+    expect(drawerAxe.violations).toEqual([])
+
+    // Live resize to Sheet (800x800): stays 1 month, preserves August 2026 + in-progress Aug 10
+    await page.viewport(800, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(1)
+    await waitForPopupOpacity('[data-slot="sheet-content"]')
+
+    expect(getMonthCaptions()).toEqual(["August 2026"])
+    expect(findDayButton("10", 0)?.getAttribute("data-selected-single")).toBe(
+      "true",
+    )
+
+    const sheetAxe = await runAxe()
+    expect(sheetAxe.violations).toEqual([])
+
+    // Select an end date while on Sheet ("staged") -> creates staged draft, then resize back to Popover:
+    // - Adapts back to 2 months ([August 2026, September 2026])
+    // - Surface-swap latch keeps mode="staged" so footer stays visible and draft is preserved
+    const aug15 = findDayButton("15", 0)
+    expect(aug15).toBeDefined()
+    await userEvent.click(aug15!)
+    await expect
+      .poll(() => findDayButton("15", 0)?.getAttribute("data-range-end"))
+      .toBe("true")
+
+    await page.viewport(1280, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(2)
+
+    expect(getMonthCaptions()).toEqual(["August 2026", "September 2026"])
+    expect(findDayButton("10", 0)?.getAttribute("data-range-start")).toBe(
+      "true",
+    )
+    expect(findDayButton("15", 0)?.getAttribute("data-range-end")).toBe("true")
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).not.toBeNull()
+
+    await view.unmount()
+  })
+
+  it("guards transient half-ranges on popover immediate mode without firing onValueChange, closing, or flashing Footer; Escape discards and second click commits once", async () => {
+    await page.viewport(1280, 800)
+    const committedInitial: DateRange = {
+      from: new Date(2026, 6, 5),
+      to: new Date(2026, 6, 8),
+    }
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={committedInitial}
+        defaultMonth={new Date(2026, 6, 1)}
+        locale={{ code: "en-US" }}
+        onValueChange={onValueChange}
+      >
+        <ResponsiveDateRangePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="imm-range-trigger"
+        >
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    const initialTriggerText = page
+      .getByTestId("imm-range-trigger")
+      .element().textContent
+
+    // Open popover
+    await page.getByTestId("imm-range-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+
+    // Click first date (July 12): resetOnSelect=true starts transient half-range { from: July 12, to: undefined }
+    const jul12 = findDayButton("12", 0)
+    expect(jul12).toBeDefined()
+    await userEvent.click(jul12!)
+
+    // Preview updates in calendar, but NO onValueChange, NO close, NO footer flash, NO trigger text change
+    await expect
+      .poll(() => findDayButton("12", 0)?.getAttribute("data-selected-single"))
+      .toBe("true")
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+    expect(page.getByTestId("imm-range-trigger").element().textContent).toBe(
+      initialTriggerText,
+    )
+
+    // Escape discards transient half-range and restores committed range (July 5-8)
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .toBeNull()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(page.getByTestId("imm-range-trigger").element().textContent).toBe(
+      initialTriggerText,
+    )
+
+    // Reopen -> committed July 5-8 is restored (July 12 discarded)
+    await page.getByTestId("imm-range-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+    expect(findDayButton("5", 0)?.getAttribute("data-range-start")).toBe("true")
+    expect(findDayButton("8", 0)?.getAttribute("data-range-end")).toBe("true")
+    expect(
+      findDayButton("12", 0)?.getAttribute("data-selected-single"),
+    ).not.toBe("true")
+
+    // Click July 12 (start), then July 19 (end) -> commits ONCE and closes cleanly
+    await userEvent.click(findDayButton("12", 0)!)
+    await expect
+      .poll(() => findDayButton("12", 0)?.getAttribute("data-selected-single"))
+      .toBe("true")
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).toBeNull()
+
+    await userEvent.click(findDayButton("19", 0)!)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    const committedNext = onValueChange.mock.calls[0]?.[0] as DateRange
+    expect(committedNext.from?.getDate()).toBe(12)
+    expect(committedNext.to?.getDate()).toBe(19)
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .toBeNull()
+    const expectedFormatted = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+    }).formatRange(committedNext.from!, committedNext.to!)
+    expect(page.getByTestId("imm-range-trigger").element().textContent).toBe(
+      expectedFormatted,
+    )
+
+    await view.unmount()
+  })
+
+  it("enforces staged commit integrity on Drawer and Sheet across half-ranges, Clear, Reset, dismissPolicy=commit, and Apply", async () => {
+    // 1. Drawer (390x844) with dismissPolicy="commit"
+    await page.viewport(390, 844)
+    const initialRange: DateRange = {
+      from: new Date(2026, 6, 5),
+      to: new Date(2026, 6, 8),
+    }
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+
+    const drawerView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultValue={initialRange}
+        defaultMonth={new Date(2026, 6, 1)}
+        dismissPolicy="commit"
+        onValueChange={onValueChange}
+        onCancel={onCancel}
+      >
+        <ResponsiveDateRangePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="staged-range-trigger"
+        >
+          <ResponsiveDateRangePickerValue placeholder="Empty range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Select range
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter>
+            <ResponsiveDateRangePickerClear>
+              Clear
+            </ResponsiveDateRangePickerClear>
+            <ResponsiveDateRangePickerReset>
+              Reset
+            </ResponsiveDateRangePickerReset>
+            <ResponsiveDateRangePickerCancel>
+              Cancel
+            </ResponsiveDateRangePickerCancel>
+            <ResponsiveDateRangePickerApply>
+              Apply
+            </ResponsiveDateRangePickerApply>
+          </ResponsiveDateRangePickerFooter>
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await page.getByTestId("staged-range-trigger").click()
+    await expect
+      .poll(() =>
+        document.querySelector('[data-slot="selection-commit-footer"]'),
+      )
+      .not.toBeNull()
+    await waitForPopupOpacity('[data-slot="drawer-popup"]')
+
+    // Click July 14 -> incomplete half-range: Apply disabled, Clear enabled
+    await userEvent.click(findDayButton("14", 0)!)
+    await expect
+      .poll(
+        () =>
+          document.querySelector<HTMLButtonElement>(
+            '[data-slot="selection-commit-apply"]',
+          )?.disabled,
+      )
+      .toBe(true)
+    const clearBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+    expect(clearBtn.disabled).toBe(false)
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Dismiss via Escape under dismissPolicy="commit" -> falls back to "discard" (never commits incomplete half-range!)
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'), {
+        timeout: 2000,
+      })
+      .toBeNull()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+
+    // Reopen -> pick half-range (July 14), click Clear (works when !required), then Reset
+    await page.getByTestId("staged-range-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+    await waitForPopupOpacity('[data-slot="drawer-popup"]')
+
+    await userEvent.click(findDayButton("14", 0)!)
+    await expect
+      .poll(
+        () =>
+          document.querySelector<HTMLButtonElement>(
+            '[data-slot="selection-commit-apply"]',
+          )?.disabled,
+      )
+      .toBe(true)
+
+    const clearBtn2 = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+    expect(clearBtn2.disabled).toBe(false)
+    await userEvent.click(clearBtn2)
+    // Draft is now undefined (valid when !required): Drawer stays open, Clear disabled, Apply enabled
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    await expect.poll(() => clearBtn2.disabled).toBe(true)
+    const applyBtn2 = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-apply"]',
+    )!
+    expect(applyBtn2.disabled).toBe(false)
+
+    // Reset reverts draft to committed July 5-8 without closing
+    const resetBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    await userEvent.click(resetBtn)
+    await expect.poll(() => resetBtn.disabled).toBe(true)
+    expect(findDayButton("5", 0)?.getAttribute("data-range-start")).toBe("true")
+    expect(findDayButton("8", 0)?.getAttribute("data-range-end")).toBe("true")
+
+    // Pick complete range July 14 -> July 21 -> enables Apply and commits atomically
+    await userEvent.click(findDayButton("14", 0)!)
+    await expect.poll(() => applyBtn2.disabled).toBe(true)
+    await userEvent.click(findDayButton("21", 0)!)
+    await expect.poll(() => applyBtn2.disabled).toBe(false)
+
+    await userEvent.click(applyBtn2)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    const applied = onValueChange.mock.calls[0]?.[0] as DateRange
+    expect(applied.from?.getDate()).toBe(14)
+    expect(applied.to?.getDate()).toBe(21)
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'), {
+        timeout: 2000,
+      })
+      .toBeNull()
+
+    await drawerView.unmount()
+
+    // 2. Sheet (800x800) with required={true}: defaults to staged, Clear stays disabled when required, half-range disables Apply, complete range commits
+    await page.viewport(800, 800)
+    const onSheetChange = vi.fn()
+    const sheetView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        required
+        defaultMonth={new Date(2026, 6, 1)}
+        onValueChange={onSheetChange}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Required range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Required period
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() =>
+        document.querySelector('[data-slot="selection-commit-footer"]'),
+      )
+      .not.toBeNull()
+    await waitForPopupOpacity('[data-slot="sheet-content"]')
+
+    const sheetApply = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-apply"]',
+    )!
+    const sheetClear = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+
+    // Empty when required -> Apply disabled, Clear disabled
+    expect(sheetApply.disabled).toBe(true)
+    expect(sheetClear.disabled).toBe(true)
+
+    // Half-range -> Apply still disabled, Clear STILL disabled because required=true
+    await userEvent.click(findDayButton("10", 0)!)
+    await expect
+      .poll(() => findDayButton("10", 0)?.getAttribute("data-selected-single"))
+      .toBe("true")
+    expect(sheetApply.disabled).toBe(true)
+    expect(sheetClear.disabled).toBe(true)
+
+    // Complete range -> Apply enabled, commits once
+    await userEvent.click(findDayButton("16", 0)!)
+    await expect.poll(() => sheetApply.disabled).toBe(false)
+    expect(sheetClear.disabled).toBe(true)
+    await userEvent.click(sheetApply)
+
+    expect(onSheetChange).toHaveBeenCalledTimes(1)
+    const sheetCommitted = onSheetChange.mock.calls[0]?.[0] as DateRange
+    expect(sheetCommitted.from?.getDate()).toBe(10)
+    expect(sheetCommitted.to?.getDate()).toBe(16)
+
+    await sheetView.unmount()
+  })
+
+  it("evaluates lazy timeZone Presets, aligns retroactive same-month presets to [M-1, M] on 2-month popover, and adapts Presets layout across popover, vertical Drawer (swipe-ignore=x), and lateral Drawer/Sheet", async () => {
+    await page.viewport(1280, 800)
+    // 2026-07-15T23:30:00Z is July 16, 2026 in Asia/Tokyo (+09:00)
+    const fixedInstant = new Date("2026-07-15T23:30:00.000Z")
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+        timeZone="Asia/Tokyo"
+        today={fixedInstant}
+        commitMode="staged"
+        onValueChange={onValueChange}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Presets
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerPresets aria-label="Range presets">
+            <ResponsiveDateRangePickerPreset
+              data-testid="preset-last-7"
+              value={(today) => ({ from: subDays(today, 6), to: today })}
+            >
+              Last 7 days
+            </ResponsiveDateRangePickerPreset>
+            <ResponsiveDateRangePickerPreset
+              data-testid="preset-this-month"
+              value={(today) => ({ from: startOfMonth(today), to: today })}
+            >
+              This month
+            </ResponsiveDateRangePickerPreset>
+          </ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="date-picker-presets"]'))
+      .not.toBeNull()
+    expect(getMonthCaptions()).toEqual(["July 2026", "August 2026"])
+
+    // Popover default sidebar layout
+    const popoverPresets = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-presets"]',
+    )!
+    expect(popoverPresets.getAttribute("data-presets-layout")).toBe("side")
+
+    // Click retroactive same-month preset "Last 7 days" (July 10-16 in Asia/Tokyo):
+    // On 2-month popover, visible window aligns to [June 2026, July 2026] ([M-1, M])!
+    await page.getByTestId("preset-last-7").click()
+    await expect
+      .element(page.getByTestId("preset-last-7"))
+      .toHaveAttribute("aria-pressed", "true")
+    await expect
+      .element(page.getByTestId("preset-last-7"))
+      .toHaveAttribute("data-active", "true")
+    await expect
+      .poll(() => getMonthCaptions())
+      .toEqual(["June 2026", "July 2026"])
+
+    // Commit to verify Asia/Tokyo resolved July 10 -> July 16 (not UTC July 9 -> July 15)
+    await userEvent.click(
+      document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!,
+    )
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    const tokyoRange = onValueChange.mock.calls[0]?.[0] as DateRange
+    expect(tokyoRange.from?.getDate()).toBe(10)
+    expect(tokyoRange.to?.getDate()).toBe(16)
+
+    await view.unmount()
+
+    // Verify Presets layout adaptation: vertical Drawer (rail + swipe-ignore="x") -> Sheet (wrap) -> lateral Drawer (wrap)
+    await page.viewport(390, 844)
+    const layoutView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Layout presets
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerPresets aria-label="Range presets">
+            <ResponsiveDateRangePickerPreset
+              value={(today) => ({ from: subDays(today, 6), to: today })}
+            >
+              Last 7 days
+            </ResponsiveDateRangePickerPreset>
+            <ResponsiveDateRangePickerPreset
+              value={(today) => ({ from: subDays(today, 29), to: today })}
+            >
+              Last 30 days
+            </ResponsiveDateRangePickerPreset>
+          </ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-presets"]')
+          ?.getAttribute("data-presets-layout"),
+      )
+      .toBe("rail")
+    const drawerPresets = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-presets"]',
+    )!
+    expect(drawerPresets.getAttribute("data-base-ui-swipe-ignore")).toBe("x")
+
+    await page.viewport(800, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-presets"]')
+          ?.getAttribute("data-presets-layout"),
+      )
+      .toBe("wrap")
+    const sheetPresets = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-presets"]',
+    )!
+    expect(sheetPresets.hasAttribute("data-base-ui-swipe-ignore")).toBe(false)
+
+    await layoutView.unmount()
+
+    // Lateral Drawer (edge="right") resolves to "wrap"
+    await page.viewport(390, 844)
+    const lateralView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{
+          base: { surface: "drawer", edge: "right" },
+          lg: "popover",
+        }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Lateral
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerPresets>
+            <ResponsiveDateRangePickerPreset
+              value={(today) => ({ from: subDays(today, 6), to: today })}
+            >
+              Last 7 days
+            </ResponsiveDateRangePickerPreset>
+          </ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-presets"]')
+          ?.getAttribute("data-presets-layout"),
+      )
+      .toBe("wrap")
+    expect(
+      document
+        .querySelector('[data-slot="date-picker-presets"]')
+        ?.hasAttribute("data-base-ui-swipe-ignore"),
+    ).toBe(false)
+
+    await lateralView.unmount()
+  })
+
+  it("hydrates SSR HTML with zero warnings and renders ResponsiveDateRangePickerDemo cleanly on desktop and mobile with zero axe-core violations", async () => {
+    // 1. Zero-warning client hydration matching renderToString SSR HTML
+    await page.viewport(1440, 900)
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const ssrElement = (
+      <ResponsiveDateRangePicker
+        defaultValue={{
+          from: new Date("2026-07-10T12:00:00.000Z"),
+          to: new Date("2026-07-18T12:00:00.000Z"),
+        }}
+        locale={{ code: "en-US" }}
+        timeZone="UTC"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Select date range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>
+    )
+
+    const container = document.createElement("div")
+    container.innerHTML = renderToString(ssrElement)
+    document.body.appendChild(container)
+
+    const root = hydrateRoot(container, ssrElement)
+    await nextFrames(4)
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+    root.unmount()
+    container.remove()
+    errorSpy.mockRestore()
+    warnSpy.mockRestore()
+
+    // 2. Runnable ResponsiveDateRangePickerDemo at desktop 1440x900
+    await page.viewport(1440, 900)
+    const desktopDemo = await render(<ResponsiveDateRangePickerDemo />)
+    const desktopTrigger = document.querySelector<HTMLButtonElement>(
+      "[data-date-range-picker-trigger]",
+    )!
+    expect(desktopTrigger).not.toBeNull()
+    await userEvent.click(desktopTrigger)
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(2)
+    await waitForPopupOpacity('[data-slot="popover-content"]')
+
+    const desktopAxe = await runAxe()
+    expect(desktopAxe.violations).toEqual([])
+
+    // Select "Last 7 days" preset on desktop (immediate commit + close)
+    const last7Btn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="date-picker-preset"]',
+      ),
+    ).find((btn) => btn.textContent?.trim() === "Last 7 days")
+    expect(last7Btn).toBeDefined()
+    await userEvent.click(last7Btn!)
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .toBeNull()
+    expect(desktopTrigger.textContent).not.toContain("Select date range")
+
+    await desktopDemo.unmount()
+
+    // 3. Runnable ResponsiveDateRangePickerDemo at phone 390x844 (Drawer, 1 month, staged commit)
+    await page.viewport(390, 844)
+    const mobileDemo = await render(<ResponsiveDateRangePickerDemo />)
+    const mobileTrigger = document.querySelector<HTMLButtonElement>(
+      "[data-date-range-picker-trigger]",
+    )!
+    await userEvent.click(mobileTrigger)
+    await expect
+      .poll(() => document.querySelectorAll(".rdp-month").length)
+      .toBe(1)
+    await waitForPopupOpacity('[data-slot="drawer-popup"]')
+    expect(
+      document.querySelector('[data-slot="selection-commit-footer"]'),
+    ).not.toBeNull()
+
+    const mobileAxe = await runAxe()
+    expect(mobileAxe.violations).toEqual([])
+
+    // Click "This month" preset -> stays open in staged mode until Apply
+    const thisMonthBtn = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="date-picker-preset"]',
+      ),
+    ).find((btn) => btn.textContent?.trim() === "This month")
+    expect(thisMonthBtn).toBeDefined()
+    await userEvent.click(thisMonthBtn!)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+
+    const mobileApply = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-apply"]',
+    )!
+    expect(mobileApply.disabled).toBe(false)
+    await userEvent.click(mobileApply)
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'), {
+        timeout: 2000,
+      })
+      .toBeNull()
+    expect(mobileTrigger.textContent).not.toContain("Select date range")
+
+    await mobileDemo.unmount()
+  })
+})

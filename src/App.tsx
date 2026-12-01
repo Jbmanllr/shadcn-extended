@@ -23,13 +23,21 @@ import { HybridTooltipDemo } from "../registry/base/examples/hybrid-tooltip-demo
 import { ResponsiveActionBarDemo } from "../registry/base/examples/responsive-action-bar-demo"
 import { ResponsiveAlertDialogDemo } from "../registry/base/examples/responsive-alert-dialog-demo"
 import { ResponsiveBreadcrumbDemo } from "../registry/base/examples/responsive-breadcrumb-demo"
+import { ResponsiveComboboxDemo } from "../registry/base/examples/responsive-combobox-demo"
+import { ResponsiveCommandDemo } from "../registry/base/examples/responsive-command-demo"
+import { ResponsiveContextMenuDemo } from "../registry/base/examples/responsive-context-menu-demo"
+import { ResponsiveDatePickerDemo } from "../registry/base/examples/responsive-date-picker-demo"
+import { ResponsiveDateRangePickerDemo } from "../registry/base/examples/responsive-date-range-picker-demo"
 import { ResponsiveDialogDemo } from "../registry/base/examples/responsive-dialog-demo"
 import { ResponsiveDropdownMenuDemo } from "../registry/base/examples/responsive-dropdown-menu-demo"
+import { ResponsiveFacetedFilterDemo } from "../registry/base/examples/responsive-faceted-filter-demo"
+import { ResponsiveFiltersDemo } from "../registry/base/examples/responsive-filters-demo"
 import { ResponsiveHoverCardDemo } from "../registry/base/examples/responsive-hover-card-demo"
 import { ResponsiveInspectorDemo } from "../registry/base/examples/responsive-inspector-demo"
 import { ResponsiveMenubarDemo } from "../registry/base/examples/responsive-menubar-demo"
 import { ResponsiveNavigationMenuDemo } from "../registry/base/examples/responsive-navigation-menu-demo"
 import { ResponsivePopoverDemo } from "../registry/base/examples/responsive-popover-demo"
+import { ResponsiveSelectDemo } from "../registry/base/examples/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/responsive-sheet-demo"
 
 type PresetId = "default" | "top-left" | "drawer-only" | "coarse"
@@ -159,12 +167,12 @@ function DemoCard({
     >
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2
+          <h3
             id={headingId}
             className="text-base font-semibold text-foreground"
           >
             {title}
-          </h2>
+          </h3>
           <Badge variant="outline">{surfaces}</Badge>
         </div>
         <p className="text-sm text-muted-foreground">{description}</p>
@@ -187,12 +195,12 @@ export function App() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             shadcn-extended
           </h1>
-          <Badge variant="secondary">Tier 1 &amp; Tier 3 · Base UI</Badge>
+          <Badge variant="secondary">Tiers 1–3 · Base UI</Badge>
         </div>
         <p className="text-sm text-muted-foreground">
-          Interactive development harness for responsive overlays, hybrid touch
-          components, navigation, and companion workspaces across Breakpoints
-          and ResponsiveProvider presets.
+          Interactive development harness for responsive overlays, pickers,
+          menus, hybrid touch components, navigation, and companion workspaces
+          across Breakpoints and ResponsiveProvider presets.
         </p>
       </header>
 
@@ -243,49 +251,153 @@ export function App() {
         <div className="flex flex-col gap-6">
           <ShowcaseStatusBar />
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <DemoCard
-              id="demo-responsive-dialog"
-              title="ResponsiveDialog"
-              description="Adapts from a bottom Drawer at base to a right Sheet at sm and a centered Dialog Native Surface at lg."
-              surfaces="Dialog · Drawer · Sheet"
+          <section
+            aria-labelledby="tier1-heading"
+            className="flex flex-col gap-4"
+          >
+            <h2
+              id="tier1-heading"
+              className="text-lg font-semibold tracking-tight text-foreground"
             >
-              <ResponsiveDialogDemo />
-            </DemoCard>
+              Tier 1 — Core Overlays
+            </h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <DemoCard
+                id="demo-responsive-dialog"
+                title="ResponsiveDialog"
+                description="Adapts from a bottom Drawer at base to a right Sheet at sm and a centered Dialog Native Surface at lg."
+                surfaces="Dialog · Drawer · Sheet"
+              >
+                <ResponsiveDialogDemo />
+              </DemoCard>
 
-            <DemoCard
-              id="demo-responsive-popover"
-              title="ResponsivePopover"
-              description="Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults."
-              surfaces="Popover · Drawer · Sheet"
-            >
-              <ResponsivePopoverDemo />
-            </DemoCard>
+              <DemoCard
+                id="demo-responsive-popover"
+                title="ResponsivePopover"
+                description="Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults."
+                surfaces="Popover · Drawer · Sheet"
+              >
+                <ResponsivePopoverDemo />
+              </DemoCard>
 
-            <DemoCard
-              id="demo-responsive-dropdown-menu"
-              title="ResponsiveDropdownMenu"
-              description="Adapts across Action Sheet Drawer, Action Sheet Sheet with single-portal drill-down, and DropdownMenu Native Surface."
-              surfaces="DropdownMenu · Action Sheet"
-            >
-              <ResponsiveDropdownMenuDemo />
-            </DemoCard>
+              <DemoCard
+                id="demo-responsive-dropdown-menu"
+                title="ResponsiveDropdownMenu"
+                description="Adapts across Action Sheet Drawer, Action Sheet Sheet with single-portal drill-down, and DropdownMenu Native Surface."
+                surfaces="DropdownMenu · Action Sheet"
+              >
+                <ResponsiveDropdownMenuDemo />
+              </DemoCard>
 
-            <DemoCard
-              id="demo-responsive-sheet"
-              title="ResponsiveSheet"
-              description="2-way overlay inheriting ResponsiveProvider defaults (bottom Drawer below md, right Sheet at md+)."
-              surfaces="Sheet · Drawer"
-            >
-              <ResponsiveSheetDemo />
-            </DemoCard>
-          </div>
+              <DemoCard
+                id="demo-responsive-sheet"
+                title="ResponsiveSheet"
+                description="2-way overlay inheriting ResponsiveProvider defaults (bottom Drawer below md, right Sheet at md+)."
+                surfaces="Sheet · Drawer"
+              >
+                <ResponsiveSheetDemo />
+              </DemoCard>
+            </div>
+          </section>
 
           <Separator />
 
-          <div className="flex flex-col gap-4">
+          <section
+            aria-labelledby="tier2-heading"
+            className="flex flex-col gap-4"
+          >
+            <h2
+              id="tier2-heading"
+              className="text-lg font-semibold tracking-tight text-foreground"
+            >
+              Tier 2 — SaaS Pickers &amp; Menus
+            </h2>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <DemoCard
+                id="demo-responsive-combobox"
+                title="ResponsiveCombobox"
+                description="Single and multi-select combobox on @base-ui/react/combobox with Pattern A/B triggers, Staged Draft commits, and async ergonomics."
+                surfaces="Combobox · Drawer · Sheet"
+              >
+                <ResponsiveComboboxDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-command"
+                title="ResponsiveCommand"
+                description="Embedded command core and 3-way ⌘K command dialog on @base-ui/react/autocomplete (ADR-0007) with in-place nested sub-pages."
+                surfaces="Dialog · Drawer · Sheet"
+              >
+                <ResponsiveCommandDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-date-picker"
+                title="ResponsiveDatePicker"
+                description="Single-date picker over unmodified host Calendar (react-day-picker v10) with composable presets and captionLayout dropdown."
+                surfaces="Popover · Drawer · Sheet"
+              >
+                <ResponsiveDatePickerDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-date-range-picker"
+                title="ResponsiveDateRangePicker"
+                description="Date-range picker adapting 2-to-1 months with SaaS presets, transient half-range protection, and mobile Staged Draft commits."
+                surfaces="Popover · Drawer · Sheet"
+              >
+                <ResponsiveDateRangePickerDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-select"
+                title="ResponsiveSelect"
+                description="Dual-engine select (ADR-0008) for long lists and rich rows with stateless ResponsiveSelectValue and native HTML form parity."
+                surfaces="Select · Drawer · Sheet"
+              >
+                <ResponsiveSelectDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-context-menu"
+                title="ResponsiveContextMenu"
+                description="2-stage Breakpoint and Input Capability context menu with zero long-press default, universal right-click, and explicit MobileTrigger."
+                surfaces="ContextMenu · Action Sheet"
+              >
+                <ResponsiveContextMenuDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-faceted-filter"
+                title="ResponsiveFacetedFilter"
+                description="State-agnostic standalone faceted filter with searchable multi-select, searchless single-select, and O(1) trigger badges."
+                surfaces="Popover · Drawer · Sheet"
+              >
+                <ResponsiveFacetedFilterDemo />
+              </DemoCard>
+
+              <DemoCard
+                id="demo-responsive-filters"
+                title="ResponsiveFilters"
+                description="Multi-facet filter hub adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down with atomic Staged Draft."
+                surfaces="Bar · Drawer · Sheet"
+              >
+                <ResponsiveFiltersDemo />
+              </DemoCard>
+            </div>
+          </section>
+
+          <Separator />
+
+          <section
+            aria-labelledby="tier3-heading"
+            className="flex flex-col gap-4"
+          >
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-semibold text-foreground">
+              <h2
+                id="tier3-heading"
+                className="text-lg font-semibold tracking-tight text-foreground"
+              >
                 Tier 3 — Specialized, Contextual &amp; Hybrid Touch Components
               </h2>
               <p className="text-xs text-muted-foreground">
@@ -379,7 +491,7 @@ export function App() {
                 </div>
               </DemoCard>
             </div>
-          </div>
+          </section>
         </div>
       </ResponsiveProvider>
     </main>

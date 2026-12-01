@@ -27,6 +27,30 @@
       }
     },
     {
+      "name": "keyboard-shortcut-store",
+      "type": "registry:lib",
+      "title": "Keyboard Shortcut Store",
+      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/keyboard-shortcut-store.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "keyboard"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency client-only keyboard shortcut store and `useCommandShortcut` hook used by `responsive-command`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "media-query-store",
       "type": "registry:lib",
       "title": "Media Query Store",
@@ -74,6 +98,33 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-filters-context",
+      "type": "registry:lib",
+      "title": "Responsive Filters Context",
+      "description": "Decoupled micro-module exporting ResponsiveFiltersContext, createFilterSliceAdapter, useResponsiveFilterSlice, useResponsiveFilters, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+      ],
+      "files": [
+        {
+          "path": "registry/base/lib/responsive-filters-context.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "filters",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared micro-module decoupling standalone `ResponsiveFacetedFilter` from `ResponsiveFilters` via `SelectionCommitContext` slice DI.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -131,6 +182,45 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "date-picker-base",
+      "type": "registry:ui",
+      "title": "Date Picker Base",
+      "description": "Internal shared date-picker foundation wrapping unmodified host Calendar (react-day-picker v10) with module-level hoisted overrides, full stock classNames composition, responsive cell sizing and fixedWeeks, composable adaptive presets, lifted controlled month alignment, touch-safe initialFocus, and cached Intl.DateTimeFormat formatting.",
+      "dependencies": [
+        "cn",
+        "date-fns",
+        "lucide-react",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "calendar",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/date-picker-base.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` wrapping unmodified host `Calendar` (`react-day-picker` v10) and `Button` primitives using subpath `date-fns/*` imports only.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -305,6 +395,180 @@
       }
     },
     {
+      "name": "responsive-combobox",
+      "type": "registry:ui",
+      "title": "Responsive Combobox",
+      "description": "Single and multi-select responsive combobox built on @base-ui/react/combobox with inline Drawer and Sheet adaptation, single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "drawer",
+        "sheet",
+        "input-group",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-combobox.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "combobox",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Adapts a single `<Combobox.Root inline={surface !== \"combobox\"}>` across `\"combobox\"`, `\"drawer\"`, and `\"sheet\"`, defaulting to `\"immediate\"` Selection Commit for single-select and `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }` for `multiple`. Uses direct `@base-ui/react/combobox` subpath imports (approved ADR-0002 exception) while wrapping unmodified host Drawer, Sheet, InputGroup, and Button.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-command",
+      "type": "registry:ui",
+      "title": "Responsive Command",
+      "description": "Embedded ResponsiveCommand core and 3-way ResponsiveCommandDialog overlay built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with opt-in deduplicated keyboard shortcuts, in-place nested sub-pages, touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "input-group",
+        "kbd",
+        "Jbmanllr/shadcn-extended/responsive-dialog",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-command.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision. Composes `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, and `keyboard-shortcut-store` for 3-way command palettes and nested sub-pages.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-context-menu",
+      "type": "registry:ui",
+      "title": "Responsive Context Menu",
+      "description": "2-stage Breakpoint x Input Capability responsive context menu adapting across ContextMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet with zero long-press default, universal right-click, CSS-first MobileTrigger with non-remounting Action Sheet portal, and full 15-part plus Action Sheet helper parity.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "context-menu",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-context-menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "context-menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `ContextMenu`, `Drawer`, `Sheet`, and `Button` primitives while reusing `responsive-action-sheet` with zero `dropdown-menu`, `selection-commit`, or `motion/react` dependencies. Uses 2-stage Breakpoint x Input Capability arbitration (`coarseSurface`, default `\"drawer\"`), disables long-press by default (`preventBaseUIHandler()` + `select-auto`), preserves right-click across all three Surfaces, provides a CSS-first `ResponsiveContextMenuMobileTrigger` (`>= 44x44px`) that opens a non-remounting Action Sheet portal on `context-menu`, defaults `modal` to `true`, and hides `ResponsiveContextMenuShortcut` via CSS `@media (any-hover: none)` on `context-menu` and `sheet` while omitting it on `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-picker",
+      "type": "registry:ui",
+      "title": "Responsive Date Picker",
+      "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with responsive touch cells, composable adaptive presets, lifted month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/date-picker-base",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-date-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-range-picker",
+      "type": "registry:ui",
+      "title": "Responsive Date Range Picker",
+      "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+      "dependencies": [
+        "cn",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/date-picker-base",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-date-range-picker.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date",
+        "date-range"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-dialog",
       "type": "registry:ui",
       "title": "Responsive Dialog",
@@ -370,6 +634,85 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-faceted-filter",
+      "type": "registry:ui",
+      "title": "Responsive Faceted Filter",
+      "description": "State-agnostic dual-mode faceted filter built on @base-ui/react/combobox and ResponsivePopover with O(1) Map/Set badges and counts, optional search input for searchless facets, inline Empty/Loading/Status, touch-safe initialFocus, Staged Draft commits on Drawer and Sheet, and zero-boilerplate ResponsiveFilters hub slice DI.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "input-group",
+        "separator",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-filters-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-faceted-filter.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Works standalone (composing `ResponsivePopover` with `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `ResponsiveFilters` via `SelectionCommitContext` slice DI without depending on `responsive-filters`, `responsive-action-sheet`, or `responsive-command`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-filters",
+      "type": "registry:ui",
+      "title": "Responsive Filters",
+      "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via ActionSheetDrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "drawer",
+        "sheet",
+        "separator",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-filters-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-filters.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -546,6 +889,34 @@
       }
     },
     {
+      "name": "responsive-picker-frame",
+      "type": "registry:ui",
+      "title": "Responsive Picker Frame",
+      "description": "Shared 3-zone vertical flex picker frame (ResponsivePickerFrame, ResponsivePickerHeader, ResponsivePickerScrollBody, ResponsivePickerFooter), touch-safe initialFocus helper (createTouchSafeInitialFocus), CSS-gated bottom Drawer safe-area / --drawer-keyboard-inset clearance, and max-h-dvh Sheet hygiene with zero button or selection-commit dependency.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-picker-frame.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal capability-scoped 3-zone picker frame and touch-safe initialFocus foundation with zero `button` or `selection-commit` dependency.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-popover",
       "type": "registry:ui",
       "title": "Responsive Popover",
@@ -578,6 +949,42 @@
       }
     },
     {
+      "name": "responsive-select",
+      "type": "registry:ui",
+      "title": "Responsive Select",
+      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless O(1) ResponsiveSelectValue resolution, rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "select",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-select.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "select",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Follows ADR-0008 dual-engine architecture: wraps unmodified host `Select` on the `select` Native Surface and mounts a dedicated WAI-ARIA listbox inside `ResponsivePickerFrame` on `Drawer` and `Sheet` (never mounting `@base-ui/react/select` inside Drawer or Sheet). Usage guardrails: use `ResponsiveSelect` for long lists (`>= 6` options) or rich rows (icon/avatar + subtitle) without search; do NOT adapt short 2-4 plain-text selects (use `NativeSelect`, `ToggleGroup`, or stock `Select`); route searchable or `> 30-50`-item lists to `ResponsiveCombobox`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-sheet",
       "type": "registry:ui",
       "title": "Responsive Sheet",
@@ -607,6 +1014,35 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "selection-commit",
+      "type": "registry:ui",
+      "title": "Selection Commit Foundation",
+      "description": "Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and hub-injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/selection-commit.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Selection Commit and Staged Draft lifecycle foundation wrapping unmodified host `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -731,6 +1167,164 @@
       }
     },
     {
+      "name": "responsive-combobox-demo",
+      "type": "registry:component",
+      "title": "Responsive Combobox Demo",
+      "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with showClear, Pattern A multi-select chips with Staged Draft footer and horizontal summary rail, and Pattern B button trigger + panel input with async status ergonomics across Drawer, Sheet, and Combobox.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-combobox"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-combobox-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "combobox",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveCombobox` showcasing Pattern A single and multi-select with Staged Draft commits and Pattern B async/status ergonomics.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-command-demo",
+      "type": "registry:component",
+      "title": "Responsive Command Demo",
+      "description": "Runnable demo showcasing embedded ResponsiveCommand and 3-way ⌘K ResponsiveCommandDialog with in-place nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-command"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-command-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "command",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing embedded `ResponsiveCommand` and `⌘K` `ResponsiveCommandDialog` with nested sub-pages across Dialog, Sheet, and Drawer Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-context-menu-demo",
+      "type": "registry:component",
+      "title": "Responsive Context Menu Demo",
+      "description": "Runnable 2-stage ResponsiveContextMenu demo showcasing a SaaS row card with selectable text, universal right-click, explicit MobileTrigger, checkbox and radio items, and nested submenus.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-context-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-context-menu-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "context-menu",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveContextMenu` showcasing selectable text, universal right-click, explicit `MobileTrigger`, and 2-stage Breakpoint x Input Capability adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-picker-demo",
+      "type": "registry:component",
+      "title": "Responsive Date Picker Demo",
+      "description": "Runnable 3-way ResponsiveDatePicker demo showcasing single-date selection, composable presets, captionLayout dropdown navigation, and live Breakpoint adaptation across Drawer, Sheet, and Popover Native Surface.",
+      "dependencies": [
+        "date-fns",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-date-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-date-picker-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDatePicker` showcasing single-date selection, composable presets, `captionLayout=\"dropdown\"`, and live Breakpoint adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-date-range-picker-demo",
+      "type": "registry:component",
+      "title": "Responsive Date Range Picker Demo",
+      "description": "Runnable 3-way ResponsiveDateRangePicker demo showcasing SaaS date-range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation across Popover, Sheet, and Drawer, and staged mobile Selection Commit.",
+      "dependencies": [
+        "date-fns",
+        "lucide-react",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-date-range-picker"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-date-range-picker-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "date",
+        "date-range",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDateRangePicker` showcasing SaaS range presets (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation, and staged mobile Selection Commit.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-dialog-demo",
       "type": "registry:component",
       "title": "Responsive Dialog Demo",
@@ -790,6 +1384,69 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-faceted-filter-demo",
+      "type": "registry:component",
+      "title": "Responsive Faceted Filter Demo",
+      "description": "Runnable standalone ResponsiveFacetedFilter demo showcasing a searchable multi-select facet, a searchless single-select facet, O(1) active badges, and mobile Staged Draft commit across Drawer, Sheet, and Popover.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-faceted-filter-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone `ResponsiveFacetedFilter` with searchable and searchless facets, O(1) trigger badges, and Staged Draft mobile commit.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-filters-demo",
+      "type": "registry:component",
+      "title": "Responsive Filters Demo",
+      "description": "Runnable multi-facet SaaS filter toolbar demo composing ResponsiveFacetedFilter and a custom ResponsiveFiltersItem slice adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+        "Jbmanllr/shadcn-extended/responsive-filters"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-filters-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveFilters` combining two `ResponsiveFacetedFilter` facets and a custom `ResponsiveFiltersItem` facet with atomic Staged Draft commits across Drawer, Sheet, and bar.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -941,6 +1598,37 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-select-demo",
+      "type": "registry:component",
+      "title": "Responsive Select Demo",
+      "description": "Runnable demo showcasing ResponsiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
+      "dependencies": [
+        "@base-ui/react",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-select"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-select-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "select",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `ResponsiveSelect` rich-row selection, single and `multiple` Selection Commit, and native HTML `<form>` integration across Drawer, Sheet, and Select Native Surface.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {

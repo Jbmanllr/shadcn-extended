@@ -21,21 +21,39 @@ const repoPkg = JSON.parse(
 const INTERNAL_UI_ITEMS = new Set([
   "responsive-overlay",
   "responsive-action-sheet",
+  "responsive-picker-frame",
+  "selection-commit",
+  "date-picker-base",
 ])
 
-export const PRECUSTOMIZED_HOST_PRIMITIVES = [
-  "tooltip",
-  "popover",
-  "alert-dialog",
-  "hover-card",
-  "breadcrumb",
-  "navigation-menu",
+export const PRECUSTOMIZED_HOST_PRIMITIVES = Object.freeze([
   "accordion",
-  "menubar",
+  "alert-dialog",
   "badge",
+  "breadcrumb",
+  "calendar",
+  "command",
+  "context-menu",
   "drawer",
+  "hover-card",
+  "menubar",
+  "navigation-menu",
+  "popover",
+  "select",
   "sheet",
-]
+  "tooltip",
+])
+
+const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
+  command: [
+    'import type { ReactNode } from "react"',
+    "",
+    "export function Command({ children }: { readonly children?: ReactNode }) {",
+    '  return <div data-slot="custom-host-command">{children}</div>',
+    "}",
+    "",
+  ].join("\n"),
+}
 
 const BARREL_FILENAMES = new Set([
   "index.ts",
@@ -333,6 +351,49 @@ function runCommandOrThrow(command, args, options = {}) {
   })
 }
 
+export function scaffoldPrecustomizedHostPrimitives(uiDir) {
+  fs.mkdirSync(uiDir, { recursive: true })
+  const sentinels = new Map()
+
+  for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
+    const stockPath = path.join(
+      rootDir,
+      "src",
+      "components",
+      "ui",
+      `${primitive}.tsx`,
+    )
+    const baseSource = fs.existsSync(stockPath)
+      ? fs.readFileSync(stockPath, "utf8")
+      : PRECUSTOMIZED_SYNTHETIC_HOST_FILES[primitive]
+
+    if (typeof baseSource !== "string") {
+      throw new Error(
+        `Unable to scaffold pre-customized host primitive "${primitive}": missing stock file and synthetic template`,
+      )
+    }
+
+    const sentinelTag = `CUSTOM_HOST_${primitive.toUpperCase().replaceAll("-", "_")}_SENTINEL`
+    const destPath = path.join(uiDir, `${primitive}.tsx`)
+    const customizedContent = `${baseSource}\n// ${sentinelTag}\n`
+    fs.writeFileSync(destPath, customizedContent, "utf8")
+    sentinels.set(destPath, customizedContent)
+  }
+
+  return sentinels
+}
+
+export function verifyBuiltCapabilityIsolation(builtDir) {
+  const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
+  const errors = validateCapabilityIsolation(builtItemsMap)
+  if (errors.length > 0) {
+    throw new Error(
+      `Built registry capability isolation failed:\n${errors.map((err) => `  - ${err}`).join("\n")}`,
+    )
+  }
+  return builtItemsMap.size
+}
+
 function resolveAliasToSrcPath(alias, fixtureDir) {
   if (alias.startsWith("@/")) {
     return path.join(fixtureDir, "src", alias.slice(2))
@@ -410,24 +471,10 @@ function scaffoldConsumerFixture({
     "utf8",
   )
 
-  const sentinels = new Map()
+  let sentinels = new Map()
   if (precustomizeHostPrimitives) {
     const uiDir = resolveAliasToSrcPath(componentsJson.aliases.ui, fixtureDir)
-    fs.mkdirSync(uiDir, { recursive: true })
-
-    for (const primitive of PRECUSTOMIZED_HOST_PRIMITIVES) {
-      const stockPath = path.join(
-        rootDir,
-        "src",
-        "components",
-        "ui",
-        `${primitive}.tsx`,
-      )
-      const destPath = path.join(uiDir, `${primitive}.tsx`)
-      const customizedContent = `${fs.readFileSync(stockPath, "utf8")}\n// CUSTOM_HOST_${primitive.replaceAll("-", "_").toUpperCase()}_SENTINEL\n`
-      fs.writeFileSync(destPath, customizedContent, "utf8")
-      sentinels.set(destPath, customizedContent)
-    }
+    sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
   }
 
   return { componentsJson, sentinels }
@@ -465,6 +512,9 @@ function writeConsumerSmokeFile({
 
   if (includeBadgeImport) {
     lines.push(`import { Badge } from "${componentsJson.aliases.ui}/badge"`)
+    lines.push(
+      `import { Command as CustomHostCommand } from "${componentsJson.aliases.ui}/command"`,
+    )
   }
 
   const refs = Array.from({ length: idx }, (_, i) => {
@@ -478,7 +528,7 @@ function writeConsumerSmokeFile({
   })
 
   if (includeBadgeImport) {
-    refs.push("Badge")
+    refs.push("Badge", "CustomHostCommand")
   }
 
   lines.push(`export const verifiedExports = [${refs.join(", ")}] as const`)
@@ -782,16 +832,10 @@ async function runCliVerification({ mode, tier }) {
       }
     }
 
-    // Verify Tier 3 capability isolation on the built flat artifact dependency graph.
-    const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
-    const isolationErrors = validateCapabilityIsolation(builtItemsMap)
-    if (isolationErrors.length > 0) {
-      throw new Error(
-        `Built registry artifact capability-isolation check failed:\n${isolationErrors.map((err) => `  - ${err}`).join("\n")}`,
-      )
-    }
+    // Verify strict Tier 2 + Tier 3 capability isolation across built flat dependency graphs.
+    const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir)
     console.log(
-      `[verify-cli] Built artifact capability isolation passed (${builtItemsMap.size} built items verified).`,
+      `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
     )
 
     const scenarios =

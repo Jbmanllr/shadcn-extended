@@ -73,6 +73,12 @@ export function findUnrewrittenAliasImports(
   forbiddenPrefix?: string,
 ): AliasViolation[]
 
+export function scaffoldPrecustomizedHostPrimitives(
+  uiDir: string,
+): Map<string, string>
+
+export function verifyBuiltCapabilityIsolation(builtDir: string): number
+
 export function startLoopbackRegistryServer(
   outputDir: string,
 ): Promise<LoopbackRegistryServer>

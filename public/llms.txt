@@ -1,11 +1,11 @@
 # shadcn-extended
 
-> Open-source responsive component registry for `shadcn/ui` targeting `@base-ui/react` exclusively. Wraps unmodified host `shadcn/ui` Base UI (`base-*`) primitives to adapt overlays across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, with orthogonal **Input Capability** hooks.
+> Open-source responsive component registry for `shadcn/ui` targeting `@base-ui/react` exclusively. Wraps unmodified host `shadcn/ui` Base UI (`base-*`) primitives to adapt overlays and pickers across **Breakpoints** into their **Native Surface**, **Drawer**, or **Sheet**, with orthogonal **Input Capability** hooks and shared **Selection Commit** / **Staged Draft** lifecycles.
 
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `input`, `slider`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `input`, `separator`, `slider`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -25,6 +25,17 @@
 - [ResponsivePopover](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-popover.md): 3-way overlay adapting across `"popover"` **Native Surface**, **Drawer**, and **Sheet** with per-**Surface** `modal` defaults (`responsive-popover`).
 - [ResponsiveDropdownMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-dropdown-menu.md): 3-way overlay adapting across `"dropdown"` **Native Surface**, **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** with nested submenu navigation (`responsive-dropdown-menu`).
 - [ResponsiveSheet](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-sheet.md): 2-way overlay adapting between `"sheet"` **Native Surface** and **Drawer** with zero-unmount same-**Surface** **Edge Direction** morphing (`responsive-sheet`).
+
+## Tier 2 Component Documentation
+
+- [ResponsiveCombobox](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-combobox.md): Single and multi-select combobox on `@base-ui/react/combobox` adapting across `"combobox"`, **Drawer**, and **Sheet** with Pattern A/B single-input invariant, non-nested triggers, and **Staged Draft** commits (`responsive-combobox`).
+- [ResponsiveCommand](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-command.md): Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` per ADR-0007 (zero `cmdk`, zero `@radix-ui/*`), with deduplicated global shortcuts and in-place nested sub-pages (`responsive-command`).
+- [ResponsiveDatePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-picker.md): Single-date picker (`Date | undefined`) composing `ResponsivePopover` and unmodified host `Calendar` (`react-day-picker` v10) with adaptive presets and cached `Intl.DateTimeFormat` (`responsive-date-picker`).
+- [ResponsiveDateRangePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-range-picker.md): Date-range picker (`DateRange | undefined`) with `2 ↔ 1` month adaptation, transient half-range protection, SaaS presets, and mobile **Staged Draft** commits (`responsive-date-range-picker`).
+- [ResponsiveSelect](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-select.md): Dual-engine select (ADR-0008) for long lists (`>= 6` items) or rich rows without search, with stateless `O(1)` `ResponsiveSelectValue` and HTML `<form>` parity; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox` (`responsive-select`).
+- [ResponsiveContextMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-context-menu.md): 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and Tier 1 `responsive-action-sheet` reuse (`responsive-context-menu`).
+- [ResponsiveFacetedFilter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-faceted-filter.md): State-agnostic standalone or hub-aggregated faceted filter with `O(1)` `createFacetItems()`, optional search, and strict capability isolation (`responsive-faceted-filter`).
+- [ResponsiveFilters](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-filters.md): State-agnostic multi-facet filter hub adapting across inline `"bar"`, nested Base UI **Drawers**, and single-portal **Sheet** drill-down with atomic **Staged Draft** and optional embedded `ResponsiveCommand` composition (`responsive-filters`).
 
 ## Tier 1 Registry Catalog (15 Items)
 
@@ -51,6 +62,38 @@
 - `use-input-capability` (`registry:hook`): three atomic SSR-safe **Input Capability** hooks (`useInputCapability`, `useHasCoarsePointer`, `useHasAnyHover`).
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
+
+## Tier 2 Registry Catalog (21 Items)
+
+### Public Pickers & Menus (`registry:ui`)
+
+- `responsive-combobox`: Single & `multiple` responsive combobox (`"combobox" | "drawer" | "sheet"`) with Pattern A/B single-input invariant, non-nested triggers, and **Staged Draft** commits.
+- `responsive-command`: Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` (ADR-0007, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`).
+- `responsive-date-picker`: Single-date picker (`"popover" | "drawer" | "sheet"`) wrapping unmodified host `Calendar` (`react-day-picker` v10) with adaptive presets and cached `Intl.DateTimeFormat`.
+- `responsive-date-range-picker`: Date-range picker (`"popover" | "drawer" | "sheet"`) with `2 ↔ 1` month adaptation, transient half-range guard, SaaS presets, and mobile **Staged Draft** commits.
+- `responsive-select`: Dual-engine select (`"select" | "drawer" | "sheet"`, ADR-0008) for long lists (`>= 6` items) or rich rows without search; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox`.
+- `responsive-context-menu`: 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and `responsive-action-sheet` reuse (zero `dropdown-menu`).
+- `responsive-faceted-filter`: State-agnostic standalone or hub-aggregated faceted filter (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()` and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`).
+- `responsive-filters`: State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`) with atomic **Staged Draft**, nested Base UI Drawers, single-portal Sheet drill-down, `ResponsiveFiltersItem`, and optional embedded `ResponsiveCommand` composition.
+
+### Runnable Demos (`registry:component`)
+
+- `responsive-combobox-demo`: Pattern A single, Pattern A multi-select staged with chips, and Pattern B async `ResponsiveCombobox` demo.
+- `responsive-command-demo`: Embedded `ResponsiveCommand` and 3-way `⌘K` `ResponsiveCommandDialog` demo with nested sub-pages.
+- `responsive-date-picker-demo`: 3-way `ResponsiveDatePicker` demo with composable presets and `captionLayout="dropdown"`.
+- `responsive-date-range-picker-demo`: 3-way `ResponsiveDateRangePicker` demo with SaaS range presets and `2 ↔ 1` month adaptation.
+- `responsive-select-demo`: Long-list rich-row single & `multiple` `ResponsiveSelect` demo with HTML `<form>` submission and reset.
+- `responsive-context-menu-demo`: 2-stage `ResponsiveContextMenu` SaaS row card demo with selectable text, right-click, `MobileTrigger`, checkboxes, radios, and submenus.
+- `responsive-faceted-filter-demo`: Standalone searchable multi-select and searchless single-select `ResponsiveFacetedFilter` demo.
+- `responsive-filters-demo`: Multi-facet `ResponsiveFilters` toolbar demo combining `ResponsiveFacetedFilter` facets and a custom `ResponsiveFiltersItem` slice.
+
+### Internal Tier 2 Foundation (`registry:lib`, `registry:ui`)
+
+- `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store and `useCommandShortcut` hook.
+- `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersContext`, `createFilterSliceAdapter`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
+- `responsive-picker-frame` (`registry:ui`): 3-zone vertical flex picker shell (`ResponsivePickerFrame`, `ResponsivePickerScrollBody`), `createTouchSafeInitialFocus`, CSS-gated bottom safe-area / `--drawer-keyboard-inset` clearance, and `max-h-dvh` Sheet hygiene.
+- `selection-commit` (`registry:ui`): zero-`useEffect` `useSelectionCommit<T>`, `resolveCommitMode`, fast comparators, React 19 `SelectionCommitContext`, and composable sticky `SelectionCommitFooter` (`Apply`, `Clear`, `Reset`, `Cancel`).
+- `date-picker-base` (`registry:ui`): shared `react-day-picker` v10 host `Calendar` adapter with hoisted zero-fork overrides, adaptive preset layout shell, lifted month alignment, and cached `Intl.DateTimeFormat`.
 
 ## Tier 3 Component Documentation
 
@@ -89,9 +132,12 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Action Sheet**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Action Sheet**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.
 - [ADR-0004](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0004-registry-architecture-and-verification.md): OSS registry architecture, capability-scoped granularity, and T0–T3 verification strategy.
+- [ADR-0005](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0005-tier2-selection-commit-and-picker-keyboard-hygiene.md): Tier 2 Selection Commit strategy, Staged Draft lifecycle, and 3-Surface picker keyboard hygiene.
 - [ADR-0006](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0006-action-sheet-primitives-and-nested-submenu-navigation.md): Shared Action Sheet primitives and nested submenu navigation.
+- [ADR-0007](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0007-command-engine-base-ui-autocomplete-over-cmdk.md): Command engine on `@base-ui/react/autocomplete` over `cmdk` (explicit ADR-0002 exception).
+- [ADR-0008](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0008-responsive-select-adapted-listbox-and-value-resolution.md): ResponsiveSelect adapted WAI-ARIA listbox and stateless `O(1)` value resolution.

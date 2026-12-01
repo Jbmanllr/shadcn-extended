@@ -15,6 +15,23 @@ export const ICON_LIBRARY_PACKAGES = [
   "remixicon",
 ]
 
+export const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "responsive-faceted-filter": {
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-filters",
+      "responsive-action-sheet",
+      "responsive-command",
+    ],
+  },
+  "responsive-command": {
+    forbiddenTransitiveRegistryDeps: ["selection-commit", "command"],
+    forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
+  },
+  "responsive-context-menu": {
+    forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
+  },
+}
+
 export const TIER3_CAPABILITY_ISOLATION_RULES = {
   "hybrid-tooltip": {
     forbiddenTransitiveRegistryDeps: [
@@ -54,6 +71,11 @@ export const TIER3_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
+export const ALL_CAPABILITY_ISOLATION_RULES = {
+  ...TIER2_CAPABILITY_ISOLATION_RULES,
+  ...TIER3_CAPABILITY_ISOLATION_RULES,
+}
+
 export function normalizeRegistryDependencyName(dep) {
   if (typeof dep !== "string") {
     return ""
@@ -82,6 +104,9 @@ export function normalizeRegistryDependencyName(dep) {
 }
 
 function isPackageMatch(specifier, forbiddenPackage) {
+  if (forbiddenPackage.endsWith("/")) {
+    return specifier.startsWith(forbiddenPackage)
+  }
   return (
     specifier === forbiddenPackage ||
     specifier.startsWith(`${forbiddenPackage}/`)
@@ -127,9 +152,11 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
     }
   }
 
-  for (const dep of rootItem.dependencies ?? []) {
-    directDependencies.add(dep)
-    transitiveDependencies.add(dep)
+  for (const depField of ["dependencies", "devDependencies"]) {
+    for (const dep of rootItem[depField] ?? []) {
+      directDependencies.add(dep)
+      transitiveDependencies.add(dep)
+    }
   }
   for (const spec of collectItemSourceSpecifiers(rootItem, rootDir)) {
     directDependencies.add(spec)
@@ -146,8 +173,10 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
       continue
     }
 
-    for (const dep of currentItem.dependencies ?? []) {
-      transitiveDependencies.add(dep)
+    for (const depField of ["dependencies", "devDependencies"]) {
+      for (const dep of currentItem[depField] ?? []) {
+        transitiveDependencies.add(dep)
+      }
     }
     for (const spec of collectItemSourceSpecifiers(currentItem, rootDir)) {
       transitiveDependencies.add(spec)
@@ -175,10 +204,24 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
   }
 }
 
+function toItemsMap(itemsOrMap) {
+  if (itemsOrMap instanceof Map) {
+    return itemsOrMap
+  }
+  const map = new Map()
+  for (const item of itemsOrMap ?? []) {
+    if (typeof item?.name === "string" && item.name.length > 0) {
+      map.set(item.name, item)
+    }
+  }
+  return map
+}
+
 export function validateCapabilityIsolation(
-  itemsByName,
-  { rootDir, rules = TIER3_CAPABILITY_ISOLATION_RULES } = {},
+  itemsOrMap,
+  { rootDir, rules = ALL_CAPABILITY_ISOLATION_RULES } = {},
 ) {
+  const itemsByName = toItemsMap(itemsOrMap)
   const errors = []
 
   for (const [itemName, rule] of Object.entries(rules)) {

@@ -36,6 +36,8 @@ const BARREL_FILENAMES = new Set([
 
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
+const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
+
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) =>
     pkg.endsWith("/")
@@ -44,7 +46,32 @@ function isForbiddenSpecifier(specifier) {
   )
 }
 
+export function validateImportSpecifier(specifier, relPath) {
+  if (isForbiddenSpecifier(specifier)) {
+    return `Forbidden import "${specifier}" in ${relPath}`
+  }
+  if (specifier === "@base-ui/react") {
+    return `Root "@base-ui/react" barrel import forbidden (use subpath imports like "@base-ui/react/dialog"): ${relPath}`
+  }
+  if (specifier === "date-fns") {
+    return `Root "date-fns" barrel import forbidden (use subpath imports like "date-fns/startOfMonth"): ${relPath}`
+  }
+  return null
+}
+
+export function validateManifestRegistryDependency(regDep, relManifest) {
+  if (regDep.startsWith("./") || regDep.startsWith("../")) {
+    return `Relative registryDependency "${regDep}" is forbidden in ${relManifest}`
+  }
+  if (FORBIDDEN_REGISTRY_DEPENDENCIES.has(regDep)) {
+    return `Forbidden host registryDependency "${regDep}" (pulls cmdk / @radix-ui/*) in ${relManifest}`
+  }
+  return null
+}
+
 const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
+
+export { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 
 export function validateManifestItemMetadata(item, relManifest) {
   const errors = []
@@ -172,13 +199,9 @@ function main() {
       const content = fs.readFileSync(filePath, "utf8")
       const specifiers = extractImportSpecifiers(content)
       for (const spec of specifiers) {
-        if (isForbiddenSpecifier(spec)) {
-          errors.push(`Forbidden import "${spec}" in ${relPath}`)
-        }
-        if (spec === "@base-ui/react") {
-          errors.push(
-            `Root "@base-ui/react" barrel import forbidden (use subpath imports like "@base-ui/react/dialog"): ${relPath}`,
-          )
+        const importError = validateImportSpecifier(spec, relPath)
+        if (importError !== null) {
+          errors.push(importError)
         }
       }
     }
@@ -213,10 +236,12 @@ function main() {
     }
 
     for (const regDep of item.registryDependencies ?? []) {
-      if (regDep.startsWith("./") || regDep.startsWith("../")) {
-        errors.push(
-          `Relative registryDependency "${regDep}" is forbidden in ${relManifest}`,
-        )
+      const regDepError = validateManifestRegistryDependency(
+        regDep,
+        relManifest,
+      )
+      if (regDepError !== null) {
+        errors.push(regDepError)
       }
     }
 

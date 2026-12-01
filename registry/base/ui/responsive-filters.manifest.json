@@ -1,0 +1,31 @@
+{
+  "name": "responsive-filters",
+  "type": "registry:ui",
+  "title": "Responsive Filters",
+  "description": "State-agnostic multi-facet filter hub adapting between an inline bar of locked popovers, React-tree-nested Base UI Drawers, and single-portal Sheet drill-down via ActionSheetDrilldownProvider with atomic Staged Draft commits, slice DI for ResponsiveFacetedFilter and custom ResponsiveFiltersItem facets, and zero motion/react.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "drawer",
+    "sheet",
+    "separator",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-action-sheet",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/responsive-filters-context"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/responsive-filters.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "responsive-filters-demo",
+  "type": "registry:component",
+  "title": "Responsive Filters Demo",
+  "description": "Runnable multi-facet SaaS filter toolbar demo composing ResponsiveFacetedFilter and a custom ResponsiveFiltersItem slice adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+    "Jbmanllr/shadcn-extended/responsive-filters"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/responsive-filters-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveFilters` combining two `ResponsiveFacetedFilter` facets and a custom `ResponsiveFiltersItem` facet with atomic Staged Draft commits across Drawer, Sheet, and bar.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
