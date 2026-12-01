@@ -35,6 +35,12 @@ export default defineConfig({
             "@base-ui/react/separator",
             "@base-ui/react/use-render",
             "axe-core",
+            "date-fns/addDays",
+            "date-fns/isSameMonth",
+            "date-fns/startOfDay",
+            "date-fns/startOfMonth",
+            "date-fns/subMonths",
+            "react-day-picker",
           ],
         },
         test: {

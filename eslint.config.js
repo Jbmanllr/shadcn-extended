@@ -74,6 +74,20 @@ export default tseslint.config(
     },
   },
   {
+    // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
+    // `date-picker-base` must merge with `getDefaultClassNames()` and `buttonVariants()`
+    // at runtime without forking host `Calendar`.
+    files: ["registry/base/ui/date-picker-base.tsx"],
+    rules: {
+      "shadcn/require-static-classes": [
+        "error",
+        {
+          ignoreImports: ["@/components/ui/calendar"],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {
