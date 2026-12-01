@@ -167,6 +167,66 @@
         "base": "base",
         "tier": 1
       }
+    },
+    {
+      "name": "responsive-sheet",
+      "type": "registry:ui",
+      "title": "Responsive Sheet",
+      "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, scalar showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "sheet",
+        "drawer",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<ResponsiveSheet responsive={{ md: { surface: \"sheet\", edge: \"left\" } }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-sheet-demo",
+      "type": "registry:component",
+      "title": "Responsive Sheet Demo",
+      "description": "Runnable demo of ResponsiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
+      "dependencies": [],
+      "registryDependencies": [
+        "button",
+        "input",
+        "Jbmanllr/shadcn-extended/responsive-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-sheet-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders an interactive ResponsiveSheet profile panel.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
     }
   ]
 }
