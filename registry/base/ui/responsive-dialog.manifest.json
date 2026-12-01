@@ -1,0 +1,26 @@
+{
+  "name": "responsive-dialog",
+  "type": "registry:ui",
+  "title": "Responsive Dialog",
+  "description": "3-way responsive dialog adapting cleanly across Dialog (Native Surface), Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "dialog",
+    "drawer",
+    "sheet",
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-overlay"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/responsive-dialog.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "categories": ["responsive", "overlay", "dialog"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveDialog`, `ResponsiveDialogTrigger`, `ResponsiveDialogContent`, `ResponsiveDialogHeader`, `ResponsiveDialogBody`, `ResponsiveDialogFooter`, `ResponsiveDialogTitle`, `ResponsiveDialogDescription`, `ResponsiveDialogClose`) wrapping unmodified host `Dialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}
