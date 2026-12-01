@@ -405,6 +405,42 @@
       }
     },
     {
+      "name": "responsive-navigation-menu",
+      "type": "registry:ui",
+      "title": "Responsive Navigation Menu",
+      "description": "3-way responsive navigation menu adapting across NavigationMenu Native Surface, Drawer, and Sheet with decoupled Accordion (ResponsiveNavigationMenu) and tree-shakable Drilldown (ResponsiveNavigationMenuDrilldown) roots sharing 100% of child parts, nested mega-menu support, scalar value sync, and zero NavigationMenu.Viewport mounts on adapted Surfaces.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "navigation-menu",
+        "accordion",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-navigation-menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "navigation-menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Stage 1 Breakpoint-only 3-way navigation menu (`\"navigation-menu\"` | Drawer | Sheet) with zero `use-input-capability` and zero `motion/react`. Default `<ResponsiveNavigationMenu>` renders unmodified host `Accordion` (`multiple={false}`, `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces; explicit `<ResponsiveNavigationMenuDrilldown>` renders React-tree-nested host Drawers on Drawer and single-portal `ActionSheetDrilldownProvider` on Sheet.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
@@ -708,6 +744,36 @@
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveMenubar` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
+      "name": "responsive-navigation-menu-demo",
+      "type": "registry:component",
+      "title": "Responsive Navigation Menu Demo",
+      "description": "Runnable ResponsiveNavigationMenu and ResponsiveNavigationMenuDrilldown demo showcasing Accordion and Drilldown roots, top-level links, multi-level nested mega-menus, and opt-in Panel, Header, Title, Description, and Footer shells.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-navigation-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-navigation-menu-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "navigation-menu",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveNavigationMenu` (Accordion) and `ResponsiveNavigationMenuDrilldown` across Drawer, Sheet, and NavigationMenu Surfaces.",
       "meta": {
         "base": "base",
         "tier": 3
