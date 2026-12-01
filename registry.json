@@ -1,0 +1,460 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "shadcn-extended",
+  "homepage": "https://github.com/Jbmanllr/shadcn-extended",
+  "items": [
+    {
+      "name": "input-capability-context",
+      "type": "registry:lib",
+      "title": "Input Capability Context",
+      "description": "Zero-dependency leaf React context exporting InputCapabilityContext and default ssrInputCapability ('fine') to decouple ResponsiveProvider from use-input-capability.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/input-capability-context.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal leaf context shared between `use-responsive-surface` (`ResponsiveProvider`) and `use-input-capability`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "media-query-store",
+      "type": "registry:lib",
+      "title": "Media Query Store",
+      "description": "Client-only singleton matchMedia listener deduplication store with reference-counted subscribe/teardown and zero server-side mutable state.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/media-query-store.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared matchMedia store used by `use-responsive-surface` and `use-input-capability`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-engine",
+      "type": "registry:lib",
+      "title": "Responsive Engine",
+      "description": "Zero-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mappers, and editable responsive configuration for shadcn-extended Base UI components.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/responsive-config.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/lib/responsive-engine.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edit `lib/responsive-config.ts` directly to customize Tailwind CSS v4 breakpoints, default responsive threshold, default Drawer/Sheet Edge Directions, or SSR fallback defaults.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "use-input-capability",
+      "type": "registry:hook",
+      "title": "useInputCapability Hooks",
+      "description": "Three SSR-safe atomic primitive hooks (useInputCapability, useHasCoarsePointer, useHasAnyHover) backed by media-query-store and input-capability-context, orthogonal to Breakpoints.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/hooks/use-input-capability.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useInputCapability`, `useHasCoarsePointer`, and `useHasAnyHover` with zero dependency on `responsive-engine`, `use-responsive-surface`, or `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "use-responsive-surface",
+      "type": "registry:hook",
+      "title": "useResponsiveSurface & ResponsiveProvider",
+      "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/input-capability-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/hooks/use-responsive-surface.ts",
+          "type": "registry:hook"
+        },
+        {
+          "path": "registry/base/ui/responsive-provider.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)` and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-action-sheet",
+      "type": "registry:ui",
+      "title": "Responsive Action Sheet",
+      "description": "Decoupled internal Action Sheet primitive layer and zero-motion nested submenu navigation for Drawer and Sheet Surfaces (ResponsiveMenuContext, ActionSheetList, ActionSheetGroup, ActionSheetLabel, ActionSheetItem via use-render, ActionSheetCheckboxItem, ActionSheetRadioGroup, ActionSheetRadioItem, ActionSheetSeparator, ActionSheetShortcut, ActionSheetSub*, and ActionSheetDrilldownProvider).",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-action-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet primitive layer reused by menu and drill-down responsive components without mounting `@base-ui/react/menu` parts on Drawer or Sheet Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-dialog",
+      "type": "registry:ui",
+      "title": "Responsive Dialog",
+      "description": "3-way responsive dialog adapting cleanly across Dialog (Native Surface), Drawer, and Sheet by Breakpoint, wrapping unmodified host shadcn/ui Base UI primitives with zero icon-library dependency, structured and unstructured scrolling, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "dialog",
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-dialog.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "dialog"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveDialog`, `ResponsiveDialogTrigger`, `ResponsiveDialogContent`, `ResponsiveDialogHeader`, `ResponsiveDialogBody`, `ResponsiveDialogFooter`, `ResponsiveDialogTitle`, `ResponsiveDialogDescription`, `ResponsiveDialogClose`) wrapping unmodified host `Dialog`, `Drawer`, `Sheet`, and `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-dropdown-menu",
+      "type": "registry:ui",
+      "title": "Responsive Dropdown Menu",
+      "description": "3-way responsive dropdown menu adapting across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "dropdown-menu",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-dropdown-menu.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "dropdown-menu"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `DropdownMenu`, `Drawer`, and `Sheet` primitives with shared `responsive-action-sheet` rows and nested submenu navigation. Defaults `modal` to `true` (narrowing `\"trap-focus\"` to `true` on `dropdown`), applies default `aria-label=\"Menu\"` on adapted Drawer/Sheet Content (superseded whenever `ResponsiveDropdownMenuTitle` mounts), hides `ResponsiveDropdownMenuShortcut` via CSS `@media (any-hover: none)` on `dropdown` and `sheet`, and omits it on `drawer`.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-overlay",
+      "type": "registry:ui",
+      "title": "Responsive Overlay Runtime",
+      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayContext, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "drawer",
+        "sheet",
+        "button",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-overlay.tsx",
+          "type": "registry:ui"
+        },
+        {
+          "path": "registry/base/lib/responsive-overlay-handle.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-popover",
+      "type": "registry:ui",
+      "title": "Responsive Popover",
+      "description": "3-way responsive popover adapting across Popover Native Surface, Drawer, and Sheet while wrapping unmodified host shadcn/ui Base UI primitives with per-Surface modal defaults, Popover.Close focus trapping, 3-tier i18n-safe accessible naming, and detached handle safety.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "popover",
+        "drawer",
+        "sheet",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-popover.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "popover"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Defaults `modal` to `{ popover: false, drawer: true, sheet: true }`. Mount `ResponsivePopoverClose` inside `ResponsivePopoverContent` whenever `modal` is enabled on the `popover` Surface, and provide `ResponsivePopoverTitle` (visible or `sr-only`) or `aria-label`/`aria-labelledby` for Drawer and Sheet Surfaces.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-sheet",
+      "type": "registry:ui",
+      "title": "Responsive Sheet",
+      "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, scalar showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "sheet",
+        "drawer",
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-sheet.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<ResponsiveSheet responsive={{ md: { surface: \"sheet\", edge: \"left\" } }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-dialog-demo",
+      "type": "registry:component",
+      "title": "Responsive Dialog Demo",
+      "description": "Runnable 3-way ResponsiveDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "input",
+        "Jbmanllr/shadcn-extended/responsive-dialog"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-dialog-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "dialog",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable example demonstrating 3-way Breakpoint adaptation, structured ResponsiveDialogBody scrolling, and form submission.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-dropdown-menu-demo",
+      "type": "registry:component",
+      "title": "Responsive Dropdown Menu Demo",
+      "description": "Runnable 3-way ResponsiveDropdownMenu demo adapting across Action Sheet Drawer (mobile), Action Sheet Sheet (tablet), and DropdownMenu Native Surface (desktop) with nested submenus, checkboxes, radio groups, and destructive actions.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/responsive-dropdown-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-dropdown-menu-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "menu",
+        "dropdown-menu",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDropdownMenu` using unmodified host `Button` primitives and 3-way Breakpoint adaptation.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-popover-demo",
+      "type": "registry:component",
+      "title": "Responsive Popover Demo",
+      "description": "Runnable 3-way ResponsivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "input",
+        "Jbmanllr/shadcn-extended/responsive-popover"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-popover-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "popover",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsivePopover` using unmodified host `Button` and `Input` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
+      "name": "responsive-sheet-demo",
+      "type": "registry:component",
+      "title": "Responsive Sheet Demo",
+      "description": "Runnable demo of ResponsiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
+      "dependencies": [
+        "@base-ui/react"
+      ],
+      "registryDependencies": [
+        "button",
+        "input",
+        "Jbmanllr/shadcn-extended/responsive-sheet"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-sheet-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders an interactive ResponsiveSheet profile panel.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    }
+  ]
+}

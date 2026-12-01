@@ -1,0 +1,127 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { App } from "../../src/App"
+import { runAxe } from "../setup/axe"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("Tier 1 Vite dev harness showcase", () => {
+  it("mounts all 4 runnable Tier 1 demos on desktop with zero console errors and passes axe", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(1280, 900)
+    await render(<App />)
+
+    await expect
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .toBeVisible()
+
+    const dialogSection = page.getByRole("region", { name: "ResponsiveDialog" })
+    const popoverSection = page.getByRole("region", {
+      name: "ResponsivePopover",
+    })
+    const dropdownSection = page.getByRole("region", {
+      name: "ResponsiveDropdownMenu",
+    })
+    const sheetSection = page.getByRole("region", { name: "ResponsiveSheet" })
+
+    await expect.element(dialogSection).toBeVisible()
+    await expect.element(popoverSection).toBeVisible()
+    await expect.element(dropdownSection).toBeVisible()
+    await expect.element(sheetSection).toBeVisible()
+
+    const baseAxe = await runAxe(document.body)
+    expect(baseAxe.violations).toEqual([])
+
+    // Open and close ResponsiveDialog demo on desktop ("dialog" Native Surface).
+    await dialogSection.getByRole("button", { name: "Edit Profile" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .toHaveAttribute("data-surface", "dialog")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Edit profile" }))
+      .not.toBeInTheDocument()
+
+    // Open and close ResponsivePopover demo on desktop ("popover" Native Surface).
+    await popoverSection.getByRole("button", { name: "Dimensions" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Dimensions" }))
+      .toHaveAttribute("data-surface", "popover")
+    await page.getByRole("button", { name: "Done" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Dimensions" }))
+      .not.toBeInTheDocument()
+
+    // Open and close ResponsiveDropdownMenu demo on desktop ("dropdown" Native Surface).
+    await dropdownSection.getByRole("button", { name: "Actions" }).click()
+    await expect
+      .element(page.getByRole("menu"))
+      .toHaveAttribute("data-surface", "dropdown")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument()
+
+    // Open and close ResponsiveSheet demo on desktop ("sheet" Native Surface, edge "right").
+    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
+    const desktopSheet = page.getByRole("dialog", { name: "Edit profile" })
+    await expect.element(desktopSheet).toHaveAttribute("data-surface", "sheet")
+    await expect.element(desktopSheet).toHaveAttribute("data-edge", "right")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect.element(desktopSheet).not.toBeInTheDocument()
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+  })
+
+  it("adapts demos across Breakpoints and ResponsiveProvider presets", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(1280, 900)
+    await render(<App />)
+
+    // Switch ResponsiveProvider preset to Left Sheet / Top Drawer.
+    await page
+      .getByRole("combobox", { name: "ResponsiveProvider preset" })
+      .click()
+    await page.getByRole("option", { name: "Top Drawer / Left Sheet" }).click()
+
+    const sheetSection = page.getByRole("region", { name: "ResponsiveSheet" })
+    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
+    const leftSheet = page.getByRole("dialog", { name: "Edit profile" })
+    await expect.element(leftSheet).toHaveAttribute("data-surface", "sheet")
+    await expect.element(leftSheet).toHaveAttribute("data-edge", "left")
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect.element(leftSheet).not.toBeInTheDocument()
+
+    // Resize to mobile phone width: ResponsiveSheet adapts to Top Drawer under this preset.
+    await page.viewport(390, 844)
+    await sheetSection.getByRole("button", { name: "Edit profile" }).click()
+    const topDrawer = page.getByRole("dialog", { name: "Edit profile" })
+    await expect.element(topDrawer).toHaveAttribute("data-surface", "drawer")
+    await expect.element(topDrawer).toHaveAttribute("data-edge", "top")
+
+    const mobileAxe = await runAxe(document.body)
+    expect(mobileAxe.violations).toEqual([])
+
+    await page.getByRole("button", { name: "Cancel" }).click()
+    await expect.element(topDrawer).not.toBeInTheDocument()
+
+    // Switch to Coarse Pointer preset and verify Input Capability indicator updates.
+    await page
+      .getByRole("combobox", { name: "ResponsiveProvider preset" })
+      .click()
+    await page.getByRole("option", { name: "Coarse Pointer" }).click()
+    await expect
+      .element(page.getByTestId("showcase-input-capability"))
+      .toHaveTextContent("Input Capability: coarse")
+
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+  })
+})

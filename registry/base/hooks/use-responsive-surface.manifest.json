@@ -1,0 +1,28 @@
+{
+  "name": "use-responsive-surface",
+  "type": "registry:hook",
+  "title": "useResponsiveSurface & ResponsiveProvider",
+  "description": "SSR-safe Breakpoint surface resolution hook (useResponsiveSurface) subscribing strictly to minimal transition media queries, paired with the optional ResponsiveProvider subtree override component.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/media-query-store",
+    "Jbmanllr/shadcn-extended/input-capability-context"
+  ],
+  "files": [
+    {
+      "path": "registry/base/hooks/use-responsive-surface.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/base/ui/responsive-provider.tsx",
+      "type": "registry:ui"
+    }
+  ],
+  "categories": ["responsive", "hooks"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports `useResponsiveSurface(input, nativeSurface)` and optional `ResponsiveProvider` (read via React 19 `use()`, zero root Provider required by default).",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

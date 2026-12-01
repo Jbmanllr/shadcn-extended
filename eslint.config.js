@@ -1,0 +1,103 @@
+import js from "@eslint/js"
+import { plugin as shadcn } from "@shadcn/lint"
+import reactHooks from "eslint-plugin-react-hooks"
+import globals from "globals"
+import tseslint from "typescript-eslint"
+
+export default tseslint.config(
+  {
+    ignores: ["dist/**", "public/r/**", "coverage/**", "node_modules/**"],
+  },
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat["recommended-latest"],
+  {
+    files: ["**/*.{ts,tsx}"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
+    plugins: {
+      shadcn,
+    },
+    settings: {
+      shadcn: {
+        ui: "@/components/ui",
+        note: "Follow AGENTS.md, GLOSSARY.md, and ADR-0004 (semantic theme tokens only; no raw colors or inline styles).",
+      },
+    },
+    rules: {
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+        },
+      ],
+      "shadcn/no-raw-colors": "error",
+      "shadcn/no-unknown-classes": "error",
+      "shadcn/no-arbitrary-values": ["error", { allow: ["layout"] }],
+      "shadcn/no-inline-styles": "error",
+      "shadcn/require-static-classes": "error",
+      "shadcn/no-restyle": ["error", { allow: ["layout"] }],
+    },
+  },
+  {
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
+  {
+    // Registry component definitions style their own internals while enforcing theme tokens and valid classes.
+    // Allow Base UI runtime drawer CSS variables and mobile safe-area env() padding expressions (ADR-0002, ADR-0005).
+    files: ["registry/base/ui/**/*.{ts,tsx}"],
+    rules: {
+      "shadcn/no-restyle": "off",
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[*var(--drawer-*)*]",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
+    files: ["src/components/ui/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-unused-vars": "off",
+      "react-hooks/exhaustive-deps": "off",
+      "react-hooks/immutability": "off",
+      "react-hooks/refs": "off",
+      "react-hooks/set-state-in-effect": "off",
+      "react-hooks/purity": "off",
+      "shadcn/no-raw-colors": "off",
+      "shadcn/no-unknown-classes": "off",
+      "shadcn/no-arbitrary-values": "off",
+      "shadcn/no-inline-styles": "off",
+      "shadcn/require-static-classes": "off",
+      "shadcn/no-restyle": "off",
+    },
+  },
+  {
+    // Synthetic test harnesses may exercise layout/style edge cases directly.
+    files: ["tests/**/*.{ts,tsx}"],
+    rules: {
+      "shadcn/no-restyle": "off",
+      "shadcn/no-inline-styles": "off",
+      "shadcn/no-arbitrary-values": "off",
+    },
+  },
+)

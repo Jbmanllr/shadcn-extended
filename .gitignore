@@ -40,3 +40,7 @@ next-env.d.ts
 
 # local scratch
 .scratch/
+
+# generated registry build output
+public/r/
+
