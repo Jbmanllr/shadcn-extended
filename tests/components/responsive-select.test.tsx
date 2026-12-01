@@ -1047,4 +1047,98 @@ describe("ResponsiveSelect in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("names adapted role='listbox' from mounted ResponsiveSelectTitle via aria-labelledby on Drawer and Sheet (STD-6/SPEC-2)", async () => {
+    function TitledSelectHarness() {
+      return (
+        <main className="p-4">
+          <ResponsiveSelect
+            defaultValue="eu-west"
+            items={{
+              "us-east": "US East (N. Virginia)",
+              "eu-west": "EU West (Dublin)",
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
+          >
+            <ResponsiveSelectTrigger data-testid="titled-select-trigger">
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>
+                  Choose deployment region
+                </ResponsiveSelectTitle>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectItem value="us-east">
+                US East (N. Virginia)
+              </ResponsiveSelectItem>
+              <ResponsiveSelectItem value="eu-west">
+                EU West (Dublin)
+              </ResponsiveSelectItem>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>
+      )
+    }
+
+    await page.viewport(390, 844)
+    const view = await render(<TitledSelectHarness />)
+
+    await page.getByTestId("titled-select-trigger").click()
+    const drawerListbox = page.getByRole("listbox", {
+      name: "Choose deployment region",
+    })
+    await expect.element(drawerListbox).toBeVisible()
+    expect(drawerListbox.element().getAttribute("aria-labelledby")).toBeTruthy()
+    expect(drawerListbox.element().hasAttribute("aria-label")).toBe(false)
+
+    // Resize to Sheet and verify listbox remains named by ResponsiveSelectTitle.
+    await page.viewport(700, 900)
+    const sheetListbox = page.getByRole("listbox", {
+      name: "Choose deployment region",
+    })
+    await expect.element(sheetListbox).toBeVisible()
+    expect(sheetListbox.element().getAttribute("aria-labelledby")).toBeTruthy()
+    expect(sheetListbox.element().hasAttribute("aria-label")).toBe(false)
+
+    await view.unmount()
+  })
+
+  it("forwards ResponsiveSelectValue render prop on native 'select' surface (SPEC-8)", async () => {
+    await page.viewport(1280, 900)
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveSelect
+          defaultValue="eu-west"
+          items={{
+            "us-east": "US East (N. Virginia)",
+            "eu-west": "EU West (Dublin)",
+          }}
+          responsive={{ base: "drawer", lg: "select" }}
+        >
+          <ResponsiveSelectTrigger data-testid="render-prop-trigger">
+            <ResponsiveSelectValue
+              placeholder="Choose region"
+              render={<strong data-testid="custom-native-value" />}
+            />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectItem value="us-east">
+              US East (N. Virginia)
+            </ResponsiveSelectItem>
+            <ResponsiveSelectItem value="eu-west">
+              EU West (Dublin)
+            </ResponsiveSelectItem>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const customValue = page.getByTestId("custom-native-value")
+    await expect.element(customValue).toBeVisible()
+    expect(customValue.element().tagName.toLowerCase()).toBe("strong")
+    await expect.element(customValue).toHaveTextContent("EU West (Dublin)")
+
+    await view.unmount()
+  })
 })

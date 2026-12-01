@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Field } from "@base-ui/react/field"
 
 import { Button } from "@/components/ui/button"
@@ -79,18 +79,20 @@ export function ResponsiveComboboxDemo() {
   const [regionQuery, setRegionQuery] = useState("")
   const chipsAnchor = useComboboxAnchor()
 
-  const normalizedQuery = regionQuery.trim().toLowerCase()
-  const filteredRegions =
-    normalizedQuery.length === 0
-      ? ASYNC_CATALOG
-      : ASYNC_CATALOG.filter((entry) =>
-          entry.name.toLowerCase().includes(normalizedQuery),
-        )
-
-  const regionItems = createComboboxItems(filteredRegions, {
-    getValue: (item) => item.id,
-    getLabel: (item) => item.name,
-  })
+  const { filteredRegions, regionItems } = useMemo(() => {
+    const normalizedQuery = regionQuery.trim().toLowerCase()
+    const nextFiltered =
+      normalizedQuery.length === 0
+        ? ASYNC_CATALOG
+        : ASYNC_CATALOG.filter((entry) =>
+            entry.name.toLowerCase().includes(normalizedQuery),
+          )
+    const nextItems = createComboboxItems(nextFiltered, {
+      getValue: (item) => item.id,
+      getLabel: (item) => item.name,
+    })
+    return { filteredRegions: nextFiltered, regionItems: nextItems }
+  }, [regionQuery])
 
   return (
     <div className="flex w-full max-w-md flex-col gap-5">

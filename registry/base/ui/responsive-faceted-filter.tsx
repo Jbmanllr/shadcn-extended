@@ -5,6 +5,8 @@ import {
   use,
   useCallback,
   useEffect,
+  useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -92,6 +94,9 @@ export { createFacetItems, type FacetItemCollection, type FacetOption }
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
@@ -165,11 +170,13 @@ interface ResponsiveFacetedFilterContextValue {
     readonly committedValues: readonly string[]
     readonly selectedSet: ReadonlySet<string>
     readonly inputValue: string
+    readonly hasTitle: boolean
   }
   readonly actions: {
     readonly handleComboboxValueChange: (nextValues: string[]) => void
     readonly handleInputValueChange: (nextQuery: string) => void
     readonly clearQuery: () => void
+    readonly registerTitle: (id: string) => () => void
   }
   readonly meta: {
     readonly collection: FacetItemCollection<FacetOption<string>, string> | null
@@ -547,6 +554,17 @@ export function ResponsiveFacetedFilter<
     inputRef.current?.focus()
   }, [handleInputValueChange])
 
+  const [titleIds, setTitleIds] = useState<readonly string[]>(() => [])
+
+  const registerTitle = useCallback((id: string) => {
+    setTitleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    return () => {
+      setTitleIds((prev) => prev.filter((entry) => entry !== id))
+    }
+  }, [])
+
+  const hasTitle = titleIds.length > 0
+
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
       if (hub === null) {
@@ -601,11 +619,13 @@ export function ResponsiveFacetedFilter<
         committedValues,
         selectedSet,
         inputValue,
+        hasTitle,
       },
       actions: {
         handleComboboxValueChange,
         handleInputValueChange,
         clearQuery,
+        registerTitle,
       },
       meta: {
         collection,
@@ -636,6 +656,7 @@ export function ResponsiveFacetedFilter<
       filterProp,
       handleComboboxValueChange,
       handleInputValueChange,
+      hasTitle,
       hub,
       icon,
       initialFocus,
@@ -646,6 +667,7 @@ export function ResponsiveFacetedFilter<
       locale,
       name,
       pickerSurface,
+      registerTitle,
       resolveInitialFocusTarget,
       resolvedSurface.surface,
       selectedSet,
@@ -914,11 +936,19 @@ export function ResponsiveFacetedFilterContent({
 
   const fallbackAriaLabel =
     ariaLabelProp ??
-    (ariaLabelledByProp !== undefined
+    (ariaLabelledByProp !== undefined || state.hasTitle
       ? undefined
       : typeof state.title === "string"
         ? state.title
         : (state.name ?? "Filter options"))
+  const contentAriaProps = {
+    ...(fallbackAriaLabel !== undefined
+      ? { "aria-label": fallbackAriaLabel }
+      : {}),
+    ...(ariaLabelledByProp !== undefined
+      ? { "aria-labelledby": ariaLabelledByProp }
+      : {}),
+  }
 
   return (
     <ResponsivePopoverContent
@@ -928,8 +958,7 @@ export function ResponsiveFacetedFilterContent({
       sideOffset={sideOffset}
       showCloseButton={showCloseButton}
       initialFocus={initialFocusProp ?? meta.initialFocus}
-      aria-label={fallbackAriaLabel}
-      aria-labelledby={ariaLabelledByProp}
+      {...contentAriaProps}
       data-slot="responsive-faceted-filter-content"
       className={cn(
         "gap-0 overflow-hidden p-0 data-[surface=popover]:w-64",
@@ -960,15 +989,27 @@ export function ResponsiveFacetedFilterHeader({
 }
 
 export function ResponsiveFacetedFilterTitle({
+  id: idProp,
   className,
   ...props
 }: ResponsivePopoverTitleProps) {
-  const { state } = useResponsiveFacetedFilterContext()
+  const { state, actions } = useResponsiveFacetedFilterContext()
+  const generatedId = useId()
+  const resolvedId = idProp ?? generatedId
+
+  useIsomorphicLayoutEffect(() => {
+    if (state.isHubAdapted) {
+      return
+    }
+    return actions.registerTitle(resolvedId)
+  }, [actions, resolvedId, state.isHubAdapted])
+
   if (state.isHubAdapted) {
     return null
   }
   return (
     <ResponsivePopoverTitle
+      id={resolvedId}
       data-slot="responsive-faceted-filter-title"
       className={className}
       {...props}

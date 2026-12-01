@@ -7,6 +7,7 @@ import { cdp, page, userEvent } from "vitest/browser"
 
 import {
   ResponsiveCommand,
+  ResponsiveCommandBreadcrumb,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
@@ -14,6 +15,8 @@ import {
   ResponsiveCommandItem,
   ResponsiveCommandList,
   ResponsiveCommandLoading,
+  ResponsiveCommandPage,
+  ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
 } from "@/components/ui/responsive-command"
@@ -529,6 +532,91 @@ describe("ResponsiveCommand embedded core in real Chromium", () => {
       }),
     )
     expect(events).toEqual(["secondary", "primary"])
+
+    await view.unmount()
+  })
+
+  it("invokes controlled onValueChange when PageTrigger, Breadcrumb, and Escape pop clear search (SPEC-6)", async () => {
+    const changes: string[] = []
+
+    function ControlledPagedCommand() {
+      const [query, setQuery] = useState("")
+      return (
+        <main className="p-4">
+          <ResponsiveCommand
+            value={query}
+            onValueChange={(next) => {
+              changes.push(next)
+              setQuery(next)
+            }}
+          >
+            <ResponsiveCommandInput
+              data-testid="ctrl-cmd-input"
+              placeholder="Search..."
+            />
+            <ResponsiveCommandBreadcrumb data-testid="ctrl-cmd-breadcrumb" />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage>
+                <ResponsiveCommandPageTrigger
+                  data-testid="ctrl-trigger-theme"
+                  page="theme"
+                  pageLabel="Theme"
+                  value="change theme"
+                >
+                  Change Theme
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="theme">
+                <ResponsiveCommandItem
+                  data-testid="ctrl-item-dark"
+                  value="dark"
+                >
+                  Dark
+                </ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommand>
+          <output data-testid="ctrl-query-output">{query}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledPagedCommand />)
+    const input = page.getByTestId("ctrl-cmd-input")
+
+    // Type query and navigate into sub-page -> controlled query resets to "".
+    await userEvent.click(input)
+    await userEvent.type(input, "theme")
+    await expect.element(input).toHaveValue("theme")
+    await page.getByTestId("ctrl-trigger-theme").click()
+    await expect.element(page.getByTestId("ctrl-item-dark")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    await expect
+      .element(page.getByTestId("ctrl-query-output"))
+      .toHaveTextContent("")
+    expect(changes.at(-1)).toBe("")
+
+    // Type query on sub-page and click Breadcrumb Back -> controlled query resets to "".
+    await userEvent.type(input, "da")
+    await expect.element(input).toHaveValue("da")
+    await userEvent.click(
+      document.querySelector(
+        '[data-slot="responsive-command-breadcrumb-back"]',
+      ) as HTMLElement,
+    )
+    await expect.element(page.getByTestId("ctrl-trigger-theme")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(changes.at(-1)).toBe("")
+
+    // Re-enter sub-page, type query, press Escape -> pops sub-page and clears controlled query.
+    await page.getByTestId("ctrl-trigger-theme").click()
+    await expect.element(page.getByTestId("ctrl-item-dark")).toBeVisible()
+    await userEvent.type(input, "da")
+    await expect.element(input).toHaveValue("da")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(page.getByTestId("ctrl-trigger-theme")).toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(changes.at(-1)).toBe("")
 
     await view.unmount()
   })

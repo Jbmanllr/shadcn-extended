@@ -1371,6 +1371,15 @@ export function DatePickerCalendarAdapter({
     ...props,
   }
 
+  const calendarClassName = cn(
+    isAdapted
+      ? showWeekNumber
+        ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
+        : "bg-transparent [--cell-size:--spacing(11)]"
+      : "any-pointer-coarse:[--cell-size:--spacing(11)]",
+    className,
+  )
+
   return (
     <ResponsivePickerScrollBody
       ref={wrapperRef}
@@ -1388,14 +1397,7 @@ export function DatePickerCalendarAdapter({
               selection.onSelect as PropsSingle["onSelect"] &
                 ((selected: Date) => void)
             }
-            className={cn(
-              isAdapted
-                ? showWeekNumber
-                  ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-                  : "bg-transparent [--cell-size:--spacing(11)]"
-                : "any-pointer-coarse:[--cell-size:--spacing(11)]",
-              className,
-            )}
+            className={calendarClassName}
             {...sharedCalendarProps}
           />
         ) : (
@@ -1406,14 +1408,7 @@ export function DatePickerCalendarAdapter({
             onSelect={(next) => {
               selection.onSelect(next)
             }}
-            className={cn(
-              isAdapted
-                ? showWeekNumber
-                  ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-                  : "bg-transparent [--cell-size:--spacing(11)]"
-                : "any-pointer-coarse:[--cell-size:--spacing(11)]",
-              className,
-            )}
+            className={calendarClassName}
             {...sharedCalendarProps}
           />
         )
@@ -1429,14 +1424,7 @@ export function DatePickerCalendarAdapter({
           resetOnSelect={selection.resetOnSelect}
           min={selection.min}
           max={selection.max}
-          className={cn(
-            isAdapted
-              ? showWeekNumber
-                ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-                : "bg-transparent [--cell-size:--spacing(11)]"
-              : "any-pointer-coarse:[--cell-size:--spacing(11)]",
-            className,
-          )}
+          className={calendarClassName}
           {...sharedCalendarProps}
         />
       ) : (
@@ -1451,14 +1439,7 @@ export function DatePickerCalendarAdapter({
           resetOnSelect={selection.resetOnSelect}
           min={selection.min}
           max={selection.max}
-          className={cn(
-            isAdapted
-              ? showWeekNumber
-                ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-                : "bg-transparent [--cell-size:--spacing(11)]"
-              : "any-pointer-coarse:[--cell-size:--spacing(11)]",
-            className,
-          )}
+          className={calendarClassName}
           {...sharedCalendarProps}
         />
       )}

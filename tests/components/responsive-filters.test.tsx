@@ -1226,4 +1226,90 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     expect(errorSpy).not.toHaveBeenCalled()
     await mobileView.unmount()
   })
+
+  it("names adapted Drawer and Sheet dialogs from mounted ResponsiveFiltersTitle instead of fallback 'Filters' (SPEC-1)", async () => {
+    await page.viewport(375, 812)
+    const view = await render(<MultiFacetHubHarness />)
+
+    await userEvent.click(view.getByTestId("hub-trigger"))
+    const drawerDialog = page.getByRole("dialog", { name: "Filter issues" })
+    await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    expect(drawerDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(drawerDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    // Resize to Sheet and verify title naming persists cleanly.
+    await page.viewport(700, 900)
+    const sheetDialog = page.getByRole("dialog", { name: "Filter issues" })
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    expect(sheetDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(sheetDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await view.unmount()
+  })
+
+  it("does not resurrect a closed facet across a drawer -> sheet -> drawer round-trip resize (SPEC-3)", async () => {
+    await page.viewport(375, 812)
+    const view = await render(<MultiFacetHubHarness showProgrammaticNav />)
+
+    await userEvent.click(view.getByTestId("hub-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-filters-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    // Open the Status nested Drawer facet.
+    await userEvent.click(
+      document.querySelector(
+        '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+      ) as HTMLElement,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="status"]',
+        ),
+      )
+      .not.toBeNull()
+    expect(view.getByTestId("active-facet-state").element().textContent).toBe(
+      "status",
+    )
+
+    // Resize to Sheet: open facet resets to hub root.
+    await page.viewport(700, 900)
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-filters-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await expect
+      .poll(() => document.querySelector('[data-filters-part="facet-content"]'))
+      .toBeNull()
+    expect(view.getByTestId("active-facet-state").element().textContent).toBe(
+      "root",
+    )
+
+    // Resize back to Drawer: previously closed facet must stay closed (never resurrect).
+    await page.viewport(375, 812)
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-filters-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+    await nextFrames(4)
+    expect(
+      document.querySelector('[data-filters-part="facet-content"]'),
+    ).toBeNull()
+    expect(view.getByTestId("active-facet-state").element().textContent).toBe(
+      "root",
+    )
+
+    await view.unmount()
+  })
 })

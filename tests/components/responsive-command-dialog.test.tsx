@@ -697,6 +697,59 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
       getComputedStyle(page.getByTestId("palette-footer").element()).display,
     ).toBe("none")
 
+    // SPEC-7: when ResponsiveCommandFooter is mounted but hidden under touch-only Sheet
+    // (`any-hover: none`), Zone 2 list still carries and matches the bottom safe-area inset rule.
+    const touchSheetListEl = page
+      .getByTestId("palette-list")
+      .element() as HTMLElement
+    const expectedSafeAreaClass =
+      "[@media(any-hover:none)]:group-[[data-surface=sheet]:has([data-slot=responsive-command-footer])]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
+    expect(touchSheetListEl.classList.contains(expectedSafeAreaClass)).toBe(
+      true,
+    )
+    const hasMatchingSafeAreaRule = Array.from(document.styleSheets).some(
+      (sheet) => {
+        try {
+          const visit = (
+            rules: CSSRuleList,
+            inMatchingMedia: boolean,
+          ): boolean =>
+            Array.from(rules).some((rule) => {
+              if (rule instanceof CSSMediaRule) {
+                return (
+                  window.matchMedia(rule.conditionText).matches &&
+                  visit(
+                    rule.cssRules,
+                    inMatchingMedia || rule.conditionText.includes("any-hover"),
+                  )
+                )
+              }
+              if (rule instanceof CSSStyleRule) {
+                if (
+                  inMatchingMedia &&
+                  rule.style.paddingBottom.includes("safe-area-inset-bottom") &&
+                  touchSheetListEl.matches(rule.selectorText)
+                ) {
+                  return true
+                }
+                if (rule.cssRules.length > 0) {
+                  return visit(rule.cssRules, inMatchingMedia)
+                }
+                return false
+              }
+              if ("cssRules" in rule && rule.cssRules instanceof CSSRuleList) {
+                return visit(rule.cssRules, inMatchingMedia)
+              }
+              return false
+            })
+          return visit(sheet.cssRules, false)
+        } catch {
+          return false
+        }
+      },
+    )
+    expect(hasMatchingSafeAreaRule).toBe(true)
+
     await hoverView.unmount()
     await resetEmulation()
 
@@ -797,6 +850,125 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     await page.getByText("Dark").click()
     await expect.element(dialog).not.toBeInTheDocument()
     await expect.element(page.getByText("Theme: Dark")).toBeVisible()
+
+    await view.unmount()
+  })
+
+  it("propagates programmatic search resets to controlled onValueChange across sub-page navigation and dialog close (SPEC-6)", async () => {
+    await page.viewport(1200, 800)
+    const changes: string[] = []
+
+    function ControlledSearchDialogHarness() {
+      const [open, setOpen] = useState(true)
+      const [query, setQuery] = useState("")
+
+      return (
+        <main className="p-4">
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={setOpen}
+            value={query}
+            onValueChange={(next) => {
+              changes.push(next)
+              setQuery(next)
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+          >
+            <ResponsiveCommandTrigger
+              render={<Button variant="outline" data-testid="ctrl-open-btn" />}
+            >
+              Open
+            </ResponsiveCommandTrigger>
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput
+                data-testid="ctrl-dialog-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandPageTrigger
+                    data-testid="ctrl-dialog-trigger-theme"
+                    page="theme"
+                    pageLabel="Theme"
+                    value="change theme"
+                  >
+                    Change Theme
+                  </ResponsiveCommandPageTrigger>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem
+                    data-testid="ctrl-dialog-item-dark"
+                    value="dark"
+                  >
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+          <output data-testid="ctrl-dialog-query">{query}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledSearchDialogHarness />)
+    const input = page.getByTestId("ctrl-dialog-input")
+    await expect.element(input).toBeVisible()
+
+    // 1. PageTrigger resets controlled search to "".
+    await userEvent.click(input)
+    await userEvent.type(input, "theme")
+    await expect.element(input).toHaveValue("theme")
+    await page.getByTestId("ctrl-dialog-trigger-theme").click()
+    await expect
+      .element(page.getByTestId("ctrl-dialog-item-dark"))
+      .toBeVisible()
+    await expect.element(input).toHaveValue("")
+    await expect
+      .element(page.getByTestId("ctrl-dialog-query"))
+      .toHaveTextContent("")
+    expect(changes.at(-1)).toBe("")
+
+    // 2. Escape on sub-page pops and resets controlled search to "".
+    await userEvent.type(input, "da")
+    await expect.element(input).toHaveValue("da")
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(page.getByTestId("ctrl-dialog-trigger-theme"))
+      .toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(changes.at(-1)).toBe("")
+
+    // 3. Re-enter sub-page, type query, click Breadcrumb Back -> resets controlled search.
+    await page.getByTestId("ctrl-dialog-trigger-theme").click()
+    await expect
+      .element(page.getByTestId("ctrl-dialog-item-dark"))
+      .toBeVisible()
+    await userEvent.type(input, "da")
+    await expect.element(input).toHaveValue("da")
+    await userEvent.click(
+      document.querySelector(
+        '[data-slot="responsive-command-breadcrumb-back"]',
+      ) as HTMLElement,
+    )
+    await expect
+      .element(page.getByTestId("ctrl-dialog-trigger-theme"))
+      .toBeVisible()
+    await expect.element(input).toHaveValue("")
+    expect(changes.at(-1)).toBe("")
+
+    // 4. Type query at root, then Escape to close dialog -> controlled search resets to "".
+    await userEvent.type(input, "ch")
+    await expect.element(input).toHaveValue("ch")
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+    await expect
+      .element(page.getByTestId("ctrl-dialog-query"))
+      .toHaveTextContent("")
+    expect(changes.at(-1)).toBe("")
 
     await view.unmount()
   })

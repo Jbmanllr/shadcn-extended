@@ -5,9 +5,7 @@ import {
   isValidElement,
   use,
   useCallback,
-  useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -40,7 +38,10 @@ import {
   type ResponsiveDialogSurface,
   type ResponsiveDialogTriggerProps,
 } from "@/components/ui/responsive-dialog"
-import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
+import {
+  useIsomorphicLayoutEffect,
+  useResponsiveOverlay,
+} from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
   normalizePickerSurface,
@@ -53,14 +54,34 @@ import {
 } from "@/lib/keyboard-shortcut-store"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
 const EMPTY_PAGES: readonly string[] = Object.freeze([])
 const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
 
 const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
+
+function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
+  let canceled = false
+  let propagationAllowed = false
+
+  return {
+    reason: "none",
+    event: new Event("command-search-reset"),
+    cancel() {
+      canceled = true
+    },
+    allowPropagation() {
+      propagationAllowed = true
+    },
+    get isCanceled() {
+      return canceled
+    },
+    get isPropagationAllowed() {
+      return propagationAllowed
+    },
+    trigger: undefined,
+  }
+}
 
 function createShortcutChangeEventDetails(
   event: KeyboardEvent,
@@ -459,9 +480,12 @@ export function ResponsiveCommand({
     ignorePunctuation: true,
   })
 
+  const searchRef = useRef(search)
+
   useIsomorphicLayoutEffect(() => {
+    searchRef.current = search
     visibilityStore.markCommitted()
-  }, [visibilityStore])
+  }, [search, visibilityStore])
 
   const hostOnSetSearch = hostBridge?.onSetSearch
   const setSearch = useCallback(
@@ -470,11 +494,16 @@ export function ResponsiveCommand({
         hostOnSetSearch(next)
         return
       }
+      if (next === searchRef.current) {
+        return
+      }
       if (!isControlled) {
+        searchRef.current = next
         setInternalSearch(next)
       }
+      onValueChange?.(next, createProgrammaticSearchChangeEventDetails())
     },
-    [hostOnSetSearch, isControlled],
+    [hostOnSetSearch, isControlled, onValueChange],
   )
 
   const handleAutocompleteValueChange = useCallback(
@@ -561,15 +590,20 @@ export function ResponsiveCommand({
     setInternalPages((prev) =>
       prev.length > 0 ? prev.slice(0, prev.length - 1) : prev,
     )
-  }, [])
+    setSearch("")
+  }, [setSearch])
 
-  const localGoToPage = useCallback((index: number) => {
-    if (index < 0) {
-      setInternalPages(EMPTY_PAGES)
-      return
-    }
-    setInternalPages((prev) => prev.slice(0, index + 1))
-  }, [])
+  const localGoToPage = useCallback(
+    (index: number) => {
+      if (index < 0) {
+        setInternalPages(EMPTY_PAGES)
+      } else {
+        setInternalPages((prev) => prev.slice(0, index + 1))
+      }
+      setSearch("")
+    },
+    [setSearch],
+  )
 
   const localResetPages = useCallback(() => {
     setInternalPages(EMPTY_PAGES)
@@ -823,8 +857,9 @@ export function ResponsiveCommandList({
         "min-h-0 flex-1 touch-auto scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none data-empty:hidden",
         (meta.surface === "embedded" || meta.surface === "dialog") &&
           "max-h-72",
-        "group-data-[surface=drawer]/picker-frame:group-data-[edge=bottom]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
-        "group-data-[surface=sheet]/picker-frame:group-[:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+        "group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
+        "group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+        "[@media(any-hover:none)]:group-[[data-surface=sheet]:has([data-slot=responsive-command-footer])]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
         className,
       )}
       {...props}
@@ -1302,7 +1337,6 @@ export function ResponsiveCommandBreadcrumb({
         data-slot="responsive-command-breadcrumb-back"
         onClick={() => {
           actions.popPage()
-          actions.setSearch("")
           actions.resetScroll()
           meta.inputRef.current?.focus({ preventScroll: true })
         }}
@@ -1340,7 +1374,6 @@ export function ResponsiveCommandBreadcrumb({
                   data-slot="responsive-command-breadcrumb-segment"
                   onClick={() => {
                     actions.goToPage(index)
-                    actions.setSearch("")
                     actions.resetScroll()
                     meta.inputRef.current?.focus({ preventScroll: true })
                   }}
@@ -1486,6 +1519,7 @@ export function ResponsiveCommandDialog<
   const listRef = useRef<HTMLDivElement | null>(null)
   const pagesRef = useRef<readonly string[]>(pages)
   const isOpenRef = useRef<boolean>(isOpen)
+  const searchRef = useRef<string>(search)
 
   // Reset uncontrolled pages/search if a controlled parent closes the overlay externally.
   const [prevOpen, setPrevOpen] = useState<boolean>(isOpen)
@@ -1507,15 +1541,21 @@ export function ResponsiveCommandDialog<
   useIsomorphicLayoutEffect(() => {
     pagesRef.current = pages
     isOpenRef.current = isOpen
-  }, [isOpen, pages])
+    searchRef.current = search
+  }, [isOpen, pages, search])
 
   const setSearch = useCallback(
     (next: string) => {
+      if (next === searchRef.current) {
+        return
+      }
       if (!isSearchControlled) {
+        searchRef.current = next
         setInternalSearch(next)
       }
+      onValueChange?.(next, createProgrammaticSearchChangeEventDetails())
     },
-    [isSearchControlled],
+    [isSearchControlled, onValueChange],
   )
 
   const handleSearchChange = useCallback(

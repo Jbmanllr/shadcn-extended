@@ -912,4 +912,72 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     root.unmount()
     container.remove()
   })
+
+  it("names standalone dialog surfaces from mounted ResponsiveFacetedFilterTitle instead of fallback title (SPEC-1)", async () => {
+    function TitledStandaloneFacet() {
+      return (
+        <div className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="titled-trigger" />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Choose issue status
+                </ResponsiveFacetedFilterTitle>
+                <ResponsiveFacetedFilterDescription>
+                  Select one or more statuses.
+                </ResponsiveFacetedFilterDescription>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </div>
+      )
+    }
+
+    await page.viewport(375, 812)
+    const view = await render(<TitledStandaloneFacet />)
+
+    await userEvent.click(view.getByTestId("titled-trigger"))
+    const drawerDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    expect(drawerDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(drawerDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await page.viewport(700, 900)
+    const sheetDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    expect(sheetDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(sheetDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await page.viewport(1280, 800)
+    const popoverDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-surface", "popover")
+    expect(popoverDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(popoverDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await view.unmount()
+  })
 })

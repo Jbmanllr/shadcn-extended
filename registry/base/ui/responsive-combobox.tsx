@@ -1218,58 +1218,74 @@ export function ResponsiveComboboxInput({
     [overlay.actions],
   )
 
-  if (isInsideContent) {
-    if (state.surface === "combobox") {
+  if (state.surface === "combobox") {
+    const nativeInputInner = (
+      <>
+        <Combobox.Input
+          ref={mergeRefs(attachInputRef, ref)}
+          data-slot="input-group-control"
+          disabled={resolvedDisabled}
+          placeholder={placeholder}
+          id={id}
+          aria-label={ariaLabel}
+          aria-labelledby={ariaLabelledBy}
+          className="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-sm outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
+          {...props}
+        />
+        {showClear || showTrigger ? (
+          <InputGroupAddon align="inline-end">
+            {showTrigger ? (
+              <InputGroupButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label={triggerLabel}
+                render={<Combobox.Trigger />}
+                data-slot="input-group-button"
+                className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
+                disabled={resolvedDisabled}
+              >
+                <ChevronDownIcon aria-hidden="true" />
+              </InputGroupButton>
+            ) : null}
+            {showClear ? (
+              <Combobox.Clear
+                data-slot="combobox-clear"
+                disabled={resolvedDisabled}
+                render={
+                  <InputGroupButton
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={clearLabel}
+                  />
+                }
+              >
+                <XIcon aria-hidden="true" />
+              </Combobox.Clear>
+            ) : null}
+          </InputGroupAddon>
+        ) : null}
+        {children}
+      </>
+    )
+
+    if (isInsideContent) {
       return (
         <InputGroup className={cn("w-auto", className)}>
-          <Combobox.Input
-            ref={mergeRefs(attachInputRef, ref)}
-            data-slot="input-group-control"
-            disabled={resolvedDisabled}
-            placeholder={placeholder}
-            id={id}
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
-            className="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-sm outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
-            {...props}
-          />
-          {showClear || showTrigger ? (
-            <InputGroupAddon align="inline-end">
-              {showTrigger ? (
-                <InputGroupButton
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={triggerLabel}
-                  render={<Combobox.Trigger />}
-                  data-slot="input-group-button"
-                  className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-                  disabled={resolvedDisabled}
-                >
-                  <ChevronDownIcon aria-hidden="true" />
-                </InputGroupButton>
-              ) : null}
-              {showClear ? (
-                <Combobox.Clear
-                  data-slot="combobox-clear"
-                  disabled={resolvedDisabled}
-                  render={
-                    <InputGroupButton
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={clearLabel}
-                    />
-                  }
-                >
-                  <XIcon aria-hidden="true" />
-                </Combobox.Clear>
-              ) : null}
-            </InputGroupAddon>
-          ) : null}
-          {children}
+          {nativeInputInner}
         </InputGroup>
       )
     }
 
+    return (
+      <Combobox.InputGroup
+        render={<InputGroup className={cn("w-auto", className)} />}
+      >
+        {nativeInputInner}
+      </Combobox.InputGroup>
+    )
+  }
+
+  if (isInsideContent) {
     return (
       <ResponsivePickerHeader
         data-slot="responsive-combobox-input-header"
@@ -1307,59 +1323,6 @@ export function ResponsiveComboboxInput({
           {children}
         </InputGroup>
       </ResponsivePickerHeader>
-    )
-  }
-
-  if (state.surface === "combobox") {
-    return (
-      <Combobox.InputGroup
-        render={<InputGroup className={cn("w-auto", className)} />}
-      >
-        <Combobox.Input
-          ref={mergeRefs(attachInputRef, ref)}
-          data-slot="input-group-control"
-          disabled={resolvedDisabled}
-          placeholder={placeholder}
-          id={id}
-          aria-label={ariaLabel}
-          aria-labelledby={ariaLabelledBy}
-          className="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-sm outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50"
-          {...props}
-        />
-        {showTrigger || showClear ? (
-          <InputGroupAddon align="inline-end">
-            {showTrigger ? (
-              <InputGroupButton
-                size="icon-xs"
-                variant="ghost"
-                aria-label={triggerLabel}
-                render={<Combobox.Trigger />}
-                data-slot="input-group-button"
-                className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
-                disabled={resolvedDisabled}
-              >
-                <ChevronDownIcon aria-hidden="true" />
-              </InputGroupButton>
-            ) : null}
-            {showClear ? (
-              <Combobox.Clear
-                data-slot="combobox-clear"
-                disabled={resolvedDisabled}
-                render={
-                  <InputGroupButton
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={clearLabel}
-                  />
-                }
-              >
-                <XIcon aria-hidden="true" />
-              </Combobox.Clear>
-            ) : null}
-          </InputGroupAddon>
-        ) : null}
-        {children}
-      </Combobox.InputGroup>
     )
   }
 
@@ -2121,24 +2084,7 @@ export function ResponsiveComboboxChips({
     )
   }
 
-  if (state.surface === "combobox" && !isInsideContent) {
-    return (
-      <Combobox.InputGroup className="w-full">
-        <Combobox.Chips
-          ref={ref}
-          data-slot="combobox-chips"
-          data-scope="page"
-          className={cn(
-            "flex min-h-8 flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent bg-clip-padding px-2.5 py-1 text-sm transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50 has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20 has-data-[slot=combobox-chip]:px-1 dark:bg-input/30 dark:has-aria-invalid:border-destructive/50 dark:has-aria-invalid:ring-destructive/40",
-            className,
-          )}
-          {...props}
-        />
-      </Combobox.InputGroup>
-    )
-  }
-
-  return (
+  const chips = (
     <Combobox.Chips
       ref={ref}
       data-slot="combobox-chips"
@@ -2150,6 +2096,12 @@ export function ResponsiveComboboxChips({
       {...props}
     />
   )
+
+  if (state.surface === "combobox" && !isInsideContent) {
+    return <Combobox.InputGroup className="w-full">{chips}</Combobox.InputGroup>
+  }
+
+  return chips
 }
 
 export interface ResponsiveComboboxChipProps extends Omit<

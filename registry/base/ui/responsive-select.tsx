@@ -601,7 +601,7 @@ export function useResponsiveSelect<
 interface ResponsiveSelectContentSlotsContextValue {
   readonly headerSlot: HTMLDivElement | null
   readonly footerSlot: HTMLDivElement | null
-  readonly registerTitle: () => () => void
+  readonly registerTitle: (id: string) => () => void
 }
 
 const ResponsiveSelectContentSlotsContext =
@@ -1443,6 +1443,9 @@ export function ResponsiveSelectValue({
     return (
       <SelectValue
         data-placeholder={isCommittedEmpty ? "" : undefined}
+        {...(render !== undefined
+          ? { render: render as SelectPrimitive.Value.Props["render"] }
+          : {})}
         className={cn(className)}
         {...props}
       >
@@ -1544,15 +1547,16 @@ export function ResponsiveSelectContent({
   const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
   const [nativePopupElement, setNativePopupElement] =
     useState<HTMLDivElement | null>(null)
-  const [titleCount, setTitleCount] = useState(0)
+  const [titleIds, setTitleIds] = useState<readonly string[]>(() => [])
   const [activeOptionId, setActiveOptionId] = useState<string | null>(null)
 
-  const registerTitle = useCallback(() => {
-    setTitleCount((count) => count + 1)
+  const registerTitle = useCallback((id: string) => {
+    setTitleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
     return () => {
-      setTitleCount((count) => Math.max(0, count - 1))
+      setTitleIds((prev) => prev.filter((entry) => entry !== id))
     }
   }, [])
+  const activeTitleId = titleIds[0] ?? null
 
   useEffect(() => {
     return () => {
@@ -1819,7 +1823,7 @@ export function ResponsiveSelectContent({
   const hasCustomName =
     ariaLabelProp !== undefined ||
     ariaLabelledByProp !== undefined ||
-    titleCount > 0
+    activeTitleId !== null
   const fallbackAriaLabel = hasCustomName
     ? ariaLabelProp
     : FALLBACK_ADAPTED_LABEL
@@ -1831,8 +1835,12 @@ export function ResponsiveSelectContent({
       ? { "aria-labelledby": ariaLabelledByProp }
       : {}),
   }
+  const listboxAriaLabelledBy =
+    ariaLabelledByProp ??
+    (ariaLabelProp === undefined ? (activeTitleId ?? undefined) : undefined)
   const listboxAriaLabel =
-    ariaLabelProp ?? (titleCount === 0 ? FALLBACK_ADAPTED_LABEL : undefined)
+    ariaLabelProp ??
+    (listboxAriaLabelledBy === undefined ? FALLBACK_ADAPTED_LABEL : undefined)
 
   const pickerFrame = (
     <ResponsiveSelectContentSlotsContext value={slotsContextValue}>
@@ -1854,7 +1862,7 @@ export function ResponsiveSelectContent({
               aria-multiselectable={select.state.multiple || undefined}
               aria-readonly={select.state.readOnly || undefined}
               aria-label={listboxAriaLabel}
-              aria-labelledby={ariaLabelledByProp}
+              aria-labelledby={listboxAriaLabelledBy}
               tabIndex={activeOptionId === null ? 0 : -1}
               onFocus={handleListboxFocus}
               onKeyDown={handleListboxKeyDown}
@@ -2271,18 +2279,21 @@ export interface ResponsiveSelectTitleProps extends Omit<
 }
 
 export function ResponsiveSelectTitle({
+  id: idProp,
   className,
   ...props
 }: ResponsiveSelectTitleProps) {
   const select = useResponsiveSelect()
   const slots = use(ResponsiveSelectContentSlotsContext)
+  const generatedId = useId()
+  const resolvedId = idProp ?? generatedId
 
   useIsomorphicLayoutEffect(() => {
     if (select.state.surface === "select" || slots === null) {
       return
     }
-    return slots.registerTitle()
-  }, [select.state.surface, slots])
+    return slots.registerTitle(resolvedId)
+  }, [resolvedId, select.state.surface, slots])
 
   if (select.state.surface === "select") {
     return null
@@ -2291,6 +2302,7 @@ export function ResponsiveSelectTitle({
   if (select.state.surface === "drawer") {
     return (
       <DrawerTitle
+        id={resolvedId}
         data-surface="drawer"
         data-edge={select.state.edge ?? "bottom"}
         className={cn(className)}
@@ -2301,6 +2313,7 @@ export function ResponsiveSelectTitle({
 
   return (
     <SheetTitle
+      id={resolvedId}
       data-surface="sheet"
       data-edge={select.state.edge ?? "right"}
       className={cn(className)}

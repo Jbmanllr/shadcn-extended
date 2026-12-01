@@ -231,8 +231,10 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       path.join(rootDir, "registry/base/ui/selection-commit.tsx"),
       "utf8",
     )
-    expect(source).not.toMatch(/\buseEffect\b/)
-    expect(source).not.toMatch(/\buseLayoutEffect\b/)
+    const codeWithoutComments = source
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "")
+    expect(codeWithoutComments).not.toMatch(/\buse(?:Layout)?Effect\b/)
   })
 
   it("enforces strict capability isolation between responsive-picker-frame and selection-commit manifests", () => {

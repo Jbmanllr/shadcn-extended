@@ -205,7 +205,7 @@ describe("Tier 2 cross-family composition: embedded ResponsiveCommand inside Res
     const view = await render(<FiltersWithEmbeddedCommandHarness />)
 
     await page.getByRole("button", { name: /Filters/i }).click()
-    const hubDrawer = page.getByRole("dialog", { name: "Filters" })
+    const hubDrawer = page.getByRole("dialog", { name: "Issue Filters" })
     await expect.element(hubDrawer).toHaveAttribute("data-surface", "drawer")
 
     const hubAxe = await runAxe(document.body)
@@ -259,7 +259,7 @@ describe("Tier 2 cross-family composition: embedded ResponsiveCommand inside Res
     const view = await render(<FiltersWithEmbeddedCommandHarness />)
 
     await page.getByRole("button", { name: /Filters/i }).click()
-    const hubSheet = page.getByRole("dialog", { name: "Filters" })
+    const hubSheet = page.getByRole("dialog", { name: "Issue Filters" })
     await expect.element(hubSheet).toHaveAttribute("data-surface", "sheet")
 
     const sheetHubAxe = await runAxe(document.body)

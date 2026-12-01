@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -157,6 +158,8 @@ interface ResponsiveFiltersInternalContextValue {
   readonly showSwipeHandle: boolean | undefined
   readonly drilldownController: ActionSheetDrilldownController
   readonly handleSheetRootSectionChange: (sectionId: string | null) => void
+  readonly hasTitle: boolean
+  readonly registerTitle: (id: string) => () => void
 }
 
 const ResponsiveFiltersInternalContext =
@@ -229,6 +232,57 @@ function resolveTargetElement(
  * `--stack-scale`, `isTopmost` isolation, per-facet `VirtualKeyboardProvider`,
  * and `>= 44px` Back header with optional facet-local Clear / Done).
  */
+interface FacetTriggerRowContentProps {
+  readonly icon?: ReactNode | undefined
+  readonly title: ReactNode
+  readonly summary?: ReactNode | undefined
+  readonly activeCount: number
+}
+
+function FacetTriggerRowContent({
+  icon,
+  title,
+  summary,
+  activeCount,
+}: FacetTriggerRowContentProps) {
+  return (
+    <>
+      {icon ? (
+        <span
+          aria-hidden="true"
+          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-foreground">{title}</span>
+        {summary ? (
+          <span
+            data-slot="responsive-filters-facet-summary"
+            className="truncate text-xs text-muted-foreground"
+          >
+            {summary}
+          </span>
+        ) : null}
+      </span>
+      {activeCount > 0 ? (
+        <Badge
+          variant="secondary"
+          data-slot="responsive-filters-facet-count"
+          className="ml-auto shrink-0 rounded-sm px-1.5 font-normal tabular-nums"
+        >
+          {activeCount}
+        </Badge>
+      ) : null}
+      <ChevronRightIcon
+        aria-hidden="true"
+        className="size-4 shrink-0 text-muted-foreground"
+      />
+    </>
+  )
+}
+
 function DrawerHubFacetShell({
   name,
   title,
@@ -314,37 +368,11 @@ function DrawerHubFacetShell({
         data-active={activeCount > 0 ? "" : undefined}
         className="flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground active:bg-accent/80"
       >
-        {icon ? (
-          <span
-            aria-hidden="true"
-            className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
-          >
-            {icon}
-          </span>
-        ) : null}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium text-foreground">{title}</span>
-          {summary ? (
-            <span
-              data-slot="responsive-filters-facet-summary"
-              className="truncate text-xs text-muted-foreground"
-            >
-              {summary}
-            </span>
-          ) : null}
-        </span>
-        {activeCount > 0 ? (
-          <Badge
-            variant="secondary"
-            data-slot="responsive-filters-facet-count"
-            className="ml-auto shrink-0 rounded-sm px-1.5 font-normal tabular-nums"
-          >
-            {activeCount}
-          </Badge>
-        ) : null}
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground"
+        <FacetTriggerRowContent
+          icon={icon}
+          title={title}
+          summary={summary}
+          activeCount={activeCount}
         />
       </DrawerTrigger>
 
@@ -555,37 +583,11 @@ function SheetHubFacetShell({
         onClick={handleRowClick}
         className="flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-hidden select-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground active:bg-accent/80"
       >
-        {icon ? (
-          <span
-            aria-hidden="true"
-            className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
-          >
-            {icon}
-          </span>
-        ) : null}
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate font-medium text-foreground">{title}</span>
-          {summary ? (
-            <span
-              data-slot="responsive-filters-facet-summary"
-              className="truncate text-xs text-muted-foreground"
-            >
-              {summary}
-            </span>
-          ) : null}
-        </span>
-        {activeCount > 0 ? (
-          <Badge
-            variant="secondary"
-            data-slot="responsive-filters-facet-count"
-            className="ml-auto shrink-0 rounded-sm px-1.5 font-normal tabular-nums"
-          >
-            {activeCount}
-          </Badge>
-        ) : null}
-        <ChevronRightIcon
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground"
+        <FacetTriggerRowContent
+          icon={icon}
+          title={title}
+          summary={summary}
+          activeCount={activeCount}
         />
       </button>
 
@@ -777,10 +779,23 @@ export function ResponsiveFilters<
   const [activeFacetEntry, setActiveFacetEntry] =
     useState<ActiveFacetEntry | null>(null)
 
+  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
+    setActiveFacetEntry(null)
+  }
+
   const activeFacet: string | null =
     activeFacetEntry !== null && activeFacetEntry.surface === surface
       ? activeFacetEntry.facetId
       : null
+
+  const [titleIds, setTitleIds] = useState<readonly string[]>(() => [])
+
+  const registerTitle = useCallback((id: string) => {
+    setTitleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    return () => {
+      setTitleIds((prev) => prev.filter((entry) => entry !== id))
+    }
+  }, [])
 
   const resolvedEmptyValue = useMemo<TFilters>(
     () =>
@@ -1025,6 +1040,8 @@ export function ResponsiveFilters<
     ],
   )
 
+  const hasTitle = titleIds.length > 0
+
   const internalContextValue = useMemo<ResponsiveFiltersInternalContextValue>(
     () => ({
       countMode,
@@ -1034,6 +1051,8 @@ export function ResponsiveFilters<
       showSwipeHandle: drawerProps?.showSwipeHandle,
       drilldownController,
       handleSheetRootSectionChange,
+      hasTitle,
+      registerTitle,
     }),
     [
       backLabel,
@@ -1043,6 +1062,8 @@ export function ResponsiveFilters<
       drawerProps?.showSwipeHandle,
       drilldownController,
       handleSheetRootSectionChange,
+      hasTitle,
+      registerTitle,
     ],
   )
 
@@ -1270,7 +1291,7 @@ export function ResponsiveFiltersContent({
   const internal = useResponsiveFiltersInternal()
   const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
 
-  const fallbackAriaLabel =
+  const barAriaLabel =
     ariaLabelProp ?? (ariaLabelledByProp !== undefined ? undefined : "Filters")
 
   if (hub.state.surface === "bar") {
@@ -1278,8 +1299,10 @@ export function ResponsiveFiltersContent({
       <div
         ref={ref}
         role="group"
-        aria-label={fallbackAriaLabel}
-        aria-labelledby={ariaLabelledByProp}
+        {...(barAriaLabel !== undefined ? { "aria-label": barAriaLabel } : {})}
+        {...(ariaLabelledByProp !== undefined
+          ? { "aria-labelledby": ariaLabelledByProp }
+          : {})}
         data-slot="responsive-filters-content"
         data-filters-content=""
         data-surface="bar"
@@ -1290,6 +1313,20 @@ export function ResponsiveFiltersContent({
         {children}
       </div>
     )
+  }
+
+  const adaptedFallbackAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp !== undefined || internal.hasTitle
+      ? undefined
+      : "Filters")
+  const adaptedAriaProps = {
+    ...(adaptedFallbackAriaLabel !== undefined
+      ? { "aria-label": adaptedFallbackAriaLabel }
+      : {}),
+    ...(ariaLabelledByProp !== undefined
+      ? { "aria-labelledby": ariaLabelledByProp }
+      : {}),
   }
 
   if (hub.state.surface === "drawer") {
@@ -1304,8 +1341,7 @@ export function ResponsiveFiltersContent({
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-filters-inner"
         innerClassName="data-[edge=bottom]:pb-0"
-        aria-label={fallbackAriaLabel}
-        aria-labelledby={ariaLabelledByProp}
+        {...adaptedAriaProps}
         data-filters-content=""
         data-mode={hub.state.mode}
         className={cn("gap-0 overflow-hidden p-0", className)}
@@ -1334,8 +1370,7 @@ export function ResponsiveFiltersContent({
       finalFocus={finalFocus}
       componentName="ResponsiveFilters"
       warnMissingAccessibleName={false}
-      aria-label={fallbackAriaLabel}
-      aria-labelledby={ariaLabelledByProp}
+      {...adaptedAriaProps}
       data-filters-content=""
       data-surface="sheet"
       data-edge={edge}
@@ -1398,10 +1433,21 @@ export function ResponsiveFiltersHeader({
 export type ResponsiveFiltersTitleProps = ComponentProps<"h2">
 
 export function ResponsiveFiltersTitle({
+  id: idProp,
   className,
   ...props
 }: ResponsiveFiltersTitleProps) {
   const hub = useResponsiveFilters()
+  const internal = useResponsiveFiltersInternal()
+  const generatedId = useId()
+  const resolvedId = idProp ?? generatedId
+
+  useIsomorphicLayoutEffect(() => {
+    if (hub.state.surface === "bar") {
+      return
+    }
+    return internal.registerTitle(resolvedId)
+  }, [hub.state.surface, internal, resolvedId])
 
   if (hub.state.surface === "bar") {
     return null
@@ -1410,6 +1456,7 @@ export function ResponsiveFiltersTitle({
   if (hub.state.surface === "drawer") {
     return (
       <DrawerTitle
+        id={resolvedId}
         data-slot="responsive-filters-title"
         className={className}
         {...props}
@@ -1419,6 +1466,7 @@ export function ResponsiveFiltersTitle({
 
   return (
     <SheetTitle
+      id={resolvedId}
       data-slot="responsive-filters-title"
       className={className}
       {...props}
