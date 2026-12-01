@@ -101,6 +101,33 @@
       }
     },
     {
+      "name": "responsive-filters-context",
+      "type": "registry:lib",
+      "title": "Responsive Filters Context",
+      "description": "Decoupled micro-module exporting ResponsiveFiltersContext, createFilterSliceAdapter, useResponsiveFilterSlice, useResponsiveFilters, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+      ],
+      "files": [
+        {
+          "path": "registry/base/lib/responsive-filters-context.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "filters",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared micro-module decoupling standalone `ResponsiveFacetedFilter` from `ResponsiveFilters` via `SelectionCommitContext` slice DI.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "use-input-capability",
       "type": "registry:hook",
       "title": "useInputCapability Hooks",
@@ -325,6 +352,45 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-faceted-filter",
+      "type": "registry:ui",
+      "title": "Responsive Faceted Filter",
+      "description": "State-agnostic dual-mode faceted filter built on @base-ui/react/combobox and ResponsivePopover with O(1) Map/Set badges and counts, optional search input for searchless facets, inline Empty/Loading/Status, touch-safe initialFocus, Staged Draft commits on Drawer and Sheet, and zero-boilerplate ResponsiveFilters hub slice DI.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "input-group",
+        "separator",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-filters-context"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/responsive-faceted-filter.tsx",
+          "type": "registry:ui"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Works standalone (composing `ResponsivePopover` with `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `ResponsiveFilters` via `SelectionCommitContext` slice DI without depending on `responsive-filters`, `responsive-action-sheet`, or `responsive-command`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -574,6 +640,36 @@
       "meta": {
         "base": "base",
         "tier": 1
+      }
+    },
+    {
+      "name": "responsive-faceted-filter-demo",
+      "type": "registry:component",
+      "title": "Responsive Faceted Filter Demo",
+      "description": "Runnable standalone ResponsiveFacetedFilter demo showcasing a searchable multi-select facet, a searchless single-select facet, O(1) active badges, and mobile Staged Draft commit across Drawer, Sheet, and Popover.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/responsive-faceted-filter-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "filters",
+        "picker",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone `ResponsiveFacetedFilter` with searchable and searchless facets, O(1) trigger badges, and Staged Draft mobile commit.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
