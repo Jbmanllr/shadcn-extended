@@ -2,12 +2,15 @@
   "name": "responsive-command",
   "type": "registry:ui",
   "title": "Responsive Command",
-  "description": "Embedded ResponsiveCommand core built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with commit-phase useSyncExternalStore group/empty visibility, accent- and punctuation-insensitive Intl.Collator filtering, custom filter and virtualization escape hatches, Input Capability hover control, and touch-hidden shortcuts/footer.",
+  "description": "Embedded ResponsiveCommand core and 3-way ResponsiveCommandDialog overlay built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with opt-in deduplicated keyboard shortcuts, in-place nested sub-pages, touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "input-group",
     "kbd",
-    "Jbmanllr/shadcn-extended/use-input-capability"
+    "Jbmanllr/shadcn-extended/responsive-dialog",
+    "Jbmanllr/shadcn-extended/use-input-capability",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
   ],
   "files": [
     {
@@ -16,7 +19,7 @@
     }
   ],
   "categories": ["responsive", "command", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Explicit ADR-0007 exception to host wrapping: builds directly on `@base-ui/react/autocomplete` with zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit` dependency, and zero host `command.tsx` collision. Composes `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, and `keyboard-shortcut-store` for 3-way command palettes and nested sub-pages.",
   "meta": {
     "base": "base",
     "tier": 2

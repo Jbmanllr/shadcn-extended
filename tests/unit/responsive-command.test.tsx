@@ -6,6 +6,9 @@ import { describe, expect, it, vi } from "vitest"
 
 import {
   ResponsiveCommand,
+  ResponsiveCommandBreadcrumb,
+  ResponsiveCommandDialog,
+  ResponsiveCommandDialogContent,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
@@ -13,10 +16,14 @@ import {
   ResponsiveCommandItem,
   ResponsiveCommandList,
   ResponsiveCommandLoading,
+  ResponsiveCommandPage,
+  ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
+  ResponsiveCommandTrigger,
   createCommandVisibilityStore,
 } from "@/components/ui/responsive-command"
+import { ResponsiveCommandDemo } from "../../registry/base/examples/responsive-command-demo"
 
 const rootDir = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -200,5 +207,101 @@ describe("ResponsiveCommand SSR and manifest invariants", () => {
         (f) => path.basename(f.path) === "command.tsx",
       ),
     ).toBe(false)
+    expect(commandManifest.dependencies).toEqual([
+      "@base-ui/react",
+      "cn",
+      "lucide-react",
+    ])
+    expect(commandManifest.registryDependencies).toEqual([
+      "input-group",
+      "kbd",
+      "Jbmanllr/shadcn-extended/responsive-dialog",
+      "Jbmanllr/shadcn-extended/use-input-capability",
+      "Jbmanllr/shadcn-extended/responsive-picker-frame",
+      "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+    ])
+  })
+
+  it("renders ResponsiveCommandDialog with trigger and nested sub-pages cleanly via renderToString", () => {
+    const html = renderToString(
+      <ResponsiveCommandDialog
+        shortcut="mod+k"
+        responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+      >
+        <ResponsiveCommandTrigger>Open Command</ResponsiveCommandTrigger>
+        <ResponsiveCommandDialogContent>
+          <ResponsiveCommandInput placeholder="Search commands..." />
+          <ResponsiveCommandBreadcrumb />
+          <ResponsiveCommandList>
+            <ResponsiveCommandPage>
+              <ResponsiveCommandGroup heading="Root">
+                <ResponsiveCommandItem value="profile">
+                  Profile
+                </ResponsiveCommandItem>
+                <ResponsiveCommandPageTrigger page="theme" pageLabel="Theme">
+                  Change Theme
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandGroup>
+            </ResponsiveCommandPage>
+            <ResponsiveCommandPage page="theme">
+              <ResponsiveCommandGroup heading="Theme">
+                <ResponsiveCommandItem value="dark">Dark</ResponsiveCommandItem>
+              </ResponsiveCommandGroup>
+            </ResponsiveCommandPage>
+          </ResponsiveCommandList>
+          <ResponsiveCommandEmpty>No results found.</ResponsiveCommandEmpty>
+          <ResponsiveCommandFooter>
+            <span>Navigate</span>
+          </ResponsiveCommandFooter>
+        </ResponsiveCommandDialogContent>
+      </ResponsiveCommandDialog>,
+    )
+
+    // Default SSR breakpoint is `md`, where `{ base: "drawer", sm: "sheet", lg: "dialog" }` cascades to `"sheet"`.
+    expect(html).toContain('data-slot="sheet-trigger"')
+    expect(html).toContain('data-surface="sheet"')
+    expect(html).toContain('data-edge="right"')
+    expect(html).toContain("Open Command")
+
+    const defaultHtml = renderToString(
+      <ResponsiveCommandDialog shortcut="mod+k">
+        <ResponsiveCommandTrigger>Open Default</ResponsiveCommandTrigger>
+        <ResponsiveCommandDialogContent>
+          <ResponsiveCommandInput placeholder="Search..." />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem value="home">Home</ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommandDialogContent>
+      </ResponsiveCommandDialog>,
+    )
+    expect(defaultHtml).toContain('data-slot="dialog-trigger"')
+    expect(defaultHtml).toContain('data-surface="dialog"')
+    expect(defaultHtml).toContain("Open Default")
+
+    const demoHtml = renderToString(<ResponsiveCommandDemo />)
+    expect(demoHtml).toContain("Open Command Palette")
+    expect(demoHtml).toContain('data-slot="responsive-command"')
+    expect(demoHtml).toContain("Quick Actions")
+
+    const demoManifest = JSON.parse(
+      fs.readFileSync(
+        path.join(
+          rootDir,
+          "registry/base/examples/responsive-command-demo.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as {
+      name: string
+      type: string
+      meta: { base: string; tier: number }
+      registryDependencies: string[]
+    }
+    expect(demoManifest.name).toBe("responsive-command-demo")
+    expect(demoManifest.type).toBe("registry:component")
+    expect(demoManifest.meta).toEqual({ base: "base", tier: 2 })
+    expect(demoManifest.registryDependencies).toContain(
+      "Jbmanllr/shadcn-extended/responsive-command",
+    )
   })
 })
