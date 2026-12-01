@@ -1,0 +1,349 @@
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  normalizeKeyboardEvent,
+  normalizeShortcutKey,
+  subscribeCommandShortcut,
+  useCommandShortcut,
+} from "@/lib/keyboard-shortcut-store"
+
+interface FakeTarget {
+  readonly tagName?: string
+  readonly isContentEditable?: boolean
+  readonly contentEditableAttr?: string | null
+  readonly parentElement?: FakeTarget | null
+  getAttribute?(name: string): string | null
+}
+
+function createFakeElement(options: {
+  tagName?: string
+  isContentEditable?: boolean
+  contentEditableAttr?: string | null
+  parentElement?: FakeTarget | null
+}): FakeTarget {
+  return {
+    tagName: options.tagName ?? "DIV",
+    isContentEditable: options.isContentEditable,
+    contentEditableAttr: options.contentEditableAttr,
+    parentElement: options.parentElement ?? null,
+    getAttribute(name: string) {
+      if (name.toLowerCase() === "contenteditable") {
+        return options.contentEditableAttr ?? null
+      }
+      return null
+    },
+  }
+}
+
+function createFakeWindow() {
+  const listeners = new Set<EventListener>()
+  let addCalls = 0
+  let removeCalls = 0
+
+  const win = {
+    addEventListener(type: string, listener: EventListener) {
+      if (type === "keydown") {
+        addCalls += 1
+        listeners.add(listener)
+      }
+    },
+    removeEventListener(type: string, listener: EventListener) {
+      if (type === "keydown") {
+        removeCalls += 1
+        listeners.delete(listener)
+      }
+    },
+  }
+
+  function dispatchKeyDown(init: {
+    key: string
+    metaKey?: boolean
+    ctrlKey?: boolean
+    altKey?: boolean
+    shiftKey?: boolean
+    isComposing?: boolean
+    keyCode?: number
+    defaultPrevented?: boolean
+    target?: FakeTarget | null
+  }) {
+    let defaultPrevented = init.defaultPrevented ?? false
+    const preventDefault = vi.fn(() => {
+      defaultPrevented = true
+    })
+
+    const event = {
+      type: "keydown",
+      key: init.key,
+      metaKey: init.metaKey ?? false,
+      ctrlKey: init.ctrlKey ?? false,
+      altKey: init.altKey ?? false,
+      shiftKey: init.shiftKey ?? false,
+      isComposing: init.isComposing ?? false,
+      keyCode: init.keyCode ?? 0,
+      target: init.target ?? createFakeElement({ tagName: "BODY" }),
+      get defaultPrevented() {
+        return defaultPrevented
+      },
+      preventDefault,
+    } as unknown as KeyboardEvent
+
+    for (const listener of [...listeners]) {
+      listener(event)
+    }
+
+    return {
+      event,
+      preventDefault,
+      getDefaultPrevented: () => defaultPrevented,
+    }
+  }
+
+  return {
+    win,
+    dispatchKeyDown,
+    get addCalls() {
+      return addCalls
+    },
+    get removeCalls() {
+      return removeCalls
+    },
+    get activeListenerCount() {
+      return listeners.size
+    },
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("keyboard-shortcut-store", () => {
+  it("normalizes shortcut keys with mod resolving to Meta on macOS and Ctrl elsewhere", () => {
+    expect(normalizeShortcutKey("mod+k", true)).toBe("meta+k")
+    expect(normalizeShortcutKey("mod+k", false)).toBe("ctrl+k")
+    expect(normalizeShortcutKey("Shift+Mod+K", true)).toBe("meta+shift+k")
+    expect(normalizeShortcutKey("Shift+Mod+K", false)).toBe("ctrl+shift+k")
+    expect(normalizeShortcutKey("Cmd+Option+P", true)).toBe("meta+alt+p")
+    expect(normalizeShortcutKey("  Ctrl + / ", false)).toBe("ctrl+/")
+    expect(normalizeShortcutKey("   ", true)).toBe("")
+
+    const macEvent = {
+      key: "K",
+      metaKey: true,
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+    } as unknown as KeyboardEvent
+    expect(normalizeKeyboardEvent(macEvent)).toBe("meta+k")
+  })
+
+  it("returns no-op unsubscribe with zero server-side mutable state when window is undefined", () => {
+    expect(typeof window).toBe("undefined")
+
+    const serverHandler = vi.fn()
+    const unsubServer = subscribeCommandShortcut("mod+k", serverHandler)
+    unsubServer()
+    expect(serverHandler).not.toHaveBeenCalled()
+
+    function SsrHarness() {
+      useCommandShortcut("mod+k", serverHandler)
+      useCommandShortcut(false, serverHandler)
+      useCommandShortcut(undefined, serverHandler)
+      return <div data-ssr="ok" />
+    }
+
+    expect(renderToString(<SsrHarness />)).toContain('data-ssr="ok"')
+
+    // Mounting on client later must attach freshly with zero leftover server state.
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const clientHandler = vi.fn()
+    const unsubClient = subscribeCommandShortcut("mod+k", clientHandler)
+    expect(fake.addCalls).toBe(1)
+    expect(fake.activeListenerCount).toBe(1)
+
+    fake.dispatchKeyDown({ key: "k", metaKey: true })
+    expect(clientHandler).toHaveBeenCalledTimes(1)
+    expect(serverHandler).not.toHaveBeenCalled()
+
+    unsubClient()
+    expect(fake.removeCalls).toBe(1)
+    expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("attaches exactly 1 window keydown listener across N subscribers and tears it down cleanly at 0", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const h1 = vi.fn()
+    const h2 = vi.fn()
+    const h3 = vi.fn()
+
+    const u1 = subscribeCommandShortcut("mod+k", h1)
+    const u2 = subscribeCommandShortcut("mod+k", h2)
+    const u3 = subscribeCommandShortcut("mod+p", h3)
+
+    expect(fake.addCalls).toBe(1)
+    expect(fake.removeCalls).toBe(0)
+    expect(fake.activeListenerCount).toBe(1)
+
+    // Partial & duplicate idempotent unsubscribes keep the single listener active.
+    u1()
+    u1()
+    u2()
+    expect(fake.removeCalls).toBe(0)
+    expect(fake.activeListenerCount).toBe(1)
+
+    fake.dispatchKeyDown({ key: "p", metaKey: true })
+    expect(h3).toHaveBeenCalledTimes(1)
+
+    // Unsubscribing the last subscriber tears down the global listener cleanly.
+    u3()
+    expect(fake.removeCalls).toBe(1)
+    expect(fake.activeListenerCount).toBe(0)
+
+    // Re-subscribing after teardown attaches a fresh listener cleanly.
+    const h4 = vi.fn()
+    const u4 = subscribeCommandShortcut("mod+k", h4)
+    expect(fake.addCalls).toBe(2)
+    expect(fake.activeListenerCount).toBe(1)
+    u4()
+    expect(fake.removeCalls).toBe(2)
+    expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("dispatches in LIFO order and restores shadowed handlers on unsubscribe", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "Linux x86_64" })
+
+    const calls: string[] = []
+    const uFirst = subscribeCommandShortcut("mod+k", () => {
+      calls.push("first")
+    })
+    const uSecond = subscribeCommandShortcut("mod+k", () => {
+      calls.push("second")
+    })
+    const uThird = subscribeCommandShortcut("mod+k", () => {
+      calls.push("third")
+    })
+
+    // Non-Apple platform matches Ctrl+K (and ignores Meta+K).
+    fake.dispatchKeyDown({ key: "k", metaKey: true })
+    expect(calls).toEqual([])
+
+    const res1 = fake.dispatchKeyDown({ key: "k", ctrlKey: true })
+    expect(calls).toEqual(["third"])
+    expect(res1.preventDefault).toHaveBeenCalledTimes(1)
+
+    // Unsubscribing third hands priority back to second.
+    uThird()
+    fake.dispatchKeyDown({ key: "k", ctrlKey: true })
+    expect(calls).toEqual(["third", "second"])
+
+    // Unsubscribing second hands priority back to first.
+    uSecond()
+    fake.dispatchKeyDown({ key: "k", ctrlKey: true })
+    expect(calls).toEqual(["third", "second", "first"])
+
+    uFirst()
+    expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("ignores events with isComposing or defaultPrevented", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const handler = vi.fn()
+    const unsub = subscribeCommandShortcut("mod+k", handler)
+
+    fake.dispatchKeyDown({ key: "k", metaKey: true, isComposing: true })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, keyCode: 229 })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, defaultPrevented: true })
+    expect(handler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({ key: "k", metaKey: true })
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    unsub()
+  })
+
+  it("defaults ignoreEditable to contenteditable while allowing input/textarea and supporting all/none", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const defaultHandler = vi.fn()
+    const unsubDefault = subscribeCommandShortcut("mod+k", defaultHandler)
+
+    const editableDiv = createFakeElement({
+      tagName: "DIV",
+      isContentEditable: true,
+      contentEditableAttr: "true",
+    })
+    const nestedInEditable = createFakeElement({
+      tagName: "SPAN",
+      parentElement: editableDiv,
+    })
+    const nonEditableIsland = createFakeElement({
+      tagName: "SPAN",
+      isContentEditable: false,
+      contentEditableAttr: "false",
+      parentElement: editableDiv,
+    })
+    const inputEl = createFakeElement({ tagName: "INPUT" })
+    const textareaEl = createFakeElement({ tagName: "TEXTAREA" })
+
+    // Default ("contenteditable"): suppresses contenteditable + descendants, allows input/textarea + explicit false island.
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: editableDiv })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: nestedInEditable })
+    expect(defaultHandler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: inputEl })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: textareaEl })
+    fake.dispatchKeyDown({
+      key: "k",
+      metaKey: true,
+      target: nonEditableIsland,
+    })
+    expect(defaultHandler).toHaveBeenCalledTimes(3)
+    unsubDefault()
+
+    // ignoreEditable: "all" suppresses input, textarea, select, and contenteditable.
+    const allHandler = vi.fn()
+    const unsubAll = subscribeCommandShortcut("mod+k", allHandler, {
+      ignoreEditable: "all",
+    })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: inputEl })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: textareaEl })
+    fake.dispatchKeyDown({
+      key: "k",
+      metaKey: true,
+      target: createFakeElement({ tagName: "SELECT" }),
+    })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: editableDiv })
+    expect(allHandler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({
+      key: "k",
+      metaKey: true,
+      target: createFakeElement({ tagName: "BUTTON" }),
+    })
+    expect(allHandler).toHaveBeenCalledTimes(1)
+    unsubAll()
+
+    // ignoreEditable: "none" fires even inside contenteditable.
+    const noneHandler = vi.fn()
+    const unsubNone = subscribeCommandShortcut("mod+k", noneHandler, {
+      ignoreEditable: "none",
+    })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, target: editableDiv })
+    expect(noneHandler).toHaveBeenCalledTimes(1)
+    unsubNone()
+  })
+})
