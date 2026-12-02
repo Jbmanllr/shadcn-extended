@@ -878,7 +878,6 @@ export function DatePickerRootBase<
     requestClose,
     onCancel: handleSelectionCancel,
     onDirtyDismissAttempt,
-    popupRef,
   })
 
   useIsomorphicLayoutEffect(() => {

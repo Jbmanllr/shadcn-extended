@@ -492,6 +492,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "breadcrumb",
         "button",
         "input-group",
         "kbd",

@@ -1226,4 +1226,51 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
   })
+
+  it("destructures innerClassName on ResponsiveHoverCardContent so it never leaks onto host HoverCardContent while applying to adapted Drawer/Sheet shells", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <ResponsiveProvider inputCapability="fine">
+        <ResponsiveHoverCard defaultOpen responsive="md">
+          <ResponsiveHoverCardTrigger>@ada</ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent
+            aria-label="Hover inner class card"
+            innerClassName="px-6"
+          >
+            <ResponsiveHoverCardBody>
+              <p>Ada details</p>
+            </ResponsiveHoverCardBody>
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await expect
+        .poll(() => document.querySelector('[data-slot="hover-card-content"]'))
+        .not.toBeNull()
+      const hoverEl = document.querySelector(
+        '[data-slot="hover-card-content"]',
+      ) as HTMLElement
+      expect(hoverEl.hasAttribute("innerclassname")).toBe(false)
+      expect(hoverEl.classList.contains("px-6")).toBe(false)
+      expect(errorSpy).not.toHaveBeenCalled()
+
+      // Adapted Drawer Surface applies innerClassName to inner shell
+      await page.viewport(390, 844)
+      await expect
+        .element(page.getByRole("dialog", { name: "Hover inner class card" }))
+        .toHaveAttribute("data-surface", "drawer")
+      const drawerInner = document.querySelector(
+        '[data-slot="responsive-popover-inner"]',
+      ) as HTMLElement
+      expect(drawerInner).not.toBeNull()
+      expect(drawerInner.classList.contains("px-6")).toBe(true)
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

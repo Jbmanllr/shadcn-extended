@@ -11,15 +11,20 @@ import {
   mergeRefs,
   partitionElementChildren,
   resolveAnchoredTriggerId,
+  resolveAndFocusTarget,
   resolveDrawerSnapPoints,
+  resolveFinalFocusTarget,
   resolveOverlayTriggerSurface,
   resolveSurfaceModal,
   toBooleanModal,
+  useInlineTriggerRegistry,
   useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useSyncOverlayPrimitiveHandle,
   useTitleRegistry,
+  type InlineTriggerRegistry,
+  type ResponsiveAdaptedOverlayRootProps,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
@@ -542,5 +547,192 @@ describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygien
     expect(html).toContain('data-has-title="false"')
     expect(html).toContain('data-title-id="none"')
     expect(html).toContain('data-has-adapter="true"')
+  })
+
+  it("omits dead inlineTriggerIdsRef from InlineTriggerRegistry and drawerRestProps/sheetRestProps from ResponsiveAdaptedOverlayRootProps", () => {
+    function InlineRegistryProbe() {
+      const registry = useInlineTriggerRegistry()
+      const keys = Object.keys(registry).sort().join(",")
+      return (
+        <output
+          data-count={String(registry.inlineTriggerIds.length)}
+          data-keys={keys}
+        />
+      )
+    }
+
+    const html = renderToString(<InlineRegistryProbe />)
+    expect(html).toContain('data-count="0"')
+    expect(html).toContain('data-keys="inlineTriggerIds,registerInlineTrigger"')
+    expect(html).not.toContain("inlineTriggerIdsRef")
+
+    // Compile-time assertions that dead keys are removed from public interfaces
+    type HasInlineRef =
+      "inlineTriggerIdsRef" extends keyof InlineTriggerRegistry ? true : false
+    type HasDrawerRest =
+      "drawerRestProps" extends keyof ResponsiveAdaptedOverlayRootProps
+        ? true
+        : false
+    type HasSheetRest =
+      "sheetRestProps" extends keyof ResponsiveAdaptedOverlayRootProps
+        ? true
+        : false
+    const assertions: readonly [HasInlineRef, HasDrawerRest, HasSheetRest] = [
+      false,
+      false,
+      false,
+    ]
+    expect(assertions).toEqual([false, false, false])
+  })
+})
+
+describe("resolveFinalFocusTarget and resolveAndFocusTarget", () => {
+  function createStubHtmlElement(isConnected: boolean) {
+    const focus = vi.fn()
+    const element = {
+      isConnected,
+      focus,
+    } as unknown as HTMLElement
+    return { element, focus }
+  }
+
+  it("handles boolean and undefined finalFocus preserving explicit false vs true semantics", () => {
+    const connectedFallback = createStubHtmlElement(true)
+    const disconnectedFallback = createStubHtmlElement(false)
+
+    expect(resolveFinalFocusTarget(false, connectedFallback.element)).toBe(
+      false,
+    )
+    expect(resolveFinalFocusTarget(false, null)).toBe(false)
+
+    expect(resolveFinalFocusTarget(true, connectedFallback.element)).toBe(
+      connectedFallback.element,
+    )
+    expect(resolveFinalFocusTarget(true, disconnectedFallback.element)).toBe(
+      true,
+    )
+    expect(resolveFinalFocusTarget(true, null)).toBe(true)
+
+    expect(resolveFinalFocusTarget(undefined, connectedFallback.element)).toBe(
+      connectedFallback.element,
+    )
+    expect(
+      resolveFinalFocusTarget(undefined, disconnectedFallback.element),
+    ).toBe(true)
+    expect(resolveFinalFocusTarget(undefined, null)).toBe(true)
+  })
+
+  it("resolves RefObject targets strictly when connected and suppresses disconnected or empty refs", () => {
+    const connectedTarget = createStubHtmlElement(true)
+    const disconnectedTarget = createStubHtmlElement(false)
+    const fallback = createStubHtmlElement(true)
+
+    expect(
+      resolveFinalFocusTarget(
+        { current: connectedTarget.element },
+        fallback.element,
+      ),
+    ).toBe(connectedTarget.element)
+    expect(
+      resolveFinalFocusTarget(
+        { current: disconnectedTarget.element },
+        fallback.element,
+      ),
+    ).toBe(false)
+    expect(resolveFinalFocusTarget({ current: null }, fallback.element)).toBe(
+      false,
+    )
+  })
+
+  it("invokes callback finalFocus with interactionType and honors Base UI false/undefined/true/null/element semantics", () => {
+    const connectedTarget = createStubHtmlElement(true)
+    const disconnectedTarget = createStubHtmlElement(false)
+    const connectedFallback = createStubHtmlElement(true)
+    const disconnectedFallback = createStubHtmlElement(false)
+
+    const spy = vi.fn(() => connectedTarget.element)
+    expect(
+      resolveFinalFocusTarget(spy, connectedFallback.element, "keyboard"),
+    ).toBe(connectedTarget.element)
+    expect(spy).toHaveBeenCalledWith("keyboard")
+
+    expect(
+      resolveFinalFocusTarget(() => false, connectedFallback.element, "mouse"),
+    ).toBe(false)
+    expect(
+      resolveFinalFocusTarget(
+        () => undefined,
+        connectedFallback.element,
+        "mouse",
+      ),
+    ).toBe(false)
+    expect(
+      resolveFinalFocusTarget(() => true, connectedFallback.element, "touch"),
+    ).toBe(connectedFallback.element)
+    expect(
+      resolveFinalFocusTarget(() => true, disconnectedFallback.element),
+    ).toBe(true)
+    expect(resolveFinalFocusTarget(() => null, connectedFallback.element)).toBe(
+      connectedFallback.element,
+    )
+    expect(resolveFinalFocusTarget(() => null, null)).toBe(true)
+    expect(
+      resolveFinalFocusTarget(
+        () => disconnectedTarget.element,
+        connectedFallback.element,
+      ),
+    ).toBe(false)
+  })
+
+  it("focuses connected resolved targets with optional preventScroll and skips disconnected or boolean outcomes", () => {
+    const connectedTarget = createStubHtmlElement(true)
+    const disconnectedTarget = createStubHtmlElement(false)
+    const fallback = createStubHtmlElement(true)
+
+    // Default focus call without preventScroll passes no arguments
+    expect(
+      resolveAndFocusTarget(
+        { current: connectedTarget.element },
+        fallback.element,
+      ),
+    ).toBe(connectedTarget.element)
+    expect(connectedTarget.focus).toHaveBeenCalledTimes(1)
+    expect(connectedTarget.focus).toHaveBeenLastCalledWith()
+
+    // Explicit preventScroll: true
+    expect(
+      resolveAndFocusTarget(true, fallback.element, { preventScroll: true }),
+    ).toBe(fallback.element)
+    expect(fallback.focus).toHaveBeenCalledTimes(1)
+    expect(fallback.focus).toHaveBeenLastCalledWith({ preventScroll: true })
+
+    // Explicit preventScroll: false with interactionType forwarding
+    const cb = vi.fn(() => connectedTarget.element)
+    expect(
+      resolveAndFocusTarget(cb, null, {
+        interactionType: "keyboard",
+        preventScroll: false,
+      }),
+    ).toBe(connectedTarget.element)
+    expect(cb).toHaveBeenCalledWith("keyboard")
+    expect(connectedTarget.focus).toHaveBeenLastCalledWith({
+      preventScroll: false,
+    })
+
+    // Disconnected node -> does not call .focus()
+    expect(
+      resolveAndFocusTarget(
+        { current: disconnectedTarget.element },
+        fallback.element,
+      ),
+    ).toBeNull()
+    expect(disconnectedTarget.focus).not.toHaveBeenCalled()
+
+    // Explicit false -> does not call .focus()
+    expect(resolveAndFocusTarget(false, fallback.element)).toBeNull()
+    expect(fallback.focus).toHaveBeenCalledTimes(1)
+
+    // Boolean true with null fallback -> does not throw, returns null
+    expect(resolveAndFocusTarget(true, null)).toBeNull()
   })
 })

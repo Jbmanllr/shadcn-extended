@@ -937,4 +937,313 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
 
     await view.unmount()
   })
+
+  it("opens via non-Latin mod+k layouts, resets pages/search on external controlled close, and composes host Breadcrumb with >=44px touch targets and zero axe violations", async () => {
+    await page.viewport(1200, 800)
+    const isMac = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+    const modInit = isMac ? { metaKey: true } : { ctrlKey: true }
+
+    const pagesCalls: Array<{
+      readonly tag: string
+      readonly pages: readonly string[]
+    }> = []
+    const valueCalls: Array<{
+      readonly tag: string
+      readonly value: string
+    }> = []
+
+    function ExternalCloseAndShortcutHarness() {
+      const [open, setOpen] = useState(false)
+      const [callbackTag, setCallbackTag] = useState("v1")
+      const [resetDefault, setResetDefault] = useState("")
+
+      return (
+        <main data-testid="ext-state" data-open={String(open)} className="p-4">
+          <button
+            type="button"
+            data-testid="ext-force-close"
+            onClick={() => setOpen(false)}
+          >
+            Force close externally
+          </button>
+          <button
+            type="button"
+            data-testid="ext-bump-callbacks"
+            onClick={() => {
+              setCallbackTag("v2")
+              setResetDefault("theme")
+            }}
+          >
+            Bump callbacks
+          </button>
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={setOpen}
+            shortcut="mod+k"
+            defaultValue={resetDefault}
+            onPagesChange={(nextPages) => {
+              pagesCalls.push({ tag: callbackTag, pages: nextPages })
+            }}
+            onValueChange={(nextValue) => {
+              valueCalls.push({ tag: callbackTag, value: nextValue })
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
+          >
+            <ResponsiveCommandTrigger
+              render={<Button variant="outline" data-testid="ext-trigger" />}
+            >
+              Open External Harness
+            </ResponsiveCommandTrigger>
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput
+                data-testid="ext-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb data-testid="ext-breadcrumb" />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandGroup heading="Root">
+                    <ResponsiveCommandPageTrigger
+                      data-testid="ext-trigger-theme"
+                      page="theme"
+                      pageLabel="Theme"
+                      value="change theme"
+                    >
+                      Change Theme
+                    </ResponsiveCommandPageTrigger>
+                  </ResponsiveCommandGroup>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandGroup heading="Theme">
+                    <ResponsiveCommandPageTrigger
+                      data-testid="ext-trigger-accent"
+                      page="accent"
+                      pageLabel="Accent"
+                      value="accent color"
+                    >
+                      Accent Color
+                    </ResponsiveCommandPageTrigger>
+                  </ResponsiveCommandGroup>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="accent">
+                  <ResponsiveCommandGroup heading="Accent">
+                    <ResponsiveCommandItem
+                      data-testid="ext-item-slate"
+                      value="slate"
+                    >
+                      Slate
+                    </ResponsiveCommandItem>
+                  </ResponsiveCommandGroup>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    const view = await render(<ExternalCloseAndShortcutHarness />)
+
+    // 1. Non-Latin mod+k layouts (Russian "л", Greek "κ", Arabic "ن" on KeyK) toggle the palette.
+    for (const nonLatinKey of ["л", "κ", "ن"]) {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: nonLatinKey,
+          code: "KeyK",
+          bubbles: true,
+          cancelable: true,
+          ...modInit,
+        }),
+      )
+      await expect
+        .element(page.getByTestId("ext-state"))
+        .toHaveAttribute("data-open", "true")
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: nonLatinKey,
+          code: "KeyK",
+          bubbles: true,
+          cancelable: true,
+          ...modInit,
+        }),
+      )
+      await expect
+        .element(page.getByTestId("ext-state"))
+        .toHaveAttribute("data-open", "false")
+    }
+
+    // 2. Navigate two levels deep, verify host Breadcrumb list/separator/item/page DOM & >=44px targets & zero axe violations.
+    await page.viewport(390, 844)
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "л",
+        code: "KeyK",
+        bubbles: true,
+        cancelable: true,
+        ...modInit,
+      }),
+    )
+    await expect.element(page.getByTestId("ext-trigger-theme")).toBeVisible()
+    await page.getByTestId("ext-trigger-theme").click()
+    await expect.element(page.getByTestId("ext-trigger-accent")).toBeVisible()
+    await page.getByTestId("ext-trigger-accent").click()
+    await expect.element(page.getByTestId("ext-item-slate")).toBeVisible()
+
+    const breadcrumbNav = document.querySelector(
+      '[data-slot="responsive-command-breadcrumb"]',
+    ) as HTMLElement
+    expect(breadcrumbNav).not.toBeNull()
+    const breadcrumbList = breadcrumbNav.querySelector(
+      'ol[data-slot="breadcrumb-list"]',
+    ) as HTMLOListElement
+    expect(breadcrumbList).not.toBeNull()
+    const directChildren = Array.from(breadcrumbList.children)
+    expect(directChildren.map((el) => el.getAttribute("data-slot"))).toEqual([
+      "breadcrumb-separator",
+      "breadcrumb-item",
+      "breadcrumb-separator",
+      "breadcrumb-item",
+    ])
+
+    const currentPage = breadcrumbNav.querySelector(
+      '[data-slot="responsive-command-breadcrumb-current"]',
+    ) as HTMLElement
+    expect(currentPage.getAttribute("role")).toBe("link")
+    expect(currentPage.getAttribute("aria-disabled")).toBe("true")
+    expect(currentPage.getAttribute("aria-current")).toBe("page")
+
+    const backBtn = breadcrumbNav.querySelector(
+      '[data-slot="responsive-command-breadcrumb-back"]',
+    ) as HTMLElement
+    const segmentBtn = breadcrumbNav.querySelector(
+      '[data-slot="responsive-command-breadcrumb-segment"]',
+    ) as HTMLElement
+    expect(backBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(segmentBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // 3. Type query, bump callbacks/defaultValue while open, then close externally -> resets uncontrolled state and invokes latest callbacks.
+    const input = page.getByTestId("ext-input")
+    await userEvent.click(input)
+    await userEvent.type(input, "sl")
+    await expect.element(input).toHaveValue("sl")
+
+    const bumpBtn = page
+      .getByTestId("ext-bump-callbacks")
+      .element() as HTMLButtonElement
+    bumpBtn.click()
+    await nextFrames(2)
+
+    const pagesBeforeClose = pagesCalls.length
+    const valuesBeforeClose = valueCalls.length
+
+    const forceCloseBtn = page
+      .getByTestId("ext-force-close")
+      .element() as HTMLButtonElement
+    forceCloseBtn.click()
+
+    await expect
+      .element(page.getByTestId("ext-state"))
+      .toHaveAttribute("data-open", "false")
+    await expect.poll(() => pagesCalls.length).toBe(pagesBeforeClose + 1)
+    await expect.poll(() => valueCalls.length).toBe(valuesBeforeClose + 1)
+    expect(pagesCalls.at(-1)).toEqual({ tag: "v2", pages: [] })
+    expect(valueCalls.at(-1)).toEqual({ tag: "v2", value: "theme" })
+
+    // Reopening starts back at root with the reset defaultValue and no breadcrumb.
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "κ",
+        code: "KeyK",
+        bubbles: true,
+        cancelable: true,
+        ...modInit,
+      }),
+    )
+    await expect.element(page.getByTestId("ext-trigger-theme")).toBeVisible()
+    await expect.element(input).toHaveValue("theme")
+    expect(
+      document.querySelector('[data-slot="responsive-command-breadcrumb"]'),
+    ).toBeNull()
+
+    // Closing externally when already at root with defaultValue does not spuriously invoke callbacks.
+    const pagesAtRoot = pagesCalls.length
+    const valuesAtRoot = valueCalls.length
+    forceCloseBtn.click()
+    await expect
+      .element(page.getByTestId("ext-state"))
+      .toHaveAttribute("data-open", "false")
+    await nextFrames(2)
+    expect(pagesCalls.length).toBe(pagesAtRoot)
+    expect(valueCalls.length).toBe(valuesAtRoot)
+
+    await view.unmount()
+
+    // 4. Controlled pages + controlled value also reset and notify callbacks on external controlled close.
+    const controlledPagesReset: Array<readonly string[]> = []
+    const controlledValueReset: string[] = []
+
+    function ControlledExternalCloseHarness() {
+      const [open, setOpen] = useState(true)
+      const [pages, setPages] = useState<readonly string[]>(["theme"])
+      const [query, setQuery] = useState("da")
+
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="ctrl-ext-close"
+            onClick={() => setOpen(false)}
+          >
+            External Close
+          </button>
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={setOpen}
+            pages={pages}
+            onPagesChange={(next) => {
+              controlledPagesReset.push(next)
+              setPages(next)
+            }}
+            value={query}
+            onValueChange={(next) => {
+              controlledValueReset.push(next)
+              setQuery(next)
+            }}
+          >
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput placeholder="Search..." />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem value="dark">
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+          <output data-testid="ctrl-ext-pages">{pages.join(",")}</output>
+          <output data-testid="ctrl-ext-query">{query}</output>
+        </main>
+      )
+    }
+
+    const controlledView = await render(<ControlledExternalCloseHarness />)
+    await expect.element(page.getByText("Dark")).toBeVisible()
+    const ctrlCloseBtn = page
+      .getByTestId("ctrl-ext-close")
+      .element() as HTMLButtonElement
+    ctrlCloseBtn.click()
+
+    await expect
+      .element(page.getByTestId("ctrl-ext-pages"))
+      .toHaveTextContent("")
+    await expect
+      .element(page.getByTestId("ctrl-ext-query"))
+      .toHaveTextContent("")
+    expect(controlledPagesReset).toEqual([[]])
+    expect(controlledValueReset).toEqual([""])
+
+    await controlledView.unmount()
+  })
 })

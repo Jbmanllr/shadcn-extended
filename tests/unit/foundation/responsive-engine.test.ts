@@ -19,7 +19,9 @@ import {
 } from "@/lib/responsive-engine"
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 describe("responsive-config defaults", () => {
@@ -499,5 +501,116 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     rootStyleObj.cssText = "--breakpoint-md: 600px;"
     expect(resolveBreakpointValue("md", "48rem")).toBe("600px")
     expect(getComputedStyle).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe("dev-only unknown Breakpoint diagnostics", () => {
+  it("emits a deduplicated dev-only console.warn when responsive shorthand or map keys reference unknown Breakpoints", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // Unknown shorthand tier
+    compileResponsiveTable(
+      "tablet" as unknown as ResponsiveInput<"dialog">,
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(String(warnSpy.mock.calls[0]?.[0])).toContain("tablet")
+
+    // Calling again with the same unknown tier is deduplicated
+    compileResponsiveTable(
+      "tablet" as unknown as ResponsiveInput<"dialog">,
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Unknown map key (while "base" and known tiers do not warn)
+    compileResponsiveTable(
+      {
+        base: "drawer",
+        phablet: "sheet",
+        md: "dialog",
+      } as unknown as ResponsiveOverlayInput<"dialog">,
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(String(warnSpy.mock.calls[1]?.[0])).toContain("phablet")
+
+    // Calling again with the same unknown map key is deduplicated
+    compileResponsiveTable(
+      {
+        base: "drawer",
+        phablet: "sheet",
+      } as unknown as ResponsiveOverlayInput<"dialog">,
+      "dialog",
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it("emits deduplicated warnings when defaultResponsive or ssrBreakpoint references a tier absent from custom breakpoints (including inherited 'md')", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const customBreakpoints = { xs: "30rem", xl: "80rem" } as const
+    const inheritedMdConfig = {
+      ...responsiveConfig,
+      breakpoints: customBreakpoints,
+    } as unknown as ResponsiveConfig<typeof customBreakpoints>
+
+    compileResponsiveTable(undefined, "dialog", inheritedMdConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    const messages = warnSpy.mock.calls.map((call) => String(call[0]))
+    expect(
+      messages.some((m) => m.includes("defaultResponsive") && m.includes("md")),
+    ).toBe(true)
+    expect(
+      messages.some((m) => m.includes("ssrBreakpoint") && m.includes("md")),
+    ).toBe(true)
+
+    // Repeated call is deduplicated
+    compileResponsiveTable(undefined, "dialog", inheritedMdConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Map-form defaultResponsive with an unknown tier
+    const mapConfig = {
+      ...responsiveConfig,
+      breakpoints: customBreakpoints,
+      defaultResponsive: { base: "drawer", missingTier: "native" },
+      ssrBreakpoint: "xs",
+    } as unknown as ResponsiveConfig<typeof customBreakpoints>
+
+    compileResponsiveTable(undefined, "dialog", mapConfig)
+    expect(warnSpy).toHaveBeenCalledTimes(3)
+    expect(String(warnSpy.mock.calls[2]?.[0])).toContain("missingTier")
+  })
+
+  it("emits zero warnings when all tiers exist or use 'base', and suppresses all warnings in production", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const validCustomBreakpoints = { xs: "30rem", wide: "90rem" } as const
+    const validCustomConfig: ResponsiveConfig<typeof validCustomBreakpoints> = {
+      breakpoints: validCustomBreakpoints,
+      defaultResponsive: { base: "drawer", xs: "sheet", wide: "native" },
+      defaultEdge: { drawer: "bottom", sheet: "right" },
+      ssrBreakpoint: "base",
+      ssrInputCapability: "fine",
+    }
+
+    compileResponsiveTable(undefined, "dialog", validCustomConfig)
+    compileResponsiveTable("base", "dialog", validCustomConfig)
+    compileResponsiveTable("xs", "dialog", validCustomConfig)
+    compileResponsiveTable(
+      { base: "drawer", wide: "dialog" },
+      "dialog",
+      validCustomConfig,
+    )
+    compileResponsiveTable("md", "dialog")
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Production mode suppresses warnings even for fresh unknown tiers
+    vi.stubEnv("NODE_ENV", "production")
+    compileResponsiveTable(
+      "unknown-prod-tier" as unknown as ResponsiveInput<"dialog">,
+      "dialog",
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 })

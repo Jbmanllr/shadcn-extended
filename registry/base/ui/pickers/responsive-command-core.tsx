@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  Fragment,
   use,
   useCallback,
   useId,
@@ -21,6 +22,13 @@ import {
 import { cn } from "cn"
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon } from "lucide-react"
 
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
   InputGroup,
@@ -40,7 +48,7 @@ import {
 } from "@/components/ui/responsive-picker-frame"
 import { useInputCapability } from "@/hooks/use-input-capability"
 
-export const EMPTY_PAGES: readonly string[] = Object.freeze([])
+const EMPTY_PAGES: readonly string[] = Object.freeze([])
 const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
@@ -56,12 +64,6 @@ const CHEVRON_RIGHT_TRIGGER_ICON = (
     className="ml-auto text-muted-foreground"
   />
 )
-const CHEVRON_RIGHT_BREADCRUMB_ICON = (
-  <ChevronRightIcon
-    aria-hidden="true"
-    className="size-3.5 shrink-0 opacity-50"
-  />
-)
 
 const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
 
@@ -69,7 +71,7 @@ function getFalseServerSnapshot(): boolean {
   return false
 }
 
-export function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
+function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
   return createOverlayChangeEventDetails({
     reason: "none",
     event: new Event("command-search-reset"),
@@ -280,7 +282,6 @@ interface CommandNavigationController {
   readonly goToPage: (index: number) => void
   readonly resetPages: () => void
   readonly resetScroll: () => void
-  readonly resetUncontrolledForExternalClose: () => void
 }
 
 export function useCommandNavigation({
@@ -414,18 +415,6 @@ export function useCommandNavigation({
     )
   }, [updatePages])
 
-  const resetUncontrolledForExternalClose = () => {
-    if (!isPagesControlled && internalPages.length > 0) {
-      setInternalPages(EMPTY_PAGES)
-    }
-    if (Object.keys(pageLabels).length > 0) {
-      setPageLabels(EMPTY_PAGE_LABELS)
-    }
-    if (!isSearchControlled && internalSearch !== defaultValue) {
-      setInternalSearch(defaultValue)
-    }
-  }
-
   return {
     search,
     pages,
@@ -443,7 +432,6 @@ export function useCommandNavigation({
     goToPage,
     resetPages,
     resetScroll,
-    resetUncontrolledForExternalClose,
   }
 }
 
@@ -1477,7 +1465,9 @@ export function ResponsiveCommandPageTrigger({
   )
 }
 
-export interface ResponsiveCommandBreadcrumbProps extends ComponentProps<"nav"> {
+export interface ResponsiveCommandBreadcrumbProps extends ComponentProps<
+  typeof Breadcrumb
+> {
   readonly backLabel?: string | undefined
   readonly getPageLabel?: ((page: string) => ReactNode) | undefined
 }
@@ -1497,7 +1487,7 @@ export function ResponsiveCommandBreadcrumb({
   }
 
   return (
-    <nav
+    <Breadcrumb
       data-slot="responsive-command-breadcrumb"
       data-picker-zone="header"
       data-base-ui-swipe-ignore="x"
@@ -1521,44 +1511,42 @@ export function ResponsiveCommandBreadcrumb({
         {CHEVRON_LEFT_ICON}
         <span>{backLabel}</span>
       </Button>
-      <ol className="flex min-w-0 items-center gap-1 text-muted-foreground">
+      <BreadcrumbList className="min-w-0 flex-nowrap gap-1 text-xs">
         {pagesState.pages.map((pageId, index) => {
           const isCurrent = index === pagesState.pages.length - 1
           const label =
             getPageLabel?.(pageId) ?? pagesState.pageLabels[pageId] ?? pageId
 
           return (
-            <li
-              key={`${pageId}-${index}`}
-              className="flex shrink-0 items-center gap-1"
-            >
-              {CHEVRON_RIGHT_BREADCRUMB_ICON}
-              {isCurrent ? (
-                <span
-                  aria-current="page"
-                  data-slot="responsive-command-breadcrumb-current"
-                  className="px-1 font-medium text-foreground"
-                >
-                  {label}
-                </span>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  data-slot="responsive-command-breadcrumb-segment"
-                  onClick={() => {
-                    actions.goToPage(index)
-                  }}
-                  className="min-h-11"
-                >
-                  {label}
-                </Button>
-              )}
-            </li>
+            <Fragment key={`${pageId}-${index}`}>
+              <BreadcrumbSeparator className="shrink-0 opacity-50" />
+              <BreadcrumbItem className="shrink-0">
+                {isCurrent ? (
+                  <BreadcrumbPage
+                    data-slot="responsive-command-breadcrumb-current"
+                    className="px-1 font-medium"
+                  >
+                    {label}
+                  </BreadcrumbPage>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    data-slot="responsive-command-breadcrumb-segment"
+                    onClick={() => {
+                      actions.goToPage(index)
+                    }}
+                    className="min-h-11"
+                  >
+                    {label}
+                  </Button>
+                )}
+              </BreadcrumbItem>
+            </Fragment>
           )
         })}
-      </ol>
-    </nav>
+      </BreadcrumbList>
+    </Breadcrumb>
   )
 }

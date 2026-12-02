@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   ResponsiveProvider,
@@ -66,6 +66,11 @@ function CombinedCapabilityProbe() {
 }
 
 describe("use-responsive-surface and ResponsiveProvider SSR", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
   it("renders deterministic SSR snapshots with zero Provider using ssrBreakpoint 'md'", () => {
     const defaultHtml = renderToString(<DialogSurfaceProbe />)
     expect(defaultHtml).toContain('data-surface="dialog"')
@@ -158,5 +163,127 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
 
     expect(html).toContain('data-surface="dialog"')
     expect(html).toContain('data-same-config="true"')
+  })
+
+  it("stabilizes ResponsiveProvider without JSON.stringify or JSON.parse and preserves parentConfig for structurally equal maps", () => {
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    const parseSpy = vi.spyOn(JSON, "parse")
+
+    const captured: Array<ReturnType<typeof useResponsiveConfig>> = []
+
+    function CaptureConfig({
+      onConfig,
+    }: {
+      readonly onConfig: (
+        config: ReturnType<typeof useResponsiveConfig>,
+      ) => void
+    }) {
+      onConfig(useResponsiveConfig())
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ xs: "30rem", md: "48rem" } as const}
+        defaultResponsive={{ base: "drawer", md: "native" }}
+        ssrBreakpoint="md"
+      >
+        <CaptureConfig
+          onConfig={(config) => {
+            captured.push(config)
+          }}
+        />
+        <ResponsiveProvider
+          breakpoints={{ xs: "30rem", md: "48rem" } as const}
+          defaultResponsive={{ md: "native", base: { surface: "drawer" } }}
+          ssrBreakpoint="md"
+        >
+          <CaptureConfig
+            onConfig={(config) => {
+              captured.push(config)
+            }}
+          />
+        </ResponsiveProvider>
+      </ResponsiveProvider>,
+    )
+
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(parseSpy).not.toHaveBeenCalled()
+    expect(captured).toHaveLength(2)
+    expect(captured[1]).toBe(captured[0])
+  })
+
+  it("emits deduplicated dev-only console.warn when ResponsiveProvider references unknown Breakpoints (including inherited 'md')", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // Custom breakpoints without "md" inherits defaultResponsive="md" and ssrBreakpoint="md"
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+    const inheritedMessages = warnSpy.mock.calls.map((call) => String(call[0]))
+    expect(
+      inheritedMessages.some(
+        (m) => m.includes("defaultResponsive") && m.includes("md"),
+      ),
+    ).toBe(true)
+    expect(
+      inheritedMessages.some(
+        (m) => m.includes("ssrBreakpoint") && m.includes("md"),
+      ),
+    ).toBe(true)
+
+    // Re-rendering with the same misconfiguration is deduplicated
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Explicit valid config emits zero additional warnings
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ tiny: "24rem", wide: "90rem" } as const}
+        defaultResponsive={{ base: "drawer", wide: "native" }}
+        ssrBreakpoint="base"
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Explicit unknown defaultResponsive map key & ssrBreakpoint emit deduplicated warnings
+    renderToString(
+      <ResponsiveProvider
+        defaultResponsive={
+          { base: "drawer", bogusProviderTier: "native" } as unknown as "md"
+        }
+        ssrBreakpoint={"bogusSsrTier" as unknown as "md"}
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(4)
+
+    // Production mode suppresses warnings
+    warnSpy.mockClear()
+    vi.stubEnv("NODE_ENV", "production")
+    renderToString(
+      <ResponsiveProvider
+        breakpoints={{ prodOnly: "20rem" } as const}
+        ssrBreakpoint={"prodUnknown" as unknown as "prodOnly"}
+      >
+        <span />
+      </ResponsiveProvider>,
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,7 @@
   "description": "Embedded ResponsiveCommand core and 3-way ResponsiveCommandDialog overlay built directly on @base-ui/react/autocomplete per ADR-0007 (zero cmdk, zero @radix-ui/*, zero selection-commit, zero host Command collision) with opt-in deduplicated keyboard shortcuts, in-place nested sub-pages, touch-safe initialFocus, and ResponsivePickerFrame 3-zone scrolling.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
+    "breadcrumb",
     "button",
     "input-group",
     "kbd",

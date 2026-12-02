@@ -29,6 +29,7 @@ import {
   type FilterRecord,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
+  type UseResponsiveFilterSliceOptions,
 } from "@/lib/responsive-filters-context"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -195,9 +196,6 @@ describe("createFilterSliceAdapter", () => {
     const openFacet = vi.fn()
     const closeFacet = vi.fn()
 
-    const initialFocusRef = { current: null }
-    const popupRef = { current: null }
-
     const selectionCommit: SelectionCommitContextValue<DemoFilters> = {
       state: {
         value,
@@ -217,10 +215,6 @@ describe("createFilterSliceAdapter", () => {
       meta: {
         activeSurface: overrides?.surface === "bar" ? "native" : "drawer",
         edge: overrides?.surface === "bar" ? undefined : "bottom",
-        hasVirtualKeyboardProvider: overrides?.surface !== "bar",
-        dismissPolicy: "discard",
-        initialFocusRef,
-        popupRef,
       },
     }
 
@@ -285,6 +279,17 @@ describe("createFilterSliceAdapter", () => {
     expect(slice.state.isDirty).toBe(true)
     expect(slice.state.isEmpty).toBe(false)
     expect(slice.state.canCommit).toBe(true)
+    expect(Object.keys(slice.meta).sort()).toEqual(["activeSurface", "edge"])
+    expect(slice.meta).toEqual({ activeSurface: "drawer", edge: "bottom" })
+
+    const invalidSliceOptions: UseResponsiveFilterSliceOptions<
+      readonly string[]
+    > = {
+      emptyValue: [],
+      // @ts-expect-error filter-slice options no longer accept initialFocusRef or popupRef
+      initialFocusRef: { current: null },
+    }
+    expect(invalidSliceOptions.emptyValue).toEqual([])
 
     slice.actions.select(["done"])
     expect(spies.setFilter).toHaveBeenCalledTimes(1)
@@ -461,10 +466,6 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
       meta: {
         activeSurface: "drawer",
         edge: "bottom",
-        hasVirtualKeyboardProvider: true,
-        dismissPolicy: "discard",
-        initialFocusRef: { current: null },
-        popupRef: { current: null },
       },
     }
 
