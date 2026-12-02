@@ -417,6 +417,7 @@ export function FacetedFilterList({
     <div
       ref={attachScrollCallback}
       data-slot="faceted-filter-viewport"
+      // overflow-y-auto: inner FacetedFilterList supplies p-1 horizontal clearance
       className="min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none"
     >
       {listElement}
@@ -1199,6 +1200,7 @@ export function FacetedFilterViewport({
       <div
         ref={mergedScrollRef}
         data-slot="faceted-filter-viewport"
+        // overflow-y-auto: inner FacetedFilterList supplies p-1 horizontal clearance
         className={cn(
           "min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
           className,

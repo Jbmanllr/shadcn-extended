@@ -225,3 +225,103 @@ export async function waitForNoEndingOverlays(): Promise<void> {
     .poll(() => document.querySelector("[data-ending-style]"))
     .toBeNull()
 }
+
+/**
+ * Finds the nearest ancestor with `overflow-y: auto | scroll` and asserts that
+ * `element` maintains at least `minClearancePx` on all four edges so focus rings
+ * (such as Tailwind `ring-3`) are never clipped by the scroll container.
+ */
+export function expectFocusRingUnclipped(
+  element: HTMLElement,
+  minClearancePx = 3,
+): void {
+  let ancestor: HTMLElement | null = element.parentElement
+  while (ancestor !== null) {
+    const { overflowY } = getComputedStyle(ancestor)
+    if (overflowY === "auto" || overflowY === "scroll") {
+      break
+    }
+    ancestor = ancestor.parentElement
+  }
+
+  expect(
+    ancestor,
+    'Expected a scrollable ancestor with overflow-y "auto" or "scroll"',
+  ).not.toBeNull()
+  if (ancestor === null) {
+    return
+  }
+
+  const elRect = element.getBoundingClientRect()
+  const ancestorRect = ancestor.getBoundingClientRect()
+
+  expect(elRect.left - ancestorRect.left).toBeGreaterThanOrEqual(minClearancePx)
+  expect(ancestorRect.right - elRect.right).toBeGreaterThanOrEqual(
+    minClearancePx,
+  )
+  expect(elRect.top - ancestorRect.top).toBeGreaterThanOrEqual(minClearancePx)
+  expect(ancestorRect.bottom - elRect.bottom).toBeGreaterThanOrEqual(
+    minClearancePx,
+  )
+}
+
+/**
+ * Asserts that a checkbox/selection indicator element renders a visible
+ * non-transparent fill when `expectedChecked` is `true`, or a transparent
+ * background when `false`.
+ */
+export function expectVisuallyChecked(
+  indicatorEl: HTMLElement,
+  expectedChecked: boolean,
+): void {
+  const { backgroundColor } = getComputedStyle(indicatorEl)
+  const isTransparent =
+    backgroundColor === "rgba(0, 0, 0, 0)" || backgroundColor === "transparent"
+
+  if (expectedChecked) {
+    expect(backgroundColor).not.toBe("rgba(0, 0, 0, 0)")
+    expect(backgroundColor).not.toBe("transparent")
+  } else {
+    expect(isTransparent).toBe(true)
+  }
+}
+
+/**
+ * Asserts that a vertical `<Separator>` renders with `align-self: center`,
+ * visible height (`>= 8px`), and vertical center alignment within `tolerancePx`
+ * of its parent flex container.
+ */
+export function expectCenteredVerticalSeparator(
+  separatorEl: HTMLElement,
+  tolerancePx = 1.5,
+): void {
+  expect(getComputedStyle(separatorEl).alignSelf).toBe("center")
+
+  const separatorRect = separatorEl.getBoundingClientRect()
+  expect(separatorRect.height).toBeGreaterThanOrEqual(8)
+
+  let parentFlex: HTMLElement | null = separatorEl.parentElement
+  while (parentFlex !== null) {
+    const { display } = getComputedStyle(parentFlex)
+    if (display === "flex" || display === "inline-flex") {
+      break
+    }
+    parentFlex = parentFlex.parentElement
+  }
+
+  expect(
+    parentFlex,
+    "Expected vertical separator to sit inside a flex container",
+  ).not.toBeNull()
+  if (parentFlex === null) {
+    return
+  }
+
+  const parentRect = parentFlex.getBoundingClientRect()
+  const parentCenterY = parentRect.top + parentRect.height / 2
+  const separatorCenterY = separatorRect.top + separatorRect.height / 2
+
+  expect(Math.abs(separatorCenterY - parentCenterY)).toBeLessThanOrEqual(
+    tolerancePx,
+  )
+}
