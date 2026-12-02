@@ -1,0 +1,37 @@
+{
+  "name": "responsive-action-sheet",
+  "type": "registry:ui",
+  "title": "Responsive Action Sheet",
+  "description": "Decoupled internal Action Sheet primitive layer, shared ActionSheetSurfaceContent/Header/Title/Description/Footer/Close chrome, and zero-motion nested submenu navigation for Drawer and Sheet Surfaces.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "button",
+    "drawer",
+    "separator",
+    "sheet",
+    "Jbmanllr/shadcn-extended/responsive-overlay"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-action-sheet-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/foundation/responsive-action-sheet-items.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-action-sheet-items.tsx"
+    },
+    {
+      "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-action-sheet.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "menu"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Action Sheet primitive layer reused by menu and drill-down responsive components without mounting `@base-ui/react/menu` parts on Drawer or Sheet Surfaces.",
+  "meta": {
+    "base": "base",
+    "tier": 1
+  }
+}

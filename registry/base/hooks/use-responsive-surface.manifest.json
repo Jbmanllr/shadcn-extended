@@ -11,12 +11,17 @@
   ],
   "files": [
     {
+      "path": "registry/base/lib/responsive-config-context.ts",
+      "type": "registry:lib"
+    },
+    {
       "path": "registry/base/hooks/use-responsive-surface.ts",
       "type": "registry:hook"
     },
     {
-      "path": "registry/base/ui/responsive-provider.tsx",
-      "type": "registry:ui"
+      "path": "registry/base/ui/foundation/responsive-provider.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-provider.tsx"
     }
   ],
   "categories": ["responsive", "hooks"],

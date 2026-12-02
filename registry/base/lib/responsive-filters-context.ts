@@ -14,7 +14,7 @@ import {
   type RefObject,
 } from "react"
 
-import type { PickerInitialFocusTarget } from "@/components/ui/responsive-picker-frame"
+import type { PickerInitialFocusTarget } from "@/lib/responsive-picker-focus"
 import {
   areDateRangesEqual,
   areDatesEqual,
@@ -28,7 +28,7 @@ import {
   type SelectionCommitSurfaceKind,
   type SelectionDateRange,
   type StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
+} from "@/lib/selection-commit-core"
 
 const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect

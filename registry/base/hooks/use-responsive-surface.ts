@@ -3,14 +3,10 @@
 import { use, useCallback, useMemo, useSyncExternalStore } from "react"
 
 import {
-  ResponsiveConfigContext,
-  ResponsiveProvider,
-  type ResponsiveProviderProps,
-} from "@/components/ui/responsive-provider"
-import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
+import { ResponsiveConfigContext } from "@/lib/responsive-config-context"
 import {
   buildTransitionQueries,
   compileResponsiveTable,
@@ -19,8 +15,6 @@ import {
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
 } from "@/lib/responsive-engine"
-
-export { ResponsiveProvider, type ResponsiveProviderProps }
 
 function noop(): void {}
 

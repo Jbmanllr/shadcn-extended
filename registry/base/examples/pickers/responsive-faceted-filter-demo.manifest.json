@@ -1,0 +1,22 @@
+{
+  "name": "responsive-faceted-filter-demo",
+  "type": "registry:component",
+  "title": "Responsive Faceted Filter Demo",
+  "description": "Runnable standalone ResponsiveFacetedFilter demo showcasing a searchable multi-select facet, a searchless single-select facet, O(1) active badges, and mobile Staged Draft commit across Drawer, Sheet, and Popover.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-faceted-filter"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/pickers/responsive-faceted-filter-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for standalone `ResponsiveFacetedFilter` with searchable and searchless facets, O(1) trigger badges, and Staged Draft mobile commit.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

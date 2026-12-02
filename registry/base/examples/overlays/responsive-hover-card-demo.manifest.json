@@ -1,0 +1,24 @@
+{
+  "name": "responsive-hover-card-demo",
+  "type": "registry:component",
+  "title": "Responsive Hover Card Demo",
+  "description": "Runnable 2-axis ResponsiveHoverCard and ResponsiveLinkHoverCard demo showcasing non-link entity cards alongside default native-touch and opted-in touch preview links.",
+  "dependencies": [],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-hover-card"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/overlays/responsive-hover-card-demo.tsx",
+      "type": "registry:component"
+    }
+  ],
+  "categories": ["responsive", "overlay", "hover-card", "demo"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo showcasing `<ResponsiveHoverCard>` entity cards and `<ResponsiveLinkHoverCard>` default vs opted-in touch link previews.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

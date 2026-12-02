@@ -14,7 +14,11 @@ const ALIAS_ROOTS: ReadonlyArray<{
   {
     prefix: "@/components/ui/",
     directories: [
-      path.resolve(rootDir, "registry/base/ui"),
+      path.resolve(rootDir, "registry/base/ui/foundation"),
+      path.resolve(rootDir, "registry/base/ui/overlays"),
+      path.resolve(rootDir, "registry/base/ui/menus"),
+      path.resolve(rootDir, "registry/base/ui/pickers"),
+      path.resolve(rootDir, "registry/base/ui/navigation"),
       path.resolve(rootDir, "src/components/ui"),
     ],
   },

@@ -1,0 +1,28 @@
+{
+  "name": "selection-commit",
+  "type": "registry:ui",
+  "title": "Selection Commit Foundation",
+  "description": "Shared zero-effect Selection Commit engine (useSelectionCommit, resolveCommitMode, fast Object.is / Set / Date / DateRange comparators), React 19 SelectionCommitContext ({ state, actions, meta }) for standalone and hub-injected slice DI, and composable sticky footer and action primitives (SelectionCommitFooter, Apply, Clear, Reset, Cancel) built on host Button.",
+  "dependencies": ["cn"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/base/lib/selection-commit-core.ts",
+      "type": "registry:lib"
+    },
+    {
+      "path": "registry/base/ui/foundation/selection-commit.tsx",
+      "type": "registry:ui",
+      "target": "@ui/selection-commit.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Selection Commit and Staged Draft lifecycle foundation wrapping unmodified host `Button` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -16,11 +16,25 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/components/ui/*": ["./src/components/ui/*", "./registry/base/ui/*"],
+      "@/components/ui/*": [
+        "./src/components/ui/*",
+        "./registry/base/ui/foundation/*",
+        "./registry/base/ui/overlays/*",
+        "./registry/base/ui/menus/*",
+        "./registry/base/ui/pickers/*",
+        "./registry/base/ui/navigation/*"
+      ],
       "@/lib/*": ["./src/lib/*", "./registry/base/lib/*"],
       "@/hooks/*": ["./src/hooks/*", "./registry/base/hooks/*"],
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "registry", "tests", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "dev",
+    "registry",
+    "tests",
+    "vite.config.ts",
+    "vitest.config.ts"
+  ]
 }

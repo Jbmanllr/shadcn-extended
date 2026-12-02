@@ -1,0 +1,270 @@
+import { createRef } from "react"
+import { renderToString } from "react-dom/server"
+import { subDays } from "date-fns/subDays"
+import type { DateRange } from "react-day-picker"
+import { describe, expect, it } from "vitest"
+
+import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDatePickerCalendar,
+  ResponsiveDatePickerPreset,
+  ResponsiveDatePickerTrigger,
+  ResponsiveDatePickerValue,
+} from "@/components/ui/responsive-date-picker"
+import {
+  ResponsiveDateRangePicker,
+  ResponsiveDateRangePickerApply,
+  ResponsiveDateRangePickerCalendar,
+  ResponsiveDateRangePickerCancel,
+  ResponsiveDateRangePickerClear,
+  ResponsiveDateRangePickerClose,
+  ResponsiveDateRangePickerContent,
+  ResponsiveDateRangePickerDescription,
+  ResponsiveDateRangePickerFooter,
+  ResponsiveDateRangePickerHeader,
+  ResponsiveDateRangePickerPreset,
+  ResponsiveDateRangePickerPresets,
+  ResponsiveDateRangePickerReset,
+  ResponsiveDateRangePickerTitle,
+  ResponsiveDateRangePickerTrigger,
+  ResponsiveDateRangePickerValue,
+} from "@/components/ui/responsive-date-range-picker"
+import { ResponsiveDateRangePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
+
+describe("ResponsiveDateRangePicker SSR", () => {
+  it("renders closed trigger with custom placeholder and zero hardcoded English text across all 16 parts", () => {
+    const html = renderToString(
+      <ResponsiveDateRangePicker>
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Choisir une periode" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Periode
+            </ResponsiveDateRangePickerTitle>
+            <ResponsiveDateRangePickerDescription>
+              Selectionner une plage de dates
+            </ResponsiveDateRangePickerDescription>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerPresets>
+            <ResponsiveDateRangePickerPreset
+              value={(today) => ({ from: subDays(today, 6), to: today })}
+            >
+              7 derniers jours
+            </ResponsiveDateRangePickerPreset>
+          </ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter>
+            <ResponsiveDateRangePickerClear>
+              Effacer
+            </ResponsiveDateRangePickerClear>
+            <ResponsiveDateRangePickerReset>
+              Reinitialiser
+            </ResponsiveDateRangePickerReset>
+            <ResponsiveDateRangePickerCancel>
+              Annuler
+            </ResponsiveDateRangePickerCancel>
+            <ResponsiveDateRangePickerApply>
+              Appliquer
+            </ResponsiveDateRangePickerApply>
+          </ResponsiveDateRangePickerFooter>
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain("Choisir une periode")
+    expect(html).toContain('data-placeholder=""')
+    expect(html).not.toContain("Pick a date")
+    expect(html).not.toContain("Select a date")
+    expect(html).not.toContain("Apply")
+    expect(html).not.toContain("Clear")
+  })
+
+  it("formats committed DateRange via cached Intl.DateTimeFormat.formatRange honoring locale and IANA timeZone on SSR", () => {
+    // 2026-07-15T23:30:00Z is July 16 in Asia/Tokyo (+09:00) and July 15 in UTC
+    const range: DateRange = {
+      from: new Date("2026-07-15T23:30:00.000Z"),
+      to: new Date("2026-07-20T23:30:00.000Z"),
+    }
+    const expectedTokyo = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeZone: "Asia/Tokyo",
+    }).formatRange(range.from!, range.to!)
+    const expectedFr = new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).formatRange(range.from!, range.to!)
+
+    const tokyoHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        locale={{ code: "en-US" }}
+        timeZone="Asia/Tokyo"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(tokyoHtml).toContain(expectedTokyo)
+
+    const frHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        locale={{ code: "fr-FR" }}
+        timeZone="UTC"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(frHtml).toContain(expectedFr)
+  })
+
+  it("supports format and children overrides, empty range fallback, and optional aria-live slot", () => {
+    const range: DateRange = {
+      from: new Date("2026-07-10T12:00:00.000Z"),
+      to: new Date("2026-07-18T12:00:00.000Z"),
+    }
+
+    const formattedHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        getSelectionAnnouncement={(r) =>
+          r?.from && r.to
+            ? `Range:${r.from.getUTCDate()}-${r.to.getUTCDate()}`
+            : ""
+        }
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue
+            format={(r) =>
+              `Custom:${r.from?.getUTCDate()}-${r.to?.getUTCDate()}`
+            }
+          />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerClose />
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(formattedHtml).toContain("Custom:10-18")
+    expect(formattedHtml).toContain('aria-live="polite"')
+
+    const renderPropHtml = renderToString(
+      <ResponsiveDateRangePicker defaultValue={range}>
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue>
+            {(r) =>
+              r?.from && r.to
+                ? `Fn:${r.from.getUTCMonth() + 1}/${r.from.getUTCDate()}..${r.to.getUTCDate()}`
+                : "Empty"
+            }
+          </ResponsiveDateRangePickerValue>
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(renderPropHtml).toContain("Fn:7/10..18")
+
+    const emptyObjectHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={{ from: undefined, to: undefined }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="No range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(emptyObjectHtml).toContain("No range")
+    expect(emptyObjectHtml).toContain('data-placeholder=""')
+  })
+
+  it("renders ResponsiveDateRangePickerDemo cleanly during SSR without duplicate data-date-* attributes", () => {
+    const html = renderToString(<ResponsiveDateRangePickerDemo />)
+    expect(html).toContain('data-date-range-picker-trigger=""')
+    expect(html).not.toContain('data-date-picker-trigger=""')
+    expect(html).toContain('data-slot="date-range-picker-value"')
+  })
+
+  it("renders range presets with aria-current and range calendar with ref and no dark:hover:text-foreground", () => {
+    const today = new Date(2026, 6, 20)
+    const range: DateRange = { from: subDays(today, 6), to: today }
+    const calendarRef = createRef<HTMLDivElement>()
+    const html = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        defaultMonth={new Date(2026, 5, 1)}
+        today={today}
+      >
+        <ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerPreset
+            value={(d) => ({ from: subDays(d, 6), to: d })}
+          >
+            Last 7 days
+          </ResponsiveDateRangePickerPreset>
+        </ResponsiveDateRangePickerPresets>
+        <ResponsiveDateRangePickerCalendar ref={calendarRef} />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain('aria-label="Date presets"')
+    expect(html).toContain('aria-current="true"')
+    expect(html).not.toContain("aria-pressed")
+    expect(html).toContain("any-pointer-coarse:min-h-11")
+    expect(html).not.toContain("dark:hover:text-foreground")
+  })
+
+  it("throws when single-date sub-components are nested inside ResponsiveDateRangePicker", () => {
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerValue />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerTrigger />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerCalendar />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerPreset value={new Date(2026, 6, 15)} />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+  })
+})

@@ -1,0 +1,26 @@
+{
+  "name": "responsive-hover-card",
+  "type": "registry:ui",
+  "title": "Responsive Hover Card",
+  "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), delegating adapted Popover, Drawer, and Sheet Surfaces to ResponsivePopover with zero double-tap traps.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "hover-card",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/use-input-capability"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/overlays/responsive-hover-card.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-hover-card.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "hover-card"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Use `<ResponsiveHoverCard>` for non-link entity cards (defaults `responsive=\"md\"`, `coarseSurface=\"popover\"`, `<button type=\"button\">` trigger) and `<ResponsiveLinkHoverCard>` for `<a href>` link previews (defaults `responsive=\"base\"`, `coarseSurface=\"hover-card\"`, native link navigation on coarse touch; when opted into an adapted Surface, include a reachable `<a href>` inside `<ResponsiveHoverCardContent>`).",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

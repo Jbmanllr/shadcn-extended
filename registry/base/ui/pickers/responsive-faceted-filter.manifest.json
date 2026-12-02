@@ -1,0 +1,32 @@
+{
+  "name": "responsive-faceted-filter",
+  "type": "registry:ui",
+  "title": "Responsive Faceted Filter",
+  "description": "State-agnostic dual-mode faceted filter built on @base-ui/react/combobox and ResponsivePopover with O(1) Map/Set badges and counts, optional search input for searchless facets, inline Empty/Loading/Status, touch-safe initialFocus, Staged Draft commits on Drawer and Sheet, and zero-boilerplate ResponsiveFilters hub slice DI.",
+  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "registryDependencies": [
+    "badge",
+    "button",
+    "input-group",
+    "separator",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/use-input-capability",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/responsive-filters-context"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-faceted-filter.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "filters", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Works standalone (composing `ResponsivePopover` with `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `ResponsiveFilters` via `SelectionCommitContext` slice DI without depending on `responsive-filters`, `responsive-action-sheet`, or `responsive-command`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

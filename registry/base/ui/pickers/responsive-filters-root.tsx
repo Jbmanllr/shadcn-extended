@@ -1,0 +1,1399 @@
+"use client"
+
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react"
+import { createPortal } from "react-dom"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { useRender } from "@base-ui/react/use-render"
+import { ChevronRightIcon, ListFilterIcon } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerClose, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  ActionSheetSubHeader,
+  useActionSheetDrilldownController,
+  useNestedDrawerFinalFocus,
+  useOptionalActionSheetDrilldown,
+  useSafeDrilldownReset,
+  type ActionSheetDrilldownController,
+} from "@/components/ui/responsive-action-sheet"
+import {
+  ResponsiveDrawerContentShell,
+  ResponsiveOverlayProvider,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useResponsiveOverlayController,
+  useTitleRegistry,
+  type ResponsiveDrawerOptions,
+  type ResponsiveOverlayChangeEventDetails,
+  type ResponsiveOverlayPrimitiveActions,
+  type ResponsiveSheetOptions,
+} from "@/components/ui/responsive-overlay"
+import {
+  createTouchSafeInitialFocus,
+  useTouchSafeInitialFocus,
+  type PickerInitialFocusTarget,
+  type PickerInteractionType,
+} from "@/components/ui/responsive-picker-frame"
+import {
+  STAGED_ADAPTED_COMMIT_DEFAULTS,
+  SelectionCommitProvider,
+  useSelectionCommit,
+  type SelectionCommitContextValue,
+  type SelectionCommitInput,
+  type SelectionCommitOpenChangeDetails,
+  type StagedDismissPolicy,
+} from "@/components/ui/selection-commit"
+import { Sheet } from "@/components/ui/sheet"
+import {
+  toDrawerSwipeDirection,
+  type Breakpoint,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
+} from "@/lib/responsive-engine"
+import {
+  ResponsiveFiltersProvider,
+  areFilterRecordsEqual,
+  countActiveFilters,
+  countFilterSlice,
+  createFacetItems,
+  createResponsiveFiltersStore,
+  deriveEmptyFilters,
+  resolveSliceEmptyValue,
+  useResponsiveFilterSlice,
+  useResponsiveFilters,
+  useResponsiveFiltersActions,
+  useResponsiveFiltersSelector,
+  type CountActiveFiltersOptions,
+  type FilterRecord,
+  type HubFacetShellProps,
+  type ResponsiveFiltersContextValue,
+  type ResponsiveFiltersMeta,
+  type ResponsiveFiltersState,
+  type ResponsiveFiltersStore,
+  type ResponsiveFiltersSurface,
+} from "@/lib/responsive-filters-context"
+
+export {
+  areFilterRecordsEqual,
+  countActiveFilters,
+  countFilterSlice,
+  createFacetItems,
+  useResponsiveFilterSlice,
+  useResponsiveFilters,
+  type CountActiveFiltersOptions,
+  type FilterRecord,
+  type ResponsiveFiltersContextValue,
+  type ResponsiveFiltersSurface,
+}
+
+export type ResponsiveFiltersChangeEventDetails =
+  | DrawerPrimitive.Root.ChangeEventDetails
+  | DialogPrimitive.Root.ChangeEventDetails
+  | ResponsiveOverlayChangeEventDetails
+
+export type ResponsiveFiltersActions = ResponsiveOverlayPrimitiveActions
+
+export type ResponsiveFiltersDrawerProps = ResponsiveDrawerOptions
+
+export type ResponsiveFiltersSheetProps = ResponsiveSheetOptions
+
+const DEFAULT_FILTERS_MODAL: Readonly<
+  Record<ResponsiveFiltersSurface, OverlayModalMode>
+> = Object.freeze({
+  bar: false,
+  drawer: true,
+  sheet: true,
+})
+
+const CHEVRON_RIGHT_ICON = (
+  <ChevronRightIcon
+    aria-hidden="true"
+    className="size-4 shrink-0 text-muted-foreground"
+  />
+)
+
+export const LIST_FILTER_ICON = (
+  <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
+)
+
+const HUB_FACET_TRIGGER_ROW_CLASS =
+  "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent/80"
+
+const HUB_FACET_HEADER_ACTION_CLASS =
+  "relative shrink-0 px-2.5 after:absolute after:-inset-1.5"
+
+interface ActiveFacetEntry {
+  readonly surface: ResponsiveFiltersSurface
+  readonly facetId: string
+}
+
+interface ResponsiveFiltersInternalContextValue {
+  readonly countMode: CountActiveFiltersOptions["mode"]
+  readonly backLabel: string
+  readonly doneLabel: string
+  readonly clearFacetLabel: string
+  readonly showSwipeHandle: boolean | undefined
+  readonly drilldownController: ActionSheetDrilldownController
+  readonly handleSheetRootSectionChange: (sectionId: string | null) => void
+  readonly registerTitle: (id?: string) => () => void
+}
+
+const ResponsiveFiltersInternalContext =
+  createContext<ResponsiveFiltersInternalContextValue | null>(null)
+
+export const ResponsiveFiltersTitlePresenceContext =
+  createContext<boolean>(false)
+
+export interface ResponsiveFiltersContentMetaValue {
+  readonly showCloseButton: boolean
+}
+
+const DEFAULT_CONTENT_META: ResponsiveFiltersContentMetaValue = Object.freeze({
+  showCloseButton: true,
+})
+
+export const ResponsiveFiltersContentMetaContext =
+  createContext<ResponsiveFiltersContentMetaValue>(DEFAULT_CONTENT_META)
+
+export function useResponsiveFiltersInternal(): ResponsiveFiltersInternalContextValue {
+  const ctx = use(ResponsiveFiltersInternalContext)
+  if (ctx === null) {
+    throw new Error(
+      "ResponsiveFilters sub-components must be used within <ResponsiveFilters>.",
+    )
+  }
+  return ctx
+}
+
+function isUpdater<T>(next: T | ((prev: T) => T)): next is (prev: T) => T {
+  return typeof next === "function"
+}
+
+function getFilterShapeSignature(source: FilterRecord | undefined): string {
+  if (source === undefined) {
+    return ""
+  }
+  const parts: string[] = []
+  for (const [key, entry] of Object.entries(source)) {
+    let kind: string
+    if (Array.isArray(entry)) {
+      kind = "arr"
+    } else if (entry instanceof Set) {
+      kind = "set"
+    } else if (entry === null) {
+      kind = "null"
+    } else if (entry instanceof Date) {
+      kind = "date"
+    } else if (typeof entry === "object") {
+      const subKeys = Object.keys(entry)
+      const isRange =
+        subKeys.length > 0 && subKeys.every((k) => k === "from" || k === "to")
+      kind = isRange ? "range" : "obj"
+    } else {
+      kind = typeof entry
+    }
+    parts.push(`${key}:${kind}`)
+  }
+  return parts.join("|")
+}
+
+function resolveTargetElement(
+  target: PickerInitialFocusTarget | undefined,
+): HTMLElement | null {
+  if (target === undefined) {
+    return null
+  }
+  return typeof target === "function" ? target() : target.current
+}
+
+// ---------------------------------------------------------------------------
+// Shared Hub Facet Chrome (Trigger Row, Sub-Header Trailing Actions, Shells)
+// ---------------------------------------------------------------------------
+
+interface FacetTriggerRowContentProps {
+  readonly icon?: ReactNode | undefined
+  readonly title: ReactNode
+  readonly summary?: ReactNode | undefined
+  readonly activeCount: number
+}
+
+function FacetTriggerRowContent({
+  icon,
+  title,
+  summary,
+  activeCount,
+}: FacetTriggerRowContentProps) {
+  return (
+    <>
+      {icon ? (
+        <span
+          aria-hidden="true"
+          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg:not([class*='size-'])]:size-4"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium text-foreground">{title}</span>
+        {summary ? (
+          <span
+            data-slot="responsive-filters-facet-summary"
+            className="truncate text-xs text-muted-foreground"
+          >
+            {summary}
+          </span>
+        ) : null}
+      </span>
+      {activeCount > 0 ? (
+        <Badge
+          variant="secondary"
+          data-filters-part="facet-count"
+          className="ml-auto shrink-0 rounded-sm font-normal tabular-nums"
+        >
+          {activeCount}
+          <span className="sr-only"> selected</span>
+        </Badge>
+      ) : null}
+      {CHEVRON_RIGHT_ICON}
+    </>
+  )
+}
+
+interface HubFacetTriggerRowProps {
+  readonly surface: "drawer" | "sheet"
+  readonly name: string
+  readonly icon?: ReactNode | undefined
+  readonly title: ReactNode
+  readonly summary?: ReactNode | undefined
+  readonly activeCount: number
+  readonly isActive?: boolean | undefined
+  readonly buttonRef: Ref<HTMLButtonElement>
+  readonly onPointerDown?:
+    ((event: PointerEvent<HTMLButtonElement>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: KeyboardEvent<HTMLButtonElement>) => void) | undefined
+  readonly onClick?:
+    ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
+}
+
+function SheetFacetTriggerRow({
+  name,
+  icon,
+  title,
+  summary,
+  activeCount,
+  isActive = false,
+  buttonRef,
+  onPointerDown,
+  onKeyDown,
+  onClick,
+}: Omit<HubFacetTriggerRowProps, "surface">) {
+  const rowContent = (
+    <FacetTriggerRowContent
+      icon={icon}
+      title={title}
+      summary={summary}
+      activeCount={activeCount}
+    />
+  )
+
+  return useRender<Record<string, never>, HTMLButtonElement>({
+    defaultTagName: "button",
+    ref: buttonRef,
+    props: {
+      type: "button",
+      "data-slot": "responsive-filters-facet-trigger",
+      "data-facet": name,
+      "data-surface": "sheet",
+      "data-active": activeCount > 0 ? "" : undefined,
+      "aria-expanded": isActive,
+      onPointerDown,
+      onKeyDown,
+      onClick,
+      className: HUB_FACET_TRIGGER_ROW_CLASS,
+      children: rowContent,
+    },
+  })
+}
+
+function HubFacetTriggerRow({
+  surface,
+  name,
+  icon,
+  title,
+  summary,
+  activeCount,
+  isActive = false,
+  buttonRef,
+  onPointerDown,
+  onKeyDown,
+  onClick,
+}: HubFacetTriggerRowProps) {
+  if (surface === "drawer") {
+    return (
+      <DrawerTrigger
+        ref={buttonRef}
+        type="button"
+        data-slot="responsive-filters-facet-trigger"
+        data-facet={name}
+        data-surface="drawer"
+        data-active={activeCount > 0 ? "" : undefined}
+        className={HUB_FACET_TRIGGER_ROW_CLASS}
+      >
+        <FacetTriggerRowContent
+          icon={icon}
+          title={title}
+          summary={summary}
+          activeCount={activeCount}
+        />
+      </DrawerTrigger>
+    )
+  }
+
+  return (
+    <SheetFacetTriggerRow
+      name={name}
+      icon={icon}
+      title={title}
+      summary={summary}
+      activeCount={activeCount}
+      isActive={isActive}
+      buttonRef={buttonRef}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+      onClick={onClick}
+    />
+  )
+}
+
+interface HubFacetTrailingActionsProps {
+  readonly surface: "drawer" | "sheet"
+  readonly canClear: boolean
+  readonly onClear?: (() => void) | undefined
+  readonly onClearFocusFallback: () => HTMLElement | null
+  readonly clearFacetLabel: string
+  readonly doneLabel: string
+  readonly onDone?: (() => void) | undefined
+}
+
+function HubFacetTrailingActions({
+  surface,
+  canClear,
+  onClear,
+  onClearFocusFallback,
+  clearFacetLabel,
+  doneLabel,
+  onDone,
+}: HubFacetTrailingActionsProps) {
+  const handleClearClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!canClear || onClear === undefined) {
+      return
+    }
+    const wasFocused = document.activeElement === event.currentTarget
+    onClear()
+    if (wasFocused) {
+      const fallbackTarget = onClearFocusFallback()
+      if (fallbackTarget !== null && fallbackTarget.isConnected) {
+        fallbackTarget.focus()
+      }
+    }
+  }
+
+  return (
+    <>
+      {onClear !== undefined ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          disabled={!canClear}
+          data-filters-part="facet-clear"
+          onClick={handleClearClick}
+          className={HUB_FACET_HEADER_ACTION_CLASS}
+        >
+          {clearFacetLabel}
+        </Button>
+      ) : null}
+      {surface === "drawer" ? (
+        <DrawerClose
+          data-filters-part="facet-done"
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="lg"
+              className={HUB_FACET_HEADER_ACTION_CLASS}
+            />
+          }
+        >
+          {doneLabel}
+        </DrawerClose>
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          size="lg"
+          data-filters-part="facet-done"
+          onClick={onDone}
+          className={HUB_FACET_HEADER_ACTION_CLASS}
+        >
+          {doneLabel}
+        </Button>
+      )}
+    </>
+  )
+}
+
+interface DrawerFacetShellSnapshot {
+  readonly isOpen: boolean
+  readonly hubOpen: boolean
+  readonly edge: EdgeDirection
+}
+
+function areDrawerFacetSnapshotsEqual(
+  a: DrawerFacetShellSnapshot,
+  b: DrawerFacetShellSnapshot,
+): boolean {
+  return a.isOpen === b.isOpen && a.hubOpen === b.hubOpen && a.edge === b.edge
+}
+
+/**
+ * Mobile Drawer facet shell mounting a React-tree-nested host `<Drawer>`
+ * inheriting the parent hub's Edge Direction (`--nested-drawers`,
+ * `--stack-scale`, `isTopmost` isolation, per-facet `VirtualKeyboardProvider`,
+ * and shared `ActionSheetSubHeader` with persistent Clear / Done controls).
+ */
+function DrawerHubFacetShell({
+  name,
+  title,
+  icon,
+  activeCount,
+  summary,
+  canClear = false,
+  onClear,
+  initialFocusTargetRef,
+  children,
+}: HubFacetShellProps) {
+  const selectDrawerState = useCallback(
+    (state: ResponsiveFiltersState): DrawerFacetShellSnapshot => ({
+      isOpen:
+        state.surface === "drawer" && state.open && state.activeFacet === name,
+      hubOpen: state.open,
+      edge: state.edge ?? "bottom",
+    }),
+    [name],
+  )
+  const { isOpen, hubOpen, edge } = useResponsiveFiltersSelector(
+    selectDrawerState,
+    areDrawerFacetSnapshotsEqual,
+  )
+  const { openFacet, closeFacet } = useResponsiveFiltersActions()
+  const internal = useResponsiveFiltersInternal()
+
+  const rowButtonRef = useRef<HTMLButtonElement | null>(null)
+  const backButtonRef = useRef<HTMLButtonElement | null>(null)
+  const nestedPopupRef = useRef<HTMLDivElement | null>(null)
+  const isOpenRef = useRef(isOpen)
+  const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
+
+  useIsomorphicLayoutEffect(() => {
+    isOpenRef.current = isOpen
+    initialFocusTargetHolderRef.current = initialFocusTargetRef
+  }, [initialFocusTargetRef, isOpen])
+
+  const getTriggerElement = useCallback(() => rowButtonRef.current, [])
+  const resolveNestedFocusTarget = useCallback(
+    () => resolveTargetElement(initialFocusTargetHolderRef.current),
+    [],
+  )
+  const resolveClearFocusFallback = useCallback(
+    () =>
+      resolveTargetElement(initialFocusTargetHolderRef.current) ??
+      backButtonRef.current,
+    [],
+  )
+
+  const nestedInitialFocus = useTouchSafeInitialFocus(
+    resolveNestedFocusTarget,
+    nestedPopupRef,
+  )
+  const nestedFinalFocus = useNestedDrawerFinalFocus({
+    parentOpen: hubOpen,
+    getTriggerElement,
+  })
+
+  const handleNestedOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (nextOpen) {
+        openFacet(name)
+      } else if (isOpenRef.current) {
+        closeFacet()
+      }
+    },
+    [closeFacet, name, openFacet],
+  )
+
+  const accessibleFacetLabel =
+    typeof title === "string" && title.length > 0 ? title : name || "Filter"
+
+  return (
+    <Drawer
+      open={isOpen}
+      onOpenChange={handleNestedOpenChange}
+      swipeDirection={toDrawerSwipeDirection(edge)}
+      showSwipeHandle={internal.showSwipeHandle}
+    >
+      <HubFacetTriggerRow
+        surface="drawer"
+        name={name}
+        icon={icon}
+        title={title}
+        summary={summary}
+        activeCount={activeCount}
+        buttonRef={rowButtonRef}
+      />
+
+      <ResponsiveDrawerContentShell
+        ref={nestedPopupRef}
+        edge={edge}
+        open={isOpen}
+        initialFocus={nestedInitialFocus}
+        finalFocus={nestedFinalFocus}
+        componentName="ResponsiveFiltersFacet"
+        innerDataSlot="responsive-filters-facet-inner"
+        innerClassName="data-[edge=bottom]:pb-0"
+        data-filters-part="facet-content"
+        data-facet={name}
+        aria-label={accessibleFacetLabel}
+        className="gap-0 overflow-hidden p-0"
+      >
+        <ActionSheetSubHeader
+          surface="drawer"
+          title={title}
+          backLabel={internal.backLabel}
+          backButtonRef={backButtonRef}
+          clearSheetCloseButton={false}
+          data-filters-part="facet-header"
+          trailingActions={
+            <HubFacetTrailingActions
+              surface="drawer"
+              canClear={canClear}
+              onClear={onClear}
+              onClearFocusFallback={resolveClearFocusFallback}
+              clearFacetLabel={internal.clearFacetLabel}
+              doneLabel={internal.doneLabel}
+            />
+          }
+        />
+        <div
+          data-slot="responsive-filters-facet-body"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          {children}
+        </div>
+      </ResponsiveDrawerContentShell>
+    </Drawer>
+  )
+}
+
+interface SheetFacetShellSnapshot {
+  readonly isActive: boolean
+  readonly isSheetRootOpen: boolean
+}
+
+function areSheetFacetSnapshotsEqual(
+  a: SheetFacetShellSnapshot,
+  b: SheetFacetShellSnapshot,
+): boolean {
+  return a.isActive === b.isActive && a.isSheetRootOpen === b.isSheetRootOpen
+}
+
+/**
+ * Single-portal Sheet facet shell consuming Tier 1 `ActionSheetDrilldownProvider`
+ * (zero nested Sheets, zero double backdrops, zero `motion/react`):
+ * - Portals active facet content (`role="region"` + `aria-labelledby` bound to
+ *   `ActionSheetSubHeader`'s `<h3>`) into the internal drill-down slot.
+ * - Gates initial focus activation on `isPanelMounted = isActive && slotElement !== null`
+ *   so opening a closed Sheet directly to a facet focuses cleanly without racing.
+ * - Coordinates Back button & trigger elements with `ActionSheetDrilldownProvider`.
+ */
+function SheetHubFacetShell({
+  name,
+  title,
+  icon,
+  activeCount,
+  summary,
+  canClear = false,
+  onClear,
+  initialFocusTargetRef,
+  children,
+}: HubFacetShellProps) {
+  const selectSheetState = useCallback(
+    (state: ResponsiveFiltersState): SheetFacetShellSnapshot => ({
+      isActive:
+        state.surface === "sheet" && state.open && state.activeFacet === name,
+      isSheetRootOpen:
+        state.surface === "sheet" && state.open && state.activeFacet === null,
+    }),
+    [name],
+  )
+  const { isActive, isSheetRootOpen } = useResponsiveFiltersSelector(
+    selectSheetState,
+    areSheetFacetSnapshotsEqual,
+  )
+  const { openFacet, closeFacet } = useResponsiveFiltersActions()
+  const internal = useResponsiveFiltersInternal()
+  const contentMeta = use(ResponsiveFiltersContentMetaContext)
+  const drilldown = useOptionalActionSheetDrilldown()
+  const headingId = useId()
+
+  const slotElement = drilldown?.meta.slotElement ?? null
+  const isPanelMounted = isActive && slotElement !== null
+
+  const rowButtonRef = useRef<HTMLButtonElement | null>(null)
+  const backButtonRef = useRef<HTMLButtonElement | null>(null)
+  const prevPanelMountedRef = useRef<boolean>(false)
+  const rowInteractionTypeRef = useRef<PickerInteractionType>("")
+  const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
+
+  const setDrilldownTrigger = drilldown?.meta.setTriggerElement
+
+  const attachDrilldownTrigger = useCallback(
+    (node: HTMLButtonElement | null) => {
+      setDrilldownTrigger?.(name, node)
+    },
+    [name, setDrilldownTrigger],
+  )
+
+  const mergedRowButtonRef = useMergedRefs(rowButtonRef, attachDrilldownTrigger)
+  // Keep `backButtonRef` local to `SheetHubFacetShell` so `createTouchSafeInitialFocus`
+  // remains the single focus owner (focusing search inputs on fine pointer and Back on touch)
+  // without `ActionSheetDrilldownProvider` overriding it to Back unconditionally.
+  const mergedBackButtonRef = backButtonRef
+
+  useIsomorphicLayoutEffect(() => {
+    initialFocusTargetHolderRef.current = initialFocusTargetRef
+  }, [initialFocusTargetRef])
+
+  useIsomorphicLayoutEffect(() => {
+    const wasPanelMounted = prevPanelMountedRef.current
+    prevPanelMountedRef.current = isPanelMounted
+
+    if (isPanelMounted && !wasPanelMounted) {
+      const interactionType = rowInteractionTypeRef.current
+      rowInteractionTypeRef.current = ""
+      const resolveFocus = createTouchSafeInitialFocus(
+        () => resolveTargetElement(initialFocusTargetHolderRef.current),
+        backButtonRef,
+      )
+      const target = resolveFocus(interactionType)
+      if (target instanceof HTMLElement && target.isConnected) {
+        target.focus()
+      }
+      return
+    }
+
+    if (wasPanelMounted && !isPanelMounted && isSheetRootOpen) {
+      const triggerEl = rowButtonRef.current
+      if (
+        triggerEl !== null &&
+        triggerEl.isConnected &&
+        document.activeElement !== triggerEl
+      ) {
+        triggerEl.focus()
+      }
+    }
+  }, [isPanelMounted, isSheetRootOpen])
+
+  const resolveClearFocusFallback = useCallback(
+    () =>
+      resolveTargetElement(initialFocusTargetHolderRef.current) ??
+      backButtonRef.current,
+    [],
+  )
+
+  const handleRowPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    const type: PickerInteractionType =
+      event.pointerType === "touch"
+        ? "touch"
+        : event.pointerType === "pen"
+          ? "pen"
+          : "mouse"
+    rowInteractionTypeRef.current = type
+  }
+
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "Enter" || event.key === " ") {
+      rowInteractionTypeRef.current = "keyboard"
+    }
+  }
+
+  const handleRowClick = (event: MouseEvent<HTMLButtonElement>) => {
+    const label =
+      typeof title === "string" && title.length > 0
+        ? title
+        : (event.currentTarget.textContent?.trim() ?? name)
+
+    if (drilldown !== null) {
+      drilldown.actions.push({
+        id: name,
+        title: label,
+        triggerElement: event.currentTarget,
+      })
+      return
+    }
+    openFacet(name)
+  }
+
+  const handleBack = () => {
+    if (drilldown !== null && drilldown.state.depth > 0) {
+      drilldown.actions.pop()
+      return
+    }
+    closeFacet()
+  }
+
+  return (
+    <>
+      <HubFacetTriggerRow
+        surface="sheet"
+        name={name}
+        icon={icon}
+        title={title}
+        summary={summary}
+        activeCount={activeCount}
+        isActive={isActive}
+        buttonRef={mergedRowButtonRef}
+        onPointerDown={handleRowPointerDown}
+        onKeyDown={handleRowKeyDown}
+        onClick={handleRowClick}
+      />
+
+      {isPanelMounted
+        ? createPortal(
+            <div
+              role="region"
+              aria-labelledby={headingId}
+              data-slot="responsive-filters-facet-content"
+              data-filters-part="facet-content"
+              data-facet={name}
+              data-surface="sheet"
+              className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+            >
+              <ActionSheetSubHeader
+                surface="sheet"
+                title={title}
+                titleId={headingId}
+                backLabel={internal.backLabel}
+                onBack={handleBack}
+                backButtonRef={mergedBackButtonRef}
+                clearSheetCloseButton={contentMeta.showCloseButton}
+                data-filters-part="facet-header"
+                trailingActions={
+                  <HubFacetTrailingActions
+                    surface="sheet"
+                    canClear={canClear}
+                    onClear={onClear}
+                    onClearFocusFallback={resolveClearFocusFallback}
+                    clearFacetLabel={internal.clearFacetLabel}
+                    doneLabel={internal.doneLabel}
+                    onDone={handleBack}
+                  />
+                }
+              />
+              <div
+                data-slot="responsive-filters-facet-body"
+                className="flex min-h-0 flex-1 flex-col overflow-hidden"
+              >
+                {children}
+              </div>
+            </div>,
+            slotElement,
+          )
+        : null}
+    </>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// ResponsiveFilters Root
+// ---------------------------------------------------------------------------
+
+export interface ResponsiveFiltersProps<
+  TFilters extends FilterRecord = FilterRecord,
+  TBreakpoint extends string = Breakpoint,
+> {
+  readonly value?: TFilters | undefined
+  readonly defaultValue?: TFilters | undefined
+  readonly emptyValue?: TFilters | undefined
+  readonly onValueChange?: ((value: TFilters) => void) | undefined
+  readonly responsive?: ResponsiveOverlayInput<"bar", TBreakpoint> | undefined
+  readonly commitMode?: SelectionCommitInput | undefined
+  readonly dismissPolicy?: StagedDismissPolicy | undefined
+  readonly countMode?: CountActiveFiltersOptions["mode"] | undefined
+  readonly open?: boolean | undefined
+  readonly defaultOpen?: boolean | undefined
+  readonly onOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: ResponsiveFiltersChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?: RefObject<ResponsiveFiltersActions | null> | undefined
+  readonly modal?: ResponsiveModalProp<ResponsiveFiltersSurface> | undefined
+  readonly drawerProps?: ResponsiveFiltersDrawerProps | undefined
+  readonly sheetProps?: ResponsiveFiltersSheetProps | undefined
+  readonly onActiveFacetChange?: ((facetId: string | null) => void) | undefined
+  readonly isDraftValid?: ((value: TFilters) => boolean) | undefined
+  readonly onCancel?:
+    | ((draft: TFilters, details?: SelectionCommitOpenChangeDetails) => void)
+    | undefined
+  readonly onDirtyDismissAttempt?:
+    ((details: SelectionCommitOpenChangeDetails) => void) | undefined
+  readonly backLabel?: string | undefined
+  readonly doneLabel?: string | undefined
+  readonly clearFacetLabel?: string | undefined
+  readonly children?: ReactNode | undefined
+}
+
+/**
+ * State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`):
+ * - Lifts combined `TFilters` state into one root `useSelectionCommit<TFilters>`
+ *   (`commitMode` defaulting to `{ native: "immediate", drawer: "staged", sheet: "staged" }`).
+ * - Mounts `ResponsiveFiltersProvider` backed by `createResponsiveFiltersStore`
+ *   so toggling Filter A re-renders ONLY Filter A's slice (zero O(N) sibling
+ *   re-renders).
+ * - Adapts seamlessly between inline `"bar"` popovers, React-tree-nested Base UI
+ *   `<Drawer>` sub-panels, and single-portal `<Sheet>` drill-down via Tier 1
+ *   `ActionSheetDrilldownProvider` (zero `motion/react`).
+ */
+export function ResponsiveFilters<
+  TFilters extends FilterRecord = FilterRecord,
+  TBreakpoint extends string = Breakpoint,
+>({
+  value: valueProp,
+  defaultValue: defaultValueProp,
+  emptyValue: emptyValueProp,
+  onValueChange,
+  responsive,
+  commitMode,
+  dismissPolicy = "discard",
+  countMode = "values",
+  open,
+  defaultOpen,
+  onOpenChange,
+  onOpenChangeComplete,
+  actionsRef,
+  modal,
+  drawerProps,
+  sheetProps,
+  onActiveFacetChange,
+  isDraftValid,
+  onCancel,
+  onDirtyDismissAttempt,
+  backLabel = "Back",
+  doneLabel = "Done",
+  clearFacetLabel = "Clear",
+  children,
+}: ResponsiveFiltersProps<TFilters, TBreakpoint>) {
+  const drilldownController = useActionSheetDrilldownController()
+
+  const controller = useResponsiveOverlayController<
+    ResponsiveFiltersSurface,
+    ResponsiveFiltersChangeEventDetails,
+    unknown,
+    TBreakpoint
+  >({
+    responsive,
+    nativeSurface: "bar",
+    open,
+    defaultOpen,
+    onOpenChange,
+    modal,
+    defaultModal: DEFAULT_FILTERS_MODAL,
+    drawerSnapPoints: drawerProps,
+    componentName: "ResponsiveFilters",
+    actionsRef,
+  })
+
+  const {
+    resolved,
+    open: controllerOpen,
+    onOpenChange: handleControllerOpenChange,
+  } = controller
+  const { close: closeOverlay, setOpen: setOverlayOpen } =
+    controller.contextValue.actions
+  const surface: ResponsiveFiltersSurface = resolved.surface
+  const edge: EdgeDirection | undefined =
+    "edge" in resolved ? resolved.edge : undefined
+
+  useSafeDrilldownReset(drilldownController, surface)
+
+  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
+  // synchronously during render while keeping root open state and Staged Draft
+  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
+  const [activeFacetEntry, setActiveFacetEntry] =
+    useState<ActiveFacetEntry | null>(null)
+
+  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
+    setActiveFacetEntry(null)
+  }
+
+  const activeFacet: string | null =
+    activeFacetEntry !== null && activeFacetEntry.surface === surface
+      ? activeFacetEntry.facetId
+      : null
+
+  const controllerOpenRef = useRef(controllerOpen)
+
+  useIsomorphicLayoutEffect(() => {
+    controllerOpenRef.current = controllerOpen
+  }, [controllerOpen])
+
+  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
+    onActiveFacetChange?.(null)
+  })
+
+  const prevSurfaceFacetRef = useRef<{
+    readonly surface: ResponsiveFiltersSurface
+    readonly facet: string | null
+  }>({ surface, facet: activeFacet })
+
+  useEffect(() => {
+    const prev = prevSurfaceFacetRef.current
+    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
+    if (
+      prev.surface !== surface &&
+      prev.facet !== null &&
+      activeFacet === null
+    ) {
+      notifySurfaceSwapFacetReset()
+    }
+  }, [activeFacet, surface])
+
+  const { hasMountedTitle: hasTitle, registerTitle } = useTitleRegistry()
+
+  // Stabilize derived empty filters on the filter record's key+shape signature
+  // rather than re-allocating on every controlled `valueProp` update.
+  const shapeSource =
+    emptyValueProp === undefined ? (valueProp ?? defaultValueProp) : undefined
+  const shapeSignature = getFilterShapeSignature(shapeSource)
+  const [derivedEmptyCache, setDerivedEmptyCache] = useState<{
+    readonly signature: string
+    readonly value: Record<string, unknown>
+  }>(() => ({
+    signature: shapeSignature,
+    value: deriveEmptyFilters(shapeSource),
+  }))
+
+  if (
+    emptyValueProp === undefined &&
+    derivedEmptyCache.signature !== shapeSignature
+  ) {
+    setDerivedEmptyCache({
+      signature: shapeSignature,
+      value: deriveEmptyFilters(shapeSource),
+    })
+  }
+
+  const resolvedEmptyValue = (
+    emptyValueProp !== undefined ? emptyValueProp : derivedEmptyCache.value
+  ) as TFilters
+
+  const resolvedEmptyValueRef = useRef<TFilters>(resolvedEmptyValue)
+  useIsomorphicLayoutEffect(() => {
+    resolvedEmptyValueRef.current = resolvedEmptyValue
+  }, [resolvedEmptyValue])
+
+  const isFiltersEmpty = useCallback(
+    (filters: TFilters) => countActiveFilters(filters) === 0,
+    [],
+  )
+
+  const requestClose = useCallback(() => {
+    setActiveFacetEntry(null)
+    onActiveFacetChange?.(null)
+    drilldownController.reset()
+    closeOverlay()
+  }, [closeOverlay, drilldownController, onActiveFacetChange])
+
+  const selectionCommit = useSelectionCommit<TFilters>({
+    value: valueProp,
+    defaultValue: defaultValueProp,
+    isControlled: valueProp !== undefined,
+    emptyValue: resolvedEmptyValue,
+    onValueChange,
+    surface,
+    edge,
+    commitMode,
+    defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+    dismissPolicy,
+    isEqual: areFilterRecordsEqual,
+    isEmpty: isFiltersEmpty,
+    isDraftValid,
+    closeOnCommit: true,
+    closeOnImmediateSelect: false,
+    requestClose,
+    onCancel,
+    onDirtyDismissAttempt,
+  })
+
+  const { handleOpenChange: handleCommitOpenChange } = selectionCommit
+
+  const handleRootOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
+      handleCommitOpenChange(nextOpen, details)
+      handleControllerOpenChange(nextOpen, details)
+      if (!details.isCanceled && !nextOpen) {
+        setActiveFacetEntry(null)
+        onActiveFacetChange?.(null)
+      }
+    },
+    [handleCommitOpenChange, handleControllerOpenChange, onActiveFacetChange],
+  )
+
+  const handleSheetOpenChange = useCallback(
+    (nextOpen: boolean, details: DialogPrimitive.Root.ChangeEventDetails) => {
+      drilldownController.handleSheetOpenChange(
+        nextOpen,
+        details,
+        handleRootOpenChange,
+      )
+    },
+    [drilldownController, handleRootOpenChange],
+  )
+
+  const openFacet = useCallback(
+    (name: string) => {
+      if (surface === "bar") {
+        return
+      }
+      setActiveFacetEntry({ surface, facetId: name })
+      onActiveFacetChange?.(name)
+      if (!controllerOpenRef.current) {
+        setOverlayOpen(true)
+      }
+    },
+    [onActiveFacetChange, setOverlayOpen, surface],
+  )
+
+  const closeFacet = useCallback(() => {
+    setActiveFacetEntry(null)
+    onActiveFacetChange?.(null)
+  }, [onActiveFacetChange])
+
+  const handleSheetRootSectionChange = useCallback(
+    (sectionId: string | null) => {
+      if (sectionId === null) {
+        setActiveFacetEntry(null)
+        onActiveFacetChange?.(null)
+        return
+      }
+      setActiveFacetEntry({ surface: "sheet", facetId: sectionId })
+      onActiveFacetChange?.(sectionId)
+    },
+    [onActiveFacetChange],
+  )
+
+  const selectFilters = selectionCommit.actions.select
+  const commitFilters = selectionCommit.actions.commit
+  const clearAllFilters = selectionCommit.actions.clear
+  const resetAllFilters = selectionCommit.actions.reset
+  const cancelFilters = selectionCommit.actions.cancel
+  const committedFilters = selectionCommit.state.committedValue
+
+  const committedFiltersRef = useRef<TFilters>(committedFilters)
+  useIsomorphicLayoutEffect(() => {
+    committedFiltersRef.current = committedFilters
+  }, [committedFilters])
+
+  const setFilter = useCallback(
+    <K extends keyof TFilters>(
+      name: K,
+      next: TFilters[K] | ((prev: TFilters[K]) => TFilters[K]),
+    ) => {
+      selectFilters((prev) => {
+        const currentSlice = prev[name]
+        const nextSlice = isUpdater(next) ? next(currentSlice) : next
+        if (Object.is(currentSlice, nextSlice)) {
+          return prev
+        }
+        return {
+          ...prev,
+          [name]: nextSlice,
+        }
+      })
+    },
+    [selectFilters],
+  )
+
+  const clearFilter = useCallback(
+    <K extends keyof TFilters>(name: K, sliceEmpty?: TFilters[K]) => {
+      selectFilters((prev) => {
+        const currentSlice = prev[name]
+        const explicitHubEmpty = Object.hasOwn(
+          resolvedEmptyValueRef.current,
+          name,
+        )
+          ? Reflect.get(resolvedEmptyValueRef.current, name)
+          : undefined
+        const nextSlice =
+          sliceEmpty !== undefined
+            ? sliceEmpty
+            : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+        if (Object.is(currentSlice, nextSlice)) {
+          return prev
+        }
+        return {
+          ...prev,
+          [name]: nextSlice,
+        }
+      })
+    },
+    [selectFilters],
+  )
+
+  const resetFilter = useCallback(
+    <K extends keyof TFilters>(name: K) => {
+      selectFilters((prev) => {
+        const committedSlice = committedFiltersRef.current[name]
+        if (Object.is(prev[name], committedSlice)) {
+          return prev
+        }
+        return {
+          ...prev,
+          [name]: committedSlice,
+        }
+      })
+    },
+    [selectFilters],
+  )
+
+  const activeCount = useMemo(
+    () => countActiveFilters(selectionCommit.state.value, { mode: countMode }),
+    [countMode, selectionCommit.state.value],
+  )
+  const committedActiveCount = useMemo(
+    () =>
+      countActiveFilters(selectionCommit.state.committedValue, {
+        mode: countMode,
+      }),
+    [countMode, selectionCommit.state.committedValue],
+  )
+
+  const hasHubState =
+    valueProp !== undefined ||
+    defaultValueProp !== undefined ||
+    onValueChange !== undefined
+
+  const HubFacetShell =
+    surface === "sheet" ? SheetHubFacetShell : DrawerHubFacetShell
+
+  const hubState = useMemo<ResponsiveFiltersState<TFilters>>(
+    () => ({
+      value: selectionCommit.state.value,
+      committedValue: selectionCommit.state.committedValue,
+      mode: selectionCommit.state.mode,
+      isDirty: selectionCommit.state.isDirty,
+      isEmpty: selectionCommit.state.isEmpty,
+      canCommit: selectionCommit.state.canCommit,
+      activeCount,
+      committedActiveCount,
+      surface,
+      edge,
+      open: controllerOpen,
+      activeFacet,
+    }),
+    [
+      activeCount,
+      activeFacet,
+      committedActiveCount,
+      controllerOpen,
+      edge,
+      selectionCommit.state.canCommit,
+      selectionCommit.state.committedValue,
+      selectionCommit.state.isDirty,
+      selectionCommit.state.isEmpty,
+      selectionCommit.state.mode,
+      selectionCommit.state.value,
+      surface,
+    ],
+  )
+
+  const [filtersStore] = useState<ResponsiveFiltersStore<TFilters>>(() =>
+    createResponsiveFiltersStore(hubState),
+  )
+
+  const hubActions = useMemo(
+    () => ({
+      setFilter,
+      clearFilter,
+      resetFilter,
+      commit: commitFilters,
+      clearAll: clearAllFilters,
+      resetAll: resetAllFilters,
+      cancel: cancelFilters,
+      openFacet,
+      closeFacet,
+    }),
+    [
+      cancelFilters,
+      clearAllFilters,
+      clearFilter,
+      closeFacet,
+      commitFilters,
+      openFacet,
+      resetAllFilters,
+      resetFilter,
+      setFilter,
+    ],
+  )
+
+  const selectionCommitActions = selectionCommit.actions
+  const selectionCommitMeta = selectionCommit.meta
+
+  // Keep `hubMeta` referentially stable across filter value edits so slice
+  // consumers reading `ResponsiveFiltersMetaContext` (e.g. `HubFacetShell` or
+  // `hasHubState`) never re-render when sibling facets toggle.
+  const hubMeta = useMemo<ResponsiveFiltersMeta<TFilters>>(() => {
+    const stableSelectionCommit: SelectionCommitContextValue<TFilters> = {
+      get state() {
+        return filtersStore.getSnapshot()
+      },
+      actions: selectionCommitActions,
+      meta: selectionCommitMeta,
+    }
+    return {
+      HubFacetShell,
+      selectionCommit: stableSelectionCommit,
+      hasHubState,
+      emptyFilters: resolvedEmptyValue,
+      dismissPolicy,
+    }
+  }, [
+    HubFacetShell,
+    dismissPolicy,
+    filtersStore,
+    hasHubState,
+    resolvedEmptyValue,
+    selectionCommitActions,
+    selectionCommitMeta,
+  ])
+
+  const hubContextValue = useMemo<ResponsiveFiltersContextValue<TFilters>>(
+    () => ({
+      state: hubState,
+      actions: hubActions,
+      meta: hubMeta,
+    }),
+    [hubActions, hubMeta, hubState],
+  )
+
+  const internalContextValue = useMemo<ResponsiveFiltersInternalContextValue>(
+    () => ({
+      countMode,
+      backLabel,
+      doneLabel,
+      clearFacetLabel,
+      showSwipeHandle: drawerProps?.showSwipeHandle,
+      drilldownController,
+      handleSheetRootSectionChange,
+      registerTitle,
+    }),
+    [
+      backLabel,
+      clearFacetLabel,
+      countMode,
+      doneLabel,
+      drawerProps?.showSwipeHandle,
+      drilldownController,
+      handleSheetRootSectionChange,
+      registerTitle,
+    ],
+  )
+
+  return (
+    <ResponsiveOverlayProvider value={controller.contextValue}>
+      <SelectionCommitProvider value={selectionCommit.contextValue}>
+        <ResponsiveFiltersProvider value={hubContextValue} store={filtersStore}>
+          <ResponsiveFiltersInternalContext value={internalContextValue}>
+            <ResponsiveFiltersTitlePresenceContext value={hasTitle}>
+              {resolved.surface === "bar" ? (
+                children
+              ) : resolved.surface === "drawer" ? (
+                <Drawer
+                  open={controllerOpen}
+                  modal={controller.modal}
+                  swipeDirection={resolved.swipeDirection}
+                  showSwipeHandle={drawerProps?.showSwipeHandle}
+                  disablePointerDismissal={drawerProps?.disablePointerDismissal}
+                  onOpenChange={handleRootOpenChange}
+                  onOpenChangeComplete={onOpenChangeComplete}
+                  actionsRef={controller.actionsRef}
+                  {...controller.snapPointsProps}
+                >
+                  {children}
+                </Drawer>
+              ) : (
+                <Sheet
+                  open={controllerOpen}
+                  modal={controller.modal}
+                  disablePointerDismissal={sheetProps?.disablePointerDismissal}
+                  onOpenChange={handleSheetOpenChange}
+                  onOpenChangeComplete={onOpenChangeComplete}
+                  actionsRef={controller.actionsRef}
+                >
+                  {children}
+                </Sheet>
+              )}
+            </ResponsiveFiltersTitlePresenceContext>
+          </ResponsiveFiltersInternalContext>
+        </ResponsiveFiltersProvider>
+      </SelectionCommitProvider>
+    </ResponsiveOverlayProvider>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// ResponsiveFiltersTrigger & ResponsiveFiltersCount
+// ---------------------------------------------------------------------------
+
+export interface ResponsiveFiltersCountProps extends Omit<
+  ComponentProps<typeof Badge>,
+  "className" | "children"
+> {
+  /**
+   * - `"committed"` (default): reads committed filter values so page triggers
+   *   never flicker before `Apply`.
+   * - `"draft"`: reads live Staged Draft counts (e.g. `Apply (N)` inside the hub).
+   */
+  readonly scope?: "committed" | "draft" | undefined
+  /** Optional override for counting `"values"` vs `"facets"`. */
+  readonly mode?: CountActiveFiltersOptions["mode"] | undefined
+  /** Hide badge when active count is `0`. Defaults to `true`. */
+  readonly hideWhenZero?: boolean | undefined
+  /** Optional i18n-safe formatter for the active count. */
+  readonly format?: ((count: number) => ReactNode) | undefined
+  readonly className?: string | undefined
+}

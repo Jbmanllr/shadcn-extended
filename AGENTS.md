@@ -39,3 +39,11 @@ Before exploring the codebase, naming domain concepts, or proposing architectura
 
 - Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](/Users/jb/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](/Users/jb/.agents/skills/shadcn-guardrails/SKILL.md).
 - After making UI changes, run `pnpm lint` (includes `@shadcn/lint`) and fix all errors.
+
+## Architecture & Code Structure
+
+- Run `pnpm deslop` ([`deslop-please`](https://github.com/deterministic-machines/deslop-please)) to check for sloppy module structure (`module-cycle`, `tangle`, `field-leak`, `shallow-module`, `wide-directory`, `long-file`).
+- Fix errors flagged by `deslop-please` from first principles rather than hiding them with mechanical moves or expanding `.deslop-please.allow`:
+  - `module-cycle` & `tangle`: clarify the intended layer of abstraction (`lib/` <- `hooks/` <- `ui/` <- `examples/`, `dev/` -> `registry/` -> `src/`).
+  - `field-leak` & `shallow-module`: hide internal details behind narrow interfaces rather than patching leaks one by one.
+  - `long-file` & `wide-directory`: split along cohesive domain boundaries; keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.

@@ -1,0 +1,701 @@
+"use client"
+
+import {
+  createContext,
+  use,
+  useCallback,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from "react"
+import { createPortal } from "react-dom"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { useRender } from "@base-ui/react/use-render"
+import { cn } from "cn"
+import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import {
+  ActionSheetDrilldownProvider,
+  ActionSheetSubHeader,
+  useActionSheetDrilldownController,
+  useNestedDrawerFinalFocus,
+  useOptionalActionSheetDrilldown,
+  useSafeDrilldownReset,
+  type ActionSheetDrilldownController,
+} from "@/components/ui/responsive-action-sheet"
+import {
+  ResponsiveDrawerContentShell,
+  ResponsiveOverlayBody,
+  containsElementOfType,
+  createOverlayChangeEventDetails,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+} from "@/components/ui/responsive-overlay"
+import {
+  toDrawerSwipeDirection,
+  type Breakpoint,
+  type EdgeDirection,
+} from "@/lib/responsive-engine"
+import {
+  type ResponsiveNavigationMenuSurface,
+  type NavigationRenderProp,
+  CHEVRON_RIGHT_ICON,
+  DRILLDOWN_CONTENT_CLASS,
+  type NavigationDrilldownStrategy,
+  ResponsiveNavigationMenuStaticContext,
+  ResponsiveNavigationMenuStateContext,
+  NavigationItemDisabledContext,
+  InNavigationContentContext,
+  useRequiredContext,
+  findTriggerLabelInChildren,
+  getAdaptedSurfaceEdge,
+  type ResponsiveNavigationMenuProps,
+  TopLevelNavigationMenuRoot,
+  NestedNavigationMenuRoot,
+  type ResponsiveNavigationMenuItemProps,
+  type ResponsiveNavigationMenuTriggerProps,
+  type ResponsiveNavigationMenuContentProps,
+  ResponsiveNavigationMenuContent,
+} from "@/components/ui/responsive-navigation-menu-core"
+
+export {
+  type ResponsiveNavigationMenuSurface,
+  type NavigationPresentation,
+  type ResponsiveNavigationMenuChangeEventDetails,
+  type ResponsiveNavigationMenuContextValue,
+  type NavigationRenderProp,
+  type ResponsiveNavigationMenuDrawerProps,
+  type ResponsiveNavigationMenuSheetProps,
+  type ResponsiveNavigationMenuProps,
+  ResponsiveNavigationMenu,
+  type ResponsiveNavigationMenuMobileTriggerProps,
+  ResponsiveNavigationMenuMobileTrigger,
+  type ResponsiveNavigationMenuPanelProps,
+  ResponsiveNavigationMenuPanel,
+  type ResponsiveNavigationMenuHeaderProps,
+  ResponsiveNavigationMenuHeader,
+  type ResponsiveNavigationMenuTitleProps,
+  ResponsiveNavigationMenuTitle,
+  type ResponsiveNavigationMenuDescriptionProps,
+  ResponsiveNavigationMenuDescription,
+  type ResponsiveNavigationMenuFooterProps,
+  ResponsiveNavigationMenuFooter,
+  type ResponsiveNavigationMenuListProps,
+  ResponsiveNavigationMenuList,
+  type ResponsiveNavigationMenuItemProps,
+  ResponsiveNavigationMenuItem,
+  type ResponsiveNavigationMenuTriggerProps,
+  ResponsiveNavigationMenuTrigger,
+  type ResponsiveNavigationMenuContentProps,
+  ResponsiveNavigationMenuContent,
+  type ResponsiveNavigationMenuLinkState,
+  type ResponsiveNavigationMenuLinkProps,
+  ResponsiveNavigationMenuLink,
+  type ResponsiveNavigationMenuIndicatorProps,
+  ResponsiveNavigationMenuIndicator,
+  type ResponsiveNavigationMenuPositionerProps,
+  ResponsiveNavigationMenuPositioner,
+} from "@/components/ui/responsive-navigation-menu-core"
+
+const DRILLDOWN_TRIGGER_CLASS =
+  "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50"
+
+// ---------------------------------------------------------------------------
+// Tree-shakable Drilldown Strategy & Root (ResponsiveNavigationMenuDrilldown)
+// ---------------------------------------------------------------------------
+
+interface NavigationDrilldownItemStateValue {
+  readonly itemId: string
+  readonly surface: "drawer" | "sheet"
+  readonly edge: EdgeDirection
+  readonly disabled: boolean
+  readonly isOpen: boolean
+  readonly isInPath: boolean
+  readonly isActive: boolean
+  readonly capturedTitle: string
+  readonly fallbackTitle: string
+}
+
+interface NavigationDrilldownItemActionsValue {
+  readonly setCapturedTitle: (title: string) => void
+  readonly setTriggerElement: (element: HTMLButtonElement | null) => void
+  readonly getTriggerElement: () => HTMLButtonElement | null
+}
+
+const NavigationDrilldownItemStateContext =
+  createContext<NavigationDrilldownItemStateValue | null>(null)
+const NavigationDrilldownItemActionsContext =
+  createContext<NavigationDrilldownItemActionsValue | null>(null)
+
+function NavigationDrilldownSurfaceReset({
+  controller,
+  surface,
+}: {
+  readonly controller: ActionSheetDrilldownController
+  readonly surface: ResponsiveNavigationMenuSurface
+}) {
+  useSafeDrilldownReset(controller, surface)
+  return null
+}
+
+function NavigationDrilldownSheetBody({
+  body,
+  needsSheetCloseClearance,
+  controller,
+}: {
+  readonly controller: ActionSheetDrilldownController
+  readonly body: ReactNode
+  readonly needsSheetCloseClearance: boolean
+}) {
+  const { setValue } = useRequiredContext(
+    ResponsiveNavigationMenuStaticContext,
+    "ResponsiveNavigationMenuDrilldown",
+  ).actions
+  const { value } = useRequiredContext(
+    ResponsiveNavigationMenuStateContext,
+    "ResponsiveNavigationMenuDrilldown",
+  )
+
+  const handleRootSectionChange = useCallback(
+    (nextSectionId: string | null) => {
+      setValue(
+        nextSectionId,
+        createOverlayChangeEventDetails({
+          reason: nextSectionId === null ? "escape-key" : "trigger-press",
+        }),
+      )
+    },
+    [setValue],
+  )
+
+  return (
+    <ActionSheetDrilldownProvider
+      controller={controller}
+      controlledSectionId={value}
+      initialSectionId={value}
+      onRootSectionChange={handleRootSectionChange}
+    >
+      <ResponsiveOverlayBody
+        dataSlot="responsive-navigation-menu-body"
+        className={cn(needsSheetCloseClearance && "pt-12")}
+      >
+        {body}
+      </ResponsiveOverlayBody>
+    </ActionSheetDrilldownProvider>
+  )
+}
+
+function NavigationDrilldownItem({
+  itemId,
+  disabled,
+  className,
+  render,
+  children,
+  ...restProps
+}: Omit<ResponsiveNavigationMenuItemProps, "value" | "disabled"> & {
+  readonly itemId: string
+  readonly disabled: boolean
+}) {
+  const staticCtx = useRequiredContext(
+    ResponsiveNavigationMenuStaticContext,
+    "ResponsiveNavigationMenuItem",
+  )
+  const stateCtx = useRequiredContext(
+    ResponsiveNavigationMenuStateContext,
+    "ResponsiveNavigationMenuItem",
+  )
+  const drilldown = useOptionalActionSheetDrilldown()
+  const { surface, edge } = getAdaptedSurfaceEdge(staticCtx.resolved)
+
+  const [capturedTitle, setCapturedTitle] = useState<string>("")
+  const triggerElementRef = useRef<HTMLButtonElement | null>(null)
+  const setTriggerElement = useCallback((el: HTMLButtonElement | null) => {
+    triggerElementRef.current = el
+  }, [])
+  const getTriggerElement = useCallback(() => triggerElementRef.current, [])
+
+  const hasContent = containsElementOfType(
+    children,
+    ResponsiveNavigationMenuContent,
+  )
+  const fallbackTitle = findTriggerLabelInChildren(children)
+
+  const isDrawerOpen =
+    surface === "drawer" && stateCtx.open && stateCtx.value === itemId
+  const sheetStackIndex =
+    surface === "sheet" && drilldown !== null
+      ? drilldown.state.path.findIndex((entry) => entry.id === itemId)
+      : -1
+  const sheetInPath = sheetStackIndex !== -1
+  const sheetIsActive =
+    sheetInPath &&
+    drilldown !== null &&
+    sheetStackIndex === drilldown.state.path.length - 1
+  const isOpen = surface === "sheet" ? sheetInPath : isDrawerOpen
+
+  const drilldownRemove = drilldown?.actions.remove
+  useIsomorphicLayoutEffect(() => {
+    if (surface !== "sheet" || drilldownRemove === undefined) {
+      return
+    }
+    return () => {
+      drilldownRemove(itemId, { notify: false })
+    }
+  }, [drilldownRemove, itemId, surface])
+
+  const { setValue } = staticCtx.actions
+  const handleNestedDrawerOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
+    ) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      setValue(nextOpen ? itemId : null, eventDetails)
+    },
+    [disabled, itemId, setValue],
+  )
+
+  const itemStateValue = useMemo<NavigationDrilldownItemStateValue>(
+    () => ({
+      itemId,
+      surface,
+      edge,
+      disabled,
+      isOpen,
+      isInPath: surface === "sheet" ? sheetInPath : isDrawerOpen,
+      isActive: surface === "sheet" ? sheetIsActive : isDrawerOpen,
+      capturedTitle,
+      fallbackTitle,
+    }),
+    [
+      capturedTitle,
+      disabled,
+      edge,
+      fallbackTitle,
+      isDrawerOpen,
+      isOpen,
+      itemId,
+      sheetInPath,
+      sheetIsActive,
+      surface,
+    ],
+  )
+
+  const itemActionsValue = useMemo<NavigationDrilldownItemActionsValue>(
+    () => ({ setCapturedTitle, setTriggerElement, getTriggerElement }),
+    [getTriggerElement, setTriggerElement],
+  )
+
+  const content =
+    surface === "drawer" && hasContent ? (
+      <Drawer
+        open={isDrawerOpen}
+        onOpenChange={handleNestedDrawerOpenChange}
+        swipeDirection={toDrawerSwipeDirection(edge)}
+      >
+        {children}
+      </Drawer>
+    ) : (
+      children
+    )
+
+  const listItem = useRender({
+    defaultTagName: "li",
+    render,
+    props: {
+      "data-slot": "responsive-navigation-menu-item",
+      "data-surface": surface,
+      ...(disabled ? { "data-disabled": "" } : {}),
+      className: cn("list-none", className),
+      ...restProps,
+      children: content,
+    },
+  })
+
+  return (
+    <NavigationItemDisabledContext value={disabled}>
+      <NavigationDrilldownItemActionsContext value={itemActionsValue}>
+        <NavigationDrilldownItemStateContext value={itemStateValue}>
+          {listItem}
+        </NavigationDrilldownItemStateContext>
+      </NavigationDrilldownItemActionsContext>
+    </NavigationItemDisabledContext>
+  )
+}
+
+function SheetDrilldownTriggerElement({
+  triggerRef,
+  disabled,
+  expanded,
+  className,
+  render,
+  onClick,
+  children,
+  restProps,
+}: {
+  readonly triggerRef: Ref<HTMLButtonElement>
+  readonly disabled: boolean
+  readonly expanded: boolean
+  readonly className: string | undefined
+  readonly render: NavigationRenderProp
+  readonly onClick: (event: MouseEvent<HTMLButtonElement>) => void
+  readonly children: ReactNode
+  readonly restProps: Omit<
+    ResponsiveNavigationMenuTriggerProps,
+    "disabled" | "className" | "render" | "onClick" | "ref" | "children"
+  >
+}) {
+  return useRender({
+    defaultTagName: "button",
+    render,
+    ref: triggerRef,
+    props: {
+      ...(render === undefined ? { type: "button" as const } : {}),
+      disabled,
+      "aria-expanded": expanded,
+      "data-slot": "responsive-navigation-menu-trigger",
+      "data-navigation-menu-part": "trigger",
+      "data-surface": "sheet",
+      ...(disabled ? { "data-disabled": "" } : {}),
+      className: cn(DRILLDOWN_TRIGGER_CLASS, className),
+      ...restProps,
+      onClick,
+      children: (
+        <>
+          <span className="min-w-0 truncate">{children}</span>
+          {CHEVRON_RIGHT_ICON}
+        </>
+      ),
+    },
+  })
+}
+
+function NavigationDrilldownTrigger({
+  disabled,
+  className,
+  render,
+  onClick,
+  ref,
+  children,
+  ...restProps
+}: Omit<ResponsiveNavigationMenuTriggerProps, "disabled"> & {
+  readonly disabled: boolean
+}) {
+  const staticCtx = useRequiredContext(
+    ResponsiveNavigationMenuStaticContext,
+    "ResponsiveNavigationMenuTrigger",
+  )
+  const itemState = useRequiredContext(
+    NavigationDrilldownItemStateContext,
+    "ResponsiveNavigationMenuTrigger",
+    "ResponsiveNavigationMenuItem",
+  )
+  const itemActions = useRequiredContext(
+    NavigationDrilldownItemActionsContext,
+    "ResponsiveNavigationMenuTrigger",
+    "ResponsiveNavigationMenuItem",
+  )
+  const drilldown = useOptionalActionSheetDrilldown()
+
+  const effectiveDisabled = Boolean(disabled || itemState.disabled)
+  const { setTriggerElement, setCapturedTitle } = itemActions
+  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
+    setTriggerElement,
+    ref,
+  )
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (effectiveDisabled) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    const label = event.currentTarget.textContent?.trim() ?? ""
+    if (label.length > 0) {
+      setCapturedTitle(label)
+    }
+    onClick?.(event)
+    if (event.defaultPrevented) {
+      return
+    }
+    if (itemState.surface === "sheet" && drilldown !== null) {
+      if (!staticCtx.isNested) {
+        drilldown.actions.push({
+          id: itemState.itemId,
+          title: label,
+          triggerElement: event.currentTarget,
+        })
+        return
+      }
+      const openDetails = createOverlayChangeEventDetails({
+        reason: "trigger-press",
+        event: event.nativeEvent,
+      })
+      staticCtx.actions.setValue(itemState.itemId, openDetails)
+      if (openDetails.isCanceled) {
+        return
+      }
+      drilldown.actions.push({
+        id: itemState.itemId,
+        title: label,
+        triggerElement: event.currentTarget,
+        onRequestClose: () => {
+          const closeDetails = createOverlayChangeEventDetails({
+            reason: "escape-key",
+          })
+          staticCtx.actions.setValue(null, closeDetails)
+          if (!closeDetails.isCanceled) {
+            drilldown.actions.remove(itemState.itemId)
+          }
+        },
+      })
+    }
+  }
+
+  if (itemState.surface === "drawer") {
+    return (
+      <DrawerTrigger
+        ref={mergedTriggerRef}
+        type={render === undefined ? "button" : undefined}
+        disabled={effectiveDisabled}
+        aria-expanded={itemState.isOpen}
+        data-navigation-menu-part="trigger"
+        data-surface="drawer"
+        {...(effectiveDisabled ? { "data-disabled": "" } : {})}
+        render={render}
+        className={cn(DRILLDOWN_TRIGGER_CLASS, className)}
+        onClick={handleClick}
+        {...restProps}
+      >
+        <span className="min-w-0 truncate">{children}</span>
+        {CHEVRON_RIGHT_ICON}
+      </DrawerTrigger>
+    )
+  }
+
+  return (
+    <SheetDrilldownTriggerElement
+      triggerRef={mergedTriggerRef}
+      disabled={effectiveDisabled}
+      expanded={itemState.isInPath}
+      className={className}
+      render={render}
+      onClick={handleClick}
+      restProps={restProps}
+    >
+      {children}
+    </SheetDrilldownTriggerElement>
+  )
+}
+
+function DrilldownContentElement({
+  surface,
+  className,
+  render,
+  children,
+  restProps,
+}: {
+  readonly surface: "drawer" | "sheet"
+  readonly className: string | undefined
+  readonly render: NavigationRenderProp
+  readonly children: ReactNode
+  readonly restProps: Omit<
+    ResponsiveNavigationMenuContentProps,
+    "title" | "backLabel" | "className" | "render" | "children"
+  >
+}) {
+  return useRender({
+    defaultTagName: "div",
+    render,
+    props: {
+      "data-slot": "responsive-navigation-menu-content",
+      "data-surface": surface,
+      className: cn(DRILLDOWN_CONTENT_CLASS, className),
+      ...restProps,
+      children,
+    },
+  })
+}
+
+function NavigationDrilldownContent({
+  title: titleProp,
+  backLabel,
+  className,
+  render,
+  children,
+  ...restProps
+}: Omit<ResponsiveNavigationMenuContentProps, "backLabel"> & {
+  readonly backLabel: string
+}) {
+  const staticCtx = useRequiredContext(
+    ResponsiveNavigationMenuStaticContext,
+    "ResponsiveNavigationMenuContent",
+  )
+  const stateCtx = useRequiredContext(
+    ResponsiveNavigationMenuStateContext,
+    "ResponsiveNavigationMenuContent",
+  )
+  const itemState = useRequiredContext(
+    NavigationDrilldownItemStateContext,
+    "ResponsiveNavigationMenuContent",
+    "ResponsiveNavigationMenuItem",
+  )
+  const itemActions = useRequiredContext(
+    NavigationDrilldownItemActionsContext,
+    "ResponsiveNavigationMenuContent",
+    "ResponsiveNavigationMenuItem",
+  )
+  const drilldown = useOptionalActionSheetDrilldown()
+  const titleId = useId()
+
+  const stackEntry =
+    itemState.surface === "sheet" && drilldown !== null
+      ? drilldown.state.path.find((entry) => entry.id === itemState.itemId)
+      : undefined
+
+  const resolvedTitle =
+    titleProp ??
+    (itemState.capturedTitle.length > 0
+      ? itemState.capturedTitle
+      : stackEntry?.title && stackEntry.title.length > 0
+        ? stackEntry.title
+        : itemState.fallbackTitle.length > 0
+          ? itemState.fallbackTitle
+          : undefined)
+
+  const resolvedFinalFocus = useNestedDrawerFinalFocus({
+    parentOpen: stateCtx.open,
+    getTriggerElement: itemActions.getTriggerElement,
+    closingAllRef: staticCtx.closingAllRef,
+  })
+
+  const setBackButtonElement = drilldown?.meta.setBackButtonElement
+  const itemId = itemState.itemId
+  const attachSheetBackButtonRef = useCallback(
+    (node: HTMLButtonElement | null) => {
+      setBackButtonElement?.(itemId, node)
+    },
+    [itemId, setBackButtonElement],
+  )
+  const handleSheetBack = useCallback(() => {
+    drilldown?.actions.pop()
+  }, [drilldown?.actions])
+
+  const bodyNode = (
+    <ResponsiveOverlayBody dataSlot="responsive-navigation-menu-drilldown-body">
+      <InNavigationContentContext value={true}>
+        <DrilldownContentElement
+          surface={itemState.surface}
+          className={className}
+          render={render}
+          restProps={restProps}
+        >
+          {children}
+        </DrilldownContentElement>
+      </InNavigationContentContext>
+    </ResponsiveOverlayBody>
+  )
+
+  if (itemState.surface === "drawer") {
+    return (
+      <ResponsiveDrawerContentShell
+        edge={itemState.edge}
+        open={itemState.isOpen}
+        finalFocus={resolvedFinalFocus}
+        componentName="ResponsiveNavigationMenuDrilldown"
+        innerDataSlot="responsive-navigation-menu-drilldown-inner"
+      >
+        <ActionSheetSubHeader
+          surface="drawer"
+          title={resolvedTitle}
+          titleId={titleId}
+          backLabel={backLabel}
+          data-navigation-menu-part="drilldown-header"
+        />
+        {bodyNode}
+      </ResponsiveDrawerContentShell>
+    )
+  }
+
+  if (
+    drilldown === null ||
+    !itemState.isInPath ||
+    drilldown.meta.slotElement === null
+  ) {
+    return null
+  }
+
+  return createPortal(
+    <div
+      role="region"
+      aria-labelledby={titleId}
+      data-slot="responsive-navigation-menu-drilldown-panel"
+      data-surface="sheet"
+      data-state={itemState.isActive ? "active" : "inactive"}
+      hidden={!itemState.isActive}
+      className="flex min-h-0 flex-1 flex-col transition duration-150 ease-out starting:translate-x-2 starting:opacity-0 motion-reduce:transition-none motion-reduce:starting:translate-x-0"
+    >
+      <ActionSheetSubHeader
+        surface="sheet"
+        title={resolvedTitle}
+        titleId={titleId}
+        backLabel={backLabel}
+        onBack={handleSheetBack}
+        backButtonRef={attachSheetBackButtonRef}
+        data-navigation-menu-part="drilldown-header"
+      />
+      {bodyNode}
+    </div>,
+    drilldown.meta.slotElement,
+  )
+}
+
+/**
+ * Explicit tree-shakable drill-down root sharing 100% of child parts with
+ * `ResponsiveNavigationMenu`. Renders React-tree-nested host Drawers on Drawer
+ * and Tier 1 single-portal `ActionSheetDrilldownProvider` on Sheet.
+ */
+export function ResponsiveNavigationMenuDrilldown<
+  TBreakpoint extends string = Breakpoint,
+>(props: ResponsiveNavigationMenuProps<TBreakpoint>) {
+  const parentStatic = use(ResponsiveNavigationMenuStaticContext)
+  const parentState = use(ResponsiveNavigationMenuStateContext)
+  const controller = useActionSheetDrilldownController()
+
+  const strategy = useMemo<NavigationDrilldownStrategy>(
+    () => ({
+      controller,
+      SurfaceReset: NavigationDrilldownSurfaceReset,
+      SheetBody: NavigationDrilldownSheetBody,
+      Item: NavigationDrilldownItem,
+      Trigger: NavigationDrilldownTrigger,
+      Content: NavigationDrilldownContent,
+    }),
+    [controller],
+  )
+
+  if (parentStatic !== null && parentState !== null) {
+    return (
+      <NestedNavigationMenuRoot
+        {...props}
+        parentStatic={parentStatic}
+        parentState={parentState}
+        drilldownOverride={parentStatic.drilldown ?? strategy}
+      />
+    )
+  }
+
+  return (
+    <TopLevelNavigationMenuRoot
+      {...props}
+      presentation="drilldown"
+      drilldown={strategy}
+    />
+  )
+}

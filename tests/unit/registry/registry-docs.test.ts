@@ -1,0 +1,543 @@
+import fs from "node:fs"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { describe, expect, it } from "vitest"
+
+import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  validateCapabilityIsolation,
+} from "../../../scripts/lib/capability-isolation.mjs"
+
+const rootDir = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../..",
+)
+
+const TIER1_INTERNAL_ITEMS = [
+  "input-capability-context",
+  "media-query-store",
+  "responsive-engine",
+  "use-input-capability",
+  "use-responsive-surface",
+  "responsive-overlay",
+  "responsive-action-sheet",
+] as const
+
+const TIER1_PUBLIC_OVERLAYS = [
+  "responsive-dialog",
+  "responsive-popover",
+  "responsive-dropdown-menu",
+  "responsive-sheet",
+] as const
+
+const TIER1_DEMOS = [
+  "responsive-dialog-demo",
+  "responsive-popover-demo",
+  "responsive-dropdown-menu-demo",
+  "responsive-sheet-demo",
+] as const
+
+const ALL_TIER1_ITEMS = [
+  ...TIER1_INTERNAL_ITEMS,
+  ...TIER1_PUBLIC_OVERLAYS,
+  ...TIER1_DEMOS,
+] as const
+
+const TIER2_INTERNAL_ITEMS = [
+  "keyboard-shortcut-store",
+  "responsive-filters-context",
+  "responsive-picker-frame",
+  "selection-commit",
+  "date-picker-base",
+] as const
+
+const TIER2_PUBLIC_OVERLAYS = [
+  "responsive-combobox",
+  "responsive-command",
+  "responsive-date-picker",
+  "responsive-date-range-picker",
+  "responsive-select",
+  "responsive-context-menu",
+  "responsive-faceted-filter",
+  "responsive-filters",
+] as const
+
+const TIER2_DEMOS = [
+  "responsive-combobox-demo",
+  "responsive-command-demo",
+  "responsive-date-picker-demo",
+  "responsive-date-range-picker-demo",
+  "responsive-select-demo",
+  "responsive-context-menu-demo",
+  "responsive-faceted-filter-demo",
+  "responsive-filters-demo",
+] as const
+
+const ALL_TIER2_ITEMS = [
+  ...TIER2_INTERNAL_ITEMS,
+  ...TIER2_PUBLIC_OVERLAYS,
+  ...TIER2_DEMOS,
+] as const
+
+const TIER3_PUBLIC_COMPONENTS = [
+  "hybrid-tooltip",
+  "responsive-alert-dialog",
+  "responsive-hover-card",
+  "responsive-breadcrumb",
+  "responsive-navigation-menu",
+  "responsive-menubar",
+  "responsive-action-bar",
+  "responsive-inspector",
+] as const
+
+const TIER3_DEMOS = [
+  "hybrid-tooltip-demo",
+  "responsive-alert-dialog-demo",
+  "responsive-hover-card-demo",
+  "responsive-breadcrumb-demo",
+  "responsive-navigation-menu-demo",
+  "responsive-menubar-demo",
+  "responsive-action-bar-demo",
+  "responsive-inspector-demo",
+] as const
+
+const ALL_TIER3_ITEMS = [...TIER3_PUBLIC_COMPONENTS, ...TIER3_DEMOS] as const
+
+const TIER3_DRAWER_COMPONENTS = [
+  "responsive-alert-dialog",
+  "responsive-hover-card",
+  "responsive-breadcrumb",
+  "responsive-navigation-menu",
+  "responsive-menubar",
+  "responsive-action-bar",
+  "responsive-inspector",
+] as const
+
+describe("Tier 1 registry metadata invariants", () => {
+  it("contains all 15 Tier 1 items with complete metadata, base-* docs, and zero :root/.dark cssVars", () => {
+    const registry = assembleRegistryObject()
+    const itemByName = new Map(registry.items.map((item) => [item.name, item]))
+
+    for (const name of ALL_TIER1_ITEMS) {
+      const item = itemByName.get(name)
+      expect(item, `Missing Tier 1 registry item "${name}"`).toBeDefined()
+      if (!item) {
+        continue
+      }
+
+      const errors = validateManifestItemMetadata(item, `${name}.manifest.json`)
+      expect(errors, `Metadata errors for "${name}"`).toEqual([])
+    }
+  })
+
+  it("rejects manifests missing Base UI base-* docs or containing :root/.dark cssVars", () => {
+    const badItem = {
+      name: "bad-item",
+      type: "registry:ui",
+      title: "",
+      description: "",
+      categories: [],
+      docs: "A component without mentioning the primitive requirement.",
+      cssVars: {
+        light: { "--custom": "1" },
+        dark: { "--custom": "2" },
+      },
+      meta: { base: "radix" },
+    }
+
+    const errors = validateManifestItemMetadata(
+      badItem,
+      "bad-item.manifest.json",
+    )
+    expect(errors.length).toBeGreaterThanOrEqual(5)
+    expect(errors.some((err) => err.includes("title"))).toBe(true)
+    expect(errors.some((err) => err.includes("description"))).toBe(true)
+    expect(errors.some((err) => err.includes("categories"))).toBe(true)
+    expect(errors.some((err) => err.includes("base-*"))).toBe(true)
+    expect(errors.some((err) => err.includes("cssVars"))).toBe(true)
+    expect(errors.some((err) => err.includes("meta"))).toBe(true)
+  })
+})
+
+describe("Tier 1 agent-first component documentation and llms.txt", () => {
+  it("ships complete Markdown docs for all 4 public Tier 1 overlays", () => {
+    for (const componentName of TIER1_PUBLIC_OVERLAYS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${componentName}.md`,
+      )
+      expect(fs.existsSync(docPath), `Missing doc: ${docPath}`).toBe(true)
+
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toContain("responsive")
+      expect(content).toContain("Resolution Cascade")
+      expect(content).toContain("Edge Direction")
+      expect(content).toContain("Surface")
+      expect(content).toMatch(/body\s*\{\s*position:\s*relative;\s*\}/)
+      expect(content).toMatch(/\.root\s*\{\s*isolation:\s*isolate;\s*\}/)
+      expect(content).toMatch(/base-\*/)
+      expect(content).toMatch(/host primitive/i)
+      // Enforce GLOSSARY.md avoided terms are not used as primary labels.
+      expect(content).not.toMatch(/\bbottom sheet\b/i)
+      expect(content).not.toMatch(/\bslide-over\b/i)
+    }
+  })
+
+  it("publishes public/llms.txt indexing all 4 component docs and all 15 Tier 1 registry items", () => {
+    const llmsPath = path.join(rootDir, "public", "llms.txt")
+    expect(fs.existsSync(llmsPath), `Missing public/llms.txt`).toBe(true)
+
+    const content = fs.readFileSync(llmsPath, "utf8")
+    expect(content).toMatch(/^# shadcn-extended/m)
+    expect(content).toMatch(/base-\*/)
+    expect(content).toContain("@base-ui/react")
+
+    for (const componentName of TIER1_PUBLIC_OVERLAYS) {
+      expect(content).toContain(`docs/components/${componentName}.md`)
+    }
+
+    for (const itemName of ALL_TIER1_ITEMS) {
+      expect(content).toContain(itemName)
+    }
+  })
+})
+
+describe("Tier 2 registry metadata invariants", () => {
+  it("contains all 21 Tier 2 items (5 internal + 8 public + 8 demos) with complete tier-2 metadata and 52 total registry items across Tiers 1-3", () => {
+    const registry = assembleRegistryObject()
+    const itemByName = new Map(registry.items.map((item) => [item.name, item]))
+
+    expect(ALL_TIER2_ITEMS).toHaveLength(21)
+    expect(registry.items).toHaveLength(52)
+
+    for (const name of ALL_TIER2_ITEMS) {
+      const item = itemByName.get(name)
+      expect(item, `Missing Tier 2 registry item "${name}"`).toBeDefined()
+      if (!item) {
+        continue
+      }
+
+      const errors = validateManifestItemMetadata(item, `${name}.manifest.json`)
+      expect(errors, `Metadata errors for "${name}"`).toEqual([])
+      expect(item.meta).toEqual({ base: "base", tier: 2 })
+    }
+  })
+})
+
+describe("Tier 2 agent-first component documentation and llms.txt", () => {
+  it("ships complete Markdown docs for all 8 public Tier 2 component families using GLOSSARY vocabulary", () => {
+    for (const componentName of TIER2_PUBLIC_OVERLAYS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${componentName}.md`,
+      )
+      expect(fs.existsSync(docPath), `Missing doc: ${docPath}`).toBe(true)
+
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toContain("responsive")
+      expect(content).toContain("Resolution Cascade")
+      expect(content).toContain("Edge Direction")
+      expect(content).toContain("Surface")
+      expect(content).toMatch(/body\s*\{\s*position:\s*relative;\s*\}/)
+      expect(content).toMatch(/\.root\s*\{\s*isolation:\s*isolate;\s*\}/)
+      expect(content).toMatch(/base-\*/)
+      expect(content).toMatch(/host primitive/i)
+      // Enforce GLOSSARY.md avoided terms are not used as primary labels.
+      expect(content).not.toMatch(/\bbottom sheet\b/i)
+      expect(content).not.toMatch(/\bslide-over\b/i)
+      expect(content).not.toMatch(/\bsave mode\b/i)
+      expect(content).not.toMatch(/\bconfirmation mode\b/i)
+      expect(content).not.toMatch(/\bpending mode\b/i)
+      expect(content).not.toMatch(/\bmobile menu\b/i)
+    }
+
+    const commandDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-command.md"),
+      "utf8",
+    )
+    expect(commandDoc).toContain("ResponsiveCommand")
+    expect(commandDoc).toContain("ResponsiveCommandDialog")
+    expect(commandDoc).toContain("ADR-0007")
+    expect(commandDoc).toContain("@base-ui/react/autocomplete")
+    expect(commandDoc).toContain("cmdk")
+
+    const selectDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-select.md"),
+      "utf8",
+    )
+    expect(selectDoc).toContain("ADR-0008")
+    expect(selectDoc).toMatch(/2[–-]4/)
+    expect(selectDoc).toMatch(/30[–-]50/)
+    expect(selectDoc).toContain("ResponsiveCombobox")
+  })
+
+  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 21 Tier 2 registry items", () => {
+    const llmsPath = path.join(rootDir, "public", "llms.txt")
+    const content = fs.readFileSync(llmsPath, "utf8")
+
+    for (const componentName of TIER2_PUBLIC_OVERLAYS) {
+      expect(content).toContain(`docs/components/${componentName}.md`)
+    }
+
+    for (const itemName of ALL_TIER2_ITEMS) {
+      expect(content).toContain(itemName)
+    }
+  })
+})
+
+describe("Tier 3 registry metadata and capability isolation invariants", () => {
+  it("contains all 16 Tier 3 items with complete metadata, tier: 3, base-* docs, and zero :root/.dark cssVars", () => {
+    const registry = assembleRegistryObject()
+    const itemByName = new Map(registry.items.map((item) => [item.name, item]))
+
+    for (const name of ALL_TIER3_ITEMS) {
+      const item = itemByName.get(name)
+      expect(item, `Missing Tier 3 registry item "${name}"`).toBeDefined()
+      if (!item) {
+        continue
+      }
+
+      const errors = validateManifestItemMetadata(item, `${name}.manifest.json`)
+      expect(errors, `Metadata errors for "${name}"`).toEqual([])
+      expect(item.meta).toEqual({ base: "base", tier: 3 })
+    }
+  })
+
+  it("enforces strict Tier 3 capability isolation while permitting the zero-dep input-capability-context leaf", () => {
+    const registry = assembleRegistryObject()
+    const itemByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemByName.set(item.name, item)
+      }
+    }
+
+    expect(validateCapabilityIsolation(itemByName, { rootDir })).toEqual([])
+
+    const hybridGraph = resolveTransitiveRegistryGraph(
+      "hybrid-tooltip",
+      itemByName,
+      rootDir,
+    )
+    expect(hybridGraph.found).toBe(true)
+    expect(
+      hybridGraph.registryDependencies.has("input-capability-context"),
+    ).toBe(true)
+    expect(hybridGraph.registryDependencies.has("drawer")).toBe(false)
+    expect(hybridGraph.registryDependencies.has("sheet")).toBe(false)
+    expect(hybridGraph.registryDependencies.has("responsive-engine")).toBe(
+      false,
+    )
+    expect(hybridGraph.registryDependencies.has("use-responsive-surface")).toBe(
+      false,
+    )
+    expect(hybridGraph.registryDependencies.has("responsive-overlay")).toBe(
+      false,
+    )
+
+    const alertDialogGraph = resolveTransitiveRegistryGraph(
+      "responsive-alert-dialog",
+      itemByName,
+      rootDir,
+    )
+    expect(
+      alertDialogGraph.registryDependencies.has("input-capability-context"),
+    ).toBe(true)
+    expect(
+      alertDialogGraph.registryDependencies.has("use-input-capability"),
+    ).toBe(false)
+    expect(alertDialogGraph.transitiveDependencies.has("lucide-react")).toBe(
+      false,
+    )
+
+    const breadcrumbGraph = resolveTransitiveRegistryGraph(
+      "responsive-breadcrumb",
+      itemByName,
+      rootDir,
+    )
+    expect(
+      breadcrumbGraph.registryDependencies.has("use-input-capability"),
+    ).toBe(false)
+    expect(breadcrumbGraph.directDependencies.has("lucide-react")).toBe(false)
+  })
+
+  it("rejects capability-isolation regressions in synthetic dependency graphs", () => {
+    const poisoned = new Map([
+      [
+        "hybrid-tooltip",
+        {
+          name: "hybrid-tooltip",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: ["tooltip", "popover", "drawer"],
+          files: [],
+        },
+      ],
+      [
+        "responsive-alert-dialog",
+        {
+          name: "responsive-alert-dialog",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: ["http://127.0.0.1:4000/r/helper.json"],
+          files: [],
+        },
+      ],
+      [
+        "helper",
+        {
+          name: "helper",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ],
+      [
+        "responsive-action-bar",
+        {
+          name: "responsive-action-bar",
+          dependencies: [],
+          registryDependencies: ["toolbar", "responsive-dropdown-menu"],
+          files: [],
+        },
+      ],
+      [
+        "responsive-inspector",
+        {
+          name: "responsive-inspector",
+          dependencies: [],
+          registryDependencies: ["responsive-action-sheet"],
+          files: [],
+        },
+      ],
+    ])
+
+    const errors = validateCapabilityIsolation(poisoned)
+    expect(
+      errors.some(
+        (err) => err.includes("hybrid-tooltip") && err.includes("drawer"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-alert-dialog") &&
+          err.includes("use-input-capability"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-alert-dialog") &&
+          err.includes("lucide-react"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-action-bar") && err.includes("toolbar"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-action-bar") &&
+          err.includes("responsive-dropdown-menu"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-inspector") &&
+          err.includes("responsive-action-sheet"),
+      ),
+    ).toBe(true)
+  })
+})
+
+describe("Tier 3 agent-first component documentation and llms.txt", () => {
+  it("ships complete Markdown docs for all 8 public Tier 3 families with platform guidance and GLOSSARY.md vocabulary", () => {
+    for (const componentName of TIER3_PUBLIC_COMPONENTS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${componentName}.md`,
+      )
+      expect(fs.existsSync(docPath), `Missing doc: ${docPath}`).toBe(true)
+
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toMatch(/base-\*/)
+      expect(content).toMatch(/host primitive/i)
+      expect(content).toContain("Surface")
+      // Enforce GLOSSARY.md avoided terms are not used as primary labels.
+      expect(content).not.toMatch(/\bbottom sheet\b/i)
+      expect(content).not.toMatch(/\bslide-over\b/i)
+    }
+
+    for (const drawerComponent of TIER3_DRAWER_COMPONENTS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${drawerComponent}.md`,
+      )
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toMatch(/body\s*\{\s*position:\s*relative;\s*\}/)
+      expect(content).toMatch(/\.root\s*\{\s*isolation:\s*isolate;\s*\}/)
+      expect(content).toContain("viewport-fit=cover")
+    }
+
+    // Specific platform & ergonomics guidance checks per #65.
+    const hybridDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "hybrid-tooltip.md"),
+      "utf8",
+    )
+    expect(hybridDoc).toContain("HybridActionTooltip")
+    expect(hybridDoc).toContain("Input Capability")
+    expect(hybridDoc).toContain("Hybrid Component")
+
+    const alertDialogDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-alert-dialog.md"),
+      "utf8",
+    )
+    expect(alertDialogDoc).toContain("CloseWatcher")
+    expect(alertDialogDoc).toContain("data-base-ui-swipe-ignore")
+
+    const actionBarDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-action-bar.md"),
+      "utf8",
+    )
+    expect(actionBarDoc).toContain("touchmove")
+    expect(actionBarDoc).toMatch(/conditional/i)
+    expect(actionBarDoc).not.toMatch(/`Home`\s*\/\s*`End`/)
+
+    const inspectorDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-inspector.md"),
+      "utf8",
+    )
+    expect(inspectorDoc).toContain("touchmove")
+    expect(inspectorDoc).toContain('data-base-ui-swipe-ignore=""')
+    expect(inspectorDoc).toContain("CloseWatcher")
+  })
+
+  it("publishes public/llms.txt indexing all 8 Tier 3 docs and all 16 Tier 3 registry items", () => {
+    const llmsPath = path.join(rootDir, "public", "llms.txt")
+    expect(fs.existsSync(llmsPath), `Missing public/llms.txt`).toBe(true)
+
+    const content = fs.readFileSync(llmsPath, "utf8")
+    for (const componentName of TIER3_PUBLIC_COMPONENTS) {
+      expect(content).toContain(`docs/components/${componentName}.md`)
+    }
+
+    for (const itemName of ALL_TIER3_ITEMS) {
+      expect(content).toContain(itemName)
+    }
+  })
+})

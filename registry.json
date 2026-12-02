@@ -168,12 +168,17 @@
       ],
       "files": [
         {
+          "path": "registry/base/lib/responsive-config-context.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "registry/base/hooks/use-responsive-surface.ts",
           "type": "registry:hook"
         },
         {
-          "path": "registry/base/ui/responsive-provider.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/foundation/responsive-provider.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-provider.tsx"
         }
       ],
       "categories": [
@@ -209,8 +214,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/date-picker-base.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/date-picker-base.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-picker-base.tsx"
         }
       ],
       "categories": [
@@ -241,8 +247,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/hybrid-tooltip.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/hybrid-tooltip.tsx",
+          "type": "registry:ui",
+          "target": "@ui/hybrid-tooltip.tsx"
         }
       ],
       "categories": [
@@ -279,8 +286,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-action-bar.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-action-bar-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/navigation/responsive-action-bar.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-action-bar.tsx"
         }
       ],
       "categories": [
@@ -314,8 +327,19 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-action-sheet.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-action-sheet-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-action-sheet-items.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-action-sheet-items.tsx"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-action-sheet.tsx"
         }
       ],
       "categories": [
@@ -347,8 +371,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-alert-dialog.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/responsive-alert-dialog.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-alert-dialog.tsx"
         }
       ],
       "categories": [
@@ -380,8 +405,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-breadcrumb.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/navigation/responsive-breadcrumb.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-breadcrumb.tsx"
         },
         {
           "path": "registry/base/hooks/use-responsive-breadcrumb-collapse.ts",
@@ -421,8 +447,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-combobox.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-combobox-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-combobox-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/responsive-combobox.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-combobox.tsx"
         }
       ],
       "categories": [
@@ -458,8 +490,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-command.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-command-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-command-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/responsive-command.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-command.tsx"
         }
       ],
       "categories": [
@@ -494,8 +532,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-context-menu.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/menus/responsive-context-menu-root.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-context-menu-root.tsx"
+        },
+        {
+          "path": "registry/base/ui/menus/responsive-context-menu.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-context-menu.tsx"
         }
       ],
       "categories": [
@@ -523,8 +567,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-date-picker.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-date-picker.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-date-picker.tsx"
         }
       ],
       "categories": [
@@ -554,8 +599,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-date-range-picker.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-date-range-picker.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-date-range-picker.tsx"
         }
       ],
       "categories": [
@@ -589,8 +635,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-dialog.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/responsive-dialog.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-dialog.tsx"
         }
       ],
       "categories": [
@@ -622,8 +669,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-dropdown-menu.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/menus/responsive-dropdown-menu.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-dropdown-menu.tsx"
         }
       ],
       "categories": [
@@ -662,8 +710,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-faceted-filter.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-faceted-filter.tsx"
         }
       ],
       "categories": [
@@ -702,8 +751,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-filters.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-filters-root.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-filters-root.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/responsive-filters.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-filters.tsx"
         }
       ],
       "categories": [
@@ -735,8 +790,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-hover-card.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/responsive-hover-card.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-hover-card.tsx"
         }
       ],
       "categories": [
@@ -768,8 +824,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-inspector.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/navigation/responsive-inspector-root.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-inspector-root.tsx"
+        },
+        {
+          "path": "registry/base/ui/navigation/responsive-inspector.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-inspector.tsx"
         }
       ],
       "categories": [
@@ -803,8 +865,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-menubar.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/menus/responsive-menubar.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-menubar.tsx"
         }
       ],
       "categories": [
@@ -840,8 +903,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-navigation-menu.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/navigation/responsive-navigation-menu-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-navigation-menu-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/navigation/responsive-navigation-menu.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-navigation-menu.tsx"
         }
       ],
       "categories": [
@@ -872,8 +941,13 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-overlay.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/lib/responsive-overlay-helpers.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-overlay.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-overlay.tsx"
         },
         {
           "path": "registry/base/lib/responsive-overlay-handle.ts",
@@ -903,8 +977,13 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-picker-frame.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/lib/responsive-picker-focus.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-picker-frame.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-picker-frame.tsx"
         }
       ],
       "categories": [
@@ -935,8 +1014,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-popover.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/responsive-popover.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-popover.tsx"
         }
       ],
       "categories": [
@@ -971,8 +1051,14 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-select.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/pickers/responsive-select-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-select-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/responsive-select.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-select.tsx"
         }
       ],
       "categories": [
@@ -1003,8 +1089,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/responsive-sheet.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/ui/overlays/responsive-sheet.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-sheet.tsx"
         }
       ],
       "categories": [
@@ -1031,8 +1118,13 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/selection-commit.tsx",
-          "type": "registry:ui"
+          "path": "registry/base/lib/selection-commit-core.ts",
+          "type": "registry:lib"
+        },
+        {
+          "path": "registry/base/ui/foundation/selection-commit.tsx",
+          "type": "registry:ui",
+          "target": "@ui/selection-commit.tsx"
         }
       ],
       "categories": [
@@ -1060,7 +1152,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/hybrid-tooltip-demo.tsx",
+          "path": "registry/base/examples/overlays/hybrid-tooltip-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1091,7 +1183,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-action-bar-demo.tsx",
+          "path": "registry/base/examples/navigation/responsive-action-bar-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1126,7 +1218,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-alert-dialog-demo.tsx",
+          "path": "registry/base/examples/overlays/responsive-alert-dialog-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1154,7 +1246,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-breadcrumb-demo.tsx",
+          "path": "registry/base/examples/navigation/responsive-breadcrumb-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1183,7 +1275,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-combobox-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-combobox-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1214,7 +1306,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-command-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-command-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1244,7 +1336,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-context-menu-demo.tsx",
+          "path": "registry/base/examples/menus/responsive-context-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1276,7 +1368,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-date-picker-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-date-picker-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1309,7 +1401,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-date-range-picker-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-date-range-picker-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1341,7 +1433,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-dialog-demo.tsx",
+          "path": "registry/base/examples/overlays/responsive-dialog-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1371,7 +1463,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-dropdown-menu-demo.tsx",
+          "path": "registry/base/examples/menus/responsive-dropdown-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1401,7 +1493,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-faceted-filter-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-faceted-filter-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1434,7 +1526,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-filters-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-filters-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1464,7 +1556,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-hover-card-demo.tsx",
+          "path": "registry/base/examples/overlays/responsive-hover-card-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1496,7 +1588,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-inspector-demo.tsx",
+          "path": "registry/base/examples/navigation/responsive-inspector-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1524,7 +1616,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-menubar-demo.tsx",
+          "path": "registry/base/examples/menus/responsive-menubar-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1555,7 +1647,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-navigation-menu-demo.tsx",
+          "path": "registry/base/examples/navigation/responsive-navigation-menu-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1585,7 +1677,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-popover-demo.tsx",
+          "path": "registry/base/examples/overlays/responsive-popover-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1616,7 +1708,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-select-demo.tsx",
+          "path": "registry/base/examples/pickers/responsive-select-demo.tsx",
           "type": "registry:component"
         }
       ],
@@ -1646,7 +1738,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/examples/responsive-sheet-demo.tsx",
+          "path": "registry/base/examples/overlays/responsive-sheet-demo.tsx",
           "type": "registry:component"
         }
       ],

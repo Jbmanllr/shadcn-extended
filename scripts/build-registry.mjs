@@ -9,6 +9,19 @@ const rootRegistryPath = path.join(rootDir, "registry.json")
 const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
 const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
 
+function collectManifestFiles(dirPath) {
+  const results = []
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const fullPath = path.join(dirPath, entry.name)
+    if (entry.isDirectory()) {
+      results.push(...collectManifestFiles(fullPath))
+    } else if (entry.isFile() && entry.name.endsWith(".manifest.json")) {
+      results.push(fullPath)
+    }
+  }
+  return results
+}
+
 export function discoverManifestPaths() {
   const manifestPaths = []
   for (const category of CATEGORY_ORDER) {
@@ -16,18 +29,15 @@ export function discoverManifestPaths() {
     if (!fs.existsSync(categoryDir)) {
       continue
     }
-    const entries = fs
-      .readdirSync(categoryDir, { withFileTypes: true })
-      .filter(
-        (entry) => entry.isFile() && entry.name.endsWith(".manifest.json"),
-      )
-      .map((entry) => entry.name)
-      .sort((a, b) => a.localeCompare(b, "en"))
+    const entries = collectManifestFiles(categoryDir).sort((a, b) => {
+      const byBase = path.basename(a).localeCompare(path.basename(b), "en")
+      return byBase !== 0 ? byBase : a.localeCompare(b, "en")
+    })
 
-    for (const filename of entries) {
+    for (const fullPath of entries) {
       manifestPaths.push({
         category,
-        fullPath: path.join(categoryDir, filename),
+        fullPath,
       })
     }
   }

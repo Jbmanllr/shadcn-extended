@@ -2,7 +2,6 @@
 
 import { use, useCallback, useMemo, useSyncExternalStore } from "react"
 
-import { ResponsiveConfigContext } from "@/components/ui/responsive-provider"
 import {
   getMediaQuerySnapshot,
   subscribeMediaQuery,
@@ -13,6 +12,7 @@ import {
   type Breakpoint,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
+import { ResponsiveConfigContext } from "@/lib/responsive-config-context"
 import { buildTransitionQueries } from "@/lib/responsive-engine"
 
 export type BreadcrumbCollapseRule =

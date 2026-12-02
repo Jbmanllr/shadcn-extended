@@ -77,12 +77,25 @@ export default tseslint.config(
     // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
     // `date-picker-base` must merge with `getDefaultClassNames()` and `buttonVariants()`
     // at runtime without forking host `Calendar`.
-    files: ["registry/base/ui/date-picker-base.tsx"],
+    files: ["registry/base/ui/pickers/date-picker-base.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",
         {
           ignoreImports: ["@/components/ui/calendar"],
+        },
+      ],
+    },
+  },
+  {
+    // ActionSheetSurfaceContent forwards `listClassName` and `listProps?.className`
+    // into its split internal sibling `ActionSheetList` primitive.
+    files: ["registry/base/ui/foundation/responsive-action-sheet.tsx"],
+    rules: {
+      "shadcn/require-static-classes": [
+        "error",
+        {
+          ignoreImports: ["@/components/ui/responsive-action-sheet-items"],
         },
       ],
     },

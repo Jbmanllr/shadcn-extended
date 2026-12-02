@@ -1,0 +1,6 @@
+# Allowed architectural exceptions for `deslop-please --allow .deslop-please.allow`.
+#
+# `src/components/ui/` holds unmodified read-only stock `shadcn/ui` CLI output
+# (ADR-0002, ADR-0004, shadcn-guardrails). Stock primitives must remain flat at
+# `@/components/ui/<name>.tsx` so `shadcn add` and host imports keep working.
+wide-directory src/components/ui/

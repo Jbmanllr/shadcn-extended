@@ -1,0 +1,988 @@
+import { useState } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { cdp, page, userEvent } from "vitest/browser"
+
+import {
+  ResponsiveFacetedFilter,
+  ResponsiveFacetedFilterApply,
+  ResponsiveFacetedFilterCancel,
+  ResponsiveFacetedFilterClear,
+  ResponsiveFacetedFilterContent,
+  ResponsiveFacetedFilterDescription,
+  ResponsiveFacetedFilterEmpty,
+  ResponsiveFacetedFilterFooter,
+  ResponsiveFacetedFilterHeader,
+  ResponsiveFacetedFilterInput,
+  ResponsiveFacetedFilterItem,
+  ResponsiveFacetedFilterList,
+  ResponsiveFacetedFilterLoading,
+  ResponsiveFacetedFilterReset,
+  ResponsiveFacetedFilterStatus,
+  ResponsiveFacetedFilterTitle,
+  ResponsiveFacetedFilterTrigger,
+  createFacetItems,
+  type FacetOption,
+} from "@/components/ui/responsive-faceted-filter"
+import {
+  ResponsiveFiltersContext,
+  areFilterRecordsEqual,
+  countActiveFilters,
+  type HubFacetShellProps,
+  type ResponsiveFiltersContextValue,
+  type ResponsiveFiltersSurface,
+} from "@/lib/responsive-filters-context"
+import type {
+  SelectionCommitContextValue,
+  StagedDismissPolicy,
+} from "@/components/ui/selection-commit"
+import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
+import { runAxe } from "../../setup/axe"
+
+const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
+  { value: "backlog", label: "Backlog", count: 14 },
+  { value: "todo", label: "Todo", count: 9 },
+  { value: "in-progress", label: "In Progress", count: 6 },
+  { value: "done", label: "Done", count: 23 },
+  {
+    value: "cafe-review",
+    label: "Café Review",
+    count: 2,
+    keywords: ["coffee", "triage"],
+  },
+])
+
+const PRIORITY_ITEMS = createFacetItems<FacetOption<string>>([
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+  { value: "urgent", label: "Urgent" },
+])
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+async function dispatchTouchTap(element: HTMLElement): Promise<void> {
+  const rect = element.getBoundingClientRect()
+  const x = Math.round(rect.left + rect.width / 2)
+  const y = Math.round(rect.top + rect.height / 2)
+  const session = cdp()
+  await session.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
+  })
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x, y, id: 1 }],
+  })
+  await nextFrames(1)
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await page.viewport(1024, 768)
+})
+
+function StandaloneFacetHarness({
+  initialValue = ["todo"],
+  dismissPolicy = "discard",
+  showAllFooterActions = false,
+  showLoadingAndStatus = false,
+  onValueChange,
+  onCancel,
+  onDirtyDismissAttempt,
+}: {
+  readonly initialValue?: string[]
+  readonly dismissPolicy?: StagedDismissPolicy
+  readonly showAllFooterActions?: boolean
+  readonly showLoadingAndStatus?: boolean
+  readonly onValueChange?: (next: string[]) => void
+  readonly onCancel?: (draft: unknown) => void
+  readonly onDirtyDismissAttempt?: () => void
+}) {
+  const [value, setValue] = useState<string[]>(initialValue)
+
+  return (
+    <div className="p-4">
+      <ResponsiveFacetedFilter
+        title="Status"
+        items={STATUS_ITEMS}
+        value={value}
+        onValueChange={(next) => {
+          setValue(next)
+          onValueChange?.(next)
+        }}
+        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        dismissPolicy={dismissPolicy}
+        onCancel={(draft) => onCancel?.(draft)}
+        onDirtyDismissAttempt={() => onDirtyDismissAttempt?.()}
+      >
+        <ResponsiveFacetedFilterTrigger data-testid="status-trigger" />
+        <ResponsiveFacetedFilterContent>
+          <ResponsiveFacetedFilterHeader>
+            <ResponsiveFacetedFilterTitle>
+              Filter status
+            </ResponsiveFacetedFilterTitle>
+            <ResponsiveFacetedFilterDescription>
+              Choose one or more statuses.
+            </ResponsiveFacetedFilterDescription>
+          </ResponsiveFacetedFilterHeader>
+          <ResponsiveFacetedFilterInput placeholder="Filter status..." />
+          {showLoadingAndStatus ? (
+            <>
+              <ResponsiveFacetedFilterLoading>
+                Loading options...
+              </ResponsiveFacetedFilterLoading>
+              <ResponsiveFacetedFilterStatus>
+                5 statuses available
+              </ResponsiveFacetedFilterStatus>
+            </>
+          ) : null}
+          <ResponsiveFacetedFilterList>
+            {(item) => (
+              <ResponsiveFacetedFilterItem
+                key={item.value}
+                value={item.value}
+                count={item.count}
+              >
+                {item.label}
+              </ResponsiveFacetedFilterItem>
+            )}
+          </ResponsiveFacetedFilterList>
+          <ResponsiveFacetedFilterEmpty>
+            No matching statuses.
+          </ResponsiveFacetedFilterEmpty>
+          {showAllFooterActions ? (
+            <ResponsiveFacetedFilterFooter>
+              <ResponsiveFacetedFilterClear />
+              <ResponsiveFacetedFilterReset />
+              <ResponsiveFacetedFilterCancel />
+              <ResponsiveFacetedFilterApply />
+            </ResponsiveFacetedFilterFooter>
+          ) : (
+            <ResponsiveFacetedFilterFooter />
+          )}
+        </ResponsiveFacetedFilterContent>
+      </ResponsiveFacetedFilter>
+      <output data-testid="committed-output">{value.join(",")}</output>
+    </div>
+  )
+}
+
+describe("ResponsiveFacetedFilter standalone popover (immediate)", () => {
+  it("commits selections immediately, filters accent- and keyword-insensitively, renders inline Empty/Loading/Status outside listbox, and passes axe", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <StandaloneFacetHarness
+        initialValue={["todo"]}
+        showLoadingAndStatus
+        onValueChange={onValueChange}
+      />,
+    )
+
+    const trigger = view.getByTestId("status-trigger")
+    expect(trigger.element().textContent).toContain("Todo")
+
+    const closedAxe = await runAxe(document.body)
+    expect(closedAxe.violations).toEqual([])
+
+    await userEvent.click(trigger)
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+
+    // Staged footer auto-hides in immediate mode.
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-footer"]'),
+    ).toBeNull()
+
+    // Inline Loading & Status render outside role="listbox".
+    const listbox = document.querySelector('[role="listbox"]')
+    const loadingEl = document.querySelector(
+      '[data-slot="responsive-faceted-filter-loading"]',
+    )
+    const statusEl = document.querySelector(
+      '[data-slot="responsive-faceted-filter-status"]',
+    )
+    const emptyEl = document.querySelector(
+      '[data-slot="responsive-faceted-filter-empty"]',
+    )
+    expect(listbox).not.toBeNull()
+    expect(loadingEl).not.toBeNull()
+    expect(statusEl).not.toBeNull()
+    expect(emptyEl).not.toBeNull()
+    expect(listbox?.contains(loadingEl)).toBe(false)
+    expect(listbox?.contains(statusEl)).toBe(false)
+    expect(listbox?.contains(emptyEl)).toBe(false)
+
+    // Clicking "Done" commits immediately and updates trigger badge.
+    await userEvent.click(view.getByRole("option", { name: /Done/ }))
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["todo", "done"])
+    expect(trigger.element().textContent).toContain("Done")
+
+    // Accent-insensitive filtering: "cafe" matches "Café Review".
+    const input = view.getByPlaceholder("Filter status...")
+    await userEvent.fill(input, "cafe")
+    await expect
+      .poll(() => document.querySelectorAll('[role="option"]').length)
+      .toBe(1)
+    expect(document.querySelector('[role="option"]')?.textContent).toContain(
+      "Café Review",
+    )
+
+    // Keyword filtering: "coffee" matches "Café Review".
+    await userEvent.fill(input, "coffee")
+    await expect
+      .poll(() => document.querySelectorAll('[role="option"]').length)
+      .toBe(1)
+
+    // Unmatched query displays inline Empty state cleanly.
+    await userEvent.fill(input, "zzzz-no-match")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-empty"]')
+          ?.textContent?.trim(),
+      )
+      .toBe("No matching statuses.")
+
+    const emptyAxe = await runAxe(document.body)
+    expect(emptyAxe.violations).toEqual([])
+
+    await view.unmount()
+  })
+})
+
+describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
+  it("stages edits on Drawer without flickering trigger badges, supports Clear/Reset/Cancel/Apply, and passes axe", async () => {
+    await page.viewport(375, 812)
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+
+    const view = await render(
+      <StandaloneFacetHarness
+        initialValue={["todo"]}
+        showAllFooterActions
+        onValueChange={onValueChange}
+        onCancel={onCancel}
+      />,
+    )
+
+    const trigger = view.getByTestId("status-trigger")
+    const committedOutput = view.getByTestId("committed-output")
+    expect(committedOutput.element().textContent).toBe("todo")
+
+    await userEvent.click(trigger)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    // Select "Backlog" and "Done" in draft — committed value and trigger must NOT change yet.
+    await userEvent.click(view.getByRole("option", { name: /Backlog/ }))
+    await userEvent.click(view.getByRole("option", { name: /Done/ }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(committedOutput.element().textContent).toBe("todo")
+    expect(trigger.element().textContent).toContain("Todo")
+    expect(trigger.element().textContent).not.toContain("Backlog")
+
+    // Clear empties the Staged Draft without closing Drawer.
+    await userEvent.click(view.getByRole("button", { name: "Clear" }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+    ).not.toBeNull()
+
+    // Reset restores committed draft ("todo") without closing Drawer.
+    await userEvent.click(view.getByRole("button", { name: "Reset" }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(
+      view
+        .getByRole("option", { name: /Todo/ })
+        .element()
+        .getAttribute("aria-selected"),
+    ).toBe("true")
+
+    // Make a dirty edit and Cancel — discards draft and closes Drawer.
+    await userEvent.click(view.getByRole("option", { name: /In Progress/ }))
+    await userEvent.click(view.getByRole("button", { name: "Cancel" }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+
+    // Reopen, edit, and Apply — commits once and updates trigger badge.
+    await userEvent.click(trigger)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    await userEvent.click(view.getByRole("option", { name: /In Progress/ }))
+    const openAxe = await runAxe(document.body)
+    expect(openAxe.violations).toEqual([])
+
+    await userEvent.click(view.getByRole("button", { name: "Apply" }))
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["todo", "in-progress"])
+    expect(committedOutput.element().textContent).toBe("todo,in-progress")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+
+    await view.unmount()
+  })
+
+  it("enforces dismissPolicy ('prevent' and 'commit') and works on Sheet with axe compliance", async () => {
+    await page.viewport(700, 812) // sm -> sheet
+    const onValueChange = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+
+    const view = await render(
+      <StandaloneFacetHarness
+        initialValue={["todo"]}
+        dismissPolicy="prevent"
+        showAllFooterActions
+        onValueChange={onValueChange}
+        onDirtyDismissAttempt={onDirtyDismissAttempt}
+      />,
+    )
+
+    await userEvent.click(view.getByTestId("status-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+
+    const sheetAxe = await runAxe(document.body)
+    expect(sheetAxe.violations).toEqual([])
+
+    // Make draft dirty and press Escape -> prevented!
+    await userEvent.click(view.getByRole("option", { name: /Done/ }))
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(1)
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+    ).not.toBeNull()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Explicit Cancel still closes cleanly.
+    await userEvent.click(view.getByRole("button", { name: "Cancel" }))
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+
+    await view.unmount()
+
+    // Now test dismissPolicy="commit".
+    const onCommitDismiss = vi.fn()
+    const commitView = await render(
+      <StandaloneFacetHarness
+        initialValue={["todo"]}
+        dismissPolicy="commit"
+        onValueChange={onCommitDismiss}
+      />,
+    )
+
+    await userEvent.click(commitView.getByTestId("status-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+
+    await userEvent.click(commitView.getByRole("option", { name: /Backlog/ }))
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+    expect(onCommitDismiss).toHaveBeenCalledTimes(1)
+    expect(onCommitDismiss).toHaveBeenLastCalledWith(["todo", "backlog"])
+
+    await commitView.unmount()
+  })
+
+  it("latches staged mode across live Drawer -> Popover resize when holding dirty edits", async () => {
+    await page.viewport(375, 812)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <StandaloneFacetHarness
+        initialValue={["todo"]}
+        onValueChange={onValueChange}
+      />,
+    )
+
+    await userEvent.click(view.getByTestId("status-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    await userEvent.click(view.getByRole("option", { name: /Backlog/ }))
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Live resize to desktop popover breakpoint while dirty.
+    await page.viewport(1280, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+
+    // Latched staged footer stays mounted and uncommitted until Apply.
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-footer"]'),
+    ).not.toBeNull()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    await userEvent.click(view.getByRole("button", { name: "Apply" }))
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["todo", "backlog"])
+
+    await view.unmount()
+  })
+})
+
+describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation, and single selectionMode", () => {
+  it("focuses search input on keyboard open and popup (not input) on touch open", async () => {
+    await page.viewport(375, 812)
+
+    const view = await render(<StandaloneFacetHarness />)
+    const triggerEl = view
+      .getByTestId("status-trigger")
+      .element() as HTMLElement
+
+    // Keyboard open -> focuses input (preserving stock input-group-control data-slot for InputGroup focus ring).
+    triggerEl.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect
+      .poll(() =>
+        document.activeElement?.getAttribute("data-faceted-filter-part"),
+      )
+      .toBe("input")
+    expect(document.activeElement?.getAttribute("data-slot")).toBe(
+      "input-group-control",
+    )
+
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+
+    // Touch open -> focuses popup, NOT input (prevents auto-opening mobile keyboard).
+    await dispatchTouchTap(triggerEl)
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .not.toBeNull()
+    await nextFrames(4)
+    expect(document.activeElement?.tagName.toLowerCase()).not.toBe("input")
+
+    await view.unmount()
+  })
+
+  it("supports searchless facet keyboard navigation (falling back to listRef) and single selectionMode", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+
+    function SearchlessSingleHarness() {
+      const [priority, setPriority] = useState<string | null>(null)
+      return (
+        <div className="p-4">
+          <ResponsiveFacetedFilter
+            title="Priority"
+            selectionMode="single"
+            items={PRIORITY_ITEMS}
+            value={priority}
+            onValueChange={(next) => {
+              setPriority(next)
+              onValueChange(next)
+            }}
+            responsive={{ base: "drawer", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="priority-trigger" />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+          <output data-testid="priority-output">{priority ?? "none"}</output>
+        </div>
+      )
+    }
+
+    const view = await render(<SearchlessSingleHarness />)
+    const triggerEl = view
+      .getByTestId("priority-trigger")
+      .element() as HTMLElement
+
+    // Keyboard open without ResponsiveFacetedFilterInput -> focuses listbox.
+    triggerEl.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect
+      .poll(() => document.activeElement?.getAttribute("data-slot"))
+      .toBe("responsive-faceted-filter-list")
+
+    // Navigate with ArrowDown twice (null -> "low" -> "medium") and select via Enter in single mode (auto-commits & closes).
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")
+    await expect
+      .poll(() => view.getByTestId("priority-output").element().textContent)
+      .toBe("medium")
+    expect(onValueChange).toHaveBeenLastCalledWith("medium")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+
+    // Reopen and click the already-selected option ("Medium") -> toggles off to null.
+    await userEvent.click(view.getByTestId("priority-trigger"))
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .not.toBeNull()
+    await userEvent.click(view.getByRole("option", { name: "Medium" }))
+    await expect
+      .poll(() => view.getByTestId("priority-output").element().textContent)
+      .toBe("none")
+    expect(onValueChange).toHaveBeenLastCalledWith(null)
+
+    // Switch to mobile Drawer (staged default) -> selecting options stays staged until Apply.
+    await page.viewport(375, 812)
+    await userEvent.click(view.getByTestId("priority-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    onValueChange.mockClear()
+    await userEvent.click(view.getByRole("option", { name: "High" }))
+    await userEvent.click(view.getByRole("option", { name: "Urgent" }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(view.getByTestId("priority-output").element().textContent).toBe(
+      "none",
+    )
+
+    await userEvent.click(view.getByRole("button", { name: "Apply" }))
+    await expect
+      .poll(() => view.getByTestId("priority-output").element().textContent)
+      .toBe("urgent")
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("urgent")
+
+    await view.unmount()
+  })
+})
+
+describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
+  function createMockHub(options: {
+    surface: ResponsiveFiltersSurface
+    hasHubState: boolean
+    value?: Record<string, unknown>
+    committedValue?: Record<string, unknown>
+    onSetFilter?: (name: string, next: unknown) => void
+    onClearFilter?: (name: string, emptyValue?: unknown) => void
+  }): ResponsiveFiltersContextValue {
+    const value = options.value ?? { status: ["todo"] }
+    const committedValue = options.committedValue ?? { status: ["todo"] }
+
+    const StubHubFacetShell = ({
+      name,
+      title,
+      activeCount,
+      summary,
+      canClear,
+      onClear,
+      children,
+    }: HubFacetShellProps) => (
+      <section
+        data-testid={`hub-shell-${name}`}
+        data-active-count={String(activeCount)}
+        data-summary={typeof summary === "string" ? summary : ""}
+      >
+        <div>
+          <span>{title}</span>
+          {canClear ? (
+            <button
+              type="button"
+              data-testid="hub-shell-clear"
+              onClick={onClear}
+            >
+              Clear facet
+            </button>
+          ) : null}
+        </div>
+        {children}
+      </section>
+    )
+
+    const selectionCommit: SelectionCommitContextValue<
+      Record<string, unknown>
+    > = {
+      state: {
+        value,
+        committedValue,
+        mode: options.surface === "bar" ? "immediate" : "staged",
+        isDirty: !areFilterRecordsEqual(value, committedValue),
+        isEmpty: countActiveFilters(value) === 0,
+        canCommit: true,
+      },
+      actions: {
+        select: vi.fn(),
+        commit: vi.fn(() => true),
+        clear: vi.fn(),
+        reset: vi.fn(),
+        cancel: vi.fn(),
+      },
+      meta: {
+        activeSurface: options.surface === "bar" ? "native" : options.surface,
+        edge: options.surface === "bar" ? undefined : "bottom",
+        hasVirtualKeyboardProvider: options.surface === "drawer",
+        dismissPolicy: "discard",
+        initialFocusRef: { current: null },
+        popupRef: { current: null },
+      },
+    }
+
+    return {
+      state: {
+        value,
+        committedValue,
+        mode: options.surface === "bar" ? "immediate" : "staged",
+        isDirty: !areFilterRecordsEqual(value, committedValue),
+        isEmpty: countActiveFilters(value) === 0,
+        canCommit: true,
+        activeCount: countActiveFilters(value),
+        committedActiveCount: countActiveFilters(committedValue),
+        surface: options.surface,
+        edge: options.surface === "bar" ? undefined : "bottom",
+        open: true,
+        activeFacet: "status",
+      },
+      actions: {
+        setFilter: (name, next) => {
+          const prev = value[name]
+          const resolved =
+            typeof next === "function"
+              ? (next as (p: unknown) => unknown)(prev)
+              : next
+          options.onSetFilter?.(String(name), resolved)
+        },
+        clearFilter: (name, emptyValue) => {
+          options.onClearFilter?.(String(name), emptyValue)
+        },
+        resetFilter: vi.fn(),
+        commit: vi.fn(() => true),
+        clearAll: vi.fn(),
+        resetAll: vi.fn(),
+        cancel: vi.fn(),
+        openFacet: vi.fn(),
+        closeFacet: vi.fn(),
+      },
+      meta: {
+        HubFacetShell: StubHubFacetShell,
+        selectionCommit,
+        hasHubState: options.hasHubState,
+        emptyFilters: { status: [] },
+        dismissPolicy: "discard",
+      },
+    }
+  }
+
+  it("locks to popover on 'bar', delegates to HubFacetShell on 'drawer', and emits dev-only hub-conflict warning when per-facet value/onValueChange is passed without hub-level state", async () => {
+    // Even on phone viewport, hub surface="bar" locks facet to "popover".
+    await page.viewport(375, 812)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const setFilterSpy = vi.fn()
+    const clearFilterSpy = vi.fn()
+
+    const barHub = createMockHub({
+      surface: "bar",
+      hasHubState: true,
+      value: { status: ["todo"] },
+      committedValue: { status: ["todo"] },
+      onSetFilter: setFilterSpy,
+    })
+
+    const barView = await render(
+      <ResponsiveFiltersContext value={barHub}>
+        <ResponsiveFacetedFilter
+          name="status"
+          title="Status"
+          items={STATUS_ITEMS}
+          responsive={{ base: "drawer", lg: "popover" }}
+        >
+          <ResponsiveFacetedFilterTrigger data-testid="hub-bar-trigger" />
+          <ResponsiveFacetedFilterContent>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </ResponsiveFiltersContext>,
+    )
+
+    expect(warnSpy).not.toHaveBeenCalled()
+    await userEvent.click(barView.getByTestId("hub-bar-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+
+    await userEvent.click(barView.getByRole("option", { name: /Backlog/ }))
+    expect(setFilterSpy).toHaveBeenCalledWith("status", ["todo", "backlog"])
+    await barView.unmount()
+
+    // On hub surface="drawer", trigger returns null and Content delegates to HubFacetShell.
+    const drawerHub = createMockHub({
+      surface: "drawer",
+      hasHubState: false,
+      value: { status: ["todo", "done"] },
+      committedValue: { status: ["todo"] },
+      onClearFilter: clearFilterSpy,
+    })
+
+    const drawerView = await render(
+      <ResponsiveFiltersContext value={drawerHub}>
+        <ResponsiveFacetedFilter
+          name="status"
+          title="Status"
+          items={STATUS_ITEMS}
+          value={["backlog"]}
+          onValueChange={vi.fn()}
+        >
+          <ResponsiveFacetedFilterTrigger data-testid="hub-drawer-trigger" />
+          <ResponsiveFacetedFilterContent>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </ResponsiveFiltersContext>,
+    )
+
+    // Trigger is hidden on hub drawer; HubFacetShell renders with live draft count & summary.
+    expect(
+      document.querySelector('[data-testid="hub-drawer-trigger"]'),
+    ).toBeNull()
+    const shell = drawerView.getByTestId("hub-shell-status").element()
+    expect(shell.getAttribute("data-active-count")).toBe("2")
+    expect(shell.getAttribute("data-summary")).toBe("Todo, Done")
+
+    await userEvent.click(drawerView.getByTestId("hub-shell-clear"))
+    expect(clearFilterSpy).toHaveBeenCalledWith("status", [])
+
+    // Dev-only hub-conflict warning emitted for per-facet value/onValueChange without hub-level state.
+    await expect
+      .poll(() =>
+        warnSpy.mock.calls.some((args) =>
+          String(args[0]).includes("without hub-level state"),
+        ),
+      )
+      .toBe(true)
+
+    await drawerView.unmount()
+  })
+})
+
+describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
+  it("hydrates SSR HTML with zero React warnings and renders cleanly across surfaces", async () => {
+    await page.viewport(1280, 800)
+    const errorSpy = vi.spyOn(console, "error")
+
+    const ssrHtml = renderToString(<ResponsiveFacetedFilterDemo />)
+    const container = document.createElement("div")
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+
+    const root = hydrateRoot(container, <ResponsiveFacetedFilterDemo />)
+    await nextFrames(4)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    const demoAxe = await runAxe(container)
+    expect(demoAxe.violations).toEqual([])
+
+    root.unmount()
+    container.remove()
+  })
+
+  it("names standalone dialog surfaces from mounted ResponsiveFacetedFilterTitle instead of fallback title (SPEC-1)", async () => {
+    function TitledStandaloneFacet() {
+      return (
+        <div className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="titled-trigger" />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Choose issue status
+                </ResponsiveFacetedFilterTitle>
+                <ResponsiveFacetedFilterDescription>
+                  Select one or more statuses.
+                </ResponsiveFacetedFilterDescription>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </div>
+      )
+    }
+
+    await page.viewport(375, 812)
+    const view = await render(<TitledStandaloneFacet />)
+
+    await userEvent.click(view.getByTestId("titled-trigger"))
+    const drawerDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    expect(drawerDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(drawerDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await page.viewport(700, 900)
+    const sheetDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    expect(sheetDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(sheetDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await page.viewport(1280, 800)
+    const popoverDialog = page.getByRole("dialog", {
+      name: "Choose issue status",
+    })
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-surface", "popover")
+    expect(popoverDialog.element().hasAttribute("aria-label")).toBe(false)
+    expect(popoverDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
+
+    await view.unmount()
+  })
+})

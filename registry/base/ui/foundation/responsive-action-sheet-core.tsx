@@ -1,0 +1,989 @@
+"use client"
+
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react"
+import { cn } from "cn"
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
+import {
+  useIsomorphicLayoutEffect,
+  useOptionalResponsiveOverlay,
+  type ResponsiveOverlayChangeEventDetails,
+  type ResponsiveOverlayFinalFocus,
+} from "@/components/ui/responsive-overlay"
+import type { EdgeDirection } from "@/lib/responsive-engine"
+
+function noop(): void {}
+
+export function subscribeNoop(): () => void {
+  return noop
+}
+
+export const CHECK_ICON = <CheckIcon aria-hidden="true" />
+export const CHEVRON_RIGHT_ICON = (
+  <ChevronRightIcon aria-hidden="true" className="ml-auto" />
+)
+export const CHEVRON_LEFT_ICON = (
+  <ChevronLeftIcon aria-hidden="true" data-icon="inline-start" />
+)
+
+export const ACTION_SHEET_ROW_BASE_CLASS =
+  "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground not-data-[variant=destructive]:focus-visible:**:text-accent-foreground active:bg-accent/80 data-inset:pl-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+
+export const ACTION_SHEET_DESTRUCTIVE_CLASS =
+  "data-[variant=destructive]:text-destructive data-[variant=destructive]:hover:bg-destructive/10 data-[variant=destructive]:hover:text-destructive dark:data-[variant=destructive]:hover:bg-destructive/20 data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-[variant=destructive]:focus-visible:bg-destructive/10 data-[variant=destructive]:focus-visible:text-destructive dark:data-[variant=destructive]:focus-visible:bg-destructive/20 data-[variant=destructive]:*:[svg]:text-destructive"
+
+export const MENU_ITEM_SELECTOR =
+  '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
+
+export const TYPEAHEAD_RESET_MS = 500
+
+export function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false
+  }
+  const tagName = target.tagName
+  return (
+    tagName === "INPUT" ||
+    tagName === "TEXTAREA" ||
+    tagName === "SELECT" ||
+    target.isContentEditable
+  )
+}
+
+export function isRtlElement(element: HTMLElement): boolean {
+  if (typeof window === "undefined") {
+    return false
+  }
+  return window.getComputedStyle(element).direction === "rtl"
+}
+
+export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
+  const candidates = container.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)
+  const items: HTMLElement[] = []
+
+  for (const candidate of candidates) {
+    if (candidate.closest('[role="menu"]') !== container) {
+      continue
+    }
+    if (candidate.closest("[hidden]") !== null) {
+      continue
+    }
+    if (
+      candidate.hasAttribute("disabled") ||
+      candidate.getAttribute("aria-disabled") === "true" ||
+      candidate.hasAttribute("data-disabled")
+    ) {
+      continue
+    }
+    items.push(candidate)
+  }
+
+  return items
+}
+
+export function getItemTypeaheadLabel(item: HTMLElement): string {
+  const explicitLabel = item.getAttribute("data-label")
+  if (explicitLabel !== null && explicitLabel.trim().length > 0) {
+    return explicitLabel.trim().toLowerCase()
+  }
+  return (item.textContent ?? "").trim().toLowerCase()
+}
+
+export function handleActionSheetRowKeyDown(
+  event: KeyboardEvent<HTMLElement>,
+  disabled: boolean,
+): void {
+  if (disabled) {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+    }
+    return
+  }
+
+  const tagName = event.currentTarget.tagName
+  const isButtonEl = tagName === "BUTTON"
+  const isAnchorWithHref =
+    tagName === "A" && event.currentTarget.hasAttribute("href")
+
+  if (event.key === " " && !isButtonEl) {
+    event.preventDefault()
+    event.currentTarget.click()
+    return
+  }
+
+  if (event.key === "Enter" && !isButtonEl && !isAnchorWithHref) {
+    event.preventDefault()
+    event.currentTarget.click()
+  }
+}
+
+export function resolveMenuSurfaceAttrs(
+  menuContext: ResponsiveMenuContextValue | null,
+): {
+  readonly "data-surface"?: string | undefined
+  readonly "data-edge"?: EdgeDirection | undefined
+} {
+  if (menuContext === null) {
+    return {}
+  }
+  const { surface, edge } = menuContext.state
+  const resolvedEdge =
+    edge ??
+    (surface === "drawer"
+      ? "bottom"
+      : surface === "sheet"
+        ? "right"
+        : undefined)
+  return {
+    "data-surface": surface,
+    ...(resolvedEdge !== undefined ? { "data-edge": resolvedEdge } : {}),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sheet Drill-down Escape Interception, Controller Bridge & Lifecycle Hooks
+// ---------------------------------------------------------------------------
+
+export interface ActionSheetEscapeDismissTarget<
+  TDetails extends ResponsiveOverlayChangeEventDetails =
+    ResponsiveOverlayChangeEventDetails,
+> {
+  readonly getDepth: () => number
+  readonly pop: () => boolean
+  readonly onOpenChange?:
+    ((open: boolean, details: TDetails) => void) | undefined
+}
+
+/**
+ * Pure Sheet `onOpenChange` Escape / CloseWatcher interceptor (per ADR-0006).
+ * Intercepts `!open && (reason === "escape-key" || reason === "close-watcher")`
+ * via `details.cancel()` when `depth > 0` to pop a single drill-down level
+ * instead of closing the enclosing Sheet. Never relies on React `stopPropagation()`.
+ */
+export function interceptActionSheetEscapeDismiss<
+  TDetails extends ResponsiveOverlayChangeEventDetails,
+>(
+  nextOpen: boolean,
+  details: TDetails,
+  target: ActionSheetEscapeDismissTarget<TDetails>,
+): boolean {
+  if (
+    !nextOpen &&
+    (details.reason === "escape-key" || details.reason === "close-watcher") &&
+    target.getDepth() > 0
+  ) {
+    details.cancel()
+    target.pop()
+    return true
+  }
+
+  target.onOpenChange?.(nextOpen, details)
+  return false
+}
+
+export interface ActionSheetDrilldownControllerBinding {
+  readonly getDepth: () => number
+  readonly pop: () => boolean
+  readonly reset: () => void
+}
+
+export interface ActionSheetDrilldownController {
+  readonly getDepth: () => number
+  readonly pop: () => boolean
+  readonly reset: () => void
+  readonly handleSheetOpenChange: <
+    TDetails extends ResponsiveOverlayChangeEventDetails,
+  >(
+    nextOpen: boolean,
+    details: TDetails,
+    onOpenChange?: (open: boolean, details: TDetails) => void,
+  ) => boolean
+  readonly bind: (
+    binding: ActionSheetDrilldownControllerBinding | null,
+  ) => () => void
+}
+
+/**
+ * Stable ref-backed controller connecting an enclosing `<Sheet onOpenChange>`
+ * to an `<ActionSheetDrilldownProvider>` mounted inside `<SheetContent>`.
+ */
+export function useActionSheetDrilldownController(): ActionSheetDrilldownController {
+  const bindingRef = useRef<ActionSheetDrilldownControllerBinding | null>(null)
+
+  return useMemo<ActionSheetDrilldownController>(() => {
+    const getDepth = () => bindingRef.current?.getDepth() ?? 0
+    const pop = () => bindingRef.current?.pop() ?? false
+    const reset = () => {
+      bindingRef.current?.reset()
+    }
+
+    return {
+      getDepth,
+      pop,
+      reset,
+      handleSheetOpenChange(nextOpen, details, onOpenChange) {
+        const intercepted = interceptActionSheetEscapeDismiss(
+          nextOpen,
+          details,
+          {
+            getDepth,
+            pop,
+            onOpenChange,
+          },
+        )
+        if (!intercepted && !nextOpen && !details.isCanceled) {
+          reset()
+        }
+        return intercepted
+      },
+      bind(binding) {
+        bindingRef.current = binding
+        return () => {
+          if (bindingRef.current === binding) {
+            bindingRef.current = null
+          }
+        }
+      },
+    }
+  }, [])
+}
+
+/**
+ * Resets an `ActionSheetDrilldownController` strictly when `surface` actually
+ * changes across renders — never on initial mount, so `defaultOpen` /
+ * controlled `open={true}` submenus on Sheet are preserved on mount.
+ */
+export function useSafeDrilldownReset(
+  drilldownController: ActionSheetDrilldownController,
+  surface: string,
+): void {
+  const prevSurfaceRef = useRef<string>(surface)
+
+  useIsomorphicLayoutEffect(() => {
+    if (prevSurfaceRef.current !== surface) {
+      prevSurfaceRef.current = surface
+      drilldownController.reset()
+    }
+  }, [drilldownController, surface])
+}
+
+export interface UseNestedDrawerFinalFocusOptions {
+  readonly parentOpen: boolean
+  readonly getTriggerElement: () => HTMLElement | null
+  readonly closingAllRef?: RefObject<boolean> | undefined
+  readonly userFinalFocus?: ResponsiveOverlayFinalFocus | undefined
+}
+
+/**
+ * Shared nested Drawer `finalFocus` resolver for `ActionSheetSubContent`,
+ * `ResponsiveFilters`, and `ResponsiveNavigationMenuDrilldown`:
+ * - Returns `false` when closing the entire overlay stack so the root overlay
+ *   can restore focus cleanly to the root trigger.
+ * - Otherwise restores focus to the originating nested trigger when connected.
+ */
+export function useNestedDrawerFinalFocus({
+  parentOpen,
+  getTriggerElement,
+  closingAllRef,
+  userFinalFocus,
+}: UseNestedDrawerFinalFocusOptions): ResponsiveOverlayFinalFocus {
+  const parentOpenRef = useRef(parentOpen)
+  const getTriggerElementRef = useRef(getTriggerElement)
+  const closingAllHolderRef = useRef(closingAllRef)
+
+  useIsomorphicLayoutEffect(() => {
+    parentOpenRef.current = parentOpen
+    getTriggerElementRef.current = getTriggerElement
+    closingAllHolderRef.current = closingAllRef
+  }, [closingAllRef, getTriggerElement, parentOpen])
+
+  const defaultFinalFocus = useCallback<
+    Exclude<
+      ResponsiveOverlayFinalFocus,
+      boolean | RefObject<HTMLElement | null> | undefined
+    >
+  >(() => {
+    if (closingAllHolderRef.current?.current || !parentOpenRef.current) {
+      return false
+    }
+    const triggerEl = getTriggerElementRef.current()
+    if (triggerEl !== null && triggerEl.isConnected) {
+      return triggerEl
+    }
+    return true
+  }, [])
+
+  return userFinalFocus !== undefined ? userFinalFocus : defaultFinalFocus
+}
+
+const ActionSheetDrilldownBridgeContext =
+  createContext<ActionSheetDrilldownController | null>(null)
+
+// ---------------------------------------------------------------------------
+// ResponsiveMenuContext (layered over ResponsiveOverlayContext)
+// ---------------------------------------------------------------------------
+
+export interface ResponsiveMenuState<S extends string = string> {
+  readonly surface: S
+  readonly edge: EdgeDirection | undefined
+  readonly open: boolean
+  readonly isSubmenu: boolean
+  readonly loopFocus: boolean
+}
+
+export interface ResponsiveMenuActions {
+  readonly closeAll: () => boolean | void
+  readonly closeCurrent: () => void
+}
+
+export interface ResponsiveMenuContextValue<S extends string = string> {
+  readonly state: ResponsiveMenuState<S>
+  readonly actions: ResponsiveMenuActions
+}
+
+export const ResponsiveMenuContext =
+  createContext<ResponsiveMenuContextValue | null>(null)
+
+export function useResponsiveMenu<
+  S extends string = string,
+>(): ResponsiveMenuContextValue<S> {
+  const context = use(ResponsiveMenuContext)
+  if (context === null) {
+    throw new Error(
+      "useResponsiveMenu must be used within a ResponsiveMenuProvider.",
+    )
+  }
+  return context as ResponsiveMenuContextValue<S>
+}
+
+export function useOptionalResponsiveMenu<
+  S extends string = string,
+>(): ResponsiveMenuContextValue<S> | null {
+  return use(ResponsiveMenuContext) as ResponsiveMenuContextValue<S> | null
+}
+
+export interface ResponsiveMenuProviderProps<S extends string = string> {
+  readonly surface?: S | undefined
+  readonly edge?: EdgeDirection | undefined
+  readonly open?: boolean | undefined
+  readonly isSubmenu?: boolean | undefined
+  readonly loopFocus?: boolean | undefined
+  readonly closeAll?: (() => boolean | void) | undefined
+  readonly closeCurrent?: (() => void) | undefined
+  readonly drilldownController?: ActionSheetDrilldownController | undefined
+  readonly children: ReactNode
+}
+
+export function ResponsiveMenuProvider<S extends string = string>({
+  surface: surfaceProp,
+  edge: edgeProp,
+  open: openProp,
+  isSubmenu: isSubmenuProp,
+  loopFocus: loopFocusProp,
+  closeAll: closeAllProp,
+  closeCurrent: closeCurrentProp,
+  drilldownController: drilldownControllerProp,
+  children,
+}: ResponsiveMenuProviderProps<S>) {
+  const overlayContext = useOptionalResponsiveOverlay()
+  const parentMenuContext = useOptionalResponsiveMenu()
+  const parentBridge = use(ActionSheetDrilldownBridgeContext)
+
+  const resolvedSurface: string =
+    surfaceProp ??
+    parentMenuContext?.state.surface ??
+    overlayContext?.state.surface ??
+    "drawer"
+  const resolvedEdge =
+    edgeProp !== undefined
+      ? edgeProp
+      : (parentMenuContext?.state.edge ?? overlayContext?.state.edge)
+  const resolvedOpen =
+    openProp ??
+    parentMenuContext?.state.open ??
+    overlayContext?.state.open ??
+    false
+  const resolvedIsSubmenu =
+    isSubmenuProp ?? parentMenuContext?.state.isSubmenu ?? false
+  const resolvedLoopFocus =
+    loopFocusProp ?? parentMenuContext?.state.loopFocus ?? true
+
+  const resolvedCloseAll =
+    closeAllProp ??
+    parentMenuContext?.actions.closeAll ??
+    overlayContext?.actions.close ??
+    noop
+  const resolvedCloseCurrent =
+    closeCurrentProp ??
+    parentMenuContext?.actions.closeCurrent ??
+    resolvedCloseAll
+
+  const value = useMemo<ResponsiveMenuContextValue>(
+    () => ({
+      state: {
+        surface: resolvedSurface,
+        edge: resolvedEdge,
+        open: resolvedOpen,
+        isSubmenu: resolvedIsSubmenu,
+        loopFocus: resolvedLoopFocus,
+      },
+      actions: {
+        closeAll: resolvedCloseAll,
+        closeCurrent: resolvedCloseCurrent,
+      },
+    }),
+    [
+      resolvedCloseAll,
+      resolvedCloseCurrent,
+      resolvedEdge,
+      resolvedIsSubmenu,
+      resolvedLoopFocus,
+      resolvedOpen,
+      resolvedSurface,
+    ],
+  )
+
+  const bridgeController = drilldownControllerProp ?? parentBridge
+
+  const content = (
+    <ResponsiveMenuContext value={value}>{children}</ResponsiveMenuContext>
+  )
+
+  if (bridgeController !== null) {
+    return (
+      <ActionSheetDrilldownBridgeContext value={bridgeController}>
+        {content}
+      </ActionSheetDrilldownBridgeContext>
+    )
+  }
+
+  return content
+}
+
+// ---------------------------------------------------------------------------
+// ActionSheetDrilldownProvider (Single-portal Sheet drill-down stack)
+// ---------------------------------------------------------------------------
+
+export interface ActionSheetDrilldownEntry {
+  readonly id: string
+  readonly title: string
+  readonly triggerElement: HTMLElement | null
+  readonly onRequestClose?: (() => void) | undefined
+  readonly onAfterClose?: (() => void) | undefined
+}
+
+export interface ActionSheetDrilldownRemoveOptions {
+  readonly notify?: boolean | undefined
+}
+
+export interface ActionSheetDrilldownState {
+  readonly path: readonly ActionSheetDrilldownEntry[]
+  readonly depth: number
+  readonly activeId: string | null
+  readonly rootSectionId: string | null
+}
+
+export interface ActionSheetDrilldownActions {
+  readonly push: (entry: ActionSheetDrilldownEntry) => void
+  readonly pop: () => boolean
+  readonly remove: (
+    id: string,
+    options?: ActionSheetDrilldownRemoveOptions,
+  ) => boolean
+  readonly reset: () => void
+}
+
+export interface ActionSheetDrilldownMeta {
+  readonly slotElement: HTMLDivElement | null
+  readonly setBackButtonElement: (
+    id: string,
+    element: HTMLButtonElement | null,
+  ) => void
+  readonly setTriggerElement: (id: string, element: HTMLElement | null) => void
+}
+
+export interface ActionSheetDrilldownContextValue {
+  readonly state: ActionSheetDrilldownState
+  readonly actions: ActionSheetDrilldownActions
+  readonly meta: ActionSheetDrilldownMeta
+}
+
+const ActionSheetDrilldownContext =
+  createContext<ActionSheetDrilldownContextValue | null>(null)
+
+interface ActionSheetDrilldownStableValue {
+  readonly actions: ActionSheetDrilldownActions
+  readonly setBackButtonElement: (
+    id: string,
+    element: HTMLButtonElement | null,
+  ) => void
+  readonly setTriggerElement: (id: string, element: HTMLElement | null) => void
+}
+
+export const ActionSheetDrilldownStableContext =
+  createContext<ActionSheetDrilldownStableValue | null>(null)
+
+export function useActionSheetDrilldown(): ActionSheetDrilldownContextValue {
+  const context = use(ActionSheetDrilldownContext)
+  if (context === null) {
+    throw new Error(
+      "useActionSheetDrilldown must be used within an ActionSheetDrilldownProvider.",
+    )
+  }
+  return context
+}
+
+export function useOptionalActionSheetDrilldown(): ActionSheetDrilldownContextValue | null {
+  return use(ActionSheetDrilldownContext)
+}
+
+const EMPTY_DRILLDOWN_PATH: readonly ActionSheetDrilldownEntry[] =
+  Object.freeze([])
+
+interface StoredDrilldownEntry {
+  readonly id: string
+  readonly title: string
+  readonly onRequestClose?: (() => void) | undefined
+  readonly onAfterClose?: (() => void) | undefined
+}
+
+export interface ActionSheetDrilldownProviderProps {
+  readonly controlledSectionId?: string | null | undefined
+  readonly initialSectionId?: string | null | undefined
+  readonly onRootSectionChange?:
+    ((sectionId: string | null) => void) | undefined
+  readonly controller?: ActionSheetDrilldownController | undefined
+  readonly className?: string | undefined
+  readonly children: ReactNode
+}
+
+/**
+ * Single-portal drill-down stack mounted inside `<SheetContent>` (zero nested
+ * `Sheet` portals or double backdrops). Marks inactive ancestor panels `hidden`
+ * to keep React subtrees and checkbox/radio state alive across arbitrary depth,
+ * portals active `SubContent` panels into an internal slot, coordinates Back /
+ * `SubTrigger` focus handoff, and supports optional root-section sync props.
+ */
+export function ActionSheetDrilldownProvider({
+  controlledSectionId,
+  initialSectionId,
+  onRootSectionChange,
+  controller: controllerProp,
+  className,
+  children,
+}: ActionSheetDrilldownProviderProps) {
+  const bridgeController = use(ActionSheetDrilldownBridgeContext)
+  const resolvedController = controllerProp ?? bridgeController
+  const isControlled = controlledSectionId !== undefined
+
+  const [internalPath, setInternalPath] = useState<
+    readonly StoredDrilldownEntry[]
+  >(() =>
+    initialSectionId != null && initialSectionId.length > 0
+      ? [{ id: initialSectionId, title: "" }]
+      : EMPTY_DRILLDOWN_PATH,
+  )
+  const [entryTitles, setEntryTitles] = useState<
+    Readonly<Record<string, string>>
+  >({})
+  const [slotElement, setSlotElement] = useState<HTMLDivElement | null>(null)
+
+  // Clear stale nested internalPath when controlledSectionId changes to null
+  // or switches to a different root section.
+  const [prevControlledSectionId, setPrevControlledSectionId] =
+    useState(controlledSectionId)
+  if (isControlled && prevControlledSectionId !== controlledSectionId) {
+    setPrevControlledSectionId(controlledSectionId)
+    if (
+      controlledSectionId === null ||
+      internalPath[0]?.id !== controlledSectionId
+    ) {
+      setInternalPath(EMPTY_DRILLDOWN_PATH)
+    }
+  }
+
+  const effectiveStoredPath = useMemo<readonly StoredDrilldownEntry[]>(() => {
+    if (!isControlled) {
+      return internalPath
+    }
+    if (controlledSectionId === null) {
+      return EMPTY_DRILLDOWN_PATH
+    }
+    if (internalPath[0]?.id === controlledSectionId) {
+      return internalPath
+    }
+    return [
+      {
+        id: controlledSectionId,
+        title: entryTitles[controlledSectionId] ?? "",
+      },
+    ]
+  }, [controlledSectionId, entryTitles, internalPath, isControlled])
+
+  const effectivePath = useMemo<readonly ActionSheetDrilldownEntry[]>(
+    () =>
+      effectiveStoredPath.map((entry) => ({
+        id: entry.id,
+        title: entry.title,
+        triggerElement: null,
+        onRequestClose: entry.onRequestClose,
+        onAfterClose: entry.onAfterClose,
+      })),
+    [effectiveStoredPath],
+  )
+
+  const effectivePathRef =
+    useRef<readonly StoredDrilldownEntry[]>(effectiveStoredPath)
+  const prevPathRef =
+    useRef<readonly StoredDrilldownEntry[]>(EMPTY_DRILLDOWN_PATH)
+  const pendingPopFocusRef = useRef<HTMLElement | null>(null)
+  const pendingPushFocusIdRef = useRef<string | null>(null)
+  const backButtonsRef = useRef<Map<string, HTMLButtonElement>>(new Map())
+  const triggerElementsRef = useRef<Map<string, HTMLElement>>(new Map())
+  const isMountedRef = useRef<boolean>(true)
+  const onRootSectionChangeRef = useRef(onRootSectionChange)
+
+  useIsomorphicLayoutEffect(() => {
+    onRootSectionChangeRef.current = onRootSectionChange
+  }, [onRootSectionChange])
+
+  useIsomorphicLayoutEffect(() => {
+    effectivePathRef.current = effectiveStoredPath
+  }, [effectiveStoredPath])
+
+  useIsomorphicLayoutEffect(() => {
+    isMountedRef.current = true
+    const backButtons = backButtonsRef.current
+    const triggerElements = triggerElementsRef.current
+    return () => {
+      isMountedRef.current = false
+      backButtons.clear()
+      triggerElements.clear()
+    }
+  }, [])
+
+  // Coordinate Back button & SubTrigger focus handoff, including initial mount
+  // with `initialSectionId` / `controlledSectionId` once `slotElement` mounts.
+  useIsomorphicLayoutEffect(() => {
+    const prevPath = prevPathRef.current
+    prevPathRef.current = effectiveStoredPath
+
+    if (effectiveStoredPath.length < prevPath.length) {
+      pendingPushFocusIdRef.current = null
+      const poppedEntry = prevPath[prevPath.length - 1]
+      const target =
+        pendingPopFocusRef.current ??
+        (poppedEntry !== undefined
+          ? (triggerElementsRef.current.get(poppedEntry.id) ?? null)
+          : null)
+      pendingPopFocusRef.current = null
+      if (target !== null && target.isConnected) {
+        target.focus()
+      }
+      return
+    }
+
+    const nextTop = effectiveStoredPath[effectiveStoredPath.length - 1]
+    const prevTop = prevPath[prevPath.length - 1]
+    const pushedOrChanged =
+      nextTop !== undefined &&
+      (effectiveStoredPath.length > prevPath.length ||
+        nextTop.id !== prevTop?.id)
+
+    if (pushedOrChanged) {
+      pendingPopFocusRef.current = null
+      pendingPushFocusIdRef.current = nextTop.id
+    }
+
+    const targetPushId = pendingPushFocusIdRef.current
+    if (
+      targetPushId !== null &&
+      slotElement !== null &&
+      nextTop?.id === targetPushId
+    ) {
+      const backButton = backButtonsRef.current.get(targetPushId)
+      if (backButton !== undefined && backButton.isConnected) {
+        pendingPushFocusIdRef.current = null
+        backButton.focus()
+      }
+    }
+  }, [effectiveStoredPath, slotElement])
+
+  const setTriggerElement = useCallback(
+    (id: string, element: HTMLElement | null) => {
+      if (element === null) {
+        triggerElementsRef.current.delete(id)
+      } else {
+        triggerElementsRef.current.set(id, element)
+      }
+    },
+    [],
+  )
+
+  const setBackButtonElement = useCallback(
+    (id: string, element: HTMLButtonElement | null) => {
+      if (element === null) {
+        backButtonsRef.current.delete(id)
+        return
+      }
+      backButtonsRef.current.set(id, element)
+      if (pendingPushFocusIdRef.current === id && element.isConnected) {
+        pendingPushFocusIdRef.current = null
+        element.focus()
+      }
+    },
+    [],
+  )
+
+  const push = useCallback(
+    (entry: ActionSheetDrilldownEntry) => {
+      const currentPath = effectivePathRef.current
+      if (currentPath[currentPath.length - 1]?.id === entry.id) {
+        return
+      }
+      pendingPopFocusRef.current = null
+      if (entry.triggerElement !== null) {
+        triggerElementsRef.current.set(entry.id, entry.triggerElement)
+      }
+
+      const stored: StoredDrilldownEntry = {
+        id: entry.id,
+        title: entry.title,
+        onRequestClose: entry.onRequestClose,
+        onAfterClose: entry.onAfterClose,
+      }
+
+      if (currentPath.length === 0) {
+        if (entry.title.length > 0) {
+          setEntryTitles((prev) =>
+            prev[entry.id] === entry.title
+              ? prev
+              : { ...prev, [entry.id]: entry.title },
+          )
+        }
+        if (!isControlled) {
+          const nextPath = [stored]
+          effectivePathRef.current = nextPath
+          setInternalPath(nextPath)
+        }
+        onRootSectionChangeRef.current?.(entry.id)
+        return
+      }
+
+      const nextPath = [...currentPath, stored]
+      effectivePathRef.current = nextPath
+      setInternalPath(nextPath)
+    },
+    [isControlled],
+  )
+
+  const pop = useCallback((): boolean => {
+    const currentPath = effectivePathRef.current
+    if (currentPath.length === 0) {
+      return false
+    }
+    const popped = currentPath[currentPath.length - 1]
+    if (popped?.onRequestClose !== undefined) {
+      popped.onRequestClose()
+      return true
+    }
+
+    pendingPopFocusRef.current =
+      popped !== undefined
+        ? (triggerElementsRef.current.get(popped.id) ?? null)
+        : null
+
+    if (currentPath.length === 1) {
+      if (!isControlled) {
+        effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+        setInternalPath(EMPTY_DRILLDOWN_PATH)
+      }
+      popped?.onAfterClose?.()
+      onRootSectionChangeRef.current?.(null)
+      return true
+    }
+
+    const nextPath = currentPath.slice(0, -1)
+    effectivePathRef.current = nextPath
+    setInternalPath(nextPath)
+    popped?.onAfterClose?.()
+    return true
+  }, [isControlled])
+
+  const remove = useCallback(
+    (
+      targetId: string,
+      options?: ActionSheetDrilldownRemoveOptions,
+    ): boolean => {
+      if (!isMountedRef.current) {
+        return false
+      }
+      const currentPath = effectivePathRef.current
+      const index = currentPath.findIndex((entry) => entry.id === targetId)
+      if (index === -1) {
+        return false
+      }
+      const shouldNotify = options?.notify ?? true
+      const removedEntries = currentPath.slice(index)
+      const removed = currentPath[index]
+      pendingPopFocusRef.current =
+        removed !== undefined
+          ? (triggerElementsRef.current.get(removed.id) ?? null)
+          : null
+
+      if (index === 0) {
+        if (!isControlled) {
+          effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+          setInternalPath(EMPTY_DRILLDOWN_PATH)
+        }
+        if (shouldNotify) {
+          for (let i = removedEntries.length - 1; i >= 0; i -= 1) {
+            removedEntries[i]?.onAfterClose?.()
+          }
+          onRootSectionChangeRef.current?.(null)
+        }
+        return true
+      }
+
+      const nextPath = currentPath.slice(0, index)
+      effectivePathRef.current = nextPath
+      setInternalPath(nextPath)
+      if (shouldNotify) {
+        for (let i = removedEntries.length - 1; i >= 0; i -= 1) {
+          removedEntries[i]?.onAfterClose?.()
+        }
+      }
+      return true
+    },
+    [isControlled],
+  )
+
+  const reset = useCallback(() => {
+    const currentPath = effectivePathRef.current
+    pendingPopFocusRef.current = null
+    pendingPushFocusIdRef.current = null
+    effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+    setInternalPath(EMPTY_DRILLDOWN_PATH)
+
+    for (let i = currentPath.length - 1; i >= 0; i -= 1) {
+      const entry = currentPath[i]
+      if (entry?.onRequestClose !== undefined) {
+        entry.onRequestClose()
+      } else {
+        entry?.onAfterClose?.()
+      }
+    }
+
+    if (!isControlled && currentPath.length > 0) {
+      onRootSectionChangeRef.current?.(null)
+    }
+  }, [isControlled])
+
+  useIsomorphicLayoutEffect(() => {
+    if (resolvedController === null) {
+      return
+    }
+    return resolvedController.bind({
+      getDepth: () => effectivePathRef.current.length,
+      pop,
+      reset,
+    })
+  }, [pop, reset, resolvedController])
+
+  const depth = effectivePath.length
+  const activeId = depth > 0 ? (effectivePath[depth - 1]?.id ?? null) : null
+  const rootSectionId = depth > 0 ? (effectivePath[0]?.id ?? null) : null
+
+  const actionsValue = useMemo<ActionSheetDrilldownActions>(
+    () => ({
+      push,
+      pop,
+      remove,
+      reset,
+    }),
+    [pop, push, remove, reset],
+  )
+
+  const stableValue = useMemo<ActionSheetDrilldownStableValue>(
+    () => ({
+      actions: actionsValue,
+      setBackButtonElement,
+      setTriggerElement,
+    }),
+    [actionsValue, setBackButtonElement, setTriggerElement],
+  )
+
+  const contextValue = useMemo<ActionSheetDrilldownContextValue>(
+    () => ({
+      state: {
+        path: effectivePath,
+        depth,
+        activeId,
+        rootSectionId,
+      },
+      actions: actionsValue,
+      meta: {
+        slotElement,
+        setBackButtonElement,
+        setTriggerElement,
+      },
+    }),
+    [
+      actionsValue,
+      activeId,
+      depth,
+      effectivePath,
+      rootSectionId,
+      setBackButtonElement,
+      setTriggerElement,
+      slotElement,
+    ],
+  )
+
+  return (
+    <ActionSheetDrilldownStableContext value={stableValue}>
+      <ActionSheetDrilldownContext value={contextValue}>
+        <div
+          data-slot="action-sheet-drilldown"
+          data-depth={depth}
+          className={cn("relative flex min-h-0 flex-1 flex-col", className)}
+        >
+          <div
+            data-slot="action-sheet-drilldown-root"
+            hidden={depth > 0}
+            className="flex min-h-0 flex-1 flex-col"
+          >
+            {children}
+          </div>
+          <div
+            ref={setSlotElement}
+            data-slot="action-sheet-drilldown-slot"
+            hidden={depth === 0}
+            className="flex min-h-0 flex-1 flex-col"
+          />
+        </div>
+      </ActionSheetDrilldownContext>
+    </ActionSheetDrilldownStableContext>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// ActionSheetList Roving TabIndex Store & WAI-ARIA Menu List
+// ---------------------------------------------------------------------------
+
+export interface ActionSheetRovingStore {
+  readonly getActiveId: () => string | null
+  readonly setActiveId: (id: string | null) => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly requestSync: () => void
+  readonly bindSync: (syncFn: (() => void) | null) => void
+}

@@ -1,0 +1,35 @@
+{
+  "name": "date-picker-base",
+  "type": "registry:ui",
+  "title": "Date Picker Base",
+  "description": "Internal shared date-picker foundation wrapping unmodified host Calendar (react-day-picker v10) with module-level hoisted overrides, full stock classNames composition, responsive cell sizing and fixedWeeks, composable adaptive presets, lifted controlled month alignment, touch-safe initialFocus, and cached Intl.DateTimeFormat formatting.",
+  "dependencies": [
+    "cn",
+    "date-fns",
+    "lucide-react",
+    "react-day-picker@^10.0.0"
+  ],
+  "registryDependencies": [
+    "button",
+    "calendar",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/responsive-picker-frame",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/responsive-engine"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/date-picker-base.tsx",
+      "type": "registry:ui",
+      "target": "@ui/date-picker-base.tsx"
+    }
+  ],
+  "categories": ["responsive", "overlay", "picker", "date"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` wrapping unmodified host `Calendar` (`react-day-picker` v10) and `Button` primitives using subpath `date-fns/*` imports only.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

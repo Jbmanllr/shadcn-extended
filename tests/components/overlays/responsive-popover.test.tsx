@@ -1,0 +1,914 @@
+import { useState } from "react"
+import { hydrateRoot } from "react-dom/client"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { ResponsivePopoverDemo } from "../../../registry/base/examples/overlays/responsive-popover-demo"
+import { Button } from "@/components/ui/button"
+import {
+  ResponsivePopover,
+  ResponsivePopoverBody,
+  ResponsivePopoverClose,
+  ResponsivePopoverContent,
+  ResponsivePopoverDescription,
+  ResponsivePopoverFooter,
+  ResponsivePopoverHeader,
+  ResponsivePopoverTitle,
+  ResponsivePopoverTrigger,
+} from "@/components/ui/responsive-popover"
+import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import { runAxe } from "../../setup/axe"
+
+function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await page.viewport(1024, 768)
+})
+
+describe("ResponsivePopover in Playwright Chromium", () => {
+  it("hydrates SSR renderToString markup cleanly with zero warnings on desktop and mobile", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    await page.viewport(1200, 800)
+    const desktopElement = (
+      <ResponsivePopover>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Hydrate desktop
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <ResponsivePopoverHeader>
+            <ResponsivePopoverTitle>Desktop hydration</ResponsivePopoverTitle>
+          </ResponsivePopoverHeader>
+          <p>Hydrated body</p>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>
+    )
+
+    const desktopContainer = document.createElement("div")
+    desktopContainer.innerHTML = renderToString(desktopElement)
+    document.body.appendChild(desktopContainer)
+    const desktopRoot = hydrateRoot(desktopContainer, desktopElement)
+    await nextFrames(3)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await page.getByRole("button", { name: "Hydrate desktop" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Desktop hydration" }))
+      .toHaveAttribute("data-surface", "popover")
+
+    desktopRoot.unmount()
+    desktopContainer.remove()
+
+    await page.viewport(390, 844)
+    const mobileElement = (
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsivePopover>
+          <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+            Hydrate mobile
+          </ResponsivePopoverTrigger>
+          <ResponsivePopoverContent aria-label="Mobile hydration">
+            <p>Mobile body</p>
+          </ResponsivePopoverContent>
+        </ResponsivePopover>
+      </ResponsiveProvider>
+    )
+
+    const mobileContainer = document.createElement("div")
+    mobileContainer.innerHTML = renderToString(mobileElement)
+    document.body.appendChild(mobileContainer)
+    const mobileRoot = hydrateRoot(mobileContainer, mobileElement)
+    await nextFrames(3)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    await page.getByRole("button", { name: "Hydrate mobile" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Mobile hydration" }))
+      .toHaveAttribute("data-surface", "drawer")
+
+    mobileRoot.unmount()
+    mobileContainer.remove()
+  })
+
+  it("renders all 3 Surfaces with host data-slot, data-surface, data-edge, nativeButton={false}, and zero axe-core violations", async () => {
+    await page.viewport(1200, 800)
+
+    await render(
+      <ResponsivePopover
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          sm: { surface: "sheet", edge: "right" },
+          lg: "popover",
+        }}
+      >
+        <ResponsivePopoverTrigger
+          nativeButton={false}
+          render={<span role="button" tabIndex={0} />}
+        >
+          Custom span trigger
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <ResponsivePopoverHeader>
+            <ResponsivePopoverTitle>Quick settings</ResponsivePopoverTitle>
+            <ResponsivePopoverDescription>
+              Adjust preferences across every Surface.
+            </ResponsivePopoverDescription>
+          </ResponsivePopoverHeader>
+          <ResponsivePopoverBody>
+            <p>Settings panel body</p>
+          </ResponsivePopoverBody>
+          <ResponsivePopoverFooter>
+            <ResponsivePopoverClose render={<Button variant="outline" />}>
+              Close panel
+            </ResponsivePopoverClose>
+          </ResponsivePopoverFooter>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const trigger = page.getByRole("button", { name: "Custom span trigger" })
+    await expect
+      .element(trigger)
+      .toHaveAttribute("data-slot", "popover-trigger")
+    await expect.element(trigger).toHaveAttribute("data-surface", "popover")
+    expect(trigger.element().tagName).toBe("SPAN")
+
+    // Open on Popover (>= lg)
+    await trigger.click()
+    const popoverDialog = page.getByRole("dialog", { name: "Quick settings" })
+    await expect.element(popoverDialog).toBeVisible()
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-slot", "popover-content")
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-surface", "popover")
+    expect(
+      document.querySelector('[data-slot="popover-header"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-slot="popover-title"]')).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="popover-description"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-slot="popover-close"]')).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Resize to Sheet (sm..lg)
+    await page.viewport(720, 800)
+    const sheetDialog = page.getByRole("dialog", { name: "Quick settings" })
+    await expect
+      .element(sheetDialog)
+      .toHaveAttribute("data-slot", "sheet-content")
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    await expect.element(sheetDialog).toHaveAttribute("data-edge", "right")
+    expect(document.querySelector('[data-slot="sheet-header"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="sheet-title"]')).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="sheet-description"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-slot="sheet-footer"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Resize to Drawer (< sm)
+    await page.viewport(390, 844)
+    const drawerDialog = page.getByRole("dialog", { name: "Quick settings" })
+    await expect
+      .element(drawerDialog)
+      .toHaveAttribute("data-slot", "drawer-popup")
+    await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    await expect.element(drawerDialog).toHaveAttribute("data-edge", "bottom")
+    expect(document.querySelector('[data-slot="drawer-header"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="drawer-title"]')).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="drawer-description"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-slot="drawer-footer"]')).not.toBeNull()
+    expect(document.querySelector('[data-slot="drawer-close"]')).not.toBeNull()
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Dismiss via ResponsivePopoverClose -> restores focus to trigger
+    await page.getByRole("button", { name: "Close panel" }).click()
+    await expect.element(drawerDialog).not.toBeInTheDocument()
+    await expect.element(trigger).toHaveFocus()
+  })
+
+  it("enforces modal defaults, traps focus on modal popover when ResponsivePopoverClose is mounted, and warns in dev when omitted", async () => {
+    await page.viewport(1200, 800)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    let outsideClicks = 0
+
+    // 1. Default popover is non-modal -> outside button remains interactive
+    const nonModalView = await render(
+      <div>
+        <Button onClick={() => (outsideClicks += 1)}>Outside action</Button>
+        <ResponsivePopover responsive="md">
+          <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+            Non-modal trigger
+          </ResponsivePopoverTrigger>
+          <ResponsivePopoverContent>
+            <ResponsivePopoverTitle>Non-modal popover</ResponsivePopoverTitle>
+            <Button>Inside button</Button>
+          </ResponsivePopoverContent>
+        </ResponsivePopover>
+      </div>,
+    )
+
+    await page.getByRole("button", { name: "Non-modal trigger" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Non-modal popover" }))
+      .toBeVisible()
+    await page.getByRole("button", { name: "Outside action" }).click()
+    expect(outsideClicks).toBe(1)
+    expect(warnSpy).not.toHaveBeenCalled()
+    await nonModalView.unmount()
+
+    // 2. Modal popover WITH ResponsivePopoverClose -> traps Tab focus, zero warning
+    const modalWithCloseView = await render(
+      <div>
+        <Button>Outside focusable</Button>
+        <ResponsivePopover responsive="md" modal={{ popover: true }}>
+          <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+            Modal trigger
+          </ResponsivePopoverTrigger>
+          <ResponsivePopoverContent>
+            <ResponsivePopoverTitle>Modal popover</ResponsivePopoverTitle>
+            <Button>First action</Button>
+            <ResponsivePopoverClose render={<Button variant="outline" />}>
+              Close modal
+            </ResponsivePopoverClose>
+          </ResponsivePopoverContent>
+        </ResponsivePopover>
+      </div>,
+    )
+
+    await page.getByRole("button", { name: "Modal trigger" }).click()
+    const modalDialog = page.getByRole("dialog", { name: "Modal popover" })
+    await expect.element(modalDialog).toBeVisible()
+    await nextFrames(3)
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Tabbing repeatedly stays trapped inside the popover popup
+    const popupEl = modalDialog.element()
+    for (let i = 0; i < 4; i += 1) {
+      await userEvent.keyboard("{Tab}")
+      expect(popupEl.contains(document.activeElement)).toBe(true)
+    }
+
+    await page.getByRole("button", { name: "Close modal" }).click()
+    await expect.element(modalDialog).not.toBeInTheDocument()
+    await modalWithCloseView.unmount()
+
+    // 3. Modal popover WITHOUT ResponsivePopoverClose -> emits dev warning
+    const modalWithoutCloseView = await render(
+      <ResponsivePopover responsive="md" modal={{ popover: "trap-focus" }}>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Missing close trigger
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <ResponsivePopoverTitle>No close button</ResponsivePopoverTitle>
+          <Button>Action only</Button>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    await page.getByRole("button", { name: "Missing close trigger" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "No close button" }))
+      .toBeVisible()
+    await nextFrames(3)
+
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("ResponsivePopoverClose")
+    await modalWithoutCloseView.unmount()
+  })
+
+  it("applies positioning and hover props strictly on popover, prevents Sheet side collision, and forwards showCloseButton strictly on sheet", async () => {
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <div className="flex min-h-80 items-center justify-center">
+        <ResponsivePopover
+          responsive={{
+            base: { surface: "drawer", edge: "bottom" },
+            sm: { surface: "sheet", edge: "right" },
+            lg: "popover",
+          }}
+        >
+          <ResponsivePopoverTrigger
+            openOnHover
+            delay={10}
+            closeDelay={10}
+            render={<Button variant="outline" />}
+          >
+            Hover or click
+          </ResponsivePopoverTrigger>
+          <ResponsivePopoverContent
+            side="left"
+            align="start"
+            sideOffset={8}
+            alignOffset={2}
+            showCloseButton={false}
+          >
+            <ResponsivePopoverTitle>Positioned content</ResponsivePopoverTitle>
+            <p>Content details</p>
+          </ResponsivePopoverContent>
+        </ResponsivePopover>
+      </div>,
+    )
+
+    const trigger = page.getByRole("button", { name: "Hover or click" })
+
+    // On popover: openOnHover opens on hover, side="left" applies
+    await userEvent.hover(trigger)
+    const popoverDialog = page.getByRole("dialog", {
+      name: "Positioned content",
+    })
+    await expect.element(popoverDialog).toBeVisible()
+    await expect
+      .element(popoverDialog)
+      .toHaveAttribute("data-surface", "popover")
+    await expect.element(popoverDialog).toHaveAttribute("data-side", "left")
+    await expect.element(popoverDialog).toHaveAttribute("data-align", "start")
+    expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
+
+    // Resize to Sheet (edge: "right"): side="left" from Content MUST NOT override Sheet's right Edge Direction
+    await page.viewport(720, 800)
+    const sheetDialog = page.getByRole("dialog", { name: "Positioned content" })
+    await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    await expect.element(sheetDialog).toHaveAttribute("data-edge", "right")
+    await expect.element(sheetDialog).toHaveAttribute("data-side", "right")
+    // showCloseButton={false} hides Sheet's default close button
+    expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
+    // Hover props must not leak onto DOM trigger
+    const sheetTriggerEl = document.querySelector('[data-slot="sheet-trigger"]')
+    expect(sheetTriggerEl).not.toBeNull()
+    expect(sheetTriggerEl?.hasAttribute("openonhover")).toBe(false)
+    expect(sheetTriggerEl?.hasAttribute("closedelay")).toBe(false)
+
+    // Resize to Drawer: positioning props stripped cleanly
+    await page.viewport(390, 844)
+    const drawerDialog = page.getByRole("dialog", {
+      name: "Positioned content",
+    })
+    await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    await expect.element(drawerDialog).toHaveAttribute("data-edge", "bottom")
+    expect(drawerDialog.element().hasAttribute("side")).toBe(false)
+    expect(drawerDialog.element().hasAttribute("align")).toBe(false)
+    await view.unmount()
+
+    // Default showCloseButton on sheet is true
+    await page.viewport(720, 800)
+    const defaultSheetCloseView = await render(
+      <ResponsivePopover
+        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        defaultOpen
+      >
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Sheet default close
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent aria-label="Sheet with default close">
+          <p>Sheet content</p>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    await expect
+      .element(page.getByRole("dialog", { name: "Sheet with default close" }))
+      .toHaveAttribute("data-surface", "sheet")
+    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
+    await defaultSheetCloseView.unmount()
+  })
+
+  it("enforces 3-tier i18n-safe accessible naming without warning on desktop popover or injecting English text", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Desktop popover without Title or aria-label -> zero warning, zero injected English
+    await page.viewport(1200, 800)
+    const desktopView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Desktop unlabeled
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <p>Compact content</p>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    await nextFrames(3)
+    const popoverPopup = document.querySelector('[data-slot="popover-content"]')
+    expect(popoverPopup).not.toBeNull()
+    expect(popoverPopup?.getAttribute("aria-label")).toBeNull()
+    expect(warnSpy).not.toHaveBeenCalled()
+    await desktopView.unmount()
+
+    // 2. Mobile Drawer with sr-only Title -> zero warning, zero axe violations
+    await page.viewport(390, 844)
+    const srOnlyView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          SR title trigger
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <ResponsivePopoverTitle className="sr-only">
+            Paramètres rapides
+          </ResponsivePopoverTitle>
+          <p>Contenu</p>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    await expect
+      .element(page.getByRole("dialog", { name: "Paramètres rapides" }))
+      .toBeVisible()
+    await nextFrames(3)
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await srOnlyView.unmount()
+
+    // 3. Mobile Drawer WITHOUT Title / aria-label / aria-labelledby -> warns in dev, injects no English
+    const unlabeledDrawerView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Unlabeled drawer
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <p>Missing name</p>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    await nextFrames(3)
+    const drawerPopup = document.querySelector('[data-slot="drawer-popup"]')
+    expect(drawerPopup).not.toBeNull()
+    expect(drawerPopup?.getAttribute("aria-label")).toBeNull()
+    expect(drawerPopup?.getAttribute("aria-labelledby")).toBeNull()
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("ResponsivePopover")
+    await unlabeledDrawerView.unmount()
+  })
+
+  it("normalizes Body/Footer and CSS :has() unstructured drop-in scrolling with bottom keyboard clearance and zero double-padding on PopoverContent", async () => {
+    // 1. PopoverContent has zero double-padding with Body/Footer
+    await page.viewport(1200, 800)
+    const popoverView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Padding check
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent aria-label="Padding popover">
+          <ResponsivePopoverBody>
+            <p>Body item</p>
+          </ResponsivePopoverBody>
+          <ResponsivePopoverFooter>
+            <Button size="sm">Save</Button>
+          </ResponsivePopoverFooter>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const popoverContent = document.querySelector(
+      '[data-slot="popover-content"]',
+    ) as HTMLElement
+    const popoverBody = document.querySelector(
+      '[data-slot="responsive-popover-body"]',
+    ) as HTMLElement
+    expect(getComputedStyle(popoverContent).paddingLeft).toBe("10px")
+    expect(getComputedStyle(popoverBody).paddingLeft).toBe("0px")
+    expect(getComputedStyle(popoverBody).paddingTop).toBe("0px")
+    await popoverView.unmount()
+
+    // 2. Bottom Drawer structured Body + virtual keyboard clearance
+    await page.viewport(390, 844)
+    const structuredDrawerView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Structured drawer
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent>
+          <ResponsivePopoverHeader>
+            <ResponsivePopoverTitle>Long form</ResponsivePopoverTitle>
+          </ResponsivePopoverHeader>
+          <ResponsivePopoverBody>
+            <div style={{ height: "900px" }}>Scrollable body</div>
+          </ResponsivePopoverBody>
+          <ResponsivePopoverFooter>
+            <ResponsivePopoverClose render={<Button variant="outline" />}>
+              Close
+            </ResponsivePopoverClose>
+          </ResponsivePopoverFooter>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const drawerInnerStructured = document.querySelector(
+      '[data-slot="responsive-popover-inner"]',
+    ) as HTMLElement
+    const drawerBody = document.querySelector(
+      '[data-slot="responsive-popover-body"]',
+    ) as HTMLElement
+    expect(getComputedStyle(drawerBody).overflowY).toBe("auto")
+    expect(getComputedStyle(drawerInnerStructured).overflowY).not.toBe("auto")
+
+    drawerInnerStructured.style.setProperty("--drawer-keyboard-inset", "200px")
+    await nextFrames(2)
+    expect(
+      parseFloat(getComputedStyle(drawerInnerStructured).paddingBottom),
+    ).toBeGreaterThanOrEqual(200)
+    await structuredDrawerView.unmount()
+
+    // 3. Bottom Drawer unstructured drop-in (:has() fallback) -> inner shell scrolls, gets p-4 + keyboard clearance
+    const unstructuredDrawerView = await render(
+      <ResponsivePopover responsive="md" defaultOpen>
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Unstructured drawer
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent aria-label="Drop-in calendar">
+          <div style={{ height: "900px" }}>Unstructured tall child</div>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const drawerInnerUnstructured = document.querySelector(
+      '[data-slot="responsive-popover-inner"]',
+    ) as HTMLElement
+    expect(getComputedStyle(drawerInnerUnstructured).overflowY).toBe("auto")
+    expect(getComputedStyle(drawerInnerUnstructured).paddingLeft).toBe("16px")
+    drawerInnerUnstructured.style.setProperty(
+      "--drawer-keyboard-inset",
+      "180px",
+    )
+    await nextFrames(2)
+    expect(
+      parseFloat(getComputedStyle(drawerInnerUnstructured).paddingBottom),
+    ).toBeGreaterThanOrEqual(196)
+    await unstructuredDrawerView.unmount()
+  })
+
+  it("supports detached handle.open(triggerId) across all 3 Surfaces and guards unanchored popover calls safely across live resizes", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Multi-trigger detached handle across Popover -> Sheet -> Drawer -> Popover
+    await page.viewport(1200, 800)
+    const multiHandle = createResponsiveOverlayHandle<{
+      readonly label: string
+    }>()
+
+    const multiView = await render(
+      <div className="flex gap-4 p-8">
+        <ResponsivePopoverTrigger
+          handle={multiHandle}
+          id="row-alpha"
+          payload={{ label: "Alpha row" }}
+          render={<Button variant="outline" />}
+        >
+          Row Alpha
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverTrigger
+          handle={multiHandle}
+          id="row-beta"
+          payload={{ label: "Beta row" }}
+          render={<Button variant="outline" />}
+        >
+          Row Beta
+        </ResponsivePopoverTrigger>
+        <Button onClick={() => multiHandle.open("row-beta")}>
+          Open Beta Imperatively
+        </Button>
+        <Button
+          onClick={() =>
+            multiHandle.openWithPayload({ label: "Unanchored payload" })
+          }
+        >
+          Open Unanchored
+        </Button>
+        <ResponsivePopover
+          handle={multiHandle}
+          responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        >
+          {({ payload }) => (
+            <ResponsivePopoverContent aria-label="Row details">
+              <p data-testid="row-payload">{payload?.label ?? "Empty"}</p>
+              <ResponsivePopoverClose render={<Button variant="outline" />}>
+                Close row
+              </ResponsivePopoverClose>
+            </ResponsivePopoverContent>
+          )}
+        </ResponsivePopover>
+      </div>,
+    )
+
+    // Imperative open("row-beta") works on Popover
+    await page.getByRole("button", { name: "Open Beta Imperatively" }).click()
+    const rowDialog = page.getByRole("dialog", { name: "Row details" })
+    await expect.element(rowDialog).toHaveAttribute("data-surface", "popover")
+    await expect
+      .element(page.getByTestId("row-payload"))
+      .toHaveTextContent("Beta row")
+
+    // Resize to Sheet and Drawer while open -> stays open with payload preserved
+    await page.viewport(720, 800)
+    await expect.element(rowDialog).toHaveAttribute("data-surface", "sheet")
+    await expect
+      .element(page.getByTestId("row-payload"))
+      .toHaveTextContent("Beta row")
+
+    await page.viewport(390, 844)
+    await expect.element(rowDialog).toHaveAttribute("data-surface", "drawer")
+    await expect
+      .element(page.getByTestId("row-payload"))
+      .toHaveTextContent("Beta row")
+
+    // Resize back to Popover and close via Escape -> focus returns to row-beta
+    await page.viewport(1200, 800)
+    await expect.element(rowDialog).toHaveAttribute("data-surface", "popover")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(rowDialog).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole("button", { name: "Row Beta" }))
+      .toHaveFocus()
+
+    // Unanchored openWithPayload on Drawer succeeds, then resizing to Popover with 2 triggers closes gracefully with dev warning (zero unhandled throw)
+    await page.viewport(390, 844)
+    await page.getByRole("button", { name: "Open Unanchored" }).click()
+    await expect.element(rowDialog).toHaveAttribute("data-surface", "drawer")
+    await expect
+      .element(page.getByTestId("row-payload"))
+      .toHaveTextContent("Unanchored payload")
+
+    await page.viewport(1200, 800)
+    await nextFrames(3)
+    await expect.element(rowDialog).not.toBeInTheDocument()
+    expect(multiHandle.isOpen).toBe(false)
+    expect(warnSpy).toHaveBeenCalled()
+
+    // Calling handle.open("missing-trigger") directly on Popover closes gracefully without throwing
+    warnSpy.mockClear()
+    expect(() => multiHandle.open("missing-trigger")).not.toThrow()
+    await nextFrames(2)
+    expect(multiHandle.isOpen).toBe(false)
+    expect(warnSpy).toHaveBeenCalled()
+    await multiView.unmount()
+
+    // 2. Unanchored openWithPayload WITH a lone mounted inline trigger falls back safely across Drawer -> Popover with zero warnings
+    warnSpy.mockClear()
+    await page.viewport(390, 844)
+    const loneHandle = createResponsiveOverlayHandle<{
+      readonly summary: string
+    }>()
+
+    const loneView = await render(
+      <div className="p-8">
+        <Button
+          onClick={() =>
+            loneHandle.openWithPayload({ summary: "Lone fallback" })
+          }
+        >
+          Open Lone Payload
+        </Button>
+        <ResponsivePopover handle={loneHandle} responsive="md">
+          {({ payload }) => (
+            <>
+              <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+                Lone inline trigger
+              </ResponsivePopoverTrigger>
+              <ResponsivePopoverContent aria-label="Lone popover">
+                <p data-testid="lone-payload">{payload?.summary ?? "None"}</p>
+              </ResponsivePopoverContent>
+            </>
+          )}
+        </ResponsivePopover>
+      </div>,
+    )
+
+    await page.getByRole("button", { name: "Open Lone Payload" }).click()
+    const loneDialog = page.getByRole("dialog", { name: "Lone popover" })
+    await expect.element(loneDialog).toHaveAttribute("data-surface", "drawer")
+    await expect
+      .element(page.getByTestId("lone-payload"))
+      .toHaveTextContent("Lone fallback")
+
+    // Resize to desktop Popover -> anchors cleanly to the lone inline trigger without closing or warning
+    await page.viewport(1200, 800)
+    await expect.element(loneDialog).toHaveAttribute("data-surface", "popover")
+    await expect
+      .element(page.getByTestId("lone-payload"))
+      .toHaveTextContent("Lone fallback")
+    expect(warnSpy).not.toHaveBeenCalled()
+    await loneView.unmount()
+  })
+
+  it("renders runnable ResponsivePopoverDemo cleanly across desktop, tablet, and mobile with zero axe violations and zero warnings", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    await page.viewport(1440, 900)
+    await render(
+      <div className="p-8">
+        <ResponsivePopoverDemo />
+      </div>,
+    )
+
+    const trigger = page.getByRole("button", { name: "Dimensions" })
+    await trigger.click()
+    const dialog = page.getByRole("dialog", { name: "Dimensions" })
+    await expect.element(dialog).toHaveAttribute("data-surface", "popover")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Edit input and resize to tablet Sheet and phone Drawer
+    const widthInput = page.getByLabelText("Width")
+    await userEvent.fill(widthInput, "320px")
+    await expect.element(widthInput).toHaveValue("320px")
+
+    await page.viewport(768, 800)
+    await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
+    await expect.element(page.getByLabelText("Width")).toHaveValue("320px")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await page.viewport(390, 844)
+    await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
+    await expect.element(page.getByLabelText("Width")).toHaveValue("320px")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await page.getByRole("button", { name: "Done" }).click()
+    await expect.element(dialog).not.toBeInTheDocument()
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("cleans up detached trigger registrations after re-renders and unmount (F1 regression)", async () => {
+    await page.viewport(1200, 800)
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const stablePayload = { label: "stable-item" }
+
+    function DetachedLifecycleHarness() {
+      const [mounted, setMounted] = useState(true)
+      const [count, setCount] = useState(0)
+
+      return (
+        <div>
+          <Button type="button" onClick={() => setCount((n) => n + 1)}>
+            Rerender ({count})
+          </Button>
+          <Button type="button" onClick={() => setMounted(false)}>
+            Unmount trigger
+          </Button>
+          {mounted ? (
+            <ResponsivePopoverTrigger
+              id="detached-popover-trigger"
+              handle={handle}
+              payload={stablePayload}
+              render={<Button variant="outline" />}
+            >
+              Detached trigger ({count})
+            </ResponsivePopoverTrigger>
+          ) : null}
+          <ResponsivePopover handle={handle}>
+            {({ payload }) => (
+              <ResponsivePopoverContent aria-label="Detached popover">
+                <p>{payload?.label ?? "empty"}</p>
+              </ResponsivePopoverContent>
+            )}
+          </ResponsivePopover>
+        </div>
+      )
+    }
+
+    const view = await render(<DetachedLifecycleHarness />)
+    expect(handle.getTriggerIds()).toEqual(["detached-popover-trigger"])
+
+    // Re-render multiple times to trigger ref re-attachment
+    await page.getByRole("button", { name: "Rerender (0)" }).click()
+    await page.getByRole("button", { name: "Rerender (1)" }).click()
+    expect(handle.getTriggerIds()).toEqual(["detached-popover-trigger"])
+
+    // Unmount detached trigger -> handle must not retain stale IDs or leaked DOM nodes
+    await page.getByRole("button", { name: "Unmount trigger" }).click()
+    await expect.poll(() => handle.getTriggerIds()).toEqual([])
+    expect(handle.getTrigger("detached-popover-trigger")).toBeUndefined()
+
+    await view.unmount()
+  })
+
+  it("routes overlay actions.close() through onOpenChange + details.cancel() and notifies controlled unanchored guard (F10 regression)", async () => {
+    await page.viewport(1200, 800)
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Uncontrolled without handle: actions.close() fires onOpenChange and respects details.cancel()
+    let shouldCancel = true
+    const uncontrolledReasons: string[] = []
+
+    function OverlayCloseButton() {
+      const { actions } = useResponsiveOverlay()
+      return (
+        <Button type="button" onClick={() => actions.close()}>
+          Imperative overlay close
+        </Button>
+      )
+    }
+
+    const uncontrolledView = await render(
+      <ResponsivePopover
+        defaultOpen
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) {
+            uncontrolledReasons.push(details.reason)
+            if (shouldCancel) {
+              details.cancel()
+            }
+          }
+        }}
+      >
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Open uncontrolled
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent aria-label="Uncontrolled popover">
+          <OverlayCloseButton />
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    const uncontrolledDialog = page.getByRole("dialog", {
+      name: "Uncontrolled popover",
+    })
+    await expect.element(uncontrolledDialog).toBeVisible()
+
+    // Canceled close -> stays open and onOpenChange was invoked
+    await page.getByRole("button", { name: "Imperative overlay close" }).click()
+    expect(uncontrolledReasons).toEqual(["imperative-action"])
+    await expect.element(uncontrolledDialog).toBeVisible()
+
+    // Allowed close -> closes cleanly
+    shouldCancel = false
+    await page.getByRole("button", { name: "Imperative overlay close" }).click()
+    expect(uncontrolledReasons).toEqual([
+      "imperative-action",
+      "imperative-action",
+    ])
+    await expect.element(uncontrolledDialog).not.toBeInTheDocument()
+    await uncontrolledView.unmount()
+
+    // 2. Controlled + handle unanchored guard notifies onOpenChange(false, details)
+    const handle = createResponsiveOverlayHandle<string>()
+    const controlledCalls: Array<{
+      readonly open: boolean
+      readonly reason: string
+    }> = []
+
+    function ControlledUnanchoredProbe() {
+      const [open, setOpen] = useState(true)
+      return (
+        <div>
+          <output data-testid="controlled-open">{String(open)}</output>
+          <ResponsivePopover
+            handle={handle}
+            open={open}
+            onOpenChange={(nextOpen, details) => {
+              controlledCalls.push({ open: nextOpen, reason: details.reason })
+              setOpen(nextOpen)
+            }}
+          >
+            <ResponsivePopoverContent aria-label="Controlled unanchored">
+              <p>Body</p>
+            </ResponsivePopoverContent>
+          </ResponsivePopover>
+        </div>
+      )
+    }
+
+    const controlledView = await render(<ControlledUnanchoredProbe />)
+    await expect
+      .element(page.getByTestId("controlled-open"))
+      .toHaveTextContent("false")
+    expect(controlledCalls).toEqual([
+      { open: false, reason: "imperative-action" },
+    ])
+    expect(handle.isOpen).toBe(false)
+    expect(warnSpy).toHaveBeenCalled()
+
+    await controlledView.unmount()
+  })
+})
