@@ -11,6 +11,10 @@ import {
   validateManifestDependencySync,
   validateManifestFilesCoverage,
   validateManifestRegistryDependency,
+  validateNoBaseUiDataSelectedVariant,
+  validateNoOverlayShellDataSlotOverride,
+  validateOverflowYAutoHorizontalClearance,
+  validateVerticalSeparatorAlignment,
 } from "../../../scripts/check-registry-invariants.mjs"
 import {
   resolveTransitiveRegistryGraph,
@@ -669,5 +673,209 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       path.resolve(ROOT_DIR, "src/lib"),
       path.resolve(ROOT_DIR, "registry/base/lib"),
     ])
+  })
+
+  it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting date-picker-base.tsx", () => {
+    const badSource = `
+      // Comment mentioning data-selected: should not trigger
+      export function Item() {
+        return (
+          <div className="data-selected:bg-primary group-data-selected/row:text-white group-not-data-selected:opacity-0 not-data-selected:hidden" />
+        )
+      }
+    `
+    const errors = validateNoBaseUiDataSelectedVariant(
+      badSource,
+      "registry/base/ui/pickers/faceted-filter-parts.tsx",
+    )
+    expect(errors).toHaveLength(4)
+    expect(errors[0]).toContain("no-base-ui-data-selected-variant")
+    expect(errors[0]).toContain('data-selected="true"')
+    expect(errors[0]).toContain("aria-selected:")
+    expect(errors[0]).toContain("data-[selected]:")
+    expect(errors.some((e) => e.includes("group-data-selected/row:"))).toBe(
+      true,
+    )
+    expect(errors.some((e) => e.includes("group-not-data-selected:"))).toBe(
+      true,
+    )
+    expect(errors.some((e) => e.includes("not-data-selected:"))).toBe(true)
+
+    // Valid Base UI variants and attribute props pass cleanly.
+    const goodSource = `
+      export function Item({ isSelected }: { isSelected: boolean }) {
+        return (
+          <div
+            data-selected={isSelected ? "" : undefined}
+            className="aria-selected:bg-primary data-[selected]:text-primary-foreground group-aria-selected:opacity-100"
+          />
+        )
+      }
+    `
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        goodSource,
+        "registry/base/ui/pickers/faceted-filter-parts.tsx",
+      ),
+    ).toEqual([])
+
+    // date-picker-base.tsx is explicitly exempted because react-day-picker emits data-selected="true".
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        badSource,
+        "registry/base/ui/pickers/date-picker-base.tsx",
+      ),
+    ).toEqual([])
+
+    // Non-UI registry files (e.g. examples) are outside registry/base/ui/.
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        badSource,
+        "registry/base/examples/pickers/demo.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("forbids passing data-slot directly on overlay content shells in registry/base/", () => {
+    const badSource = `
+      export function Demo() {
+        return (
+          <>
+            <DrawerContent data-slot="custom-drawer">A</DrawerContent>
+            <SheetContent data-slot="custom-sheet">B</SheetContent>
+            <DialogContent data-slot="custom-dialog">C</DialogContent>
+            <PopoverContent data-slot="custom-popover">D</PopoverContent>
+            <ResponsiveDrawerContentShell data-slot="custom-shell">E</ResponsiveDrawerContentShell>
+            <ResponsiveSheetContentShell data-slot="custom-sheet-shell">F</ResponsiveSheetContentShell>
+            <ResponsivePopoverContent data-slot="custom-rpop">G</ResponsivePopoverContent>
+            <ResponsiveDialogContent data-slot="custom-rdlg">H</ResponsiveDialogContent>
+            <ResponsiveAlertDialogContent data-slot="custom-ralert">I</ResponsiveAlertDialogContent>
+            <ResponsiveSheetContent data-slot="custom-rsheet">J</ResponsiveSheetContent>
+          </>
+        )
+      }
+    `
+    const errors = validateNoOverlayShellDataSlotOverride(
+      badSource,
+      "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+    )
+    expect(errors).toHaveLength(10)
+    expect(errors[0]).toContain("no-overlay-shell-data-slot-override")
+    expect(errors[0]).toContain("DrawerContent")
+    expect(errors[0]).toContain("data-<feature>-part")
+    expect(errors[0]).toContain("12665")
+
+    const goodSource = `
+      export function Demo() {
+        return (
+          <ResponsivePopoverContent data-faceted-filter-part="content">
+            <div data-slot="inner-frame" />
+          </ResponsivePopoverContent>
+        )
+      }
+    `
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        goodSource,
+        "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("requires data-vertical:self-center or my-auto on vertical Separators with fixed height in registry/base/ and dev/", () => {
+    const badSource = `
+      export function Trigger() {
+        const dynamicDir = "vertical" as const
+        return (
+          <div>
+            <Separator orientation="vertical" className="mx-1 h-4" />
+            <Separator orientation="vertical" className="mx-1 h-[18px] self-center" />
+            <Separator orientation={dynamicDir} className={cn(true ? "mx-1 h-5" : "my-1")} />
+          </div>
+        )
+      }
+    `
+    const errors = validateVerticalSeparatorAlignment(
+      badSource,
+      "registry/base/ui/pickers/faceted-filter.tsx",
+    )
+    expect(errors).toHaveLength(3)
+    expect(errors[0]).toContain("vertical-separator-alignment")
+    expect(errors[0]).toContain("data-vertical:self-center")
+    expect(errors[0]).toContain("my-auto")
+
+    // Also applies to dev/ files.
+    const devErrors = validateVerticalSeparatorAlignment(
+      `export const x = <Separator orientation="vertical" className="h-4" />`,
+      "dev/faceted-filter-showcase.tsx",
+    )
+    expect(devErrors).toHaveLength(1)
+
+    // Valid vertical separators and non-vertical separators pass.
+    const goodSource = `
+      export function Trigger() {
+        return (
+          <div>
+            <Separator orientation="vertical" className="mx-1 h-4 data-vertical:self-center" />
+            <Separator orientation="vertical" className="mx-1 h-4 my-auto" />
+            <Separator orientation="vertical" className="mx-1" />
+            <Separator orientation="horizontal" className="h-2" />
+            <Separator className="my-1" />
+          </div>
+        )
+      }
+    `
+    expect(
+      validateVerticalSeparatorAlignment(
+        goodSource,
+        "registry/base/ui/pickers/faceted-filter.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("requires horizontal padding or an explicit // overflow-y-auto: reason comment on overflow-y-auto in registry/base/ui/", () => {
+    const badSource = `
+      export function Body() {
+        return (
+          <>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain" />
+            <div className="overflow-y-auto p-0" />
+            <div className="overflow-y-auto py-2" />
+          </>
+        )
+      }
+    `
+    const errors = validateOverflowYAutoHorizontalClearance(
+      badSource,
+      "registry/base/ui/overlays/responsive-dialog.tsx",
+    )
+    expect(errors).toHaveLength(3)
+    expect(errors[0]).toContain("overflow-y-auto-horizontal-clearance")
+    expect(errors[0]).toContain("// overflow-y-auto:")
+
+    const goodSource = `
+      // overflow-y-auto: shared scroll body; callers supply px-4
+      export const SHARED_SCROLL = "min-h-0 flex-1 overflow-y-auto"
+
+      export function Body() {
+        return (
+          <>
+            <div className="-mx-4 min-h-0 overflow-y-auto px-4 py-1" />
+            <div className="min-h-0 overflow-y-auto p-1" />
+            <div className={cn("min-h-0 overflow-y-auto", "px-2")} />
+            <div
+              // overflow-y-auto: inner list supplies p-1 horizontal padding
+              className="min-h-0 flex-1 overflow-y-auto"
+            />
+          </>
+        )
+      }
+    `
+    expect(
+      validateOverflowYAutoHorizontalClearance(
+        goodSource,
+        "registry/base/ui/overlays/responsive-dialog.tsx",
+      ),
+    ).toEqual([])
   })
 })

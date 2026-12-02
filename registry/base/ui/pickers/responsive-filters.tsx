@@ -398,6 +398,7 @@ export function ResponsiveFiltersContent({
             surface="drawer"
             edge={edge}
             data-slot="responsive-filters-frame"
+            // overflow-y-auto: fallback scroll when no ResponsiveFiltersList mounts; child sections supply px-2/p-4
             className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
           >
             {children}
@@ -438,6 +439,7 @@ export function ResponsiveFiltersContent({
             surface="sheet"
             edge={edge}
             data-slot="responsive-filters-frame"
+            // overflow-y-auto: fallback scroll when no ResponsiveFiltersList mounts; child sections supply px-2/p-4
             className="[&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto"
           >
             {children}
@@ -773,7 +775,10 @@ export function ResponsiveFiltersSeparator({
       orientation={resolvedOrientation}
       data-filters-part="separator"
       data-surface={surface}
-      className={cn(surface === "bar" ? "mx-1 h-5" : "my-1", className)}
+      className={cn(
+        surface === "bar" ? "mx-1 h-5 data-vertical:self-center" : "my-1",
+        className,
+      )}
       {...props}
     />
   )

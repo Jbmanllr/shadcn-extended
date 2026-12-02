@@ -63,6 +63,8 @@ import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pic
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
+  expectCenteredVerticalSeparator,
+  expectVisuallyChecked,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -1145,14 +1147,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     )!
 
     expect(separator).toBeTruthy()
-    expect(getComputedStyle(separator).alignSelf).toBe("center")
-
-    const triggerRect = trigger.getBoundingClientRect()
-    const separatorRect = separator.getBoundingClientRect()
-    const triggerCenterY = triggerRect.top + triggerRect.height / 2
-    const separatorCenterY = separatorRect.top + separatorRect.height / 2
-
-    expect(Math.abs(separatorCenterY - triggerCenterY)).toBeLessThanOrEqual(1.5)
+    expectCenteredVerticalSeparator(separator)
 
     await view.unmount()
   })
@@ -1184,27 +1179,28 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
       .element(page.getByRole("option", { name: /Todo/ }))
       .toBeVisible()
 
-    const getCheckboxBg = (label: string) => {
+    const getCheckboxIndicator = (label: string) => {
       const options = Array.from(
         document.querySelectorAll<HTMLElement>(
           '[data-slot="faceted-filter-item"]',
         ),
       )
       const option = options.find((el) => el.textContent?.includes(label))!
-      const checkboxBox = option.querySelector<HTMLElement>("span")!
-      return getComputedStyle(checkboxBox).backgroundColor
+      return option.querySelector<HTMLElement>("span")!
     }
 
-    expect(getCheckboxBg("Todo")).not.toBe("rgba(0, 0, 0, 0)")
-    expect(getCheckboxBg("Backlog")).toBe("rgba(0, 0, 0, 0)")
+    expectVisuallyChecked(getCheckboxIndicator("Todo"), true)
+    expectVisuallyChecked(getCheckboxIndicator("Backlog"), false)
 
     await page.getByRole("option", { name: /Backlog/ }).click()
-    await expect
-      .poll(() => getCheckboxBg("Backlog"))
-      .not.toBe("rgba(0, 0, 0, 0)")
+    await vi.waitFor(() => {
+      expectVisuallyChecked(getCheckboxIndicator("Backlog"), true)
+    })
 
     await page.getByRole("option", { name: /Todo/ }).click()
-    await expect.poll(() => getCheckboxBg("Todo")).toBe("rgba(0, 0, 0, 0)")
+    await vi.waitFor(() => {
+      expectVisuallyChecked(getCheckboxIndicator("Todo"), false)
+    })
 
     await view.unmount()
   })

@@ -1197,6 +1197,7 @@ export function useResponsiveOverlayController({
   }
 }
 
+// overflow-y-auto: unstructured shell fallback; horizontal padding is supplied by RESPONSIVE_OVERLAY_UNSTRUCTURED_*_INNER_CLASS or caller innerClassName
 export const RESPONSIVE_OVERLAY_INNER_CLASS =
   "flex min-h-0 flex-1 flex-col [&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto [&:not(:has([data-responsive-overlay-body]))]:overscroll-contain"
 
@@ -1224,6 +1225,7 @@ export function ResponsiveOverlayBody({
     <div
       data-slot={dataSlot}
       data-responsive-overlay-body=""
+      // overflow-y-auto: shared scrollable body primitive; callers supply horizontal padding (e.g. px-4)
       className={cn(
         "min-h-0 flex-1 overflow-y-auto overscroll-contain",
         className,

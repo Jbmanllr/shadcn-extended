@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import ts from "typescript"
 
 import {
   assembleRegistryObject,
@@ -21,6 +22,7 @@ import {
 
 const rootDir = ROOT_DIR
 const registryBaseDir = path.join(rootDir, "registry", "base")
+const devDir = path.join(rootDir, "dev")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const rootRegistryPath = path.join(rootDir, "registry.json")
 const packageJsonPath = path.join(rootDir, "package.json")
@@ -39,6 +41,456 @@ const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
 
 const IMPLICIT_PEER_PACKAGES = new Set(["react", "react-dom"])
+
+const OVERLAY_SHELL_TAG_NAMES = new Set([
+  "DrawerContent",
+  "SheetContent",
+  "DialogContent",
+  "PopoverContent",
+  "ResponsiveDrawerContentShell",
+  "ResponsiveSheetContentShell",
+  "ResponsivePopoverContent",
+  "ResponsiveDialogContent",
+  "ResponsiveAlertDialogContent",
+  "ResponsiveSheetContent",
+])
+
+const BASE_UI_DATA_SELECTED_VARIANT_RE =
+  /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
+
+const FIXED_HEIGHT_CLASS_RE =
+  /(?:^|[\s:])h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=$|\s)/
+
+const VERTICAL_SEPARATOR_CENTER_RE =
+  /(?:^|\s)(?:data-vertical:self-center|(?:data-vertical:)?my-auto)(?=$|\s)/
+
+const OVERFLOW_Y_AUTO_CLASS_RE = /(?:^|[\s:])overflow-y-auto(?=$|\s)/
+
+const NON_ZERO_SPACE_VALUE =
+  "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
+
+const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
+  `(?:^|\\s)(?:px|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_LEFT_RE = new RegExp(
+  `(?:^|\\s)pl-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_RIGHT_RE = new RegExp(
+  `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+
+const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
+
+function getScriptKind(fileName) {
+  if (fileName.endsWith(".tsx")) {
+    return ts.ScriptKind.TSX
+  }
+  if (fileName.endsWith(".jsx")) {
+    return ts.ScriptKind.JSX
+  }
+  if (
+    fileName.endsWith(".js") ||
+    fileName.endsWith(".mjs") ||
+    fileName.endsWith(".cjs")
+  ) {
+    return ts.ScriptKind.JS
+  }
+  return ts.ScriptKind.TS
+}
+
+function parseSourceFile(source, relPosix) {
+  return ts.createSourceFile(
+    relPosix,
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    getScriptKind(relPosix),
+  )
+}
+
+function getLineNumber(sourceFile, node) {
+  return (
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  )
+}
+
+function collectStringChunks(root) {
+  const chunks = []
+  function visit(node) {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      chunks.push(node)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(root)
+  return chunks
+}
+
+function unwrapParens(node) {
+  let current = node
+  while (current && ts.isParenthesizedExpression(current)) {
+    current = current.expression
+  }
+  return current
+}
+
+function extractStaticTemplateText(expr) {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text
+  }
+  if (ts.isTemplateExpression(expr)) {
+    return [
+      expr.head.text,
+      ...expr.templateSpans.map((span) => span.literal.text),
+    ].join(" ")
+  }
+  return null
+}
+
+function collectClassBranches(rawExpr) {
+  const expr = unwrapParens(rawExpr)
+  if (!expr) {
+    return []
+  }
+
+  const staticText = extractStaticTemplateText(expr)
+  if (staticText !== null) {
+    return [staticText]
+  }
+
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectClassBranches(expr.whenTrue),
+      ...collectClassBranches(expr.whenFalse),
+    ]
+  }
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectClassBranches(expr.right)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [
+        ...collectClassBranches(expr.left),
+        ...collectClassBranches(expr.right),
+      ]
+    }
+    return []
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const unconditional = []
+    const conditionalGroups = []
+    for (const arg of expr.arguments) {
+      const branches = collectClassBranches(arg)
+      if (branches.length === 1) {
+        unconditional.push(branches[0])
+      } else if (branches.length > 1) {
+        conditionalGroups.push(branches)
+      }
+    }
+    const base = unconditional.join(" ")
+    if (conditionalGroups.length === 0) {
+      return base.length > 0 ? [base] : []
+    }
+    const combined = []
+    for (const group of conditionalGroups) {
+      for (const branch of group) {
+        combined.push(base.length > 0 ? `${base} ${branch}` : branch)
+      }
+    }
+    return combined
+  }
+
+  return []
+}
+
+function hasHorizontalPadding(classText) {
+  if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
+    return true
+  }
+  return PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)
+}
+
+function hasOverflowCommentNearLine(lines, oneBasedLine) {
+  const idx = oneBasedLine - 1
+  if (idx < 0 || idx >= lines.length) {
+    return false
+  }
+  if (OVERFLOW_Y_AUTO_COMMENT_RE.test(lines[idx])) {
+    return true
+  }
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i].trim()
+    if (OVERFLOW_Y_AUTO_COMMENT_RE.test(trimmed)) {
+      return true
+    }
+    if (
+      !trimmed.startsWith("//") &&
+      !trimmed.startsWith("/*") &&
+      !trimmed.startsWith("*")
+    ) {
+      break
+    }
+  }
+  return false
+}
+
+function hasDocumentedOverflowReason(node, sourceFile, lines) {
+  const candidateLines = new Set([getLineNumber(sourceFile, node)])
+  let current = node.parent
+  while (current) {
+    if (
+      ts.isJsxAttribute(current) ||
+      ts.isJsxOpeningElement(current) ||
+      ts.isJsxSelfClosingElement(current) ||
+      ts.isVariableStatement(current) ||
+      ts.isPropertyAssignment(current)
+    ) {
+      candidateLines.add(getLineNumber(sourceFile, current))
+      if (ts.isVariableStatement(current)) {
+        break
+      }
+    }
+    current = current.parent
+  }
+
+  for (const line of candidateLines) {
+    if (hasOverflowCommentNearLine(lines, line)) {
+      return true
+    }
+  }
+  return false
+}
+
+function getEffectiveClassTextForChunk(chunk) {
+  let expr = chunk
+  if (
+    (ts.isTemplateHead(chunk) ||
+      ts.isTemplateMiddle(chunk) ||
+      ts.isTemplateTail(chunk)) &&
+    chunk.parent
+  ) {
+    expr = ts.isTemplateSpan(chunk.parent) ? chunk.parent.parent : chunk.parent
+  }
+
+  const baseText = extractStaticTemplateText(expr) ?? chunk.text
+
+  let argNode = expr
+  while (argNode.parent && ts.isParenthesizedExpression(argNode.parent)) {
+    argNode = argNode.parent
+  }
+
+  if (
+    argNode.parent &&
+    ts.isCallExpression(argNode.parent) &&
+    ts.isIdentifier(argNode.parent.expression) &&
+    argNode.parent.expression.text === "cn"
+  ) {
+    const parts = [baseText]
+    for (const sibling of argNode.parent.arguments) {
+      if (sibling === argNode) {
+        continue
+      }
+      const staticSibling = extractStaticTemplateText(unwrapParens(sibling))
+      if (staticSibling !== null) {
+        parts.push(staticSibling)
+      }
+    }
+    return parts.join(" ")
+  }
+
+  return baseText
+}
+
+export function validateNoBaseUiDataSelectedVariant(source, relPath) {
+  const relPosix = toPosixPath(relPath)
+  if (
+    !relPosix.startsWith("registry/base/ui/") ||
+    path.posix.basename(relPosix) === "date-picker-base.tsx"
+  ) {
+    return []
+  }
+
+  const sourceFile = parseSourceFile(source, relPosix)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    BASE_UI_DATA_SELECTED_VARIANT_RE.lastIndex = 0
+    let match
+    while (
+      (match = BASE_UI_DATA_SELECTED_VARIANT_RE.exec(chunk.text)) !== null
+    ) {
+      const variant = match[1]
+      const line = getLineNumber(sourceFile, chunk)
+      errors.push(
+        `[no-base-ui-data-selected-variant] Forbidden Tailwind variant "${variant}:" in ${relPosix}:${line} — shadcn/tailwind.css only matches [data-selected="true"], whereas @base-ui/react emits empty data-selected="". Use aria-selected: or data-[selected]: instead.`,
+      )
+    }
+  }
+
+  return errors
+}
+
+export function validateNoOverlayShellDataSlotOverride(source, relPath) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/")) {
+    return []
+  }
+
+  const sourceFile = parseSourceFile(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tagName = node.tagName.getText(sourceFile)
+      if (OVERLAY_SHELL_TAG_NAMES.has(tagName)) {
+        for (const attr of node.attributes.properties) {
+          if (
+            ts.isJsxAttribute(attr) &&
+            attr.name.getText(sourceFile) === "data-slot"
+          ) {
+            const line = getLineNumber(sourceFile, attr)
+            errors.push(
+              `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+            )
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateVerticalSeparatorAlignment(source, relPath) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
+    return []
+  }
+
+  const sourceFile = parseSourceFile(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tagName = node.tagName.getText(sourceFile)
+      if (tagName === "Separator") {
+        let orientationAttr = null
+        let classNameAttr = null
+        for (const attr of node.attributes.properties) {
+          if (!ts.isJsxAttribute(attr)) {
+            continue
+          }
+          const attrName = attr.name.getText(sourceFile)
+          if (attrName === "orientation") {
+            orientationAttr = attr
+          } else if (attrName === "className") {
+            classNameAttr = attr
+          }
+        }
+
+        if (orientationAttr && classNameAttr && classNameAttr.initializer) {
+          let isStaticallyHorizontal = false
+          if (orientationAttr.initializer) {
+            if (
+              ts.isStringLiteral(orientationAttr.initializer) &&
+              orientationAttr.initializer.text === "horizontal"
+            ) {
+              isStaticallyHorizontal = true
+            } else if (
+              ts.isJsxExpression(orientationAttr.initializer) &&
+              orientationAttr.initializer.expression
+            ) {
+              const staticOrientation = extractStaticTemplateText(
+                unwrapParens(orientationAttr.initializer.expression),
+              )
+              if (staticOrientation === "horizontal") {
+                isStaticallyHorizontal = true
+              }
+            }
+          }
+
+          if (!isStaticallyHorizontal) {
+            let branches = []
+            if (ts.isStringLiteral(classNameAttr.initializer)) {
+              branches = [classNameAttr.initializer.text]
+            } else if (
+              ts.isJsxExpression(classNameAttr.initializer) &&
+              classNameAttr.initializer.expression
+            ) {
+              branches = collectClassBranches(
+                classNameAttr.initializer.expression,
+              )
+            }
+
+            const hasUnalignedFixedHeight = branches.some(
+              (branch) =>
+                FIXED_HEIGHT_CLASS_RE.test(branch) &&
+                !VERTICAL_SEPARATOR_CENTER_RE.test(branch),
+            )
+
+            if (hasUnalignedFixedHeight) {
+              const line = getLineNumber(sourceFile, node)
+              errors.push(
+                `[vertical-separator-alignment] Vertical <Separator> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
+              )
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateOverflowYAutoHorizontalClearance(source, relPath) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/ui/")) {
+    return []
+  }
+
+  const sourceFile = parseSourceFile(source, relPosix)
+  const lines = source.split(/\r?\n/)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    if (!OVERFLOW_Y_AUTO_CLASS_RE.test(chunk.text)) {
+      continue
+    }
+
+    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
+    if (hasHorizontalPadding(effectiveClassText)) {
+      continue
+    }
+
+    if (hasDocumentedOverflowReason(chunk, sourceFile, lines)) {
+      continue
+    }
+
+    const line = getLineNumber(sourceFile, chunk)
+    errors.push(
+      `[overflow-y-auto-horizontal-clearance] "overflow-y-auto" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
+    )
+  }
+
+  return errors
+}
 
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
@@ -530,7 +982,23 @@ function main() {
           errors.push(layerError)
         }
       }
+
+      errors.push(...validateNoBaseUiDataSelectedVariant(content, relPath))
+      errors.push(...validateNoOverlayShellDataSlotOverride(content, relPath))
+      errors.push(...validateVerticalSeparatorAlignment(content, relPath))
+      errors.push(...validateOverflowYAutoHorizontalClearance(content, relPath))
     }
+  }
+
+  const devFiles = walkFiles(devDir)
+  for (const filePath of devFiles) {
+    const baseName = path.basename(filePath)
+    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
+      continue
+    }
+    const relPath = toPosixPath(path.relative(rootDir, filePath))
+    const content = fs.readFileSync(filePath, "utf8")
+    errors.push(...validateVerticalSeparatorAlignment(content, relPath))
   }
 
   const manifestEntries = discoverManifestPaths()
