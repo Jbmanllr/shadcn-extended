@@ -1738,4 +1738,188 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
 
     await view.unmount()
   })
+
+  it("aggregates nested ResponsiveFacetedFilter minSelection/maxSelection constraints into HubFacetShell, ResponsiveFiltersClear, and ResponsiveFiltersApply, and resolves out-of-window summaries", async () => {
+    await page.viewport(375, 812)
+    const onValueChange = vi.fn()
+
+    interface BoundedHubFilters {
+      readonly status: readonly string[]
+      readonly priority: string | null
+    }
+
+    function BoundedFacetHubHarness({
+      initialStatus,
+    }: {
+      readonly initialStatus: readonly string[]
+    }) {
+      const [filters, setFilters] = useState<BoundedHubFilters>({
+        status: initialStatus,
+        priority: "high",
+      })
+
+      return (
+        <main className="p-4">
+          <ResponsiveFilters<BoundedHubFilters>
+            value={filters}
+            resetValue={{ status: ["todo"], priority: "high" }}
+            emptyValue={{ status: [], priority: null }}
+            onValueChange={(next) => {
+              setFilters(next)
+              onValueChange(next)
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+          >
+            <ResponsiveFiltersTrigger data-testid="bounded-hub-trigger" />
+            <ResponsiveFiltersContent>
+              <ResponsiveFiltersHeader>
+                <ResponsiveFiltersTitle>Bounded facets</ResponsiveFiltersTitle>
+              </ResponsiveFiltersHeader>
+              <ResponsiveFiltersList>
+                <ResponsiveFacetedFilter
+                  name="status"
+                  title="Status"
+                  items={STATUS_ITEMS}
+                  selectedOptions={[
+                    { value: "archived-sprint", label: "Archived Sprint" },
+                  ]}
+                  minSelection={1}
+                  maxSelection={2}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent>
+                    <ResponsiveFacetedFilterInput placeholder="Filter status..." />
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+                <ResponsiveFacetedFilter
+                  name="priority"
+                  title="Priority"
+                  selectionMode="single"
+                  items={PRIORITY_ITEMS}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent>
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+              </ResponsiveFiltersList>
+              <ResponsiveFiltersFooter>
+                <ResponsiveFiltersClear data-testid="bounded-hub-clear" />
+                <ResponsiveFiltersReset data-testid="bounded-hub-reset" />
+                <ResponsiveFiltersApply data-testid="bounded-hub-apply" />
+              </ResponsiveFiltersFooter>
+            </ResponsiveFiltersContent>
+          </ResponsiveFilters>
+        </main>
+      )
+    }
+
+    // 1. Out-of-window selected option ("archived-sprint") resolves label in HubFacetShell summary,
+    //    and minSelection=1 disables BOTH Hub Clear and HubFacetShell Clear!
+    const validView = await render(
+      <BoundedFacetHubHarness initialStatus={["archived-sprint"]} />,
+    )
+    await userEvent.click(validView.getByTestId("bounded-hub-trigger"))
+    await expect
+      .poll(() => document.querySelector("[data-filters-content]"))
+      .not.toBeNull()
+
+    const statusRowSummary = document.querySelector(
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="status"] [data-slot="responsive-filters-facet-summary"]',
+    )
+    expect(statusRowSummary?.textContent?.trim()).toBe("Archived Sprint")
+
+    const hubClearBtn = validView
+      .getByTestId("bounded-hub-clear")
+      .element() as HTMLButtonElement
+    await expect.poll(() => hubClearBtn.disabled).toBe(true)
+
+    // Drill into Status sub-panel: HubFacetShell Clear is also disabled!
+    await userEvent.click(
+      document.querySelector(
+        '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+      ) as HTMLElement,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="status"]',
+        ),
+      )
+      .not.toBeNull()
+    const facetClearBtn = document.querySelector<HTMLButtonElement>(
+      '[data-filters-part="facet-clear"]',
+    )!
+    await expect.poll(() => facetClearBtn.disabled).toBe(true)
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await validView.unmount()
+
+    // 2. Out-of-bounds initial status ([], violating minSelection=1) gates ResponsiveFiltersApply!
+    const invalidView = await render(
+      <BoundedFacetHubHarness initialStatus={[]} />,
+    )
+    await userEvent.click(invalidView.getByTestId("bounded-hub-trigger"))
+    await expect
+      .poll(() => document.querySelector("[data-filters-content]"))
+      .not.toBeNull()
+
+    const applyBtn = invalidView
+      .getByTestId("bounded-hub-apply")
+      .element() as HTMLButtonElement
+    await expect.poll(() => applyBtn.disabled).toBe(true)
+
+    // Open Status, select "Todo" -> satisfies minSelection=1 -> Apply re-enables and commits!
+    await userEvent.click(
+      document.querySelector(
+        '[data-slot="responsive-filters-facet-trigger"][data-facet="status"]',
+      ) as HTMLElement,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="status"]',
+        ),
+      )
+      .not.toBeNull()
+    await userEvent.click(invalidView.getByRole("option", { name: /Todo/ }))
+    await userEvent.click(
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="status"]',
+        ),
+      )
+      .toBeNull()
+
+    await expect.poll(() => applyBtn.disabled).toBe(false)
+    await userEvent.click(applyBtn)
+    expect(onValueChange).toHaveBeenLastCalledWith({
+      status: ["todo"],
+      priority: "high",
+    })
+    await invalidView.unmount()
+  })
 })

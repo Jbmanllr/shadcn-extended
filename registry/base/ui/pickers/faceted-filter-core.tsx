@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -95,7 +96,10 @@ export interface FacetedFilterRenderTriggerProps {
   readonly children?: ReactNode | undefined
 }
 
-export interface FacetedFilterRenderScrollWrapperProps {
+export interface FacetedFilterRenderScrollWrapperProps extends Omit<
+  ComponentProps<"div">,
+  "className" | "children" | "ref"
+> {
   readonly children: ReactNode
   readonly className?: string | undefined
   readonly scrollRef?: Ref<HTMLDivElement> | undefined
@@ -331,7 +335,7 @@ export function useFacetedFilterInternal(): FacetedFilterInternalContextValue {
   const ctx = use(FacetedFilterInternalContext)
   if (ctx === null) {
     throw new Error(
-      "FacetedFilter sub-components must be used within <FacetedFilter> or <FacetedFilterInline>.",
+      "FacetedFilter sub-components must be used within <FacetedFilter>, <FacetedFilterInline>, or <ResponsiveFacetedFilter>.",
     )
   }
   return ctx
@@ -700,9 +704,12 @@ export function FacetedFilterCore<
     adapter.canClearOverride ??
     (!isEmpty && bounds.min === 0 && isFacetValueValidForBounds([], bounds))
   const canReset =
-    adapter.canResetOverride ??
-    (!areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
-      isResetTargetValid)
+    transientValues !== null
+      ? !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
+        isResetTargetValid
+      : (adapter.canResetOverride ??
+        (!areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
+          isResetTargetValid))
 
   const isInputControlled = inputValueProp !== undefined
   const [uncontrolledInputValue, setUncontrolledInputValue] =

@@ -106,13 +106,8 @@ export function FacetedFilterInput({
 }: FacetedFilterInputProps) {
   const { state, actions, meta } = useFacetedFilterInternal()
   const { registerInput } = actions
-  const attachInputCallback = useCallback(
-    (element: HTMLInputElement | null) => {
-      meta.attachInput(element)
-    },
-    [meta],
-  )
-  const mergedInputRef = useMergedRefs(attachInputCallback, ref)
+  const { attachInput } = meta
+  const mergedInputRef = useMergedRefs(attachInput, ref)
 
   useIsomorphicLayoutEffect(() => registerInput(), [registerInput])
 
@@ -265,19 +260,14 @@ export function FacetedFilterList({
 }: FacetedFilterListProps) {
   const { state, meta } = useFacetedFilterInternal()
   const isInsideViewport = use(FacetedFilterViewportContext)
-  const attachListCallback = useCallback(
-    (element: HTMLDivElement | null) => {
-      meta.attachList(element)
-    },
-    [meta],
-  )
+  const { attachList, attachScrollContainer } = meta
   const attachScrollCallback = useCallback(
     (element: HTMLDivElement | null) => {
-      meta.attachScrollContainer(element)
+      attachScrollContainer(element)
     },
-    [meta],
+    [attachScrollContainer],
   )
-  const mergedListRef = useMergedRefs(attachListCallback, ref)
+  const mergedListRef = useMergedRefs(attachList, ref)
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
   const typeaheadBufferRef = useRef("")
@@ -1072,8 +1062,12 @@ export function FacetedFilterClear({
       size={size}
       disabled={resolvedDisabled}
       data-slot="faceted-filter-clear"
+      data-surface={state.pickerSurface}
       onClick={handleClick}
-      className={cn("flex-1 justify-center", className)}
+      className={cn(
+        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -1124,8 +1118,12 @@ export function FacetedFilterReset({
       size={size}
       disabled={resolvedDisabled}
       data-slot="faceted-filter-reset"
+      data-surface={state.pickerSurface}
       onClick={handleClick}
-      className={cn("flex-1 justify-center", className)}
+      className={cn(
+        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
+        className,
+      )}
       {...props}
     >
       {children}
@@ -1197,18 +1195,14 @@ export function FacetedFilterViewport({
   ...props
 }: FacetedFilterViewportProps) {
   const { meta } = useFacetedFilterInternal()
-  const attachScrollCallback = useCallback(
-    (element: HTMLDivElement | null) => {
-      meta.attachScrollContainer(element)
-    },
-    [meta],
-  )
-  const mergedScrollRef = useMergedRefs(attachScrollCallback, ref)
+  const { attachScrollContainer } = meta
+  const mergedScrollRef = useMergedRefs(attachScrollContainer, ref)
 
   if (meta.adapter.renderScrollWrapper !== undefined) {
     return (
       <FacetedFilterViewportContext value={true}>
         {meta.adapter.renderScrollWrapper({
+          ...props,
           scrollRef: mergedScrollRef,
           className: cn(
             "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",

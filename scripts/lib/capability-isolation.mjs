@@ -90,6 +90,8 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-filters",
       "responsive-action-sheet",
       "responsive-command",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
     ],
   },
   "responsive-command": {

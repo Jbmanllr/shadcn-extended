@@ -2,14 +2,10 @@
   "name": "responsive-faceted-filter",
   "type": "registry:ui",
   "title": "Responsive Faceted Filter",
-  "description": "State-agnostic dual-mode faceted filter built on @base-ui/react/combobox and ResponsivePopover with O(1) Map/Set badges and counts, optional search input for searchless facets, inline Empty/Loading/Status, touch-safe initialFocus, Staged Draft commits on Drawer and Sheet, and zero-boilerplate ResponsiveFilters hub slice DI.",
-  "dependencies": ["@base-ui/react", "cn", "lucide-react"],
+  "description": "State-agnostic responsive faceted filter shell composed over FacetedFilterCore and ResponsivePopover with O(1) trigger badges, split-button quick clear, grouped collections, selection bounds, async search, virtualization and pagination support, Staged Draft commits on Drawer and Sheet, and zero-boilerplate ResponsiveFilters hub slice DI.",
+  "dependencies": ["cn"],
   "registryDependencies": [
-    "badge",
-    "button",
-    "input-group",
-    "separator",
-    "Jbmanllr/shadcn-extended/responsive-overlay",
+    "Jbmanllr/shadcn-extended/faceted-filter",
     "Jbmanllr/shadcn-extended/responsive-popover",
     "Jbmanllr/shadcn-extended/use-input-capability",
     "Jbmanllr/shadcn-extended/selection-commit",
@@ -26,7 +22,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "filters", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Works standalone (composing `ResponsivePopover` with `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `ResponsiveFilters` via `SelectionCommitContext` slice DI without depending on `responsive-filters`, `responsive-action-sheet`, or `responsive-command`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Thin responsive adapter over `faceted-filter` working standalone (composing `ResponsivePopover` with `commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`) or nested inside `ResponsiveFilters` via `SelectionCommitContext` slice DI without depending on `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, or `use-virtual-facet-list`.",
   "meta": {
     "base": "base",
     "tier": 2

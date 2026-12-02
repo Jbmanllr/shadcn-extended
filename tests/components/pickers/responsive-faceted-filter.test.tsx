@@ -6,6 +6,23 @@ import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import {
+  FacetedFilterClear,
+  FacetedFilterCollection,
+  FacetedFilterEmpty,
+  FacetedFilterGroup,
+  FacetedFilterGroupLabel,
+  FacetedFilterInput,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterReset,
+  FacetedFilterSelectAll,
+  FacetedFilterSeparator,
+  FacetedFilterTrigger,
+  FacetedFilterTriggerClear,
+  FacetedFilterTriggerGroup,
+  FacetedFilterViewport,
+} from "@/components/ui/faceted-filter"
+import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterApply,
   ResponsiveFacetedFilterCancel,
@@ -24,6 +41,8 @@ import {
   ResponsiveFacetedFilterTitle,
   ResponsiveFacetedFilterTrigger,
   createFacetItems,
+  type FacetGroup,
+  type FacetInputChangeDetails,
   type FacetOption,
 } from "@/components/ui/responsive-faceted-filter"
 import {
@@ -198,14 +217,12 @@ describe("ResponsiveFacetedFilter standalone popover (immediate)", () => {
     // Inline Loading & Status render outside role="listbox".
     const listbox = document.querySelector('[role="listbox"]')
     const loadingEl = document.querySelector(
-      '[data-slot="responsive-faceted-filter-loading"]',
+      '[data-slot="faceted-filter-loading"]',
     )
     const statusEl = document.querySelector(
-      '[data-slot="responsive-faceted-filter-status"]',
+      '[data-slot="faceted-filter-status"]',
     )
-    const emptyEl = document.querySelector(
-      '[data-slot="responsive-faceted-filter-empty"]',
-    )
+    const emptyEl = document.querySelector('[data-slot="faceted-filter-empty"]')
     expect(listbox).not.toBeNull()
     expect(loadingEl).not.toBeNull()
     expect(statusEl).not.toBeNull()
@@ -241,7 +258,7 @@ describe("ResponsiveFacetedFilter standalone popover (immediate)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-empty"]')
+          .querySelector('[data-slot="faceted-filter-empty"]')
           ?.textContent?.trim(),
       )
       .toBe("No matching statuses.")
@@ -572,7 +589,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     await userEvent.keyboard("{Enter}")
     await expect
       .poll(() => document.activeElement?.getAttribute("data-slot"))
-      .toBe("responsive-faceted-filter-list")
+      .toBe("faceted-filter-list")
 
     // Navigate with ArrowDown twice (null -> "low" -> "medium") and select via Enter in single mode (auto-commits & closes).
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}")
@@ -1011,7 +1028,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-slot="responsive-popover-inner"]',
     )!
     const drawerScrollBody = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-scroll-body"]',
+      '[data-slot="faceted-filter-viewport"]',
     )!
     const drawerFooter = document.querySelector<HTMLElement>(
       '[data-slot="responsive-faceted-filter-footer"]',
@@ -1100,7 +1117,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-slot="responsive-popover-inner"]',
     )!
     const immScrollBody = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-scroll-body"]',
+      '[data-slot="faceted-filter-viewport"]',
     )!
 
     immDrawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
@@ -1184,7 +1201,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     const getCheckboxBg = (label: string) => {
       const options = Array.from(
         document.querySelectorAll<HTMLElement>(
-          '[data-slot="responsive-faceted-filter-item"]',
+          '[data-slot="faceted-filter-item"]',
         ),
       )
       const option = options.find((el) => el.textContent?.includes(label))!
@@ -1204,5 +1221,356 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     await expect.poll(() => getCheckboxBg("Todo")).toBe("rgba(0, 0, 0, 0)")
 
     await view.unmount()
+  })
+})
+
+const GROUPED_ITEMS = createFacetItems<FacetOption<string>>([
+  {
+    value: "active",
+    label: "Active",
+    items: [
+      { value: "todo", label: "Todo", count: 8 },
+      { value: "in-progress", label: "In Progress", count: 0 },
+    ],
+  },
+  {
+    value: "closed",
+    label: "Closed",
+    items: [{ value: "done", label: "Done", count: 21 }],
+  },
+] satisfies readonly FacetGroup<FacetOption<string>>[])
+
+describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred resetInputOnClose", () => {
+  it("interoperates seamlessly with FacetedFilter* sub-modules (split-button quick clear, SelectAll, grouped collections, Separator, Clear/Reset) with zero axe violations", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+
+    function InteropHarness() {
+      const [value, setValue] = useState<string[]>(["todo"])
+      return (
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={GROUPED_ITEMS}
+            value={value}
+            resetValue={["todo"]}
+            onValueChange={(next) => {
+              setValue(next)
+              onValueChange(next)
+            }}
+            responsive={{ base: "drawer", lg: "popover" }}
+          >
+            <FacetedFilterTriggerGroup>
+              <FacetedFilterTrigger data-testid="interop-trigger" />
+              <FacetedFilterTriggerClear data-testid="interop-quick-clear" />
+            </FacetedFilterTriggerGroup>
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Grouped status
+                </ResponsiveFacetedFilterTitle>
+              </ResponsiveFacetedFilterHeader>
+              <FacetedFilterInput placeholder="Filter groups..." />
+              <FacetedFilterSelectAll data-testid="interop-select-all" />
+              <FacetedFilterViewport>
+                <FacetedFilterList>
+                  {(group: FacetGroup<FacetOption<string>>, idx: number) => (
+                    <FacetedFilterGroup key={group.value} items={group.items}>
+                      {idx > 0 ? <FacetedFilterSeparator /> : null}
+                      <FacetedFilterGroupLabel>
+                        {group.label}
+                      </FacetedFilterGroupLabel>
+                      <FacetedFilterCollection>
+                        {(item: FacetOption<string>) => (
+                          <FacetedFilterItem
+                            key={item.value}
+                            value={item.value}
+                            count={item.count}
+                          >
+                            {item.label}
+                          </FacetedFilterItem>
+                        )}
+                      </FacetedFilterCollection>
+                    </FacetedFilterGroup>
+                  )}
+                </FacetedFilterList>
+              </FacetedFilterViewport>
+              <FacetedFilterEmpty>No grouped matches.</FacetedFilterEmpty>
+              <ResponsiveFacetedFilterFooter visibility="always">
+                <FacetedFilterClear />
+                <FacetedFilterReset />
+                <ResponsiveFacetedFilterApply />
+              </ResponsiveFacetedFilterFooter>
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+          <output data-testid="interop-output">{value.join(",")}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<InteropHarness />)
+    expect(view.getByTestId("interop-output").element().textContent).toBe(
+      "todo",
+    )
+
+    // Split-button quick clear empties selection without opening Popover.
+    expect((await runAxe(document.body)).violations).toEqual([])
+    await userEvent.click(view.getByTestId("interop-quick-clear"))
+    expect(view.getByTestId("interop-output").element().textContent).toBe("")
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-testid="interop-quick-clear"]'),
+    ).toBeNull()
+
+    // Open Popover, verify single viewport, grouped separator role="presentation", count={0}, SelectAll, and axe!
+    await userEvent.click(view.getByTestId("interop-trigger"))
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .not.toBeNull()
+    expect(
+      document.querySelectorAll('[data-slot="faceted-filter-viewport"]').length,
+    ).toBe(1)
+    expect(
+      document
+        .querySelector('[data-slot="faceted-filter-separator"]')
+        ?.getAttribute("role"),
+    ).toBe("presentation")
+    expect(
+      view.getByRole("option", { name: /In Progress/ }).element().textContent,
+    ).toContain("0")
+
+    await userEvent.click(view.getByTestId("interop-select-all"))
+    expect(onValueChange).toHaveBeenLastCalledWith([
+      "todo",
+      "in-progress",
+      "done",
+    ])
+
+    // Filter hides empty groups cleanly and passes axe.
+    await userEvent.fill(view.getByPlaceholder("Filter groups..."), "Done")
+    await expect
+      .poll(
+        () =>
+          document.querySelectorAll('[data-slot="faceted-filter-group"]')
+            .length,
+      )
+      .toBe(1)
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("enforces Staged Draft bounds (minSelection === maxSelection deadlock prevention, dismissPolicy='commit' blocked out of bounds, sober Reset default footer)", async () => {
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+
+    function ExactBoundsDrawerHarness() {
+      const [value, setValue] = useState<string[]>(["backlog", "todo"])
+      return (
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Exact Two"
+            items={STATUS_ITEMS}
+            value={value}
+            resetValue={["backlog", "todo"]}
+            minSelection={2}
+            maxSelection={2}
+            dismissPolicy="commit"
+            onValueChange={(next) => {
+              setValue(next)
+              onValueChange(next)
+            }}
+            onCancel={(draft) => onCancel(draft)}
+            responsive={{ base: "drawer", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="exact-trigger" />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Pick exactly two
+                </ResponsiveFacetedFilterTitle>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+          <output data-testid="exact-output">{value.join(",")}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<ExactBoundsDrawerHarness />)
+    await userEvent.click(view.getByTestId("exact-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    // Sober default footer renders Reset (not Clear) because minSelection > 0 and resetValue is valid.
+    expect(
+      document.querySelector('[data-slot="faceted-filter-reset"]'),
+    ).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="faceted-filter-clear"]'),
+    ).toBeNull()
+
+    // Deselect "Backlog" -> draft becomes ["todo"] (out of bounds, zero deadlock!). Apply disables!
+    await userEvent.click(view.getByRole("option", { name: /Backlog/ }))
+    const applyBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="responsive-faceted-filter-apply"]',
+    )!
+    await expect.poll(() => applyBtn.disabled).toBe(true)
+
+    // Dismissing with dismissPolicy="commit" while out of bounds MUST NOT commit invalid draft!
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .toBeNull()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(view.getByTestId("exact-output").element().textContent).toBe(
+      "backlog,todo",
+    )
+
+    // Reopen, deselect "Backlog", select "Done" -> valid ["todo", "done"] -> Apply re-enables and commits!
+    await userEvent.click(view.getByTestId("exact-trigger"))
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-slot="responsive-faceted-filter-content"]',
+        ),
+      )
+      .not.toBeNull()
+    await userEvent.click(view.getByRole("option", { name: /Backlog/ }))
+    await userEvent.click(view.getByRole("option", { name: /Done/ }))
+    const applyBtn2 = document.querySelector<HTMLButtonElement>(
+      '[data-slot="responsive-faceted-filter-apply"]',
+    )!
+    await expect.poll(() => applyBtn2.disabled).toBe(false)
+    await userEvent.click(applyBtn2)
+    await expect
+      .poll(() => view.getByTestId("exact-output").element().textContent)
+      .toBe("todo,done")
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["todo", "done"])
+
+    await view.unmount()
+  })
+
+  it("defers resetInputOnClose until onOpenChangeComplete(false) on Drawer and resets immediately on Popover", async () => {
+    const events: string[] = []
+
+    function DeferredResetHarness() {
+      const [query, setQuery] = useState("")
+      return (
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            inputValue={query}
+            onInputValueChange={(next, details: FacetInputChangeDetails) => {
+              setQuery(next)
+              events.push(`input:${next}:${details.reason}`)
+            }}
+            onOpenChange={(nextOpen) => {
+              events.push(`open:${String(nextOpen)}`)
+            }}
+            onOpenChangeComplete={(nextOpen) => {
+              events.push(`complete:${String(nextOpen)}`)
+            }}
+            responsive={{ base: "drawer", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="defer-trigger" />
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterInput placeholder="Search..." />
+              <ResponsiveFacetedFilterList>
+                {(item) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter>
+                <ResponsiveFacetedFilterCancel />
+                <ResponsiveFacetedFilterApply />
+              </ResponsiveFacetedFilterFooter>
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </main>
+      )
+    }
+
+    // 1. Mobile Drawer: close-reset fires on onOpenChangeComplete(false), NOT before open:false finishes!
+    await page.viewport(390, 844)
+    const drawerView = await render(<DeferredResetHarness />)
+    await userEvent.click(drawerView.getByTestId("defer-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+
+    await userEvent.fill(drawerView.getByPlaceholder("Search..."), "cafe")
+    events.length = 0
+
+    await userEvent.click(drawerView.getByRole("button", { name: "Cancel" }))
+    await expect.poll(() => events.includes("complete:false")).toBe(true)
+
+    const closeResetIdx = events.indexOf("input::close-reset")
+    const openFalseIdx = events.indexOf("open:false")
+    const completeFalseIdx = events.indexOf("complete:false")
+    expect(closeResetIdx).toBeGreaterThan(-1)
+    expect(openFalseIdx).toBeGreaterThan(-1)
+    expect(closeResetIdx).toBeGreaterThan(openFalseIdx)
+    expect(closeResetIdx).toBeLessThanOrEqual(completeFalseIdx)
+    await drawerView.unmount()
+
+    // 2. Desktop Popover: close-reset fires immediately when open flips false.
+    events.length = 0
+    await page.viewport(1280, 800)
+    const popoverView = await render(<DeferredResetHarness />)
+    await userEvent.click(popoverView.getByTestId("defer-trigger"))
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+
+    await userEvent.fill(popoverView.getByPlaceholder("Search..."), "cafe")
+    events.length = 0
+    // Click trigger to close Popover while query is non-empty.
+    await userEvent.click(popoverView.getByTestId("defer-trigger"))
+    await expect.poll(() => events.includes("input::close-reset")).toBe(true)
+    await popoverView.unmount()
   })
 })

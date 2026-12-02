@@ -136,6 +136,22 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       facetedGraph.registryDependencies.has("responsive-filters-context"),
     ).toBe(false)
 
+    const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
+      "responsive-faceted-filter",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(responsiveFacetedGraph.found).toBe(true)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("faceted-filter"),
+    ).toBe(true)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("use-async-facet-items"),
+    ).toBe(false)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("use-virtual-facet-list"),
+    ).toBe(false)
+
     const leakyItems = [
       {
         name: "responsive-faceted-filter",
@@ -149,6 +165,8 @@ describe("check-registry-invariants Tier 2 static rules", () => {
           "Jbmanllr/shadcn-extended/responsive-filters",
           "Jbmanllr/shadcn-extended/responsive-action-sheet",
           "Jbmanllr/shadcn-extended/responsive-command",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
         ],
       },
       {
@@ -183,6 +201,20 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         (e) =>
           e.includes("responsive-faceted-filter") &&
           e.includes("responsive-command"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("use-async-facet-items"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("use-virtual-facet-list"),
       ),
     ).toBe(true)
     expect(
