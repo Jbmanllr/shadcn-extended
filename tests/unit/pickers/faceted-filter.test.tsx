@@ -38,6 +38,7 @@ import {
   type FacetOption,
 } from "@/components/ui/faceted-filter"
 import { buildOrderedFacetData } from "@/lib/faceted-filter-helpers"
+import { FacetedFilterDemo } from "../../../registry/base/examples/pickers/faceted-filter-demo"
 
 const STATUS_OPTIONS: readonly FacetOption[] = [
   { value: "backlog", label: "Backlog", count: 0 },
@@ -529,5 +530,26 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(invalidCloseOnSelectOnInline).toBeDefined()
     expect(invalidResetInputOnCloseOnInline).toBeDefined()
     expect(explicitFooter).toBeDefined()
+  })
+
+  it("renders FacetedFilterDemo deterministically via SSR with split-button clear, custom trigger, searchless single-select, and embedded FacetedFilterInline", () => {
+    const html = renderToString(<FacetedFilterDemo />)
+
+    expect(html).toContain("Status")
+    expect(html).toContain('data-slot="faceted-filter-trigger-group"')
+    expect(html).toContain('data-slot="faceted-filter-trigger-clear"')
+    expect(html).toContain("Labels")
+    expect(html).toContain("Feature")
+    expect(html).toContain("Priority")
+    expect(html).toContain("Medium")
+    expect(html).toContain('data-slot="faceted-filter-inline"')
+    expect(html).toContain("Embedded Environment Filter")
+    expect(html).toContain('data-slot="faceted-filter-select-all"')
+    expect(html).toContain('data-slot="input-group-control"')
+    expect(html).toContain('data-slot="popover-trigger"')
+    expect(html).toContain("Preview")
+    expect(html).toContain(">0<")
+    expect(html).toContain('data-slot="faceted-filter-clear"')
+    expect(html).toContain('data-slot="faceted-filter-reset"')
   })
 })

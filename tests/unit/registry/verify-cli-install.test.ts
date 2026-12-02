@@ -74,6 +74,7 @@ describe("verify-cli-install helpers", () => {
         "responsive-dropdown-menu-demo",
         "responsive-popover-demo",
         "responsive-sheet-demo",
+        "faceted-filter-demo",
         "responsive-combobox-demo",
         "responsive-command-demo",
         "responsive-context-menu-demo",
@@ -92,14 +93,14 @@ describe("verify-cli-install helpers", () => {
         "responsive-navigation-menu-demo",
       ]),
     )
-    expect(targets.demos).toHaveLength(20)
+    expect(targets.demos).toHaveLength(21)
 
     expect(targets.allTargetNames).toEqual([
       ...targets.overlays,
       ...targets.hooks,
       ...targets.demos,
     ])
-    expect(targets.allTargetNames).toHaveLength(45)
+    expect(targets.allTargetNames).toHaveLength(46)
   })
 
   it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {
@@ -383,6 +384,118 @@ describe("verify-cli-install helpers", () => {
 
       expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
         /responsive-faceted-filter.*responsive-action-sheet/,
+      )
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it("enforces built-artifact capability isolation for standalone faceted-filter and opt-in facet hooks", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-built-faceted-isolation-"),
+    )
+    try {
+      fs.writeFileSync(
+        path.join(tmpDir, "facet-items.json"),
+        JSON.stringify({
+          name: "facet-items",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [{ path: "lib/facet-items.ts", content: "" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "faceted-filter.json"),
+        JSON.stringify({
+          name: "faceted-filter",
+          type: "registry:ui",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
+          registryDependencies: [
+            "popover",
+            "badge",
+            "button",
+            "input-group",
+            "separator",
+            "http://127.0.0.1:4321/r/facet-items.json",
+          ],
+          files: [{ path: "ui/faceted-filter.tsx", content: "" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "use-async-facet-items.json"),
+        JSON.stringify({
+          name: "use-async-facet-items",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: ["http://127.0.0.1:4321/r/facet-items.json"],
+          files: [{ path: "hooks/use-async-facet-items.ts", content: "" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "use-virtual-facet-list.json"),
+        JSON.stringify({
+          name: "use-virtual-facet-list",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: ["http://127.0.0.1:4321/r/facet-items.json"],
+          files: [{ path: "hooks/use-virtual-facet-list.ts", content: "" }],
+        }),
+        "utf8",
+      )
+
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).not.toThrow()
+
+      // Poison faceted-filter with an opt-in hook leak.
+      fs.writeFileSync(
+        path.join(tmpDir, "faceted-filter.json"),
+        JSON.stringify({
+          name: "faceted-filter",
+          type: "registry:ui",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
+          registryDependencies: [
+            "popover",
+            "http://127.0.0.1:4321/r/use-async-facet-items.json",
+          ],
+          files: [{ path: "ui/faceted-filter.tsx", content: "" }],
+        }),
+        "utf8",
+      )
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /faceted-filter.*use-async-facet-items/,
+      )
+
+      // Restore faceted-filter and poison use-virtual-facet-list with a UI dependency.
+      fs.writeFileSync(
+        path.join(tmpDir, "faceted-filter.json"),
+        JSON.stringify({
+          name: "faceted-filter",
+          type: "registry:ui",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
+          registryDependencies: [
+            "popover",
+            "http://127.0.0.1:4321/r/facet-items.json",
+          ],
+          files: [{ path: "ui/faceted-filter.tsx", content: "" }],
+        }),
+        "utf8",
+      )
+      fs.writeFileSync(
+        path.join(tmpDir, "use-virtual-facet-list.json"),
+        JSON.stringify({
+          name: "use-virtual-facet-list",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: ["http://127.0.0.1:4321/r/faceted-filter.json"],
+          files: [{ path: "hooks/use-virtual-facet-list.ts", content: "" }],
+        }),
+        "utf8",
+      )
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /use-virtual-facet-list.*faceted-filter/,
       )
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true })

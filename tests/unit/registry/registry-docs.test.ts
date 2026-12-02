@@ -73,6 +73,7 @@ const TIER2_PUBLIC_HOOKS = [
 ] as const
 
 const TIER2_DEMOS = [
+  "faceted-filter-demo",
   "responsive-combobox-demo",
   "responsive-command-demo",
   "responsive-date-picker-demo",
@@ -299,6 +300,13 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
       expect(content).toMatch(/host primitive/i)
       expect(content).toContain("FacetedFilter")
       expect(content).toContain("FacetedFilterInline")
+      expect(content).toContain("useAsyncFacetItems")
+      expect(content).toContain("useVirtualFacetList")
+      expect(content).toContain("@tanstack/react-query")
+      expect(content).toContain("useInfiniteQuery")
+      expect(content).toContain("@tanstack/react-virtual")
+      expect(content).toContain("FacetedFilterLoadMore")
+      expect(content).toContain("resetValue")
       expect(content).not.toMatch(/\bbottom sheet\b/i)
       expect(content).not.toMatch(/\bslide-over\b/i)
       expect(content).not.toMatch(/\bsave mode\b/i)
@@ -308,9 +316,10 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
     }
   })
 
-  it("publishes public/llms.txt indexing all Tier 2 component docs and all 25 Tier 2 registry items", () => {
+  it("publishes public/llms.txt indexing all Tier 2 component docs and all 26 Tier 2 registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     const content = fs.readFileSync(llmsPath, "utf8")
+    expect(ALL_TIER2_ITEMS).toHaveLength(26)
 
     for (const componentName of [
       ...TIER2_STANDALONE_COMPONENTS,
@@ -599,7 +608,8 @@ describe("Dynamic registry documentation coverage (all public registry:ui items)
         !internalItems.has(item.name),
     )
 
-    expect(publicUiItems.length).toBeGreaterThanOrEqual(20)
+    expect(registry.items).toHaveLength(57)
+    expect(publicUiItems.length).toBeGreaterThanOrEqual(21)
 
     for (const item of publicUiItems) {
       const name = String(item.name)

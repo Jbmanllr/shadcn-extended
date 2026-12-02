@@ -1,12 +1,12 @@
 # ResponsiveFacetedFilter
 
-100% state-agnostic single- or multi-select faceted filter adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** — built on `@base-ui/react/combobox` (`multiple inline open`), `O(1)` `Map`/`Set` badge rendering via `createFacetItems()`, **Selection Commit** / **Staged Draft**, and dual-mode support (standalone or automatically aggregated inside `ResponsiveFilters`).
+100% state-agnostic single- or multi-select faceted filter adapting across **Popover** (**Native Surface**), **Drawer**, and **Sheet** by **Breakpoint** — built as a thin responsive adapter shell over standalone `FacetedFilter`'s unified `FacetedFilterCore` engine (`@base-ui/react/combobox`), inheriting `O(1)` `createFacetItems()` trigger badges, split-button quick clear, grouped collections, `SelectAll`, selection bounds, remote async search, large-list virtualization, and configurable pagination across standalone overlays and `ResponsiveFilters` hub surfaces.
 
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
 - Official host primitives (`popover`, `drawer`, `sheet`, `badge`, `button`, `input-group`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
-- Strictly capability-isolated: installing `responsive-faceted-filter` standalone never pulls `responsive-filters`, `responsive-action-sheet`, or `responsive-command`.
+- Strictly capability-isolated: installing `responsive-faceted-filter` standalone never pulls `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, or `use-virtual-facet-list`.
 
 ## Installation
 
@@ -18,6 +18,13 @@ Runnable demo:
 
 ```bash
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-faceted-filter-demo
+```
+
+Optional zero-dependency hooks for remote async search or 1,000+ item virtualization:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-async-facet-items
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-virtual-facet-list
 ```
 
 ## Usage
@@ -41,8 +48,11 @@ import {
   ResponsiveFacetedFilterInput,
   ResponsiveFacetedFilterItem,
   ResponsiveFacetedFilterList,
+  ResponsiveFacetedFilterSelectAll,
   ResponsiveFacetedFilterTitle,
   ResponsiveFacetedFilterTrigger,
+  ResponsiveFacetedFilterTriggerClear,
+  ResponsiveFacetedFilterTriggerGroup,
   createFacetItems,
 } from "@/components/ui/responsive-faceted-filter"
 
@@ -62,19 +72,26 @@ export function Example() {
       items={STATUS_ITEMS}
       value={statuses}
       onValueChange={setStatuses}
+      resetValue={["todo"]}
+      maxSelection={3}
+      selectedOrder="pinned-on-open"
       responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
     >
-      <ResponsiveFacetedFilterTrigger />
+      <ResponsiveFacetedFilterTriggerGroup>
+        <ResponsiveFacetedFilterTrigger maxBadges={2} />
+        <ResponsiveFacetedFilterTriggerClear aria-label="Clear Status" />
+      </ResponsiveFacetedFilterTriggerGroup>
       <ResponsiveFacetedFilterContent>
         <ResponsiveFacetedFilterHeader>
           <ResponsiveFacetedFilterTitle>
             Filter by status
           </ResponsiveFacetedFilterTitle>
           <ResponsiveFacetedFilterDescription>
-            Select one or more workflow statuses.
+            Select up to 3 workflow statuses.
           </ResponsiveFacetedFilterDescription>
         </ResponsiveFacetedFilterHeader>
         <ResponsiveFacetedFilterInput placeholder="Filter status..." />
+        <ResponsiveFacetedFilterSelectAll />
         <ResponsiveFacetedFilterList>
           {(item) => (
             <ResponsiveFacetedFilterItem
@@ -97,6 +114,16 @@ export function Example() {
 }
 ```
 
+## DRY Composition Over `FacetedFilterCore` & Sub-Module Interoperability
+
+`ResponsiveFacetedFilter` delegates 100% of Combobox filtering, grouping, bounds enforcement, out-of-window label persistence, searchless typeahead, async status handling, virtualization sync, and pagination to standalone `FacetedFilterCore` (see [FacetedFilter](./faceted-filter.md)) and directly aliases/re-exports every shared sub-module:
+
+- **Full `FacetedFilter*` interoperability**: You can mix or mount `FacetedFilter*` sub-components (`FacetedFilterItem`, `FacetedFilterGroup`, `FacetedFilterViewport`, `FacetedFilterLoadMore`, `FacetedFilterSelectAll`, `FacetedFilterError`, `FacetedFilterRetry`, `FacetedFilterTriggerGroup`, `FacetedFilterTriggerClear`, etc.) directly inside `<ResponsiveFacetedFilter>` without wrapper duplication, making switching between standalone and responsive facets a root-only swap.
+- **Canonical `data-slot` convention**:
+  - Shared body, trigger, async, and pagination parts emit canonical `data-slot="faceted-filter-*"` (`list`, `item`, `group`, `group-label`, `collection`, `separator`, `empty`, `loading`, `status`, `error`, `retry`, `select-all`, `viewport`, `load-more`, `clear`, `reset`, `input-wrapper`, `trigger-group`, `trigger-clear`, `trigger-badges`).
+  - Responsive-only overlay shells emit `data-slot="responsive-faceted-filter-*"` (`content`, `frame`, `footer`, `apply`, `cancel`).
+  - Preserved host primitive slots: `data-slot="popover-trigger"` (`data-faceted-filter-part="trigger"`), `data-slot="input-group-control"` (`data-faceted-filter-part="input"`), and `data-slot="badge"` (`data-faceted-filter-part="count-mobile"`).
+
 ## The `responsive` Prop & Resolution Cascade
 
 `responsive` accepts either a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"popover" | "drawer" | "sheet"`:
@@ -105,15 +132,28 @@ export function Example() {
 - **Shorthand (e.g. `responsive="md"`)**: renders the **Default Fallback Surface** (**Drawer** at `"bottom"`) below `md` and the `"popover"` **Native Surface** at `md` and above.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward to larger unspecified tiers. Switching **Surface** without an explicit `edge` resets to that **Surface**'s default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
-## Surface, Selection Commit & Dual-Mode Hub Composition
+## Surface, Selection Commit, Clear/Reset/Cancel & Hub Constraint Aggregation
 
-- **Standalone vs hub-aggregated (zero mode booleans)**: `ResponsiveFacetedFilter` reads the enclosing `ResponsiveFiltersProvider` store via `useOptionalResponsiveFilterSlice` and `useOptionalResponsiveFiltersSelector` (zero `O(N)` sibling re-renders). Standalone, it owns `useSelectionCommit` and composes Tier 1 `ResponsivePopover`. When placed inside `<ResponsiveFilters>` with a `name` key, it automatically subscribes to its slice inside the hub's atomic **Staged Draft** — locking to `"popover"` on `"bar"` and delegating to the hub's nested **Drawer** or single-portal **Sheet** drill-down on adapted **Surfaces** with zero duplicated JSX.
-- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }` for both `selectionMode="multiple"` (default) and `selectionMode="single"`. Page `ResponsiveFacetedFilterTrigger` badges always read `committedValue` in staged mode so trigger chips never flicker before `Apply`. **Clear** empties selection when `canClear` allows; **Reset** restores `resetValue ?? defaultValue ?? emptyValue` in both `"immediate"` and `"staged"` modes without closing; **Cancel** discards the **Staged Draft** and closes (while `actions.discard()` discards without closing).
-- **`O(1)` indexing, searchless facets & async ergonomics**: `createFacetItems()` pre-indexes options into `Map`s once in `O(n)` for `O(1)` trigger badges and counts. Omit `ResponsiveFacetedFilterInput` cleanly on short 3–5 option facets (focus falls back to the listbox/popup via `createTouchSafeInitialFocus`), or combine `filter={null}`, `ResponsiveFacetedFilterLoading`, `ResponsiveFacetedFilterStatus`, and `ResponsiveFacetedFilterEmpty` for async server-filtered facets.
+- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }` for both `selectionMode="multiple"` (default) and `selectionMode="single"`. `closeOnSelect` applies only on immediate single-mode Popover and is ignored in **Staged Draft** mode. Trigger badges always read `committedValues` so page chips never flicker before `Apply`.
+  - **Clear** (`ResponsiveFacetedFilterClear`) empties the selection without closing and disables when empty or when `minSelection > 0`.
+  - **Reset** (`ResponsiveFacetedFilterReset`) restores `resetValue ?? defaultValue ?? emptyValue` without closing in **both** `"immediate"` and `"staged"` modes whenever the reset baseline is valid and differs from the active value.
+  - **Cancel** (`ResponsiveFacetedFilterCancel`) discards the active **Staged Draft** back to `committedValue` and closes (while programmatic `actions.discard()` discards without closing).
+- **Bounds (`minSelection` / `maxSelection`) in Staged Draft & `ResponsiveFilters` Hub**:
+  - In **Staged Draft** mode, `Apply` and `dismissPolicy="commit"` are gated by `canCommit` until the draft satisfies `minSelection` / `maxSelection`, preventing exact-count (`min === max`) deadlocks.
+  - When placed inside `<ResponsiveFilters>` with a `name` key, `ResponsiveFacetedFilter` automatically subscribes via `useOptionalResponsiveFilterSlice`, registers its `{ isValid, canClearEmpty }` slice constraints via `registerSliceConstraint` so hub-level `canCommit`, `canClear`, and `HubFacetShell`'s facet `canClear` respect every facet's bounds, and resolves hub summaries through the full 5-step `O(1)` label persistence chain (`collection` → `selectedOptions` → cache → `resolveOption` → `formatSelectedLabel`).
+  - `resetInputOnClose` defers query clearing until `onOpenChangeComplete(false)` on **Drawer** and **Sheet** (preventing list flicker during exit animations) and clears immediately on **Popover** or hub facet switches without triggering post-close fetches.
 
-## Composable Parts & Helpers
+## Mobile Drawer Large-List Virtualization & Pagination Compatibility
 
-Exports `ResponsiveFacetedFilter`, `ResponsiveFacetedFilterTrigger`, `ResponsiveFacetedFilterContent`, `ResponsiveFacetedFilterHeader`, `ResponsiveFacetedFilterTitle`, `ResponsiveFacetedFilterDescription`, `ResponsiveFacetedFilterInput`, `ResponsiveFacetedFilterList`, `ResponsiveFacetedFilterItem`, `ResponsiveFacetedFilterGroup`, `ResponsiveFacetedFilterGroupLabel`, `ResponsiveFacetedFilterSeparator`, `ResponsiveFacetedFilterEmpty`, `ResponsiveFacetedFilterLoading`, `ResponsiveFacetedFilterStatus`, `ResponsiveFacetedFilterFooter`, `ResponsiveFacetedFilterApply`, `ResponsiveFacetedFilterClear`, `ResponsiveFacetedFilterReset`, `ResponsiveFacetedFilterCancel`, `ResponsiveFacetedFilterClose`, and `createFacetItems`.
+`ResponsiveFacetedFilter` inherits the full async (`filter={null}`, `isLoading`, `error`, `onRetry`, `selectedOptions`, `resolveOption`, `formatSelectedLabel`, `selectedOrder`), virtualization (`virtualized`, `onItemHighlighted`, `useFacetedFilterFilteredItems`, `useFacetedFilterVirtualSync`), and pagination (`hasMore`, `isLoadingMore`, `loadMoreError`, `onLoadMore`, `onRetryLoadMore`, `totalCount`, `FacetedFilterViewport`, `FacetedFilterLoadMore`) contracts from `FacetedFilter`:
+
+- Inside **Drawer** and **Sheet**, `<ResponsiveFacetedFilterViewport>` (or `<FacetedFilterViewport>`) automatically renders `ResponsivePickerScrollBody` (`data-responsive-overlay-body=""`) as the **single Zone 2 scroll container** wired to `meta.getScrollElement()`, so `<ResponsiveFacetedFilterList>` never creates a nested scroll container.
+- Swipe-to-dismiss gestures in a bottom **Drawer** remain intact at `scrollTop === 0` while scrolling 1,000+ virtualized or paginated items freely when `scrollTop > 0`, with Zone 3 `ResponsiveFacetedFilterFooter` (`SelectionCommitFooter`) pinned cleanly at the bottom.
+- See [FacetedFilter Recipes 5–7](./faceted-filter.md#3-copy-paste-recipes) for copy-paste `useAsyncFacetItems`, `@tanstack/react-query` `useInfiniteQuery`, `useVirtualFacetList`, and `@tanstack/react-virtual` setups — every recipe works identically inside `<ResponsiveFacetedFilter>`.
+
+## Composable Parts, Hooks & Helpers
+
+Exports `ResponsiveFacetedFilter`, `ResponsiveFacetedFilterTrigger`, `ResponsiveFacetedFilterTriggerGroup`, `ResponsiveFacetedFilterTriggerClear`, `ResponsiveFacetedFilterTriggerBadges`, `ResponsiveFacetedFilterContent`, `ResponsiveFacetedFilterHeader`, `ResponsiveFacetedFilterTitle`, `ResponsiveFacetedFilterDescription`, `ResponsiveFacetedFilterInput`, `ResponsiveFacetedFilterSelectAll`, `ResponsiveFacetedFilterViewport`, `ResponsiveFacetedFilterList`, `ResponsiveFacetedFilterItem`, `ResponsiveFacetedFilterGroup`, `ResponsiveFacetedFilterGroupLabel`, `ResponsiveFacetedFilterCollection`, `ResponsiveFacetedFilterSeparator`, `ResponsiveFacetedFilterEmpty`, `ResponsiveFacetedFilterLoading`, `ResponsiveFacetedFilterStatus`, `ResponsiveFacetedFilterError`, `ResponsiveFacetedFilterRetry`, `ResponsiveFacetedFilterLoadMore`, `ResponsiveFacetedFilterFooter`, `ResponsiveFacetedFilterApply`, `ResponsiveFacetedFilterClear`, `ResponsiveFacetedFilterReset`, `ResponsiveFacetedFilterCancel`, `ResponsiveFacetedFilterClose`, hooks (`useFacetedFilter`, `useFacetedFilterFilteredItems`, `useFacetedFilterVirtualSync`), and `facet-items` helpers (`createFacetItems`, `groupFacetOptions`, `isFacetItemCollection`, `isGroupedFacetItems`, `mergeFacetPages`, `flattenFacetVirtualRows`).
 
 ## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
 
@@ -129,10 +169,10 @@ body {
 }
 ```
 
-When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while passing `innerClassName="data-[edge=bottom]:pb-0"` to `ResponsivePopoverContent` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (pinned `16px` search input, scrollable list, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On bottom **Sheet**, outer `ResponsivePopoverContent` bottom padding is likewise neutralized so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
+When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while passing `innerClassName="data-[edge=bottom]:pb-0"` to `ResponsivePopoverContent` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (pinned `16px` search input, scrollable list/viewport, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On bottom **Sheet**, outer `ResponsivePopoverContent` bottom padding is likewise neutralized so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
 
 ## Capability Isolation & Inherited Host Primitive Boundaries
 
-- **Strict capability isolation**: `responsive-faceted-filter` excludes `responsive-filters`, `responsive-action-sheet`, and `responsive-command` across its full transitive dependency graph.
+- **Strict capability isolation**: `responsive-faceted-filter` excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph.
 - **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/badge`, `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/separator`) untouched.
-- **State-agnostic**: zero coupling to TanStack Table or URL routers; wire `value` and `onValueChange` to React state, URL search params, or table column filters as needed.
+- **State-agnostic**: zero coupling to TanStack Table, TanStack Query, TanStack Virtual, or URL routers; wire `value` and `onValueChange` to React state, URL search params, or table column filters as needed.

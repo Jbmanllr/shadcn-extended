@@ -47,6 +47,7 @@ import { ResponsiveNavigationMenuDemo } from "../registry/base/examples/navigati
 import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/responsive-popover-demo"
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
+import { FacetedFilterShowcase } from "./faceted-filter-showcase"
 
 interface ShowcasePreset<TId extends string = string> {
   readonly id: TId
@@ -218,6 +219,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "2-stage Breakpoint and Input Capability context menu with zero long-press default, universal right-click, and explicit MobileTrigger.",
         surfaces: "ContextMenu · Action Sheet",
         Demo: ResponsiveContextMenuDemo,
+      },
+      {
+        id: "demo-faceted-filter",
+        title: "FacetedFilter",
+        description:
+          "Standalone non-responsive Popover and FacetedFilterInline with grouped collections, split-button clear, SelectAll, bounds, live dummyjson.com async search & pagination, and 1,000+ item virtualization.",
+        surfaces: "Popover · Inline · Async · Virtual",
+        fullWidth: true,
+        Demo: FacetedFilterShowcase,
       },
       {
         id: "demo-responsive-faceted-filter",

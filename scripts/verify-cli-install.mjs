@@ -639,9 +639,12 @@ async function verifyFixture({
   }
 }
 
-async function verifyIsolatedCapabilityInstall({
+export async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
+  itemKind = "ui",
+  style = "base-nova",
+  aliasMode = "standard",
   urlPrefix,
   shadcnBin,
   tscBin,
@@ -657,12 +660,12 @@ async function verifyIsolatedCapabilityInstall({
 
   try {
     console.log(
-      `\n[verify-cli] Capability-isolation install fixture: ${name} (${itemName})`,
+      `\n[verify-cli] Capability-isolation install fixture: ${name} (${itemName}, kind=${itemKind}, style=${style}, alias=${aliasMode})`,
     )
     const { componentsJson } = scaffoldConsumerFixture({
       fixtureDir,
-      style: "base-nova",
-      aliasMode: "standard",
+      style,
+      aliasMode,
       precustomizeHostPrimitives: false,
     })
 
@@ -692,6 +695,15 @@ async function verifyIsolatedCapabilityInstall({
 
     const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
+
+    if (aliasMode === "tilde") {
+      const violations = findUnrewrittenAliasImports(srcDir, "@/")
+      if (violations.length > 0) {
+        throw new Error(
+          `Found unrewritten "@/" imports in isolated "${itemName}" ("~/") fixture:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
+        )
+      }
+    }
 
     const installedFiles = walkFiles(srcDir)
     const installedByBase = new Map(
@@ -754,7 +766,10 @@ async function verifyIsolatedCapabilityInstall({
     writeConsumerSmokeFile({
       fixtureDir,
       componentsJson,
-      targets: { overlays: [itemName], hooks: [], demos: [] },
+      targets:
+        itemKind === "hook"
+          ? { overlays: [], hooks: [itemName], demos: [] }
+          : { overlays: [itemName], hooks: [], demos: [] },
       includePrecustomizedHostImports: false,
     })
 
@@ -864,8 +879,179 @@ async function runCliVerification({ mode, tier }) {
       })
     }
 
+    const targetOverlaySet = new Set(targets.overlays)
+    const targetHookSet = new Set(targets.hooks)
+
+    const FACETED_FILTER_REQUIRED_BASENAMES = [
+      "faceted-filter.tsx",
+      "faceted-filter-core.tsx",
+      "faceted-filter-parts.tsx",
+      "faceted-filter-helpers.ts",
+      "facet-items.ts",
+      "popover.tsx",
+      "badge.tsx",
+      "button.tsx",
+      "input-group.tsx",
+      "separator.tsx",
+    ]
+    const FACETED_FILTER_FORBIDDEN_BASENAMES = [
+      "drawer.tsx",
+      "sheet.tsx",
+      "responsive-engine.ts",
+      "media-query-store.ts",
+      "input-capability-context.ts",
+      "use-responsive-surface.ts",
+      "use-input-capability.ts",
+      "responsive-overlay.tsx",
+      "responsive-popover.tsx",
+      "responsive-picker-frame.tsx",
+      "selection-commit.tsx",
+      "responsive-filters-context.ts",
+      "responsive-filters.tsx",
+      "responsive-faceted-filter.tsx",
+      "use-async-facet-items.ts",
+      "use-virtual-facet-list.ts",
+    ]
+    const THIRD_PARTY_FORBIDDEN_PACKAGES = [
+      "@tanstack/react-query",
+      "@tanstack/react-virtual",
+      "swr",
+      "vaul",
+      "cmdk",
+      "motion",
+      "framer-motion",
+    ]
+
     if (mode === "t2") {
-      const targetOverlaySet = new Set(targets.overlays)
+      if (targetOverlaySet.has("faceted-filter")) {
+        for (const variant of [
+          {
+            name: "faceted-filter-base-nova-standard",
+            style: "base-nova",
+            aliasMode: "standard",
+          },
+          {
+            name: "faceted-filter-base-nova-tilde",
+            style: "base-nova",
+            aliasMode: "tilde",
+          },
+          {
+            name: "faceted-filter-base-vega-standard",
+            style: "base-vega",
+            aliasMode: "standard",
+          },
+        ]) {
+          await verifyIsolatedCapabilityInstall({
+            ...variant,
+            itemName: "faceted-filter",
+            itemKind: "ui",
+            urlPrefix: server.urlPrefix,
+            shadcnBin,
+            tscBin,
+            requiredBasenames: FACETED_FILTER_REQUIRED_BASENAMES,
+            forbiddenBasenames: FACETED_FILTER_FORBIDDEN_BASENAMES,
+            forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          })
+        }
+      }
+
+      if (targetHookSet.has("use-async-facet-items")) {
+        for (const aliasMode of ["standard", "tilde"]) {
+          await verifyIsolatedCapabilityInstall({
+            name: `use-async-facet-items-${aliasMode}`,
+            itemName: "use-async-facet-items",
+            itemKind: "hook",
+            style: "base-nova",
+            aliasMode,
+            urlPrefix: server.urlPrefix,
+            shadcnBin,
+            tscBin,
+            requiredBasenames: ["use-async-facet-items.ts", "facet-items.ts"],
+            forbiddenBasenames: [
+              "faceted-filter.tsx",
+              "responsive-faceted-filter.tsx",
+              "use-virtual-facet-list.ts",
+              "popover.tsx",
+              "drawer.tsx",
+              "sheet.tsx",
+              "responsive-overlay.tsx",
+            ],
+            forbidPackageJsonDeps: [
+              "@base-ui/react",
+              ...ICON_LIBRARY_PACKAGES,
+              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+            ],
+          })
+        }
+      }
+
+      if (targetHookSet.has("use-virtual-facet-list")) {
+        for (const aliasMode of ["standard", "tilde"]) {
+          await verifyIsolatedCapabilityInstall({
+            name: `use-virtual-facet-list-${aliasMode}`,
+            itemName: "use-virtual-facet-list",
+            itemKind: "hook",
+            style: "base-nova",
+            aliasMode,
+            urlPrefix: server.urlPrefix,
+            shadcnBin,
+            tscBin,
+            requiredBasenames: ["use-virtual-facet-list.ts", "facet-items.ts"],
+            forbiddenBasenames: [
+              "faceted-filter.tsx",
+              "responsive-faceted-filter.tsx",
+              "use-async-facet-items.ts",
+              "popover.tsx",
+              "drawer.tsx",
+              "sheet.tsx",
+              "responsive-overlay.tsx",
+            ],
+            forbidPackageJsonDeps: [
+              "@base-ui/react",
+              ...ICON_LIBRARY_PACKAGES,
+              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+            ],
+          })
+        }
+      }
+
+      if (targetOverlaySet.has("responsive-faceted-filter")) {
+        await verifyIsolatedCapabilityInstall({
+          name: "responsive-faceted-filter",
+          itemName: "responsive-faceted-filter",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode: "standard",
+          urlPrefix: server.urlPrefix,
+          shadcnBin,
+          tscBin,
+          requiredBasenames: [
+            "responsive-faceted-filter.tsx",
+            "faceted-filter.tsx",
+            "faceted-filter-core.tsx",
+            "faceted-filter-parts.tsx",
+            "faceted-filter-helpers.ts",
+            "facet-items.ts",
+            "responsive-popover.tsx",
+            "selection-commit.tsx",
+            "responsive-picker-frame.tsx",
+            "responsive-filters-context.ts",
+            "popover.tsx",
+            "drawer.tsx",
+            "sheet.tsx",
+          ],
+          forbiddenBasenames: [
+            "responsive-filters.tsx",
+            "responsive-filters-root.tsx",
+            "responsive-action-sheet.tsx",
+            "responsive-command.tsx",
+            "use-async-facet-items.ts",
+            "use-virtual-facet-list.ts",
+          ],
+          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+        })
+      }
+
       if (targetOverlaySet.has("hybrid-tooltip")) {
         await verifyIsolatedCapabilityInstall({
           name: "hybrid-tooltip",

@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (52 registry items across Tiers 1–3).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (57 registry items across Tiers 1–3).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,14 +12,14 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 20 component demos):
+Run the interactive local dev showcase (all 21 component demos):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (20 Public Components · 52 Registry Items)
+## Components (21 Public Components · 57 Registry Items)
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (15 items)
 
@@ -28,7 +28,7 @@ pnpm dev
 - [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
 - [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (21 items)
+### Tier 2 — SaaS Pickers & Menus (26 items)
 
 - [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
 - [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)

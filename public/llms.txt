@@ -34,8 +34,8 @@
 - [ResponsiveDateRangePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-range-picker.md): Date-range picker (`DateRange | undefined`) with `2 ↔ 1` month adaptation, transient half-range protection, SaaS presets, and mobile **Staged Draft** commits (`responsive-date-range-picker`).
 - [ResponsiveSelect](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-select.md): Dual-engine select (ADR-0008) for long lists (`>= 6` items) or rich rows without search, with stateless `ResponsiveSelectValue` (`O(1)` / `O(N)` / `O(K)` lookup) and HTML `<form>` parity; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox` (`responsive-select`).
 - [ResponsiveContextMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-context-menu.md): 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and Tier 1 `responsive-action-sheet` reuse (`responsive-context-menu`).
-- [FacetedFilter & FacetedFilterInline](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.md): Standalone non-responsive Popover and embedded inline faceted filter on `@base-ui/react/combobox` with `O(1)` trigger badges, split-button clear, grouped collections, `SelectAll`, selection bounds, **Clear**/**Reset**, searchless typeahead, and controlled async (`faceted-filter`).
-- [ResponsiveFacetedFilter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-faceted-filter.md): State-agnostic standalone or hub-aggregated faceted filter with `O(1)` `createFacetItems()`, optional search, and strict capability isolation (`responsive-faceted-filter`).
+- [FacetedFilter & FacetedFilterInline](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.md): Standalone non-responsive Popover and embedded inline faceted filter on `@base-ui/react/combobox` with `O(1)` trigger badges, split-button clear, grouped collections, `SelectAll`, selection bounds, **Clear**/**Reset**, searchless typeahead, controlled async, virtualization, and pagination (`faceted-filter`).
+- [ResponsiveFacetedFilter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-faceted-filter.md): Thin responsive adapter over `FacetedFilterCore` adapting across Popover, **Drawer**, and **Sheet** (or `ResponsiveFilters` hub slices) with full `FacetedFilter*` interoperability, bounds, **Clear**/**Reset**/**Cancel**, hub constraint aggregation, and single-scroll **Drawer** virtualization/pagination (`responsive-faceted-filter`).
 - [ResponsiveFilters](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-filters.md): State-agnostic multi-facet filter hub adapting across inline `"bar"`, nested Base UI **Drawers**, and single-portal **Sheet** drill-down with atomic **Staged Draft** and optional embedded `ResponsiveCommand` composition (`responsive-filters`).
 
 ## Tier 1 Registry Catalog (15 Items)
@@ -64,7 +64,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (25 Items)
+## Tier 2 Registry Catalog (26 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -75,7 +75,7 @@
 - `responsive-date-range-picker`: Date-range picker (`"popover" | "drawer" | "sheet"`) with `2 ↔ 1` month adaptation, transient half-range guard, SaaS presets, and mobile **Staged Draft** commits.
 - `responsive-select`: Dual-engine select (`"select" | "drawer" | "sheet"`, ADR-0008) for long lists (`>= 6` items) or rich rows without search; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox`.
 - `responsive-context-menu`: 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and `responsive-action-sheet` reuse (zero `dropdown-menu`).
-- `responsive-faceted-filter`: State-agnostic standalone or hub-aggregated faceted filter (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()` and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`).
+- `responsive-faceted-filter`: Thin responsive faceted filter adapter over `FacetedFilterCore` (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()`, full `FacetedFilter*` interoperability, bounds, async/virtualization/pagination support, and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, `use-virtual-facet-list`).
 - `responsive-filters`: State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`) with atomic **Staged Draft**, nested Base UI Drawers, single-portal Sheet drill-down, `ResponsiveFiltersItem`, and optional embedded `ResponsiveCommand` composition.
 
 ### Public Hooks (`registry:hook`)
@@ -85,6 +85,7 @@
 
 ### Runnable Demos (`registry:component`)
 
+- `faceted-filter-demo`: Standalone non-responsive `FacetedFilter` and `FacetedFilterInline` demo with grouped multi-select, split-button clear, `SelectAll`, selection bounds, **Clear**/**Reset**, custom `render` trigger, and searchless single-select.
 - `responsive-combobox-demo`: Pattern A single, Pattern A multi-select staged with chips, and Pattern B async `ResponsiveCombobox` demo.
 - `responsive-command-demo`: Embedded `ResponsiveCommand` and 3-way `⌘K` `ResponsiveCommandDialog` demo with nested sub-pages.
 - `responsive-date-picker-demo`: 3-way `ResponsiveDatePicker` demo with composable presets and `captionLayout="dropdown"`.
@@ -140,7 +141,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear**, **Reset**, **Action Sheet**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear** — empties selection without closing when permitted, **Reset** — restores `resetValue ?? defaultValue ?? emptyValue` without closing in both immediate and staged modes, **Action Sheet**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.
