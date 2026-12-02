@@ -48,7 +48,7 @@ export function ResponsiveMenubarDemo() {
 
       <ResponsiveMenubarMenu>
         <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
-        <ResponsiveMenubarContent>
+        <ResponsiveMenubarContent side="bottom" className="lg:w-56">
           <ResponsiveMenubarGroup>
             <ResponsiveMenubarItem>
               New Tab

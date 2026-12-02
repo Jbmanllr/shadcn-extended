@@ -22,7 +22,7 @@ export function ResponsiveHoverCardDemo() {
         <ResponsiveHoverCardTrigger render={<Button variant="outline" />}>
           @ada_lovelace
         </ResponsiveHoverCardTrigger>
-        <ResponsiveHoverCardContent>
+        <ResponsiveHoverCardContent side="top" className="md:w-80">
           <ResponsiveHoverCardHeader>
             <ResponsiveHoverCardTitle>Ada Lovelace</ResponsiveHoverCardTitle>
             <ResponsiveHoverCardDescription>
@@ -60,7 +60,7 @@ export function ResponsiveHoverCardDemo() {
             Base UI Docs (native touch)
           </span>
         </ResponsiveHoverCardTrigger>
-        <ResponsiveHoverCardContent>
+        <ResponsiveHoverCardContent side="top" className="md:w-80">
           <ResponsiveHoverCardHeader>
             <ResponsiveHoverCardTitle>Base UI</ResponsiveHoverCardTitle>
             <ResponsiveHoverCardDescription>
@@ -86,7 +86,7 @@ export function ResponsiveHoverCardDemo() {
             shadcn/ui Docs (touch preview)
           </span>
         </ResponsiveHoverCardTrigger>
-        <ResponsiveHoverCardContent>
+        <ResponsiveHoverCardContent side="top" className="md:w-80">
           <ResponsiveHoverCardHeader>
             <ResponsiveHoverCardTitle>shadcn/ui</ResponsiveHoverCardTitle>
             <ResponsiveHoverCardDescription>

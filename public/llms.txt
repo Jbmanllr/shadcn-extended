@@ -89,8 +89,8 @@
 
 ### Internal Tier 2 Foundation (`registry:lib`, `registry:ui`)
 
-- `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store and `useCommandShortcut` hook.
-- `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersContext`, `createFilterSliceAdapter`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
+- `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store with non-Latin `event.code` layout fallback and `useCommandShortcut` hook.
+- `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersProvider`, `createResponsiveFiltersStore`, `ResponsiveFiltersContext`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `useResponsiveFiltersSelector`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
 - `responsive-picker-frame` (`registry:ui`): 3-zone vertical flex picker shell (`ResponsivePickerFrame`, `ResponsivePickerScrollBody`), `createTouchSafeInitialFocus`, CSS-gated bottom safe-area / `--drawer-keyboard-inset` clearance, and `max-h-dvh` Sheet hygiene.
 - `selection-commit` (`registry:ui`): zero-`useEffect` `useSelectionCommit<T>`, `resolveCommitMode`, fast comparators, React 19 `SelectionCommitContext`, and composable sticky `SelectionCommitFooter` (`Apply`, `Clear`, `Reset`, `Cancel`).
 - `date-picker-base` (`registry:ui`): shared `react-day-picker` v10 host `Calendar` adapter with hoisted zero-fork overrides, adaptive preset layout shell, lifted month alignment, and cached `Intl.DateTimeFormat`.
@@ -116,7 +116,7 @@
 - `responsive-breadcrumb`: Host `Breadcrumb` + `ResponsiveDropdownMenu` composition (`"dropdown" | "drawer" | "sheet"`) co-packaging `useResponsiveBreadcrumbCollapse` and `ResponsiveBreadcrumbItems`, zero `use-input-capability`, zero direct icon library.
 - `responsive-navigation-menu`: 3-way navigation menu (`ResponsiveNavigationMenu` Accordion + `ResponsiveNavigationMenuDrilldown`), zero `NavigationMenu.Viewport` on adapted **Surfaces**, zero `use-input-capability`.
 - `responsive-menubar`: 16-part drop-in `Menubar` + composable `ResponsiveMenubarMobileTrigger` + 5 opt-in **Action Sheet** helpers (`"menubar" | "drawer" | "sheet"`), arbitrary-depth drill-down via `responsive-action-sheet`, pure-CSS shortcuts & coarse targets, zero `use-input-capability`.
-- `responsive-action-bar`: Encapsulated `@base-ui/react/toolbar` bulk-selection bar (`"bar" | "drawer" | "sheet"`) with hoisted zero-listener `{ base: "bar" }` default and responsive `Overflow` (`"dropdown" | "drawer" | "sheet"`), zero standalone `toolbar`, zero `responsive-dropdown-menu`, zero `use-input-capability`.
+- `responsive-action-bar`: Encapsulated `@base-ui/react/toolbar` bulk-selection bar (`"bar" | "drawer" | "sheet"`) with hoisted zero-listener `{ base: "bar" }` default, localizable live-region `announcements`, and responsive `Overflow` (`"dropdown" | "drawer" | "sheet"`), zero standalone `toolbar`, zero `responsive-dropdown-menu`, zero `use-input-capability`.
 - `responsive-inspector`: 9-part persistent companion workspace + `useResponsiveInspector()` (`"panel" | "drawer" | "sheet"`), zero extra root wrapper DOM, `dismissible` vs `peek-locked`, selective `data-base-ui-swipe-ignore=""`, zero `use-input-capability`, zero `responsive-action-sheet`.
 
 ### Runnable Demos (`registry:component`)

@@ -2,7 +2,7 @@
   "name": "keyboard-shortcut-store",
   "type": "registry:lib",
   "title": "Keyboard Shortcut Store",
-  "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+  "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
   "dependencies": [],
   "registryDependencies": [],
   "files": [
