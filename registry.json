@@ -404,6 +404,7 @@
       "title": "Responsive Breadcrumb",
       "description": "3-way responsive breadcrumb composing unmodified host Breadcrumb primitives with ResponsiveDropdownMenu across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet, co-packaging the opt-in tree-shakable useResponsiveBreadcrumbCollapse engine and ResponsiveBreadcrumbItems.",
       "dependencies": [
+        "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [

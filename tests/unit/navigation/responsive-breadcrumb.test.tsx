@@ -421,6 +421,36 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(html).not.toMatch(/<a[^>]*>Jump Back<\/a>/)
   })
 
+  it("renders disabled visible segments through host BreadcrumbLink with role='link' and aria-disabled='true'", () => {
+    const html = renderToString(
+      <ResponsiveBreadcrumb>
+        <ResponsiveBreadcrumbList>
+          <ResponsiveBreadcrumbItems
+            collapse={Infinity}
+            items={[
+              { key: "home", label: "Home", href: "#home" },
+              {
+                key: "locked",
+                label: "Restricted",
+                href: "#restricted",
+                disabled: true,
+              },
+              { key: "current", label: "Current Page" },
+            ]}
+          />
+        </ResponsiveBreadcrumbList>
+      </ResponsiveBreadcrumb>,
+    )
+
+    expect(html).toMatch(
+      /<span[^>]*data-slot="breadcrumb-link"[^>]*role="link"[^>]*aria-disabled="true"[^>]*>Restricted<\/span>|<span[^>]*role="link"[^>]*aria-disabled="true"[^>]*data-slot="breadcrumb-link"[^>]*>Restricted<\/span>/,
+    )
+    expect(html).toMatch(
+      /<span[^>]*class="[^"]*transition-colors[^"]*pointer-events-none[^"]*opacity-50[^"]*"[^>]*>Restricted<\/span>/,
+    )
+    expect(html).not.toContain('href="#restricted"')
+  })
+
   it("renders short and static collapse probes deterministically on the server", () => {
     const shortHtml = renderToString(
       <CollapseProbe

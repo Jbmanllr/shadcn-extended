@@ -1,4 +1,11 @@
-import { type ComponentProps, type MouseEvent } from "react"
+import {
+  createRef,
+  memo,
+  useEffect,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -707,6 +714,303 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     await expect
       .element(page.getByTestId("active-breadcrumb-path"))
       .toHaveTextContent("Active route: /workspace")
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("merges segment href into element and function render props on collapsed items across dropdown, Sheet, and Drawer while preserving explicit href overrides and ref forwarding", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const onNavigate = vi.fn()
+    const elementRef = createRef<HTMLAnchorElement>()
+    const functionRef = createRef<HTMLAnchorElement>()
+
+    function HrefRouterLink({ href, onClick, ...props }: ComponentProps<"a">) {
+      const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault()
+        onClick?.(event)
+        onNavigate(href ?? "")
+      }
+      return <a href={href} onClick={handleClick} {...props} />
+    }
+
+    const segments: readonly ResponsiveBreadcrumbSegment[] = [
+      { key: "home", label: "Home", href: "/home" },
+      {
+        key: "element-merged",
+        label: "Element Merged",
+        href: "/element-merged",
+        render: <HrefRouterLink ref={elementRef} data-kind="element-merged" />,
+      },
+      {
+        key: "element-override",
+        label: "Element Override",
+        href: "/ignored-href",
+        render: (
+          <HrefRouterLink
+            href="/explicit-element-href"
+            data-kind="element-override"
+          />
+        ),
+      },
+      {
+        key: "fn-merged",
+        label: "Function Merged",
+        href: "/fn-merged",
+        render: (props) => (
+          <HrefRouterLink
+            {...props}
+            ref={(node) => {
+              functionRef.current = node
+              if ("ref" in props && typeof props.ref === "function") {
+                props.ref(node)
+              }
+            }}
+            data-kind="fn-merged"
+          />
+        ),
+      },
+      {
+        key: "fn-override",
+        label: "Function Override",
+        href: "/ignored-fn-href",
+        render: (props) => (
+          <HrefRouterLink
+            {...props}
+            href="/explicit-fn-href"
+            data-kind="fn-override"
+          />
+        ),
+      },
+      { key: "current", label: "Current Page" },
+    ]
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveBreadcrumb responsive={THREE_WAY}>
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItems items={segments} collapse={2} />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </main>,
+    )
+
+    const ellipsisTrigger = page.getByRole("button", {
+      name: "Toggle breadcrumb menu",
+    })
+
+    const surfaces = [
+      { name: "dropdown", width: 1024, height: 768 },
+      { name: "sheet", width: 700, height: 800 },
+      { name: "drawer", width: 390, height: 844 },
+    ] as const
+
+    for (const surface of surfaces) {
+      await page.viewport(surface.width, surface.height)
+      await expect
+        .element(ellipsisTrigger)
+        .toHaveAttribute("data-surface", surface.name)
+
+      await ellipsisTrigger.click()
+
+      const elMerged = page.getByRole("menuitem", { name: "Element Merged" })
+      await expect.element(elMerged).toBeVisible()
+      expect(elMerged.element().tagName).toBe("A")
+      expect(elMerged.element().getAttribute("href")).toBe("/element-merged")
+      expect(elMerged.element().getAttribute("data-kind")).toBe(
+        "element-merged",
+      )
+      expect(elementRef.current).toBe(elMerged.element())
+
+      const elOverride = page.getByRole("menuitem", {
+        name: "Element Override",
+      })
+      expect(elOverride.element().getAttribute("href")).toBe(
+        "/explicit-element-href",
+      )
+
+      const fnMerged = page.getByRole("menuitem", { name: "Function Merged" })
+      expect(fnMerged.element().tagName).toBe("A")
+      expect(fnMerged.element().getAttribute("href")).toBe("/fn-merged")
+      expect(fnMerged.element().getAttribute("data-kind")).toBe("fn-merged")
+      expect(functionRef.current).toBe(fnMerged.element())
+
+      const fnOverride = page.getByRole("menuitem", {
+        name: "Function Override",
+      })
+      expect(fnOverride.element().getAttribute("href")).toBe(
+        "/explicit-fn-href",
+      )
+
+      if (surface.name === "dropdown") {
+        expect((await runPortalAxe()).violations).toEqual([])
+      } else {
+        expect((await runAxe(document.body)).violations).toEqual([])
+      }
+
+      // Clicking a merged function-render item navigates with merged href and closes the Surface
+      await fnMerged.click()
+      expect(onNavigate).toHaveBeenLastCalledWith("/fn-merged")
+      await expect.element(fnMerged).not.toBeInTheDocument()
+      await expect.element(ellipsisTrigger).toHaveFocus()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("maintains per-instance context identity for inline responsive literals even after >128 distinct SSR configs and updates when responsive changes", async () => {
+    await page.viewport(390, 844)
+
+    const onMenuCommit = vi.fn()
+
+    function RenderProbe({ onCommit }: { readonly onCommit: () => void }) {
+      useEffect(() => {
+        onCommit()
+      })
+      return null
+    }
+
+    const MemoizedBreadcrumbMenu = memo(function MemoizedBreadcrumbMenu() {
+      return (
+        <ResponsiveBreadcrumbMenu>
+          {() => (
+            <>
+              <RenderProbe onCommit={onMenuCommit} />
+              <ResponsiveBreadcrumbEllipsisTrigger />
+              <ResponsiveBreadcrumbMenuContent>
+                <ResponsiveBreadcrumbMenuGroup>
+                  <ResponsiveBreadcrumbMenuItem>
+                    Docs
+                  </ResponsiveBreadcrumbMenuItem>
+                </ResponsiveBreadcrumbMenuGroup>
+              </ResponsiveBreadcrumbMenuContent>
+            </>
+          )}
+        </ResponsiveBreadcrumbMenu>
+      )
+    })
+
+    function Harness() {
+      const [tick, setTick] = useState(0)
+      const [useLeftSheet, setUseLeftSheet] = useState(false)
+
+      const inlineResponsive = useLeftSheet
+        ? {
+            base: { surface: "sheet" as const, edge: "left" as const },
+            md: "dropdown" as const,
+          }
+        : {
+            base: { surface: "drawer" as const, edge: "bottom" as const },
+            sm: { surface: "sheet" as const, edge: "right" as const },
+            md: "dropdown" as const,
+          }
+
+      return (
+        <main className="p-8">
+          <button
+            type="button"
+            data-testid="rerender-same"
+            onClick={() => setTick((n) => n + 1)}
+          >
+            {`Tick ${tick}`}
+          </button>
+          <button
+            type="button"
+            data-testid="change-responsive"
+            onClick={() => setUseLeftSheet(true)}
+          >
+            Switch
+          </button>
+          <ResponsiveBreadcrumb responsive={inlineResponsive}>
+            <ResponsiveBreadcrumbList>
+              <ResponsiveBreadcrumbItem>
+                <MemoizedBreadcrumbMenu />
+              </ResponsiveBreadcrumbItem>
+            </ResponsiveBreadcrumbList>
+          </ResponsiveBreadcrumb>
+        </main>
+      )
+    }
+
+    const view = await render(<Harness />)
+    expect(onMenuCommit).toHaveBeenCalledTimes(1)
+
+    const trigger = page.getByRole("button", { name: "Toggle breadcrumb menu" })
+    await expect.element(trigger).toHaveAttribute("data-surface", "drawer")
+    await expect.element(trigger).toHaveAttribute("data-edge", "bottom")
+
+    // Re-rendering with an equivalent inline object literal keeps context identity stable.
+    await page.getByTestId("rerender-same").click()
+    await nextFrames(2)
+    expect(onMenuCommit).toHaveBeenCalledTimes(1)
+
+    // Rendering >128 distinct ResponsiveBreadcrumb configs (e.g. concurrent SSR requests)
+    // must not evict or invalidate this instance's stabilized context value.
+    for (let i = 0; i < 140; i += 1) {
+      const dynamicResponsive = {
+        [`tier-${i}`]: "dropdown" as const,
+      }
+      renderToString(
+        <ResponsiveBreadcrumb<string> responsive={dynamicResponsive}>
+          <ResponsiveBreadcrumbList />
+        </ResponsiveBreadcrumb>,
+      )
+    }
+
+    await page.getByTestId("rerender-same").click()
+    await nextFrames(2)
+    expect(onMenuCommit).toHaveBeenCalledTimes(1)
+
+    // Changing the responsive prop updates context and propagates to ResponsiveBreadcrumbMenu.
+    await page.getByTestId("change-responsive").click()
+    await expect.element(trigger).toHaveAttribute("data-surface", "sheet")
+    await expect.element(trigger).toHaveAttribute("data-edge", "left")
+    expect(onMenuCommit).toHaveBeenCalledTimes(2)
+
+    await view.unmount()
+  })
+
+  it("renders disabled visible segments via host BreadcrumbLink with data-slot, role='link', aria-disabled='true', and zero axe violations", async () => {
+    const onDisabledClick = vi.fn()
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveBreadcrumb>
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItems
+              collapse={Infinity}
+              items={[
+                { key: "home", label: "Home", href: "#home" },
+                {
+                  key: "restricted",
+                  label: "Restricted",
+                  href: "#restricted",
+                  onClick: onDisabledClick,
+                  disabled: true,
+                },
+                { key: "current", label: "Current Page" },
+              ]}
+            />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </main>,
+    )
+
+    const disabledLink = page.getByRole("link", { name: "Restricted" })
+    await expect.element(disabledLink).toBeVisible()
+    const el = disabledLink.element()
+    expect(el.tagName).toBe("SPAN")
+    expect(el.getAttribute("data-slot")).toBe("breadcrumb-link")
+    expect(el.getAttribute("role")).toBe("link")
+    expect(el.getAttribute("aria-disabled")).toBe("true")
+    expect(el.getAttribute("href")).toBeNull()
+    expect(el.classList.contains("transition-colors")).toBe(true)
+    expect(el.classList.contains("pointer-events-none")).toBe(true)
+    expect(el.classList.contains("opacity-50")).toBe(true)
+    expect(onDisabledClick).not.toHaveBeenCalled()
     expect((await runAxe(document.body)).violations).toEqual([])
 
     await view.unmount()
