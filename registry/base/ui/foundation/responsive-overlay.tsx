@@ -18,8 +18,8 @@ import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import { DrawerContent } from "@/components/ui/drawer"
-import { SheetContent } from "@/components/ui/sheet"
+import { Drawer, DrawerContent } from "@/components/ui/drawer"
+import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
@@ -44,11 +44,13 @@ import {
   containsElementOfType,
   createOverlayChangeEventDetails,
   EMPTY_SNAP_POINTS_PROPS,
+  extractPlainText,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   isDevEnvironment,
   isDrawerSwipeDirection,
   isEdgeDirection,
+  isOpenTriggerKey,
   isVerticalEdge,
   mergeRefs,
   partitionElementChildren,
@@ -63,6 +65,7 @@ import {
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useNativeOverlayLifecycle,
   useTitleRegistry,
   type AnchoredNativeTriggerGuardResult,
   type CreateOverlayChangeEventDetailsOptions,
@@ -81,15 +84,18 @@ import {
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
   type UseAnchoredNativeTriggerGuardOptions,
+  type UseNativeOverlayLifecycleOptions,
 } from "@/lib/responsive-overlay-helpers"
 
 export {
   containsElementOfType,
   createOverlayChangeEventDetails,
   EMPTY_SNAP_POINTS_PROPS,
+  extractPlainText,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   isDevEnvironment,
+  isOpenTriggerKey,
   isVerticalEdge,
   mergeRefs,
   partitionElementChildren,
@@ -104,6 +110,7 @@ export {
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useNativeOverlayLifecycle,
   useTitleRegistry,
   type AnchoredNativeTriggerGuardResult,
   type CreateOverlayChangeEventDetailsOptions,
@@ -122,6 +129,7 @@ export {
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
   type UseAnchoredNativeTriggerGuardOptions,
+  type UseNativeOverlayLifecycleOptions,
 }
 
 export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
@@ -1449,5 +1457,145 @@ export function ResponsiveSheetContentShell({
         {children}
       </div>
     </ResponsiveNonModalSheetContent>
+  )
+}
+
+export interface ResponsiveAdaptedOverlayRootProps {
+  readonly surface: "drawer" | "sheet"
+  readonly open: boolean
+  readonly modal?: OverlayModalMode | undefined
+  readonly swipeDirection?: DrawerSwipeDirection | undefined
+  readonly showSwipeHandle?: boolean | undefined
+  readonly drawerDisablePointerDismissal?: boolean | undefined
+  readonly sheetDisablePointerDismissal?: boolean | undefined
+  readonly onDrawerOpenChange: (
+    open: boolean,
+    eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
+  ) => void
+  readonly onSheetOpenChange: (
+    open: boolean,
+    eventDetails: DialogPrimitive.Root.ChangeEventDetails,
+  ) => void
+  readonly onDrawerOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly onSheetOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly drawerActionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+  readonly sheetActionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+  readonly drawerHandle?: DrawerPrimitive.Handle<unknown> | undefined
+  readonly sheetHandle?: DialogPrimitive.Handle<unknown> | undefined
+  readonly triggerId?: string | null | undefined
+  readonly defaultTriggerId?: string | null | undefined
+  readonly snapPointsProps?: DrawerSnapPointsConfig | undefined
+  readonly drawerRestProps?:
+    | Omit<
+        ComponentProps<typeof Drawer>,
+        | "open"
+        | "modal"
+        | "swipeDirection"
+        | "showSwipeHandle"
+        | "disablePointerDismissal"
+        | "onOpenChange"
+        | "onOpenChangeComplete"
+        | "actionsRef"
+        | "handle"
+        | "triggerId"
+        | "defaultTriggerId"
+        | "snapPoints"
+        | "snapPoint"
+        | "defaultSnapPoint"
+        | "onSnapPointChange"
+        | "snapToSequentialPoints"
+        | "children"
+      >
+    | undefined
+  readonly sheetRestProps?:
+    | Omit<
+        ComponentProps<typeof Sheet>,
+        | "open"
+        | "modal"
+        | "disablePointerDismissal"
+        | "onOpenChange"
+        | "onOpenChangeComplete"
+        | "actionsRef"
+        | "handle"
+        | "triggerId"
+        | "defaultTriggerId"
+        | "children"
+      >
+    | undefined
+  readonly children: ReactNode
+}
+
+/**
+ * Canonical adapted overlay root dispatching between unmodified host `<Drawer>`
+ * and unmodified host `<Sheet>` with uniform prop forwarding (`modal`,
+ * `swipeDirection`, `showSwipeHandle`, `disablePointerDismissal`,
+ * `snapPointsProps`, `actionsRef`, and detached `handle`/`triggerId`).
+ */
+export function ResponsiveAdaptedOverlayRoot({
+  surface,
+  open,
+  modal,
+  swipeDirection = "down",
+  showSwipeHandle,
+  drawerDisablePointerDismissal,
+  sheetDisablePointerDismissal,
+  onDrawerOpenChange,
+  onSheetOpenChange,
+  onDrawerOpenChangeComplete,
+  onSheetOpenChangeComplete,
+  drawerActionsRef,
+  sheetActionsRef,
+  drawerHandle,
+  sheetHandle,
+  triggerId,
+  defaultTriggerId,
+  snapPointsProps,
+  drawerRestProps,
+  sheetRestProps,
+  children,
+}: ResponsiveAdaptedOverlayRootProps) {
+  if (surface === "drawer") {
+    return (
+      <Drawer
+        {...drawerRestProps}
+        open={open}
+        modal={modal}
+        swipeDirection={swipeDirection}
+        showSwipeHandle={showSwipeHandle}
+        disablePointerDismissal={drawerDisablePointerDismissal}
+        onOpenChange={onDrawerOpenChange}
+        onOpenChangeComplete={onDrawerOpenChangeComplete}
+        actionsRef={drawerActionsRef}
+        handle={drawerHandle}
+        triggerId={triggerId}
+        defaultTriggerId={defaultTriggerId}
+        snapPoints={snapPointsProps?.snapPoints}
+        snapPoint={snapPointsProps?.snapPoint}
+        defaultSnapPoint={snapPointsProps?.defaultSnapPoint}
+        onSnapPointChange={snapPointsProps?.onSnapPointChange}
+        snapToSequentialPoints={snapPointsProps?.snapToSequentialPoints}
+      >
+        {children}
+      </Drawer>
+    )
+  }
+
+  return (
+    <Sheet
+      {...sheetRestProps}
+      open={open}
+      modal={modal}
+      disablePointerDismissal={sheetDisablePointerDismissal}
+      onOpenChange={onSheetOpenChange}
+      onOpenChangeComplete={onSheetOpenChangeComplete}
+      actionsRef={sheetActionsRef}
+      handle={sheetHandle}
+      triggerId={triggerId}
+      defaultTriggerId={defaultTriggerId}
+    >
+      {children}
+    </Sheet>
   )
 }

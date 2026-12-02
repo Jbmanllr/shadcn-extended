@@ -27,14 +27,13 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import { ChevronRightIcon } from "lucide-react"
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -53,11 +52,13 @@ import {
   type ActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
   containsElementOfType,
   createOverlayChangeEventDetails,
+  extractPlainText,
   partitionElementChildren,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -68,7 +69,7 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { Sheet, SheetTrigger } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -127,18 +128,8 @@ type NavigationLandmarkProps = Omit<
 >
 
 // ---------------------------------------------------------------------------
-// Hoisted Static Icons & Shared Class Tokens
+// Hoisted Shared Class Tokens
 // ---------------------------------------------------------------------------
-
-export const CHEVRON_RIGHT_ICON = (
-  <ChevronRightIcon
-    aria-hidden="true"
-    className="ml-auto size-4 shrink-0 text-muted-foreground"
-  />
-)
-
-export const DRILLDOWN_CONTENT_CLASS =
-  "w-full max-w-full overflow-x-clip p-2 [&>*]:max-w-full"
 
 const ACCORDION_CONTENT_CLASS =
   "w-full max-w-full overflow-x-clip px-2 pb-2 [&>*]:max-w-full [&_a]:no-underline"
@@ -267,22 +258,6 @@ function createLinkClickHandler(
       }),
     )
   }
-}
-
-function extractPlainText(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return ""
-  }
-  if (typeof node === "string" || typeof node === "number") {
-    return String(node)
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractPlainText).join("")
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    return extractPlainText(node.props.children)
-  }
-  return ""
 }
 
 export function findTriggerLabelInChildren(node: ReactNode): string {
@@ -719,34 +694,26 @@ export function TopLevelNavigationMenuRoot<
         {children}
       </NavigationMenu>
     )
-  } else if (surface === "drawer") {
-    rootContent = (
-      <Drawer
-        open={effectiveOpen}
-        modal={controller.modal}
-        swipeDirection={resolved.swipeDirection}
-        showSwipeHandle={drawerProps?.showSwipeHandle}
-        disablePointerDismissal={drawerProps?.disablePointerDismissal}
-        onOpenChange={controllerOnOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={overlayActionsRef}
-        {...controller.snapPointsProps}
-      >
-        {children}
-      </Drawer>
-    )
   } else {
     rootContent = (
-      <Sheet
+      <ResponsiveAdaptedOverlayRoot
+        surface={surface}
         open={effectiveOpen}
         modal={controller.modal}
-        disablePointerDismissal={sheetProps?.disablePointerDismissal}
-        onOpenChange={handleSheetOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={overlayActionsRef}
+        swipeDirection={surface === "drawer" ? resolved.swipeDirection : "down"}
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
+        sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+        onDrawerOpenChange={controllerOnOpenChange}
+        onSheetOpenChange={handleSheetOpenChange}
+        onDrawerOpenChangeComplete={onOpenChangeComplete}
+        onSheetOpenChangeComplete={onOpenChangeComplete}
+        drawerActionsRef={overlayActionsRef}
+        sheetActionsRef={overlayActionsRef}
+        snapPointsProps={controller.snapPointsProps}
       >
         {children}
-      </Sheet>
+      </ResponsiveAdaptedOverlayRoot>
     )
   }
 

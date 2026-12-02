@@ -5,7 +5,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -20,10 +19,9 @@ import {
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
-import { XIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
-import { Drawer } from "@/components/ui/drawer"
+import type { Drawer } from "@/components/ui/drawer"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   hasVerticalDrawerInTable,
@@ -31,6 +29,7 @@ import {
   isVerticalEdge,
   useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
+  useNativeOverlayLifecycle,
   useOverlayPrimitiveHandleBridge,
   useResponsiveOverlayController,
   useSyncOverlayPrimitiveHandle,
@@ -41,7 +40,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { Sheet } from "@/components/ui/sheet"
+import type { Sheet } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -252,24 +251,6 @@ const DEFAULT_INSPECTOR_MODAL: Readonly<
 
 const SNAP_POINT_UNIT_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)(px|rem)$/
 
-export const CLOSE_ICON = <XIcon aria-hidden="true" />
-
-export const PANEL_CLOSE_BUTTON_RENDER = (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    className="absolute top-3 right-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-  />
-)
-
-export const DRAWER_CLOSE_BUTTON_RENDER = (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    className="absolute top-3 right-3 group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:-inset-2"
-  />
-)
-
 /**
  * Validates whether a single snap point value uses a unit supported by Base UI
  * `Drawer` (`px`, `rem`, or a finite positive number). Rejects `dvh`, `%`,
@@ -350,8 +331,6 @@ export const ResponsiveInspectorInternalActionsContext =
   createContext<ResponsiveInspectorInternalActionsValue | null>(null)
 export const ResponsiveInspectorPanelMetaContext =
   createContext<ResponsiveInspectorPanelMetaValue | null>(null)
-export const ResponsiveInspectorHasCloseButtonContext =
-  createContext<boolean>(false)
 
 export function useResponsiveInspectorSurface(): ResponsiveInspectorSurfaceValue {
   const context = use(ResponsiveInspectorSurfaceContext)
@@ -393,12 +372,6 @@ export function useResponsiveInspector(): ResponsiveInspectorContextValue {
   return context
 }
 
-export function isResponsiveInspectorSurface(
-  value: string | null | undefined,
-): value is ResponsiveInspectorSurface {
-  return value === "panel" || value === "drawer" || value === "sheet"
-}
-
 function createSnapPointChangeEventDetails(
   reason: "none",
   event?: Event,
@@ -427,13 +400,6 @@ function resolveInspectorModalProp(
     drawer: modal.drawer,
     sheet: modal.sheet,
   }
-}
-
-export function resolveShowCloseButton(
-  showCloseButton: boolean | undefined,
-  surface: ResponsiveInspectorSurface,
-): boolean {
-  return showCloseButton ?? surface !== "drawer"
 }
 
 interface InspectorLatestSnapshot<Payload> {
@@ -760,6 +726,11 @@ export function ResponsiveInspector<
     disablePointerDismissal: drawerDisablePointerDismissal,
     onOpenChangeComplete: drawerOnOpenChangeComplete,
     actionsRef: drawerActionsRefProp,
+    snapPoints: _ignoredDrawerSnapPoints,
+    snapPoint: _ignoredDrawerSnapPoint,
+    defaultSnapPoint: _ignoredDrawerDefaultSnapPoint,
+    onSnapPointChange: _ignoredDrawerOnSnapPointChange,
+    snapToSequentialPoints: _ignoredDrawerSnapToSequentialPoints,
     ...restDrawerProps
   } = drawerProps ?? {}
 
@@ -969,39 +940,13 @@ export function ResponsiveInspector<
     }
   })
 
-  useIsomorphicLayoutEffect(() => {
-    const targetActionsRef = actionsRefProp
-    if (resolved.surface !== "panel" || targetActionsRef === undefined) {
-      return
-    }
-    targetActionsRef.current = panelActions
-    return () => {
-      if (targetActionsRef.current === panelActions) {
-        targetActionsRef.current = null
-      }
-    }
-  }, [actionsRefProp, panelActions, resolved.surface])
-
-  const notifyPanelOpenChangeComplete = useEffectEvent((nextOpen: boolean) => {
-    onOpenChangeComplete?.(nextOpen)
+  useNativeOverlayLifecycle({
+    isNativeSurface: resolved.surface === "panel",
+    open: controller.open,
+    actionsRef: actionsRefProp,
+    nativeActions: panelActions,
+    onOpenChangeComplete,
   })
-
-  const prevPanelOpenRef = useRef(controller.open)
-  const prevPanelSurfaceRef = useRef<ResponsiveInspectorSurface>(
-    resolved.surface,
-  )
-  useEffect(() => {
-    const wasPanel = prevPanelSurfaceRef.current === "panel"
-    prevPanelSurfaceRef.current = resolved.surface
-    if (resolved.surface !== "panel" || !wasPanel) {
-      prevPanelOpenRef.current = controller.open
-      return
-    }
-    if (prevPanelOpenRef.current !== controller.open) {
-      prevPanelOpenRef.current = controller.open
-      notifyPanelOpenChangeComplete(controller.open)
-    }
-  }, [controller.open, resolved.surface])
 
   // Track controlled close focus restoration (including controlled `open={false}`
   // where `<aside>` unmounts before this layout effect executes).
@@ -1195,53 +1140,46 @@ export function ResponsiveInspector<
             <ResponsiveInspectorContext value={inspectorContextValue}>
               {resolved.surface === "panel" ? (
                 renderedChildren
-              ) : resolved.surface === "drawer" ? (
-                <Drawer
-                  {...restDrawerProps}
+              ) : (
+                <ResponsiveAdaptedOverlayRoot
+                  surface={resolved.surface}
                   open={controller.open}
                   modal={controller.modal}
-                  swipeDirection={resolved.swipeDirection}
+                  swipeDirection={
+                    resolved.surface === "drawer"
+                      ? resolved.swipeDirection
+                      : undefined
+                  }
                   showSwipeHandle={showSwipeHandle}
-                  disablePointerDismissal={
+                  drawerDisablePointerDismissal={
                     drawerDisablePointerDismissal ?? disablePointerDismissal
                   }
-                  onOpenChange={controller.onOpenChange}
-                  onOpenChangeComplete={
-                    drawerOnOpenChangeComplete ?? onOpenChangeComplete
-                  }
-                  actionsRef={effectiveDrawerActionsRef}
-                  handle={drawerHandle}
-                  triggerId={controller.triggerId}
-                  defaultTriggerId={defaultTriggerId}
-                  snapPoints={guardedSnapPointsProps.snapPoints}
-                  snapPoint={drawerControlledSnapPoint}
-                  defaultSnapPoint={guardedSnapPointsProps.defaultSnapPoint}
-                  onSnapPointChange={guardedSnapPointsProps.onSnapPointChange}
-                  snapToSequentialPoints={
-                    guardedSnapPointsProps.snapToSequentialPoints
-                  }
-                >
-                  {renderedChildren}
-                </Drawer>
-              ) : (
-                <Sheet
-                  {...restSheetProps}
-                  open={controller.open}
-                  modal={controller.modal}
-                  disablePointerDismissal={
+                  sheetDisablePointerDismissal={
                     sheetDisablePointerDismissal ?? disablePointerDismissal
                   }
-                  onOpenChange={controller.onOpenChange}
-                  onOpenChangeComplete={
+                  onDrawerOpenChange={controller.onOpenChange}
+                  onSheetOpenChange={controller.onOpenChange}
+                  onDrawerOpenChangeComplete={
+                    drawerOnOpenChangeComplete ?? onOpenChangeComplete
+                  }
+                  onSheetOpenChangeComplete={
                     sheetOnOpenChangeComplete ?? onOpenChangeComplete
                   }
-                  actionsRef={effectiveSheetActionsRef}
-                  handle={sheetHandle}
+                  drawerActionsRef={effectiveDrawerActionsRef}
+                  sheetActionsRef={effectiveSheetActionsRef}
+                  drawerHandle={drawerHandle}
+                  sheetHandle={sheetHandle}
                   triggerId={controller.triggerId}
                   defaultTriggerId={defaultTriggerId}
+                  snapPointsProps={{
+                    ...guardedSnapPointsProps,
+                    snapPoint: drawerControlledSnapPoint,
+                  }}
+                  drawerRestProps={restDrawerProps}
+                  sheetRestProps={restSheetProps}
                 >
                   {renderedChildren}
-                </Sheet>
+                </ResponsiveAdaptedOverlayRoot>
               )}
             </ResponsiveInspectorContext>
           </ResponsiveInspectorPanelMetaContext>

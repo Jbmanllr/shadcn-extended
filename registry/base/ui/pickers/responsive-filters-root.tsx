@@ -10,7 +10,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentProps,
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
@@ -35,6 +34,7 @@ import {
   type ActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
   useIsomorphicLayoutEffect,
@@ -61,7 +61,6 @@ import {
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import { Sheet } from "@/components/ui/sheet"
 import {
   toDrawerSwipeDirection,
   type Breakpoint,
@@ -1341,31 +1340,33 @@ export function ResponsiveFilters<
             <ResponsiveFiltersTitlePresenceContext value={hasTitle}>
               {resolved.surface === "bar" ? (
                 children
-              ) : resolved.surface === "drawer" ? (
-                <Drawer
-                  open={controllerOpen}
-                  modal={controller.modal}
-                  swipeDirection={resolved.swipeDirection}
-                  showSwipeHandle={drawerProps?.showSwipeHandle}
-                  disablePointerDismissal={drawerProps?.disablePointerDismissal}
-                  onOpenChange={handleRootOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
-                  {...controller.snapPointsProps}
-                >
-                  {children}
-                </Drawer>
               ) : (
-                <Sheet
+                <ResponsiveAdaptedOverlayRoot
+                  surface={resolved.surface}
                   open={controllerOpen}
                   modal={controller.modal}
-                  disablePointerDismissal={sheetProps?.disablePointerDismissal}
-                  onOpenChange={handleSheetOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
+                  swipeDirection={
+                    resolved.surface === "drawer"
+                      ? resolved.swipeDirection
+                      : "down"
+                  }
+                  showSwipeHandle={drawerProps?.showSwipeHandle}
+                  drawerDisablePointerDismissal={
+                    drawerProps?.disablePointerDismissal
+                  }
+                  sheetDisablePointerDismissal={
+                    sheetProps?.disablePointerDismissal
+                  }
+                  onDrawerOpenChange={handleRootOpenChange}
+                  onSheetOpenChange={handleSheetOpenChange}
+                  onDrawerOpenChangeComplete={onOpenChangeComplete}
+                  onSheetOpenChangeComplete={onOpenChangeComplete}
+                  drawerActionsRef={controller.actionsRef}
+                  sheetActionsRef={controller.actionsRef}
+                  snapPointsProps={controller.snapPointsProps}
                 >
                   {children}
-                </Sheet>
+                </ResponsiveAdaptedOverlayRoot>
               )}
             </ResponsiveFiltersTitlePresenceContext>
           </ResponsiveFiltersInternalContext>
@@ -1373,27 +1374,4 @@ export function ResponsiveFilters<
       </SelectionCommitProvider>
     </ResponsiveOverlayProvider>
   )
-}
-
-// ---------------------------------------------------------------------------
-// ResponsiveFiltersTrigger & ResponsiveFiltersCount
-// ---------------------------------------------------------------------------
-
-export interface ResponsiveFiltersCountProps extends Omit<
-  ComponentProps<typeof Badge>,
-  "className" | "children"
-> {
-  /**
-   * - `"committed"` (default): reads committed filter values so page triggers
-   *   never flicker before `Apply`.
-   * - `"draft"`: reads live Staged Draft counts (e.g. `Apply (N)` inside the hub).
-   */
-  readonly scope?: "committed" | "draft" | undefined
-  /** Optional override for counting `"values"` vs `"facets"`. */
-  readonly mode?: CountActiveFiltersOptions["mode"] | undefined
-  /** Hide badge when active count is `0`. Defaults to `true`. */
-  readonly hideWhenZero?: boolean | undefined
-  /** Optional i18n-safe formatter for the active count. */
-  readonly format?: ((count: number) => ReactNode) | undefined
-  readonly className?: string | undefined
 }

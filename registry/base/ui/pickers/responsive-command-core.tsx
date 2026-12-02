@@ -2,7 +2,6 @@
 
 import {
   createContext,
-  isValidElement,
   use,
   useCallback,
   useId,
@@ -31,6 +30,7 @@ import {
 import { Kbd } from "@/components/ui/kbd"
 import {
   createOverlayChangeEventDetails,
+  extractPlainText,
   useIsomorphicLayoutEffect,
   useMergedRefs,
 } from "@/components/ui/responsive-overlay"
@@ -42,10 +42,6 @@ import { useInputCapability } from "@/hooks/use-input-capability"
 
 export const EMPTY_PAGES: readonly string[] = Object.freeze([])
 const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
-
-export const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
-export const DEFAULT_COMMAND_DIALOG_DESCRIPTION =
-  "Search for a command to run..."
 
 const COMMAND_INPUT_ELEMENT = <InputGroupInput />
 const SEARCH_ICON = (
@@ -83,19 +79,7 @@ export function createProgrammaticSearchChangeEventDetails(): AutocompleteRootCh
 }
 
 function extractTextContent(node: ReactNode): string {
-  if (typeof node === "string") {
-    return node
-  }
-  if (typeof node === "number") {
-    return String(node)
-  }
-  if (Array.isArray(node)) {
-    return node.map(extractTextContent).join(" ").trim()
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    return extractTextContent(node.props.children)
-  }
-  return ""
+  return extractPlainText(node, " ")
 }
 
 export type ResponsiveCommandSurface =

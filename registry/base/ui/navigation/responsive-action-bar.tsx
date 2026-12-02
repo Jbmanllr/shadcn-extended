@@ -19,8 +19,9 @@ import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import { MoreHorizontalIcon } from "lucide-react"
 import { buttonVariants } from "@/components/ui/button"
-import { Drawer } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -35,6 +36,7 @@ import {
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
   ActionSheetClose,
@@ -68,53 +70,42 @@ import {
   type ResponsiveMenuSubTriggerProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlayController,
+  type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import { useResponsiveConfig } from "@/components/ui/responsive-provider"
-import { Sheet } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
+  DefaultResponsiveInput,
   EdgeDirection,
   OverlayModalMode,
   ResponsiveInput,
   ResponsiveModalProp,
+  SurfaceEntry,
 } from "@/lib/responsive-engine"
 import {
   type ResponsiveActionBarSurface,
-  type ResponsiveActionBarOverflowSurface,
-  type ResponsiveActionBarOverflowChangeEventDetails,
-  type ResponsiveActionBarOverflowDrawerProps,
-  type ResponsiveActionBarOverflowSheetProps,
-  type ResponsiveActionBarOverflowPositioningProps,
   CLOSE_ICON,
-  MORE_HORIZONTAL_ICON,
-  DROPDOWN_TRIGGER_RENDER,
-  DRAWER_TRIGGER_RENDER,
-  SHEET_TRIGGER_RENDER,
-  OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS,
   normalizeActionBarDrawerSnapConfig,
-  applyInheritedDrawerEdge,
   useResponsiveActionBarConfig,
   useResponsiveActionBarActions,
 } from "@/components/ui/responsive-action-bar-core"
 
 export {
   type ResponsiveActionBarSurface,
-  type ResponsiveActionBarOverflowSurface,
   type ResponsiveActionBarDismissReason,
   type ResponsiveActionBarBarChangeEventDetails,
   type ResponsiveActionBarChangeEventDetails,
-  type ResponsiveActionBarOverflowChangeEventDetails,
   type ResponsiveActionBarDrawerProps,
   type ResponsiveActionBarSheetProps,
-  type ResponsiveActionBarOverflowDrawerProps,
-  type ResponsiveActionBarOverflowSheetProps,
-  type ResponsiveActionBarOverflowPositioningProps,
   type ActionBarVisualViewportLike,
   computeActionBarKeyboardInset,
   type ResponsiveActionBarProps,
@@ -142,6 +133,103 @@ export {
   type ResponsiveActionBarDescriptionProps,
   ResponsiveActionBarDescription,
 } from "@/components/ui/responsive-action-bar-core"
+
+export type ResponsiveActionBarOverflowSurface = "dropdown" | "drawer" | "sheet"
+
+export type ResponsiveActionBarOverflowChangeEventDetails =
+  | MenuPrimitive.Root.ChangeEventDetails
+  | DrawerPrimitive.Root.ChangeEventDetails
+  | DialogPrimitive.Root.ChangeEventDetails
+
+export type ResponsiveActionBarOverflowDrawerProps = ResponsiveDrawerOptions
+export type ResponsiveActionBarOverflowSheetProps = ResponsiveSheetOptions
+
+export type ResponsiveActionBarOverflowPositioningProps = Pick<
+  MenuPrimitive.Positioner.Props,
+  "align" | "alignOffset" | "side" | "sideOffset"
+>
+
+const MORE_HORIZONTAL_ICON = <MoreHorizontalIcon aria-hidden="true" />
+const DROPDOWN_TRIGGER_RENDER = <DropdownMenuTrigger />
+const DRAWER_TRIGGER_RENDER = <DrawerTrigger />
+const SHEET_TRIGGER_RENDER = <SheetTrigger />
+
+const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
+  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[bar-surface=drawer]:after:absolute data-[bar-surface=drawer]:after:-inset-2 data-[bar-surface=sheet]:after:absolute data-[bar-surface=sheet]:after:-inset-2"
+
+/**
+ * Propagates the outer `ResponsiveActionBar` Drawer edge into a nested
+ * Overflow `responsive` input whenever the Overflow resolves to `"drawer"`
+ * without an explicit `edge`, preserving Base UI nested Drawer stacking.
+ */
+function applyInheritedDrawerEdge<TBreakpoint extends string>(
+  responsive:
+    | ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
+    | undefined,
+  defaultResponsive: DefaultResponsiveInput<string>,
+  outerSurface: ResponsiveActionBarSurface,
+  outerEdge: EdgeDirection | undefined,
+):
+  ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint> | undefined {
+  if (outerSurface !== "drawer" || outerEdge === undefined) {
+    return responsive
+  }
+  const source:
+    | string
+    | Readonly<
+        Record<
+          string,
+          SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
+        >
+      > =
+    responsive ??
+    (defaultResponsive as
+      | string
+      | Readonly<
+          Record<
+            string,
+            SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
+          >
+        >)
+
+  if (typeof source === "string") {
+    if (source === "base") {
+      return responsive
+    }
+    return {
+      base: { surface: "drawer", edge: outerEdge },
+      [source]: "dropdown",
+    } as ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
+  }
+
+  const nextMap: Record<
+    string,
+    SurfaceEntry<ResponsiveActionBarOverflowSurface>
+  > = source.base === undefined
+    ? { base: { surface: "drawer", edge: outerEdge } }
+    : {}
+
+  for (const [tier, entry] of Object.entries(source)) {
+    if (entry === undefined) {
+      continue
+    }
+    if (
+      entry === "drawer" ||
+      (typeof entry === "object" &&
+        entry.surface === "drawer" &&
+        entry.edge === undefined)
+    ) {
+      nextMap[tier] = { surface: "drawer", edge: outerEdge }
+    } else {
+      nextMap[tier] = entry
+    }
+  }
+
+  return nextMap as ResponsiveInput<
+    ResponsiveActionBarOverflowSurface,
+    TBreakpoint
+  >
+}
 
 interface ResponsiveActionBarOverflowConfigValue {
   readonly surface: ResponsiveActionBarOverflowSurface
@@ -393,31 +481,31 @@ export function ResponsiveActionBarOverflow<
                 >
                   {children}
                 </DropdownMenu>
-              ) : surface === "drawer" ? (
-                <Drawer
-                  open={effectiveDisabled ? false : controller.open}
-                  modal={controller.modal}
-                  swipeDirection={resolved.swipeDirection}
-                  showSwipeHandle={drawerProps?.showSwipeHandle}
-                  disablePointerDismissal={drawerProps?.disablePointerDismissal}
-                  onOpenChange={handleDrawerOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
-                  {...controller.snapPointsProps}
-                >
-                  {children}
-                </Drawer>
               ) : (
-                <Sheet
+                <ResponsiveAdaptedOverlayRoot
+                  surface={surface}
                   open={effectiveDisabled ? false : controller.open}
                   modal={controller.modal}
-                  disablePointerDismissal={sheetProps?.disablePointerDismissal}
-                  onOpenChange={handleSheetOpenChange}
-                  onOpenChangeComplete={onOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
+                  swipeDirection={
+                    surface === "drawer" ? resolved.swipeDirection : "down"
+                  }
+                  showSwipeHandle={drawerProps?.showSwipeHandle}
+                  drawerDisablePointerDismissal={
+                    drawerProps?.disablePointerDismissal
+                  }
+                  sheetDisablePointerDismissal={
+                    sheetProps?.disablePointerDismissal
+                  }
+                  onDrawerOpenChange={handleDrawerOpenChange}
+                  onSheetOpenChange={handleSheetOpenChange}
+                  onDrawerOpenChangeComplete={onOpenChangeComplete}
+                  onSheetOpenChangeComplete={onOpenChangeComplete}
+                  drawerActionsRef={controller.actionsRef}
+                  sheetActionsRef={controller.actionsRef}
+                  snapPointsProps={controller.snapPointsProps}
                 >
                   {children}
-                </Sheet>
+                </ResponsiveAdaptedOverlayRoot>
               )}
             </ResponsiveMenuProvider>
           </ResponsiveOverlayProvider>

@@ -6,6 +6,10 @@ import { cn } from "cn"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   createTouchSafeInitialFocus,
+  flattenLabeledItems,
+  hasLabelProp,
+  hasValueProp,
+  isLabeledItemGroup,
   normalizePickerSurface,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
@@ -16,6 +20,10 @@ import {
 
 export {
   createTouchSafeInitialFocus,
+  flattenLabeledItems,
+  hasLabelProp,
+  hasValueProp,
+  isLabeledItemGroup,
   normalizePickerSurface,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,

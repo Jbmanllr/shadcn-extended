@@ -118,6 +118,14 @@ export {
   type ResponsiveSelectContentProps,
 } from "@/components/ui/responsive-select-core"
 
+/**
+ * 3-way overlay content container for `ResponsiveSelect`:
+ * - On `"select"` (Native Surface), delegates to unmodified host `SelectContent`
+ *   with `align`, `side`, and `alignItemWithTrigger`.
+ * - On `"drawer"` and `"sheet"`, mounts `ResponsiveDrawerContentShell` or
+ *   `ResponsiveNonModalSheetContent` housing `ResponsivePickerFrame` and a
+ *   dedicated WAI-ARIA listbox (`role="listbox"` / `role="option"`).
+ */
 export function ResponsiveSelectContent({
   className,
   side = "bottom",
@@ -148,7 +156,7 @@ export function ResponsiveSelectContent({
   const [nativePopupElement, setNativePopupElement] =
     useState<HTMLDivElement | null>(null)
   const { titleId: activeTitleId, registerTitle } = useTitleRegistry()
-  const activeOptionStore = useMemo(() => createActiveOptionStore(), [])
+  const [activeOptionStore] = useState(createActiveOptionStore)
 
   const clearTypeahead = useCallback(() => {
     if (typeaheadTimerRef.current !== null) {

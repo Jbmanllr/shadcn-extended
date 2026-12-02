@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  createContext,
   use,
   useCallback,
   useEffect,
@@ -21,6 +22,8 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import type { BaseUIEvent } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { XIcon } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import {
   DrawerClose,
   DrawerDescription,
@@ -67,17 +70,11 @@ import {
   type ResponsiveInspectorBodyProps,
   type ResponsiveInspectorFooterProps,
   type ResponsiveInspectorCloseProps,
-  CLOSE_ICON,
-  PANEL_CLOSE_BUTTON_RENDER,
-  DRAWER_CLOSE_BUTTON_RENDER,
   ResponsiveInspectorInternalActionsContext,
   ResponsiveInspectorPanelMetaContext,
-  ResponsiveInspectorHasCloseButtonContext,
   useResponsiveInspectorSurface,
   useResponsiveInspectorInternalActions,
   useResponsiveInspectorPanelMeta,
-  isResponsiveInspectorSurface,
-  resolveShowCloseButton,
   ResponsiveInspector,
 } from "@/components/ui/responsive-inspector-root"
 
@@ -107,6 +104,39 @@ export {
   validateInspectorSnapPoints,
   useResponsiveInspector,
 } from "@/components/ui/responsive-inspector-root"
+
+const CLOSE_ICON = <XIcon aria-hidden="true" />
+
+const PANEL_CLOSE_BUTTON_RENDER = (
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    className="absolute top-3 right-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+  />
+)
+
+const DRAWER_CLOSE_BUTTON_RENDER = (
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    className="absolute top-3 right-3 group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:-inset-2"
+  />
+)
+
+const ResponsiveInspectorHasCloseButtonContext = createContext<boolean>(false)
+
+function isResponsiveInspectorSurface(
+  value: string | null | undefined,
+): value is ResponsiveInspectorSurface {
+  return value === "panel" || value === "drawer" || value === "sheet"
+}
+
+function resolveShowCloseButton(
+  showCloseButton: boolean | undefined,
+  surface: ResponsiveInspectorSurface,
+): boolean {
+  return showCloseButton ?? surface !== "drawer"
+}
 
 function invokeBaseUIEventHandler<TEvent extends SyntheticEvent>(
   handler: ((event: BaseUIEvent<TEvent>) => void) | undefined,

@@ -84,6 +84,16 @@ export {
   type ResponsiveComboboxInputProps,
 } from "@/components/ui/responsive-combobox-core"
 
+/**
+ * Dual-scope combobox input preserving Base UI's single `<Combobox.Input>` invariant:
+ * - Inside `ResponsiveComboboxContent` (Pattern B): mounts `<Combobox.Input>` across
+ *   all 3 Surfaces (wrapped in `ResponsivePickerHeader` on Drawer/Sheet).
+ * - On the page (`!isInsideContent`) on `"combobox"` (Pattern A): wraps
+ *   `<Combobox.InputGroup>` + `<Combobox.Input>` with optional trigger/clear addons.
+ * - On the page (`!isInsideContent`) on Drawer/Sheet (Pattern A): omits `<Combobox.Input>`
+ *   and renders a non-nested `InputGroup` with a stock `<Button>` trigger and a sibling
+ *   clear `<InputGroupButton>` (zero `nested-interactive`).
+ */
 export function ResponsiveComboboxInput({
   className,
   children,

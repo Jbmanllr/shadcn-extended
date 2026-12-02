@@ -60,6 +60,7 @@ import {
   useResponsiveFiltersActions,
   useResponsiveFiltersMeta,
   useResponsiveFiltersSelector,
+  type CountActiveFiltersOptions,
   type FilterRecord,
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
@@ -70,7 +71,6 @@ import {
   type ResponsiveFiltersContentMetaValue,
   ResponsiveFiltersContentMetaContext,
   useResponsiveFiltersInternal,
-  type ResponsiveFiltersCountProps,
 } from "@/components/ui/responsive-filters-root"
 
 export {
@@ -93,8 +93,30 @@ export {
   type ResponsiveFiltersSheetProps,
   type ResponsiveFiltersProps,
   ResponsiveFilters,
-  type ResponsiveFiltersCountProps,
 } from "@/components/ui/responsive-filters-root"
+
+// ---------------------------------------------------------------------------
+// ResponsiveFiltersTrigger & ResponsiveFiltersCount
+// ---------------------------------------------------------------------------
+
+export interface ResponsiveFiltersCountProps extends Omit<
+  ComponentProps<typeof Badge>,
+  "className" | "children"
+> {
+  /**
+   * - `"committed"` (default): reads committed filter values so page triggers
+   *   never flicker before `Apply`.
+   * - `"draft"`: reads live Staged Draft counts (e.g. `Apply (N)` inside the hub).
+   */
+  readonly scope?: "committed" | "draft" | undefined
+  /** Optional override for counting `"values"` vs `"facets"`. */
+  readonly mode?: CountActiveFiltersOptions["mode"] | undefined
+  /** Hide badge when active count is `0`. Defaults to `true`. */
+  readonly hideWhenZero?: boolean | undefined
+  /** Optional i18n-safe formatter for the active count. */
+  readonly format?: ((count: number) => ReactNode) | undefined
+  readonly className?: string | undefined
+}
 
 export function ResponsiveFiltersCount({
   scope = "committed",

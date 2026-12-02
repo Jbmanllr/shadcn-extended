@@ -5,6 +5,7 @@ import {
   isValidElement,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -880,4 +881,92 @@ export function containsElementOfType(
   }
 
   return visit(node)
+}
+
+export interface UseNativeOverlayLifecycleOptions {
+  readonly isNativeSurface: boolean
+  readonly open: boolean
+  readonly actionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
+  readonly nativeActions: ResponsiveOverlayPrimitiveActions
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+}
+
+/**
+ * Shared lifecycle wiring for non-portal Native Surfaces (such as
+ * `ResponsiveActionBar`'s `"bar"` and `ResponsiveInspector`'s `"panel"`):
+ * - Binds `nativeActions` to `actionsRef` while on the Native Surface.
+ * - Synthesizes `onOpenChangeComplete(open)` transitions strictly while
+ *   remaining on the Native Surface (ignoring cross-surface mounts).
+ */
+export function useNativeOverlayLifecycle({
+  isNativeSurface,
+  open,
+  actionsRef,
+  nativeActions,
+  onOpenChangeComplete,
+}: UseNativeOverlayLifecycleOptions): void {
+  useIsomorphicLayoutEffect(() => {
+    if (!isNativeSurface || actionsRef === undefined) {
+      return
+    }
+    actionsRef.current = nativeActions
+    return () => {
+      if (actionsRef.current === nativeActions) {
+        actionsRef.current = null
+      }
+    }
+  }, [actionsRef, isNativeSurface, nativeActions])
+
+  const notifyOpenChangeComplete = useEffectEvent((nextOpen: boolean) => {
+    onOpenChangeComplete?.(nextOpen)
+  })
+
+  const prevOpenRef = useRef(open)
+  const prevNativeRef = useRef(isNativeSurface)
+  useEffect(() => {
+    const wasNative = prevNativeRef.current
+    prevNativeRef.current = isNativeSurface
+    if (!isNativeSurface || !wasNative) {
+      prevOpenRef.current = open
+      return
+    }
+    if (prevOpenRef.current !== open) {
+      prevOpenRef.current = open
+      notifyOpenChangeComplete(open)
+    }
+  }, [isNativeSurface, open])
+}
+
+/**
+ * Recursively extracts plain text from a `ReactNode` tree (used for search
+ * indexing, typeahead, and drill-down section titles).
+ */
+export function extractPlainText(node: ReactNode, separator = ""): string {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return ""
+  }
+  if (typeof node === "string" || typeof node === "number") {
+    return String(node)
+  }
+  if (Array.isArray(node)) {
+    const joined = node
+      .map((child) => extractPlainText(child, separator))
+      .join(separator)
+    return separator.length > 0 ? joined.trim() : joined
+  }
+  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    return extractPlainText(node.props.children, separator)
+  }
+  return ""
+}
+
+/**
+ * Returns true for keyboard keys that open a popup trigger (`ArrowDown`,
+ * `ArrowUp`, `Enter`, or `Space`).
+ */
+export function isOpenTriggerKey(key: string): boolean {
+  return (
+    key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " "
+  )
 }

@@ -16,6 +16,7 @@ import { createPortal } from "react-dom"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { ChevronRightIcon } from "lucide-react"
 import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
 import {
   ActionSheetDrilldownProvider,
@@ -42,8 +43,6 @@ import {
 import {
   type ResponsiveNavigationMenuSurface,
   type NavigationRenderProp,
-  CHEVRON_RIGHT_ICON,
-  DRILLDOWN_CONTENT_CLASS,
   type NavigationDrilldownStrategy,
   ResponsiveNavigationMenuStaticContext,
   ResponsiveNavigationMenuStateContext,
@@ -60,6 +59,16 @@ import {
   type ResponsiveNavigationMenuContentProps,
   ResponsiveNavigationMenuContent,
 } from "@/components/ui/responsive-navigation-menu-core"
+
+const CHEVRON_RIGHT_ICON = (
+  <ChevronRightIcon
+    aria-hidden="true"
+    className="ml-auto size-4 shrink-0 text-muted-foreground"
+  />
+)
+
+const DRILLDOWN_CONTENT_CLASS =
+  "w-full max-w-full overflow-x-clip p-2 [&>*]:max-w-full"
 
 export {
   type ResponsiveNavigationMenuSurface,

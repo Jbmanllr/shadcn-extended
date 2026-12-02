@@ -26,10 +26,12 @@ import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
-import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   isDevEnvironment,
+  isOpenTriggerKey,
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -40,7 +42,12 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import type { PickerInitialFocusFn } from "@/components/ui/responsive-picker-frame"
+import {
+  flattenLabeledItems,
+  hasLabelProp as hasRawLabelProp,
+  hasValueProp,
+  type PickerInitialFocusFn,
+} from "@/components/ui/responsive-picker-frame"
 import { Select, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
@@ -54,7 +61,7 @@ import {
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import { Sheet, SheetTrigger } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -118,33 +125,7 @@ export type ResponsiveSelectItems<Value = unknown> =
   | readonly ResponsiveSelectOptionGroup<Value>[]
 
 function hasLabelProp(value: unknown): value is { readonly label: ReactNode } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "label" in value &&
-    value.label != null
-  )
-}
-
-function hasValueProp(value: unknown): value is { readonly value: unknown } {
-  return typeof value === "object" && value !== null && "value" in value
-}
-
-function isOptionGroup<Value>(
-  entry: unknown,
-): entry is ResponsiveSelectOptionGroup<Value> {
-  return (
-    typeof entry === "object" &&
-    entry !== null &&
-    "items" in entry &&
-    Array.isArray(entry.items)
-  )
-}
-
-function isGroupedItems<Value>(
-  items: readonly unknown[],
-): items is readonly ResponsiveSelectOptionGroup<Value>[] {
-  return items.length > 0 && isOptionGroup(items[0])
+  return hasRawLabelProp(value)
 }
 
 function flattenSelectItems<Value>(
@@ -152,16 +133,7 @@ function flattenSelectItems<Value>(
     | readonly ResponsiveSelectOptionItem<Value>[]
     | readonly ResponsiveSelectOptionGroup<Value>[],
 ): readonly ResponsiveSelectOptionItem<Value>[] {
-  if (isGroupedItems<Value>(items)) {
-    const result: ResponsiveSelectOptionItem<Value>[] = []
-    for (const group of items) {
-      for (const item of group.items) {
-        result.push(item)
-      }
-    }
-    return result
-  }
-  return items
+  return flattenLabeledItems(items)
 }
 
 export function serializeSelectValue(value: unknown): string {
@@ -1135,42 +1107,27 @@ export function ResponsiveSelect<
         {children}
       </Select>
     )
-  } else if (surface === "drawer") {
+  } else {
     surfaceRoot = (
-      <Drawer
+      <ResponsiveAdaptedOverlayRoot
+        surface={surface}
         open={controller.open}
-        onOpenChange={controller.onOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={controller.actionsRef}
         modal={controller.modal}
         swipeDirection={swipeDirection ?? "down"}
         showSwipeHandle={drawerProps?.showSwipeHandle}
-        disablePointerDismissal={drawerProps?.disablePointerDismissal}
-        snapPoints={controller.snapPointsProps.snapPoints}
-        snapPoint={controller.snapPointsProps.snapPoint}
-        defaultSnapPoint={controller.snapPointsProps.defaultSnapPoint}
-        onSnapPointChange={controller.snapPointsProps.onSnapPointChange}
-        snapToSequentialPoints={
-          controller.snapPointsProps.snapToSequentialPoints
-        }
+        drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
+        sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+        onDrawerOpenChange={controller.onOpenChange}
+        onSheetOpenChange={controller.onOpenChange}
+        onDrawerOpenChangeComplete={onOpenChangeComplete}
+        onSheetOpenChangeComplete={onOpenChangeComplete}
+        drawerActionsRef={controller.actionsRef}
+        sheetActionsRef={controller.actionsRef}
+        snapPointsProps={controller.snapPointsProps}
       >
         {children}
         {adaptedFormInputs}
-      </Drawer>
-    )
-  } else {
-    surfaceRoot = (
-      <Sheet
-        open={controller.open}
-        onOpenChange={controller.onOpenChange}
-        onOpenChangeComplete={onOpenChangeComplete}
-        actionsRef={controller.actionsRef}
-        modal={controller.modal}
-        disablePointerDismissal={sheetProps?.disablePointerDismissal}
-      >
-        {children}
-        {adaptedFormInputs}
-      </Sheet>
+      </ResponsiveAdaptedOverlayRoot>
     )
   }
 
@@ -1276,13 +1233,7 @@ export function ResponsiveSelectTrigger({
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event)
-          if (
-            isBlocked &&
-            (event.key === "ArrowDown" ||
-              event.key === "ArrowUp" ||
-              event.key === "Enter" ||
-              event.key === " ")
-          ) {
+          if (isBlocked && isOpenTriggerKey(event.key)) {
             event.preventDefault()
           }
         }}
@@ -1302,12 +1253,7 @@ export function ResponsiveSelectTrigger({
       return
     }
     if (isBlocked) {
-      if (
-        event.key === "ArrowDown" ||
-        event.key === "ArrowUp" ||
-        event.key === "Enter" ||
-        event.key === " "
-      ) {
+      if (isOpenTriggerKey(event.key)) {
         event.preventDefault()
       }
       return
@@ -1595,12 +1541,3 @@ export function AdaptedListbox({
     </div>
   )
 }
-
-/**
- * 3-way overlay content container for `ResponsiveSelect`:
- * - On `"select"` (Native Surface), delegates to unmodified host `SelectContent`
- *   with `align`, `side`, and `alignItemWithTrigger`.
- * - On `"drawer"` and `"sheet"`, mounts `ResponsiveDrawerContentShell` or
- *   `ResponsiveNonModalSheetContent` housing `ResponsivePickerFrame` and a
- *   dedicated WAI-ARIA listbox (`role="listbox"` / `role="option"`).
- */

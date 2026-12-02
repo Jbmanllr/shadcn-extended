@@ -17,23 +17,20 @@ import {
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
-import { MoreHorizontalIcon, XIcon } from "lucide-react"
+import { XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
-  Drawer,
   DrawerDescription,
   DrawerHeader,
   DrawerTitle,
-  DrawerTrigger,
 } from "@/components/ui/drawer"
-import { DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
@@ -42,6 +39,7 @@ import {
   partitionElementChildren,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useNativeOverlayLifecycle,
   useResponsiveOverlayController,
   useTitleRegistry,
   type DrawerSnapPointsConfig,
@@ -52,24 +50,19 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  Sheet,
   SheetDescription,
   SheetHeader,
   SheetTitle,
-  SheetTrigger,
 } from "@/components/ui/sheet"
 import type {
   Breakpoint,
-  DefaultResponsiveInput,
   EdgeDirection,
   OverlayModalMode,
   ResponsiveInput,
   ResponsiveModalProp,
-  SurfaceEntry,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveActionBarSurface = "bar" | "drawer" | "sheet"
-export type ResponsiveActionBarOverflowSurface = "dropdown" | "drawer" | "sheet"
 
 export type ResponsiveActionBarDismissReason =
   "clear-button" | "escape-key" | "imperative-action"
@@ -83,20 +76,8 @@ export type ResponsiveActionBarChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
 
-export type ResponsiveActionBarOverflowChangeEventDetails =
-  | MenuPrimitive.Root.ChangeEventDetails
-  | DrawerPrimitive.Root.ChangeEventDetails
-  | DialogPrimitive.Root.ChangeEventDetails
-
 export type ResponsiveActionBarDrawerProps = ResponsiveDrawerOptions
 export type ResponsiveActionBarSheetProps = ResponsiveSheetOptions
-export type ResponsiveActionBarOverflowDrawerProps = ResponsiveDrawerOptions
-export type ResponsiveActionBarOverflowSheetProps = ResponsiveSheetOptions
-
-export type ResponsiveActionBarOverflowPositioningProps = Pick<
-  MenuPrimitive.Positioner.Props,
-  "align" | "alignOffset" | "side" | "sideOffset"
->
 
 const DEFAULT_ACTION_BAR_RESPONSIVE: Readonly<{ readonly base: "bar" }> =
   Object.freeze({ base: "bar" })
@@ -106,19 +87,12 @@ const DEFAULT_ACTION_BAR_MODAL: Readonly<
 > = Object.freeze({ bar: false, drawer: false, sheet: false })
 
 export const CLOSE_ICON = <XIcon aria-hidden="true" />
-export const MORE_HORIZONTAL_ICON = <MoreHorizontalIcon aria-hidden="true" />
 const DEFAULT_INPUT_RENDER = <Input />
-export const DROPDOWN_TRIGGER_RENDER = <DropdownMenuTrigger />
-export const DRAWER_TRIGGER_RENDER = <DrawerTrigger />
-export const SHEET_TRIGGER_RENDER = <SheetTrigger />
 
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
 // without overriding stock buttonVariants height/width classes.
 const ACTION_BAR_TOUCH_TARGET_CLASS =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[surface=drawer]:after:absolute data-[surface=drawer]:after:-inset-2 data-[surface=sheet]:after:absolute data-[surface=sheet]:after:-inset-2"
-
-export const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
-  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[bar-surface=drawer]:after:absolute data-[bar-surface=drawer]:after:-inset-2 data-[bar-surface=sheet]:after:absolute data-[bar-surface=sheet]:after:-inset-2"
 
 const PINCH_ZOOM_SCALE_THRESHOLD = 1.01
 
@@ -228,80 +202,6 @@ function resolveFocusTarget(
     return finalFocus.current?.isConnected ? finalFocus.current : null
   }
   return fallbackTarget?.isConnected ? fallbackTarget : null
-}
-
-/**
- * Pure helper that applies an outer Drawer's Edge Direction to an inner
- * Overflow `responsive` input whenever the Overflow resolves to `"drawer"`
- * without an explicit `edge`, preserving Base UI nested Drawer stacking.
- */
-export function applyInheritedDrawerEdge<TBreakpoint extends string>(
-  responsive:
-    | ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
-    | undefined,
-  defaultResponsive: DefaultResponsiveInput<string>,
-  outerSurface: ResponsiveActionBarSurface,
-  outerEdge: EdgeDirection | undefined,
-):
-  ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint> | undefined {
-  if (outerSurface !== "drawer" || outerEdge === undefined) {
-    return responsive
-  }
-  const source:
-    | string
-    | Readonly<
-        Record<
-          string,
-          SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
-        >
-      > =
-    responsive ??
-    (defaultResponsive as
-      | string
-      | Readonly<
-          Record<
-            string,
-            SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
-          >
-        >)
-
-  if (typeof source === "string") {
-    if (source === "base") {
-      return responsive
-    }
-    return {
-      base: { surface: "drawer", edge: outerEdge },
-      [source]: "dropdown",
-    } as ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
-  }
-
-  const nextMap: Record<
-    string,
-    SurfaceEntry<ResponsiveActionBarOverflowSurface>
-  > = source.base === undefined
-    ? { base: { surface: "drawer", edge: outerEdge } }
-    : {}
-
-  for (const [tier, entry] of Object.entries(source)) {
-    if (entry === undefined) {
-      continue
-    }
-    if (
-      entry === "drawer" ||
-      (typeof entry === "object" &&
-        entry.surface === "drawer" &&
-        entry.edge === undefined)
-    ) {
-      nextMap[tier] = { surface: "drawer", edge: outerEdge }
-    } else {
-      nextMap[tier] = entry
-    }
-  }
-
-  return nextMap as ResponsiveInput<
-    ResponsiveActionBarOverflowSurface,
-    TBreakpoint
-  >
 }
 
 // ---------------------------------------------------------------------------
@@ -526,37 +426,13 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     [dismiss],
   )
 
-  useIsomorphicLayoutEffect(() => {
-    const targetActionsRef = actionsRefProp
-    if (surface !== "bar" || targetActionsRef === undefined) {
-      return
-    }
-    targetActionsRef.current = barActions
-    return () => {
-      if (targetActionsRef.current === barActions) {
-        targetActionsRef.current = null
-      }
-    }
-  }, [actionsRefProp, barActions, surface])
-
-  const notifyBarOpenChangeComplete = useEffectEvent((nextOpen: boolean) => {
-    onOpenChangeComplete?.(nextOpen)
+  useNativeOverlayLifecycle({
+    isNativeSurface: surface === "bar",
+    open: controller.open,
+    actionsRef: actionsRefProp,
+    nativeActions: barActions,
+    onOpenChangeComplete,
   })
-
-  const prevBarOpenRef = useRef(controller.open)
-  const prevBarSurfaceRef = useRef<ResponsiveActionBarSurface>(surface)
-  useEffect(() => {
-    const wasBar = prevBarSurfaceRef.current === "bar"
-    prevBarSurfaceRef.current = surface
-    if (surface !== "bar" || !wasBar) {
-      prevBarOpenRef.current = controller.open
-      return
-    }
-    if (prevBarOpenRef.current !== controller.open) {
-      prevBarOpenRef.current = controller.open
-      notifyBarOpenChangeComplete(controller.open)
-    }
-  }, [controller.open, surface])
 
   const configValue = useMemo<ResponsiveActionBarConfigValue>(
     () => ({
@@ -601,31 +477,31 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
             </span>
             {surface === "bar" ? (
               children
-            ) : surface === "drawer" ? (
-              <Drawer
-                open={controller.open}
-                modal={resolvedModal}
-                swipeDirection={resolved.swipeDirection}
-                showSwipeHandle={drawerProps?.showSwipeHandle}
-                disablePointerDismissal={resolvedDrawerDisablePointerDismissal}
-                onOpenChange={controller.onOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={controller.actionsRef}
-                {...controller.snapPointsProps}
-              >
-                {children}
-              </Drawer>
             ) : (
-              <Sheet
+              <ResponsiveAdaptedOverlayRoot
+                surface={surface}
                 open={controller.open}
                 modal={resolvedModal}
-                disablePointerDismissal={resolvedSheetDisablePointerDismissal}
-                onOpenChange={controller.onOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={controller.actionsRef}
+                swipeDirection={
+                  surface === "drawer" ? resolved.swipeDirection : "down"
+                }
+                showSwipeHandle={drawerProps?.showSwipeHandle}
+                drawerDisablePointerDismissal={
+                  resolvedDrawerDisablePointerDismissal
+                }
+                sheetDisablePointerDismissal={
+                  resolvedSheetDisablePointerDismissal
+                }
+                onDrawerOpenChange={controller.onOpenChange}
+                onSheetOpenChange={controller.onOpenChange}
+                onDrawerOpenChangeComplete={onOpenChangeComplete}
+                onSheetOpenChangeComplete={onOpenChangeComplete}
+                drawerActionsRef={controller.actionsRef}
+                sheetActionsRef={controller.actionsRef}
+                snapPointsProps={controller.snapPointsProps}
               >
                 {children}
-              </Sheet>
+              </ResponsiveAdaptedOverlayRoot>
             )}
           </ResponsiveOverlayProvider>
         </ResponsiveActionBarOpenContext>
@@ -1310,7 +1186,3 @@ export function ResponsiveActionBarDescription(
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// Split Overflow Contexts & Root
-// ---------------------------------------------------------------------------

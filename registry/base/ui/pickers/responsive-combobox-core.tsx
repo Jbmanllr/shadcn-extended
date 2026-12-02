@@ -20,7 +20,7 @@ import {
 } from "@base-ui/react/combobox"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon, SearchIcon, XIcon } from "lucide-react"
-import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   InputGroup,
   InputGroupAddon,
@@ -28,9 +28,11 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   isDevEnvironment,
+  isOpenTriggerKey,
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -44,6 +46,9 @@ import {
 } from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerHeader,
+  flattenLabeledItems,
+  hasLabelProp,
+  hasValueProp,
   normalizePickerSurface,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
@@ -61,7 +66,7 @@ import {
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import { Sheet, SheetTrigger } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import type {
   Breakpoint,
@@ -116,44 +121,7 @@ interface ComboboxCollectionMeta {
 
 const COLLECTION_META = new WeakMap<object, ComboboxCollectionMeta>()
 
-function isItemGroup(
-  entry: unknown,
-): entry is { readonly items: readonly unknown[] } {
-  return (
-    typeof entry === "object" &&
-    entry !== null &&
-    "items" in entry &&
-    Array.isArray(entry.items)
-  )
-}
-
-function hasLabelProp(value: unknown): value is { readonly label: unknown } {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "label" in value &&
-    value.label != null
-  )
-}
-
-function hasValueProp(value: unknown): value is { readonly value: unknown } {
-  return typeof value === "object" && value !== null && "value" in value
-}
-
-function flattenComboboxItems(data: readonly unknown[]): readonly unknown[] {
-  if (data.length === 0 || !isItemGroup(data[0])) {
-    return data
-  }
-  const flattened: unknown[] = []
-  for (const group of data) {
-    if (isItemGroup(group)) {
-      for (const item of group.items) {
-        flattened.push(item)
-      }
-    }
-  }
-  return flattened
-}
+export { isOpenTriggerKey }
 
 type CreateComboboxItemsData<Item> = Parameters<
   typeof Combobox.createItems<Item, ComboboxPrimitiveValue>
@@ -187,7 +155,7 @@ export function createComboboxItems<Item, Value extends ComboboxPrimitiveValue>(
     if (labelMap === null) {
       const map = new Map<unknown, string>()
       if (Array.isArray(data)) {
-        for (const item of flattenComboboxItems(data)) {
+        for (const item of flattenLabeledItems(data)) {
           if (item == null) {
             continue
           }
@@ -246,7 +214,7 @@ function buildComboboxItemsIndex(
     return undefined
   }
   const map = new Map<unknown, string>()
-  for (const entry of flattenComboboxItems(items)) {
+  for (const entry of flattenLabeledItems(items)) {
     if (entry == null) {
       continue
     }
@@ -361,7 +329,7 @@ function hasNullComboboxItemLabel(
   if (!Array.isArray(items)) {
     return false
   }
-  for (const entry of flattenComboboxItems(items)) {
+  for (const entry of flattenLabeledItems(items)) {
     if (hasValueProp(entry) && entry.value == null && hasLabelProp(entry)) {
       return true
     }
@@ -1090,12 +1058,12 @@ export function ResponsiveCombobox<
             inputValue={currentInputValue}
             onInputValueChange={handleInputValueChange}
           >
-            {surface === "drawer" ? (
-              <Drawer
+            {surface === "combobox" ? (
+              children
+            ) : (
+              <ResponsiveAdaptedOverlayRoot
+                surface={surface}
                 open={controller.open}
-                onOpenChange={controller.onOpenChange}
-                onOpenChangeComplete={handleOpenChangeComplete}
-                actionsRef={controller.actionsRef}
                 modal={controller.modal}
                 swipeDirection={
                   "swipeDirection" in controller.resolved
@@ -1103,24 +1071,22 @@ export function ResponsiveCombobox<
                     : "down"
                 }
                 showSwipeHandle={drawerProps?.showSwipeHandle}
-                disablePointerDismissal={drawerProps?.disablePointerDismissal}
-                {...controller.snapPointsProps}
+                drawerDisablePointerDismissal={
+                  drawerProps?.disablePointerDismissal
+                }
+                sheetDisablePointerDismissal={
+                  sheetProps?.disablePointerDismissal
+                }
+                onDrawerOpenChange={controller.onOpenChange}
+                onSheetOpenChange={controller.onOpenChange}
+                onDrawerOpenChangeComplete={handleOpenChangeComplete}
+                onSheetOpenChangeComplete={handleOpenChangeComplete}
+                drawerActionsRef={controller.actionsRef}
+                sheetActionsRef={controller.actionsRef}
+                snapPointsProps={controller.snapPointsProps}
               >
                 {children}
-              </Drawer>
-            ) : surface === "sheet" ? (
-              <Sheet
-                open={controller.open}
-                onOpenChange={controller.onOpenChange}
-                onOpenChangeComplete={handleOpenChangeComplete}
-                actionsRef={controller.actionsRef}
-                modal={controller.modal}
-                disablePointerDismissal={sheetProps?.disablePointerDismissal}
-              >
-                {children}
-              </Sheet>
-            ) : (
-              children
+              </ResponsiveAdaptedOverlayRoot>
             )}
           </Combobox.Root>
         </ResponsiveComboboxContext>
@@ -1219,12 +1185,6 @@ export function extractAdaptedTriggerProps(
     }
   }
   return result
-}
-
-export function isOpenTriggerKey(key: string): boolean {
-  return (
-    key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " "
-  )
 }
 
 export interface ResponsiveComboboxTriggerProps extends Omit<
@@ -1448,14 +1408,3 @@ export interface ResponsiveComboboxInputProps extends Omit<
   readonly children?: ReactNode | undefined
   readonly ref?: Ref<HTMLInputElement> | undefined
 }
-
-/**
- * Dual-scope combobox input preserving Base UI's single `<Combobox.Input>` invariant:
- * - Inside `ResponsiveComboboxContent` (Pattern B): mounts `<Combobox.Input>` across
- *   all 3 Surfaces (wrapped in `ResponsivePickerHeader` on Drawer/Sheet).
- * - On the page (`!isInsideContent`) on `"combobox"` (Pattern A): wraps
- *   `<Combobox.InputGroup>` + `<Combobox.Input>` with optional trigger/clear addons.
- * - On the page (`!isInsideContent`) on Drawer/Sheet (Pattern A): omits `<Combobox.Input>`
- *   and renders a non-nested `InputGroup` with a stock `<Button>` trigger and a sibling
- *   clear `<InputGroupButton>` (zero `nested-interactive`).
- */

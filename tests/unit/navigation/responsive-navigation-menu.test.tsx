@@ -296,9 +296,6 @@ describe("responsive-navigation-menu adapted surface contracts (inline overlay h
     const capturedDrawerActionsRefs: Array<unknown> = []
     const capturedSheetActionsRefs: Array<unknown> = []
 
-    const actualOverlay = await vi.importActual<
-      typeof import("@/components/ui/responsive-overlay")
-    >("@/components/ui/responsive-overlay")
     const actualDrawer = await vi.importActual<
       typeof import("@/components/ui/drawer")
     >("@/components/ui/drawer")
@@ -380,6 +377,10 @@ describe("responsive-navigation-menu adapted surface contracts (inline overlay h
         </button>
       ),
     }))
+
+    // Load responsive-overlay AFTER mocking drawer/sheet so ResponsiveAdaptedOverlayRoot
+    // binds to the mocked host Drawer and Sheet roots.
+    const actualOverlay = await import("@/components/ui/responsive-overlay")
 
     vi.doMock("@/components/ui/responsive-overlay", () => ({
       ...actualOverlay,

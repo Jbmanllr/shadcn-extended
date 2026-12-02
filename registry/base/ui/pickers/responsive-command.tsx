@@ -16,8 +16,6 @@ import { cn } from "cn"
 import {
   createCommandVisibilityStore,
   createProgrammaticSearchChangeEventDetails,
-  DEFAULT_COMMAND_DIALOG_DESCRIPTION,
-  DEFAULT_COMMAND_DIALOG_TITLE,
   EMPTY_PAGES,
   ResponsiveCommand,
   ResponsiveCommandBreadcrumb,
@@ -87,6 +85,9 @@ import {
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
 import type { Breakpoint } from "@/lib/responsive-engine"
+
+const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
+const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
 
 export {
   createCommandVisibilityStore,

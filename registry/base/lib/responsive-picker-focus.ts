@@ -66,3 +66,48 @@ export function useTouchSafeInitialFocus(
     [popupRef, targetRef],
   )
 }
+
+export function hasLabelProp(
+  value: unknown,
+): value is { readonly label: unknown } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "label" in value &&
+    value.label != null
+  )
+}
+
+export function hasValueProp(
+  value: unknown,
+): value is { readonly value: unknown } {
+  return typeof value === "object" && value !== null && "value" in value
+}
+
+export function isLabeledItemGroup<TItem = unknown>(
+  entry: unknown,
+): entry is { readonly items: readonly TItem[] } {
+  return (
+    typeof entry === "object" &&
+    entry !== null &&
+    "items" in entry &&
+    Array.isArray(entry.items)
+  )
+}
+
+export function flattenLabeledItems<TItem>(
+  data: readonly (TItem | { readonly items: readonly TItem[] })[],
+): readonly TItem[] {
+  if (data.length === 0 || !isLabeledItemGroup<TItem>(data[0])) {
+    return data as readonly TItem[]
+  }
+  const flattened: TItem[] = []
+  for (const group of data) {
+    if (isLabeledItemGroup<TItem>(group)) {
+      for (const item of group.items) {
+        flattened.push(item)
+      }
+    }
+  }
+  return flattened
+}
