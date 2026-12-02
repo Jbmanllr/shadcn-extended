@@ -38,7 +38,12 @@ export function ResponsiveDatePickerDemo() {
         <CalendarIcon data-icon="inline-start" />
         <ResponsiveDatePickerValue placeholder="Pick a date" />
       </ResponsiveDatePickerTrigger>
-      <ResponsiveDatePickerContent align="start">
+      <ResponsiveDatePickerContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        className="lg:w-auto"
+      >
         <ResponsiveDatePickerHeader>
           <ResponsiveDatePickerTitle>Schedule date</ResponsiveDatePickerTitle>
           <ResponsiveDatePickerDescription>

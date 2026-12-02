@@ -1293,4 +1293,203 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
 
     await view.unmount()
   })
+
+  it("fires onOpenChange(true, { reason: 'imperative-action' }) and opens the requested facet when openFacet(name) is called on a closed controlled hub across Drawer and Sheet", async () => {
+    const onOpenChangeSpy = vi.fn()
+    const onValueChangeSpy = vi.fn()
+
+    function ExternalFacetJumpButton() {
+      const { actions } = useResponsiveFilters<HubFilters>()
+      return (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          data-testid="external-open-priority"
+          onClick={() => actions.openFacet("priority")}
+        >
+          Jump to Priority
+        </Button>
+      )
+    }
+
+    function ControlledHubHarness({
+      vetoOpen = false,
+    }: {
+      readonly vetoOpen?: boolean
+    }) {
+      const [open, setOpen] = useState(false)
+      const [filters, setFilters] = useState<HubFilters>({
+        status: ["todo"],
+        priority: null,
+        minScore: null,
+      })
+
+      return (
+        <main className="p-4">
+          <ResponsiveFilters<HubFilters>
+            open={open}
+            onOpenChange={(nextOpen, details) => {
+              onOpenChangeSpy(nextOpen, details.reason)
+              if (nextOpen && vetoOpen) {
+                details.cancel()
+                return
+              }
+              if (!details.isCanceled) {
+                setOpen(nextOpen)
+              }
+            }}
+            value={filters}
+            emptyValue={EMPTY_HUB_FILTERS}
+            onValueChange={(next) => {
+              setFilters(next)
+              onValueChangeSpy(next)
+            }}
+            responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+          >
+            <div className="flex items-center gap-2">
+              <ResponsiveFiltersTrigger data-testid="controlled-hub-trigger" />
+              <ExternalFacetJumpButton />
+            </div>
+            <ResponsiveFiltersContent>
+              <ResponsiveFiltersHeader>
+                <ResponsiveFiltersTitle>
+                  Controlled filters
+                </ResponsiveFiltersTitle>
+              </ResponsiveFiltersHeader>
+              <ResponsiveFiltersList>
+                <ResponsiveFacetedFilter
+                  name="status"
+                  title="Status"
+                  items={STATUS_ITEMS}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent>
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+                <ResponsiveFacetedFilter
+                  name="priority"
+                  title="Priority"
+                  selectionMode="single"
+                  items={PRIORITY_ITEMS}
+                >
+                  <ResponsiveFacetedFilterTrigger />
+                  <ResponsiveFacetedFilterContent>
+                    <ResponsiveFacetedFilterList>
+                      {(item) => (
+                        <ResponsiveFacetedFilterItem
+                          key={item.value}
+                          value={item.value}
+                        >
+                          {item.label}
+                        </ResponsiveFacetedFilterItem>
+                      )}
+                    </ResponsiveFacetedFilterList>
+                  </ResponsiveFacetedFilterContent>
+                </ResponsiveFacetedFilter>
+              </ResponsiveFiltersList>
+              <ResponsiveFiltersFooter>
+                <ResponsiveFiltersCancel />
+                <ResponsiveFiltersApply data-testid="controlled-hub-apply" />
+              </ResponsiveFiltersFooter>
+            </ResponsiveFiltersContent>
+          </ResponsiveFilters>
+        </main>
+      )
+    }
+
+    // 1. Controlled closed hub on Drawer (375x812)
+    await page.viewport(375, 812)
+    const drawerView = await render(<ControlledHubHarness />)
+
+    expect(document.querySelector("[data-filters-content]")).toBeNull()
+    await userEvent.click(drawerView.getByTestId("external-open-priority"))
+
+    expect(onOpenChangeSpy).toHaveBeenCalledWith(true, "imperative-action")
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-filters-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="priority"]',
+        ),
+      )
+      .not.toBeNull()
+
+    await userEvent.click(drawerView.getByRole("option", { name: "High" }))
+    await userEvent.click(
+      document.querySelector('[data-filters-part="facet-done"]') as HTMLElement,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="priority"]',
+        ),
+      )
+      .toBeNull()
+    await userEvent.click(drawerView.getByTestId("controlled-hub-apply"))
+    expect(onValueChangeSpy).toHaveBeenCalledWith({
+      status: ["todo"],
+      priority: "high",
+      minScore: null,
+    })
+    await expect
+      .poll(() => document.querySelector("[data-filters-content]"))
+      .toBeNull()
+    await drawerView.unmount()
+
+    // 2. Controlled closed hub on Sheet (700x812)
+    onOpenChangeSpy.mockClear()
+    await page.viewport(700, 812)
+    const sheetView = await render(<ControlledHubHarness />)
+
+    expect(document.querySelector("[data-filters-content]")).toBeNull()
+    await userEvent.click(sheetView.getByTestId("external-open-priority"))
+
+    expect(onOpenChangeSpy).toHaveBeenCalledWith(true, "imperative-action")
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-filters-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await expect
+      .poll(() =>
+        document.querySelector(
+          '[data-filters-part="facet-content"][data-facet="priority"]',
+        ),
+      )
+      .not.toBeNull()
+
+    const sheetAxe = await runAxe(document.body)
+    expect(sheetAxe.violations).toEqual([])
+    await sheetView.unmount()
+
+    // 3. Controlled hub vetoing openFacet(name) via details.cancel() stays closed
+    onOpenChangeSpy.mockClear()
+    await page.viewport(375, 812)
+    const vetoView = await render(<ControlledHubHarness vetoOpen />)
+
+    await userEvent.click(vetoView.getByTestId("external-open-priority"))
+    await nextFrames(4)
+    expect(onOpenChangeSpy).toHaveBeenCalledWith(true, "imperative-action")
+    expect(document.querySelector("[data-filters-content]")).toBeNull()
+    await vetoView.unmount()
+  })
 })

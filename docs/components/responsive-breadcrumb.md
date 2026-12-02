@@ -59,7 +59,7 @@ export function Example() {
   - Short or static breadcrumbs (where `items.length` never exceeds the minimum threshold, or manual composition without `ResponsiveBreadcrumbItems`) register zero extra `MediaQueryStore` collapse listeners.
 - **Strict `<nav> > <ol> > <li>` DOM validity**: `ResponsiveBreadcrumbMenu` lives inside `ResponsiveBreadcrumbItem` (`<li>`) and portals its **DropdownMenu** / **Drawer** / **Sheet** out of the list so landmarks and list semantics pass `axe-core` cleanly.
 - **Pure-CSS coarse touch hit area**: `ResponsiveBreadcrumbEllipsisTrigger` expands its touch target to `44×44px` via pure CSS pointer media queries with zero `use-input-capability` JS hook dependency.
-- **Router `<Link>` `render` parity**: `ResponsiveBreadcrumbLink` and `ResponsiveBreadcrumbMenuItem` forward Base UI `render` across all three **Surfaces** (`"dropdown"`, **Drawer**, and **Sheet**) so framework router links (`next/link`, React Router, TanStack Router) preserve client-side navigation and close the overlay on click.
+- **Router `<Link>` `render` parity & host `BreadcrumbLink` wrapping**: `ResponsiveBreadcrumbLink` and `ResponsiveBreadcrumbMenuItem` forward Base UI `render` across all three **Surfaces** (`"dropdown"`, **Drawer**, and **Sheet**) so framework router links (`next/link`, React Router, TanStack Router) preserve client-side navigation and close the overlay on click. Collapsed `ResponsiveBreadcrumbItems` merge `segment.href` with both element and function `segment.render` props via `@base-ui/react/merge-props`, and disabled visible segments delegate to unmodified host `BreadcrumbLink`.
 
 ## Composable Parts & Key Exports
 

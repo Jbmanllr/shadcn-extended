@@ -293,7 +293,7 @@ export type ResponsiveFacetedFilterProps<
 
 /**
  * State-agnostic dual-mode faceted filter:
- * - Standalone (`ResponsiveFiltersContext === null`): owns `useSelectionCommit`
+ * - Standalone (outside `<ResponsiveFiltersProvider>`): owns `useSelectionCommit`
  *   and composes `ResponsivePopover` (`"popover" | "drawer" | "sheet"`),
  *   defaulting to `"immediate"` on `"popover"` and `"staged"` on Drawer/Sheet.
  * - Inside `<ResponsiveFilters>`: subscribes to its own slice via
@@ -961,6 +961,7 @@ export function ResponsiveFacetedFilterContent({
   initialFocus: initialFocusProp,
   finalFocus,
   className,
+  innerClassName,
   ref,
   children,
   "aria-label": ariaLabelProp,
@@ -1029,6 +1030,7 @@ export function ResponsiveFacetedFilterContent({
         "gap-0 overflow-hidden p-0 data-[surface=popover]:w-64",
         className,
       )}
+      innerClassName={cn("data-[edge=bottom]:pb-0", innerClassName)}
       {...props}
     >
       <FacetedFilterComboboxBody>{children}</FacetedFilterComboboxBody>

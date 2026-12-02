@@ -107,7 +107,7 @@ export function Example() {
 
 ## Surface, Selection Commit & Dual-Mode Hub Composition
 
-- **Standalone vs hub-aggregated (zero mode booleans)**: `ResponsiveFacetedFilter` reads nullable `ResponsiveFiltersContext` via React 19 `use()`. Standalone, it owns `useSelectionCommit` and composes Tier 1 `ResponsivePopover`. When placed inside `<ResponsiveFilters>` with a `name` key, it automatically binds a slice adapter (`createFilterSliceAdapter`) into the hub's atomic **Staged Draft** — locking to `"popover"` on `"bar"` and delegating to the hub's nested **Drawer** or single-portal **Sheet** drill-down on adapted **Surfaces** with zero duplicated JSX.
+- **Standalone vs hub-aggregated (zero mode booleans)**: `ResponsiveFacetedFilter` reads the enclosing `ResponsiveFiltersProvider` store via `useOptionalResponsiveFilterSlice` and `useOptionalResponsiveFiltersSelector` (zero `O(N)` sibling re-renders). Standalone, it owns `useSelectionCommit` and composes Tier 1 `ResponsivePopover`. When placed inside `<ResponsiveFilters>` with a `name` key, it automatically subscribes to its slice inside the hub's atomic **Staged Draft** — locking to `"popover"` on `"bar"` and delegating to the hub's nested **Drawer** or single-portal **Sheet** drill-down on adapted **Surfaces** with zero duplicated JSX.
 - **Selection Commit defaults (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }` for both `selectionMode="multiple"` (default) and `selectionMode="single"`. Page `ResponsiveFacetedFilterTrigger` badges always read `committedValue` in staged mode so trigger chips never flicker before `Apply`.
 - **`O(1)` indexing, searchless facets & async ergonomics**: `createFacetItems()` pre-indexes options into `Map`s once in `O(n)` for `O(1)` trigger badges and counts. Omit `ResponsiveFacetedFilterInput` cleanly on short 3–5 option facets (focus falls back to the listbox/popup via `createTouchSafeInitialFocus`), or combine `filter={null}`, `ResponsiveFacetedFilterLoading`, `ResponsiveFacetedFilterStatus`, and `ResponsiveFacetedFilterEmpty` for async server-filtered facets.
 
@@ -129,7 +129,7 @@ body {
 }
 ```
 
-When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell and `ResponsivePickerFrame`'s 3-zone layout (pinned `16px` search input, scrollable list, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On **Sheet**, it enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while passing `innerClassName="data-[edge=bottom]:pb-0"` to `ResponsivePopoverContent` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (pinned `16px` search input, scrollable list, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On bottom **Sheet**, outer `ResponsivePopoverContent` bottom padding is likewise neutralized so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
 
 ## Capability Isolation & Inherited Host Primitive Boundaries
 

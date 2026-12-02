@@ -149,7 +149,7 @@ export function ResponsiveSelectDemo() {
             <ResponsiveSelectTrigger className="w-full">
               <ResponsiveSelectValue placeholder="Choose a primary region" />
             </ResponsiveSelectTrigger>
-            <ResponsiveSelectContent>
+            <ResponsiveSelectContent side="bottom">
               <ResponsiveSelectHeader>
                 <ResponsiveSelectTitle>Primary region</ResponsiveSelectTitle>
                 <ResponsiveSelectDescription>

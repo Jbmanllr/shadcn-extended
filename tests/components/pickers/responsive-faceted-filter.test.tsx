@@ -27,7 +27,7 @@ import {
   type FacetOption,
 } from "@/components/ui/responsive-faceted-filter"
 import {
-  ResponsiveFiltersContext,
+  ResponsiveFiltersProvider,
   areFilterRecordsEqual,
   countActiveFilters,
   type HubFacetShellProps,
@@ -630,7 +630,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
   })
 })
 
-describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
+describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
   function createMockHub(options: {
     surface: ResponsiveFiltersSurface
     hasHubState: boolean
@@ -757,7 +757,7 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
     })
 
     const barView = await render(
-      <ResponsiveFiltersContext value={barHub}>
+      <ResponsiveFiltersProvider value={barHub}>
         <ResponsiveFacetedFilter
           name="status"
           title="Status"
@@ -778,7 +778,7 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
             </ResponsiveFacetedFilterList>
           </ResponsiveFacetedFilterContent>
         </ResponsiveFacetedFilter>
-      </ResponsiveFiltersContext>,
+      </ResponsiveFiltersProvider>,
     )
 
     expect(warnSpy).not.toHaveBeenCalled()
@@ -805,7 +805,7 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
     })
 
     const drawerView = await render(
-      <ResponsiveFiltersContext value={drawerHub}>
+      <ResponsiveFiltersProvider value={drawerHub}>
         <ResponsiveFacetedFilter
           name="status"
           title="Status"
@@ -827,7 +827,7 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
             </ResponsiveFacetedFilterList>
           </ResponsiveFacetedFilterContent>
         </ResponsiveFacetedFilter>
-      </ResponsiveFiltersContext>,
+      </ResponsiveFiltersProvider>,
     )
 
     // Trigger is hidden on hub drawer; HubFacetShell renders with live draft count & summary.
@@ -942,5 +942,157 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     expect(popoverDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
 
     await view.unmount()
+  })
+
+  it("applies bottom safe-area and --drawer-keyboard-inset clearance once via ResponsivePickerFrame on standalone bottom Drawer and bottom Sheet", async () => {
+    // 1. Bottom Drawer with staged footer + --drawer-keyboard-inset: 160px
+    await page.viewport(390, 844)
+    const stagedView = await render(
+      <ResponsiveFacetedFilter
+        title="Status"
+        items={STATUS_ITEMS}
+        defaultOpen
+        defaultValue={["todo"]}
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          md: { surface: "sheet", edge: "bottom" },
+          lg: "popover",
+        }}
+      >
+        <ResponsiveFacetedFilterTrigger />
+        <ResponsiveFacetedFilterContent>
+          <ResponsiveFacetedFilterHeader>
+            <ResponsiveFacetedFilterTitle>
+              Bottom clearance
+            </ResponsiveFacetedFilterTitle>
+          </ResponsiveFacetedFilterHeader>
+          <ResponsiveFacetedFilterInput placeholder="Filter status..." />
+          <ResponsiveFacetedFilterList>
+            {(item) => (
+              <ResponsiveFacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </ResponsiveFacetedFilterItem>
+            )}
+          </ResponsiveFacetedFilterList>
+          <ResponsiveFacetedFilterFooter />
+        </ResponsiveFacetedFilterContent>
+      </ResponsiveFacetedFilter>,
+    )
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+    await nextFrames(4)
+
+    const drawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-faceted-filter-content"]',
+    )!
+    const drawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    const drawerScrollBody = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-faceted-filter-scroll-body"]',
+    )!
+    const drawerFooter = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-faceted-filter-footer"]',
+    )!
+
+    drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+
+    expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+    expect(
+      Number.parseFloat(getComputedStyle(drawerScrollBody).paddingBottom),
+    ).toBeLessThan(20)
+
+    const drawerAxe = await runAxe(document.body)
+    expect(drawerAxe.violations).toEqual([])
+
+    // 2. Live resize to bottom Sheet (800x800): outer popover-inner neutralizes bottom padding via data-[edge=bottom]:pb-0
+    await page.viewport(800, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await nextFrames(4)
+
+    const sheetInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
+    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
+    expect(sheetInner.className).not.toContain(
+      "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
+    )
+    expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
+
+    const sheetAxe = await runAxe(document.body)
+    expect(sheetAxe.violations).toEqual([])
+    await stagedView.unmount()
+
+    // 3. Bottom Drawer without footer (immediate mode): scroll body owns the single --drawer-keyboard-inset clearance
+    await page.viewport(390, 844)
+    const immediateView = await render(
+      <ResponsiveFacetedFilter
+        title="Priority"
+        selectionMode="single"
+        commitMode="immediate"
+        items={PRIORITY_ITEMS}
+        defaultOpen
+        defaultValue="high"
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+      >
+        <ResponsiveFacetedFilterTrigger />
+        <ResponsiveFacetedFilterContent>
+          <ResponsiveFacetedFilterHeader>
+            <ResponsiveFacetedFilterTitle>
+              Immediate mode
+            </ResponsiveFacetedFilterTitle>
+          </ResponsiveFacetedFilterHeader>
+          <ResponsiveFacetedFilterList>
+            {(item) => (
+              <ResponsiveFacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </ResponsiveFacetedFilterItem>
+            )}
+          </ResponsiveFacetedFilterList>
+        </ResponsiveFacetedFilterContent>
+      </ResponsiveFacetedFilter>,
+    )
+
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("drawer")
+    await nextFrames(4)
+
+    const immDrawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-faceted-filter-content"]',
+    )!
+    const immDrawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    const immScrollBody = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-faceted-filter-scroll-body"]',
+    )!
+
+    immDrawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+
+    expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(immScrollBody).paddingBottom).toBe("160px")
+
+    await immediateView.unmount()
   })
 })

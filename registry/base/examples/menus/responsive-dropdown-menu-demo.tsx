@@ -47,7 +47,12 @@ export function ResponsiveDropdownMenuDemo() {
       <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
         Actions
       </ResponsiveDropdownMenuTrigger>
-      <ResponsiveDropdownMenuContent align="start" sideOffset={6}>
+      <ResponsiveDropdownMenuContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        className="lg:w-56"
+      >
         <ResponsiveDropdownMenuHeader>
           <ResponsiveDropdownMenuTitle>
             Document Actions
