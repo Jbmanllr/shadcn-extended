@@ -552,6 +552,7 @@ export interface DatePickerBaseActions<TValue = unknown> {
   readonly announce: (value: TValue) => void
   readonly announceCommitted: () => void
   readonly announceEmpty: () => void
+  readonly announceReset: () => void
   readonly syncNumberOfMonths: (months: number) => void
   readonly close: () => void
 }
@@ -630,6 +631,7 @@ export interface DatePickerRootSharedProps<
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   readonly value?: TValue | undefined
   readonly defaultValue?: TValue | undefined
+  readonly resetValue?: TValue | undefined
   readonly onValueChange?: ((value: TValue) => void) | undefined
   readonly required?: boolean | undefined
   readonly open?: boolean | undefined
@@ -703,6 +705,7 @@ export function DatePickerRootBase<
   responsive,
   value,
   defaultValue,
+  resetValue,
   isControlled,
   emptyValue,
   onValueChange,
@@ -837,6 +840,13 @@ export function DatePickerRootBase<
   )
 
   const committedValueRef = useRef<TValue>(initialValue)
+  const initialResetValue: TValue =
+    resetValue !== undefined
+      ? resetValue
+      : defaultValue !== undefined
+        ? defaultValue
+        : emptyValue
+  const resetValueRef = useRef<TValue>(initialResetValue)
 
   const handleSelectionCancel = useCallback(
     (draft: TValue, details?: SelectionCommitOpenChangeDetails) => {
@@ -853,6 +863,7 @@ export function DatePickerRootBase<
   const commit = useSelectionCommit<TValue>({
     value,
     defaultValue,
+    resetValue,
     isControlled,
     emptyValue,
     onValueChange: handleCommitValueChange,
@@ -864,6 +875,7 @@ export function DatePickerRootBase<
     isEqual,
     isEmpty,
     isDraftValid,
+    canClear: required ? false : undefined,
     closeOnCommit: true,
     closeOnImmediateSelect: closeOnSelect,
     requestClose,
@@ -873,7 +885,8 @@ export function DatePickerRootBase<
 
   useIsomorphicLayoutEffect(() => {
     committedValueRef.current = commit.state.committedValue
-  }, [commit.state.committedValue])
+    resetValueRef.current = commit.state.resetValue
+  }, [commit.state.committedValue, commit.state.resetValue])
 
   const getCalendarInitialFocusTarget = useCallback((): HTMLElement | null => {
     const popup = popupRef.current
@@ -977,6 +990,10 @@ export function DatePickerRootBase<
     announce(emptyValue)
   }, [announce, emptyValue])
 
+  const announceReset = useCallback(() => {
+    announce(resetValueRef.current)
+  }, [announce])
+
   const baseActions = useMemo<DatePickerBaseActions<TValue>>(
     () => ({
       setMonth: handleMonthChange,
@@ -984,6 +1001,7 @@ export function DatePickerRootBase<
       announce,
       announceCommitted,
       announceEmpty,
+      announceReset,
       syncNumberOfMonths,
       close: requestClose,
     }),
@@ -991,6 +1009,7 @@ export function DatePickerRootBase<
       announce,
       announceCommitted,
       announceEmpty,
+      announceReset,
       applyPreset,
       handleMonthChange,
       requestClose,
@@ -1726,19 +1745,23 @@ export function DatePickerClearBase({
   onClick,
   ...props
 }: DatePickerActionBaseProps) {
-  const { state, actions } = useDatePickerBase()
+  const { actions } = useDatePickerBase()
   const commit = useSelectionCommitContext()
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
     onClick?.(event)
-    if (!event.defaultPrevented && commit.state.mode === "staged") {
+    if (
+      !event.defaultPrevented &&
+      commit.state.mode === "staged" &&
+      commit.state.canClear
+    ) {
       actions.announceEmpty()
     }
   }
 
   return (
     <SelectionCommitClear
-      disabled={disabled ?? (state.required || commit.state.isEmpty)}
+      disabled={disabled ?? !commit.state.canClear}
       onClick={handleClick}
       {...props}
     />
@@ -1750,11 +1773,16 @@ export function DatePickerResetBase({
   ...props
 }: DatePickerActionBaseProps) {
   const { actions } = useDatePickerBase()
+  const commit = useSelectionCommitContext()
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
     onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.announceCommitted()
+    if (
+      !event.defaultPrevented &&
+      commit.state.mode === "staged" &&
+      commit.state.canReset
+    ) {
+      actions.announceReset()
     }
   }
 

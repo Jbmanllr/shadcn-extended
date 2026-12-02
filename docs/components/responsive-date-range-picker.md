@@ -102,7 +102,7 @@ export function Example() {
 ## Surface, Edge Direction, Half-Range Guard & Selection Commit
 
 - **Adaptive `numberOfMonths` (`2 ↔ 1`)**: defaults to `{ popover: 2, drawer: 1, sheet: 1 }` via `resolveNumberOfMonths`. On **Drawer** and **Sheet**, cells expand to `>= 44px` (`[--cell-size:--spacing(11)]`, clamping safely when `showWeekNumber` adds an 8th column at `360px`), `fixedWeeks` enables automatically, and `bg-transparent` inherits the surface background.
-- **Selection Commit defaults (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`.
+- **Selection Commit defaults & Clear/Reset/Cancel (ADR-0005)**: defaults to `{ native: "immediate", drawer: "staged", sheet: "staged" }`. **Clear** disables when `required` or empty (`canClear`); **Reset** restores `resetValue ?? defaultValue ?? undefined` in both `"immediate"` and `"staged"` modes without closing (announcing the restored `resetValue` once via `getSelectionAnnouncement`); **Cancel** discards the **Staged Draft** back to `committedValue` and closes (and `actions.discard()` discards without closing).
 - **Transient half-range protection**:
   - Defaults `resetOnSelect={true}` and validates drafts (`canCommit`) to complete `{ from, to }` ranges (`undefined` is valid when not `required`).
   - On `"popover"` in `"immediate"` mode, clicking the first date buffers a transient half-range (`staged: false`) so the calendar previews the start date without firing `onValueChange`, closing the popover, or flashing `ResponsiveDateRangePickerFooter`. Clicking the second date commits once and closes; pressing `Escape` discards the half-range cleanly.

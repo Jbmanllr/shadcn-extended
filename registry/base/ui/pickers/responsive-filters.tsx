@@ -78,10 +78,15 @@ export {
   countActiveFilters,
   countFilterSlice,
   createFacetItems,
+  groupFacetOptions,
   useResponsiveFilterSlice,
   useResponsiveFilters,
   type CountActiveFiltersOptions,
+  type FacetGroup,
+  type FacetItemCollection,
+  type FacetOption,
   type FilterRecord,
+  type FilterSliceConstraint,
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
@@ -726,7 +731,7 @@ export function ResponsiveFiltersItem<
         icon={icon}
         activeCount={resolvedCount}
         summary={resolvedSummary}
-        canClear={resolvedCount > 0}
+        canClear={slice.state.canClear}
         onClear={handleClear}
         initialFocusTargetRef={initialFocusTargetRef}
       >

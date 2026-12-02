@@ -1,0 +1,691 @@
+"use client"
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+  type Ref,
+} from "react"
+
+import {
+  isGroupedFacetItems,
+  type FacetGroup,
+  type FacetHighlightReason,
+  type FacetInputChangeReason,
+  type FacetItemCollection,
+  type FacetOption,
+  type FacetVirtualModel,
+} from "@/lib/facet-items"
+
+declare const process: {
+  readonly env: {
+    readonly NODE_ENV?: string
+  }
+}
+
+export function isDevEnvironment(): boolean {
+  try {
+    return process.env.NODE_ENV !== "production"
+  } catch {
+    return false
+  }
+}
+
+export const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
+export function mergeRefs<T>(
+  ...refs: ReadonlyArray<Ref<T> | undefined>
+): (value: T | null) => () => void {
+  return (value: T | null) => {
+    const cleanups: Array<() => void> = []
+
+    for (const ref of refs) {
+      if (ref == null) {
+        continue
+      }
+      if (typeof ref === "function") {
+        const cleanup = ref(value)
+        if (typeof cleanup === "function") {
+          cleanups.push(cleanup)
+        } else if (value !== null) {
+          cleanups.push(() => {
+            ref(null)
+          })
+        }
+      } else {
+        ref.current = value
+        if (value !== null) {
+          cleanups.push(() => {
+            ref.current = null
+          })
+        }
+      }
+    }
+
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup()
+      }
+    }
+  }
+}
+
+export function useMergedRefs<T>(
+  refA: Ref<T> | undefined,
+  refB?: Ref<T> | undefined,
+  refC?: Ref<T> | undefined,
+  refD?: Ref<T> | undefined,
+): (value: T | null) => () => void {
+  return useMemo(
+    () => mergeRefs(refA, refB, refC, refD),
+    [refA, refB, refC, refD],
+  )
+}
+
+interface TitleRegistrationEntry {
+  readonly id?: string | undefined
+}
+
+export interface TitleRegistryResult {
+  readonly titleIds: readonly string[]
+  readonly titleId: string | null
+  readonly hasMountedTitle: boolean
+  readonly registerTitle: (id?: string) => () => void
+}
+
+export function useTitleRegistry(): TitleRegistryResult {
+  const [entries, setEntries] = useState<readonly TitleRegistrationEntry[]>(
+    () => [],
+  )
+
+  const registerTitle = useCallback((id?: string) => {
+    const entry: TitleRegistrationEntry = { id }
+    setEntries((previous) => {
+      if (id !== undefined && previous.some((item) => item.id === id)) {
+        return previous
+      }
+      return [...previous, entry]
+    })
+
+    let unregistered = false
+    return () => {
+      if (unregistered) {
+        return
+      }
+      unregistered = true
+      setEntries((previous) => {
+        const next =
+          id !== undefined
+            ? previous.filter((item) => item.id !== id)
+            : previous.filter((item) => item !== entry)
+        return next.length === previous.length ? previous : next
+      })
+    }
+  }, [])
+
+  const titleIds = useMemo<readonly string[]>(() => {
+    const ids: string[] = []
+    for (const entry of entries) {
+      if (entry.id !== undefined) {
+        ids.push(entry.id)
+      }
+    }
+    return ids
+  }, [entries])
+
+  return {
+    titleIds,
+    titleId: titleIds[0] ?? null,
+    hasMountedTitle: entries.length > 0,
+    registerTitle,
+  }
+}
+
+export type FacetedFilterSelectionMode = "multiple" | "single"
+
+export type FacetedFilterSelectedOrder =
+  "natural" | "pinned-on-open" | "pinned-unmatched"
+
+export type FacetedFilterSurfaceKind = "popover" | "drawer" | "sheet" | "inline"
+
+export type FacetedFilterPickerSurface = "native" | "drawer" | "sheet"
+
+export type FacetedFilterSelectionLimitReason =
+  "min-reached" | "min-blocked" | "max-reached" | "max-blocked"
+
+export interface FacetedFilterSelectionLimitEvent {
+  readonly reason: FacetedFilterSelectionLimitReason
+  readonly limit: number
+  readonly count: number
+  readonly value?: string | undefined
+}
+
+export type FacetedFilterItemLock = "min" | "max" | undefined
+
+export interface NormalizedFacetSelectionBounds {
+  readonly min: number
+  readonly max: number | undefined
+  readonly isExactCountMultiple: boolean
+  readonly warnings: readonly string[]
+}
+
+export const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
+
+const SELECTED_SYNTHETIC_GROUP_VALUE = "__selected__"
+
+export function toFacetValuesArray(value: unknown): readonly string[] {
+  if (Array.isArray(value)) {
+    const deduped: string[] = []
+    const seen = new Set<string>()
+    for (const entry of value) {
+      if (typeof entry === "string" && !seen.has(entry)) {
+        seen.add(entry)
+        deduped.push(entry)
+      }
+    }
+    return deduped.length === 0 ? EMPTY_STRING_VALUES : deduped
+  }
+  if (typeof value === "string" && value.length > 0) {
+    return [value]
+  }
+  return EMPTY_STRING_VALUES
+}
+
+export function areFacetStringArraysEqual(
+  a: readonly string[],
+  b: readonly string[],
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a.length !== b.length) {
+    return false
+  }
+  const setA = new Set(a)
+  if (setA.size !== b.length) {
+    return false
+  }
+  for (const entry of b) {
+    if (!setA.has(entry)) {
+      return false
+    }
+  }
+  return true
+}
+
+export function normalizeFacetSelectionBounds(
+  selectionMode: FacetedFilterSelectionMode,
+  minSelectionProp: number | undefined,
+  maxSelectionProp: number | undefined,
+): NormalizedFacetSelectionBounds {
+  const warnings: string[] = []
+
+  let min = 0
+  if (minSelectionProp !== undefined) {
+    if (!Number.isFinite(minSelectionProp) || minSelectionProp < 0) {
+      warnings.push(
+        `[shadcn-extended] FacetedFilter: Invalid minSelection (${String(minSelectionProp)}); clamping to 0.`,
+      )
+      min = 0
+    } else if (!Number.isInteger(minSelectionProp)) {
+      min = Math.floor(minSelectionProp)
+      warnings.push(
+        `[shadcn-extended] FacetedFilter: Non-integer minSelection (${String(minSelectionProp)}); flooring to ${min}.`,
+      )
+    } else {
+      min = minSelectionProp
+    }
+  }
+
+  if (selectionMode === "single") {
+    if (min > 1) {
+      warnings.push(
+        `[shadcn-extended] FacetedFilter: minSelection (${min}) exceeds 1 in single mode; clamping to 1.`,
+      )
+      min = 1
+    }
+    return {
+      min,
+      max: 1,
+      isExactCountMultiple: false,
+      warnings,
+    }
+  }
+
+  let max: number | undefined
+  if (maxSelectionProp !== undefined) {
+    if (!Number.isFinite(maxSelectionProp) || maxSelectionProp < 0) {
+      warnings.push(
+        `[shadcn-extended] FacetedFilter: Invalid maxSelection (${String(maxSelectionProp)}); clamping to 0.`,
+      )
+      max = 0
+    } else if (!Number.isInteger(maxSelectionProp)) {
+      max = Math.floor(maxSelectionProp)
+      warnings.push(
+        `[shadcn-extended] FacetedFilter: Non-integer maxSelection (${String(maxSelectionProp)}); flooring to ${max}.`,
+      )
+    } else {
+      max = maxSelectionProp
+    }
+  }
+
+  if (max !== undefined && min > max) {
+    warnings.push(
+      `[shadcn-extended] FacetedFilter: minSelection (${min}) exceeds maxSelection (${max}); clamping effective minimum to ${max}.`,
+    )
+    min = max
+  }
+
+  return {
+    min,
+    max,
+    isExactCountMultiple: max !== undefined && min === max && min > 1,
+    warnings,
+  }
+}
+
+export function isFacetValueValidForBounds(
+  values: readonly string[],
+  bounds: Pick<NormalizedFacetSelectionBounds, "min" | "max">,
+): boolean {
+  if (values.length < bounds.min) {
+    return false
+  }
+  if (bounds.max !== undefined && values.length > bounds.max) {
+    return false
+  }
+  return true
+}
+
+export function defaultFormatSelectionLimit(
+  event: FacetedFilterSelectionLimitEvent,
+): string {
+  const unit = event.limit === 1 ? "option" : "options"
+  switch (event.reason) {
+    case "max-reached":
+      return `Maximum of ${event.limit} ${unit} selected.`
+    case "max-blocked":
+      return `You can select at most ${event.limit} ${unit}.`
+    case "min-reached":
+      return `Minimum of ${event.limit} ${unit} selected.`
+    case "min-blocked":
+      return `Select at least ${event.limit} ${unit}.`
+  }
+}
+
+export function mapBaseInputReason(reason: string): FacetInputChangeReason {
+  switch (reason) {
+    case "input-change":
+      return "input-change"
+    case "clear-press":
+    case "input-clear":
+      return "clear-button"
+    case "escape-key":
+      return "escape"
+    default:
+      return "none"
+  }
+}
+
+export function mapBaseHighlightReason(reason: string): FacetHighlightReason {
+  if (reason === "keyboard" || reason === "pointer") {
+    return reason
+  }
+  return "none"
+}
+
+export function hasOptionMetadataChanged(
+  prev: FacetOption<string> | undefined,
+  next: FacetOption<string>,
+): boolean {
+  if (prev === undefined) {
+    return true
+  }
+  return (
+    prev.label !== next.label ||
+    prev.icon !== next.icon ||
+    prev.count !== next.count ||
+    prev.disabled !== next.disabled
+  )
+}
+
+export interface OrderedFacetDataResult {
+  readonly data:
+    readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[]
+  readonly isGrouped: boolean
+  readonly pinnedOutOfWindowCount: number
+  readonly leafCount: number
+}
+
+export function buildOrderedFacetData(params: {
+  readonly collection: FacetItemCollection<FacetOption<string>, string> | null
+  readonly selectedOrder: FacetedFilterSelectedOrder
+  readonly pinnedSnapshot: readonly string[]
+  readonly draftValues: readonly string[]
+  readonly inputValue: string
+  readonly selectedGroupLabel: ReactNode
+  readonly resolveOptionForValue: (value: string) => FacetOption<string>
+}): OrderedFacetDataResult {
+  const {
+    collection,
+    selectedOrder,
+    pinnedSnapshot,
+    draftValues,
+    inputValue,
+    selectedGroupLabel,
+    resolveOptionForValue,
+  } = params
+
+  const isEmptyQuery = inputValue.trim().length === 0
+
+  if (collection === null) {
+    if (
+      isEmptyQuery &&
+      (selectedOrder === "pinned-unmatched" ||
+        selectedOrder === "pinned-on-open")
+    ) {
+      const sourceValues =
+        selectedOrder === "pinned-on-open" ? pinnedSnapshot : draftValues
+      if (sourceValues.length > 0) {
+        const syntheticItems = sourceValues.map(resolveOptionForValue)
+        return {
+          data: syntheticItems,
+          isGrouped: false,
+          pinnedOutOfWindowCount: syntheticItems.length,
+          leafCount: syntheticItems.length,
+        }
+      }
+    }
+    return {
+      data: [],
+      isGrouped: false,
+      pinnedOutOfWindowCount: 0,
+      leafCount: 0,
+    }
+  }
+
+  if (selectedOrder === "natural") {
+    return {
+      data: collection.isGrouped ? collection.groups : collection.items,
+      isGrouped: collection.isGrouped,
+      pinnedOutOfWindowCount: 0,
+      leafCount: collection.items.length,
+    }
+  }
+
+  if (selectedOrder === "pinned-unmatched") {
+    if (!isEmptyQuery || draftValues.length === 0) {
+      return {
+        data: collection.isGrouped ? collection.groups : collection.items,
+        isGrouped: collection.isGrouped,
+        pinnedOutOfWindowCount: 0,
+        leafCount: collection.items.length,
+      }
+    }
+
+    const unmatchedItems: FacetOption<string>[] = []
+    for (const val of draftValues) {
+      if (!collection.has(val)) {
+        unmatchedItems.push(resolveOptionForValue(val))
+      }
+    }
+
+    if (unmatchedItems.length === 0) {
+      return {
+        data: collection.isGrouped ? collection.groups : collection.items,
+        isGrouped: collection.isGrouped,
+        pinnedOutOfWindowCount: 0,
+        leafCount: collection.items.length,
+      }
+    }
+
+    if (collection.isGrouped) {
+      const syntheticGroup: FacetGroup<FacetOption<string>> = {
+        value: SELECTED_SYNTHETIC_GROUP_VALUE,
+        label: selectedGroupLabel,
+        items: unmatchedItems,
+      }
+      return {
+        data: [syntheticGroup, ...collection.groups],
+        isGrouped: true,
+        pinnedOutOfWindowCount: unmatchedItems.length,
+        leafCount: collection.items.length + unmatchedItems.length,
+      }
+    }
+
+    return {
+      data: [...unmatchedItems, ...collection.items],
+      isGrouped: false,
+      pinnedOutOfWindowCount: unmatchedItems.length,
+      leafCount: collection.items.length + unmatchedItems.length,
+    }
+  }
+
+  // selectedOrder === "pinned-on-open"
+  if (pinnedSnapshot.length === 0) {
+    return {
+      data: collection.isGrouped ? collection.groups : collection.items,
+      isGrouped: collection.isGrouped,
+      pinnedOutOfWindowCount: 0,
+      leafCount: collection.items.length,
+    }
+  }
+
+  const pinnedSet = new Set(pinnedSnapshot)
+  const unmatchedPinned: FacetOption<string>[] = []
+  if (isEmptyQuery) {
+    for (const val of pinnedSnapshot) {
+      if (!collection.has(val)) {
+        unmatchedPinned.push(resolveOptionForValue(val))
+      }
+    }
+  }
+
+  if (collection.isGrouped) {
+    const reorderedGroups: FacetGroup<FacetOption<string>>[] = []
+    if (unmatchedPinned.length > 0) {
+      reorderedGroups.push({
+        value: SELECTED_SYNTHETIC_GROUP_VALUE,
+        label: selectedGroupLabel,
+        items: unmatchedPinned,
+      })
+    }
+    for (const group of collection.groups) {
+      const pinnedInGroup: FacetOption<string>[] = []
+      const unpinnedInGroup: FacetOption<string>[] = []
+      for (const item of group.items) {
+        if (pinnedSet.has(item.value)) {
+          pinnedInGroup.push(item)
+        } else {
+          unpinnedInGroup.push(item)
+        }
+      }
+      reorderedGroups.push({
+        value: group.value,
+        label: group.label,
+        items:
+          pinnedInGroup.length > 0
+            ? [...pinnedInGroup, ...unpinnedInGroup]
+            : group.items,
+      })
+    }
+    return {
+      data: reorderedGroups,
+      isGrouped: true,
+      pinnedOutOfWindowCount: unmatchedPinned.length,
+      leafCount: collection.items.length + unmatchedPinned.length,
+    }
+  }
+
+  const pinnedFlat: FacetOption<string>[] = []
+  const unpinnedFlat: FacetOption<string>[] = []
+  for (const item of collection.items) {
+    if (pinnedSet.has(item.value)) {
+      pinnedFlat.push(item)
+    } else {
+      unpinnedFlat.push(item)
+    }
+  }
+
+  return {
+    data: [...unmatchedPinned, ...pinnedFlat, ...unpinnedFlat],
+    isGrouped: false,
+    pinnedOutOfWindowCount: unmatchedPinned.length,
+    leafCount: collection.items.length + unmatchedPinned.length,
+  }
+}
+
+export function countFacetLeafItems(
+  items: readonly (FacetOption<string> | FacetGroup<FacetOption<string>>)[],
+): number {
+  if (items.length === 0) {
+    return 0
+  }
+  if (
+    isGroupedFacetItems(items as readonly FacetGroup<FacetOption<string>>[])
+  ) {
+    let total = 0
+    for (const group of items as readonly FacetGroup<FacetOption<string>>[]) {
+      total += group.items.length
+    }
+    return total
+  }
+  return items.length
+}
+
+/**
+ * Computes the canonical `aria-setsize` value for virtualized or paginated
+ * facet options:
+ * - `undefined` when neither `virtualized` nor `hasMore` is active.
+ * - `Math.max(leafCount, totalCount + pinnedOutOfWindowCount)` when a valid
+ *   server `totalCount` is known (preserving `1 <= posinset <= setsize`).
+ * - `-1` when `hasMore` is true and `totalCount` is unknown.
+ * - `leafCount` for complete virtualized lists.
+ */
+export function computeFacetAriaSetSize(params: {
+  readonly virtualized: boolean
+  readonly hasMore: boolean
+  readonly leafCount: number
+  readonly totalCount: number | undefined
+  readonly pinnedOutOfWindowCount: number
+}): number | undefined {
+  const {
+    virtualized,
+    hasMore,
+    leafCount,
+    totalCount,
+    pinnedOutOfWindowCount,
+  } = params
+  if (!virtualized && !hasMore) {
+    return undefined
+  }
+  if (
+    totalCount !== undefined &&
+    Number.isFinite(totalCount) &&
+    totalCount >= 0
+  ) {
+    return Math.max(
+      leafCount,
+      Math.floor(totalCount) + Math.max(0, pinnedOutOfWindowCount),
+    )
+  }
+  if (hasMore) {
+    return -1
+  }
+  return leafCount
+}
+
+const MAX_ACTIVE_INDEX_SYNC_FRAMES = 4
+
+export function scheduleFacetSyncFrames(
+  attemptSync: () => boolean,
+  deferToNextFrame = false,
+): () => void {
+  if (!deferToNextFrame && attemptSync()) {
+    return () => {}
+  }
+
+  if (typeof requestAnimationFrame !== "function") {
+    attemptSync()
+    return () => {}
+  }
+
+  let cancelled = false
+  let frameId: number | null = null
+  let remainingFrames = MAX_ACTIVE_INDEX_SYNC_FRAMES
+
+  const tick = () => {
+    frameId = null
+    if (cancelled) {
+      return
+    }
+    if (attemptSync()) {
+      return
+    }
+    remainingFrames -= 1
+    if (remainingFrames > 0) {
+      frameId = requestAnimationFrame(tick)
+    }
+  }
+
+  frameId = requestAnimationFrame(tick)
+
+  return () => {
+    cancelled = true
+    if (frameId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frameId)
+      frameId = null
+    }
+  }
+}
+
+export function extractFacetErrorAnnouncement(
+  error: unknown,
+  errorLabel: ReactNode | ((err: unknown) => ReactNode) | undefined,
+): string {
+  if (typeof errorLabel === "string" && errorLabel.length > 0) {
+    return errorLabel
+  }
+  if (typeof errorLabel === "function") {
+    const rendered = errorLabel(error)
+    if (typeof rendered === "string" && rendered.length > 0) {
+      return rendered
+    }
+  }
+  if (error instanceof Error && error.message.length > 0) {
+    return `Failed to load more options: ${error.message}`
+  }
+  return "Failed to load more options."
+}
+
+export function extractFacetLeafItems<TItem extends FacetOption<string>>(
+  model: FacetVirtualModel<TItem> | undefined,
+  filtered:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | readonly (TItem | FacetGroup<TItem>)[],
+): readonly TItem[] {
+  if (model !== undefined) {
+    const leaves: TItem[] = []
+    for (const row of model.rows) {
+      if (row.kind === "item") {
+        leaves.push(row.item)
+      }
+    }
+    return leaves
+  }
+  if (isGroupedFacetItems(filtered as readonly FacetGroup<TItem>[])) {
+    const leaves: TItem[] = []
+    for (const group of filtered as readonly FacetGroup<TItem>[]) {
+      for (const item of group.items) {
+        leaves.push(item)
+      }
+    }
+    return leaves
+  }
+  return filtered as readonly TItem[]
+}

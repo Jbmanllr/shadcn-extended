@@ -12,7 +12,10 @@ import {
   validateManifestFilesCoverage,
   validateManifestRegistryDependency,
 } from "../../../scripts/check-registry-invariants.mjs"
-import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
+import {
+  resolveTransitiveRegistryGraph,
+  validateCapabilityIsolation,
+} from "../../../scripts/lib/capability-isolation.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
@@ -107,6 +110,48 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     const registry = assembleRegistryObject()
     expect(validateCapabilityIsolation(registry.items)).toEqual([])
 
+    const itemsByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemsByName.set(item.name, item)
+      }
+    }
+    const facetedGraph = resolveTransitiveRegistryGraph(
+      "faceted-filter",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(facetedGraph.found).toBe(true)
+    expect(facetedGraph.registryDependencies.has("facet-items")).toBe(true)
+    expect(facetedGraph.registryDependencies.has("popover")).toBe(true)
+    expect(facetedGraph.registryDependencies.has("drawer")).toBe(false)
+    expect(facetedGraph.registryDependencies.has("sheet")).toBe(false)
+    expect(facetedGraph.registryDependencies.has("responsive-overlay")).toBe(
+      false,
+    )
+    expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
+      false,
+    )
+    expect(
+      facetedGraph.registryDependencies.has("responsive-filters-context"),
+    ).toBe(false)
+
+    const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
+      "responsive-faceted-filter",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(responsiveFacetedGraph.found).toBe(true)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("faceted-filter"),
+    ).toBe(true)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("use-async-facet-items"),
+    ).toBe(false)
+    expect(
+      responsiveFacetedGraph.registryDependencies.has("use-virtual-facet-list"),
+    ).toBe(false)
+
     const leakyItems = [
       {
         name: "responsive-faceted-filter",
@@ -120,6 +165,8 @@ describe("check-registry-invariants Tier 2 static rules", () => {
           "Jbmanllr/shadcn-extended/responsive-filters",
           "Jbmanllr/shadcn-extended/responsive-action-sheet",
           "Jbmanllr/shadcn-extended/responsive-command",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
         ],
       },
       {
@@ -159,6 +206,20 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     expect(
       errors.some(
         (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("use-async-facet-items"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
+          e.includes("responsive-faceted-filter") &&
+          e.includes("use-virtual-facet-list"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (e) =>
           e.includes("responsive-command") && e.includes("selection-commit"),
       ),
     ).toBe(true)
@@ -178,6 +239,178 @@ describe("check-registry-invariants Tier 2 static rules", () => {
           e.includes("responsive-context-menu") && e.includes("dropdown-menu"),
       ),
     ).toBe(true)
+
+    const poisonedFacetedFilter = [
+      {
+        name: "faceted-filter",
+        dependencies: ["@tanstack/react-query", "swr"],
+        registryDependencies: [
+          "drawer",
+          "sheet",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/selection-commit",
+          "Jbmanllr/shadcn-extended/responsive-filters-context",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+        ],
+      },
+    ]
+
+    const ffErrors = validateCapabilityIsolation(poisonedFacetedFilter)
+    for (const forbidden of [
+      "drawer",
+      "sheet",
+      "responsive-overlay",
+      "selection-commit",
+      "responsive-filters-context",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+      "@tanstack/react-query",
+      "swr",
+    ]) {
+      expect(
+        ffErrors.some(
+          (e) => e.includes("faceted-filter") && e.includes(forbidden),
+        ),
+        `Expected faceted-filter isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+
+    const virtualHookGraph = resolveTransitiveRegistryGraph(
+      "use-virtual-facet-list",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(virtualHookGraph.found).toBe(true)
+    expect(Array.from(virtualHookGraph.registryDependencies)).toEqual([
+      "facet-items",
+    ])
+    expect(virtualHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
+      false,
+    )
+    expect(virtualHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+      false,
+    )
+
+    const poisonedVirtualHook = [
+      {
+        name: "use-virtual-facet-list",
+        type: "registry:hook",
+        dependencies: ["@tanstack/react-virtual", "swr"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/facet-items",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+          "Jbmanllr/shadcn-extended/custom-ui-widget",
+        ],
+        files: [
+          {
+            path: "registry/base/hooks/use-virtual-facet-list.ts",
+            content: [
+              'import { Combobox } from "@base-ui/react/combobox"',
+              'import { Check } from "lucide-react"',
+              "export { Combobox, Check }",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "custom-ui-widget",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+
+    const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
+    for (const forbidden of [
+      "faceted-filter",
+      "responsive-faceted-filter",
+      "use-async-facet-items",
+      "custom-ui-widget",
+      "@base-ui/react/combobox",
+      "lucide-react",
+      "@tanstack/react-virtual",
+      "swr",
+    ]) {
+      expect(
+        virtualHookErrors.some(
+          (e) => e.includes("use-virtual-facet-list") && e.includes(forbidden),
+        ),
+        `Expected capability isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+
+    const asyncHookGraph = resolveTransitiveRegistryGraph(
+      "use-async-facet-items",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(asyncHookGraph.found).toBe(true)
+    expect(Array.from(asyncHookGraph.registryDependencies)).toEqual([
+      "facet-items",
+    ])
+    expect(asyncHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
+      false,
+    )
+    expect(asyncHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+      false,
+    )
+
+    const poisonedAsyncHook = [
+      {
+        name: "use-async-facet-items",
+        type: "registry:hook",
+        dependencies: ["@tanstack/react-query", "swr"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+          "Jbmanllr/shadcn-extended/faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/custom-ui-widget",
+        ],
+        files: [
+          {
+            path: "registry/base/hooks/use-async-facet-items.ts",
+            content: [
+              'import { Combobox } from "@base-ui/react/combobox"',
+              'import { Search } from "lucide-react"',
+              "export { Combobox, Search }",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "custom-ui-widget",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+
+    const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
+    for (const forbidden of [
+      "faceted-filter",
+      "responsive-faceted-filter",
+      "use-virtual-facet-list",
+      "responsive-overlay",
+      "custom-ui-widget",
+      "@base-ui/react/combobox",
+      "lucide-react",
+      "@tanstack/react-query",
+      "swr",
+    ]) {
+      expect(
+        asyncHookErrors.some(
+          (e) => e.includes("use-async-facet-items") && e.includes(forbidden),
+        ),
+        `Expected capability isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
   })
 
   it("extracts import specifiers via TypeScript AST without false positives in comments or strings", () => {
@@ -223,6 +456,34 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         "@/components/ui/responsive-overlay",
       ),
     ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-virtual-facet-list.ts",
+        "@/components/ui/faceted-filter",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-virtual-facet-list.ts",
+        "@/lib/facet-items",
+      ),
+    ).toBeNull()
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-async-facet-items.ts",
+        "@/components/ui/faceted-filter",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-async-facet-items.ts",
+        "@/lib/facet-items",
+      ),
+    ).toBeNull()
 
     expect(
       validateLayerImport(

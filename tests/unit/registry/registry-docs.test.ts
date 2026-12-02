@@ -46,12 +46,15 @@ const ALL_TIER1_ITEMS = [
 ] as const
 
 const TIER2_INTERNAL_ITEMS = [
+  "facet-items",
   "keyboard-shortcut-store",
   "responsive-filters-context",
   "responsive-picker-frame",
   "selection-commit",
   "date-picker-base",
 ] as const
+
+const TIER2_STANDALONE_COMPONENTS = ["faceted-filter"] as const
 
 const TIER2_PUBLIC_OVERLAYS = [
   "responsive-combobox",
@@ -64,7 +67,13 @@ const TIER2_PUBLIC_OVERLAYS = [
   "responsive-filters",
 ] as const
 
+const TIER2_PUBLIC_HOOKS = [
+  "use-async-facet-items",
+  "use-virtual-facet-list",
+] as const
+
 const TIER2_DEMOS = [
+  "faceted-filter-demo",
   "responsive-combobox-demo",
   "responsive-command-demo",
   "responsive-date-picker-demo",
@@ -77,7 +86,9 @@ const TIER2_DEMOS = [
 
 const ALL_TIER2_ITEMS = [
   ...TIER2_INTERNAL_ITEMS,
+  ...TIER2_STANDALONE_COMPONENTS,
   ...TIER2_PUBLIC_OVERLAYS,
+  ...TIER2_PUBLIC_HOOKS,
   ...TIER2_DEMOS,
 ] as const
 
@@ -274,11 +285,46 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
     expect(selectDoc).toContain("ResponsiveCombobox")
   })
 
-  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 21 Tier 2 registry items", () => {
+  it("ships Markdown docs for Tier 2 standalone non-responsive components using GLOSSARY vocabulary", () => {
+    for (const componentName of TIER2_STANDALONE_COMPONENTS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${componentName}.md`,
+      )
+      expect(fs.existsSync(docPath), `Missing doc: ${docPath}`).toBe(true)
+
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toMatch(/base-\*/)
+      expect(content).toMatch(/host primitive/i)
+      expect(content).toContain("FacetedFilter")
+      expect(content).toContain("FacetedFilterInline")
+      expect(content).toContain("useAsyncFacetItems")
+      expect(content).toContain("useVirtualFacetList")
+      expect(content).toContain("@tanstack/react-query")
+      expect(content).toContain("useInfiniteQuery")
+      expect(content).toContain("@tanstack/react-virtual")
+      expect(content).toContain("FacetedFilterLoadMore")
+      expect(content).toContain("resetValue")
+      expect(content).not.toMatch(/\bbottom sheet\b/i)
+      expect(content).not.toMatch(/\bslide-over\b/i)
+      expect(content).not.toMatch(/\bsave mode\b/i)
+      expect(content).not.toMatch(/\bconfirmation mode\b/i)
+      expect(content).not.toMatch(/\bpending mode\b/i)
+      expect(content).not.toMatch(/\bmobile menu\b/i)
+    }
+  })
+
+  it("publishes public/llms.txt indexing all Tier 2 component docs and all 26 Tier 2 registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     const content = fs.readFileSync(llmsPath, "utf8")
+    expect(ALL_TIER2_ITEMS).toHaveLength(26)
 
-    for (const componentName of TIER2_PUBLIC_OVERLAYS) {
+    for (const componentName of [
+      ...TIER2_STANDALONE_COMPONENTS,
+      ...TIER2_PUBLIC_OVERLAYS,
+    ]) {
       expect(content).toContain(`docs/components/${componentName}.md`)
     }
 
@@ -562,7 +608,8 @@ describe("Dynamic registry documentation coverage (all public registry:ui items)
         !internalItems.has(item.name),
     )
 
-    expect(publicUiItems.length).toBeGreaterThanOrEqual(20)
+    expect(registry.items).toHaveLength(57)
+    expect(publicUiItems.length).toBeGreaterThanOrEqual(21)
 
     for (const item of publicUiItems) {
       const name = String(item.name)

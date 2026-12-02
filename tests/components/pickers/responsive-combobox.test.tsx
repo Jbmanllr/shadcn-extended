@@ -175,12 +175,14 @@ function PatternASingleHarness({
 
 function PatternAMultiHarness({
   initialValue = ["next", "vite"],
+  resetValue,
   dismissPolicy = "discard",
   onValueChange,
   onCancel,
   onDirtyDismissAttempt,
 }: {
   readonly initialValue?: string[]
+  readonly resetValue?: string[]
   readonly dismissPolicy?: StagedDismissPolicy
   readonly onValueChange?: (next: string[]) => void
   readonly onCancel?: (draft: string[]) => void
@@ -195,6 +197,7 @@ function PatternAMultiHarness({
         multiple
         items={FRAMEWORK_ITEMS}
         value={value}
+        resetValue={resetValue ?? initialValue}
         onValueChange={(next) => {
           setValue(next)
           onValueChange?.(next)
@@ -501,7 +504,7 @@ describe("ResponsiveCombobox Pattern A multi-select and Staged Draft", () => {
     expect(onValueChange).not.toHaveBeenCalled()
     expect(queryComboboxContent()).not.toBeNull()
 
-    // Reset reverts Staged Draft back to committed ("next") without closing.
+    // Reset restores configured resetValue ("next") without closing.
     await userEvent.click(view.getByRole("button", { name: "Reset" }))
     expect(onValueChange).not.toHaveBeenCalled()
     expect(summaryChips?.textContent).toContain("Next.js")
@@ -1662,5 +1665,92 @@ describe("ResponsiveCombobox input cancelation, post-exit reset, and valid trigg
 
       await chipsView.unmount()
     }
+  })
+
+  it("restores uncontrolled defaultValue on Reset (despite local uncontrolled state) and supports immediate-mode resetValue", async () => {
+    await page.viewport(390, 844)
+    const onUncontrolledChange = vi.fn()
+
+    const uncontrolledView = await render(
+      <main className="p-4">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["next"]}
+          onValueChange={onUncontrolledChange}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxTrigger data-testid="uncontrolled-reset-trigger">
+            <ResponsiveComboboxValue placeholder="Pick frameworks" />
+          </ResponsiveComboboxTrigger>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle>Frameworks</ResponsiveComboboxTitle>
+            </ResponsiveComboboxHeader>
+            <ResponsiveComboboxInput placeholder="Filter frameworks..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+            <ResponsiveComboboxFooter>
+              <ResponsiveComboboxClear />
+              <ResponsiveComboboxReset />
+              <ResponsiveComboboxApply />
+            </ResponsiveComboboxFooter>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    await userEvent.click(
+      uncontrolledView.getByTestId("uncontrolled-reset-trigger"),
+    )
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("drawer")
+
+    // Clear draft, then click Reset -> MUST restore defaultValue ("next"), NOT stay empty!
+    await userEvent.click(
+      uncontrolledView.getByRole("button", { name: "Clear" }),
+    )
+    const resetBtn = uncontrolledView
+      .getByRole("button", { name: "Reset" })
+      .element() as HTMLButtonElement
+    expect(resetBtn.disabled).toBe(false)
+    await userEvent.click(resetBtn)
+    expect(resetBtn.disabled).toBe(true)
+
+    // Select Vite, Apply, reopen, and click Reset -> restores defaultValue ("next") in draft!
+    await userEvent.click(
+      uncontrolledView.getByRole("option", { name: "Vite" }),
+    )
+    await userEvent.click(
+      uncontrolledView.getByRole("button", { name: "Apply" }),
+    )
+    expect(onUncontrolledChange.mock.calls.at(-1)?.[0]).toEqual([
+      "next",
+      "vite",
+    ])
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+
+    await userEvent.click(
+      uncontrolledView.getByTestId("uncontrolled-reset-trigger"),
+    )
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("drawer")
+    const resetBtnReopened = uncontrolledView
+      .getByRole("button", { name: "Reset" })
+      .element() as HTMLButtonElement
+    expect(resetBtnReopened.disabled).toBe(false)
+    await userEvent.click(resetBtnReopened)
+    await userEvent.click(
+      uncontrolledView.getByRole("button", { name: "Apply" }),
+    )
+    expect(onUncontrolledChange.mock.calls.at(-1)?.[0]).toEqual(["next"])
+    await uncontrolledView.unmount()
   })
 })

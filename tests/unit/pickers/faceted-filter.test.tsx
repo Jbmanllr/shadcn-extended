@@ -1,0 +1,557 @@
+import { renderToString } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import {
+  FacetedFilter,
+  FacetedFilterClear,
+  FacetedFilterClose,
+  FacetedFilterCollection,
+  FacetedFilterContent,
+  FacetedFilterDescription,
+  FacetedFilterEmpty,
+  FacetedFilterError,
+  FacetedFilterFooter,
+  FacetedFilterGroup,
+  FacetedFilterGroupLabel,
+  FacetedFilterHeader,
+  FacetedFilterInline,
+  FacetedFilterInput,
+  FacetedFilterItem,
+  FacetedFilterList,
+  FacetedFilterLoading,
+  FacetedFilterReset,
+  FacetedFilterRetry,
+  FacetedFilterSelectAll,
+  FacetedFilterSeparator,
+  FacetedFilterStatus,
+  FacetedFilterTitle,
+  FacetedFilterTrigger,
+  FacetedFilterTriggerBadges,
+  FacetedFilterTriggerClear,
+  FacetedFilterTriggerGroup,
+  createFacetItems,
+  groupFacetOptions,
+  useFacetedFilter,
+  type FacetGroup,
+  type FacetOption,
+} from "@/components/ui/faceted-filter"
+import {
+  buildOrderedFacetData,
+  isFacetValueValidForBounds,
+  normalizeFacetSelectionBounds,
+} from "@/lib/faceted-filter-helpers"
+import { FacetedFilterDemo } from "../../../registry/base/examples/pickers/faceted-filter-demo"
+
+const STATUS_OPTIONS: readonly FacetOption[] = [
+  { value: "backlog", label: "Backlog", count: 0 },
+  { value: "todo", label: "Todo", count: 8 },
+  { value: "in-progress", label: "In Progress", count: 5 },
+  { value: "done", label: "Done", count: 21 },
+]
+
+const STATUS_ITEMS = createFacetItems(STATUS_OPTIONS)
+
+const PRIORITY_ITEMS = createFacetItems([
+  { value: "low", label: "Low" },
+  { value: "medium", label: "Medium" },
+  { value: "high", label: "High" },
+])
+
+const GROUPED_ITEMS = createFacetItems([
+  {
+    value: "active",
+    label: "Active",
+    items: [
+      { value: "todo", label: "Todo", count: 8 },
+      { value: "in-progress", label: "In Progress", count: 5 },
+    ],
+  },
+  {
+    value: "closed",
+    label: "Closed",
+    items: [
+      { value: "done", label: "Done", count: 21 },
+      { value: "canceled", label: "Canceled", count: 0 },
+    ],
+  },
+] satisfies readonly FacetGroup[])
+
+function CustomTriggerProbe() {
+  const { state } = useFacetedFilter()
+  return (
+    <FacetedFilterTrigger
+      render={<button type="button" data-custom-trigger="" />}
+    >
+      <span>{state.title}</span>
+      <FacetedFilterTriggerBadges maxBadges={1} />
+    </FacetedFilterTrigger>
+  )
+}
+
+describe("FacetedFilter & FacetedFilterInline SSR", () => {
+  it("renders default trigger with O(1) badges, preserved host data-slots, and split-button quick clear", () => {
+    const html = renderToString(
+      <FacetedFilter
+        title="Status"
+        items={STATUS_ITEMS}
+        defaultValue={["backlog", "todo", "in-progress"]}
+      >
+        <FacetedFilterTriggerGroup>
+          <FacetedFilterTrigger maxBadges={2} />
+          <FacetedFilterTriggerClear />
+        </FacetedFilterTriggerGroup>
+        <FacetedFilterContent>
+          <FacetedFilterInput placeholder="Filter status..." />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem
+                key={item.value}
+                value={item.value}
+                count={item.count}
+              >
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+          <FacetedFilterEmpty>No results found.</FacetedFilterEmpty>
+        </FacetedFilterContent>
+      </FacetedFilter>,
+    )
+
+    expect(html).toContain("Status")
+    expect(html).toContain("3 selected")
+    expect(html).toContain('data-slot="popover-trigger"')
+    expect(html).toContain('data-faceted-filter-part="trigger"')
+    expect(html).toContain('data-slot="badge"')
+    expect(html).toContain('data-faceted-filter-part="count-mobile"')
+    expect(html).toContain('aria-hidden="true"')
+    expect(html).toContain("sr-only")
+    expect(html).toContain('data-slot="faceted-filter-trigger-group"')
+    expect(html).toContain('data-slot="faceted-filter-trigger-clear"')
+    expect(html).toContain('data-slot="faceted-filter-trigger-badges"')
+    expect(html).toContain('data-icon="inline-start"')
+    expect(html).not.toContain('data-slot="faceted-filter-trigger"')
+  })
+
+  it("renders FacetedFilterInline without Popover wrapper, omits Close, preserves input-group-control, and renders count={0}", () => {
+    const html = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        defaultValue={["backlog"]}
+      >
+        <FacetedFilterHeader>
+          <FacetedFilterTitle>Filter by status</FacetedFilterTitle>
+          <FacetedFilterDescription>
+            Choose one or more statuses.
+          </FacetedFilterDescription>
+          <FacetedFilterClose>Close</FacetedFilterClose>
+        </FacetedFilterHeader>
+        <FacetedFilterInput placeholder="Search status..." />
+        <FacetedFilterSelectAll />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem
+              key={item.value}
+              value={item.value}
+              count={item.count}
+            >
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterEmpty>No status found.</FacetedFilterEmpty>
+        <FacetedFilterFooter />
+      </FacetedFilterInline>,
+    )
+
+    expect(html).toContain('data-slot="faceted-filter-inline"')
+    expect(html).toContain('data-slot="input-group-control"')
+    expect(html).toContain('data-faceted-filter-part="input"')
+    expect(html).toContain("any-pointer-coarse:[&amp;_input]:text-base")
+    expect(html).toContain('data-slot="faceted-filter-list"')
+    expect(html).toContain('data-slot="faceted-filter-item"')
+    expect(html).toContain('data-slot="faceted-filter-select-all"')
+    expect(html).toContain('data-slot="faceted-filter-clear"')
+    expect(html).toContain('data-slot="faceted-filter-live-region"')
+    expect(html).toContain('aria-live="polite"')
+    // count={0} is rendered in tabular-nums
+    expect(html).toContain("tabular-nums")
+    expect(html).toContain(">0<")
+    // FacetedFilterClose returns null in inline mode
+    expect(html).not.toContain(">Close<")
+    expect(html).not.toContain('data-slot="popover-trigger"')
+  })
+
+  it("renders grouped collections, presentation separators, and searchless tabIndex=0 on list", () => {
+    const html = renderToString(
+      <FacetedFilterInline title="Grouped" items={GROUPED_ITEMS}>
+        <FacetedFilterList>
+          {(group: FacetGroup, groupIndex: number) => (
+            <div key={group.value}>
+              {groupIndex > 0 ? <FacetedFilterSeparator /> : null}
+              <FacetedFilterGroup items={group.items}>
+                {group.label !== undefined ? (
+                  <FacetedFilterGroupLabel>
+                    {group.label}
+                  </FacetedFilterGroupLabel>
+                ) : null}
+                <FacetedFilterCollection>
+                  {(item: FacetOption) => (
+                    <FacetedFilterItem
+                      key={item.value}
+                      value={item.value}
+                      count={item.count}
+                    >
+                      {item.label}
+                    </FacetedFilterItem>
+                  )}
+                </FacetedFilterCollection>
+              </FacetedFilterGroup>
+            </div>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+
+    expect(html).toContain('data-slot="faceted-filter-group"')
+    expect(html).toContain('data-slot="faceted-filter-group-label"')
+    expect(html).toContain('data-slot="faceted-filter-separator"')
+    expect(html).toContain('role="presentation"')
+    expect(html).toContain('tabindex="0"')
+    expect(html).toContain("Active")
+    expect(html).toContain("Closed")
+  })
+
+  it("renders single-mode badges, hides SelectAll in single mode, and supports custom render trigger with useFacetedFilter", () => {
+    const html = renderToString(
+      <FacetedFilter
+        title="Priority"
+        selectionMode="single"
+        items={PRIORITY_ITEMS}
+        defaultValue="high"
+      >
+        <CustomTriggerProbe />
+        <FacetedFilterContent>
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterContent>
+      </FacetedFilter>,
+    )
+
+    expect(html).toContain("data-custom-trigger")
+    expect(html).toContain("Priority")
+    expect(html).toContain("High")
+  })
+
+  it("renders sober default footer Reset when minSelection > 0 and valid reset target, and omits Reset when invalid", () => {
+    const htmlWithReset = renderToString(
+      <FacetedFilterInline
+        title="Priority"
+        selectionMode="single"
+        minSelection={1}
+        items={PRIORITY_ITEMS}
+        defaultValue="high"
+      >
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterFooter />
+      </FacetedFilterInline>,
+    )
+    expect(htmlWithReset).toContain('data-slot="faceted-filter-reset"')
+    expect(htmlWithReset).not.toContain('data-slot="faceted-filter-clear"')
+
+    const htmlWithoutValidReset = renderToString(
+      <FacetedFilterInline
+        title="Priority"
+        selectionMode="single"
+        minSelection={1}
+        items={PRIORITY_ITEMS}
+      >
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterFooter />
+      </FacetedFilterInline>,
+    )
+    expect(htmlWithoutValidReset).not.toContain(
+      'data-slot="faceted-filter-reset"',
+    )
+    expect(htmlWithoutValidReset).not.toContain(
+      'data-slot="faceted-filter-clear"',
+    )
+  })
+
+  it("renders async loading/error/retry/status outside listbox and resolves out-of-window labels via 5-step chain", () => {
+    const html = renderToString(
+      <FacetedFilter
+        title="Assignees"
+        filter={null}
+        items={[]}
+        value={["u-42", "u-99"]}
+        selectedOptions={[{ value: "u-42", label: "Ada Lovelace" }]}
+        formatSelectedLabel={(val) => `User ${val}`}
+        isLoading
+        error={new Error("Network error")}
+        onRetry={() => {}}
+      >
+        <FacetedFilterTrigger />
+        <FacetedFilterContent>
+          <FacetedFilterInput />
+          <FacetedFilterLoading>Searching...</FacetedFilterLoading>
+          <FacetedFilterError>
+            Failed to load
+            <FacetedFilterRetry />
+          </FacetedFilterError>
+          <FacetedFilterStatus>0 loaded</FacetedFilterStatus>
+          <FacetedFilterEmpty>No matches</FacetedFilterEmpty>
+        </FacetedFilterContent>
+      </FacetedFilter>,
+    )
+
+    expect(html).toContain("Ada Lovelace")
+    expect(html).toContain("User u-99")
+  })
+
+  it("re-exports facet-items helpers cleanly and normalizes bounds safely", () => {
+    const grouped = groupFacetOptions([
+      { value: "a", label: "A", group: "One" },
+      { value: "b", label: "B" },
+    ])
+    expect(grouped).toHaveLength(2)
+
+    const clampedConflict = normalizeFacetSelectionBounds("multiple", 4, 2)
+    expect(clampedConflict.min).toBe(2)
+    expect(clampedConflict.max).toBe(2)
+    expect(clampedConflict.isExactCountMultiple).toBe(true)
+    expect(clampedConflict.warnings.length).toBeGreaterThan(0)
+
+    const clampedNegative = normalizeFacetSelectionBounds("multiple", -1, 3.8)
+    expect(clampedNegative.min).toBe(0)
+    expect(clampedNegative.max).toBe(3)
+    expect(clampedNegative.warnings).toHaveLength(2)
+
+    const singleBounds = normalizeFacetSelectionBounds("single", 1, undefined)
+    expect(singleBounds.min).toBe(1)
+    expect(singleBounds.max).toBe(1)
+    expect(singleBounds.isExactCountMultiple).toBe(false)
+    expect(isFacetValueValidForBounds([], singleBounds)).toBe(false)
+    expect(isFacetValueValidForBounds(["high"], singleBounds)).toBe(true)
+  })
+
+  it("orders flat and grouped data for pinned-on-open and pinned-unmatched including synthetic groups", () => {
+    const pinnedFlat = buildOrderedFacetData({
+      collection: STATUS_ITEMS,
+      selectedOrder: "pinned-on-open",
+      pinnedSnapshot: ["done"],
+      draftValues: ["done"],
+      inputValue: "",
+      selectedGroupLabel: "Selected",
+      resolveOptionForValue: (value) => ({ value, label: value }),
+    })
+    expect((pinnedFlat.data as readonly FacetOption[])[0]?.value).toBe("done")
+
+    const pinnedUnmatchedGrouped = buildOrderedFacetData({
+      collection: GROUPED_ITEMS,
+      selectedOrder: "pinned-unmatched",
+      pinnedSnapshot: [],
+      draftValues: ["archived-1"],
+      inputValue: "",
+      selectedGroupLabel: "Selected",
+      resolveOptionForValue: (value) => ({
+        value,
+        label: `Custom ${value}`,
+      }),
+    })
+    expect(pinnedUnmatchedGrouped.isGrouped).toBe(true)
+    expect(pinnedUnmatchedGrouped.pinnedOutOfWindowCount).toBe(1)
+    const groups = pinnedUnmatchedGrouped.data as readonly FacetGroup[]
+    expect(groups[0]?.value).toBe("__selected__")
+    expect(groups[0]?.label).toBe("Selected")
+    expect(groups[0]?.items[0]?.label).toBe("Custom archived-1")
+
+    // When query is non-empty, pinned-unmatched does not prepend unmatched items.
+    const searchingUnmatched = buildOrderedFacetData({
+      collection: GROUPED_ITEMS,
+      selectedOrder: "pinned-unmatched",
+      pinnedSnapshot: [],
+      draftValues: ["archived-1"],
+      inputValue: "todo",
+      selectedGroupLabel: "Selected",
+      resolveOptionForValue: (value) => ({ value, label: value }),
+    })
+    expect(searchingUnmatched.pinnedOutOfWindowCount).toBe(0)
+    expect((searchingUnmatched.data as readonly FacetGroup[])[0]?.value).toBe(
+      "active",
+    )
+  })
+
+  it("emits aria-setsize and aria-posinset on SSR when virtualized or hasMore with explicit item index", () => {
+    const html = renderToString(
+      <FacetedFilterInline
+        title="Large"
+        items={STATUS_ITEMS}
+        virtualized
+        hasMore
+        totalCount={100}
+      >
+        <FacetedFilterList>
+          {STATUS_OPTIONS.map((item, idx) => (
+            <FacetedFilterItem key={item.value} value={item.value} index={idx}>
+              {item.label}
+            </FacetedFilterItem>
+          ))}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+
+    expect(html).toContain('aria-setsize="100"')
+    expect(html).toContain('aria-posinset="1"')
+    expect(html).toContain('aria-posinset="4"')
+    expect(html).not.toContain("[content-visibility:auto]")
+  })
+
+  it("enforces compile-time discriminated selectionMode and overlay-only prop contracts", () => {
+    const validMultiple = (
+      <FacetedFilter
+        items={STATUS_ITEMS}
+        selectionMode="multiple"
+        value={["todo"]}
+        minSelection={1}
+        maxSelection={3}
+        onValueChange={(vals: string[]) => {
+          void vals
+        }}
+      />
+    )
+
+    const validSingleOverlay = (
+      <FacetedFilter
+        items={PRIORITY_ITEMS}
+        selectionMode="single"
+        value="high"
+        minSelection={1}
+        closeOnSelect={false}
+        onValueChange={(val: string | null) => {
+          void val
+        }}
+      />
+    )
+
+    const validInline = (
+      <FacetedFilterInline
+        items={PRIORITY_ITEMS}
+        selectionMode="single"
+        value={null}
+        minSelection={0}
+      />
+    )
+
+    const invalidCloseOnSelectMultiple = (
+      // @ts-expect-error closeOnSelect is disallowed in multiple mode
+      <FacetedFilter
+        items={STATUS_ITEMS}
+        selectionMode="multiple"
+        closeOnSelect={true}
+      />
+    )
+
+    const invalidMaxOnSingle = (
+      // @ts-expect-error maxSelection is disallowed in single mode
+      <FacetedFilter
+        items={PRIORITY_ITEMS}
+        selectionMode="single"
+        maxSelection={2}
+      />
+    )
+
+    const invalidMinTwoOnSingle = (
+      // @ts-expect-error minSelection on single is narrowed to 0 | 1
+      <FacetedFilter
+        items={PRIORITY_ITEMS}
+        selectionMode="single"
+        minSelection={2}
+      />
+    )
+
+    const invalidOpenOnInline = (
+      <FacetedFilterInline
+        items={STATUS_ITEMS}
+        // @ts-expect-error open is an overlay-only prop disallowed on FacetedFilterInline
+        open={true}
+      />
+    )
+
+    const invalidCloseOnSelectOnInline = (
+      <FacetedFilterInline
+        items={PRIORITY_ITEMS}
+        selectionMode="single"
+        // @ts-expect-error closeOnSelect is disallowed on FacetedFilterInline
+        closeOnSelect={true}
+      />
+    )
+
+    const invalidResetInputOnCloseOnInline = (
+      <FacetedFilterInline
+        items={STATUS_ITEMS}
+        // @ts-expect-error resetInputOnClose is an overlay-only prop disallowed on FacetedFilterInline
+        resetInputOnClose={false}
+      />
+    )
+
+    // Keep explicit button components referenced for type-check completeness.
+    const explicitFooter = (
+      <FacetedFilterFooter>
+        <FacetedFilterClear />
+        <FacetedFilterReset />
+      </FacetedFilterFooter>
+    )
+
+    expect(validMultiple).toBeDefined()
+    expect(validSingleOverlay).toBeDefined()
+    expect(validInline).toBeDefined()
+    expect(invalidCloseOnSelectMultiple).toBeDefined()
+    expect(invalidMaxOnSingle).toBeDefined()
+    expect(invalidMinTwoOnSingle).toBeDefined()
+    expect(invalidOpenOnInline).toBeDefined()
+    expect(invalidCloseOnSelectOnInline).toBeDefined()
+    expect(invalidResetInputOnCloseOnInline).toBeDefined()
+    expect(explicitFooter).toBeDefined()
+  })
+
+  it("renders FacetedFilterDemo deterministically via SSR with split-button clear, custom trigger, searchless single-select, and embedded FacetedFilterInline", () => {
+    const html = renderToString(<FacetedFilterDemo />)
+
+    expect(html).toContain("Status")
+    expect(html).toContain('data-slot="faceted-filter-trigger-group"')
+    expect(html).toContain('data-slot="faceted-filter-trigger-clear"')
+    expect(html).toContain("Labels")
+    expect(html).toContain("Feature")
+    expect(html).toContain("Priority")
+    expect(html).toContain("Medium")
+    expect(html).toContain('data-slot="faceted-filter-inline"')
+    expect(html).toContain("Embedded Environment Filter")
+    expect(html).toContain('data-slot="faceted-filter-select-all"')
+    expect(html).toContain('data-slot="input-group-control"')
+    expect(html).toContain('data-slot="popover-trigger"')
+    expect(html).toContain("Preview")
+    expect(html).toContain(">0<")
+    expect(html).toContain('data-slot="faceted-filter-clear"')
+    expect(html).toContain('data-slot="faceted-filter-reset"')
+  })
+})

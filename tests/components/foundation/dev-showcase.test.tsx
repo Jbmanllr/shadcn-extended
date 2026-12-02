@@ -16,6 +16,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveDateRangePicker",
   "ResponsiveSelect",
   "ResponsiveContextMenu",
+  "FacetedFilter",
   "ResponsiveFacetedFilter",
   "ResponsiveFilters",
   "HybridTooltip",
@@ -33,10 +34,11 @@ afterEach(() => {
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 20 runnable demos on desktop with zero console errors, passes axe, and opens key overlays", async () => {
+  it("mounts all 21 runnable demos on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
 
     await page.viewport(1280, 900)
     const view = await render(<App />)
@@ -78,6 +80,18 @@ describe("Vite dev harness showcase", () => {
       .element(page.getByRole("dialog", { name: "Command Palette" }))
       .not.toBeInTheDocument()
 
+    const facetedFilterSection = page.getByRole("region", {
+      name: "FacetedFilter",
+    })
+    await facetedFilterSection.getByRole("button", { name: /^Status/i }).click()
+    await expect
+      .element(page.getByRole("heading", { name: "Filter by status" }))
+      .toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(page.getByRole("heading", { name: "Filter by status" }))
+      .not.toBeInTheDocument()
+
     const filtersSection = page.getByRole("region", {
       name: "ResponsiveFilters",
     })
@@ -85,6 +99,7 @@ describe("Vite dev harness showcase", () => {
       .element(filtersSection.getByRole("button", { name: /Status/i }))
       .toBeVisible()
 
+    expect(fetchSpy).not.toHaveBeenCalled()
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })
@@ -93,6 +108,7 @@ describe("Vite dev harness showcase", () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
 
     await page.viewport(1280, 900)
     const view = await render(<App />)
@@ -160,6 +176,7 @@ describe("Vite dev harness showcase", () => {
       .toBe("popover")
     await userEvent.keyboard("{Escape}")
 
+    expect(fetchSpy).not.toHaveBeenCalled()
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })

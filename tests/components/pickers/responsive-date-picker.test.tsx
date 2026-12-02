@@ -793,7 +793,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
     expect(onStagedChange).not.toHaveBeenCalled()
 
-    // Reset restores committed date (10) without closing
+    // Reset restores defaultValue baseline (10) without closing
     const resetBtn = document.querySelector(
       '[data-slot="selection-commit-reset"]',
     ) as HTMLButtonElement
@@ -1286,5 +1286,143 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     )
 
     await immediateView.unmount()
+  })
+
+  it("restores resetValue in both staged and immediate modes, announces resetValue once without double announcements, and aligns Clear with required", async () => {
+    // 1. Staged mode: Reset restores configured resetValue (day 10) rather than committedValue (day 20) and announces resetValue once.
+    await page.viewport(390, 844)
+    const stagedChange = vi.fn()
+    function StagedResetHarness() {
+      const [val, setVal] = useState<Date | undefined>(new Date(2026, 6, 20))
+      return (
+        <ResponsiveDatePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          commitMode="staged"
+          required
+          value={val}
+          resetValue={new Date(2026, 6, 10)}
+          defaultMonth={new Date(2026, 6, 1)}
+          onValueChange={(next) => {
+            setVal(next)
+            stagedChange(next)
+          }}
+          getSelectionAnnouncement={(d) => (d ? `Day:${d.getDate()}` : "Empty")}
+        >
+          <ResponsiveDatePickerTrigger
+            render={<Button variant="outline" />}
+            data-testid="staged-reset-trigger"
+          >
+            <ResponsiveDatePickerValue />
+          </ResponsiveDatePickerTrigger>
+          <ResponsiveDatePickerContent>
+            <ResponsiveDatePickerHeader>
+              <ResponsiveDatePickerTitle>Reset date</ResponsiveDatePickerTitle>
+            </ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerCalendar />
+            <ResponsiveDatePickerFooter>
+              <ResponsiveDatePickerClear />
+              <ResponsiveDatePickerReset />
+              <ResponsiveDatePickerApply />
+            </ResponsiveDatePickerFooter>
+          </ResponsiveDatePickerContent>
+        </ResponsiveDatePicker>
+      )
+    }
+
+    const stagedView = await render(<StagedResetHarness />)
+    await page.getByTestId("staged-reset-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const stagedClear = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+    const stagedReset = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    const stagedLiveRegion = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+
+    // Required disables Clear while Reset stays enabled because committed (20) !== resetValue (10).
+    expect(stagedClear.disabled).toBe(true)
+    expect(stagedReset.disabled).toBe(false)
+    expect(stagedLiveRegion.getAttribute("data-announcement-seq")).toBe("0")
+
+    await userEvent.click(stagedReset)
+    expect(stagedChange).not.toHaveBeenCalled()
+    expect(stagedReset.disabled).toBe(true)
+    expect(stagedLiveRegion.getAttribute("data-announcement-seq")).toBe("1")
+    expect(stagedLiveRegion.textContent).toBe("Day:10")
+
+    await stagedView.unmount()
+
+    // 2. Immediate mode: Reset commits resetValue immediately without closing and announces ONCE (no double announcement).
+    await page.viewport(1280, 800)
+    const immediateChange = vi.fn()
+    function ImmediateResetHarness() {
+      const [val, setVal] = useState<Date | undefined>(new Date(2026, 6, 20))
+      return (
+        <ResponsiveDatePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          commitMode="immediate"
+          required
+          value={val}
+          resetValue={new Date(2026, 6, 10)}
+          defaultMonth={new Date(2026, 6, 1)}
+          onValueChange={(next) => {
+            setVal(next)
+            immediateChange(next)
+          }}
+          getSelectionAnnouncement={(d) => (d ? `Day:${d.getDate()}` : "Empty")}
+        >
+          <ResponsiveDatePickerTrigger
+            render={<Button variant="outline" />}
+            data-testid="immediate-reset-trigger"
+          >
+            <ResponsiveDatePickerValue />
+          </ResponsiveDatePickerTrigger>
+          <ResponsiveDatePickerContent>
+            <ResponsiveDatePickerCalendar />
+            <ResponsiveDatePickerFooter visibility="always">
+              <ResponsiveDatePickerClear />
+              <ResponsiveDatePickerReset />
+            </ResponsiveDatePickerFooter>
+          </ResponsiveDatePickerContent>
+        </ResponsiveDatePicker>
+      )
+    }
+
+    const immediateView2 = await render(<ImmediateResetHarness />)
+    await page.getByTestId("immediate-reset-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const immClear = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+    const immReset = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    const immLiveRegion = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+
+    expect(immClear.disabled).toBe(true)
+    expect(immReset.disabled).toBe(false)
+    expect(immLiveRegion.getAttribute("data-announcement-seq")).toBe("0")
+
+    await userEvent.click(immReset)
+    expect(immediateChange).toHaveBeenCalledTimes(1)
+    expect(immediateChange.mock.calls[0]?.[0]?.getDate()).toBe(10)
+    // Popover stays open and live region increments strictly once (not twice!).
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(immReset.disabled).toBe(true)
+    expect(immLiveRegion.getAttribute("data-announcement-seq")).toBe("1")
+    expect(immLiveRegion.textContent).toBe("Day:10")
+
+    await immediateView2.unmount()
   })
 })

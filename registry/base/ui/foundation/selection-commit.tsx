@@ -74,6 +74,7 @@ const PREVENTABLE_DISMISS_REASONS = new Set<string>([
 export interface UseSelectionCommitOptions<T> {
   readonly value?: T | undefined
   readonly defaultValue?: T | undefined
+  readonly resetValue?: T | undefined
   readonly isControlled?: boolean | undefined
   readonly emptyValue: T
   readonly onValueChange?: ((value: T) => void) | undefined
@@ -88,6 +89,8 @@ export interface UseSelectionCommitOptions<T> {
   readonly isEqual?: ((a: T, b: T) => boolean) | undefined
   readonly isEmpty?: ((value: T) => boolean) | undefined
   readonly isDraftValid?: ((value: T) => boolean) | undefined
+  readonly canClear?: boolean | undefined
+  readonly canReset?: boolean | undefined
   readonly closeOnCommit?: boolean | undefined
   readonly closeOnImmediateSelect?: boolean | undefined
   readonly requestClose?: (() => void) | undefined
@@ -113,26 +116,51 @@ export interface UseSelectionCommitResult<
   readonly setCommittedValue: (next: T | ((prev: T) => T)) => void
 }
 
-function deriveCommitSnapshot<T>(
-  draft: DraftBuffer<T>,
-  committed: T,
-  resolvedMode: SelectionCommitMode,
-  isEqual: (a: T, b: T) => boolean,
-  isDraftValid: ((value: T) => boolean) | undefined,
-) {
+interface DeriveCommitSnapshotInput<T> {
+  readonly draft: DraftBuffer<T>
+  readonly committed: T
+  readonly emptyValue: T
+  readonly resetValue: T
+  readonly resolvedMode: SelectionCommitMode
+  readonly isEqual: (a: T, b: T) => boolean
+  readonly isEmptyProp: ((value: T) => boolean) | undefined
+  readonly isDraftValid: ((value: T) => boolean) | undefined
+  readonly canClearOption: boolean | undefined
+  readonly canResetOption: boolean | undefined
+}
+
+function deriveCommitSnapshot<T>({
+  draft,
+  committed,
+  emptyValue,
+  resetValue,
+  resolvedMode,
+  isEqual,
+  isEmptyProp,
+  isDraftValid,
+  canClearOption,
+  canResetOption,
+}: DeriveCommitSnapshotInput<T>) {
   const value: T = draft.active ? draft.value : committed
   const isDirty = draft.active && !isEqual(draft.value, committed)
+  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
   const canCommit = isDraftValid ? isDraftValid(value) : true
+  const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
+  const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
+  const canClear = (canClearOption ?? true) && !isEmpty && isEmptyValid
+  const canReset =
+    (canResetOption ?? true) && !isEqual(value, resetValue) && isResetValid
   const mode: SelectionCommitMode =
     draft.active && draft.staged && isDirty ? "staged" : resolvedMode
 
-  return { value, isDirty, canCommit, mode }
+  return { value, isDirty, isEmpty, canCommit, canClear, canReset, mode }
 }
 
 /**
  * Pure render-time derivation and event-handler Selection Commit engine.
- * - Derives `value`, `isDirty`, `isEmpty`, `canCommit`, and the Surface-swap
- *   latch (`draftBuffer.active && draftBuffer.staged && isDirty ? "staged" : resolvedMode`)
+ * - Derives `value`, `resetValue`, `isDirty`, `isEmpty`, `canCommit`, `canClear`,
+ *   `canReset`, and the Surface-swap latch
+ *   (`draftBuffer.active && draftBuffer.staged && isDirty ? "staged" : resolvedMode`)
  *   synchronously during render with zero effects.
  * - Transient immediate drafts (such as half-ranges) carry `staged: false` so
  *   they never trigger the latch or flash `SelectionCommitFooter`.
@@ -146,6 +174,7 @@ function deriveCommitSnapshot<T>(
 export function useSelectionCommit<T>({
   value: valueProp,
   defaultValue,
+  resetValue: resetValueProp,
   isControlled: isControlledProp,
   emptyValue,
   onValueChange,
@@ -157,6 +186,8 @@ export function useSelectionCommit<T>({
   isEqual = areValuesEqual,
   isEmpty: isEmptyProp,
   isDraftValid,
+  canClear: canClearOption,
+  canReset: canResetOption,
   closeOnCommit = true,
   closeOnImmediateSelect = false,
   requestClose,
@@ -166,6 +197,12 @@ export function useSelectionCommit<T>({
   const isControlled = isControlledProp ?? valueProp !== undefined
   const initialUncontrolledValue: T =
     defaultValue !== undefined ? defaultValue : emptyValue
+  const resolvedResetValue: T =
+    resetValueProp !== undefined
+      ? resetValueProp
+      : defaultValue !== undefined
+        ? defaultValue
+        : emptyValue
 
   const [uncontrolledValue, setUncontrolledValue] = useState<T>(
     () => initialUncontrolledValue,
@@ -191,14 +228,19 @@ export function useSelectionCommit<T>({
     defaultCommitMode,
   )
 
-  const { value, isDirty, canCommit, mode } = deriveCommitSnapshot(
-    draftBuffer,
-    committedValue,
-    resolvedMode,
-    isEqual,
-    isDraftValid,
-  )
-  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
+  const { value, isDirty, isEmpty, canCommit, canClear, canReset, mode } =
+    deriveCommitSnapshot({
+      draft: draftBuffer,
+      committed: committedValue,
+      emptyValue,
+      resetValue: resolvedResetValue,
+      resolvedMode,
+      isEqual,
+      isEmptyProp,
+      isDraftValid,
+      canClearOption,
+      canResetOption,
+    })
 
   const updateDraftBuffer = useCallback((next: DraftBuffer<T>) => {
     draftBufferRef.current = next
@@ -230,20 +272,30 @@ export function useSelectionCommit<T>({
     return {
       currentDraft,
       currentCommitted,
-      snapshot: deriveCommitSnapshot(
-        currentDraft,
-        currentCommitted,
+      snapshot: deriveCommitSnapshot({
+        draft: currentDraft,
+        committed: currentCommitted,
+        emptyValue,
+        resetValue: resolvedResetValue,
         resolvedMode,
         isEqual,
+        isEmptyProp,
         isDraftValid,
-      ),
+        canClearOption,
+        canResetOption,
+      }),
     }
   }, [
+    canClearOption,
+    canResetOption,
     controlledCommittedValue,
+    emptyValue,
     isControlled,
     isDraftValid,
+    isEmptyProp,
     isEqual,
     resolvedMode,
+    resolvedResetValue,
   ])
 
   const applyValueTransition = useCallback(
@@ -341,10 +393,22 @@ export function useSelectionCommit<T>({
   ])
 
   const clear = useCallback(() => {
+    const { snapshot } = readCurrentSnapshot()
+    if (!snapshot.canClear) {
+      return
+    }
     applyValueTransition(emptyValue, false)
-  }, [applyValueTransition, emptyValue])
+  }, [applyValueTransition, emptyValue, readCurrentSnapshot])
 
   const reset = useCallback(() => {
+    const { snapshot } = readCurrentSnapshot()
+    if (!snapshot.canReset) {
+      return
+    }
+    applyValueTransition(resolvedResetValue, false)
+  }, [applyValueTransition, readCurrentSnapshot, resolvedResetValue])
+
+  const discard = useCallback(() => {
     updateDraftBuffer(INACTIVE_DRAFT)
   }, [updateDraftBuffer])
 
@@ -428,12 +492,25 @@ export function useSelectionCommit<T>({
     () => ({
       value,
       committedValue,
+      resetValue: resolvedResetValue,
       mode,
       isDirty,
       isEmpty,
       canCommit,
+      canClear,
+      canReset,
     }),
-    [canCommit, committedValue, isDirty, isEmpty, mode, value],
+    [
+      canClear,
+      canCommit,
+      canReset,
+      committedValue,
+      isDirty,
+      isEmpty,
+      mode,
+      resolvedResetValue,
+      value,
+    ],
   )
 
   const actions = useMemo<SelectionCommitActions<T>>(
@@ -442,9 +519,10 @@ export function useSelectionCommit<T>({
       commit,
       clear,
       reset,
+      discard,
       cancel,
     }),
-    [cancel, clear, commit, reset, select],
+    [cancel, clear, commit, discard, reset, select],
   )
 
   const meta = useMemo<SelectionCommitMeta>(
@@ -703,7 +781,7 @@ export function SelectionCommitClear({
       slot="selection-commit-clear"
       surface={meta.activeSurface}
       variant={variant}
-      disabled={disabledProp ?? state.isEmpty}
+      disabled={disabledProp ?? !state.canClear}
       onAction={actions.clear}
       {...props}
     >
@@ -725,7 +803,7 @@ export function SelectionCommitReset({
       slot="selection-commit-reset"
       surface={meta.activeSurface}
       variant={variant}
-      disabled={disabledProp ?? !state.isDirty}
+      disabled={disabledProp ?? !state.canReset}
       onAction={actions.reset}
       {...props}
     >

@@ -28,10 +28,13 @@ export interface SelectionCommitOpenChangeDetails {
 export interface SelectionCommitState<T = unknown> {
   readonly value: T
   readonly committedValue: T
+  readonly resetValue: T
   readonly mode: SelectionCommitMode
   readonly isDirty: boolean
   readonly isEmpty: boolean
   readonly canCommit: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
 }
 
 export interface SelectionCommitActions<T = unknown> {
@@ -39,6 +42,7 @@ export interface SelectionCommitActions<T = unknown> {
   readonly commit: () => boolean
   readonly clear: () => void
   readonly reset: () => void
+  readonly discard: () => void
   readonly cancel: () => void
 }
 

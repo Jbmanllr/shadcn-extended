@@ -17,12 +17,81 @@ export const ICON_LIBRARY_PACKAGES = [
   "remixicon",
 ]
 
+const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
+  "faceted-filter",
+  "responsive-faceted-filter",
+  "responsive-overlay",
+  "responsive-popover",
+  "responsive-dialog",
+  "responsive-sheet",
+  "responsive-action-sheet",
+  "responsive-picker-frame",
+  "selection-commit",
+  "responsive-filters-context",
+  "responsive-filters",
+  "responsive-engine",
+  "media-query-store",
+  "input-capability-context",
+  "use-responsive-surface",
+  "use-input-capability",
+  "drawer",
+  "sheet",
+  "popover",
+  "dialog",
+]
+
+const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
+  "@base-ui/react",
+  ...ICON_LIBRARY_PACKAGES,
+  "@tanstack/",
+  "swr",
+  "cn",
+  "cmdk",
+  "@radix-ui/",
+  "vaul",
+  "motion",
+  "framer-motion",
+]
+
 const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "faceted-filter": {
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "media-query-store",
+      "input-capability-context",
+      "use-responsive-surface",
+      "use-input-capability",
+      "responsive-overlay",
+      "responsive-popover",
+      "responsive-picker-frame",
+      "responsive-action-sheet",
+      "selection-commit",
+      "responsive-filters-context",
+      "responsive-filters",
+      "responsive-faceted-filter",
+      "drawer",
+      "sheet",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+    ],
+    forbiddenTransitivePackages: [
+      "@tanstack/",
+      "swr",
+      "@radix-ui/",
+      "vaul",
+      "motion/react",
+      "motion",
+      "framer-motion",
+      "cmdk",
+    ],
+  },
   "responsive-faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-filters",
       "responsive-action-sheet",
       "responsive-command",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
     ],
   },
   "responsive-command": {
@@ -31,6 +100,22 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
   "responsive-context-menu": {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
+  },
+  "use-async-facet-items": {
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "use-virtual-facet-list",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
+  "use-virtual-facet-list": {
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "use-async-facet-items",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
 }
 
@@ -231,6 +316,17 @@ export function validateCapabilityIsolation(
         errors.push(
           `Capability isolation violation: "${itemName}" transitively depends on forbidden registry item "${forbiddenRegDep}"`,
         )
+      }
+    }
+
+    for (const forbiddenType of rule.forbiddenTransitiveRegistryTypes ?? []) {
+      for (const depName of graph.registryDependencies) {
+        const depItem = itemsByName.get(depName)
+        if (depItem && depItem.type === forbiddenType) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" transitively depends on forbidden "${forbiddenType}" item "${depName}"`,
+          )
+        }
       }
     }
 

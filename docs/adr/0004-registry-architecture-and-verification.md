@@ -25,12 +25,15 @@
    - `use-input-capability` (`registry:hook`): `hooks/use-input-capability.ts`
    - `responsive-overlay` (`registry:ui`, including `ResponsiveNonModalSheetContent` and `ResponsiveAdaptedOverlayRoot`): `ui/foundation/responsive-overlay.tsx`, `lib/responsive-overlay-handle.ts`, `lib/responsive-overlay-helpers.ts`
    - `responsive-action-sheet` (`registry:ui`, per [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md)): `ui/foundation/responsive-action-sheet-core.tsx`, `ui/foundation/responsive-action-sheet-items.tsx`, `ui/foundation/responsive-action-sheet.tsx`, `ui/foundation/responsive-menu-parts.tsx`
-   - **Tier 2–3 Foundational Addendum (5 additional capability-scoped items):**
+   - **Tier 2–3 Foundational & Opt-In Addendum (57 total registry items across Tiers 1–3):**
+     - `facet-items` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/facet-items.ts` (O(1) flat/grouped indexing, explicit grouping, O(N) page merging, virtual-row flattening, and shared facet types)
      - `keyboard-shortcut-store` (`registry:lib`, zero dependencies): `lib/keyboard-shortcut-store.ts`
      - `responsive-filters-context` (`registry:lib`): `lib/responsive-filters-context.ts`
      - `selection-commit` (`registry:ui`): `lib/selection-commit-core.ts`, `ui/foundation/selection-commit.tsx`
      - `responsive-picker-frame` (`registry:ui`): `lib/responsive-picker-focus.ts`, `ui/foundation/responsive-picker-frame.tsx`
      - `date-picker-base` (`registry:ui`): `ui/pickers/date-picker-base.tsx`
+     - Standalone `faceted-filter` (`registry:ui`, strictly non-responsive): `lib/faceted-filter-helpers.ts`, `ui/pickers/faceted-filter-core.tsx`, `ui/pickers/faceted-filter-parts.tsx`, `ui/pickers/faceted-filter.tsx` (zero transitive responsive, **Drawer**, **Sheet**, `SelectionCommit`, or third-party data/virtualization dependencies; reused DRY as the engine beneath `responsive-faceted-filter`)
+     - Opt-in zero-dependency facet hooks (`registry:hook`, depending only on `facet-items`): `use-async-facet-items` (`hooks/use-async-facet-items.ts`) and `use-virtual-facet-list` (`hooks/use-virtual-facet-list.ts`)
    - Zero `index.ts` barrel files; subpath `@base-ui/react/*` imports only; never use `registry:file` or `registry:item` on `.ts`/`.tsx`; never emit stock `shadcn/ui` target filenames.
    - Runnable demos (`<component>-demo`) use `type: "registry:component"` (never `registry:example`, which fails public `shadcn registry validate`).
 3. **Internal `registryDependencies` & Build-Time Rewrite:**

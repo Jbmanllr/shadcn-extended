@@ -28,6 +28,10 @@ import {
   type ResponsiveOverlayPrimitiveActions,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  useSelectionCommitContext,
+  type SelectionCommitState,
+} from "@/components/ui/selection-commit"
 import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
 
 interface FrameworkOption {
@@ -410,5 +414,50 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(sheetHeaderHtml).toContain("pr-8")
     expect(sheetHeaderHtml).toContain('data-slot="responsive-combobox-header"')
     expect(sheetHeaderHtml).not.toContain("pb-2")
+  })
+
+  it("forwards both normalized defaultValue and normalized resetValue to SelectionCommit despite local uncontrolled state", () => {
+    let uncontrolledCommit: SelectionCommitState<unknown> | null = null
+    let explicitResetCommit: SelectionCommitState<unknown> | null = null
+
+    function UncontrolledProbe() {
+      uncontrolledCommit = useSelectionCommitContext().state
+      return null
+    }
+
+    function ExplicitResetProbe() {
+      explicitResetCommit = useSelectionCommitContext().state
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          defaultValue={["next"]}
+          responsive={{ base: "drawer" }}
+        >
+          <UncontrolledProbe />
+        </ResponsiveCombobox>
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          value={["next", "vite"]}
+          resetValue={["astro"]}
+          onValueChange={() => {}}
+          responsive={{ base: "drawer" }}
+        >
+          <ExplicitResetProbe />
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    expect(uncontrolledCommit!.resetValue).toEqual(["next"])
+    expect(uncontrolledCommit!.canReset).toBe(false)
+
+    expect(explicitResetCommit!.resetValue).toEqual(["astro"])
+    expect(explicitResetCommit!.canReset).toBe(true)
+    expect(explicitResetCommit!.canClear).toBe(true)
   })
 })

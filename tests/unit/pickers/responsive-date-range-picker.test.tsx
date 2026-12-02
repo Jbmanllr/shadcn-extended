@@ -5,6 +5,10 @@ import type { DateRange } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
 import { describe, expect, it } from "vitest"
 
+import {
+  useSelectionCommitContext,
+  type SelectionCommitState,
+} from "@/components/ui/selection-commit"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveDatePickerCalendar,
@@ -292,5 +296,43 @@ describe("ResponsiveDateRangePicker SSR", () => {
     )
     expect(frHtml).toMatch(/aria-label="[^"]*18 juillet[^"]*, sélectionné"/)
     expect(frHtml).toMatch(/aria-label="[^"]*22 juillet[^"]*, sélectionné"/)
+  })
+
+  it("forwards resetValue and aligns canClear with required on ResponsiveDateRangePicker", () => {
+    const selected: DateRange = {
+      from: new Date(2026, 6, 18),
+      to: new Date(2026, 6, 22),
+    }
+    const baseline: DateRange = {
+      from: new Date(2026, 6, 5),
+      to: new Date(2026, 6, 8),
+    }
+    let capturedCommit: SelectionCommitState<DateRange | undefined> | null =
+      null
+
+    function Probe() {
+      capturedCommit = useSelectionCommitContext<DateRange | undefined>().state
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDateRangePicker
+        value={selected}
+        resetValue={baseline}
+        required
+        onValueChange={() => {}}
+      >
+        <Probe />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(capturedCommit!.resetValue?.from?.getTime()).toBe(
+      baseline.from?.getTime(),
+    )
+    expect(capturedCommit!.resetValue?.to?.getTime()).toBe(
+      baseline.to?.getTime(),
+    )
+    expect(capturedCommit!.canClear).toBe(false)
+    expect(capturedCommit!.canReset).toBe(true)
   })
 })

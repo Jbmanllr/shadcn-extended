@@ -52,6 +52,14 @@ _Avoid_: Save mode, confirmation mode, pending mode
 A transient working copy of a picker's selection maintained while an overlay is open in staged **Selection Commit** mode, committed atomically on confirmation or discarded on dismissal.
 _Avoid_: Pending value, local buffer, temp selection
 
+**Clear**:
+The action that empties a picker's or filter's current selection without closing its overlay, available only when an empty selection is permitted and differs from the current selection.
+_Avoid_: Reset (when emptying rather than restoring a default baseline), discard
+
+**Reset**:
+The action that restores a picker's or filter's current selection to its configured default baseline—falling back to empty when no default is configured—without closing its overlay, available in both immediate and staged **Selection Commit** modes whenever the baseline is valid and differs from the current selection.
+_Avoid_: Clear (when a default baseline is configured), cancel, revert draft
+
 **Action Sheet**:
 The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and nested drill-down navigation.
 _Avoid_: Mobile menu, drawer menu, menu list
