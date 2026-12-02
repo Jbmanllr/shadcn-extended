@@ -693,10 +693,6 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersContext hub", () => {
       meta: {
         activeSurface: options.surface === "bar" ? "native" : options.surface,
         edge: options.surface === "bar" ? undefined : "bottom",
-        hasVirtualKeyboardProvider: options.surface === "drawer",
-        dismissPolicy: "discard",
-        initialFocusRef: { current: null },
-        popupRef: { current: null },
       },
     }
 
