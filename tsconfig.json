@@ -16,9 +16,9 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "paths": {
-      "@/components/ui/*": ["./registry/base/ui/*", "./src/components/ui/*"],
-      "@/lib/*": ["./registry/base/lib/*", "./src/lib/*"],
-      "@/hooks/*": ["./registry/base/hooks/*", "./src/hooks/*"],
+      "@/components/ui/*": ["./src/components/ui/*", "./registry/base/ui/*"],
+      "@/lib/*": ["./src/lib/*", "./registry/base/lib/*"],
+      "@/hooks/*": ["./src/hooks/*", "./registry/base/hooks/*"],
       "@/*": ["./src/*"]
     }
   },
