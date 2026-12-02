@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { createRef, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -39,7 +39,9 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
+  type ResponsiveActionBarAnnouncementsProp,
   type ResponsiveActionBarChangeEventDetails,
+  type ResponsiveActionBarOverflowActions,
 } from "@/components/ui/responsive-action-bar"
 import {
   ResponsiveAlertDialog,
@@ -1234,5 +1236,532 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     } finally {
       await view.unmount()
     }
+  })
+
+  it("supports default, localized, partial, and suppressed live-region announcements on open/close transitions", async () => {
+    await page.viewport(1200, 800)
+
+    function AnnouncementFixture({
+      announcements,
+    }: {
+      readonly announcements?: ResponsiveActionBarAnnouncementsProp | undefined
+    }) {
+      const [open, setOpen] = useState(false)
+      return (
+        <main>
+          <button type="button" onClick={() => setOpen((current) => !current)}>
+            Toggle bar
+          </button>
+          <ResponsiveActionBar
+            open={open}
+            onOpenChange={(nextOpen) => setOpen(nextOpen)}
+            announcements={announcements}
+          >
+            <ResponsiveActionBarContent>
+              <ResponsiveActionBarClear />
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    // 1. Default English strings
+    const defaultView = await render(<AnnouncementFixture />)
+    const defaultRegion = () =>
+      document.querySelector<HTMLElement>(
+        '[data-slot="responsive-action-bar-live-region"]',
+      )
+    expect(defaultRegion()).not.toBeNull()
+    expect(defaultRegion()?.textContent).toBe("")
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Selection actions available")
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Selection cleared")
+    await defaultView.unmount()
+
+    // 2. Fully localized announcements
+    const localizedView = await render(
+      <AnnouncementFixture
+        announcements={{
+          opened: "Actions disponibles",
+          closed: "Sélection effacée",
+        }}
+      />,
+    )
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Actions disponibles")
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Sélection effacée")
+    await localizedView.unmount()
+
+    // 3. Partial override (falls back to English default for omitted key)
+    const partialView = await render(
+      <AnnouncementFixture announcements={{ opened: "Aktionen bereit" }} />,
+    )
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Aktionen bereit")
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => defaultRegion()?.textContent)
+      .toBe("Selection cleared")
+    await partialView.unmount()
+
+    // 4. Suppressed announcements={false} removes role="status" live region
+    const suppressedView = await render(
+      <AnnouncementFixture announcements={false} />,
+    )
+    expect(defaultRegion()).toBeNull()
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect.element(page.getByRole("toolbar")).toBeVisible()
+    expect(defaultRegion()).toBeNull()
+    await page.getByRole("button", { name: "Toggle bar" }).click()
+    await expect
+      .poll(() => document.querySelector('[role="toolbar"]'))
+      .toBeNull()
+    expect(defaultRegion()).toBeNull()
+    await suppressedView.unmount()
+  })
+
+  it("forwards Overflow Menu.Root props (actionsRef across all Surfaces, onItemHighlighted, orientation, highlightItemOnHover, closeParentOnEsc)", async () => {
+    const highlightedLabels: Array<string | undefined> = []
+    const dropdownActionsRef =
+      createRef<ResponsiveActionBarOverflowActions | null>()
+
+    // 1. Dropdown: actionsRef, onItemHighlighted, orientation="horizontal", highlightItemOnHover={false}, closeParentOnEsc
+    await page.viewport(1200, 800)
+    const dropdownView = await render(
+      <main className="p-8">
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarOverflow
+              actionsRef={dropdownActionsRef}
+              orientation="horizontal"
+              highlightItemOnHover={false}
+              closeParentOnEsc
+              onItemHighlighted={(_item, details) => {
+                if (details.label !== undefined) {
+                  highlightedLabels.push(details.label)
+                }
+              }}
+            >
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  First
+                </ResponsiveActionBarOverflowItem>
+                <ResponsiveActionBarOverflowItem>
+                  Second
+                </ResponsiveActionBarOverflowItem>
+                <ResponsiveActionBarOverflowSub closeParentOnEsc>
+                  <ResponsiveActionBarOverflowSubTrigger>
+                    Nested
+                  </ResponsiveActionBarOverflowSubTrigger>
+                  <ResponsiveActionBarOverflowSubContent>
+                    <ResponsiveActionBarOverflowItem>
+                      Inner item
+                    </ResponsiveActionBarOverflowItem>
+                  </ResponsiveActionBarOverflowSubContent>
+                </ResponsiveActionBarOverflowSub>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "First" }))
+      .toBeVisible()
+
+    // Hovering Second with highlightItemOnHover={false} does NOT highlight it
+    const secondItem = page
+      .getByRole("menuitem", { name: "Second" })
+      .element() as HTMLElement
+    await userEvent.hover(secondItem)
+    await nextFrames(2)
+    expect(secondItem.hasAttribute("data-highlighted")).toBe(false)
+
+    // Horizontal orientation responds to ArrowRight and fires onItemHighlighted
+    await userEvent.keyboard("{ArrowRight}")
+    await expect.poll(() => highlightedLabels.length > 0).toBe(true)
+
+    // Imperative actionsRef.current.close() closes DropdownMenu
+    expect(dropdownActionsRef.current).not.toBeNull()
+    dropdownActionsRef.current?.close()
+    await expect
+      .poll(() => document.querySelector('[data-slot="dropdown-menu-content"]'))
+      .toBeNull()
+
+    // closeParentOnEsc: opening Submenu and pressing Escape once closes BOTH submenu and parent Overflow
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Nested" }))
+      .toBeVisible()
+    await page.getByRole("menuitem", { name: "Nested" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Inner item" }))
+      .toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="dropdown-menu-content"]'))
+      .toBeNull()
+
+    await dropdownView.unmount()
+
+    // 2. Drawer Overflow actionsRef.current.close()
+    await page.viewport(390, 844)
+    const drawerActionsRef =
+      createRef<ResponsiveActionBarOverflowActions | null>()
+    const drawerView = await render(
+      <main>
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarOverflow actionsRef={drawerActionsRef}>
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  Export
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export" }))
+      .toBeVisible()
+    drawerActionsRef.current?.close()
+    await expect
+      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+      .toBeNull()
+    await drawerView.unmount()
+
+    // 3. Sheet Overflow actionsRef.current.close()
+    const sheetActionsRef =
+      createRef<ResponsiveActionBarOverflowActions | null>()
+    const sheetView = await render(
+      <main>
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarOverflow
+              actionsRef={sheetActionsRef}
+              responsive={{ base: { surface: "sheet", edge: "right" } }}
+            >
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  Export
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export" }))
+      .toBeVisible()
+    sheetActionsRef.current?.close()
+    await expect
+      .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+      .toBeNull()
+    await sheetView.unmount()
+  })
+
+  it("forwards render prop on Content, Title, Description, and OverflowContent across bar, Drawer, and Sheet with zero axe violations", async () => {
+    // 1. "bar" Content + "dropdown" OverflowContent with element & function render
+    await page.viewport(1200, 800)
+    const barView = await render(
+      <main>
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent
+            render={
+              <div
+                data-custom-render="bar-element"
+                data-testid="custom-bar-content"
+              />
+            }
+          >
+            <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            <ResponsiveActionBarOverflow defaultOpen>
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent
+                render={(props) => (
+                  <div
+                    {...props}
+                    data-custom-render="dropdown-fn"
+                    data-testid="custom-dropdown-overflow"
+                  />
+                )}
+              >
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    const customBar = page.getByTestId("custom-bar-content").element()
+    expect(customBar.getAttribute("data-custom-render")).toBe("bar-element")
+    expect(customBar.getAttribute("role")).toBe("toolbar")
+    const customDropdown = page
+      .getByTestId("custom-dropdown-overflow")
+      .element()
+    expect(customDropdown.getAttribute("data-custom-render")).toBe(
+      "dropdown-fn",
+    )
+    expect(customDropdown.getAttribute("data-surface")).toBe("dropdown")
+    expect((await runPortalAxe()).violations).toEqual([])
+    await barView.unmount()
+
+    // 2. "drawer" Content, Title, Description, and OverflowContent render
+    await page.viewport(390, 844)
+    const drawerView = await render(
+      <main>
+        <ResponsiveActionBar
+          open
+          responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        >
+          <ResponsiveActionBarContent
+            render={(props) => (
+              <div
+                {...props}
+                data-custom-render="drawer-fn"
+                data-testid="custom-drawer-bar"
+              />
+            )}
+          >
+            <ResponsiveActionBarTitle
+              render={<h3 data-testid="custom-drawer-title" />}
+            >
+              Drawer Bulk Actions
+            </ResponsiveActionBarTitle>
+            <ResponsiveActionBarDescription
+              render={(props) => (
+                <div {...props} data-testid="custom-drawer-desc" />
+              )}
+            >
+              Drawer description
+            </ResponsiveActionBarDescription>
+            <ResponsiveActionBarOverflow>
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent
+                render={
+                  <div
+                    data-custom-render="drawer-overflow-element"
+                    data-testid="custom-drawer-overflow"
+                  />
+                }
+              >
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    expect(
+      page
+        .getByTestId("custom-drawer-bar")
+        .element()
+        .getAttribute("data-custom-render"),
+    ).toBe("drawer-fn")
+    expect(page.getByTestId("custom-drawer-title").element().tagName).toBe("H3")
+    expect(page.getByTestId("custom-drawer-desc").element().tagName).toBe("DIV")
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByTestId("custom-drawer-overflow"))
+      .toBeVisible()
+    expect(
+      page
+        .getByTestId("custom-drawer-overflow")
+        .element()
+        .getAttribute("data-custom-render"),
+    ).toBe("drawer-overflow-element")
+    expect((await runPortalAxe()).violations).toEqual([])
+    await drawerView.unmount()
+
+    // 3. "sheet" Content, Title, Description, and OverflowContent render
+    const sheetView = await render(
+      <main>
+        <ResponsiveActionBar
+          open
+          responsive={{ base: { surface: "sheet", edge: "bottom" } }}
+        >
+          <ResponsiveActionBarContent
+            render={
+              <div
+                data-custom-render="sheet-element"
+                data-testid="custom-sheet-bar"
+              />
+            }
+          >
+            <ResponsiveActionBarTitle
+              render={<h3 data-testid="custom-sheet-title" />}
+            >
+              Sheet Bulk Actions
+            </ResponsiveActionBarTitle>
+            <ResponsiveActionBarDescription
+              render={<div data-testid="custom-sheet-desc" />}
+            >
+              Sheet description
+            </ResponsiveActionBarDescription>
+            <ResponsiveActionBarOverflow
+              responsive={{ base: { surface: "sheet", edge: "right" } }}
+            >
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent
+                render={(props) => (
+                  <div
+                    {...props}
+                    data-custom-render="sheet-overflow-fn"
+                    data-testid="custom-sheet-overflow"
+                  />
+                )}
+              >
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    expect(
+      page
+        .getByTestId("custom-sheet-bar")
+        .element()
+        .getAttribute("data-custom-render"),
+    ).toBe("sheet-element")
+    expect(page.getByTestId("custom-sheet-title").element().tagName).toBe("H3")
+    expect(page.getByTestId("custom-sheet-desc").element().tagName).toBe("DIV")
+    await page.getByRole("button", { name: "More actions" }).click()
+    await expect
+      .element(page.getByTestId("custom-sheet-overflow"))
+      .toBeVisible()
+    expect(
+      page
+        .getByTestId("custom-sheet-overflow")
+        .element()
+        .getAttribute("data-custom-render"),
+    ).toBe("sheet-overflow-fn")
+    expect((await runPortalAxe()).violations).toEqual([])
+    await sheetView.unmount()
+  })
+
+  it("restores focus via shared resolveAndFocusTarget on bar dismissal (default fallback, explicit ref, false, and () => undefined)", async () => {
+    await page.viewport(1200, 800)
+
+    function FocusFixture({
+      mode,
+    }: {
+      readonly mode: "default" | "ref" | "false" | "undefined-fn"
+    }) {
+      const [open, setOpen] = useState(true)
+      const explicitTargetRef = useRef<HTMLButtonElement | null>(null)
+      const finalFocus =
+        mode === "ref"
+          ? explicitTargetRef
+          : mode === "false"
+            ? false
+            : mode === "undefined-fn"
+              ? () => undefined
+              : undefined
+
+      return (
+        <main>
+          <button type="button" data-testid="external-origin">
+            Origin
+          </button>
+          <button
+            ref={explicitTargetRef}
+            type="button"
+            data-testid="explicit-target"
+          >
+            Explicit target
+          </button>
+          <ResponsiveActionBar
+            open={open}
+            onOpenChange={(nextOpen) => setOpen(nextOpen)}
+          >
+            <ResponsiveActionBarContent finalFocus={finalFocus}>
+              <ResponsiveActionBarClear />
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+    }
+
+    // 1. Default restores to last external focused button
+    const defaultView = await render(<FocusFixture mode="default" />)
+    const originBtn = page
+      .getByTestId("external-origin")
+      .element() as HTMLElement
+    originBtn.focus()
+    expect(document.activeElement).toBe(originBtn)
+    await page.getByRole("button", { name: "Clear selection" }).click()
+    await expect.poll(() => document.activeElement).toBe(originBtn)
+    await defaultView.unmount()
+
+    // 2. Explicit RefObject focuses explicit target
+    const refView = await render(<FocusFixture mode="ref" />)
+    const refOrigin = page
+      .getByTestId("external-origin")
+      .element() as HTMLElement
+    const explicitTarget = page
+      .getByTestId("explicit-target")
+      .element() as HTMLElement
+    refOrigin.focus()
+    await page.getByRole("button", { name: "Clear selection" }).click()
+    await expect.poll(() => document.activeElement).toBe(explicitTarget)
+    await refView.unmount()
+
+    // 3. finalFocus={false} suppresses restoration
+    const falseView = await render(<FocusFixture mode="false" />)
+    const falseOrigin = page
+      .getByTestId("external-origin")
+      .element() as HTMLElement
+    falseOrigin.focus()
+    await page.getByRole("button", { name: "Clear selection" }).click()
+    await nextFrames(2)
+    expect(document.activeElement).not.toBe(falseOrigin)
+    await falseView.unmount()
+
+    // 4. finalFocus={() => undefined} suppresses restoration (Base UI / resolveAndFocusTarget contract)
+    const undefFnView = await render(<FocusFixture mode="undefined-fn" />)
+    const undefOrigin = page
+      .getByTestId("external-origin")
+      .element() as HTMLElement
+    undefOrigin.focus()
+    await page.getByRole("button", { name: "Clear selection" }).click()
+    await nextFrames(2)
+    expect(document.activeElement).not.toBe(undefOrigin)
+    await undefFnView.unmount()
   })
 })
