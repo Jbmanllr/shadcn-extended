@@ -1,11 +1,13 @@
 "use client"
 
 import {
+  createContext,
   use,
   useCallback,
   useEffect,
   useRef,
   type ComponentProps,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react"
@@ -13,6 +15,7 @@ import { Combobox } from "@base-ui/react/combobox"
 import { cn } from "cn"
 import {
   CheckIcon,
+  Loader2Icon,
   MinusIcon,
   RotateCcwIcon,
   SearchIcon,
@@ -22,6 +25,9 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   FacetedFilterViewportContext,
+  computeFacetAriaSetSize,
+  isDevEnvironment,
+  useFacetedFilterFilteredCount,
   useFacetedFilterInternal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -32,6 +38,10 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import {
+  extractFacetErrorAnnouncement,
+  scheduleFacetSyncFrames,
+} from "@/lib/faceted-filter-helpers"
 import {
   isGroupedFacetItems,
   type FacetGroup,
@@ -44,8 +54,17 @@ const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
 const MULTIPLE_MINUS_ICON = <MinusIcon aria-hidden="true" className="size-3" />
 const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
 const RETRY_ICON = <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+const LOADING_MORE_ICON = (
+  <Loader2Icon
+    aria-hidden="true"
+    data-icon="inline-start"
+    className="animate-spin motion-reduce:animate-none"
+  />
+)
 
 const TYPEAHEAD_RESET_MS = 500
+const DEFAULT_LOAD_MORE_THRESHOLD = 5
+const DEFAULT_INFINITE_ROOT_MARGIN = "120px 0px"
 
 type ButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
@@ -108,6 +127,11 @@ export function FacetedFilterInput({
       event.preventDefault()
       event.stopPropagation()
       actions.clearQuery("escape", event.nativeEvent)
+      return
+    }
+    if (meta.runVirtualKeyDown(event.nativeEvent, "input")) {
+      event.preventDefault()
+      event.stopPropagation()
     }
   }
 
@@ -288,6 +312,12 @@ export function FacetedFilterList({
       return
     }
 
+    if (meta.runVirtualKeyDown(event.nativeEvent, "list")) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+
     if (event.key === " " && typeaheadBufferRef.current.length === 0) {
       const highlighted = event.currentTarget.querySelector<HTMLElement>(
         '[role="option"][data-highlighted]',
@@ -433,6 +463,7 @@ export function FacetedFilterItem({
   ...props
 }: FacetedFilterItemProps) {
   const { state, actions } = useFacetedFilterInternal()
+  const filteredLeafCount = useFacetedFilterFilteredCount()
 
   const isSelected = state.draftValues.includes(value)
   const selectionLock = actions.getItemLock(value, isSelected)
@@ -448,14 +479,13 @@ export function FacetedFilterItem({
   const resolvedAriaSetSize =
     ariaSetSizeProp ??
     (shouldEmitSetPosition
-      ? state.totalCount !== undefined
-        ? Math.max(
-            state.displayedLeafCount,
-            state.totalCount + state.pinnedOutOfWindowCount,
-          )
-        : state.hasMore
-          ? -1
-          : state.displayedLeafCount
+      ? computeFacetAriaSetSize({
+          virtualized: state.virtualized,
+          hasMore: state.hasMore,
+          leafCount: filteredLeafCount ?? state.displayedLeafCount,
+          totalCount: state.totalCount,
+          pinnedOutOfWindowCount: state.pinnedOutOfWindowCount,
+        })
       : undefined)
 
   const handleClickCapture = (event: ComboboxItemClickCaptureEvent) => {
@@ -489,6 +519,7 @@ export function FacetedFilterItem({
       data-slot="faceted-filter-item"
       data-surface={state.pickerSurface}
       data-selection-locked={selectionLock}
+      data-faceted-filter-index={index}
       data-label={typeof children === "string" ? children : undefined}
       onClickCapture={handleClickCapture}
       className={cn(
@@ -537,6 +568,8 @@ export function FacetedFilterItem({
   )
 }
 
+const FacetedFilterGroupContext = createContext<boolean>(false)
+
 export interface FacetedFilterGroupProps extends Omit<
   Combobox.Group.Props,
   "className"
@@ -546,14 +579,19 @@ export interface FacetedFilterGroupProps extends Omit<
 
 export function FacetedFilterGroup({
   className,
+  children,
   ...props
 }: FacetedFilterGroupProps) {
   return (
-    <Combobox.Group
-      data-slot="faceted-filter-group"
-      className={cn("flex flex-col gap-0.5 py-1", className)}
-      {...props}
-    />
+    <FacetedFilterGroupContext value={true}>
+      <Combobox.Group
+        data-slot="faceted-filter-group"
+        className={cn("flex flex-col gap-0.5 py-1", className)}
+        {...props}
+      >
+        {children}
+      </Combobox.Group>
+    </FacetedFilterGroupContext>
   )
 }
 
@@ -568,6 +606,28 @@ export function FacetedFilterGroupLabel({
   className,
   ...props
 }: FacetedFilterGroupLabelProps) {
+  const { state } = useFacetedFilterInternal()
+  const isInsideGroup = use(FacetedFilterGroupContext)
+
+  if (!isInsideGroup && state.virtualized) {
+    const {
+      render: _render,
+      style: _style,
+      ...divProps
+    } = props as FacetedFilterGroupLabelProps & ComponentProps<"div">
+    return (
+      <div
+        role="presentation"
+        data-slot="faceted-filter-group-label"
+        className={cn(
+          "px-2 py-1 text-xs font-medium text-muted-foreground",
+          className,
+        )}
+        {...divProps}
+      />
+    )
+  }
+
   return (
     <Combobox.GroupLabel
       data-slot="faceted-filter-group-label"
@@ -1111,6 +1171,611 @@ export function FacetedFilterFooter({
       {...props}
     >
       {children ?? defaultFooterContent}
+    </div>
+  )
+}
+
+export interface FacetedFilterViewportProps extends Omit<
+  ComponentProps<"div">,
+  "className"
+> {
+  readonly className?: string | undefined
+  readonly ref?: Ref<HTMLDivElement> | undefined
+}
+
+/**
+ * Single Zone 2 scroll container wrapping `<FacetedFilterList>` and optional
+ * sibling `<FacetedFilterLoadMore>` outside `role="listbox"`. Sets a
+ * synchronous context flag so `<FacetedFilterList>` does not create a nested
+ * scroll container, and delegates to `adapter.renderScrollWrapper` in
+ * responsive surfaces (`ResponsivePickerScrollBody`).
+ */
+export function FacetedFilterViewport({
+  className,
+  children,
+  ref,
+  ...props
+}: FacetedFilterViewportProps) {
+  const { meta } = useFacetedFilterInternal()
+  const attachScrollCallback = useCallback(
+    (element: HTMLDivElement | null) => {
+      meta.attachScrollContainer(element)
+    },
+    [meta],
+  )
+  const mergedScrollRef = useMergedRefs(attachScrollCallback, ref)
+
+  if (meta.adapter.renderScrollWrapper !== undefined) {
+    return (
+      <FacetedFilterViewportContext value={true}>
+        {meta.adapter.renderScrollWrapper({
+          scrollRef: mergedScrollRef,
+          className: cn(
+            "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
+            className,
+          ),
+          children,
+        })}
+      </FacetedFilterViewportContext>
+    )
+  }
+
+  return (
+    <FacetedFilterViewportContext value={true}>
+      <div
+        ref={mergedScrollRef}
+        data-slot="faceted-filter-viewport"
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    </FacetedFilterViewportContext>
+  )
+}
+
+export type FacetedFilterLoadMoreMode = "load-more" | "infinite"
+
+export interface FacetedFilterLoadMoreProps extends Omit<
+  ComponentProps<"div">,
+  "className" | "children"
+> {
+  /** Pagination mode: explicit accessible `"load-more"` button (default) or opt-in `"infinite"` scroll. */
+  readonly mode?: FacetedFilterLoadMoreMode | undefined
+  /** Label shown on the button when idle. Defaults to `"Load more"`. */
+  readonly label?: ReactNode | undefined
+  /** Label shown while `isLoadingMore` is true. Defaults to `"Loading more..."`. */
+  readonly loadingLabel?: ReactNode | undefined
+  /** Error message shown when `loadMoreError` is present. */
+  readonly errorLabel?: ReactNode | ((error: unknown) => ReactNode) | undefined
+  /** Retry button label when `loadMoreError` is present. Defaults to `"Retry"`. */
+  readonly retryLabel?: ReactNode | undefined
+  /**
+   * Remaining items from the end at which virtualized `mode="infinite"` (and
+   * `loadOnKeyboardNearEnd`) triggers pagination. Defaults to `5`.
+   */
+  readonly threshold?: number | undefined
+  /**
+   * `IntersectionObserver` root margin for non-virtualized `mode="infinite"`.
+   * Defaults to `"120px 0px"`.
+   */
+  readonly rootMargin?: string | undefined
+  /**
+   * In `mode="infinite"`, also preload when keyboard highlight approaches
+   * within `threshold` items of the end of the loaded list. Defaults to `false`.
+   */
+  readonly loadOnKeyboardNearEnd?: boolean | undefined
+  /** Custom idle button content (overrides `label`). */
+  readonly children?: ReactNode | undefined
+  readonly className?: string | undefined
+}
+
+/**
+ * State-agnostic pagination control rendered strictly OUTSIDE `role="listbox"`
+ * inside `<FacetedFilterViewport>`. Supports accessible `"load-more"` (default,
+ * with `>= 44px` touch target and keyboard focus transfer to `firstNewIndex`)
+ * and opt-in `"infinite"` (scroll sentinel or virtual threshold with
+ * `(loadedCount, inputValue)` anti-loop protection and non-destructive `Retry`).
+ */
+export function FacetedFilterLoadMore({
+  mode = "load-more",
+  label = "Load more",
+  loadingLabel = "Loading more...",
+  errorLabel = "Failed to load more options.",
+  retryLabel = "Retry",
+  threshold = DEFAULT_LOAD_MORE_THRESHOLD,
+  rootMargin = DEFAULT_INFINITE_ROOT_MARGIN,
+  loadOnKeyboardNearEnd = false,
+  children,
+  className,
+  ...props
+}: FacetedFilterLoadMoreProps) {
+  const { state, actions, meta } = useFacetedFilterInternal()
+  const isInsideViewport = use(FacetedFilterViewportContext)
+  const filteredLeafCount = useFacetedFilterFilteredCount()
+  const currentLeafCount = filteredLeafCount ?? state.displayedLeafCount
+
+  const resolvedThreshold =
+    Number.isFinite(threshold) && threshold > 0
+      ? Math.floor(threshold)
+      : DEFAULT_LOAD_MORE_THRESHOLD
+
+  const isMissingViewport = mode === "infinite" && !isInsideViewport
+  const effectiveMode: FacetedFilterLoadMoreMode = isMissingViewport
+    ? "load-more"
+    : mode
+
+  const warnedMissingViewportRef = useRef(false)
+  useEffect(() => {
+    if (
+      !isMissingViewport ||
+      warnedMissingViewportRef.current ||
+      !isDevEnvironment()
+    ) {
+      return
+    }
+    warnedMissingViewportRef.current = true
+    console.warn(
+      '[shadcn-extended] FacetedFilterLoadMore: mode="infinite" requires wrapping <FacetedFilterList> and <FacetedFilterLoadMore> inside <FacetedFilterViewport>. Falling back to button mode.',
+    )
+  }, [isMissingViewport])
+
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+  const retryButtonRef = useRef<HTMLButtonElement | null>(null)
+  const activationModalityRef = useRef<"keyboard" | "pointer" | null>(null)
+  const pendingKeyboardTransferRef = useRef<{
+    readonly prevLeafCount: number
+    readonly prevInputValue: string
+    sawLoading: boolean
+  } | null>(null)
+  const autoLoadLockRef = useRef<{
+    readonly count: number
+    readonly query: string
+  } | null>(null)
+  const activeSyncCleanupRef = useRef<(() => void) | null>(null)
+
+  const liveStateRef = useRef({
+    hasMore: state.hasMore,
+    isLoading: state.isLoading,
+    isLoadingMore: state.isLoadingMore,
+    hasLoadMoreError: state.hasLoadMoreError,
+    disabled: state.disabled,
+    inputValue: state.inputValue,
+    leafCount: currentLeafCount,
+  })
+  useIsomorphicLayoutEffect(() => {
+    liveStateRef.current = {
+      hasMore: state.hasMore,
+      isLoading: state.isLoading,
+      isLoadingMore: state.isLoadingMore,
+      hasLoadMoreError: state.hasLoadMoreError,
+      disabled: state.disabled,
+      inputValue: state.inputValue,
+      leafCount: currentLeafCount,
+    }
+  }, [
+    currentLeafCount,
+    state.disabled,
+    state.hasLoadMoreError,
+    state.hasMore,
+    state.inputValue,
+    state.isLoading,
+    state.isLoadingMore,
+  ])
+
+  useEffect(() => {
+    return () => {
+      activeSyncCleanupRef.current?.()
+      activeSyncCleanupRef.current = null
+    }
+  }, [])
+
+  // Announce load-more errors politely when loadMoreError appears or changes.
+  const prevLoadMoreErrorRef = useRef<unknown>(undefined)
+  useEffect(() => {
+    if (
+      state.hasLoadMoreError &&
+      state.loadMoreError !== prevLoadMoreErrorRef.current
+    ) {
+      actions.announce(
+        extractFacetErrorAnnouncement(state.loadMoreError, errorLabel),
+      )
+    }
+    prevLoadMoreErrorRef.current = state.hasLoadMoreError
+      ? state.loadMoreError
+      : undefined
+  }, [actions, errorLabel, state.hasLoadMoreError, state.loadMoreError])
+
+  // Keyboard activation focus & highlight transfer upon page arrival / completion.
+  useEffect(() => {
+    const pending = pendingKeyboardTransferRef.current
+    if (pending === null) {
+      return
+    }
+
+    if (state.inputValue !== pending.prevInputValue) {
+      pendingKeyboardTransferRef.current = null
+      return
+    }
+
+    if (state.isLoadingMore) {
+      pending.sawLoading = true
+      return
+    }
+
+    if (state.hasLoadMoreError) {
+      pendingKeyboardTransferRef.current = null
+      const retryBtn = retryButtonRef.current
+      if (retryBtn !== null && retryBtn.isConnected) {
+        retryBtn.focus()
+      } else {
+        meta.focusFallbackTarget()
+      }
+      return
+    }
+
+    if (currentLeafCount > pending.prevLeafCount) {
+      const firstNewIndex = pending.prevLeafCount
+      pendingKeyboardTransferRef.current = null
+
+      const focusHost = state.hasInput
+        ? (meta.getInputElement() ?? meta.getListElement())
+        : (meta.getListElement() ?? meta.getInputElement())
+      if (focusHost !== null && focusHost.isConnected) {
+        focusHost.focus()
+      }
+
+      meta.scrollToLeafIndex(firstNewIndex, "start")
+      activeSyncCleanupRef.current?.()
+      activeSyncCleanupRef.current = scheduleFacetSyncFrames(
+        () =>
+          meta.syncActiveIndex(firstNewIndex, {
+            reason: "keyboard",
+            suppressAutoScroll: true,
+          }),
+        true,
+      )
+      return
+    }
+
+    if (pending.sawLoading || !state.hasMore) {
+      pendingKeyboardTransferRef.current = null
+      const listEl = meta.getListElement()
+      const inputEl = meta.getInputElement()
+      const fallbackTarget =
+        listEl !== null &&
+        listEl.isConnected &&
+        !listEl.hasAttribute("data-empty")
+          ? listEl
+          : inputEl
+      if (fallbackTarget !== null && fallbackTarget.isConnected) {
+        fallbackTarget.focus()
+      }
+    }
+  }, [
+    currentLeafCount,
+    meta,
+    state.hasInput,
+    state.hasLoadMoreError,
+    state.hasMore,
+    state.inputValue,
+    state.isLoadingMore,
+  ])
+
+  const triggerAutoLoad = useCallback(
+    (loadedCount: number) => {
+      const live = liveStateRef.current
+      if (
+        live.disabled ||
+        !live.hasMore ||
+        live.isLoading ||
+        live.isLoadingMore ||
+        live.hasLoadMoreError
+      ) {
+        return
+      }
+      const lock = autoLoadLockRef.current
+      if (
+        lock !== null &&
+        lock.count === loadedCount &&
+        lock.query === live.inputValue
+      ) {
+        return
+      }
+      autoLoadLockRef.current = {
+        count: loadedCount,
+        query: live.inputValue,
+      }
+      actions.loadMore()
+    },
+    [actions],
+  )
+
+  // Non-virtualized infinite scroll via IntersectionObserver scoped to FacetedFilterViewport.
+  useEffect(() => {
+    if (
+      effectiveMode !== "infinite" ||
+      state.virtualized ||
+      !state.hasMore ||
+      state.hasLoadMoreError ||
+      state.disabled
+    ) {
+      return
+    }
+    const rootElement = state.scrollContainerElement
+    const sentinel = sentinelRef.current
+    if (
+      rootElement === null ||
+      sentinel === null ||
+      typeof IntersectionObserver !== "function"
+    ) {
+      return
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          triggerAutoLoad(liveStateRef.current.leafCount)
+        }
+      },
+      {
+        root: rootElement,
+        rootMargin,
+      },
+    )
+    observer.observe(sentinel)
+
+    return () => {
+      observer.disconnect()
+    }
+  }, [
+    effectiveMode,
+    rootMargin,
+    state.disabled,
+    state.hasLoadMoreError,
+    state.hasMore,
+    state.scrollContainerElement,
+    state.virtualized,
+    triggerAutoLoad,
+  ])
+
+  // Virtualized infinite scroll via lastRenderedLeafIndex threshold.
+  useEffect(() => {
+    if (
+      effectiveMode !== "infinite" ||
+      !state.virtualized ||
+      !state.hasMore ||
+      state.hasLoadMoreError ||
+      state.disabled
+    ) {
+      return
+    }
+
+    const evaluateSnapshot = (
+      lastRenderedLeafIndex: number,
+      leafCount: number,
+    ) => {
+      if (
+        leafCount > 0 &&
+        leafCount === liveStateRef.current.leafCount &&
+        lastRenderedLeafIndex >= Math.max(0, leafCount - resolvedThreshold)
+      ) {
+        triggerAutoLoad(leafCount)
+      }
+    }
+
+    const currentSnapshot = meta.getLastVirtualWindow()
+    if (currentSnapshot !== null) {
+      evaluateSnapshot(
+        currentSnapshot.lastRenderedLeafIndex,
+        currentSnapshot.leafCount,
+      )
+    }
+
+    return meta.registerVirtualWindowListener((snapshot) => {
+      evaluateSnapshot(snapshot.lastRenderedLeafIndex, snapshot.leafCount)
+    })
+  }, [
+    currentLeafCount,
+    effectiveMode,
+    meta,
+    resolvedThreshold,
+    state.disabled,
+    state.hasLoadMoreError,
+    state.hasMore,
+    state.isLoadingMore,
+    state.virtualized,
+    triggerAutoLoad,
+  ])
+
+  // Optional keyboard-near-end preload in mode="infinite".
+  useEffect(() => {
+    if (
+      effectiveMode !== "infinite" ||
+      !loadOnKeyboardNearEnd ||
+      !state.hasMore ||
+      state.hasLoadMoreError ||
+      state.disabled
+    ) {
+      return
+    }
+
+    return actions.registerHighlightListener((_value, details) => {
+      if (details.reason !== "keyboard" || details.index < 0) {
+        return
+      }
+      const count = liveStateRef.current.leafCount
+      if (
+        count > 0 &&
+        details.index >= Math.max(0, count - resolvedThreshold)
+      ) {
+        triggerAutoLoad(count)
+      }
+    })
+  }, [
+    actions,
+    effectiveMode,
+    loadOnKeyboardNearEnd,
+    resolvedThreshold,
+    state.disabled,
+    state.hasLoadMoreError,
+    state.hasMore,
+    triggerAutoLoad,
+  ])
+
+  const shouldRender =
+    state.hasMore || state.isLoadingMore || state.hasLoadMoreError
+  if (!shouldRender) {
+    return null
+  }
+
+  const handleLoadMorePointerDown = () => {
+    activationModalityRef.current = "pointer"
+  }
+
+  const handleLoadMoreKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (event.key === "Enter" || event.key === " ") {
+      activationModalityRef.current = "keyboard"
+    }
+  }
+
+  const handleLoadMoreClick = (event: ButtonClickEvent) => {
+    if (state.disabled || state.isLoadingMore) {
+      return
+    }
+    const modality = activationModalityRef.current
+    activationModalityRef.current = null
+    const isKeyboardActivation =
+      modality === "keyboard" || (modality !== "pointer" && event.detail === 0)
+
+    autoLoadLockRef.current = {
+      count: currentLeafCount,
+      query: state.inputValue,
+    }
+    if (isKeyboardActivation) {
+      pendingKeyboardTransferRef.current = {
+        prevLeafCount: currentLeafCount,
+        prevInputValue: state.inputValue,
+        sawLoading: state.isLoadingMore,
+      }
+    } else {
+      pendingKeyboardTransferRef.current = null
+    }
+    actions.loadMore()
+  }
+
+  const handleRetryClick = (event: ButtonClickEvent) => {
+    if (state.disabled || state.isLoadingMore) {
+      return
+    }
+    const modality = activationModalityRef.current
+    activationModalityRef.current = null
+    const isKeyboardActivation =
+      modality === "keyboard" || (modality !== "pointer" && event.detail === 0)
+
+    autoLoadLockRef.current = {
+      count: currentLeafCount,
+      query: state.inputValue,
+    }
+    if (isKeyboardActivation) {
+      pendingKeyboardTransferRef.current = {
+        prevLeafCount: currentLeafCount,
+        prevInputValue: state.inputValue,
+        sawLoading: state.isLoadingMore,
+      }
+    } else {
+      pendingKeyboardTransferRef.current = null
+    }
+    actions.retryLoadMore()
+  }
+
+  if (state.hasLoadMoreError) {
+    const resolvedErrorContent =
+      typeof errorLabel === "function"
+        ? errorLabel(state.loadMoreError)
+        : errorLabel
+
+    return (
+      <div
+        data-slot="faceted-filter-load-more"
+        data-mode={effectiveMode}
+        data-state="error"
+        className={cn(
+          "flex shrink-0 flex-col items-center gap-2 border-t border-border px-3 py-2 text-center",
+          className,
+        )}
+        {...props}
+      >
+        <p
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-slot="faceted-filter-load-more-error"
+          className="text-xs text-destructive"
+        >
+          {resolvedErrorContent}
+        </p>
+        <Button
+          ref={retryButtonRef}
+          type="button"
+          variant="outline"
+          size="xs"
+          disabled={state.disabled || state.isLoadingMore}
+          aria-busy={state.isLoadingMore ? "true" : undefined}
+          data-slot="faceted-filter-load-more-retry"
+          onPointerDown={handleLoadMorePointerDown}
+          onKeyDown={handleLoadMoreKeyDown}
+          onClick={handleRetryClick}
+        >
+          {RETRY_ICON}
+          <span>{retryLabel}</span>
+        </Button>
+      </div>
+    )
+  }
+
+  return (
+    <div
+      data-slot="faceted-filter-load-more"
+      data-mode={effectiveMode}
+      data-state={state.isLoadingMore ? "loading" : "idle"}
+      className={cn("shrink-0 border-t border-border p-1", className)}
+      {...props}
+    >
+      {effectiveMode === "infinite" && !state.virtualized ? (
+        <div
+          ref={sentinelRef}
+          aria-hidden="true"
+          data-slot="faceted-filter-load-more-sentinel"
+          className="h-px w-full"
+        />
+      ) : null}
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={state.disabled || state.isLoadingMore}
+        aria-busy={state.isLoadingMore ? "true" : undefined}
+        data-slot="faceted-filter-load-more-button"
+        onPointerDown={handleLoadMorePointerDown}
+        onKeyDown={handleLoadMoreKeyDown}
+        onClick={handleLoadMoreClick}
+        className="min-h-11 w-full justify-center"
+      >
+        {state.isLoadingMore ? (
+          <>
+            {LOADING_MORE_ICON}
+            <span>{loadingLabel}</span>
+          </>
+        ) : (
+          (children ?? label)
+        )}
+      </Button>
     </div>
   )
 }

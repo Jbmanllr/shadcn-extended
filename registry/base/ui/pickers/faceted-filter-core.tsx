@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react"
 import { Combobox } from "@base-ui/react/combobox"
@@ -18,6 +19,8 @@ import {
   EMPTY_STRING_VALUES,
   areFacetStringArraysEqual,
   buildOrderedFacetData,
+  computeFacetAriaSetSize,
+  countFacetLeafItems,
   defaultFormatSelectionLimit,
   hasOptionMetadataChanged,
   isDevEnvironment,
@@ -45,6 +48,7 @@ import {
   isFacetItemCollection,
   type FacetGroup,
   type FacetHighlightDetails,
+  type FacetHighlightReason,
   type FacetInputChangeDetails,
   type FacetInputChangeReason,
   type FacetItemCollection,
@@ -54,6 +58,8 @@ import {
 export {
   EMPTY_STRING_VALUES,
   areFacetStringArraysEqual,
+  computeFacetAriaSetSize,
+  countFacetLeafItems,
   defaultFormatSelectionLimit,
   isDevEnvironment,
   isFacetValueValidForBounds,
@@ -79,6 +85,9 @@ export type FacetedFilterActions = PopoverPrimitive.Root.Actions
 export type FacetedFilterOpenChangeDetails =
   PopoverPrimitive.Root.ChangeEventDetails
 
+export type FacetedFilterVirtualScrollAlign =
+  "auto" | "start" | "center" | "end"
+
 export interface FacetedFilterRenderTriggerProps {
   readonly disabled: boolean
   readonly render?: PopoverPrimitive.Trigger.Props["render"]
@@ -89,7 +98,7 @@ export interface FacetedFilterRenderTriggerProps {
 export interface FacetedFilterRenderScrollWrapperProps {
   readonly children: ReactNode
   readonly className?: string | undefined
-  readonly scrollRef?: ((element: HTMLDivElement | null) => void) | undefined
+  readonly scrollRef?: Ref<HTMLDivElement> | undefined
 }
 
 export interface FacetedFilterCoreActions {
@@ -128,12 +137,38 @@ export interface FacetedFilterAdapter {
     ((props: PopoverPrimitive.Close.Props) => ReactNode) | undefined
 }
 
+export interface FacetedFilterHighlightListenerMeta {
+  readonly suppressAutoScroll?: boolean | undefined
+}
+
 export interface FacetedFilterHighlightListener {
-  (value: string | undefined, details: FacetHighlightDetails): void
+  (
+    value: string | undefined,
+    details: FacetHighlightDetails,
+    meta?: FacetedFilterHighlightListenerMeta,
+  ): void
 }
 
 export interface FacetedFilterSearchlessTypeaheadHandler {
   (query: string, event: KeyboardEvent): boolean
+}
+
+export interface FacetedFilterVirtualKeyDownHandler {
+  (event: KeyboardEvent, source: "input" | "list"): boolean
+}
+
+export interface FacetedFilterVirtualWindowSnapshot {
+  readonly lastRenderedLeafIndex: number
+  readonly leafCount: number
+}
+
+export interface FacetedFilterVirtualWindowListener {
+  (snapshot: FacetedFilterVirtualWindowSnapshot): void
+}
+
+export interface FacetedFilterSyncActiveIndexOptions {
+  readonly reason?: FacetHighlightReason | undefined
+  readonly suppressAutoScroll?: boolean | undefined
 }
 
 export interface FacetedFilterInternalState {
@@ -153,9 +188,14 @@ export interface FacetedFilterInternalState {
   readonly virtualized: boolean
   readonly hasMore: boolean
   readonly isIncomplete: boolean
+  readonly isLoadingMore: boolean
+  readonly loadMoreError: unknown
+  readonly hasLoadMoreError: boolean
   readonly totalCount: number | undefined
+  readonly ariaSetSize: number | undefined
   readonly pinnedOutOfWindowCount: number
   readonly displayedLeafCount: number
+  readonly scrollContainerElement: HTMLDivElement | null
   readonly draftValues: readonly string[]
   readonly committedValues: readonly string[]
   readonly resetValues: readonly string[]
@@ -192,7 +232,10 @@ export interface FacetedFilterInternalActions {
   readonly clear: () => void
   readonly reset: () => void
   readonly retry: () => void
+  readonly loadMore: () => void
+  readonly retryLoadMore: () => void
   readonly requestClose: () => void
+  readonly announce: (text: string) => void
   readonly notifySelectionLimit: (
     reason: FacetedFilterSelectionLimitReason,
     value?: string,
@@ -226,12 +269,30 @@ export interface FacetedFilterInternalMeta {
   readonly locale: Intl.LocalesArgument | undefined
   readonly resolveItem: (value: string) => FacetOption<string> | undefined
   readonly resolveLabel: (value: string) => string
+  readonly scrollContainerRef: RefObject<HTMLDivElement | null>
   readonly attachInput: (element: HTMLInputElement | null) => void
   readonly attachList: (element: HTMLDivElement | null) => void
   readonly attachScrollContainer: (element: HTMLDivElement | null) => void
+  readonly getInputElement: () => HTMLInputElement | null
+  readonly getListElement: () => HTMLDivElement | null
   readonly getInitialFocusTarget: () => HTMLElement | null
   readonly focusFallbackTarget: () => void
   readonly getScrollElement: () => HTMLDivElement | null
+  readonly getActiveIndex: () => number
+  readonly syncActiveIndex: (
+    targetIndex: number,
+    options?: FacetedFilterSyncActiveIndexOptions,
+  ) => boolean
+  readonly registerVirtualScroller: (
+    scroller: (
+      leafIndex: number,
+      align?: FacetedFilterVirtualScrollAlign,
+    ) => void,
+  ) => () => void
+  readonly scrollToLeafIndex: (
+    leafIndex: number,
+    align?: FacetedFilterVirtualScrollAlign,
+  ) => boolean
   readonly registerSearchlessTypeahead: (
     handler: FacetedFilterSearchlessTypeaheadHandler,
   ) => () => void
@@ -239,6 +300,21 @@ export interface FacetedFilterInternalMeta {
     query: string,
     event: KeyboardEvent,
   ) => boolean
+  readonly registerVirtualKeyDown: (
+    handler: FacetedFilterVirtualKeyDownHandler,
+  ) => () => void
+  readonly runVirtualKeyDown: (
+    event: KeyboardEvent,
+    source: "input" | "list",
+  ) => boolean
+  readonly registerVirtualWindowListener: (
+    listener: FacetedFilterVirtualWindowListener,
+  ) => () => void
+  readonly notifyVirtualWindow: (
+    lastRenderedLeafIndex: number,
+    leafCount: number,
+  ) => void
+  readonly getLastVirtualWindow: () => FacetedFilterVirtualWindowSnapshot | null
   readonly adapter: FacetedFilterAdapter
 }
 
@@ -267,10 +343,22 @@ export function useFacetedFilterInternal(): FacetedFilterInternalContextValue {
  */
 export const FacetedFilterViewportContext = createContext<boolean>(false)
 
+/**
+ * Provides the exact filtered leaf count (`L`) inside `FacetedFilterComboboxEngine`
+ * when `virtualized || hasMore` is active so `aria-setsize` reflects client-side
+ * filtering without forcing non-virtualized items to subscribe to filtered items.
+ */
+const FacetedFilterFilteredCountContext = createContext<number | null>(null)
+
+export function useFacetedFilterFilteredCount(): number | null {
+  return use(FacetedFilterFilteredCountContext)
+}
+
 export interface FacetedFilterPublicState {
   readonly selectionMode: FacetedFilterSelectionMode
   readonly open: boolean
   readonly disabled: boolean
+  readonly virtualized: boolean
   readonly values: readonly string[]
   readonly committedValues: readonly string[]
   readonly count: number
@@ -285,7 +373,13 @@ export interface FacetedFilterPublicState {
   readonly error: unknown
   readonly minSelection: number
   readonly maxSelection: number | undefined
+  readonly hasMore: boolean
   readonly isIncomplete: boolean
+  readonly isLoadingMore: boolean
+  readonly loadMoreError: unknown
+  readonly hasLoadMoreError: boolean
+  readonly totalCount: number | undefined
+  readonly ariaSetSize: number | undefined
   readonly title: ReactNode | undefined
   readonly icon: ReactNode | undefined
 }
@@ -301,6 +395,8 @@ export interface FacetedFilterPublicActions {
   ) => void
   readonly clearInput: () => void
   readonly retry: () => void
+  readonly loadMore: () => void
+  readonly retryLoadMore: () => void
   readonly close: () => void
 }
 
@@ -308,6 +404,7 @@ export interface FacetedFilterPublicMeta {
   readonly collection: FacetItemCollection<FacetOption<string>, string> | null
   readonly resolveItem: (value: string) => FacetOption<string> | undefined
   readonly resolveLabel: (value: string) => string
+  readonly scrollContainerRef: RefObject<HTMLDivElement | null>
   readonly getScrollElement: () => HTMLDivElement | null
 }
 
@@ -322,6 +419,18 @@ export interface FacetedFilterContextValue {
  */
 export function useFacetedFilter(): FacetedFilterContextValue {
   const { state, actions, meta } = useFacetedFilterInternal()
+  const filteredLeafCount = useFacetedFilterFilteredCount()
+
+  const resolvedAriaSetSize =
+    filteredLeafCount !== null
+      ? computeFacetAriaSetSize({
+          virtualized: state.virtualized,
+          hasMore: state.hasMore,
+          leafCount: filteredLeafCount,
+          totalCount: state.totalCount,
+          pinnedOutOfWindowCount: state.pinnedOutOfWindowCount,
+        })
+      : state.ariaSetSize
 
   const setInputValue = useCallback(
     (nextQuery: string, reason: FacetInputChangeReason = "programmatic") => {
@@ -340,6 +449,7 @@ export function useFacetedFilter(): FacetedFilterContextValue {
         selectionMode: state.selectionMode,
         open: state.open,
         disabled: state.disabled,
+        virtualized: state.virtualized,
         values: state.draftValues,
         committedValues: state.committedValues,
         count: state.committedValues.length,
@@ -354,7 +464,13 @@ export function useFacetedFilter(): FacetedFilterContextValue {
         error: state.error,
         minSelection: state.minSelection,
         maxSelection: state.maxSelection,
+        hasMore: state.hasMore,
         isIncomplete: state.isIncomplete,
+        isLoadingMore: state.isLoadingMore,
+        loadMoreError: state.loadMoreError,
+        hasLoadMoreError: state.hasLoadMoreError,
+        totalCount: state.totalCount,
+        ariaSetSize: resolvedAriaSetSize,
         title: state.title,
         icon: state.icon,
       },
@@ -366,16 +482,19 @@ export function useFacetedFilter(): FacetedFilterContextValue {
         setInputValue,
         clearInput,
         retry: actions.retry,
+        loadMore: actions.loadMore,
+        retryLoadMore: actions.retryLoadMore,
         close: actions.requestClose,
       },
       meta: {
         collection: meta.collection,
         resolveItem: meta.resolveItem,
         resolveLabel: meta.resolveLabel,
+        scrollContainerRef: meta.scrollContainerRef,
         getScrollElement: meta.getScrollElement,
       },
     }),
-    [actions, clearInput, meta, setInputValue, state],
+    [actions, clearInput, meta, resolvedAriaSetSize, setInputValue, state],
   )
 }
 
@@ -425,6 +544,10 @@ export interface FacetedFilterCoreProps<
     | undefined
   readonly totalCount?: number | undefined
   readonly hasMore?: boolean | undefined
+  readonly isLoadingMore?: boolean | undefined
+  readonly loadMoreError?: unknown
+  readonly onLoadMore?: (() => void) | undefined
+  readonly onRetryLoadMore?: (() => void) | undefined
   readonly adapter?: FacetedFilterAdapter | undefined
   readonly coreActionsRef?:
     RefObject<FacetedFilterCoreActions | null> | undefined
@@ -470,6 +593,10 @@ export function FacetedFilterCore<
   onItemHighlighted,
   totalCount,
   hasMore = false,
+  isLoadingMore = false,
+  loadMoreError,
+  onLoadMore,
+  onRetryLoadMore,
   adapter = DEFAULT_ADAPTER,
   coreActionsRef,
   children,
@@ -487,6 +614,10 @@ export function FacetedFilterCore<
   const isLoading = isLoadingProp ?? false
   const hasError = error !== undefined && error !== null && error !== false
   const isIncomplete = hasMore === true
+  const hasLoadMoreError =
+    loadMoreError !== undefined &&
+    loadMoreError !== null &&
+    loadMoreError !== false
 
   const bounds = useMemo(
     () =>
@@ -1111,6 +1242,27 @@ export function FacetedFilterCore<
     onRetry?.()
   }, [onRetry])
 
+  const loadMore = useCallback(() => {
+    if (disabled || !hasMore || isLoadingMore) {
+      return
+    }
+    onLoadMore?.()
+  }, [disabled, hasMore, isLoadingMore, onLoadMore])
+
+  const retryLoadMore = useCallback(() => {
+    if (disabled || isLoadingMore) {
+      return
+    }
+    ;(onRetryLoadMore ?? onLoadMore)?.()
+  }, [disabled, isLoadingMore, onLoadMore, onRetryLoadMore])
+
+  const announce = useCallback((text: string) => {
+    if (text.length === 0) {
+      return
+    }
+    setAnnouncement((prev) => ({ seq: prev.seq + 1, text }))
+  }, [])
+
   const getItemLock = useCallback(
     (value: string, isSelected: boolean): FacetedFilterItemLock => {
       void value
@@ -1145,12 +1297,32 @@ export function FacetedFilterCore<
 
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const [scrollContainerRef] = useState<RefObject<HTMLDivElement | null>>(
+    () => ({ current: null }),
+  )
+  const [scrollContainerElement, setScrollContainerElement] =
+    useState<HTMLDivElement | null>(null)
+  const activeIndexRef = useRef<number>(-1)
+  const programmaticHighlightRef = useRef<{
+    readonly reason: FacetHighlightReason
+    readonly suppressAutoScroll: boolean
+  } | null>(null)
+  const virtualScrollerRef = useRef<
+    | ((leafIndex: number, align?: FacetedFilterVirtualScrollAlign) => void)
+    | null
+  >(null)
   const searchlessTypeaheadHandlerRef =
     useRef<FacetedFilterSearchlessTypeaheadHandler | null>(null)
+  const virtualKeyDownHandlerRef =
+    useRef<FacetedFilterVirtualKeyDownHandler | null>(null)
   const highlightListenersRef = useRef<Set<FacetedFilterHighlightListener>>(
     new Set(),
   )
+  const virtualWindowListenersRef = useRef<
+    Set<FacetedFilterVirtualWindowListener>
+  >(new Set())
+  const lastVirtualWindowRef =
+    useRef<FacetedFilterVirtualWindowSnapshot | null>(null)
 
   const attachInput = useCallback((element: HTMLInputElement | null) => {
     inputRef.current = element
@@ -1163,9 +1335,13 @@ export function FacetedFilterCore<
   const attachScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
       scrollContainerRef.current = element
+      setScrollContainerElement((prev) => (prev === element ? prev : element))
     },
-    [],
+    [scrollContainerRef],
   )
+
+  const getInputElement = useCallback(() => inputRef.current, [])
+  const getListElement = useCallback(() => listRef.current, [])
 
   const getInitialFocusTarget = useCallback(
     () => inputRef.current ?? listRef.current,
@@ -1179,7 +1355,123 @@ export function FacetedFilterCore<
     }
   }, [])
 
-  const getScrollElement = useCallback(() => scrollContainerRef.current, [])
+  const getScrollElement = useCallback(
+    () => scrollContainerRef.current,
+    [scrollContainerRef],
+  )
+
+  const getActiveIndex = useCallback(() => activeIndexRef.current, [])
+
+  const syncActiveIndex = useCallback(
+    (
+      targetIndex: number,
+      options?: FacetedFilterSyncActiveIndexOptions,
+    ): boolean => {
+      const listEl = listRef.current
+      if (listEl === null || targetIndex < 0) {
+        return false
+      }
+      const indexedOption = listEl.querySelector<HTMLElement>(
+        `[role="option"][data-faceted-filter-index="${targetIndex}"]`,
+      )
+      const optionEl =
+        indexedOption ??
+        listEl.querySelectorAll<HTMLElement>('[role="option"]')[targetIndex] ??
+        null
+      if (optionEl === null || !optionEl.isConnected) {
+        return false
+      }
+
+      const desiredReason = options?.reason ?? "keyboard"
+      const suppressAutoScroll = options?.suppressAutoScroll ?? true
+      if (desiredReason === "keyboard") {
+        // Switch Base UI's list-navigation modality out of pointer mode so a
+        // programmatic scroll beneath a stationary cursor does not clear highlight.
+        const keyHost = inputRef.current ?? listEl
+        keyHost.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Shift",
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      programmaticHighlightRef.current = {
+        reason: desiredReason,
+        suppressAutoScroll,
+      }
+      try {
+        optionEl.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            cancelable: true,
+            movementX: 1,
+            movementY: 0,
+          }),
+        )
+      } finally {
+        programmaticHighlightRef.current = null
+      }
+
+      return (
+        activeIndexRef.current === targetIndex ||
+        optionEl.hasAttribute("data-highlighted")
+      )
+    },
+    [],
+  )
+
+  const registerVirtualScroller = useCallback(
+    (
+      scroller: (
+        leafIndex: number,
+        align?: FacetedFilterVirtualScrollAlign,
+      ) => void,
+    ) => {
+      virtualScrollerRef.current = scroller
+      return () => {
+        if (virtualScrollerRef.current === scroller) {
+          virtualScrollerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const scrollToLeafIndex = useCallback(
+    (
+      leafIndex: number,
+      align: FacetedFilterVirtualScrollAlign = "auto",
+    ): boolean => {
+      if (leafIndex < 0) {
+        return false
+      }
+      if (virtualScrollerRef.current !== null) {
+        virtualScrollerRef.current(leafIndex, align)
+        return true
+      }
+      const listEl = listRef.current
+      if (listEl === null) {
+        return false
+      }
+      const indexedOption = listEl.querySelector<HTMLElement>(
+        `[role="option"][data-faceted-filter-index="${leafIndex}"]`,
+      )
+      const optionEl =
+        indexedOption ??
+        listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
+        null
+      if (optionEl !== null && typeof optionEl.scrollIntoView === "function") {
+        optionEl.scrollIntoView({
+          block:
+            align === "start" ? "start" : align === "end" ? "end" : "nearest",
+        })
+        return true
+      }
+      return false
+    },
+    [],
+  )
 
   const registerSearchlessTypeahead = useCallback(
     (handler: FacetedFilterSearchlessTypeaheadHandler) => {
@@ -1199,6 +1491,24 @@ export function FacetedFilterCore<
     [],
   )
 
+  const registerVirtualKeyDown = useCallback(
+    (handler: FacetedFilterVirtualKeyDownHandler) => {
+      virtualKeyDownHandlerRef.current = handler
+      return () => {
+        if (virtualKeyDownHandlerRef.current === handler) {
+          virtualKeyDownHandlerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const runVirtualKeyDown = useCallback(
+    (event: KeyboardEvent, source: "input" | "list"): boolean =>
+      virtualKeyDownHandlerRef.current?.(event, source) ?? false,
+    [],
+  )
+
   const registerHighlightListener = useCallback(
     (listener: FacetedFilterHighlightListener) => {
       highlightListenersRef.current.add(listener)
@@ -1211,12 +1521,55 @@ export function FacetedFilterCore<
 
   const emitItemHighlight = useCallback(
     (value: string | undefined, details: FacetHighlightDetails) => {
-      onItemHighlighted?.(value, details)
+      activeIndexRef.current = details.index
+      const override = programmaticHighlightRef.current
+      const effectiveDetails: FacetHighlightDetails =
+        override !== null
+          ? {
+              reason: override.reason,
+              index: details.index,
+              event: details.event,
+            }
+          : details
+      const listenerMeta: FacetedFilterHighlightListenerMeta | undefined =
+        override !== null
+          ? { suppressAutoScroll: override.suppressAutoScroll }
+          : undefined
+      onItemHighlighted?.(value, effectiveDetails)
       for (const listener of highlightListenersRef.current) {
-        listener(value, details)
+        listener(value, effectiveDetails, listenerMeta)
       }
     },
     [onItemHighlighted],
+  )
+
+  const registerVirtualWindowListener = useCallback(
+    (listener: FacetedFilterVirtualWindowListener) => {
+      virtualWindowListenersRef.current.add(listener)
+      return () => {
+        virtualWindowListenersRef.current.delete(listener)
+      }
+    },
+    [],
+  )
+
+  const notifyVirtualWindow = useCallback(
+    (lastRenderedLeafIndex: number, leafCount: number) => {
+      const snapshot: FacetedFilterVirtualWindowSnapshot = {
+        lastRenderedLeafIndex,
+        leafCount,
+      }
+      lastVirtualWindowRef.current = snapshot
+      for (const listener of virtualWindowListenersRef.current) {
+        listener(snapshot)
+      }
+    },
+    [],
+  )
+
+  const getLastVirtualWindow = useCallback(
+    () => lastVirtualWindowRef.current,
+    [],
   )
 
   const clearQuery = useCallback(
@@ -1245,6 +1598,13 @@ export function FacetedFilterCore<
   const hasVisibleResults = orderedData.leafCount > 0
   const isInitialLoading = isLoading && !hasVisibleResults
   const isRefetching = isLoading && hasVisibleResults
+  const ariaSetSize = computeFacetAriaSetSize({
+    virtualized,
+    hasMore,
+    leafCount: orderedData.leafCount,
+    totalCount,
+    pinnedOutOfWindowCount: orderedData.pinnedOutOfWindowCount,
+  })
 
   const contextValue = useMemo<FacetedFilterInternalContextValue>(
     () => ({
@@ -1265,9 +1625,14 @@ export function FacetedFilterCore<
         virtualized,
         hasMore,
         isIncomplete,
+        isLoadingMore,
+        loadMoreError,
+        hasLoadMoreError,
         totalCount,
+        ariaSetSize,
         pinnedOutOfWindowCount: orderedData.pinnedOutOfWindowCount,
         displayedLeafCount: orderedData.leafCount,
+        scrollContainerElement,
         draftValues,
         committedValues,
         resetValues: resolvedResetValues,
@@ -1300,7 +1665,10 @@ export function FacetedFilterCore<
         clear,
         reset,
         retry,
+        loadMore,
+        retryLoadMore,
         requestClose,
+        announce,
         notifySelectionLimit,
         getItemLock,
         registerTitle,
@@ -1316,20 +1684,34 @@ export function FacetedFilterCore<
         locale,
         resolveItem,
         resolveLabel,
+        scrollContainerRef,
         attachInput,
         attachList,
         attachScrollContainer,
+        getInputElement,
+        getListElement,
         getInitialFocusTarget,
         focusFallbackTarget,
         getScrollElement,
+        getActiveIndex,
+        syncActiveIndex,
+        registerVirtualScroller,
+        scrollToLeafIndex,
         registerSearchlessTypeahead,
         runSearchlessTypeahead,
+        registerVirtualKeyDown,
+        runVirtualKeyDown,
+        registerVirtualWindowListener,
+        notifyVirtualWindow,
+        getLastVirtualWindow,
         adapter,
       },
     }),
     [
       adapter,
+      announce,
       announcement,
+      ariaSetSize,
       attachInput,
       attachList,
       attachScrollContainer,
@@ -1350,12 +1732,17 @@ export function FacetedFilterCore<
       emitItemHighlight,
       error,
       focusFallbackTarget,
+      getActiveIndex,
       getInitialFocusTarget,
+      getInputElement,
       getItemLock,
+      getLastVirtualWindow,
+      getListElement,
       getScrollElement,
       handleComboboxValueChange,
       hasError,
       hasInput,
+      hasLoadMoreError,
       hasMore,
       hasTitle,
       icon,
@@ -1369,13 +1756,17 @@ export function FacetedFilterCore<
       isInline,
       isLoading,
       isLoadingControlled,
+      isLoadingMore,
       isOpen,
       isRefetching,
       isResetTargetValid,
+      loadMore,
+      loadMoreError,
       locale,
       name,
       normalizedFilter,
       notifySelectionLimit,
+      notifyVirtualWindow,
       orderedData.isGrouped,
       orderedData.leafCount,
       orderedData.pinnedOutOfWindowCount,
@@ -1384,17 +1775,26 @@ export function FacetedFilterCore<
       registerInput,
       registerSearchlessTypeahead,
       registerTitle,
+      registerVirtualKeyDown,
+      registerVirtualScroller,
+      registerVirtualWindowListener,
       requestClose,
       reset,
       resolveItem,
       resolveLabel,
       resolvedResetValues,
       retry,
+      retryLoadMore,
       runSearchlessTypeahead,
+      runVirtualKeyDown,
+      scrollContainerElement,
+      scrollContainerRef,
+      scrollToLeafIndex,
       selectValues,
       selectionMode,
       setInputValueWithReason,
       surface,
+      syncActiveIndex,
       title,
       titleId,
       toggleValue,
@@ -1407,6 +1807,23 @@ export function FacetedFilterCore<
     <FacetedFilterInternalContext value={contextValue}>
       {children}
     </FacetedFilterInternalContext>
+  )
+}
+
+function FacetedFilterFilteredCountBridge({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const rawFiltered = Combobox.useFilteredItems<
+    FacetOption<string> | FacetGroup<FacetOption<string>>
+  >()
+  const filteredLeafCount = countFacetLeafItems(rawFiltered)
+
+  return (
+    <FacetedFilterFilteredCountContext value={filteredLeafCount}>
+      {children}
+    </FacetedFilterFilteredCountContext>
   )
 }
 
@@ -1487,7 +1904,9 @@ export function FacetedFilterComboboxEngine({
       locale={meta.locale}
       virtualized={state.virtualized}
     >
-      {children}
+      <FacetedFilterFilteredCountBridge>
+        {children}
+      </FacetedFilterFilteredCountBridge>
       <div
         data-slot="faceted-filter-live-region"
         data-announcement-seq={state.announcement.seq}

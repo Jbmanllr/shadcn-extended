@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useEffect,
   useId,
   useMemo,
   useRef,
@@ -11,6 +12,7 @@ import {
   type Ref,
   type RefObject,
 } from "react"
+import { Combobox } from "@base-ui/react/combobox"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { cn } from "cn"
 import { PlusCircleIcon, XIcon } from "lucide-react"
@@ -51,6 +53,10 @@ import {
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
   type FacetedFilterSurfaceKind,
+  type FacetedFilterVirtualKeyDownHandler,
+  type FacetedFilterVirtualScrollAlign,
+  type FacetedFilterVirtualWindowListener,
+  type FacetedFilterVirtualWindowSnapshot,
   type NormalizedFacetSelectionBounds,
 } from "@/components/ui/faceted-filter-core"
 import {
@@ -64,12 +70,14 @@ import {
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
+  FacetedFilterLoadMore,
   FacetedFilterLoading,
   FacetedFilterReset,
   FacetedFilterRetry,
   FacetedFilterSelectAll,
   FacetedFilterSeparator,
   FacetedFilterStatus,
+  FacetedFilterViewport,
   type FacetedFilterClearProps,
   type FacetedFilterCollectionProps,
   type FacetedFilterEmptyContext,
@@ -81,12 +89,15 @@ import {
   type FacetedFilterInputProps,
   type FacetedFilterItemProps,
   type FacetedFilterListProps,
+  type FacetedFilterLoadMoreMode,
+  type FacetedFilterLoadMoreProps,
   type FacetedFilterLoadingProps,
   type FacetedFilterResetProps,
   type FacetedFilterRetryProps,
   type FacetedFilterSelectAllProps,
   type FacetedFilterSeparatorProps,
   type FacetedFilterStatusProps,
+  type FacetedFilterViewportProps,
 } from "@/components/ui/faceted-filter-parts"
 import {
   Popover,
@@ -97,6 +108,10 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
+import {
+  extractFacetLeafItems,
+  scheduleFacetSyncFrames,
+} from "@/lib/faceted-filter-helpers"
 import {
   createFacetItems,
   flattenFacetVirtualRows,
@@ -135,12 +150,14 @@ export {
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
+  FacetedFilterLoadMore,
   FacetedFilterLoading,
   FacetedFilterReset,
   FacetedFilterRetry,
   FacetedFilterSelectAll,
   FacetedFilterSeparator,
   FacetedFilterStatus,
+  FacetedFilterViewport,
   FacetedFilterViewportContext,
   createFacetItems,
   flattenFacetVirtualRows,
@@ -187,6 +204,8 @@ export {
   type FacetedFilterItemLock,
   type FacetedFilterItemProps,
   type FacetedFilterListProps,
+  type FacetedFilterLoadMoreMode,
+  type FacetedFilterLoadMoreProps,
   type FacetedFilterLoadingProps,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterPickerSurface,
@@ -206,6 +225,11 @@ export {
   type FacetedFilterSeparatorProps,
   type FacetedFilterStatusProps,
   type FacetedFilterSurfaceKind,
+  type FacetedFilterViewportProps,
+  type FacetedFilterVirtualKeyDownHandler,
+  type FacetedFilterVirtualScrollAlign,
+  type FacetedFilterVirtualWindowListener,
+  type FacetedFilterVirtualWindowSnapshot,
   type FlatFacetItemCollection,
   type GroupFacetOptionsConfig,
   type GroupedFacetItemCollection,
@@ -268,6 +292,10 @@ export interface FacetedFilterSharedProps<
     | undefined
   readonly totalCount?: number | undefined
   readonly hasMore?: boolean | undefined
+  readonly isLoadingMore?: boolean | undefined
+  readonly loadMoreError?: unknown
+  readonly onLoadMore?: (() => void) | undefined
+  readonly onRetryLoadMore?: (() => void) | undefined
   readonly children?: ReactNode | undefined
 }
 
@@ -488,6 +516,10 @@ export function FacetedFilter<
       onItemHighlighted={props.onItemHighlighted}
       totalCount={props.totalCount}
       hasMore={props.hasMore}
+      isLoadingMore={props.isLoadingMore}
+      loadMoreError={props.loadMoreError}
+      onLoadMore={props.onLoadMore}
+      onRetryLoadMore={props.onRetryLoadMore}
       adapter={adapter}
     >
       <Popover
@@ -581,6 +613,10 @@ export function FacetedFilterInline<
   onItemHighlighted,
   totalCount,
   hasMore,
+  isLoadingMore,
+  loadMoreError,
+  onLoadMore,
+  onRetryLoadMore,
   children,
   ...modeProps
 }: FacetedFilterInlineProps<TItem>) {
@@ -651,6 +687,10 @@ export function FacetedFilterInline<
       onItemHighlighted={onItemHighlighted}
       totalCount={totalCount}
       hasMore={hasMore}
+      isLoadingMore={isLoadingMore}
+      loadMoreError={loadMoreError}
+      onLoadMore={onLoadMore}
+      onRetryLoadMore={onRetryLoadMore}
       adapter={adapter}
     >
       <FacetedFilterInlinePanel
@@ -1137,4 +1177,296 @@ export function FacetedFilterClose(props: FacetedFilterCloseProps) {
     return meta.adapter.renderClosePrimitive(props)
   }
   return <PopoverPrimitive.Close data-faceted-filter-part="close" {...props} />
+}
+
+const DEFAULT_VIRTUAL_ITEM_HEIGHT = 32
+const DEFAULT_VIRTUAL_PAGE_SIZE = 10
+
+/**
+ * Returns the internally filtered flat or grouped items from the active
+ * `FacetedFilter` Combobox engine without requiring direct `@base-ui/react`
+ * imports. Pass directly to `useVirtualFacetList` or `flattenFacetVirtualRows`.
+ */
+export function useFacetedFilterFilteredItems<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(): readonly TItem[] | readonly FacetGroup<TItem>[] {
+  const raw = Combobox.useFilteredItems<TItem | FacetGroup<TItem>>()
+  if (isGroupedFacetItems(raw as readonly FacetGroup<TItem>[])) {
+    return raw as readonly FacetGroup<TItem>[]
+  }
+  return raw as readonly TItem[]
+}
+
+export interface UseFacetedFilterVirtualSyncOptions<
+  TItem extends FacetOption<string> = FacetOption<string>,
+> {
+  /**
+   * Flattened virtual row model (`useVirtualFacetList().model` or
+   * `flattenFacetVirtualRows(filteredItems)`). Required for searchless
+   * virtualized typeahead and grouped row resolution.
+   */
+  readonly model?: FacetVirtualModel<TItem> | undefined
+  /** Total filtered leaf count. Defaults to `model?.leafCount ?? filteredLeafCount`. */
+  readonly leafCount?: number | undefined
+  /** Scrolls the viewport so the leaf option at `leafIndex` is visible. */
+  readonly scrollToIndex: (
+    leafIndex: number,
+    align?: FacetedFilterVirtualScrollAlign,
+  ) => void
+  /** Optional scroll-offset callback used when resetting scroll position on query changes. */
+  readonly scrollToOffset?: ((offset: number) => void) | undefined
+  /** Highest `leafIndex` currently mounted in the virtual window (or `-1` when empty). */
+  readonly lastRenderedLeafIndex?: number | undefined
+  /** Leaf count jumped per `PageDown`/`PageUp` key press (inferred from viewport height when omitted). */
+  readonly pageSize?: number | undefined
+  /** Estimated leaf option height in pixels used to infer `pageSize`. Defaults to `32`. */
+  readonly estimateItemHeight?: number | undefined
+}
+
+/**
+ * Connects any virtualizer (`useVirtualFacetList`, `@tanstack/react-virtual`,
+ * or custom) to `FacetedFilter`'s keyboard navigation, scroll container,
+ * searchless typeahead, query scroll reset, and infinite-scroll window signals:
+ * - Keyboard/`"none"` `onItemHighlighted` -> microtask `scrollToIndex` (never on pointer hover).
+ * - Query-change `scrollTop = 0` reset.
+ * - `PageDown`/`PageUp` (and empty-input `Home`/`End`) without scrolling the host page.
+ * - Searchless virtualized typeahead scanning in-memory filtered items and syncing `activeIndex`.
+ * - Post-`Load more` scroll to `firstNewIndex` and virtualized infinite-scroll threshold triggers.
+ */
+export function useFacetedFilterVirtualSync<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(options: UseFacetedFilterVirtualSyncOptions<TItem>): void {
+  const {
+    model,
+    leafCount: leafCountProp,
+    scrollToIndex,
+    scrollToOffset,
+    lastRenderedLeafIndex,
+    pageSize,
+    estimateItemHeight = DEFAULT_VIRTUAL_ITEM_HEIGHT,
+  } = options
+
+  const { state, actions, meta } = useFacetedFilterInternal()
+  const filteredItems = useFacetedFilterFilteredItems<TItem>()
+  const collatorFilter = Combobox.useFilter({ locale: meta.locale })
+
+  const leafItems = useMemo(
+    () => extractFacetLeafItems(model, filteredItems),
+    [filteredItems, model],
+  )
+  const resolvedLeafCount =
+    leafCountProp ?? model?.leafCount ?? leafItems.length
+
+  const scrollToIndexRef = useRef(scrollToIndex)
+  const scrollToOffsetRef = useRef(scrollToOffset)
+  const leafItemsRef = useRef(leafItems)
+  const leafCountRef = useRef(resolvedLeafCount)
+  const inputValueRef = useRef(state.inputValue)
+  const pageSizeRef = useRef(pageSize)
+  const estimateItemHeightRef = useRef(estimateItemHeight)
+  const activeSyncCleanupRef = useRef<(() => void) | null>(null)
+
+  useIsomorphicLayoutEffect(() => {
+    scrollToIndexRef.current = scrollToIndex
+    scrollToOffsetRef.current = scrollToOffset
+    leafItemsRef.current = leafItems
+    leafCountRef.current = resolvedLeafCount
+    inputValueRef.current = state.inputValue
+    pageSizeRef.current = pageSize
+    estimateItemHeightRef.current = estimateItemHeight
+  }, [
+    estimateItemHeight,
+    leafItems,
+    pageSize,
+    resolvedLeafCount,
+    scrollToIndex,
+    scrollToOffset,
+    state.inputValue,
+  ])
+
+  const jumpToLeafIndex = useCallback(
+    (
+      targetIndex: number,
+      align: FacetedFilterVirtualScrollAlign,
+      reason: FacetHighlightReason,
+    ) => {
+      if (targetIndex < 0 || targetIndex >= leafCountRef.current) {
+        return
+      }
+      scrollToIndexRef.current(targetIndex, align)
+      activeSyncCleanupRef.current?.()
+      activeSyncCleanupRef.current = scheduleFacetSyncFrames(() =>
+        meta.syncActiveIndex(targetIndex, {
+          reason,
+          suppressAutoScroll: true,
+        }),
+      )
+    },
+    [meta],
+  )
+
+  useEffect(() => {
+    return () => {
+      activeSyncCleanupRef.current?.()
+      activeSyncCleanupRef.current = null
+    }
+  }, [])
+
+  // 1. Register virtual scroller for post-Load-more scroll to firstNewIndex.
+  useEffect(() => {
+    return meta.registerVirtualScroller((leafIndex, align) => {
+      scrollToIndexRef.current(leafIndex, align)
+    })
+  }, [meta])
+
+  // 2. Keyboard/"none" onItemHighlighted -> microtask scrollToIndex (never on pointer hover).
+  useEffect(() => {
+    let active = true
+    const unsubscribe = actions.registerHighlightListener(
+      (_value, details, listenerMeta) => {
+        if (
+          details.reason === "pointer" ||
+          details.index < 0 ||
+          listenerMeta?.suppressAutoScroll === true
+        ) {
+          return
+        }
+        const targetIndex = details.index
+        queueMicrotask(() => {
+          if (
+            !active ||
+            targetIndex < 0 ||
+            targetIndex >= leafCountRef.current
+          ) {
+            return
+          }
+          scrollToIndexRef.current(targetIndex, "auto")
+        })
+      },
+    )
+
+    return () => {
+      active = false
+      unsubscribe()
+    }
+  }, [actions])
+
+  // 3. Query-change scrollTop = 0 reset.
+  const prevInputValueRef = useRef(state.inputValue)
+  useEffect(() => {
+    if (prevInputValueRef.current === state.inputValue) {
+      return
+    }
+    prevInputValueRef.current = state.inputValue
+    scrollToOffsetRef.current?.(0)
+    const scrollEl = meta.getScrollElement()
+    if (scrollEl !== null && scrollEl.scrollTop !== 0) {
+      scrollEl.scrollTop = 0
+    }
+  }, [meta, state.inputValue])
+
+  // 4. PageDown/PageUp (and empty-input Home/End) without scrolling the host page.
+  useEffect(() => {
+    return meta.registerVirtualKeyDown((event, source) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) {
+        return false
+      }
+      const total = leafCountRef.current
+      if (total <= 0) {
+        return false
+      }
+
+      if (event.key === "PageDown" || event.key === "PageUp") {
+        const configuredPageSize = pageSizeRef.current
+        let step = DEFAULT_VIRTUAL_PAGE_SIZE
+        if (configuredPageSize !== undefined && configuredPageSize > 0) {
+          step = Math.floor(configuredPageSize)
+        } else {
+          const scrollEl = meta.getScrollElement()
+          const viewportHeight = scrollEl?.clientHeight ?? 0
+          const itemHeight =
+            estimateItemHeightRef.current > 0
+              ? estimateItemHeightRef.current
+              : DEFAULT_VIRTUAL_ITEM_HEIGHT
+          if (viewportHeight > 0) {
+            step = Math.max(1, Math.floor(viewportHeight / itemHeight))
+          }
+        }
+
+        const currentIndex = meta.getActiveIndex()
+        const targetIndex =
+          event.key === "PageDown"
+            ? currentIndex < 0
+              ? Math.min(step, total - 1)
+              : Math.min(total - 1, currentIndex + step)
+            : currentIndex < 0
+              ? 0
+              : Math.max(0, currentIndex - step)
+
+        jumpToLeafIndex(
+          targetIndex,
+          event.key === "PageDown" ? "end" : "start",
+          "keyboard",
+        )
+        return true
+      }
+
+      if (
+        source === "input" &&
+        inputValueRef.current.length === 0 &&
+        (event.key === "Home" || event.key === "End")
+      ) {
+        const targetIndex = event.key === "Home" ? 0 : total - 1
+        jumpToLeafIndex(
+          targetIndex,
+          event.key === "Home" ? "start" : "end",
+          "keyboard",
+        )
+        return true
+      }
+
+      return false
+    })
+  }, [jumpToLeafIndex, meta])
+
+  // 5. Searchless virtualized typeahead scanning all in-memory filtered items.
+  useEffect(() => {
+    return meta.registerSearchlessTypeahead((query) => {
+      const items = leafItemsRef.current
+      if (items.length === 0) {
+        return true
+      }
+      const currentIndex = meta.getActiveIndex()
+      const startIndex =
+        query.length === 1 && currentIndex >= 0
+          ? (currentIndex + 1) % items.length
+          : Math.max(0, currentIndex)
+
+      let matchIndex = -1
+      for (let offset = 0; offset < items.length; offset += 1) {
+        const candidateIndex = (startIndex + offset) % items.length
+        const candidate = items[candidateIndex]
+        if (
+          candidate !== undefined &&
+          collatorFilter.startsWith(candidate.label, query)
+        ) {
+          matchIndex = candidateIndex
+          break
+        }
+      }
+
+      if (matchIndex !== -1) {
+        jumpToLeafIndex(matchIndex, "auto", "keyboard")
+      }
+      return true
+    })
+  }, [collatorFilter, jumpToLeafIndex, meta])
+
+  // 6. Report virtual window for virtualized mode="infinite" threshold triggers.
+  useIsomorphicLayoutEffect(() => {
+    if (lastRenderedLeafIndex === undefined) {
+      return
+    }
+    meta.notifyVirtualWindow(lastRenderedLeafIndex, resolvedLeafCount)
+  }, [lastRenderedLeafIndex, meta, resolvedLeafCount])
 }

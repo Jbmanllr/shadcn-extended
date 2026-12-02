@@ -10,12 +10,14 @@ import {
   type Ref,
 } from "react"
 
-import type {
-  FacetGroup,
-  FacetHighlightReason,
-  FacetInputChangeReason,
-  FacetItemCollection,
-  FacetOption,
+import {
+  isGroupedFacetItems,
+  type FacetGroup,
+  type FacetHighlightReason,
+  type FacetInputChangeReason,
+  type FacetItemCollection,
+  type FacetOption,
+  type FacetVirtualModel,
 } from "@/lib/facet-items"
 
 declare const process: {
@@ -535,4 +537,152 @@ export function buildOrderedFacetData(params: {
     pinnedOutOfWindowCount: unmatchedPinned.length,
     leafCount: collection.items.length + unmatchedPinned.length,
   }
+}
+
+export function countFacetLeafItems(
+  items: readonly (FacetOption<string> | FacetGroup<FacetOption<string>>)[],
+): number {
+  if (items.length === 0) {
+    return 0
+  }
+  if (
+    isGroupedFacetItems(items as readonly FacetGroup<FacetOption<string>>[])
+  ) {
+    let total = 0
+    for (const group of items as readonly FacetGroup<FacetOption<string>>[]) {
+      total += group.items.length
+    }
+    return total
+  }
+  return items.length
+}
+
+/**
+ * Computes the canonical `aria-setsize` value for virtualized or paginated
+ * facet options:
+ * - `undefined` when neither `virtualized` nor `hasMore` is active.
+ * - `Math.max(leafCount, totalCount + pinnedOutOfWindowCount)` when a valid
+ *   server `totalCount` is known (preserving `1 <= posinset <= setsize`).
+ * - `-1` when `hasMore` is true and `totalCount` is unknown.
+ * - `leafCount` for complete virtualized lists.
+ */
+export function computeFacetAriaSetSize(params: {
+  readonly virtualized: boolean
+  readonly hasMore: boolean
+  readonly leafCount: number
+  readonly totalCount: number | undefined
+  readonly pinnedOutOfWindowCount: number
+}): number | undefined {
+  const {
+    virtualized,
+    hasMore,
+    leafCount,
+    totalCount,
+    pinnedOutOfWindowCount,
+  } = params
+  if (!virtualized && !hasMore) {
+    return undefined
+  }
+  if (
+    totalCount !== undefined &&
+    Number.isFinite(totalCount) &&
+    totalCount >= 0
+  ) {
+    return Math.max(
+      leafCount,
+      Math.floor(totalCount) + Math.max(0, pinnedOutOfWindowCount),
+    )
+  }
+  if (hasMore) {
+    return -1
+  }
+  return leafCount
+}
+
+const MAX_ACTIVE_INDEX_SYNC_FRAMES = 4
+
+export function scheduleFacetSyncFrames(
+  attemptSync: () => boolean,
+  deferToNextFrame = false,
+): () => void {
+  if (!deferToNextFrame && attemptSync()) {
+    return () => {}
+  }
+
+  if (typeof requestAnimationFrame !== "function") {
+    attemptSync()
+    return () => {}
+  }
+
+  let cancelled = false
+  let frameId: number | null = null
+  let remainingFrames = MAX_ACTIVE_INDEX_SYNC_FRAMES
+
+  const tick = () => {
+    frameId = null
+    if (cancelled) {
+      return
+    }
+    if (attemptSync()) {
+      return
+    }
+    remainingFrames -= 1
+    if (remainingFrames > 0) {
+      frameId = requestAnimationFrame(tick)
+    }
+  }
+
+  frameId = requestAnimationFrame(tick)
+
+  return () => {
+    cancelled = true
+    if (frameId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(frameId)
+      frameId = null
+    }
+  }
+}
+
+export function extractFacetErrorAnnouncement(
+  error: unknown,
+  errorLabel: ReactNode | ((err: unknown) => ReactNode) | undefined,
+): string {
+  if (typeof errorLabel === "string" && errorLabel.length > 0) {
+    return errorLabel
+  }
+  if (typeof errorLabel === "function") {
+    const rendered = errorLabel(error)
+    if (typeof rendered === "string" && rendered.length > 0) {
+      return rendered
+    }
+  }
+  if (error instanceof Error && error.message.length > 0) {
+    return `Failed to load more options: ${error.message}`
+  }
+  return "Failed to load more options."
+}
+
+export function extractFacetLeafItems<TItem extends FacetOption<string>>(
+  model: FacetVirtualModel<TItem> | undefined,
+  filtered: readonly TItem[] | readonly FacetGroup<TItem>[],
+): readonly TItem[] {
+  if (model !== undefined) {
+    const leaves: TItem[] = []
+    for (const row of model.rows) {
+      if (row.kind === "item") {
+        leaves.push(row.item)
+      }
+    }
+    return leaves
+  }
+  if (isGroupedFacetItems(filtered)) {
+    const leaves: TItem[] = []
+    for (const group of filtered) {
+      for (const item of group.items) {
+        leaves.push(item)
+      }
+    }
+    return leaves
+  }
+  return filtered
 }
