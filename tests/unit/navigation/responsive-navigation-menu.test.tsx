@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
 
+import { navigationMenuTriggerStyle as hostNavigationMenuTriggerStyle } from "@/components/ui/navigation-menu"
 import {
   ResponsiveNavigationMenu,
   ResponsiveNavigationMenuContent,
@@ -19,6 +20,7 @@ import {
   ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
+  navigationMenuTriggerStyle,
 } from "@/components/ui/responsive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
@@ -205,5 +207,90 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     const html = renderToString(<ResponsiveNavigationMenuDemo />)
     expect(html).toContain("Products")
     expect(html).toContain("Pricing")
+  })
+
+  it("strips root-only props on nested NavigationMenu in Native Surface SSR while forwarding DOM props", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="host">
+              <ResponsiveNavigationMenu
+                id="nested-nav-ssr"
+                data-testid="nested-nav-ssr"
+                aria-label="Nested tools"
+                responsive={THREE_WAY_RESPONSIVE}
+                open={true}
+                defaultOpen={true}
+                onOpenChange={() => {}}
+                modal={false}
+                align="end"
+                drawerProps={{ showSwipeHandle: false }}
+                sheetProps={{ disablePointerDismissal: true }}
+              >
+                <ResponsiveNavigationMenuList>
+                  <ResponsiveNavigationMenuItem>
+                    <ResponsiveNavigationMenuLink href="#sdk">
+                      SDK
+                    </ResponsiveNavigationMenuLink>
+                  </ResponsiveNavigationMenuItem>
+                </ResponsiveNavigationMenuList>
+              </ResponsiveNavigationMenu>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('id="nested-nav-ssr"')
+    expect(html).toContain('data-testid="nested-nav-ssr"')
+    expect(html).not.toMatch(/\bresponsive=/)
+    expect(html).not.toMatch(/\bopen(?:=|\s|>)/)
+    expect(html).not.toMatch(/\bdefaultopen=/i)
+    expect(html).not.toMatch(/\bmodal=/)
+    expect(html).not.toMatch(/\balign=/)
+    expect(html).not.toMatch(/\bdrawerprops=/i)
+    expect(html).not.toMatch(/\bsheetprops=/i)
+  })
+
+  it("re-exports navigationMenuTriggerStyle and wires Root render, Trigger nativeButton, and Content keepMounted on Native Surface SSR", () => {
+    expect(navigationMenuTriggerStyle).toBe(hostNavigationMenuTriggerStyle)
+    expect(navigationMenuTriggerStyle()).toContain(
+      "group/navigation-menu-trigger",
+    )
+
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu
+          responsive={THREE_WAY_RESPONSIVE}
+          render={<section data-custom-root="ssr" />}
+        >
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="seo">
+              <ResponsiveNavigationMenuTrigger
+                nativeButton={false}
+                render={<span data-custom-trigger="ssr" />}
+              >
+                SEO Guides
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent keepMounted>
+                <ResponsiveNavigationMenuLink href="#seo-link">
+                  Keep Mounted Link
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toMatch(
+      /<section[^>]*data-custom-root="ssr"[^>]*data-slot="navigation-menu"/,
+    )
+    expect(html).toMatch(
+      /<span[^>]*data-custom-trigger="ssr"[^>]*role="button"[^>]*tabindex="0"[^>]*>SEO Guides/,
+    )
+    expect(html).not.toMatch(/\bnativebutton=/i)
+    expect(html).toContain("Keep Mounted Link")
   })
 })
