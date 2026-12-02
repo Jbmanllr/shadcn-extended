@@ -1,7 +1,6 @@
 "use client"
 
-import { useCallback, type ComponentProps, type ReactNode } from "react"
-import { cn } from "cn"
+import { useCallback } from "react"
 
 import {
   DatePickerApplyBase,
@@ -19,6 +18,7 @@ import {
   DatePickerRootBase,
   DatePickerTitleBase,
   DatePickerTriggerBase,
+  DatePickerValueBase,
   IMMEDIATE_COMMIT_DEFAULTS,
   SINGLE_DATE_DEFAULT_MONTHS,
   areDatesEqual,
@@ -37,6 +37,7 @@ import {
   type DatePickerRootSharedProps,
   type DatePickerTitleBaseProps,
   type DatePickerTriggerBaseProps,
+  type DatePickerValueSharedProps,
 } from "@/components/ui/date-picker-base"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import type { Breakpoint } from "@/lib/responsive-engine"
@@ -46,6 +47,10 @@ export type ResponsiveDatePickerProps<TBreakpoint extends string = Breakpoint> =
 
 function isSingleDateEmpty(value: Date | undefined): boolean {
   return value === undefined
+}
+
+function hasSingleDateValue(value: Date | undefined): value is Date {
+  return value !== undefined
 }
 
 function getSingleInitialMonthDate(value: Date | undefined): Date | undefined {
@@ -71,8 +76,9 @@ export function ResponsiveDatePicker<TBreakpoint extends string = Breakpoint>(
   )
 
   return (
-    <DatePickerRootBase<Date | undefined, TBreakpoint>
+    <DatePickerRootBase<"single", TBreakpoint>
       {...rest}
+      mode="single"
       required={required}
       isControlled={isControlled}
       emptyValue={undefined}
@@ -87,24 +93,21 @@ export function ResponsiveDatePicker<TBreakpoint extends string = Breakpoint>(
   )
 }
 
-export type ResponsiveDatePickerTriggerProps = DatePickerTriggerBaseProps
+export type ResponsiveDatePickerTriggerProps = Omit<
+  DatePickerTriggerBaseProps,
+  "mode"
+>
 
 export function ResponsiveDatePickerTrigger({
   ...props
 }: ResponsiveDatePickerTriggerProps) {
-  return <DatePickerTriggerBase {...props} />
+  return <DatePickerTriggerBase mode="single" {...props} />
 }
 
-export interface ResponsiveDatePickerValueProps extends Omit<
-  ComponentProps<"span">,
-  "children"
-> {
-  readonly placeholder?: ReactNode | undefined
-  readonly format?: ((value: Date) => ReactNode) | undefined
-  readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
-  readonly children?:
-    ReactNode | ((value: Date | undefined) => ReactNode) | undefined
-}
+export type ResponsiveDatePickerValueProps = DatePickerValueSharedProps<
+  Date | undefined,
+  Date
+>
 
 /**
  * Displays the committed `Date` formatted via `date-picker-base`'s cached
@@ -112,61 +115,29 @@ export interface ResponsiveDatePickerValueProps extends Omit<
  * and `children` overrides and zero hardcoded English strings. Always reads
  * `committedValue` so staged edits never cause background trigger flicker.
  */
-export function ResponsiveDatePickerValue({
-  placeholder,
-  format,
-  formatOptions,
-  className,
-  children,
-  ...props
-}: ResponsiveDatePickerValueProps) {
-  const { state } = useDatePickerBase<Date | undefined>()
-  const commit = useSelectionCommitContext<Date | undefined>()
-  const committed = commit.state.committedValue
-
-  let content: ReactNode
-  let isPlaceholder = false
-
-  if (typeof children === "function") {
-    content = children(committed)
-  } else if (children !== undefined) {
-    content = children
-  } else if (committed !== undefined) {
-    content =
-      format !== undefined
-        ? format(committed)
-        : formatDateValue(committed, {
-            locale: state.locale,
-            timeZone: state.timeZone,
-            formatOptions,
-          })
-  } else {
-    content = placeholder ?? null
-    isPlaceholder = true
-  }
-
+export function ResponsiveDatePickerValue(
+  props: ResponsiveDatePickerValueProps,
+) {
   return (
-    <span
-      data-slot="date-picker-value"
-      data-placeholder={isPlaceholder ? "" : undefined}
-      className={cn(
-        "truncate",
-        isPlaceholder && !state.open && "text-muted-foreground",
-        className,
-      )}
+    <DatePickerValueBase<"single", Date>
+      mode="single"
+      dataSlot="date-picker-value"
+      hasValue={hasSingleDateValue}
+      defaultFormat={formatDateValue}
       {...props}
-    >
-      {content}
-    </span>
+    />
   )
 }
 
-export type ResponsiveDatePickerContentProps = DatePickerContentBaseProps
+export type ResponsiveDatePickerContentProps = Omit<
+  DatePickerContentBaseProps,
+  "mode"
+>
 
 export function ResponsiveDatePickerContent({
   ...props
 }: ResponsiveDatePickerContentProps) {
-  return <DatePickerContentBase {...props} />
+  return <DatePickerContentBase mode="single" {...props} />
 }
 
 export type ResponsiveDatePickerHeaderProps = DatePickerHeaderBaseProps
@@ -177,29 +148,37 @@ export function ResponsiveDatePickerHeader({
   return <DatePickerHeaderBase {...props} />
 }
 
-export type ResponsiveDatePickerTitleProps = DatePickerTitleBaseProps
+export type ResponsiveDatePickerTitleProps = Omit<
+  DatePickerTitleBaseProps,
+  "mode"
+>
 
 export function ResponsiveDatePickerTitle({
   ...props
 }: ResponsiveDatePickerTitleProps) {
-  return <DatePickerTitleBase {...props} />
+  return <DatePickerTitleBase mode="single" {...props} />
 }
 
-export type ResponsiveDatePickerDescriptionProps =
-  DatePickerDescriptionBaseProps
+export type ResponsiveDatePickerDescriptionProps = Omit<
+  DatePickerDescriptionBaseProps,
+  "mode"
+>
 
 export function ResponsiveDatePickerDescription({
   ...props
 }: ResponsiveDatePickerDescriptionProps) {
-  return <DatePickerDescriptionBase {...props} />
+  return <DatePickerDescriptionBase mode="single" {...props} />
 }
 
-export type ResponsiveDatePickerCloseProps = DatePickerCloseBaseProps
+export type ResponsiveDatePickerCloseProps = Omit<
+  DatePickerCloseBaseProps,
+  "mode"
+>
 
 export function ResponsiveDatePickerClose({
   ...props
 }: ResponsiveDatePickerCloseProps) {
-  return <DatePickerCloseBase {...props} />
+  return <DatePickerCloseBase mode="single" {...props} />
 }
 
 export type ResponsiveDatePickerPresetsProps = DatePickerPresetsBaseProps
@@ -215,7 +194,7 @@ export type ResponsiveDatePickerPresetProps = DatePickerPresetBaseProps<Date>
 export function ResponsiveDatePickerPreset({
   ...props
 }: ResponsiveDatePickerPresetProps) {
-  return <DatePickerPresetBase<Date> {...props} />
+  return <DatePickerPresetBase<"single"> mode="single" {...props} />
 }
 
 export type ResponsiveDatePickerCalendarProps = DatePickerCalendarBaseProps
@@ -223,7 +202,7 @@ export type ResponsiveDatePickerCalendarProps = DatePickerCalendarBaseProps
 export function ResponsiveDatePickerCalendar({
   ...props
 }: ResponsiveDatePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase<Date | undefined>()
+  const { state, actions } = useDatePickerBase("single")
   const commit = useSelectionCommitContext<Date | undefined>()
 
   const handleSelect = useCallback(

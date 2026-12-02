@@ -415,9 +415,73 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR and zero-listener in
       "hover-card",
       "Jbmanllr/shadcn-extended/responsive-popover",
       "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/use-responsive-surface",
       "Jbmanllr/shadcn-extended/use-input-capability",
     ])
     expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
+  })
+
+  it("renders HoverCardNativeClose with accessible role, tabIndex, and aria-disabled when nativeButton={false}", () => {
+    const enabledHtml = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardClose nativeButton={false} render={<span />}>
+          Dismiss span
+        </ResponsiveHoverCardClose>
+      </ResponsiveHoverCard>,
+    )
+
+    expect(enabledHtml).toContain("<span")
+    expect(enabledHtml).toContain('role="button"')
+    expect(enabledHtml).toContain('tabindex="0"')
+    expect(enabledHtml).toContain('data-slot="responsive-hover-card-close"')
+    expect(enabledHtml).toContain('data-surface="hover-card"')
+
+    const disabledHtml = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardClose
+          nativeButton={false}
+          disabled
+          render={<span />}
+        >
+          Disabled dismiss
+        </ResponsiveHoverCardClose>
+      </ResponsiveHoverCard>,
+    )
+
+    expect(disabledHtml).toContain('role="button"')
+    expect(disabledHtml).toContain('aria-disabled="true"')
+    expect(disabledHtml).not.toContain('tabindex="0"')
+  })
+
+  it("never emits invalid HTML disabled attribute on ResponsiveLinkHoverCard <a> trigger", () => {
+    const html = renderToString(
+      <ResponsiveLinkHoverCard>
+        <ResponsiveHoverCardTrigger href="https://example.com/ada" disabled>
+          @ada
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveLinkHoverCard>,
+    )
+
+    expect(html).toContain("<a ")
+    expect(html).toContain('aria-disabled="true"')
+    expect(html).toContain('data-trigger-disabled=""')
+    expect(html).not.toMatch(/<a[^>]*\sdisabled(?:=|\s|>)/)
+  })
+
+  it("preserves custom render props on ResponsiveHoverCardTitle and ResponsiveHoverCardDescription on hover-card surface", () => {
+    const html = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardTitle render={<span data-custom-title="yes" />}>
+          Ada Lovelace
+        </ResponsiveHoverCardTitle>
+        <ResponsiveHoverCardDescription render={<div data-custom-desc="yes" />}>
+          Mathematician
+        </ResponsiveHoverCardDescription>
+      </ResponsiveHoverCard>,
+    )
+
+    expect(html).toContain('<span data-custom-title="yes"')
+    expect(html).toContain('data-slot="responsive-hover-card-title"')
+    expect(html).toContain('<div data-custom-desc="yes"')
+    expect(html).toContain('data-slot="responsive-hover-card-description"')
   })
 })

@@ -297,7 +297,7 @@
       "name": "responsive-action-sheet",
       "type": "registry:ui",
       "title": "Responsive Action Sheet",
-      "description": "Decoupled internal Action Sheet primitive layer and zero-motion nested submenu navigation for Drawer and Sheet Surfaces (ResponsiveMenuContext, ActionSheetList, ActionSheetGroup, ActionSheetLabel, ActionSheetItem via use-render, ActionSheetCheckboxItem, ActionSheetRadioGroup, ActionSheetRadioItem, ActionSheetSeparator, ActionSheetShortcut, ActionSheetSub*, and ActionSheetDrilldownProvider).",
+      "description": "Decoupled internal Action Sheet primitive layer, shared ActionSheetSurfaceContent/Header/Title/Description/Footer/Close chrome, and zero-motion nested submenu navigation for Drawer and Sheet Surfaces.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -306,6 +306,7 @@
       "registryDependencies": [
         "button",
         "drawer",
+        "separator",
         "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay"
       ],
@@ -445,6 +446,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "input-group",
         "kbd",
         "Jbmanllr/shadcn-extended/responsive-dialog",
@@ -511,9 +513,7 @@
       "type": "registry:ui",
       "title": "Responsive Date Picker",
       "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with responsive touch cells, composable adaptive presets, lifted month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
-      "dependencies": [
-        "cn"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/date-picker-base",
         "Jbmanllr/shadcn-extended/selection-commit",
@@ -543,7 +543,6 @@
       "title": "Responsive Date Range Picker",
       "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
       "dependencies": [
-        "cn",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
@@ -730,7 +729,6 @@
         "hover-card",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/use-input-capability"
       ],
       "files": [
@@ -993,8 +991,7 @@
       "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, scalar showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
       "dependencies": [
         "@base-ui/react",
-        "cn",
-        "lucide-react"
+        "cn"
       ],
       "registryDependencies": [
         "sheet",

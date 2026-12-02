@@ -1,7 +1,6 @@
 "use client"
 
-import { useCallback, type ComponentProps, type ReactNode } from "react"
-import { cn } from "cn"
+import { useCallback } from "react"
 import type { DateRange, PropsRange } from "react-day-picker"
 
 import {
@@ -21,6 +20,7 @@ import {
   DatePickerRootBase,
   DatePickerTitleBase,
   DatePickerTriggerBase,
+  DatePickerValueBase,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   areDateRangesEqual,
   formatDateRangeValue,
@@ -38,6 +38,7 @@ import {
   type DatePickerRootSharedProps,
   type DatePickerTitleBaseProps,
   type DatePickerTriggerBaseProps,
+  type DatePickerValueSharedProps,
 } from "@/components/ui/date-picker-base"
 import { useSelectionCommitContext } from "@/components/ui/selection-commit"
 import type { Breakpoint } from "@/lib/responsive-engine"
@@ -50,6 +51,10 @@ function isDateRangeEmpty(value: DateRange | undefined): boolean {
   return (
     value === undefined || (value.from === undefined && value.to === undefined)
   )
+}
+
+function hasDateRangeValue(value: DateRange | undefined): value is DateRange {
+  return value !== undefined && value.from !== undefined
 }
 
 function isDateRangeComplete(value: DateRange | undefined): boolean {
@@ -91,8 +96,9 @@ export function ResponsiveDateRangePicker<
   )
 
   return (
-    <DatePickerRootBase<DateRange | undefined, TBreakpoint>
+    <DatePickerRootBase<"range", TBreakpoint>
       {...rest}
+      mode="range"
       required={required}
       isControlled={isControlled}
       emptyValue={undefined}
@@ -107,24 +113,21 @@ export function ResponsiveDateRangePicker<
   )
 }
 
-export type ResponsiveDateRangePickerTriggerProps = DatePickerTriggerBaseProps
+export type ResponsiveDateRangePickerTriggerProps = Omit<
+  DatePickerTriggerBaseProps,
+  "mode"
+>
 
 export function ResponsiveDateRangePickerTrigger({
   ...props
 }: ResponsiveDateRangePickerTriggerProps) {
-  return <DatePickerTriggerBase data-date-range-picker-trigger="" {...props} />
+  return <DatePickerTriggerBase mode="range" {...props} />
 }
 
-export interface ResponsiveDateRangePickerValueProps extends Omit<
-  ComponentProps<"span">,
-  "children"
-> {
-  readonly placeholder?: ReactNode | undefined
-  readonly format?: ((value: DateRange) => ReactNode) | undefined
-  readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
-  readonly children?:
-    ReactNode | ((value: DateRange | undefined) => ReactNode) | undefined
-}
+export type ResponsiveDateRangePickerValueProps = DatePickerValueSharedProps<
+  DateRange | undefined,
+  DateRange
+>
 
 /**
  * Displays the committed `DateRange` formatted via `date-picker-base`'s cached
@@ -133,61 +136,29 @@ export interface ResponsiveDateRangePickerValueProps extends Omit<
  * reads `committedValue` so transient half-ranges and staged edits never cause
  * background trigger flicker.
  */
-export function ResponsiveDateRangePickerValue({
-  placeholder,
-  format,
-  formatOptions,
-  className,
-  children,
-  ...props
-}: ResponsiveDateRangePickerValueProps) {
-  const { state } = useDatePickerBase<DateRange | undefined>()
-  const commit = useSelectionCommitContext<DateRange | undefined>()
-  const committed = commit.state.committedValue
-
-  let content: ReactNode
-  let isPlaceholder = false
-
-  if (typeof children === "function") {
-    content = children(committed)
-  } else if (children !== undefined) {
-    content = children
-  } else if (committed !== undefined && committed.from !== undefined) {
-    content =
-      format !== undefined
-        ? format(committed)
-        : formatDateRangeValue(committed, {
-            locale: state.locale,
-            timeZone: state.timeZone,
-            formatOptions,
-          })
-  } else {
-    content = placeholder ?? null
-    isPlaceholder = true
-  }
-
+export function ResponsiveDateRangePickerValue(
+  props: ResponsiveDateRangePickerValueProps,
+) {
   return (
-    <span
-      data-slot="date-range-picker-value"
-      data-placeholder={isPlaceholder ? "" : undefined}
-      className={cn(
-        "truncate",
-        isPlaceholder && !state.open && "text-muted-foreground",
-        className,
-      )}
+    <DatePickerValueBase<"range", DateRange>
+      mode="range"
+      dataSlot="date-range-picker-value"
+      hasValue={hasDateRangeValue}
+      defaultFormat={formatDateRangeValue}
       {...props}
-    >
-      {content}
-    </span>
+    />
   )
 }
 
-export type ResponsiveDateRangePickerContentProps = DatePickerContentBaseProps
+export type ResponsiveDateRangePickerContentProps = Omit<
+  DatePickerContentBaseProps,
+  "mode"
+>
 
 export function ResponsiveDateRangePickerContent({
   ...props
 }: ResponsiveDateRangePickerContentProps) {
-  return <DatePickerContentBase data-date-range-picker-content="" {...props} />
+  return <DatePickerContentBase mode="range" {...props} />
 }
 
 export type ResponsiveDateRangePickerHeaderProps = DatePickerHeaderBaseProps
@@ -198,34 +169,37 @@ export function ResponsiveDateRangePickerHeader({
   return <DatePickerHeaderBase {...props} />
 }
 
-export type ResponsiveDateRangePickerTitleProps = DatePickerTitleBaseProps
+export type ResponsiveDateRangePickerTitleProps = Omit<
+  DatePickerTitleBaseProps,
+  "mode"
+>
 
 export function ResponsiveDateRangePickerTitle({
   ...props
 }: ResponsiveDateRangePickerTitleProps) {
-  return <DatePickerTitleBase data-date-range-picker-title="" {...props} />
+  return <DatePickerTitleBase mode="range" {...props} />
 }
 
-export type ResponsiveDateRangePickerDescriptionProps =
-  DatePickerDescriptionBaseProps
+export type ResponsiveDateRangePickerDescriptionProps = Omit<
+  DatePickerDescriptionBaseProps,
+  "mode"
+>
 
 export function ResponsiveDateRangePickerDescription({
   ...props
 }: ResponsiveDateRangePickerDescriptionProps) {
-  return (
-    <DatePickerDescriptionBase
-      data-date-range-picker-description=""
-      {...props}
-    />
-  )
+  return <DatePickerDescriptionBase mode="range" {...props} />
 }
 
-export type ResponsiveDateRangePickerCloseProps = DatePickerCloseBaseProps
+export type ResponsiveDateRangePickerCloseProps = Omit<
+  DatePickerCloseBaseProps,
+  "mode"
+>
 
 export function ResponsiveDateRangePickerClose({
   ...props
 }: ResponsiveDateRangePickerCloseProps) {
-  return <DatePickerCloseBase data-date-range-picker-close="" {...props} />
+  return <DatePickerCloseBase mode="range" {...props} />
 }
 
 export type ResponsiveDateRangePickerPresetsProps = DatePickerPresetsBaseProps
@@ -242,7 +216,7 @@ export type ResponsiveDateRangePickerPresetProps =
 export function ResponsiveDateRangePickerPreset({
   ...props
 }: ResponsiveDateRangePickerPresetProps) {
-  return <DatePickerPresetBase<DateRange> {...props} />
+  return <DatePickerPresetBase<"range"> mode="range" {...props} />
 }
 
 export type ResponsiveDateRangePickerCalendarProps =
@@ -260,7 +234,7 @@ export function ResponsiveDateRangePickerCalendar({
   max,
   ...props
 }: ResponsiveDateRangePickerCalendarProps) {
-  const { state, actions } = useDatePickerBase<DateRange | undefined>()
+  const { state, actions } = useDatePickerBase("range")
   const commit = useSelectionCommitContext<DateRange | undefined>()
 
   const handleSelect = useCallback(

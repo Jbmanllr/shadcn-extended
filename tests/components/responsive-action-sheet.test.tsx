@@ -12,8 +12,12 @@ import {
 } from "@/components/ui/drawer"
 import {
   ActionSheetCheckboxItem,
+  ActionSheetClose,
+  ActionSheetDescription,
   ActionSheetDrilldownProvider,
+  ActionSheetFooter,
   ActionSheetGroup,
+  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetList,
@@ -24,8 +28,11 @@ import {
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
+  ActionSheetSurfaceContent,
+  ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
+  useSafeDrilldownReset,
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveDrawerContentShell,
@@ -289,6 +296,7 @@ describe("responsive-action-sheet in Chromium", () => {
             </ActionSheetGroup>
             <ActionSheetSeparator />
             <ActionSheetRadioGroup defaultValue="list">
+              <ActionSheetLabel>Layout</ActionSheetLabel>
               <ActionSheetRadioItem value="list">
                 List View
               </ActionSheetRadioItem>
@@ -311,6 +319,9 @@ describe("responsive-action-sheet in Chromium", () => {
               </ActionSheetRadioItem>
             </ActionSheetRadioGroup>
           </ActionSheetList>
+          <button type="button" data-testid="after-menu-btn">
+            After Menu
+          </button>
         </ResponsiveMenuProvider>
       )
     }
@@ -321,9 +332,11 @@ describe("responsive-action-sheet in Chromium", () => {
       </main>,
     )
 
-    // Linked Group/Label semantics
+    // Linked Group/Label semantics (both ActionSheetGroup and ActionSheetRadioGroup)
     const accountGroup = page.getByRole("group", { name: "Account" })
     await expect.element(accountGroup).toBeVisible()
+    const layoutRadioGroup = page.getByRole("group", { name: "Layout" })
+    await expect.element(layoutRadioGroup).toBeVisible()
 
     // Separator role
     const separators = document.querySelectorAll('[role="separator"]')
@@ -430,10 +443,27 @@ describe("responsive-action-sheet in Chromium", () => {
     await userEvent.keyboard("{ArrowUp}")
     expect(document.activeElement).toBe(comfortableRadio.element())
 
-    // Tab still works alongside arrow keys
+    // Typeahead: typing "g" jumps to "Grid View"; typing "c" cycles Compact -> Comfortable
+    await userEvent.keyboard("g")
+    expect(document.activeElement).toBe(gridRadio.element())
+    await new Promise((resolve) => setTimeout(resolve, 550))
+    await userEvent.keyboard("c")
+    expect(document.activeElement).toBe(
+      page.getByRole("menuitemradio", { name: "Compact" }).element(),
+    )
+    await userEvent.keyboard("c")
+    expect(document.activeElement).toBe(comfortableRadio.element())
+
+    // WAI-ARIA roving tabIndex: only the active item has tabIndex=0 so Tab exits the menu
     await userEvent.keyboard("{Home}")
+    expect(profileLink.element().getAttribute("tabindex")).toBe("0")
+    expect(stayOpenItem.element().getAttribute("tabindex")).toBe("-1")
     await userEvent.tab()
-    expect(document.activeElement).toBe(stayOpenItem.element())
+    expect(document.activeElement).toBe(
+      page.getByTestId("after-menu-btn").element(),
+    )
+    await userEvent.tab({ shift: true })
+    expect(document.activeElement).toBe(profileLink.element())
 
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toEqual([])
@@ -590,12 +620,12 @@ describe("responsive-action-sheet in Chromium", () => {
     const subTitle = page.getByRole("heading", { name: "Share Options" })
     await expect.element(subTitle).toBeVisible()
 
-    // Nested Back button enforces >= 44px touch target
+    // Nested Back button exposes >= 44px touch hit target via ::after expansion
     const backBtn = page.getByRole("button", { name: "Back" })
     await expect.element(backBtn).toBeVisible()
-    expect(
-      backBtn.element().getBoundingClientRect().height,
-    ).toBeGreaterThanOrEqual(44)
+    const backAfterStyle = getComputedStyle(backBtn.element(), "::after")
+    expect(parseFloat(backAfterStyle.height)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(backAfterStyle.width)).toBeGreaterThanOrEqual(44)
 
     // Observable Base UI DOM stacking state on parent drawer popup
     await nextFrames(4)
@@ -771,20 +801,29 @@ describe("responsive-action-sheet in Chromium", () => {
     )
     expect(rootPanel?.hidden).toBe(true)
 
-    // Focus moves to Level 1 Back button on push
+    // Focus moves to Level 1 Back button on push, with >= 44px touch hit target
     const level1Back = page.getByRole("button", { name: "Back" })
     await expect.element(level1Back).toBeVisible()
-    expect(
-      level1Back.element().getBoundingClientRect().height,
-    ).toBeGreaterThanOrEqual(44)
+    const level1AfterStyle = getComputedStyle(level1Back.element(), "::after")
+    expect(parseFloat(level1AfterStyle.height)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(level1AfterStyle.width)).toBeGreaterThanOrEqual(44)
     await expect.poll(() => document.activeElement).toBe(level1Back.element())
+
+    // Sheet submenu panel exposes role="region" named by its <h3> heading
+    const level1Region = page.getByRole("region", { name: "More Options" })
+    await expect.element(level1Region).toBeVisible()
+    const level1Heading = page.getByRole("heading", {
+      level: 3,
+      name: "More Options",
+    })
+    await expect.element(level1Heading).toBeVisible()
 
     // Back header clears SheetContent's top-right close button (no overlap)
     const sheetCloseEl = document.querySelector<HTMLElement>(
       '[data-slot="sheet-close"]',
     )
     const subHeaderEl = document.querySelector<HTMLElement>(
-      '[data-slot="action-sheet-sub-content"][data-state="active"] [data-slot="action-sheet-sub-header"]',
+      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
     )
     expect(sheetCloseEl).not.toBeNull()
     expect(subHeaderEl).not.toBeNull()
@@ -830,7 +869,7 @@ describe("responsive-action-sheet in Chromium", () => {
 
     // Focus moved to Level 2 Back button
     const level2Back = subPanels[1]!.querySelector<HTMLButtonElement>(
-      '[data-slot="action-sheet-sub-back"]',
+      '[data-action-sheet-part="sub-back"]',
     )!
     await expect.poll(() => document.activeElement).toBe(level2Back)
 
@@ -1102,5 +1141,383 @@ describe("responsive-action-sheet in Chromium", () => {
     await expect.element(leaf).toBeVisible()
 
     await controlledView.unmount()
+  })
+
+  it("supports loopFocus={false}, ArrowRight/ArrowLeft submenu navigation, Back ArrowDown handoff, Enter/Space on non-button render targets, and disabled ActionSheetSub", async () => {
+    await page.viewport(900, 768)
+    const onCustomDivActivate = vi.fn()
+    const onDisabledSubOpen = vi.fn()
+
+    await render(
+      <SheetActionSheetHarness defaultOpen>
+        <ActionSheetList
+          aria-label="Clamped menu"
+          loopFocus={false}
+          data-testid="clamped-list"
+        >
+          <ActionSheetItem
+            render={<div />}
+            closeOnClick={false}
+            onClick={onCustomDivActivate}
+          >
+            Custom Div Action
+          </ActionSheetItem>
+          <ActionSheetSub id="enabled-sub" title="Enabled Sub">
+            <ActionSheetSubTrigger>Enabled Sub</ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem closeOnClick={false}>
+                First Sub Item
+              </ActionSheetItem>
+              <ActionSheetItem closeOnClick={false}>
+                Second Sub Item
+              </ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+          <ActionSheetSub
+            id="disabled-sub"
+            title="Disabled Sub"
+            disabled
+            onOpenChange={onDisabledSubOpen}
+          >
+            <ActionSheetSubTrigger>Disabled Sub</ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem>Unreachable</ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </ActionSheetList>
+      </SheetActionSheetHarness>,
+    )
+
+    const customDivItem = page.getByRole("menuitem", {
+      name: "Custom Div Action",
+    })
+    const enabledSubTrigger = page.getByRole("menuitem", {
+      name: "Enabled Sub",
+    })
+    const disabledSubTrigger = page.getByRole("menuitem", {
+      name: "Disabled Sub",
+    })
+
+    await expect.element(customDivItem).toBeVisible()
+    expect(customDivItem.element().tagName).toBe("DIV")
+    await expect
+      .element(disabledSubTrigger)
+      .toHaveAttribute("aria-disabled", "true")
+
+    // Enter and Space activate non-button render target
+    ;(customDivItem.element() as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+    expect(onCustomDivActivate).toHaveBeenCalledTimes(1)
+    await userEvent.keyboard(" ")
+    expect(onCustomDivActivate).toHaveBeenCalledTimes(2)
+
+    // loopFocus={false}: ArrowUp on first item stays on first item
+    await userEvent.keyboard("{ArrowUp}")
+    expect(document.activeElement).toBe(customDivItem.element())
+
+    // ArrowDown moves to Enabled Sub, next ArrowDown clamps (Disabled Sub is skipped and loopFocus is false)
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).toBe(enabledSubTrigger.element())
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).toBe(enabledSubTrigger.element())
+
+    // ArrowRight opens Enabled Sub on Sheet and focuses Back button
+    await userEvent.keyboard("{ArrowRight}")
+    const backBtn = page.getByRole("button", { name: "Back" })
+    await expect.element(backBtn).toBeVisible()
+    await expect.poll(() => document.activeElement).toBe(backBtn.element())
+
+    // ArrowDown on Back header button hands focus into submenu ActionSheetList
+    await userEvent.keyboard("{ArrowDown}")
+    const firstSubItem = page.getByRole("menuitem", { name: "First Sub Item" })
+    expect(document.activeElement).toBe(firstSubItem.element())
+
+    // ArrowLeft inside submenu pops back to root and restores focus to Enabled Sub trigger
+    await userEvent.keyboard("{ArrowLeft}")
+    await expect.element(enabledSubTrigger).toBeVisible()
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(enabledSubTrigger.element())
+
+    // Disabled Sub never opens via click or ArrowRight
+    expect(onDisabledSubOpen).not.toHaveBeenCalled()
+  })
+
+  it("focuses Back button on mount for initialSectionId, cleans up drilldown path when an open Sheet ActionSheetSub unmounts, and notifies controlled sub on closeAll()", async () => {
+    await page.viewport(900, 768)
+
+    // 1. Initial focus when initialSectionId is set on mount (slotElement === null race fix)
+    const initialView = await render(
+      <SheetActionSheetHarness defaultOpen initialSectionId="details">
+        <ActionSheetSub id="details" title="Details">
+          <ActionSheetSubTrigger>Details</ActionSheetSubTrigger>
+          <ActionSheetSubContent>
+            <ActionSheetItem closeOnClick={false}>Detail Row</ActionSheetItem>
+          </ActionSheetSubContent>
+        </ActionSheetSub>
+      </SheetActionSheetHarness>,
+    )
+
+    const initialBack = page.getByRole("button", { name: "Back" })
+    await expect.element(initialBack).toBeVisible()
+    await expect.poll(() => document.activeElement).toBe(initialBack.element())
+    await initialView.unmount()
+
+    // 2. Unmounting an open ActionSheetSub on Sheet removes it so root becomes visible (no blank hidden Sheet)
+    function UnmountOpenSubDemo() {
+      const [showSub, setShowSub] = useState(true)
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="unmount-sub-btn"
+            onClick={() => setShowSub(false)}
+          >
+            Unmount Sub
+          </button>
+          <SheetActionSheetHarness defaultOpen>
+            <ActionSheetItem closeOnClick={false}>
+              Root Survivor
+            </ActionSheetItem>
+            {showSub ? (
+              <ActionSheetSub id="ephemeral" title="Ephemeral" defaultOpen>
+                <ActionSheetSubTrigger>Ephemeral</ActionSheetSubTrigger>
+                <ActionSheetSubContent>
+                  <ActionSheetItem closeOnClick={false}>
+                    Ephemeral Child
+                  </ActionSheetItem>
+                </ActionSheetSubContent>
+              </ActionSheetSub>
+            ) : null}
+          </SheetActionSheetHarness>
+        </div>
+      )
+    }
+
+    const unmountView = await render(<UnmountOpenSubDemo />)
+    await expect
+      .element(page.getByRole("menuitem", { name: "Ephemeral Child" }))
+      .toBeVisible()
+
+    // Programmatically trigger unmount of the open submenu while Sheet stays open
+    ;(
+      page.getByTestId("unmount-sub-btn").element() as HTMLButtonElement
+    ).click()
+
+    await expect
+      .element(page.getByRole("menuitem", { name: "Root Survivor" }))
+      .toBeVisible()
+    await unmountView.unmount()
+
+    // 3. Controlled ActionSheetSub receives onOpenChange(false) when leaf item triggers closeAll()
+    const onControlledSubChange = vi.fn()
+    function ControlledCloseAllDemo() {
+      const [subOpen, setSubOpen] = useState(true)
+      return (
+        <SheetActionSheetHarness defaultOpen>
+          <ActionSheetSub
+            id="controlled-close-all"
+            title="Controlled Close All"
+            open={subOpen}
+            onOpenChange={(next) => {
+              onControlledSubChange(next)
+              setSubOpen(next)
+            }}
+          >
+            <ActionSheetSubTrigger>Controlled Close All</ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem>Finish & Close All</ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </SheetActionSheetHarness>
+      )
+    }
+
+    const closeAllView = await render(<ControlledCloseAllDemo />)
+    const finishItem = page.getByRole("menuitem", {
+      name: "Finish & Close All",
+    })
+    await expect.element(finishItem).toBeVisible()
+    await finishItem.click()
+    expect(onControlledSubChange).toHaveBeenCalledTimes(1)
+    expect(onControlledSubChange).toHaveBeenCalledWith(false)
+    await closeAllView.unmount()
+  })
+
+  it("renders ActionSheetSurfaceContent with portal slots for wrapped Header/Title/Footer, title-linked aria-labelledby, nativeButton={false} Close, and useSafeDrilldownReset", async () => {
+    await page.viewport(900, 768)
+
+    function WrappedChromeHeader() {
+      return (
+        <ActionSheetHeader>
+          <ActionSheetTitle>Document Actions</ActionSheetTitle>
+          <ActionSheetDescription>Manage this document</ActionSheetDescription>
+        </ActionSheetHeader>
+      )
+    }
+
+    function WrappedChromeFooter() {
+      return (
+        <ActionSheetFooter>
+          <ActionSheetClose render={<Button variant="outline" />}>
+            Done
+          </ActionSheetClose>
+        </ActionSheetFooter>
+      )
+    }
+
+    function SurfaceContentDemo() {
+      const [surface, setSurface] = useState<"sheet" | "drawer">("sheet")
+      const [open, setOpen] = useState(true)
+      const drilldown = useActionSheetDrilldownController()
+      useSafeDrilldownReset(drilldown, surface)
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="swap-surface-btn"
+            onClick={() =>
+              setSurface((prev) => (prev === "sheet" ? "drawer" : "sheet"))
+            }
+          >
+            Swap Surface
+          </button>
+          <ResponsiveMenuProvider
+            surface={surface}
+            edge={surface === "sheet" ? "right" : "bottom"}
+            open={open}
+            closeAll={() => {
+              drilldown.reset()
+              setOpen(false)
+            }}
+            drilldownController={drilldown}
+          >
+            {surface === "sheet" ? (
+              <Sheet
+                open={open}
+                onOpenChange={(nextOpen, details) => {
+                  drilldown.handleSheetOpenChange(nextOpen, details, setOpen)
+                }}
+              >
+                <ActionSheetSurfaceContent>
+                  <WrappedChromeHeader />
+                  <ActionSheetGroup>
+                    <ActionSheetLabel>File</ActionSheetLabel>
+                    <ActionSheetItem closeOnClick={false}>
+                      Rename
+                    </ActionSheetItem>
+                  </ActionSheetGroup>
+                  <ActionSheetSub
+                    id="export-default"
+                    title="Export"
+                    defaultOpen
+                  >
+                    <ActionSheetSubTrigger>Export</ActionSheetSubTrigger>
+                    <ActionSheetSubContent>
+                      <ActionSheetItem closeOnClick={false}>
+                        Export PDF
+                      </ActionSheetItem>
+                    </ActionSheetSubContent>
+                  </ActionSheetSub>
+                  <WrappedChromeFooter />
+                </ActionSheetSurfaceContent>
+              </Sheet>
+            ) : (
+              <Drawer open={open} onOpenChange={setOpen}>
+                <ActionSheetSurfaceContent>
+                  <WrappedChromeHeader />
+                  <ActionSheetGroup>
+                    <ActionSheetLabel>File</ActionSheetLabel>
+                    <ActionSheetItem closeOnClick={false}>
+                      Rename
+                    </ActionSheetItem>
+                  </ActionSheetGroup>
+                  <WrappedChromeFooter />
+                </ActionSheetSurfaceContent>
+              </Drawer>
+            )}
+          </ResponsiveMenuProvider>
+        </div>
+      )
+    }
+
+    const view = await render(<SurfaceContentDemo />)
+
+    // useSafeDrilldownReset did NOT reset defaultOpen submenu on initial mount!
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export PDF" }))
+      .toBeVisible()
+
+    // Pop back to root so we can verify wrapped Header/Title/Footer slots & aria-labelledby
+    await page.getByRole("button", { name: "Back" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+
+    // Wrapped Header and Footer were portaled OUTSIDE role="menu"
+    const menuEl = document.querySelector<HTMLElement>(
+      '[data-slot="action-sheet-list"][role="menu"]',
+    )!
+    const titleEl = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-title"]',
+    )!
+    const footerEl = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-footer"]',
+    )!
+    expect(menuEl.contains(titleEl)).toBe(false)
+    expect(menuEl.contains(footerEl)).toBe(false)
+    // List is named by the mounted Title ID (not hardcoded "Menu")
+    expect(menuEl.getAttribute("aria-labelledby")).toBe(titleEl.id)
+    expect(menuEl.getAttribute("aria-label")).toBeNull()
+    // Because Header is mounted, Sheet close clearance pt-12 is not added
+    expect(menuEl.classList.contains("pt-12")).toBe(false)
+
+    const sheetAxe = await runAxe(document.body)
+    expect(sheetAxe.violations).toEqual([])
+
+    // Swap Surface to Drawer -> triggers useSafeDrilldownReset cleanly and passes axe
+    ;(
+      page.getByTestId("swap-surface-btn").element() as HTMLButtonElement
+    ).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+    const drawerTitleEl = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-title"]',
+    )!
+    const drawerMenuEl = document.querySelector<HTMLElement>(
+      '[data-slot="action-sheet-list"][role="menu"]',
+    )!
+    expect(drawerMenuEl.contains(drawerTitleEl)).toBe(false)
+    expect(drawerMenuEl.getAttribute("aria-labelledby")).toBe(drawerTitleEl.id)
+
+    const drawerAxe = await runAxe(document.body)
+    expect(drawerAxe.violations).toEqual([])
+    await view.unmount()
+
+    // Verify ActionSheetClose nativeButton={false} keyboard activation on Native Surface
+    const onNativeClose = vi.fn()
+    const closeView = await render(
+      <ResponsiveMenuProvider surface="dropdown" open closeAll={onNativeClose}>
+        <ActionSheetClose
+          nativeButton={false}
+          render={<span data-testid="non-native-close" />}
+        >
+          Close Menu
+        </ActionSheetClose>
+      </ResponsiveMenuProvider>,
+    )
+
+    const nonNativeClose = page.getByTestId("non-native-close")
+    await expect.element(nonNativeClose).toHaveAttribute("role", "button")
+    await expect.element(nonNativeClose).toHaveAttribute("tabindex", "0")
+    ;(nonNativeClose.element() as HTMLElement).focus()
+    await userEvent.keyboard("{Enter}")
+    expect(onNativeClose).toHaveBeenCalledTimes(1)
+    await userEvent.keyboard(" ")
+    expect(onNativeClose).toHaveBeenCalledTimes(2)
+    await closeView.unmount()
   })
 })

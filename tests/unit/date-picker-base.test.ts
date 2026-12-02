@@ -1,8 +1,12 @@
+import { createElement } from "react"
+import { renderToString } from "react-dom/server"
+import { DayPicker } from "react-day-picker"
 import { describe, expect, it } from "vitest"
 
 import {
   DATE_RANGE_DEFAULT_MONTHS,
   SINGLE_DATE_DEFAULT_MONTHS,
+  STABLE_CALENDAR_COMPONENTS,
   areDateRangesEqual,
   areDatesEqual,
   formatDateRangeValue,
@@ -270,6 +274,46 @@ describe("date-picker-base pure helpers", () => {
         }).format(start),
       )
       expect(formatDateRangeValue({ from: undefined, to: undefined })).toBe("")
+    })
+
+    it("caches Intl.DateTimeFormat options via WeakMap and canonicalizes key order", () => {
+      const sharedOptions: Intl.DateTimeFormatOptions = Object.freeze({
+        dateStyle: "full",
+      })
+      const a = getCachedDateTimeFormat("en-US", "UTC", sharedOptions)
+      const b = getCachedDateTimeFormat("en-US", "UTC", sharedOptions)
+      expect(a).toBe(b)
+
+      const c = getCachedDateTimeFormat("en-US", "UTC", {
+        month: "short",
+        year: "numeric",
+      })
+      const d = getCachedDateTimeFormat("en-US", "UTC", {
+        year: "numeric",
+        month: "short",
+      })
+      expect(c).toBe(d)
+    })
+  })
+
+  describe("STABLE_CALENDAR_COMPONENTS", () => {
+    it("omits dark:hover:text-foreground on StableCalendarDayButton and resolves dropdown chevron sizing cleanly", () => {
+      const html = renderToString(
+        createElement(DayPicker, {
+          mode: "single",
+          month: new Date(2026, 6, 1),
+          selected: new Date(2026, 6, 15),
+          captionLayout: "dropdown",
+          startMonth: new Date(2025, 0, 1),
+          endMonth: new Date(2027, 11, 1),
+          components: STABLE_CALENDAR_COMPONENTS,
+        }),
+      )
+
+      expect(html).not.toContain("dark:hover:text-foreground")
+      expect(html).toContain('data-selected-single="true"')
+      expect(html).toContain("size-3.5")
+      expect(html).not.toContain('width="18"')
     })
   })
 })

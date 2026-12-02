@@ -1,9 +1,16 @@
+import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { subDays } from "date-fns/subDays"
 import type { DateRange } from "react-day-picker"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import {
+  ResponsiveDatePickerCalendar,
+  ResponsiveDatePickerPreset,
+  ResponsiveDatePickerTrigger,
+  ResponsiveDatePickerValue,
+} from "@/components/ui/responsive-date-picker"
 import {
   ResponsiveDateRangePicker,
   ResponsiveDateRangePickerApply,
@@ -192,9 +199,72 @@ describe("ResponsiveDateRangePicker SSR", () => {
     expect(emptyObjectHtml).toContain('data-placeholder=""')
   })
 
-  it("renders ResponsiveDateRangePickerDemo cleanly during SSR", () => {
+  it("renders ResponsiveDateRangePickerDemo cleanly during SSR without duplicate data-date-* attributes", () => {
     const html = renderToString(<ResponsiveDateRangePickerDemo />)
     expect(html).toContain('data-date-range-picker-trigger=""')
+    expect(html).not.toContain('data-date-picker-trigger=""')
     expect(html).toContain('data-slot="date-range-picker-value"')
+  })
+
+  it("renders range presets with aria-current and range calendar with ref and no dark:hover:text-foreground", () => {
+    const today = new Date(2026, 6, 20)
+    const range: DateRange = { from: subDays(today, 6), to: today }
+    const calendarRef = createRef<HTMLDivElement>()
+    const html = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        defaultMonth={new Date(2026, 5, 1)}
+        today={today}
+      >
+        <ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerPreset
+            value={(d) => ({ from: subDays(d, 6), to: d })}
+          >
+            Last 7 days
+          </ResponsiveDateRangePickerPreset>
+        </ResponsiveDateRangePickerPresets>
+        <ResponsiveDateRangePickerCalendar ref={calendarRef} />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain('aria-label="Date presets"')
+    expect(html).toContain('aria-current="true"')
+    expect(html).not.toContain("aria-pressed")
+    expect(html).toContain("any-pointer-coarse:min-h-11")
+    expect(html).not.toContain("dark:hover:text-foreground")
+  })
+
+  it("throws when single-date sub-components are nested inside ResponsiveDateRangePicker", () => {
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerValue />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerTrigger />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerCalendar />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDateRangePicker>
+          <ResponsiveDatePickerPreset value={new Date(2026, 6, 15)} />
+        </ResponsiveDateRangePicker>,
+      ),
+    ).toThrow(/single.*range/i)
   })
 })

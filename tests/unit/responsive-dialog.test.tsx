@@ -11,7 +11,12 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
+  type ResponsiveDialogContentProps,
 } from "@/components/ui/responsive-dialog"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
@@ -100,5 +105,80 @@ describe("ResponsiveDialog SSR", () => {
     expect(html).toContain('data-slot="dialog-trigger"')
     expect(html).toContain('data-surface="dialog"')
     expect(html).toContain("Edit row 1")
+  })
+
+  it("resolves detached trigger surface from its own handle rather than a nested parent overlay context", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly id: string }>()
+    handle.setActiveSurface("dialog", null)
+
+    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "left" },
+        surface: "sheet",
+        edge: "left",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const html = renderToString(
+      <ResponsiveOverlayProvider value={parentSheetContext}>
+        <ResponsiveDialogTrigger
+          handle={handle}
+          id="nested-detached-dialog"
+          payload={{ id: "42" }}
+        >
+          Open detached dialog
+        </ResponsiveDialogTrigger>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(html).toContain('data-slot="dialog-trigger"')
+    expect(html).toContain('data-surface="dialog"')
+    expect(html).not.toContain('data-slot="sheet-trigger"')
+    expect(html).not.toContain('data-edge="left"')
+
+    // Also verifies handle activeSurface/activeEdge propagation when detached handle is a drawer.
+    handle.setActiveSurface("drawer", "top")
+    const clientSnapshotHandle = {
+      ...handle,
+      getServerSnapshot: () => handle.getSnapshot(),
+    }
+    const drawerHtml = renderToString(
+      <ResponsiveOverlayProvider value={parentSheetContext}>
+        <ResponsiveDialogTrigger
+          handle={clientSnapshotHandle}
+          id="nested-detached-drawer"
+        >
+          Open detached drawer
+        </ResponsiveDialogTrigger>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(drawerHtml).toContain('data-slot="drawer-trigger"')
+    expect(drawerHtml).toContain('data-surface="drawer"')
+    expect(drawerHtml).toContain('data-edge="top"')
+  })
+
+  it("exposes innerClassName on ResponsiveDialogContentProps", () => {
+    const contentProps: ResponsiveDialogContentProps = {
+      innerClassName: "gap-0 p-0",
+    }
+    expect(contentProps.innerClassName).toBe("gap-0 p-0")
   })
 })

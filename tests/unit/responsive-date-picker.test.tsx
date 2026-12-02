@@ -1,7 +1,13 @@
+import { createRef } from "react"
 import { renderToString } from "react-dom/server"
+import { getDefaultClassNames } from "react-day-picker"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import {
+  useDatePickerBase,
+  type DatePickerBaseContextValue,
+} from "@/components/ui/date-picker-base"
 import {
   ResponsiveDatePicker,
   ResponsiveDatePickerApply,
@@ -20,6 +26,12 @@ import {
   ResponsiveDatePickerTrigger,
   ResponsiveDatePickerValue,
 } from "@/components/ui/responsive-date-picker"
+import {
+  ResponsiveDateRangePickerCalendar,
+  ResponsiveDateRangePickerPreset,
+  ResponsiveDateRangePickerTrigger,
+  ResponsiveDateRangePickerValue,
+} from "@/components/ui/responsive-date-range-picker"
 import { ResponsiveDatePickerDemo } from "../../registry/base/examples/responsive-date-picker-demo"
 
 describe("ResponsiveDatePicker SSR", () => {
@@ -147,5 +159,128 @@ describe("ResponsiveDatePicker SSR", () => {
     const html = renderToString(<ResponsiveDatePickerDemo />)
     expect(html).toContain('data-date-picker-trigger=""')
     expect(html).toContain('data-slot="date-picker-value"')
+  })
+
+  it("renders presets with default aria-label, aria-current (not aria-pressed), and coarse 44px touch sizing", () => {
+    const fixedDate = new Date(2026, 6, 15)
+    const html = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={fixedDate}
+        today={fixedDate}
+        getSelectionAnnouncement={(d) => (d ? d.toISOString() : "Cleared")}
+      >
+        <ResponsiveDatePickerPresets>
+          <ResponsiveDatePickerPreset value={(today) => today}>
+            Today
+          </ResponsiveDatePickerPreset>
+          <ResponsiveDatePickerPreset value={new Date(2026, 6, 16)}>
+            Tomorrow
+          </ResponsiveDatePickerPreset>
+        </ResponsiveDatePickerPresets>
+      </ResponsiveDatePicker>,
+    )
+
+    expect(html).toContain('aria-label="Date presets"')
+    expect(html).toContain('aria-current="true"')
+    expect(html).not.toContain("aria-pressed")
+    expect(html).toContain("any-pointer-coarse:min-h-11")
+    expect(html).toContain('data-announcement-seq="0"')
+  })
+
+  it("renders calendar adapter without dark:hover:text-foreground, nav p-0, or rdp-day on day_button and supports ref", () => {
+    const defaultClasses = getDefaultClassNames()
+    const calendarRef = createRef<HTMLDivElement>()
+    const html = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={new Date(2026, 6, 15)}
+        defaultMonth={new Date(2026, 6, 1)}
+      >
+        <ResponsiveDatePickerCalendar
+          ref={calendarRef}
+          captionLayout="dropdown"
+          startMonth={new Date(2025, 0, 1)}
+          endMonth={new Date(2027, 11, 1)}
+        />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(html).not.toContain("dark:hover:text-foreground")
+    expect(html).toContain(defaultClasses.day_button)
+    // Prev/next buttons use size="icon" without manual p-0 override.
+    const prevButtonMatch = html.match(
+      new RegExp(`<button[^>]*${defaultClasses.button_previous}[^>]*>`),
+    )
+    expect(prevButtonMatch?.[0]).toBeDefined()
+    expect(prevButtonMatch?.[0]).not.toContain(" p-0")
+    // day_button should not duplicate rdp-day from td.
+    const dayButtonMatch = html.match(
+      new RegExp(`<button[^>]*${defaultClasses.day_button}[^>]*>`),
+    )
+    expect(dayButtonMatch?.[0]).toBeDefined()
+    expect(dayButtonMatch?.[0]).not.toMatch(
+      new RegExp(`\\b${defaultClasses.day}\\b`),
+    )
+  })
+
+  it("exposes discriminated mode='single' on DatePickerBaseMeta and throws on cross-nesting range parts", () => {
+    let captured: DatePickerBaseContextValue<
+      Date | undefined,
+      "single"
+    > | null = null
+
+    function Probe() {
+      captured = useDatePickerBase("single")
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDatePicker
+        month={new Date(2026, 6, 15)}
+        today={new Date(2026, 6, 15)}
+      >
+        <Probe />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(captured).not.toBeNull()
+    expect(captured!.meta.mode).toBe("single")
+    expect(captured!.state.month.getFullYear()).toBe(2026)
+    expect(captured!.state.month.getMonth()).toBe(6)
+    expect(captured!.state.month.getDate()).toBe(1)
+    expect(captured!.state.resolvedToday.getHours()).toBe(0)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDatePicker>
+          <ResponsiveDateRangePickerValue />
+        </ResponsiveDatePicker>,
+      ),
+    ).toThrow(/range.*single/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDatePicker>
+          <ResponsiveDateRangePickerTrigger />
+        </ResponsiveDatePicker>,
+      ),
+    ).toThrow(/range.*single/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDatePicker>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDatePicker>,
+      ),
+    ).toThrow(/range.*single/i)
+
+    expect(() =>
+      renderToString(
+        <ResponsiveDatePicker>
+          <ResponsiveDateRangePickerPreset
+            value={{ from: new Date(2026, 6, 1), to: new Date(2026, 6, 5) }}
+          />
+        </ResponsiveDatePicker>,
+      ),
+    ).toThrow(/range.*single/i)
   })
 })

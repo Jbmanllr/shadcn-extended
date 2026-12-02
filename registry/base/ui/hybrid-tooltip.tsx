@@ -7,19 +7,21 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
-  type HTMLAttributes,
+  type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
 } from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
-import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
+import type { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import {
@@ -67,6 +69,9 @@ export type HybridTooltipPositioningProps = Pick<
 const DEFAULT_POPOVER_OPEN_DELAY = 300
 const DEFAULT_POPOVER_CLOSE_DELAY = 0
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
 function isDevEnvironment(): boolean {
@@ -75,6 +80,17 @@ function isDevEnvironment(): boolean {
   } catch {
     return false
   }
+}
+
+function hasPreventBaseUIHandler(
+  event: MouseEvent<HTMLButtonElement>,
+): event is MouseEvent<HTMLButtonElement> & {
+  preventBaseUIHandler: () => void
+} {
+  return (
+    "preventBaseUIHandler" in event &&
+    typeof event.preventBaseUIHandler === "function"
+  )
 }
 
 interface HybridTooltipProviderContextValue {
@@ -113,25 +129,23 @@ function hasInteractiveRenderWarningTarget(
   let isAriaDisabled =
     triggerAriaDisabled === true || triggerAriaDisabled === "true"
 
-  if (isValidElement(render)) {
+  if (isValidElement<Record<string, unknown>>(render)) {
     if (render.type === "a") {
       isAnchorOrLink = true
     }
 
-    const renderProps = render.props as Record<string, unknown> | null
-    if (renderProps !== null && typeof renderProps === "object") {
-      if (renderProps.href !== undefined && renderProps.href !== null) {
-        isAnchorOrLink = true
-      }
-      if (typeof renderProps.onClick === "function") {
-        hasOnClick = true
-      }
-      if (
-        renderProps["aria-disabled"] === true ||
-        renderProps["aria-disabled"] === "true"
-      ) {
-        isAriaDisabled = true
-      }
+    const renderProps = render.props
+    if (renderProps.href !== undefined && renderProps.href !== null) {
+      isAnchorOrLink = true
+    }
+    if (typeof renderProps.onClick === "function") {
+      hasOnClick = true
+    }
+    if (
+      renderProps["aria-disabled"] === true ||
+      renderProps["aria-disabled"] === "true"
+    ) {
+      isAriaDisabled = true
     }
   }
 
@@ -233,7 +247,11 @@ export function HybridTooltip({
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: HybridTooltipChangeEventDetails) => {
-      if (disabled && nextOpen) {
+      const triggerDisabled =
+        typeof Element !== "undefined" &&
+        eventDetails.trigger instanceof Element &&
+        eventDetails.trigger.hasAttribute("data-trigger-disabled")
+      if (nextOpen && (disabled || triggerDisabled)) {
         eventDetails.cancel()
         return
       }
@@ -338,10 +356,7 @@ export interface HybridTooltipTriggerProps<Payload = unknown> extends Omit<
     | undefined
   readonly render?:
     | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLElement>,
-        state: HybridTooltipTriggerState,
-      ) => ReactElement)
+    | ComponentRenderFn<HTMLProps, HybridTooltipTriggerState>
     | undefined
 }
 
@@ -349,8 +364,10 @@ export interface HybridTooltipTriggerProps<Payload = unknown> extends Omit<
  * Adaptive trigger for `HybridTooltip` and `HybridActionTooltip` (including
  * detached Base UI `Tooltip.Handle` triggers for `HybridActionTooltip`).
  * Forwards `nativeButton` and `openOnHover` strictly to `PopoverTrigger`,
- * `closeOnClick` strictly to `TooltipTrigger`, merges root `disabled`, and
- * propagates `HybridTooltipProvider` delays to `"popover"`.
+ * `closeOnClick` strictly to `TooltipTrigger`, keeps popup `disabled` semantics
+ * consistent across both Surfaces (suppressing popup opening without disabling
+ * the trigger element), and propagates `HybridTooltipProvider` delays to
+ * `"popover"`.
  */
 export function HybridTooltipTrigger<Payload = unknown>({
   handle,
@@ -362,6 +379,7 @@ export function HybridTooltipTrigger<Payload = unknown>({
   openOnHover = true,
   nativeButton,
   disabled: disabledProp,
+  onClick,
   render,
   ref,
   ...props
@@ -379,21 +397,28 @@ export function HybridTooltipTrigger<Payload = unknown>({
 
   const surface: HybridTooltipSurface = context?.surface ?? "tooltip"
   const registerTriggerId = context?.registerTriggerId
-  const staticInteractiveTarget = hasInteractiveRenderWarningTarget(
-    render,
-    props.onClick,
-    props["aria-disabled"],
-  )
+  const staticInteractiveTarget =
+    isDevEnvironment() && surface === "popover"
+      ? hasInteractiveRenderWarningTarget(
+          render,
+          onClick,
+          props["aria-disabled"],
+        )
+      : false
 
-  useEffect(() => {
-    if (registerTriggerId === undefined || idProp === undefined) {
+  useIsomorphicLayoutEffect(() => {
+    if (
+      surface !== "popover" ||
+      registerTriggerId === undefined ||
+      idProp === undefined
+    ) {
       return
     }
     registerTriggerId(idProp)
     return () => {
       registerTriggerId(undefined)
     }
-  }, [idProp, registerTriggerId])
+  }, [idProp, registerTriggerId, surface])
 
   useEffect(() => {
     if (
@@ -421,10 +446,29 @@ export function HybridTooltipTrigger<Payload = unknown>({
     (node: HTMLElement | null) => {
       triggerElementRef.current = node
       if (typeof ref === "function") {
-        return ref(node)
+        const cleanup = ref(node)
+        if (typeof cleanup === "function") {
+          return () => {
+            triggerElementRef.current = null
+            cleanup()
+          }
+        }
+        if (node !== null) {
+          return () => {
+            triggerElementRef.current = null
+            ref(null)
+          }
+        }
+        return undefined
       }
       if (ref != null) {
         ref.current = node
+        if (node !== null) {
+          return () => {
+            triggerElementRef.current = null
+            ref.current = null
+          }
+        }
       }
       return undefined
     },
@@ -434,18 +478,44 @@ export function HybridTooltipTrigger<Payload = unknown>({
   const assignTooltipRef = useCallback(
     (node: HTMLButtonElement | null) => {
       if (typeof ref === "function") {
-        return ref(node)
+        const cleanup = ref(node)
+        if (typeof cleanup === "function") {
+          return cleanup
+        }
+        if (node !== null) {
+          return () => {
+            ref(null)
+          }
+        }
+        return undefined
       }
       if (ref != null) {
         ref.current = node
+        if (node !== null) {
+          return () => {
+            ref.current = null
+          }
+        }
       }
       return undefined
     },
     [ref],
   )
 
+  const isTriggerDisabled = disabledProp ?? context?.disabled ?? false
+  const isPopupDisabled = Boolean(context?.disabled || isTriggerDisabled)
+
+  const handlePopoverClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      if (isPopupDisabled && hasPreventBaseUIHandler(event)) {
+        event.preventBaseUIHandler()
+      }
+      onClick?.(event)
+    },
+    [isPopupDisabled, onClick],
+  )
+
   if (surface === "popover") {
-    const mergedDisabled = Boolean(context?.disabled || disabledProp)
     const effectiveDelay =
       delay ?? providerContext.delay ?? DEFAULT_POPOVER_OPEN_DELAY
     const effectiveCloseDelay =
@@ -456,25 +526,14 @@ export function HybridTooltipTrigger<Payload = unknown>({
         ref={assignPopoverRef}
         id={idProp ?? context?.triggerId}
         nativeButton={nativeButton}
-        openOnHover={openOnHover}
+        openOnHover={isPopupDisabled ? false : openOnHover}
         delay={effectiveDelay}
         closeDelay={effectiveCloseDelay}
-        disabled={mergedDisabled}
-        render={render as PopoverPrimitive.Trigger.Props["render"]}
+        onClick={handlePopoverClick}
+        render={render}
         data-surface="popover"
-        {...(props as Omit<
-          PopoverPrimitive.Trigger.Props,
-          | "ref"
-          | "id"
-          | "nativeButton"
-          | "openOnHover"
-          | "delay"
-          | "closeDelay"
-          | "disabled"
-          | "render"
-          | "handle"
-          | "payload"
-        >)}
+        data-trigger-disabled={isTriggerDisabled ? "" : undefined}
+        {...props}
       />
     )
   }
@@ -488,21 +547,11 @@ export function HybridTooltipTrigger<Payload = unknown>({
       delay={delay}
       closeDelay={closeDelay}
       closeOnClick={closeOnClick}
-      disabled={disabledProp}
-      render={render as TooltipPrimitive.Trigger.Props["render"]}
+      disabled={context !== null ? isTriggerDisabled : disabledProp}
+      onClick={onClick}
+      render={render}
       data-surface="tooltip"
-      {...(props as Omit<
-        TooltipPrimitive.Trigger.Props,
-        | "ref"
-        | "id"
-        | "handle"
-        | "payload"
-        | "delay"
-        | "closeDelay"
-        | "closeOnClick"
-        | "disabled"
-        | "render"
-      >)}
+      {...props}
     />
   )
 }
@@ -519,10 +568,7 @@ export interface HybridTooltipContentProps
     | undefined
   readonly render?:
     | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLDivElement>,
-        state: HybridTooltipPopupState,
-      ) => ReactElement)
+    | ComponentRenderFn<HTMLProps, HybridTooltipPopupState>
     | undefined
 }
 
@@ -566,18 +612,15 @@ export function HybridTooltipContent({
         data-surface="popover"
         aria-labelledby={fallbackAriaLabelledBy}
         className={cn(
-          "inline-flex w-fit max-w-xs flex-row items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-none ring-0 has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm",
+          "inline-flex w-fit max-w-xs flex-row items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-none ring-0 has-data-[slot=kbd]:pr-1.5",
           className,
         )}
-        {...(props as Omit<
-          ComponentProps<typeof PopoverContent>,
-          "ref" | "side" | "sideOffset" | "align" | "alignOffset" | "className"
-        >)}
+        {...props}
       >
         {children}
         <PopoverPrimitive.Arrow
           data-slot="popover-arrow"
-          className="z-50 size-2.5 rotate-45 rounded-xs bg-foreground fill-foreground data-[side=bottom]:-top-1 data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-1"
+          className="size-2.5 rotate-45 rounded-xs bg-foreground fill-foreground data-[side=bottom]:-top-1 data-[side=inline-end]:top-1/2 data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2 data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 data-[side=left]:top-1/2 data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2 data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-1"
         />
       </PopoverContent>
     )
@@ -592,10 +635,7 @@ export function HybridTooltipContent({
       alignOffset={alignOffset}
       data-surface="tooltip"
       className={className}
-      {...(props as Omit<
-        ComponentProps<typeof TooltipContent>,
-        "ref" | "side" | "sideOffset" | "align" | "alignOffset" | "className"
-      >)}
+      {...props}
     >
       {children}
     </TooltipContent>

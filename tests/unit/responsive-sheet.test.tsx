@@ -43,11 +43,8 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
     )
     expect(sheetManifest.name).toBe("responsive-sheet")
     expect(sheetManifest.type).toBe("registry:ui")
-    expect(sheetManifest.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
+    expect(sheetManifest.dependencies).toEqual(["@base-ui/react", "cn"])
+    expect(sheetManifest.dependencies).not.toContain("lucide-react")
     expect(sheetManifest.registryDependencies).toEqual([
       "sheet",
       "drawer",
@@ -196,5 +193,40 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
       showCloseButton: { sheet: true, drawer: false },
     }
     expect(invalidShowCloseButton).toBeDefined()
+
+    const rootSymmetryProps: ResponsiveSheetProps = {
+      actionsRef: { current: null },
+      defaultTriggerId: "trigger-1",
+      drawerProps: { showSwipeHandle: true, disablePointerDismissal: true },
+      sheetProps: { disablePointerDismissal: true },
+    }
+    expect(rootSymmetryProps.defaultTriggerId).toBe("trigger-1")
+
+    const contentWithCustomCloseIcon: ResponsiveSheetContentProps = {
+      showCloseButton: true,
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    expect(contentWithCustomCloseIcon.closeIcon).toBeDefined()
+
+    const invalidDrawerProp: ResponsiveSheetProps["drawerProps"] = {
+      // @ts-expect-error onOpenChangeComplete belongs on ResponsiveSheet root, not drawerProps
+      onOpenChangeComplete: () => {},
+    }
+    expect(invalidDrawerProp).toBeDefined()
+
+    const invalidSheetProp: ResponsiveSheetProps["sheetProps"] = {
+      // @ts-expect-error onOpenChangeComplete belongs on ResponsiveSheet root, not sheetProps
+      onOpenChangeComplete: () => {},
+    }
+    expect(invalidSheetProp).toBeDefined()
+  })
+
+  it("imports zero icon libraries in responsive-sheet.tsx", () => {
+    const source = fs.readFileSync(
+      path.resolve(process.cwd(), "registry/base/ui/responsive-sheet.tsx"),
+      "utf8",
+    )
+    expect(source).not.toContain("lucide-react")
+    expect(source).toContain("ResponsiveSheetContentShell")
   })
 })

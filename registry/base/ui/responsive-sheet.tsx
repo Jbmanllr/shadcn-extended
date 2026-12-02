@@ -1,9 +1,6 @@
 "use client"
 
 import {
-  useCallback,
-  useMemo,
-  useRef,
   type ComponentProps,
   type CSSProperties,
   type ReactElement,
@@ -13,8 +10,8 @@ import {
 } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
-import { XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -27,18 +24,19 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
-  RESPONSIVE_OVERLAY_INNER_CLASS,
   ResponsiveDrawerContentShell,
-  ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
+  ResponsiveSheetContentShell,
+  resolveOverlayTriggerSurface,
   useDetachedOverlayTrigger,
-  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
+  useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  type DrawerSnapPointsConfig,
-  type ResponsiveOverlayPrimitiveActions,
+  useSyncOverlayPrimitiveHandle,
+  type ResponsiveDrawerOptions,
+  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
   Sheet,
@@ -72,39 +70,12 @@ export type ResponsiveSheetPopupState = Pick<
   "open" | "transitionStatus"
 >
 
-type PopupRenderHtmlProps = Parameters<
-  Extract<DialogPrimitive.Popup.Props["render"], (...args: never[]) => unknown>
->[0]
-
 export type ResponsiveSheetPopupRenderProp =
-  | ReactElement
-  | ((
-      props: PopupRenderHtmlProps,
-      state: ResponsiveSheetPopupState,
-    ) => ReactElement)
+  ReactElement | ComponentRenderFn<HTMLProps, ResponsiveSheetPopupState>
 
-export type ResponsiveSheetDrawerProps = Omit<
-  ComponentProps<typeof Drawer>,
-  | "open"
-  | "defaultOpen"
-  | "onOpenChange"
-  | "modal"
-  | "swipeDirection"
-  | "handle"
-  | "triggerId"
-  | "children"
->
+export type ResponsiveSheetDrawerProps = ResponsiveDrawerOptions
 
-export type ResponsiveSheetSheetProps = Omit<
-  ComponentProps<typeof Sheet>,
-  | "open"
-  | "defaultOpen"
-  | "onOpenChange"
-  | "modal"
-  | "handle"
-  | "triggerId"
-  | "children"
->
+export type ResponsiveSheetSheetProps = ResponsiveSheetOptions
 
 export interface ResponsiveSheetProps<
   Payload = unknown,
@@ -118,10 +89,13 @@ export interface ResponsiveSheetProps<
     | ((open: boolean, eventDetails: ResponsiveSheetChangeEventDetails) => void)
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<DialogPrimitive.Root.Actions | null> | undefined
   readonly modal?: ResponsiveModalProp<ResponsiveSheetSurface> | undefined
   readonly disablePointerDismissal?: boolean | undefined
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
+  readonly defaultTriggerId?: string | null | undefined
   readonly drawerProps?: ResponsiveSheetDrawerProps | undefined
   readonly sheetProps?: ResponsiveSheetSheetProps | undefined
   readonly children?:
@@ -141,6 +115,7 @@ export interface ResponsiveSheetContentProps extends Omit<
   "className" | "style" | "render"
 > {
   readonly showCloseButton?: boolean | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly style?:
     | CSSProperties
@@ -157,6 +132,27 @@ export type ResponsiveSheetBodyProps = ComponentProps<"div">
 export type ResponsiveSheetFooterProps = ComponentProps<"div">
 export type ResponsiveSheetCloseProps = DialogPrimitive.Close.Props
 
+const DEFAULT_CLOSE_ICON = (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
+
+function isResponsiveSheetSurface(
+  value: string | null | undefined,
+): value is ResponsiveSheetSurface {
+  return value === "sheet" || value === "drawer"
+}
+
 export function ResponsiveSheet<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -166,100 +162,17 @@ export function ResponsiveSheet<
   defaultOpen,
   onOpenChange,
   onOpenChangeComplete,
+  actionsRef,
   modal,
   disablePointerDismissal,
   handle,
   triggerId,
+  defaultTriggerId,
   drawerProps,
   sheetProps,
   children,
 }: ResponsiveSheetProps<Payload, TBreakpoint>) {
-  const primitiveHandleRef = useRef<
-    DialogPrimitive.Handle<Payload> | DrawerPrimitive.Handle<Payload> | null
-  >(null)
-
-  const primitiveHandleAdapter = useMemo(
-    () => ({
-      open(nextTriggerId: string | null) {
-        const current = primitiveHandleRef.current
-        if (!current) {
-          return false
-        }
-        current.open(nextTriggerId)
-        return true
-      },
-      openWithPayload(nextPayload: Payload) {
-        const current = primitiveHandleRef.current
-        if (!current) {
-          return false
-        }
-        current.openWithPayload(nextPayload)
-        return true
-      },
-      close() {
-        const current = primitiveHandleRef.current
-        if (!current) {
-          return false
-        }
-        current.close()
-        return true
-      },
-    }),
-    [],
-  )
-
-  const {
-    snapPoints,
-    snapPoint,
-    defaultSnapPoint,
-    onSnapPointChange,
-    snapToSequentialPoints,
-    disablePointerDismissal: drawerDisablePointerDismissal,
-    onOpenChangeComplete: drawerOnOpenChangeComplete,
-    actionsRef: drawerActionsRefProp,
-    ...restDrawerProps
-  } = drawerProps ?? {}
-
-  const {
-    disablePointerDismissal: sheetDisablePointerDismissal,
-    onOpenChangeComplete: sheetOnOpenChangeComplete,
-    actionsRef: sheetActionsRefProp,
-    ...restSheetProps
-  } = sheetProps ?? {}
-
-  const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
-  const effectiveDrawerActionsRef = drawerActionsRefProp ?? internalActionsRef
-  const effectiveSheetActionsRef = sheetActionsRefProp ?? internalActionsRef
-  const activeActionsRefHolder =
-    useRef<RefObject<ResponsiveOverlayPrimitiveActions | null>>(
-      internalActionsRef,
-    )
-
-  const closePrimitive = useCallback(() => {
-    const current = activeActionsRefHolder.current.current
-    if (current === null) {
-      return false
-    }
-    current.close()
-    return true
-  }, [])
-
-  const drawerSnapPoints: DrawerSnapPointsConfig | undefined =
-    snapPoints !== undefined ||
-    snapPoint !== undefined ||
-    defaultSnapPoint !== undefined ||
-    onSnapPointChange !== undefined ||
-    snapToSequentialPoints !== undefined
-      ? {
-          snapPoints,
-          snapPoint,
-          defaultSnapPoint,
-          onSnapPointChange,
-          snapToSequentialPoints,
-        }
-      : undefined
+  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
 
   const controller = useResponsiveOverlayController<
     ResponsiveSheetSurface,
@@ -276,81 +189,66 @@ export function ResponsiveSheet<
     defaultModal: true,
     handle,
     triggerId,
-    drawerSnapPoints,
+    drawerSnapPoints: drawerProps,
     componentName: "ResponsiveSheet",
-    closePrimitive,
-    primitiveHandleAdapter: handle ? primitiveHandleAdapter : undefined,
+    actionsRef,
+    primitiveHandleAdapter: primitiveHandleBridge.adapter,
   })
 
   const { resolved } = controller
   const renderedChildren = controller.renderPayloadChildren(children)
 
   const drawerHandle =
-    handle && resolved.surface === "drawer"
+    handle !== undefined && resolved.surface === "drawer"
       ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle<Payload>(),
+          DrawerPrimitive.createHandle(),
         )
       : undefined
 
   const sheetHandle =
-    handle && resolved.surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () =>
-          DialogPrimitive.createHandle<Payload>(),
-        )
+    handle !== undefined && resolved.surface === "sheet"
+      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
       : undefined
 
   const activePrimitiveHandle = drawerHandle ?? sheetHandle ?? null
 
-  useIsomorphicLayoutEffect(() => {
-    primitiveHandleRef.current = activePrimitiveHandle
-    activeActionsRefHolder.current =
-      resolved.surface === "drawer"
-        ? effectiveDrawerActionsRef
-        : effectiveSheetActionsRef
-  }, [
-    activePrimitiveHandle,
-    effectiveDrawerActionsRef,
-    effectiveSheetActionsRef,
-    resolved.surface,
-  ])
+  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle)
+
+  const drawerDisablePointerDismissal =
+    drawerProps?.disablePointerDismissal ?? disablePointerDismissal
+  const sheetDisablePointerDismissal =
+    sheetProps?.disablePointerDismissal ?? disablePointerDismissal
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
       {resolved.surface === "drawer" ? (
         <Drawer
-          {...restDrawerProps}
           open={controller.open}
           modal={controller.modal}
-          disablePointerDismissal={
-            drawerDisablePointerDismissal ?? disablePointerDismissal
-          }
-          onOpenChangeComplete={
-            drawerOnOpenChangeComplete ?? onOpenChangeComplete
-          }
-          actionsRef={effectiveDrawerActionsRef}
           swipeDirection={resolved.swipeDirection}
+          showSwipeHandle={drawerProps?.showSwipeHandle}
+          disablePointerDismissal={drawerDisablePointerDismissal}
           onOpenChange={controller.onOpenChange}
-          handle={drawerHandle as DrawerPrimitive.Handle<unknown> | undefined}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={controller.actionsRef}
+          handle={drawerHandle}
           triggerId={controller.triggerId}
+          defaultTriggerId={defaultTriggerId}
           {...controller.snapPointsProps}
         >
           {renderedChildren}
         </Drawer>
       ) : (
         <Sheet
-          {...restSheetProps}
           open={controller.open}
           modal={controller.modal}
-          disablePointerDismissal={
-            sheetDisablePointerDismissal ?? disablePointerDismissal
-          }
-          onOpenChangeComplete={
-            sheetOnOpenChangeComplete ?? onOpenChangeComplete
-          }
-          actionsRef={effectiveSheetActionsRef}
+          disablePointerDismissal={sheetDisablePointerDismissal}
           onOpenChange={controller.onOpenChange}
-          handle={sheetHandle as DialogPrimitive.Handle<unknown> | undefined}
+          onOpenChangeComplete={onOpenChangeComplete}
+          actionsRef={controller.actionsRef}
+          handle={sheetHandle}
           triggerId={controller.triggerId}
+          defaultTriggerId={defaultTriggerId}
         >
           {renderedChildren}
         </Sheet>
@@ -386,29 +284,27 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
     )
   }
 
-  const activeSurface: ResponsiveSheetSurface =
-    !isDetached && overlayContext !== null
-      ? overlayContext.state.surface === "drawer"
-        ? "drawer"
-        : "sheet"
-      : handleSnapshot.activeSurface === "drawer"
-        ? "drawer"
-        : "sheet"
-
-  const activeEdge: EdgeDirection | undefined =
-    !isDetached && overlayContext !== null
-      ? overlayContext.state.edge
-      : undefined
+  const { surface: activeSurface, edge: activeEdge } =
+    resolveOverlayTriggerSurface({
+      isDetached,
+      overlayContext,
+      handleSnapshot,
+      isSurface: isResponsiveSheetSurface,
+      fallbackSurface: "sheet",
+    })
 
   if (activeSurface === "drawer") {
-    const drawerHandle = handle?.getPrimitiveHandle("drawer", () =>
-      DrawerPrimitive.createHandle<Payload>(),
-    )
+    const drawerHandle =
+      handle !== undefined
+        ? handle.getPrimitiveHandle("drawer", () =>
+            DrawerPrimitive.createHandle(),
+          )
+        : undefined
     return (
       <DrawerTrigger
         id={resolvedId}
         ref={setTriggerRef}
-        handle={drawerHandle as DrawerPrimitive.Handle<unknown> | undefined}
+        handle={drawerHandle}
         payload={payload}
         data-surface="drawer"
         data-edge={activeEdge}
@@ -417,14 +313,15 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
     )
   }
 
-  const sheetHandle = handle?.getPrimitiveHandle("sheet", () =>
-    DialogPrimitive.createHandle<Payload>(),
-  )
+  const sheetHandle =
+    handle !== undefined
+      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
+      : undefined
   return (
     <SheetTrigger
       id={resolvedId}
       ref={setTriggerRef}
-      handle={sheetHandle as DialogPrimitive.Handle<unknown> | undefined}
+      handle={sheetHandle}
       payload={payload}
       data-surface="sheet"
       data-edge={activeEdge}
@@ -435,6 +332,7 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
 
 export function ResponsiveSheetContent({
   showCloseButton,
+  closeIcon,
   className,
   ref,
   children,
@@ -467,7 +365,7 @@ export function ResponsiveSheetContent({
               />
             }
           >
-            <XIcon />
+            {closeIcon ?? DEFAULT_CLOSE_ICON}
             <span className="sr-only">Close</span>
           </DrawerClose>
         ) : null}
@@ -479,29 +377,20 @@ export function ResponsiveSheetContent({
   const showSheetCloseButton = showCloseButton ?? true
 
   return (
-    <ResponsiveNonModalSheetContent
+    <ResponsiveSheetContentShell
       ref={ref}
-      side={edge}
+      edge={edge}
       modal={state.modal}
       showCloseButton={showSheetCloseButton}
-      closeIcon={<XIcon />}
-      data-surface="sheet"
-      data-edge={edge}
+      closeIcon={closeIcon}
+      innerDataSlot="responsive-sheet-inner"
+      innerClassName="gap-4"
       componentName="ResponsiveSheet"
-      className={cn(
-        "data-[side=bottom]:max-h-dvh data-[side=top]:max-h-dvh",
-        className,
-      )}
+      className={className}
       {...props}
     >
-      <div
-        data-slot="responsive-sheet-inner"
-        data-edge={edge}
-        className={cn(RESPONSIVE_OVERLAY_INNER_CLASS, "gap-4")}
-      >
-        {children}
-      </div>
-    </ResponsiveNonModalSheetContent>
+      {children}
+    </ResponsiveSheetContentShell>
   )
 }
 

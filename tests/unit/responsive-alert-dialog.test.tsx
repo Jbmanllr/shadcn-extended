@@ -15,6 +15,10 @@ import {
   ResponsiveAlertDialogTitle,
   ResponsiveAlertDialogTrigger,
 } from "@/components/ui/responsive-alert-dialog"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
@@ -125,6 +129,53 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
     expect(html).toContain('data-slot="alert-dialog-trigger"')
     expect(html).toContain('data-surface="alert-dialog"')
     expect(html).toContain("Remove prod-db")
+  })
+
+  it("resolves detached trigger surface from its own handle rather than a nested parent overlay context", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    handle.setActiveSurface("alert-dialog", null)
+
+    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        edge: "right",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const html = renderToString(
+      <ResponsiveOverlayProvider value={parentSheetContext}>
+        <ResponsiveAlertDialogTrigger
+          handle={handle}
+          id="nested-detached-alert"
+          payload={{ name: "prod-db" }}
+        >
+          Remove inside sheet
+        </ResponsiveAlertDialogTrigger>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(html).toContain('data-slot="alert-dialog-trigger"')
+    expect(html).toContain('data-surface="alert-dialog"')
+    expect(html).not.toContain('data-slot="sheet-trigger"')
+    expect(html).not.toContain('data-edge="right"')
   })
 
   it("declares exact capability-isolated dependencies with zero use-input-capability and zero icon library dependency", () => {

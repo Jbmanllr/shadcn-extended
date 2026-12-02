@@ -3,7 +3,7 @@
   "type": "registry:ui",
   "title": "Responsive Date Picker",
   "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with responsive touch cells, composable adaptive presets, lifted month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
-  "dependencies": ["cn"],
+  "dependencies": [],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/date-picker-base",
     "Jbmanllr/shadcn-extended/selection-commit",

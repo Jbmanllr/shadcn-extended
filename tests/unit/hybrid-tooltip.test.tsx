@@ -223,4 +223,75 @@ describe("HybridTooltip and HybridActionTooltip SSR & zero-listener invariants",
     expect(html).toContain("Documentation")
     expect(html).toContain('href="#hybrid-tooltip-docs"')
   })
+
+  it("keeps disabled semantics identical across tooltip and popover without applying native HTML disabled to the trigger", () => {
+    const tooltipRootDisabledHtml = renderToString(
+      <HybridTooltip surface="tooltip" disabled>
+        <HybridTooltipTrigger render={<Button variant="outline" />}>
+          Root disabled tooltip
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Hidden tip</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    const popoverRootDisabledHtml = renderToString(
+      <HybridTooltip surface="popover" disabled>
+        <HybridTooltipTrigger render={<Button variant="outline" />}>
+          Root disabled popover
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Hidden tip</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    expect(tooltipRootDisabledHtml).toContain('data-trigger-disabled=""')
+    expect(popoverRootDisabledHtml).toContain('data-trigger-disabled=""')
+    expect(tooltipRootDisabledHtml).not.toMatch(
+      /<button[^>]*\sdisabled(?:=|\s|>)/,
+    )
+    expect(popoverRootDisabledHtml).not.toMatch(
+      /<button[^>]*\sdisabled(?:=|\s|>)/,
+    )
+
+    const popoverTriggerDisabledHtml = renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger disabled render={<Button variant="outline" />}>
+          Trigger disabled popover
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Hidden tip</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    expect(popoverTriggerDisabledHtml).toContain('data-trigger-disabled=""')
+    expect(popoverTriggerDisabledHtml).not.toMatch(
+      /<button[^>]*\sdisabled(?:=|\s|>)/,
+    )
+
+    // disabled={false} on trigger overrides root disabled attribute consistently on both surfaces.
+    const tooltipOverrideFalseHtml = renderToString(
+      <HybridTooltip surface="tooltip" disabled>
+        <HybridTooltipTrigger
+          disabled={false}
+          render={<Button variant="outline" />}
+        >
+          Override tooltip
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Hidden tip</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    const popoverOverrideFalseHtml = renderToString(
+      <HybridTooltip surface="popover" disabled>
+        <HybridTooltipTrigger
+          disabled={false}
+          render={<Button variant="outline" />}
+        >
+          Override popover
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Hidden tip</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+
+    expect(tooltipOverrideFalseHtml).not.toContain("data-trigger-disabled")
+    expect(popoverOverrideFalseHtml).not.toContain("data-trigger-disabled")
+  })
 })
