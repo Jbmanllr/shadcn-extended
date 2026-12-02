@@ -30,7 +30,6 @@ import {
   useActionSheetDrilldownController,
   useNestedDrawerFinalFocus,
   useOptionalActionSheetDrilldown,
-  useSafeDrilldownReset,
   type ActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
 import {
@@ -917,8 +916,6 @@ export function ResponsiveFilters<
   const surface: ResponsiveFiltersSurface = resolved.surface
   const edge: EdgeDirection | undefined =
     "edge" in resolved ? resolved.edge : undefined
-
-  useSafeDrilldownReset(drilldownController, surface)
 
   // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
   // synchronously during render while keeping root open state and Staged Draft

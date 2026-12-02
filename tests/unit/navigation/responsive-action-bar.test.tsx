@@ -169,6 +169,8 @@ describe("ResponsiveActionBar SSR", () => {
       'data-slot="responsive-action-bar-overflow-trigger"',
     )
     expect(barWithOverflowHtml).toContain('data-surface="dropdown"')
+    // OverflowClose renders null on native "dropdown" Surface
+    expect(barWithOverflowHtml).not.toContain("Done")
 
     const mobileOverflowHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">

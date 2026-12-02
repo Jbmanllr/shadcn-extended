@@ -42,26 +42,14 @@ import {
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
-  useSafeDrilldownReset,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
-  type ResponsiveMenuCheckboxItemProps,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
-  type ResponsiveMenuGroupProps,
   type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
-  type ResponsiveMenuLabelProps,
-  type ResponsiveMenuRadioGroupProps,
-  type ResponsiveMenuRadioItemProps,
-  type ResponsiveMenuSeparatorProps,
-  type ResponsiveMenuShortcutProps,
-  type ResponsiveMenuSubContentProps,
-  type ResponsiveMenuSubProps,
-  type ResponsiveMenuSubTriggerProps,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
@@ -399,8 +387,6 @@ export function ResponsiveActionBarOverflow<
     }
   }, [actionBarConfig.surface, closeOverflow, drilldownController])
 
-  useSafeDrilldownReset(drilldownController, surface)
-
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<
       DrawerPrimitive.Root.ChangeEventDetails,
@@ -658,40 +644,11 @@ export function ResponsiveActionBarOverflowContent({
   )
 }
 
-export type ResponsiveActionBarOverflowGroupProps = ResponsiveMenuGroupProps
-export type ResponsiveActionBarOverflowLabelProps = ResponsiveMenuLabelProps
-export type ResponsiveActionBarOverflowItemState = ResponsiveMenuItemState
-export type ResponsiveActionBarOverflowItemProps = ResponsiveMenuItemProps
-export type ResponsiveActionBarOverflowCheckboxItemProps =
-  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
-export type ResponsiveActionBarOverflowRadioGroupProps =
-  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
-export type ResponsiveActionBarOverflowRadioItemProps =
-  ResponsiveMenuRadioItemProps
-export type ResponsiveActionBarOverflowSeparatorProps =
-  ResponsiveMenuSeparatorProps
-export type ResponsiveActionBarOverflowShortcutProps =
-  ResponsiveMenuShortcutProps
-export type ResponsiveActionBarOverflowSubProps = ResponsiveMenuSubProps<
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->
-export type ResponsiveActionBarOverflowSubTriggerProps =
-  ResponsiveMenuSubTriggerProps
-export type ResponsiveActionBarOverflowSubContentProps =
-  ResponsiveMenuSubContentProps
-
 function useIsActionBarOverflowNative(): boolean {
   return useResponsiveActionBarOverflowConfig().surface === "dropdown"
 }
 
-const actionBarOverflowMenuParts = createResponsiveMenuParts<
-  "dropdown",
-  MenuPrimitive.CheckboxItem.ChangeEventDetails,
-  MenuPrimitive.RadioGroup.ChangeEventDetails,
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->({
+const actionBarOverflowMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
   useIsNativeSurface: useIsActionBarOverflowNative,
   defaultSubContentAlignOffset: -3,
@@ -728,6 +685,41 @@ export const ResponsiveActionBarOverflowSubTrigger =
   actionBarOverflowMenuParts.SubTrigger
 export const ResponsiveActionBarOverflowSubContent =
   actionBarOverflowMenuParts.SubContent
+
+export type ResponsiveActionBarOverflowGroupProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowGroup
+>
+export type ResponsiveActionBarOverflowLabelProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowLabel
+>
+export type ResponsiveActionBarOverflowItemState = ResponsiveMenuItemState
+export type ResponsiveActionBarOverflowItemProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowItem
+>
+export type ResponsiveActionBarOverflowCheckboxItemProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowCheckboxItem
+>
+export type ResponsiveActionBarOverflowRadioGroupProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowRadioGroup
+>
+export type ResponsiveActionBarOverflowRadioItemProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowRadioItem
+>
+export type ResponsiveActionBarOverflowSeparatorProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowSeparator
+>
+export type ResponsiveActionBarOverflowShortcutProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowShortcut
+>
+export type ResponsiveActionBarOverflowSubProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowSub
+>
+export type ResponsiveActionBarOverflowSubTriggerProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowSubTrigger
+>
+export type ResponsiveActionBarOverflowSubContentProps = ComponentProps<
+  typeof ResponsiveActionBarOverflowSubContent
+>
 
 export type ResponsiveActionBarOverflowHeaderProps = ResponsiveMenuHeaderProps
 export type ResponsiveActionBarOverflowTitleProps = ResponsiveMenuTitleProps
