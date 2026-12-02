@@ -63,7 +63,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (21 Items)
+## Tier 2 Registry Catalog (22 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -89,6 +89,7 @@
 
 ### Internal Tier 2 Foundation (`registry:lib`, `registry:ui`)
 
+- `facet-items` (`registry:lib`): zero-dependency pure library for O(1) flat and grouped facet indexing (`createFacetItems`), type guards (`isFacetItemCollection`, `isGroupedFacetItems`), explicit grouping (`groupFacetOptions`), O(N) page merging (`mergeFacetPages`), immutable virtual-row flattening (`flattenFacetVirtualRows`), and shared facet input-change, highlight, and virtual-row types.
 - `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store with non-Latin `event.code` layout fallback and `useCommandShortcut` hook.
 - `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersProvider`, `createResponsiveFiltersStore`, `ResponsiveFiltersContext`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `useResponsiveFiltersSelector`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
 - `responsive-picker-frame` (`registry:ui`): 3-zone vertical flex picker shell (`ResponsivePickerFrame`, `ResponsivePickerScrollBody`), `createTouchSafeInitialFocus`, CSS-gated bottom safe-area / `--drawer-keyboard-inset` clearance, and `max-h-dvh` Sheet hygiene.
@@ -132,7 +133,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Action Sheet**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear**, **Reset**, **Action Sheet**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.

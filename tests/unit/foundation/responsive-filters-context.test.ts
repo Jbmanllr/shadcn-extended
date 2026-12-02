@@ -2,6 +2,7 @@ import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import * as facetItemsModule from "@/lib/facet-items"
 import * as filtersContextModule from "@/lib/responsive-filters-context"
 import {
   ResponsiveFilterSliceItemContext,
@@ -96,6 +97,27 @@ describe("createFacetItems", () => {
       value: "feat",
       label: "Feature",
     })
+  })
+
+  it("re-exports all shared facet-items runtime helpers directly from @/lib/facet-items", () => {
+    expect(filtersContextModule.createFacetItems).toBe(
+      facetItemsModule.createFacetItems,
+    )
+    expect(filtersContextModule.isFacetItemCollection).toBe(
+      facetItemsModule.isFacetItemCollection,
+    )
+    expect(filtersContextModule.isGroupedFacetItems).toBe(
+      facetItemsModule.isGroupedFacetItems,
+    )
+    expect(filtersContextModule.groupFacetOptions).toBe(
+      facetItemsModule.groupFacetOptions,
+    )
+    expect(filtersContextModule.mergeFacetPages).toBe(
+      facetItemsModule.mergeFacetPages,
+    )
+    expect(filtersContextModule.flattenFacetVirtualRows).toBe(
+      facetItemsModule.flattenFacetVirtualRows,
+    )
   })
 })
 

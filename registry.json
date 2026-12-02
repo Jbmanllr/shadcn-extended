@@ -4,6 +4,30 @@
   "homepage": "https://github.com/Jbmanllr/shadcn-extended",
   "items": [
     {
+      "name": "facet-items",
+      "type": "registry:lib",
+      "title": "Facet Items",
+      "description": "Zero-dependency pure library for O(1) flat and grouped facet option indexing (createFacetItems), type guards (isFacetItemCollection, isGroupedFacetItems), explicit grouping (groupFacetOptions), O(N) page merging (mergeFacetPages), immutable virtual-row flattening (flattenFacetVirtualRows), and shared facet input-change, highlight, and virtual-row type contracts.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/facet-items.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "filters",
+        "picker",
+        "combobox"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library shared by `faceted-filter`, `use-async-facet-items`, `use-virtual-facet-list`, `responsive-faceted-filter`, `responsive-filters-context`, and `responsive-filters`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "input-capability-context",
       "type": "registry:lib",
       "title": "Input Capability Context",
@@ -109,6 +133,7 @@
       "description": "Decoupled micro-module exporting ResponsiveFiltersProvider, createResponsiveFiltersStore, ResponsiveFiltersContext, useResponsiveFilterSlice, useResponsiveFilters, useResponsiveFiltersSelector, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
       "dependencies": [],
       "registryDependencies": [
+        "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame"

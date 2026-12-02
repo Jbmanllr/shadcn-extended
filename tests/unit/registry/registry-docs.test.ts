@@ -46,6 +46,7 @@ const ALL_TIER1_ITEMS = [
 ] as const
 
 const TIER2_INTERNAL_ITEMS = [
+  "facet-items",
   "keyboard-shortcut-store",
   "responsive-filters-context",
   "responsive-picker-frame",
@@ -274,7 +275,7 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
     expect(selectDoc).toContain("ResponsiveCombobox")
   })
 
-  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 21 Tier 2 registry items", () => {
+  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 22 Tier 2 registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     const content = fs.readFileSync(llmsPath, "utf8")
 

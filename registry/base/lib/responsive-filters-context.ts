@@ -42,109 +42,30 @@ export type FilterRecord = object
 
 export type ResponsiveFiltersSurface = "bar" | "drawer" | "sheet"
 
-export interface FacetOption<TValue extends string = string> {
-  readonly value: TValue
-  readonly label: string
-  readonly icon?: ReactNode | undefined
-  readonly count?: number | undefined
-  readonly disabled?: boolean | undefined
-  readonly keywords?: readonly string[] | undefined
-  readonly group?: string | undefined
-}
-
-const FACET_ITEM_COLLECTION_BRAND = Symbol.for(
-  "shadcn-extended.facet-item-collection",
-)
-
-export interface FacetItemCollection<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TValue extends string = TItem["value"],
-> {
-  readonly [FACET_ITEM_COLLECTION_BRAND]: true
-  readonly items: readonly TItem[]
-  readonly values: readonly TValue[]
-  readonly byValue: ReadonlyMap<TValue, TItem>
-  readonly labelByValue: ReadonlyMap<TValue, string>
-  readonly getItem: (value: TValue) => TItem | undefined
-  readonly getLabel: (value: TValue) => string
-  readonly has: (value: TValue) => boolean
-  readonly size: number
-}
-
-export interface CreateFacetItemsOptions<TRaw, TValue extends string = string> {
-  readonly getValue: (item: TRaw) => TValue
-  readonly getLabel: (item: TRaw) => string
-}
-
-export function isFacetItemCollection<
-  TItem extends FacetOption<string> = FacetOption<string>,
-  TValue extends string = TItem["value"],
->(value: unknown): value is FacetItemCollection<TItem, TValue> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    FACET_ITEM_COLLECTION_BRAND in value
-  )
-}
-
-/**
- * Pre-indexes facet items into `Map` structures once in O(n) for O(1) badge,
- * label, and item lookups across trigger rendering and filter hubs.
- * When duplicate values appear, the first occurrence wins.
- */
-export function createFacetItems<
-  TItem extends FacetOption<TValue>,
-  TValue extends string = string,
->(items: readonly TItem[]): FacetItemCollection<TItem, TValue>
-export function createFacetItems<TRaw, TValue extends string = string>(
-  items: readonly TRaw[],
-  options: CreateFacetItemsOptions<TRaw, TValue>,
-): FacetItemCollection<FacetOption<TValue>, TValue>
-export function createFacetItems<TRaw, TValue extends string = string>(
-  rawItems: readonly TRaw[],
-  options?: CreateFacetItemsOptions<TRaw, TValue>,
-): FacetItemCollection<FacetOption<TValue>, TValue> {
-  const byValue = new Map<TValue, FacetOption<TValue>>()
-  const labelByValue = new Map<TValue, string>()
-  const normalizedItems: FacetOption<TValue>[] = []
-  const values: TValue[] = []
-
-  for (const rawItem of rawItems) {
-    const item: FacetOption<TValue> = options
-      ? {
-          value: options.getValue(rawItem),
-          label: options.getLabel(rawItem),
-        }
-      : (rawItem as unknown as FacetOption<TValue>)
-
-    if (byValue.has(item.value)) {
-      continue
-    }
-
-    byValue.set(item.value, item)
-    labelByValue.set(item.value, item.label)
-    normalizedItems.push(item)
-    values.push(item.value)
-  }
-
-  return {
-    [FACET_ITEM_COLLECTION_BRAND]: true,
-    items: normalizedItems,
-    values,
-    byValue,
-    labelByValue,
-    getItem(value: TValue) {
-      return byValue.get(value)
-    },
-    getLabel(value: TValue) {
-      return labelByValue.get(value) ?? String(value)
-    },
-    has(value: TValue) {
-      return byValue.has(value)
-    },
-    size: byValue.size,
-  }
-}
+export {
+  createFacetItems,
+  flattenFacetVirtualRows,
+  groupFacetOptions,
+  isFacetItemCollection,
+  isGroupedFacetItems,
+  mergeFacetPages,
+  type CreateFacetItemsOptions,
+  type FacetGroup,
+  type FacetHighlightDetails,
+  type FacetHighlightReason,
+  type FacetInputChangeDetails,
+  type FacetInputChangeReason,
+  type FacetItemCollection,
+  type FacetOption,
+  type FacetVirtualGroupRow,
+  type FacetVirtualItemRow,
+  type FacetVirtualModel,
+  type FacetVirtualRow,
+  type FlatFacetItemCollection,
+  type GroupFacetOptionsConfig,
+  type GroupedFacetItemCollection,
+  type RawFacetGroup,
+} from "@/lib/facet-items"
 
 function readRecordField(record: object, key: PropertyKey): unknown {
   return Reflect.get(record, key)
