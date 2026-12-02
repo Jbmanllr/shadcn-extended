@@ -32,6 +32,44 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "responsive-context-menu": {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
   },
+  "use-virtual-facet-list": {
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      "faceted-filter",
+      "responsive-faceted-filter",
+      "use-async-facet-items",
+      "responsive-overlay",
+      "responsive-popover",
+      "responsive-dialog",
+      "responsive-sheet",
+      "responsive-action-sheet",
+      "responsive-picker-frame",
+      "selection-commit",
+      "responsive-filters-context",
+      "responsive-filters",
+      "responsive-engine",
+      "media-query-store",
+      "input-capability-context",
+      "use-responsive-surface",
+      "use-input-capability",
+      "drawer",
+      "sheet",
+      "popover",
+      "dialog",
+    ],
+    forbiddenTransitivePackages: [
+      "@base-ui/react",
+      ...ICON_LIBRARY_PACKAGES,
+      "@tanstack/",
+      "swr",
+      "cn",
+      "cmdk",
+      "@radix-ui/",
+      "vaul",
+      "motion",
+      "framer-motion",
+    ],
+  },
 }
 
 const TIER3_CAPABILITY_ISOLATION_RULES = {
@@ -231,6 +269,17 @@ export function validateCapabilityIsolation(
         errors.push(
           `Capability isolation violation: "${itemName}" transitively depends on forbidden registry item "${forbiddenRegDep}"`,
         )
+      }
+    }
+
+    for (const forbiddenType of rule.forbiddenTransitiveRegistryTypes ?? []) {
+      for (const depName of graph.registryDependencies) {
+        const depItem = itemsByName.get(depName)
+        if (depItem && depItem.type === forbiddenType) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" transitively depends on forbidden "${forbiddenType}" item "${depName}"`,
+          )
+        }
       }
     }
 
