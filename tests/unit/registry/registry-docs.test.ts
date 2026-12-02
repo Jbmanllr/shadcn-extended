@@ -54,6 +54,8 @@ const TIER2_INTERNAL_ITEMS = [
   "date-picker-base",
 ] as const
 
+const TIER2_STANDALONE_COMPONENTS = ["faceted-filter"] as const
+
 const TIER2_PUBLIC_OVERLAYS = [
   "responsive-combobox",
   "responsive-command",
@@ -78,6 +80,7 @@ const TIER2_DEMOS = [
 
 const ALL_TIER2_ITEMS = [
   ...TIER2_INTERNAL_ITEMS,
+  ...TIER2_STANDALONE_COMPONENTS,
   ...TIER2_PUBLIC_OVERLAYS,
   ...TIER2_DEMOS,
 ] as const
@@ -275,11 +278,38 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
     expect(selectDoc).toContain("ResponsiveCombobox")
   })
 
-  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 22 Tier 2 registry items", () => {
+  it("ships Markdown docs for Tier 2 standalone non-responsive components using GLOSSARY vocabulary", () => {
+    for (const componentName of TIER2_STANDALONE_COMPONENTS) {
+      const docPath = path.join(
+        rootDir,
+        "docs",
+        "components",
+        `${componentName}.md`,
+      )
+      expect(fs.existsSync(docPath), `Missing doc: ${docPath}`).toBe(true)
+
+      const content = fs.readFileSync(docPath, "utf8")
+      expect(content).toMatch(/base-\*/)
+      expect(content).toMatch(/host primitive/i)
+      expect(content).toContain("FacetedFilter")
+      expect(content).toContain("FacetedFilterInline")
+      expect(content).not.toMatch(/\bbottom sheet\b/i)
+      expect(content).not.toMatch(/\bslide-over\b/i)
+      expect(content).not.toMatch(/\bsave mode\b/i)
+      expect(content).not.toMatch(/\bconfirmation mode\b/i)
+      expect(content).not.toMatch(/\bpending mode\b/i)
+      expect(content).not.toMatch(/\bmobile menu\b/i)
+    }
+  })
+
+  it("publishes public/llms.txt indexing all Tier 2 component docs and registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     const content = fs.readFileSync(llmsPath, "utf8")
 
-    for (const componentName of TIER2_PUBLIC_OVERLAYS) {
+    for (const componentName of [
+      ...TIER2_STANDALONE_COMPONENTS,
+      ...TIER2_PUBLIC_OVERLAYS,
+    ]) {
       expect(content).toContain(`docs/components/${componentName}.md`)
     }
 

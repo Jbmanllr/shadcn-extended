@@ -36,6 +36,7 @@ pnpm dev
 - [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.md) (`responsive-date-range-picker`)
 - [ResponsiveSelect](./docs/components/responsive-select.md) (`responsive-select`)
 - [ResponsiveContextMenu](./docs/components/responsive-context-menu.md) (`responsive-context-menu`)
+- [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.md) (`faceted-filter`)
 - [ResponsiveFacetedFilter](./docs/components/responsive-faceted-filter.md) (`responsive-faceted-filter`)
 - [ResponsiveFilters](./docs/components/responsive-filters.md) (`responsive-filters`)
 

@@ -34,6 +34,7 @@
 - [ResponsiveDateRangePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-range-picker.md): Date-range picker (`DateRange | undefined`) with `2 ↔ 1` month adaptation, transient half-range protection, SaaS presets, and mobile **Staged Draft** commits (`responsive-date-range-picker`).
 - [ResponsiveSelect](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-select.md): Dual-engine select (ADR-0008) for long lists (`>= 6` items) or rich rows without search, with stateless `ResponsiveSelectValue` (`O(1)` / `O(N)` / `O(K)` lookup) and HTML `<form>` parity; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox` (`responsive-select`).
 - [ResponsiveContextMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-context-menu.md): 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and Tier 1 `responsive-action-sheet` reuse (`responsive-context-menu`).
+- [FacetedFilter & FacetedFilterInline](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.md): Standalone non-responsive Popover and embedded inline faceted filter on `@base-ui/react/combobox` with `O(1)` trigger badges, split-button clear, grouped collections, `SelectAll`, selection bounds, **Clear**/**Reset**, searchless typeahead, and controlled async (`faceted-filter`).
 - [ResponsiveFacetedFilter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-faceted-filter.md): State-agnostic standalone or hub-aggregated faceted filter with `O(1)` `createFacetItems()`, optional search, and strict capability isolation (`responsive-faceted-filter`).
 - [ResponsiveFilters](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-filters.md): State-agnostic multi-facet filter hub adapting across inline `"bar"`, nested Base UI **Drawers**, and single-portal **Sheet** drill-down with atomic **Staged Draft** and optional embedded `ResponsiveCommand` composition (`responsive-filters`).
 
@@ -63,9 +64,11 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (22 Items)
+## Tier 2 Registry Catalog (23 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
+
+- `faceted-filter`: Standalone non-responsive faceted filter (`FacetedFilter` Popover + `FacetedFilterInline` embedded panel) built on `@base-ui/react/combobox` and `facet-items` with zero responsive/Drawer/Sheet/`SelectionCommit` dependencies.
 
 - `responsive-combobox`: Single & `multiple` responsive combobox (`"combobox" | "drawer" | "sheet"`) with Pattern A/B single-input invariant, non-nested triggers, and **Staged Draft** commits.
 - `responsive-command`: Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` (ADR-0007, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`).

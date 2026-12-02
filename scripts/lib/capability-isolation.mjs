@@ -18,6 +18,37 @@ export const ICON_LIBRARY_PACKAGES = [
 ]
 
 const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "faceted-filter": {
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-engine",
+      "media-query-store",
+      "input-capability-context",
+      "use-responsive-surface",
+      "use-input-capability",
+      "responsive-overlay",
+      "responsive-popover",
+      "responsive-picker-frame",
+      "responsive-action-sheet",
+      "selection-commit",
+      "responsive-filters-context",
+      "responsive-filters",
+      "responsive-faceted-filter",
+      "drawer",
+      "sheet",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+    ],
+    forbiddenTransitivePackages: [
+      "@tanstack/",
+      "swr",
+      "@radix-ui/",
+      "vaul",
+      "motion/react",
+      "motion",
+      "framer-motion",
+      "cmdk",
+    ],
+  },
   "responsive-faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-filters",
