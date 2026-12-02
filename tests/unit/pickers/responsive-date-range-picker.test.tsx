@@ -2,6 +2,7 @@ import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { subDays } from "date-fns/subDays"
 import type { DateRange } from "react-day-picker"
+import { fr } from "react-day-picker/locale"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -266,5 +267,30 @@ describe("ResponsiveDateRangePicker SSR", () => {
         </ResponsiveDateRangePicker>,
       ),
     ).toThrow(/single.*range/i)
+  })
+
+  it("preserves react-day-picker v10 Today/selected day labels and locale translations on range calendars", () => {
+    const today = new Date(2026, 6, 15)
+    const range: DateRange = {
+      from: new Date(2026, 6, 18),
+      to: new Date(2026, 6, 22),
+    }
+
+    const frHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={range}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={today}
+        locale={fr}
+      >
+        <ResponsiveDateRangePickerCalendar />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(frHtml).toMatch(
+      /aria-label="Aujourd(?:&#x27;|')hui, [^"]*15 juillet[^"]*"/,
+    )
+    expect(frHtml).toMatch(/aria-label="[^"]*18 juillet[^"]*, sélectionné"/)
+    expect(frHtml).toMatch(/aria-label="[^"]*22 juillet[^"]*, sélectionné"/)
   })
 })

@@ -19,6 +19,7 @@ import {
   ResponsiveMenubarItem,
   ResponsiveMenubarLabel,
   ResponsiveMenubarMenu,
+  ResponsiveMenubarMobileTrigger,
   ResponsiveMenubarPortal,
   ResponsiveMenubarRadioGroup,
   ResponsiveMenubarRadioItem,
@@ -115,7 +116,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     mobileContainer.remove()
   })
 
-  it("never mounts @base-ui/react/menu or menubar outside 'menubar', supports compact trigger, overlayTrigger, menuLabel/Title AccName, className vs overlayClassName, and passes axe-core across all 3 Surfaces", async () => {
+  it("never mounts @base-ui/react/menu or menubar outside 'menubar', supports compact trigger, ResponsiveMenubarMobileTrigger, menuLabel/Title AccName, className vs overlayClassName, and passes axe-core across all 3 Surfaces", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
@@ -241,17 +242,21 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(drawerFallbackAxe.violations).toEqual([])
     await drawerFallbackView.unmount()
 
-    // 3. Sheet Surface with Title (supersedes menuLabel aria-label) + custom overlayTrigger + Close
+    // 3. Sheet Surface with Title (supersedes menuLabel aria-label) + composable ResponsiveMenubarMobileTrigger + Close
     await page.viewport(700, 800)
     const sheetCustomView = await render(
       <main>
         <ResponsiveMenubar
           responsive={responsive}
           menuLabel="Fallback Label"
-          overlayTrigger={<Button variant="secondary">Open Commands</Button>}
           className="ring-1"
           overlayClassName="shadow-xl"
         >
+          <ResponsiveMenubarMobileTrigger
+            render={<Button variant="secondary" />}
+          >
+            Open Commands
+          </ResponsiveMenubarMobileTrigger>
           <ResponsiveMenubarHeader>
             <ResponsiveMenubarTitle>Editor Commands</ResponsiveMenubarTitle>
             <ResponsiveMenubarDescription>
@@ -280,6 +285,12 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
 
     const customTrigger = page.getByRole("button", { name: "Open Commands" })
     await expect.element(customTrigger).toBeVisible()
+    expect(customTrigger.element().getAttribute("data-slot")).toBe(
+      "sheet-trigger",
+    )
+    expect(customTrigger.element().getAttribute("data-menubar-part")).toBe(
+      "mobile-trigger",
+    )
     await customTrigger.click()
 
     const sheetDialog = page.getByRole("dialog", { name: "Editor Commands" })
@@ -298,6 +309,9 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
         () => document.querySelectorAll('[data-slot="sheet-content"]').length,
       )
       .toBe(0)
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(customTrigger.element())
     await sheetCustomView.unmount()
   })
 
@@ -1215,5 +1229,170 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(drawerAxe.violations).toEqual([])
 
     await view.unmount()
+  })
+
+  it("supports composable ResponsiveMenubarMobileTrigger (null on menubar, DrawerTrigger/SheetTrigger with custom render, disabled cascade, root showCloseButton={false}, post-swap finalFocus) and host Menubar render/<button> prop parity", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const responsive = {
+      base: { surface: "drawer", edge: "bottom" },
+      sm: { surface: "sheet", edge: "right" },
+      lg: "menubar",
+    } as const
+
+    // 1. Desktop "menubar": MobileTrigger returns null; host-derived render and <button> attributes work
+    await page.viewport(1200, 800)
+    const parityView = await render(
+      <main>
+        <ResponsiveMenubar
+          responsive={responsive}
+          showCloseButton={false}
+          render={<div data-custom-menubar="true" aria-label="Workspace" />}
+        >
+          <ResponsiveMenubarMobileTrigger
+            render={(props, state) => (
+              <Button
+                {...props}
+                variant="secondary"
+                data-mobile-open={String(state.open)}
+              >
+                Workspace Menu
+              </Button>
+            )}
+          />
+          <ResponsiveMenubarHeader>
+            <ResponsiveMenubarTitle>Workspace Menu</ResponsiveMenubarTitle>
+          </ResponsiveMenubarHeader>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger
+              type="button"
+              name="file-menu"
+              value="file"
+              form="workspace-form"
+            >
+              File
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent
+              sideOffset={() => 10}
+              render={<ul data-custom-content="true" />}
+            >
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </main>,
+    )
+
+    const nativeNav = document.querySelector<HTMLElement>(
+      'div[data-custom-menubar="true"]',
+    )
+    expect(nativeNav).not.toBeNull()
+    expect(nativeNav?.getAttribute("role")).toBe("menubar")
+    expect(
+      document.querySelector('[data-menubar-part="mobile-trigger"]'),
+    ).toBeNull()
+
+    const nativeFileTrigger = page.getByRole("menuitem", { name: "File" })
+    expect(nativeFileTrigger.element().getAttribute("type")).toBe("button")
+    expect(nativeFileTrigger.element().getAttribute("name")).toBe("file-menu")
+    expect(nativeFileTrigger.element().getAttribute("value")).toBe("file")
+    expect(nativeFileTrigger.element().getAttribute("form")).toBe(
+      "workspace-form",
+    )
+
+    await nativeFileTrigger.click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "New Tab" }))
+      .toBeVisible()
+    expect(
+      document.querySelector('ul[data-custom-content="true"]'),
+    ).not.toBeNull()
+    await userEvent.keyboard("{Escape}")
+
+    // 2. Mobile "drawer": MobileTrigger renders host DrawerTrigger outside ActionSheetSurfaceContent,
+    // render does NOT leak onto raw wrapper, and Content render works on Drawer
+    await page.viewport(390, 844)
+    const mobileLauncher = page.getByRole("button", { name: "Workspace Menu" })
+    await expect.element(mobileLauncher).toBeVisible()
+    expect(mobileLauncher.element().getAttribute("data-slot")).toBe(
+      "drawer-trigger",
+    )
+    const adaptedWrapper = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-menubar"]',
+    )
+    expect(adaptedWrapper).not.toBeNull()
+    expect(adaptedWrapper?.hasAttribute("render")).toBe(false)
+    expect(adaptedWrapper?.hasAttribute("data-custom-menubar")).toBe(false)
+
+    await mobileLauncher.click()
+    const drawerFileTrigger = page.getByRole("menuitem", { name: "File" })
+    await expect.element(drawerFileTrigger).toBeVisible()
+    expect(drawerFileTrigger.element().getAttribute("name")).toBe("file-menu")
+    expect(drawerFileTrigger.element().getAttribute("value")).toBe("file")
+    expect(drawerFileTrigger.element().getAttribute("form")).toBe(
+      "workspace-form",
+    )
+
+    await drawerFileTrigger.click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "New Tab" }))
+      .toBeVisible()
+    expect(
+      document.querySelector('ul[data-custom-content="true"]'),
+    ).not.toBeNull()
+    expect(document.querySelector('[data-slot="menubar-content"]')).toBeNull()
+
+    const drawerAxe = await runPortalAxe()
+    expect(drawerAxe.violations).toEqual([])
+
+    // 3. Live Drawer -> Sheet swap while open: root showCloseButton={false} honored,
+    // and closing restores finalFocus to the Sheet MobileTrigger
+    await page.viewport(700, 800)
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-slot="sheet-content"]').length,
+      )
+      .toBe(1)
+    expect(document.querySelector('[data-slot="sheet-close"]')).toBeNull()
+
+    const sheetLauncher = document.querySelector<HTMLElement>(
+      '[data-menubar-part="mobile-trigger"]',
+    )
+    expect(sheetLauncher?.getAttribute("data-slot")).toBe("sheet-trigger")
+
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-slot="sheet-content"]').length,
+      )
+      .toBe(0)
+    await expect.poll(() => document.activeElement).toBe(sheetLauncher)
+
+    await parityView.unmount()
+
+    // 4. Root disabled cascades into custom ResponsiveMenubarMobileTrigger
+    await page.viewport(390, 844)
+    const disabledView = await render(
+      <main>
+        <ResponsiveMenubar responsive={responsive} disabled>
+          <ResponsiveMenubarMobileTrigger>
+            Locked Launcher
+          </ResponsiveMenubarMobileTrigger>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </main>,
+    )
+
+    const lockedLauncher = page.getByRole("button", { name: "Locked Launcher" })
+    await expect.element(lockedLauncher).toBeDisabled()
+    await disabledView.unmount()
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 })

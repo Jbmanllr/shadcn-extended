@@ -391,7 +391,6 @@ interface ResponsiveComboboxActions {
   readonly registerTitle: (id?: string) => () => void
   readonly registerInputElement: (
     node: HTMLInputElement | null,
-    isInsideContent: boolean,
   ) => (() => void) | undefined
   readonly registerPopupElement: (node: HTMLDivElement | null) => void
 }
@@ -587,10 +586,8 @@ export function ResponsiveCombobox<
 
   const inputRef = useRef<HTMLInputElement | null>(null)
   const mountedInputsRef = useRef<Set<HTMLInputElement>>(new Set())
-  const contentInputsRef = useRef<Set<HTMLInputElement>>(new Set())
   const warnedDuplicateInputRef = useRef(false)
   const popupRef = useRef<HTMLDivElement | null>(null)
-  const hasContentInputRef = useRef(false)
   const latestChangeDetailsRef = useRef<
     Combobox.Root.ChangeEventDetails | undefined
   >(undefined)
@@ -626,7 +623,7 @@ export function ResponsiveCombobox<
     : uncontrolledInputValue
   const hasInputValue = currentInputValue.length > 0
 
-  const uncontrolledInputValueRef = useRef(uncontrolledInputValue)
+  const currentInputValueRef = useRef(currentInputValue)
   const committedLabelRef = useRef(committedLabel)
   const surfaceRef = useRef<ResponsiveComboboxSurface>("combobox")
   const controllerOpenRef = useRef(false)
@@ -652,9 +649,10 @@ export function ResponsiveCombobox<
         !wasOpen &&
         surfaceRef.current !== "combobox" &&
         !isInputControlled &&
-        uncontrolledInputValueRef.current.length > 0 &&
-        uncontrolledInputValueRef.current === committedLabelRef.current
+        currentInputValueRef.current.length > 0 &&
+        currentInputValueRef.current === committedLabelRef.current
       ) {
+        currentInputValueRef.current = ""
         setUncontrolledInputValue("")
       }
     },
@@ -748,16 +746,16 @@ export function ResponsiveCombobox<
 
   useIsomorphicLayoutEffect(() => {
     selectionOpenChangeRef.current = selectionCommit.handleOpenChange
-    uncontrolledInputValueRef.current = uncontrolledInputValue
+    currentInputValueRef.current = currentInputValue
     committedLabelRef.current = committedLabel
     surfaceRef.current = surface
     controllerOpenRef.current = controller.open
   }, [
     committedLabel,
     controller.open,
+    currentInputValue,
     selectionCommit.handleOpenChange,
     surface,
-    uncontrolledInputValue,
   ])
 
   const initialFocus = useTouchSafeInitialFocus(inputRef, popupRef)
@@ -765,18 +763,11 @@ export function ResponsiveCombobox<
   const hasInitialFocusTarget = useCallback(() => inputRef.current !== null, [])
 
   const registerInputElement = useCallback(
-    (
-      node: HTMLInputElement | null,
-      isInsideContent: boolean,
-    ): (() => void) | undefined => {
+    (node: HTMLInputElement | null): (() => void) | undefined => {
       if (node === null) {
         return undefined
       }
       mountedInputsRef.current.add(node)
-      if (isInsideContent) {
-        contentInputsRef.current.add(node)
-      }
-      hasContentInputRef.current = contentInputsRef.current.size > 0
       inputRef.current = node
 
       if (
@@ -792,8 +783,6 @@ export function ResponsiveCombobox<
 
       return () => {
         mountedInputsRef.current.delete(node)
-        contentInputsRef.current.delete(node)
-        hasContentInputRef.current = contentInputsRef.current.size > 0
         if (inputRef.current === node) {
           let fallback: HTMLInputElement | null = null
           for (const candidate of mountedInputsRef.current) {
@@ -816,6 +805,7 @@ export function ResponsiveCombobox<
     }
     commitCommittedValue(emptyValue)
     if (!isInputControlled) {
+      currentInputValueRef.current = ""
       setUncontrolledInputValue("")
     }
   }, [commitCommittedValue, disabled, emptyValue, isInputControlled, readOnly])
@@ -824,13 +814,12 @@ export function ResponsiveCombobox<
     if (disabled) {
       return
     }
-    if (!isInputControlled) {
+    const details = createOverlayChangeEventDetails({ reason: "input-clear" })
+    onInputValueChangeProp?.("", details)
+    if (!details.isCanceled && !isInputControlled) {
+      currentInputValueRef.current = ""
       setUncontrolledInputValue("")
     }
-    onInputValueChangeProp?.(
-      "",
-      createOverlayChangeEventDetails({ reason: "input-clear" }),
-    )
     inputRef.current?.focus()
   }, [disabled, isInputControlled, onInputValueChangeProp])
 
@@ -871,30 +860,35 @@ export function ResponsiveCombobox<
       ) {
         return
       }
-      if (!isInputControlled) {
+      onInputValueChangeProp?.(nextQuery, eventDetails)
+      if (!eventDetails.isCanceled && !isInputControlled) {
+        currentInputValueRef.current = nextQuery
         setUncontrolledInputValue(nextQuery)
       }
-      onInputValueChangeProp?.(nextQuery, eventDetails)
     },
     [isInputControlled, onInputValueChangeProp],
   )
 
   const handleOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
-      if (!nextOpen && !controllerOpenRef.current && !isInputControlled) {
-        if (
-          isMultiple ||
-          surfaceRef.current !== "combobox" ||
-          hasContentInputRef.current
-        ) {
+      if (
+        !nextOpen &&
+        !controllerOpenRef.current &&
+        surfaceRef.current !== "combobox" &&
+        currentInputValueRef.current.length > 0
+      ) {
+        const details = createOverlayChangeEventDetails({
+          reason: "input-clear",
+        })
+        onInputValueChangeProp?.("", details)
+        if (!details.isCanceled && !isInputControlled) {
+          currentInputValueRef.current = ""
           setUncontrolledInputValue("")
-        } else {
-          setUncontrolledInputValue(committedLabelRef.current)
         }
       }
       onOpenChangeCompleteProp?.(nextOpen)
     },
-    [isInputControlled, isMultiple, onOpenChangeCompleteProp],
+    [isInputControlled, onInputValueChangeProp, onOpenChangeCompleteProp],
   )
 
   const comboboxState = useMemo<ResponsiveComboboxState>(
@@ -1243,7 +1237,6 @@ export function ResponsiveComboboxTrigger({
         id={resolvedId}
         data-slot="combobox-trigger"
         disabled={resolvedDisabled}
-        aria-readonly={isReadOnly || undefined}
         data-readonly={isReadOnly ? "" : undefined}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
@@ -1262,7 +1255,6 @@ export function ResponsiveComboboxTrigger({
         id={resolvedId}
         data-slot="combobox-trigger"
         disabled={resolvedDisabled}
-        aria-readonly={isReadOnly || undefined}
         data-readonly={isReadOnly ? "" : undefined}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
@@ -1280,7 +1272,6 @@ export function ResponsiveComboboxTrigger({
       id={resolvedId}
       data-slot="combobox-trigger"
       disabled={resolvedDisabled}
-      aria-readonly={isReadOnly || undefined}
       data-readonly={isReadOnly ? "" : undefined}
       onClick={handleTriggerClick}
       onKeyDown={handleTriggerKeyDown}
