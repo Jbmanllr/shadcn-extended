@@ -11,7 +11,6 @@ import {
   useSyncExternalStore,
   type ComponentType,
   type ReactNode,
-  type RefObject,
 } from "react"
 
 import { normalizeSurfaceKind } from "@/lib/responsive-engine"
@@ -514,8 +513,6 @@ interface ResponsiveFiltersStaticMeta {
   readonly HubFacetShell: HubFacetShellComponent
   readonly hasHubState: boolean
   readonly emptyFilters: FilterRecord
-  readonly dismissPolicy: StagedDismissPolicy
-  readonly selectionCommitMeta: SelectionCommitMeta
 }
 
 export const ResponsiveFiltersContext = createContext<
@@ -616,30 +613,15 @@ export function ResponsiveFiltersProvider<
     ],
   )
 
-  const {
-    HubFacetShell,
-    hasHubState,
-    emptyFilters,
-    dismissPolicy,
-    selectionCommit,
-  } = value.meta
-  const selectionCommitMeta = selectionCommit.meta
+  const { HubFacetShell, hasHubState, emptyFilters } = value.meta
 
   const staticMeta = useMemo<ResponsiveFiltersStaticMeta>(
     () => ({
       HubFacetShell,
       hasHubState,
       emptyFilters,
-      dismissPolicy,
-      selectionCommitMeta,
     }),
-    [
-      HubFacetShell,
-      dismissPolicy,
-      emptyFilters,
-      hasHubState,
-      selectionCommitMeta,
-    ],
+    [HubFacetShell, emptyFilters, hasHubState],
   )
 
   const {
@@ -744,24 +726,12 @@ export function ResponsiveFilterSliceItemProvider<
   )
 }
 
-export interface CreateFilterSliceAdapterOptions<TValue> {
-  readonly emptyValue: TValue
-  readonly isEqual?: ((a: TValue, b: TValue) => boolean) | undefined
-  readonly isEmpty?: ((value: TValue) => boolean) | undefined
-  readonly isDraftValid?: ((value: TValue) => boolean) | undefined
-  readonly activeSurface?: SelectionCommitSurfaceKind | undefined
-  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined
-  readonly popupRef?: RefObject<HTMLElement | null> | undefined
-}
-
 export interface UseResponsiveFilterSliceOptions<TValue> {
   readonly emptyValue?: TValue | undefined
   readonly isEqual?: ((a: TValue, b: TValue) => boolean) | undefined
   readonly isEmpty?: ((value: TValue) => boolean) | undefined
   readonly isDraftValid?: ((value: TValue) => boolean) | undefined
   readonly activeSurface?: SelectionCommitSurfaceKind | undefined
-  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined
-  readonly popupRef?: RefObject<HTMLElement | null> | undefined
 }
 
 function buildFilterSliceState<TValue>(
@@ -792,68 +762,6 @@ function buildFilterSliceState<TValue>(
   }
 }
 
-export function createFilterSliceAdapter<
-  TFilters extends FilterRecord,
-  K extends keyof TFilters,
->(
-  hub: ResponsiveFiltersContextValue<TFilters>,
-  name: K,
-  options: CreateFilterSliceAdapterOptions<TFilters[K]>,
-): SelectionCommitContextValue<TFilters[K]> {
-  const {
-    emptyValue,
-    isEqual = areFilterSliceValuesEqual,
-    isEmpty: isEmptyProp,
-    isDraftValid,
-    activeSurface,
-    initialFocusRef,
-    popupRef,
-  } = options
-
-  return {
-    state: buildFilterSliceState(
-      hub.state.value[name],
-      hub.state.committedValue[name],
-      emptyValue,
-      hub.state.mode,
-      hub.state.canCommit,
-      isEqual,
-      isEmptyProp,
-      isDraftValid,
-    ),
-    actions: {
-      select(next) {
-        hub.actions.setFilter(name, (prevRaw) => {
-          const prev = prevRaw === undefined ? emptyValue : prevRaw
-          return isUpdater(next) ? next(prev) : next
-        })
-      },
-      commit() {
-        return hub.actions.commit()
-      },
-      clear() {
-        hub.actions.clearFilter(name, emptyValue)
-      },
-      reset() {
-        hub.actions.resetFilter(name)
-      },
-      cancel() {
-        hub.actions.cancel()
-      },
-    },
-    meta: {
-      activeSurface: activeSurface ?? normalizeSurfaceKind(hub.state.surface),
-      edge: hub.state.edge,
-      hasVirtualKeyboardProvider:
-        hub.meta.selectionCommit.meta.hasVirtualKeyboardProvider,
-      dismissPolicy: hub.meta.dismissPolicy,
-      initialFocusRef:
-        initialFocusRef ?? hub.meta.selectionCommit.meta.initialFocusRef,
-      popupRef: popupRef ?? hub.meta.selectionCommit.meta.popupRef,
-    },
-  }
-}
-
 export function useResponsiveFilters<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersContextValue<TFilters> {
@@ -870,43 +778,33 @@ export function useResponsiveFiltersActions<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersActions<TFilters> {
   const actions = use(ResponsiveFiltersActionsContext)
-  if (actions !== null) {
-    return actions as unknown as ResponsiveFiltersActions<TFilters>
-  }
-  const hub = use(ResponsiveFiltersContext)
-  if (hub === null) {
+  if (actions === null) {
     throw new Error(
       "useResponsiveFiltersActions must be used within a ResponsiveFilters hub.",
     )
   }
-  return hub.actions as unknown as ResponsiveFiltersActions<TFilters>
+  return actions as unknown as ResponsiveFiltersActions<TFilters>
 }
 
 export function useResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersMeta<TFilters> {
   const meta = use(ResponsiveFiltersMetaContext)
-  if (meta !== null) {
-    return meta as unknown as ResponsiveFiltersMeta<TFilters>
-  }
-  const hub = use(ResponsiveFiltersContext)
-  if (hub === null) {
+  if (meta === null) {
     throw new Error(
       "useResponsiveFiltersMeta must be used within a ResponsiveFilters hub.",
     )
   }
-  return hub.meta as unknown as ResponsiveFiltersMeta<TFilters>
+  return meta as unknown as ResponsiveFiltersMeta<TFilters>
 }
 
 export function useOptionalResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersMeta<TFilters> | null {
   const meta = use(ResponsiveFiltersMetaContext)
-  if (meta !== null) {
-    return meta as unknown as ResponsiveFiltersMeta<TFilters>
-  }
-  const hub = use(ResponsiveFiltersContext)
-  return hub ? (hub.meta as unknown as ResponsiveFiltersMeta<TFilters>) : null
+  return meta !== null
+    ? (meta as unknown as ResponsiveFiltersMeta<TFilters>)
+    : null
 }
 
 type SelectorCache<TState, TSelected> =
@@ -1045,16 +943,12 @@ function useResponsiveFiltersSelectorInternal<
     return selectedFromStore as TSelected
   }
 
-  const hub = use(ResponsiveFiltersContext)
-  if (hub === null) {
-    if (required) {
-      throw new Error(
-        "useResponsiveFiltersSelector must be used within a ResponsiveFilters hub.",
-      )
-    }
-    return null
+  if (required) {
+    throw new Error(
+      "useResponsiveFiltersSelector must be used within a ResponsiveFilters hub.",
+    )
   }
-  return selector(hub.state as ResponsiveFiltersState<TFilters>)
+  return null
 }
 
 export function useResponsiveFiltersSelector<
@@ -1142,8 +1036,6 @@ function useFilterSliceInternal<TValue>(
   const structural = use(ResponsiveFiltersStructuralContext)
   const itemContext = use(ResponsiveFilterSliceItemContext)
 
-  const legacyHub = store === null ? use(ResponsiveFiltersContext) : null
-
   const resolvedName: PropertyKey | undefined =
     name !== undefined ? name : itemContext?.name
 
@@ -1182,52 +1074,29 @@ function useFilterSliceInternal<TValue>(
     getServerSnapshot,
   )
 
-  const hasHub = store !== null || legacyHub !== null
-  const isAvailable = hasHub && resolvedName !== undefined
+  const hasHub = store !== null
+  const isAvailable =
+    hasHub && resolvedName !== undefined && storeSnapshot !== null
 
-  const rawValue = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.rawValue
-      : legacyHub !== null
-        ? readRecordField(legacyHub.state.value, resolvedName)
-        : undefined
-    : undefined
+  const rawValue = isAvailable ? storeSnapshot.rawValue : undefined
   const rawCommittedValue = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.rawCommittedValue
-      : legacyHub !== null
-        ? readRecordField(legacyHub.state.committedValue, resolvedName)
-        : undefined
+    ? storeSnapshot.rawCommittedValue
     : undefined
   const mode: SelectionCommitMode = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.mode
-      : (legacyHub?.state.mode ?? "immediate")
+    ? storeSnapshot.mode
     : "immediate"
-  const hubCanCommit = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.canCommit
-      : (legacyHub?.state.canCommit ?? true)
-    : true
+  const hubCanCommit = isAvailable ? storeSnapshot.canCommit : true
   const surface: ResponsiveFiltersSurface = isAvailable
-    ? structural !== null
-      ? structural.surface
-      : storeSnapshot !== null
-        ? storeSnapshot.surface
-        : (legacyHub?.state.surface ?? "bar")
+    ? (structural?.surface ?? storeSnapshot.surface)
     : "bar"
   const edge = isAvailable
     ? structural !== null
       ? structural.edge
-      : storeSnapshot !== null
-        ? storeSnapshot.edge
-        : legacyHub?.state.edge
+      : storeSnapshot.edge
     : undefined
 
   const resolvedActions = isAvailable
-    ? ((storeActions ??
-        legacyHub?.actions ??
-        null) as unknown as ResponsiveFiltersActions<
+    ? (storeActions as unknown as ResponsiveFiltersActions<
         Record<PropertyKey, unknown>
       > | null)
     : null
@@ -1238,9 +1107,7 @@ function useFilterSliceInternal<TValue>(
   const cancel = resolvedActions?.cancel
 
   const emptyFiltersSource = isAvailable
-    ? staticMeta !== null
-      ? staticMeta.emptyFilters
-      : (legacyHub?.meta.emptyFilters ?? null)
+    ? (staticMeta?.emptyFilters ?? null)
     : null
   const hasExplicitOptionEmpty =
     options !== undefined && "emptyValue" in options
@@ -1267,23 +1134,6 @@ function useFilterSliceInternal<TValue>(
   const isEmptyProp = options?.isEmpty
   const isDraftValid = options?.isDraftValid
   const activeSurfaceOption = options?.activeSurface
-  const initialFocusRefOption = options?.initialFocusRef
-  const popupRefOption = options?.popupRef
-
-  const selectionCommitMeta = isAvailable
-    ? staticMeta !== null
-      ? staticMeta.selectionCommitMeta
-      : (legacyHub?.meta.selectionCommit.meta ?? null)
-    : null
-  const dismissPolicy: StagedDismissPolicy = isAvailable
-    ? staticMeta !== null
-      ? staticMeta.dismissPolicy
-      : (legacyHub?.meta.dismissPolicy ?? "discard")
-    : "discard"
-  const hasVirtualKeyboardProvider =
-    selectionCommitMeta?.hasVirtualKeyboardProvider ?? false
-  const hubInitialFocusRef = selectionCommitMeta?.initialFocusRef
-  const hubPopupRef = selectionCommitMeta?.popupRef
 
   const sliceState = useMemo<SelectionCommitState<TValue> | null>(() => {
     if (!isAvailable) {
@@ -1356,33 +1206,14 @@ function useFilterSliceInternal<TValue>(
   ])
 
   const sliceMeta = useMemo<SelectionCommitMeta | null>(() => {
-    if (
-      !isAvailable ||
-      hubInitialFocusRef === undefined ||
-      hubPopupRef === undefined
-    ) {
+    if (!isAvailable) {
       return null
     }
     return {
       activeSurface: activeSurfaceOption ?? normalizeSurfaceKind(surface),
       edge,
-      hasVirtualKeyboardProvider,
-      dismissPolicy,
-      initialFocusRef: initialFocusRefOption ?? hubInitialFocusRef,
-      popupRef: popupRefOption ?? hubPopupRef,
     }
-  }, [
-    activeSurfaceOption,
-    dismissPolicy,
-    edge,
-    hasVirtualKeyboardProvider,
-    hubInitialFocusRef,
-    hubPopupRef,
-    initialFocusRefOption,
-    isAvailable,
-    popupRefOption,
-    surface,
-  ])
+  }, [activeSurfaceOption, edge, isAvailable, surface])
 
   const contextValue =
     useMemo<SelectionCommitContextValue<TValue> | null>(() => {

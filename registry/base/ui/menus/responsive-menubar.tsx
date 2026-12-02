@@ -7,8 +7,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type HTMLAttributes,
-  type MouseEvent,
+  type CSSProperties,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -17,7 +16,6 @@ import {
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import type { Menubar as MenubarPrimitive } from "@base-ui/react/menubar"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 import { MenuIcon } from "lucide-react"
@@ -51,31 +49,24 @@ import {
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
   useOptionalResponsiveMenu,
-  useSafeDrilldownReset,
+  type ActionSheetSubChangeEventDetails,
+  type ActionSheetSubContentProps,
+  type ActionSheetSubTriggerProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
-  type ResponsiveMenuCheckboxItemProps,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
-  type ResponsiveMenuGroupProps,
   type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
-  type ResponsiveMenuLabelProps,
-  type ResponsiveMenuRadioGroupProps,
-  type ResponsiveMenuRadioItemProps,
   type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSeparatorProps,
-  type ResponsiveMenuShortcutProps,
-  type ResponsiveMenuSubContentProps,
-  type ResponsiveMenuSubProps,
-  type ResponsiveMenuSubTriggerProps,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
+  partitionElementChildren,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   toBooleanModal,
@@ -106,27 +97,106 @@ export type ResponsiveMenubarActions = ResponsiveOverlayPrimitiveActions
 
 export type ResponsiveMenubarDrawerProps = ResponsiveDrawerOptions
 
-export interface ResponsiveMenubarSheetProps extends ResponsiveSheetOptions {
-  readonly showCloseButton?: boolean | undefined
-}
-
-export type ResponsiveMenubarPositioningProps = Pick<
-  MenuPrimitive.Positioner.Props,
-  "align" | "alignOffset" | "side" | "sideOffset"
->
-
-export type ResponsiveMenubarHoverProps = Pick<
-  MenuPrimitive.Trigger.Props,
-  "openOnHover" | "delay" | "closeDelay"
->
+export type ResponsiveMenubarSheetProps = ResponsiveSheetOptions
 
 const MENU_ICON = <MenuIcon aria-hidden="true" data-icon="inline-start" />
+const DEFAULT_MOBILE_TRIGGER_BUTTON = <Button variant="outline" size="lg" />
 
 const ResponsiveMenubarDisabledContext = createContext<boolean>(false)
+const ResponsiveMenubarMenuLabelContext = createContext<string>("Menu")
+
+export type ResponsiveMenubarMobileTriggerState = DrawerPrimitive.Trigger.State
+
+export interface ResponsiveMenubarMobileTriggerProps extends Omit<
+  ComponentProps<typeof DrawerTrigger>,
+  "handle" | "payload" | "className"
+> {
+  readonly className?: string | undefined
+}
+
+/**
+ * Composable mobile launcher trigger for `ResponsiveMenubar`:
+ * - Returns `null` on `"menubar"` Native Surface.
+ * - Renders host `DrawerTrigger` / `SheetTrigger` outside
+ *   `ActionSheetSurfaceContent` on Drawer and Sheet with `render`,
+ *   `nativeButton`, cascaded `disabled`, merged `setTriggerElement` ref for
+ *   `finalFocus`, and a default host `Button` fallback using `menuLabel`.
+ */
+export function ResponsiveMenubarMobileTrigger({
+  disabled,
+  nativeButton,
+  render,
+  className,
+  children,
+  ref,
+  ...props
+}: ResponsiveMenubarMobileTriggerProps) {
+  const { state, actions } = useResponsiveOverlay<ResponsiveMenubarSurface>()
+  const parentDisabled = use(ResponsiveMenubarDisabledContext)
+  const menuLabel = use(ResponsiveMenubarMenuLabelContext)
+  const mergedRef = useMergedRefs<HTMLElement>(actions.setTriggerElement, ref)
+
+  if (state.surface === "menubar") {
+    return null
+  }
+
+  const effectiveDisabled = parentDisabled || Boolean(disabled)
+  const triggerDisabledProp = effectiveDisabled ? true : undefined
+  const adaptedEdge: EdgeDirection =
+    state.edge ?? (state.surface === "sheet" ? "right" : "bottom")
+  const resolvedRender = render ?? DEFAULT_MOBILE_TRIGGER_BUTTON
+  const resolvedChildren =
+    children !== undefined ? (
+      children
+    ) : render === undefined ? (
+      <>
+        {MENU_ICON}
+        <span>{menuLabel}</span>
+      </>
+    ) : undefined
+  const childrenProps =
+    resolvedChildren !== undefined ? { children: resolvedChildren } : {}
+
+  if (state.surface === "drawer") {
+    return (
+      <DrawerTrigger
+        ref={mergedRef}
+        disabled={triggerDisabledProp}
+        nativeButton={nativeButton}
+        data-menubar-part="mobile-trigger"
+        data-surface="drawer"
+        data-edge={adaptedEdge}
+        render={resolvedRender}
+        className={render === undefined ? cn("min-h-11", className) : className}
+        {...props}
+        {...childrenProps}
+      />
+    )
+  }
+
+  return (
+    <SheetTrigger
+      ref={mergedRef}
+      disabled={triggerDisabledProp}
+      nativeButton={nativeButton}
+      data-menubar-part="mobile-trigger"
+      data-surface="sheet"
+      data-edge={adaptedEdge}
+      render={resolvedRender}
+      className={render === undefined ? cn("min-h-11", className) : className}
+      {...props}
+      {...childrenProps}
+    />
+  )
+}
+
+const MOBILE_TRIGGER_TYPES: ReadonlySet<unknown> = new Set([
+  ResponsiveMenubarMobileTrigger,
+])
 
 export interface ResponsiveMenubarProps<
   TBreakpoint extends string = Breakpoint,
-> extends Omit<ComponentProps<"div">, "className" | "ref"> {
+> extends Omit<ComponentProps<typeof Menubar>, "className" | "modal" | "ref"> {
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly responsive?:
     ResponsiveInput<ResponsiveMenubarSurface, TBreakpoint> | undefined
@@ -141,11 +211,7 @@ export interface ResponsiveMenubarProps<
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?: RefObject<ResponsiveMenubarActions | null> | undefined
   readonly modal?: ResponsiveModalProp<ResponsiveMenubarSurface> | undefined
-  readonly disabled?: boolean | undefined
-  readonly loopFocus?: boolean | undefined
-  readonly orientation?: MenubarPrimitive.Props["orientation"] | undefined
   readonly menuLabel?: string | undefined
-  readonly overlayTrigger?: ReactElement | undefined
   readonly showCloseButton?: boolean | undefined
   readonly className?: string | undefined
   readonly overlayClassName?: string | undefined
@@ -153,7 +219,6 @@ export interface ResponsiveMenubarProps<
   readonly sheetProps?: ResponsiveMenubarSheetProps | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
-  readonly children?: ReactNode
 }
 
 export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
@@ -168,10 +233,11 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   loopFocus = true,
   orientation,
   menuLabel = "Menu",
-  overlayTrigger,
-  showCloseButton: showCloseButtonProp,
+  showCloseButton = true,
   className,
   overlayClassName,
+  style,
+  render,
   drawerProps,
   sheetProps,
   initialFocus,
@@ -223,8 +289,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   })
 
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
-  const { close: closeOverlay, setTriggerElement } =
-    controller.contextValue.actions
+  const { close: closeOverlay } = controller.contextValue.actions
   const surface = resolved.surface
   const edge = "edge" in resolved ? resolved.edge : undefined
   const adaptedOpen = disabled ? false : controller.open
@@ -237,8 +302,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       setUncontrolledOpen(false)
     }
   }
-
-  useSafeDrilldownReset(drilldownController, surface)
 
   const trimmedMenuLabel = menuLabel.trim()
   const hasMenuLabel = trimmedMenuLabel.length > 0
@@ -265,16 +328,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       onOpenChange: controllerOnOpenChange,
     })
 
-  const triggerElement = overlayTrigger ?? (
-    <Button variant="outline" size="lg" className="min-h-11">
-      {MENU_ICON}
-      <span>{menuLabel}</span>
-    </Button>
-  )
-
-  const triggerDisabledProp = disabled ? true : undefined
-  const showCloseButton =
-    showCloseButtonProp ?? sheetProps?.showCloseButton ?? true
   const adaptedEdge: EdgeDirection =
     edge ?? (surface === "sheet" ? "right" : "bottom")
 
@@ -286,6 +339,13 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       ? { "aria-labelledby": ariaLabelledBy }
       : {}),
   }
+
+  const { leading: mobileTriggers, body: menuChildren } =
+    surface !== "menubar"
+      ? partitionElementChildren(children, {
+          leadingTypes: MOBILE_TRIGGER_TYPES,
+        })
+      : { leading: [] as readonly ReactNode[], body: children }
 
   const actionSheetContent = (
     <ActionSheetSurfaceContent
@@ -302,92 +362,87 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       aria-labelledby={ariaLabelledBy}
       className={overlayClassName}
     >
-      {children}
+      {menuChildren}
     </ActionSheetSurfaceContent>
   )
 
   return (
-    <ResponsiveMenubarDisabledContext value={disabled}>
-      <ResponsiveOverlayProvider value={controller.contextValue}>
-        <ResponsiveMenuProvider
-          surface={surface}
-          edge={surface === "menubar" ? undefined : adaptedEdge}
-          open={surface === "menubar" ? false : adaptedOpen}
-          loopFocus={loopFocus}
-          closeAll={closeOverlay}
-          drilldownController={drilldownController}
-        >
-          {surface === "menubar" ? (
-            <Menubar
-              ref={ref}
-              modal={toBooleanModal(controller.modal)}
-              disabled={disabled}
-              loopFocus={loopFocus}
-              orientation={orientation}
-              data-surface="menubar"
-              className={cn(
-                "pointer-coarse:h-auto pointer-coarse:min-h-11",
-                className,
-              )}
-              {...menubarAriaProps}
-              {...props}
-            >
-              {children}
-            </Menubar>
-          ) : (
-            <ResponsiveAdaptedOverlayRoot
-              surface={surface}
-              open={adaptedOpen}
-              modal={controller.modal}
-              swipeDirection={
-                resolved.surface === "drawer"
-                  ? resolved.swipeDirection
-                  : undefined
-              }
-              showSwipeHandle={drawerProps?.showSwipeHandle}
-              drawerDisablePointerDismissal={
-                drawerProps?.disablePointerDismissal
-              }
-              sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-              onDrawerOpenChange={handleDrawerOpenChange}
-              onSheetOpenChange={handleSheetOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              snapPointsProps={controller.snapPointsProps}
-            >
-              <div
+    <ResponsiveMenubarMenuLabelContext value={menuLabel}>
+      <ResponsiveMenubarDisabledContext value={disabled}>
+        <ResponsiveOverlayProvider value={controller.contextValue}>
+          <ResponsiveMenuProvider
+            surface={surface}
+            edge={surface === "menubar" ? undefined : adaptedEdge}
+            open={surface === "menubar" ? false : adaptedOpen}
+            loopFocus={loopFocus}
+            closeAll={closeOverlay}
+            drilldownController={drilldownController}
+          >
+            {surface === "menubar" ? (
+              <Menubar
                 ref={ref}
-                data-slot="responsive-menubar"
-                data-surface={surface}
-                data-edge={adaptedEdge}
-                data-disabled={disabled ? "" : undefined}
-                className={cn("inline-flex items-center", className)}
+                modal={toBooleanModal(controller.modal)}
+                disabled={disabled}
+                loopFocus={loopFocus}
+                orientation={orientation}
+                data-surface="menubar"
+                style={style}
+                render={render}
+                className={cn(
+                  "pointer-coarse:h-auto pointer-coarse:min-h-11",
+                  className,
+                )}
+                {...menubarAriaProps}
                 {...props}
               >
-                {surface === "drawer" ? (
-                  <DrawerTrigger
-                    ref={setTriggerElement}
-                    disabled={triggerDisabledProp}
-                    data-surface="drawer"
-                    data-edge={adaptedEdge}
-                    render={triggerElement}
-                  />
-                ) : (
-                  <SheetTrigger
-                    ref={setTriggerElement}
-                    disabled={triggerDisabledProp}
-                    data-surface="sheet"
-                    data-edge={adaptedEdge}
-                    render={triggerElement}
-                  />
-                )}
-              </div>
-              {actionSheetContent}
-            </ResponsiveAdaptedOverlayRoot>
-          )}
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>
-    </ResponsiveMenubarDisabledContext>
+                {children}
+              </Menubar>
+            ) : (
+              <ResponsiveAdaptedOverlayRoot
+                surface={surface}
+                open={adaptedOpen}
+                modal={controller.modal}
+                swipeDirection={
+                  resolved.surface === "drawer"
+                    ? resolved.swipeDirection
+                    : undefined
+                }
+                showSwipeHandle={drawerProps?.showSwipeHandle}
+                drawerDisablePointerDismissal={
+                  drawerProps?.disablePointerDismissal
+                }
+                sheetDisablePointerDismissal={
+                  sheetProps?.disablePointerDismissal
+                }
+                onDrawerOpenChange={handleDrawerOpenChange}
+                onSheetOpenChange={handleSheetOpenChange}
+                onOpenChangeComplete={onOpenChangeComplete}
+                actionsRef={controller.actionsRef}
+                snapPointsProps={controller.snapPointsProps}
+              >
+                <div
+                  ref={ref}
+                  data-slot="responsive-menubar"
+                  data-surface={surface}
+                  data-edge={adaptedEdge}
+                  data-disabled={disabled ? "" : undefined}
+                  style={typeof style === "function" ? undefined : style}
+                  className={cn("inline-flex items-center", className)}
+                  {...props}
+                >
+                  {mobileTriggers.length > 0 ? (
+                    mobileTriggers
+                  ) : (
+                    <ResponsiveMenubarMobileTrigger />
+                  )}
+                </div>
+                {actionSheetContent}
+              </ResponsiveAdaptedOverlayRoot>
+            )}
+          </ResponsiveMenuProvider>
+        </ResponsiveOverlayProvider>
+      </ResponsiveMenubarDisabledContext>
+    </ResponsiveMenubarMenuLabelContext>
   )
 }
 
@@ -405,7 +460,9 @@ export interface ResponsiveMenubarMenuProps extends Omit<
   readonly onOpenChange?:
     | ((
         open: boolean,
-        eventDetails?: MenuPrimitive.Root.ChangeEventDetails,
+        eventDetails:
+          | MenuPrimitive.Root.ChangeEventDetails
+          | ActionSheetSubChangeEventDetails,
       ) => void)
     | undefined
   readonly children?: ReactNode
@@ -493,24 +550,14 @@ export function ResponsiveMenubarPortal({
   return <>{children}</>
 }
 
-export interface ResponsiveMenubarTriggerState {
-  readonly open: boolean
-  readonly disabled: boolean
-}
+export type ResponsiveMenubarTriggerState = MenuPrimitive.Trigger.State
 
-export interface ResponsiveMenubarTriggerProps
-  extends
-    Omit<HTMLAttributes<HTMLElement>, "onClick">,
-    ResponsiveMenubarHoverProps {
-  readonly ref?: Ref<HTMLElement> | undefined
+export interface ResponsiveMenubarTriggerProps extends Omit<
+  ComponentProps<typeof MenubarTrigger>,
+  "className" | "handle" | "payload"
+> {
+  readonly className?: string | undefined
   readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveMenubarTriggerState>
-    | undefined
 }
 
 export function ResponsiveMenubarTrigger({
@@ -522,8 +569,10 @@ export function ResponsiveMenubarTrigger({
   openOnHover,
   delay,
   closeDelay,
+  type,
   onClick,
   render,
+  style,
   ref,
   ...props
 }: ResponsiveMenubarTriggerProps) {
@@ -543,8 +592,10 @@ export function ResponsiveMenubarTrigger({
         openOnHover={openOnHover}
         delay={delay}
         closeDelay={closeDelay}
+        type={type}
         onClick={onClick}
         render={render}
+        style={style}
         className={cn("pointer-coarse:min-h-11", className)}
         {...props}
       >
@@ -555,27 +606,49 @@ export function ResponsiveMenubarTrigger({
 
   return (
     <ActionSheetSubTrigger
-      ref={elementRef}
+      ref={elementRef as ActionSheetSubTriggerProps["ref"]}
       inset={inset}
       disabled={effectiveDisabled}
-      onClick={onClick}
+      type={type}
+      onClick={onClick as ActionSheetSubTriggerProps["onClick"]}
       render={render}
+      style={style}
       className={className}
-      {...props}
+      {...(props as Omit<
+        ActionSheetSubTriggerProps,
+        | "ref"
+        | "inset"
+        | "disabled"
+        | "type"
+        | "onClick"
+        | "render"
+        | "style"
+        | "className"
+        | "children"
+      >)}
     >
       {children}
     </ActionSheetSubTrigger>
   )
 }
 
-export interface ResponsiveMenubarContentProps
-  extends
-    Omit<ComponentProps<"div">, "title" | "ref">,
-    ResponsiveMenubarPositioningProps {
-  readonly ref?: Ref<HTMLDivElement> | undefined
+export type ResponsiveMenubarContentState = ResponsiveMenuSubContentState
+
+export interface ResponsiveMenubarContentProps extends Omit<
+  ComponentProps<typeof MenubarContent>,
+  "className" | "title" | "style" | "render"
+> {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ResponsiveMenubarContentState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveMenubarContentState>
+    | undefined
   readonly title?: ReactNode | undefined
   readonly backLabel?: string | undefined
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
 }
 
 export function ResponsiveMenubarContent({
@@ -587,6 +660,8 @@ export function ResponsiveMenubarContent({
   backLabel,
   finalFocus,
   className,
+  style,
+  render,
   onKeyDown,
   children,
   ref,
@@ -604,6 +679,8 @@ export function ResponsiveMenubarContent({
         side={side}
         sideOffset={sideOffset}
         finalFocus={finalFocus}
+        style={style}
+        render={render}
         onKeyDown={onKeyDown}
         className={cn("w-auto", className)}
         {...props}
@@ -619,57 +696,37 @@ export function ResponsiveMenubarContent({
       title={title}
       backLabel={backLabel}
       finalFocus={finalFocus}
-      onKeyDown={onKeyDown}
+      style={style}
+      render={render}
+      onKeyDown={onKeyDown as ActionSheetSubContentProps["onKeyDown"]}
       className={className}
-      {...props}
+      {...(props as Omit<
+        ActionSheetSubContentProps,
+        | "ref"
+        | "title"
+        | "backLabel"
+        | "finalFocus"
+        | "style"
+        | "render"
+        | "onKeyDown"
+        | "className"
+        | "children"
+      >)}
     >
       {children}
     </ActionSheetSubContent>
   )
 }
 
-export type ResponsiveMenubarGroupProps = ResponsiveMenuGroupProps
-export type ResponsiveMenubarLabelProps = ResponsiveMenuLabelProps
-export type ResponsiveMenubarItemState = ResponsiveMenuItemState
-export type ResponsiveMenubarSelectableItemState =
-  ResponsiveMenuSelectableItemState
-export type ResponsiveMenubarSubTriggerState = ResponsiveMenuSubTriggerState
-export type ResponsiveMenubarItemProps = ResponsiveMenuItemProps
-export type ResponsiveMenubarCheckboxItemProps =
-  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
-export type ResponsiveMenubarRadioGroupProps =
-  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
-export type ResponsiveMenubarRadioItemProps = ResponsiveMenuRadioItemProps
-export type ResponsiveMenubarSeparatorProps = ResponsiveMenuSeparatorProps
-export type ResponsiveMenubarShortcutProps = ResponsiveMenuShortcutProps
-export type ResponsiveMenubarSubProps = ResponsiveMenuSubProps<
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->
-export type ResponsiveMenubarSubTriggerProps = ResponsiveMenuSubTriggerProps
-export type ResponsiveMenubarSubContentProps = ResponsiveMenuSubContentProps
-export type ResponsiveMenubarHeaderProps = ResponsiveMenuHeaderProps
-export type ResponsiveMenubarTitleProps = ResponsiveMenuTitleProps
-export type ResponsiveMenubarDescriptionProps = ResponsiveMenuDescriptionProps
-export type ResponsiveMenubarFooterProps = ResponsiveMenuFooterProps
-export type ResponsiveMenubarCloseProps = ResponsiveMenuCloseProps
-
 function useMenubarParentDisabled(): boolean {
   return use(ResponsiveMenubarDisabledContext)
 }
 
-const menubarParts = createResponsiveMenuParts<
-  "menubar",
-  MenuPrimitive.CheckboxItem.ChangeEventDetails,
-  MenuPrimitive.RadioGroup.ChangeEventDetails,
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->({
+const menubarParts = createResponsiveMenuParts({
   nativeSurface: "menubar",
   useParentDisabled: useMenubarParentDisabled,
   DisabledProvider: ResponsiveMenubarDisabledContext,
   nativeItemClassName: "pointer-coarse:min-h-11",
-  nativeCloseBehavior: "null",
   defaultSubContentAlignOffset: -3,
   primitives: {
     Group: MenubarGroup,
@@ -702,3 +759,47 @@ export const ResponsiveMenubarTitle = menubarParts.Title
 export const ResponsiveMenubarDescription = menubarParts.Description
 export const ResponsiveMenubarFooter = menubarParts.Footer
 export const ResponsiveMenubarClose = menubarParts.Close
+
+export type ResponsiveMenubarGroupProps = ComponentProps<
+  typeof ResponsiveMenubarGroup
+>
+export type ResponsiveMenubarLabelProps = ComponentProps<
+  typeof ResponsiveMenubarLabel
+>
+export type ResponsiveMenubarItemState = ResponsiveMenuItemState
+export type ResponsiveMenubarSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveMenubarSubTriggerState = ResponsiveMenuSubTriggerState
+export type ResponsiveMenubarSubContentState = ResponsiveMenuSubContentState
+export type ResponsiveMenubarItemProps = ComponentProps<
+  typeof ResponsiveMenubarItem
+>
+export type ResponsiveMenubarCheckboxItemProps = ComponentProps<
+  typeof ResponsiveMenubarCheckboxItem
+>
+export type ResponsiveMenubarRadioGroupProps = ComponentProps<
+  typeof ResponsiveMenubarRadioGroup
+>
+export type ResponsiveMenubarRadioItemProps = ComponentProps<
+  typeof ResponsiveMenubarRadioItem
+>
+export type ResponsiveMenubarSeparatorProps = ComponentProps<
+  typeof ResponsiveMenubarSeparator
+>
+export type ResponsiveMenubarShortcutProps = ComponentProps<
+  typeof ResponsiveMenubarShortcut
+>
+export type ResponsiveMenubarSubProps = ComponentProps<
+  typeof ResponsiveMenubarSub
+>
+export type ResponsiveMenubarSubTriggerProps = ComponentProps<
+  typeof ResponsiveMenubarSubTrigger
+>
+export type ResponsiveMenubarSubContentProps = ComponentProps<
+  typeof ResponsiveMenubarSubContent
+>
+export type ResponsiveMenubarHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveMenubarTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveMenubarDescriptionProps = ResponsiveMenuDescriptionProps
+export type ResponsiveMenubarFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveMenubarCloseProps = ResponsiveMenuCloseProps

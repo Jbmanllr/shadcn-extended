@@ -902,6 +902,7 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
       .toHaveAttribute("data-slot", "sheet-content")
     await expect.element(nonModalSheet).toHaveAttribute("data-side", "right")
     await expect.element(page.getByTestId("custom-close-icon")).toBeVisible()
+    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
     expect(document.querySelector('[data-slot="sheet-overlay"]')).toBeNull()
 
     // Background controls remain interactive while non-modal sheet is open
@@ -920,8 +921,8 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
 
     await nonModalView.unmount()
 
-    // Modal Sheet delegates to unmodified host SheetContent (renders SheetOverlay backdrop)
-    await render(
+    // Modal Sheet delegates to unmodified host SheetContent (renders SheetOverlay backdrop) and uses host SheetClose for custom close icons
+    const modalView = await render(
       <TestOverlayHarness
         defaultOpen
         responsive={{ base: "sheet" }}
@@ -930,13 +931,26 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
         <TestOverlayContent
           title="Modal sheet"
           description="Blocks background interaction."
+          closeIcon={
+            <span aria-hidden="true" data-testid="modal-custom-close-icon">
+              ×
+            </span>
+          }
         />
       </TestOverlayHarness>,
     )
+    const modalSheet = page.getByRole("dialog", { name: "Modal sheet" })
     await expect
-      .element(page.getByRole("dialog", { name: "Modal sheet" }))
+      .element(modalSheet)
       .toHaveAttribute("data-slot", "sheet-content")
     expect(document.querySelector('[data-slot="sheet-overlay"]')).not.toBeNull()
+    await expect
+      .element(page.getByTestId("modal-custom-close-icon"))
+      .toBeVisible()
+    expect(document.querySelector('[data-slot="sheet-close"]')).not.toBeNull()
+    await page.getByRole("button", { name: "Close" }).click()
+    await expect.element(modalSheet).not.toBeInTheDocument()
+    await modalView.unmount()
   })
 
   it("emits one-time dev warnings for horizontal-only snapPoints and missing accessible dialog names without injecting English text, and passes axe across Surfaces", async () => {
@@ -1024,5 +1038,314 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
 
     const dialogAxe = await runAxe(document.body)
     expect(dialogAxe.violations).toEqual([])
+  })
+
+  it("routes actions.setOpen(true) through onOpenChange with reason='imperative-action' for controlled, cancelable uncontrolled, and handle-backed overlays, and no-ops when already open", async () => {
+    await page.viewport(1200, 800)
+
+    function ImperativeOpenButton({ label }: { readonly label: string }) {
+      const { actions } = useResponsiveOverlay<TestOverlaySurface>()
+      return (
+        <Button type="button" onClick={() => actions.setOpen(true)}>
+          {label}
+        </Button>
+      )
+    }
+
+    // 1. Controlled overlay without handle
+    const controlledEvents: Array<{
+      readonly open: boolean
+      readonly reason: string
+      readonly eventType: string
+    }> = []
+
+    function ControlledImperativeProbe() {
+      const [open, setOpen] = useState(false)
+      return (
+        <TestOverlayHarness
+          responsive="md"
+          open={open}
+          onOpenChange={(nextOpen, details) => {
+            controlledEvents.push({
+              open: nextOpen,
+              reason: details.reason,
+              eventType: details.event.type,
+            })
+            setOpen(nextOpen)
+          }}
+        >
+          <ImperativeOpenButton label="Open controlled imperatively" />
+          <TestOverlayContent title="Controlled imperative dialog">
+            <ImperativeOpenButton label="Open controlled again" />
+          </TestOverlayContent>
+        </TestOverlayHarness>
+      )
+    }
+
+    const controlledView = await render(<ControlledImperativeProbe />)
+    await page
+      .getByRole("button", { name: "Open controlled imperatively" })
+      .click()
+    await expect
+      .element(
+        page.getByRole("dialog", { name: "Controlled imperative dialog" }),
+      )
+      .toBeVisible()
+    expect(controlledEvents).toEqual([
+      { open: true, reason: "imperative-action", eventType: "open" },
+    ])
+
+    // Calling setOpen(true) while already open must be a no-op
+    await page.getByRole("button", { name: "Open controlled again" }).click()
+    await nextFrames(2)
+    expect(controlledEvents).toHaveLength(1)
+    await controlledView.unmount()
+
+    // 2. Uncontrolled overlay with cancelable onOpenChange
+    let cancelOpen = true
+    const uncontrolledEvents: Array<{
+      readonly open: boolean
+      readonly reason: string
+    }> = []
+
+    const uncontrolledView = await render(
+      <TestOverlayHarness
+        responsive="md"
+        onOpenChange={(nextOpen, details) => {
+          uncontrolledEvents.push({ open: nextOpen, reason: details.reason })
+          if (nextOpen && cancelOpen) {
+            details.cancel()
+          }
+        }}
+      >
+        <ImperativeOpenButton label="Open uncontrolled imperatively" />
+        <TestOverlayContent title="Uncontrolled imperative dialog">
+          <ImperativeOpenButton label="Open uncontrolled again" />
+        </TestOverlayContent>
+      </TestOverlayHarness>,
+    )
+
+    // Canceled -> stays closed
+    await page
+      .getByRole("button", { name: "Open uncontrolled imperatively" })
+      .click()
+    await nextFrames(2)
+    expect(uncontrolledEvents).toEqual([
+      { open: true, reason: "imperative-action" },
+    ])
+    expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull()
+
+    // Allowed -> opens
+    cancelOpen = false
+    await page
+      .getByRole("button", { name: "Open uncontrolled imperatively" })
+      .click()
+    await expect
+      .element(
+        page.getByRole("dialog", { name: "Uncontrolled imperative dialog" }),
+      )
+      .toBeVisible()
+    expect(uncontrolledEvents).toEqual([
+      { open: true, reason: "imperative-action" },
+      { open: true, reason: "imperative-action" },
+    ])
+
+    // Already open -> no-op
+    await page.getByRole("button", { name: "Open uncontrolled again" }).click()
+    await nextFrames(2)
+    expect(uncontrolledEvents).toHaveLength(2)
+    await uncontrolledView.unmount()
+
+    // 3. Controlled handle-backed overlay preserves handle semantics and no-ops when open
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const handleEvents: Array<{
+      readonly open: boolean
+      readonly reason: string
+    }> = []
+
+    function ControlledHandleProbe() {
+      const [open, setOpen] = useState(false)
+      return (
+        <TestOverlayHarness
+          responsive="md"
+          handle={handle}
+          open={open}
+          onOpenChange={(nextOpen, details) => {
+            handleEvents.push({ open: nextOpen, reason: details.reason })
+            setOpen(nextOpen)
+          }}
+        >
+          <ImperativeOpenButton label="Open handle imperatively" />
+          <TestOverlayContent title="Controlled handle dialog">
+            <ImperativeOpenButton label="Open handle again" />
+          </TestOverlayContent>
+        </TestOverlayHarness>
+      )
+    }
+
+    const handleView = await render(<ControlledHandleProbe />)
+    const snapshots: Array<{
+      readonly open: boolean
+      readonly activeTriggerId: string | null
+      readonly openedWithoutTrigger: boolean
+    }> = []
+    const unsubscribe = handle.subscribe(() => {
+      const snap = handle.getSnapshot()
+      snapshots.push({
+        open: snap.open,
+        activeTriggerId: snap.activeTriggerId,
+        openedWithoutTrigger: snap.openedWithoutTrigger,
+      })
+    })
+    await page.getByRole("button", { name: "Open handle imperatively" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Controlled handle dialog" }))
+      .toBeVisible()
+    unsubscribe()
+    expect(handleEvents).toEqual([{ open: true, reason: "imperative-action" }])
+    expect(handle.getSnapshot().openedWithoutTrigger).toBe(true)
+    expect(handle.getSnapshot().activeTriggerId).toBeNull()
+    // Must commit `openedWithoutTrigger: true` atomically without emitting a
+    // transient `openedWithoutTrigger: false` notification first.
+    expect(
+      snapshots.some((snap) => snap.open && !snap.openedWithoutTrigger),
+    ).toBe(false)
+
+    await page.getByRole("button", { name: "Open handle again" }).click()
+    await nextFrames(2)
+    expect(handleEvents).toHaveLength(1)
+    await handleView.unmount()
+
+    // 4. Uncontrolled handle-backed overlay without primitiveHandleAdapter commits
+    //    imperative open in ONE atomic subscriber notification and returns boolean.
+    const rawHandle = createResponsiveOverlayHandle<string>()
+    const rawSnapshots: Array<{
+      readonly open: boolean
+      readonly openedWithoutTrigger: boolean
+    }> = []
+    const setOpenResults: Array<boolean | void> = []
+    let vetoRawOpen = true
+
+    function RawHandleControllerProbe() {
+      const controller = useResponsiveOverlayController({
+        responsive: "md",
+        nativeSurface: "dialog",
+        handle: rawHandle,
+        defaultModal: true,
+        onOpenChange(nextOpen, details) {
+          if (nextOpen && vetoRawOpen) {
+            details.cancel()
+          }
+        },
+      })
+      return (
+        <Button
+          type="button"
+          onClick={() => {
+            setOpenResults.push(controller.contextValue.actions.setOpen(true))
+          }}
+        >
+          Trigger raw handle open
+        </Button>
+      )
+    }
+
+    const rawView = await render(<RawHandleControllerProbe />)
+    const unsubRaw = rawHandle.subscribe(() => {
+      const snap = rawHandle.getSnapshot()
+      rawSnapshots.push({
+        open: snap.open,
+        openedWithoutTrigger: snap.openedWithoutTrigger,
+      })
+    })
+
+    // Vetoed -> returns false and emits 0 handle notifications
+    await page.getByRole("button", { name: "Trigger raw handle open" }).click()
+    expect(setOpenResults).toEqual([false])
+    expect(rawSnapshots).toEqual([])
+    expect(rawHandle.isOpen).toBe(false)
+
+    // Allowed -> returns true and emits exactly 1 atomic notification
+    vetoRawOpen = false
+    await page.getByRole("button", { name: "Trigger raw handle open" }).click()
+    expect(setOpenResults).toEqual([false, true])
+    expect(rawSnapshots).toEqual([{ open: true, openedWithoutTrigger: true }])
+    unsubRaw()
+    await rawView.unmount()
+  })
+
+  it("clears stale activeTriggerId and payload when an unregistered inline trigger opens a handle-backed overlay and restores finalFocus to the inline trigger after a live Surface swap", async () => {
+    await page.viewport(1200, 800)
+
+    type RowItem = { readonly id: string; readonly name: string }
+    const handle = createResponsiveOverlayHandle<RowItem>()
+
+    const view = await render(
+      <div>
+        <DetachedTrigger
+          handle={handle}
+          id="row-alpha"
+          payload={{ id: "alpha", name: "Alpha record" }}
+        >
+          Edit Alpha
+        </DetachedTrigger>
+        <TestOverlayHarness
+          responsive={{ base: "drawer", lg: "dialog" }}
+          handle={handle}
+        >
+          {({ payload }) => (
+            <>
+              <TestOverlayTrigger>Inline open</TestOverlayTrigger>
+              <TestOverlayContent
+                title={payload ? `Editing ${payload.name}` : "Inline editor"}
+                description="Detached then inline trigger test"
+              >
+                <p data-testid="inline-reset-payload">
+                  {payload?.id ?? "none"}
+                </p>
+              </TestOverlayContent>
+            </>
+          )}
+        </TestOverlayHarness>
+      </div>,
+    )
+
+    // 1. Open via detached trigger -> populates activeTriggerId and payload
+    const detachedBtn = page.getByRole("button", { name: "Edit Alpha" })
+    await detachedBtn.click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Editing Alpha record" }))
+      .toBeVisible()
+    expect(handle.getSnapshot().activeTriggerId).toBe("row-alpha")
+    expect(handle.getSnapshot().payload).toEqual({
+      id: "alpha",
+      name: "Alpha record",
+    })
+
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(page.getByRole("dialog", { name: "Editing Alpha record" }))
+      .not.toBeInTheDocument()
+
+    // 2. Open via unregistered inline trigger -> clears activeTriggerId and payload
+    const inlineBtn = page.getByRole("button", { name: "Inline open" })
+    await inlineBtn.click()
+    const inlineDialog = page.getByRole("dialog", { name: "Inline editor" })
+    await expect.element(inlineDialog).toHaveAttribute("data-surface", "dialog")
+    await expect
+      .element(page.getByTestId("inline-reset-payload"))
+      .toHaveTextContent("none")
+    expect(handle.getSnapshot().activeTriggerId).toBeNull()
+    expect(handle.getSnapshot().payload).toBeUndefined()
+    expect(handle.getSnapshot().openedWithoutTrigger).toBe(false)
+
+    // 3. Live Surface swap (Dialog -> Drawer) + Escape -> restores focus to inline trigger, not stale detached trigger
+    await page.viewport(390, 844)
+    await expect.element(inlineDialog).toHaveAttribute("data-surface", "drawer")
+
+    await userEvent.keyboard("{Escape}")
+    await expect.element(inlineDialog).not.toBeInTheDocument()
+    await expect.element(inlineBtn).toHaveFocus()
+    await view.unmount()
   })
 })

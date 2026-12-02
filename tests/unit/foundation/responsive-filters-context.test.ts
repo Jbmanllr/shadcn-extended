@@ -2,6 +2,7 @@ import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import * as filtersContextModule from "@/lib/responsive-filters-context"
 import {
   ResponsiveFilterSliceItemContext,
   ResponsiveFilterSliceItemProvider,
@@ -15,13 +16,15 @@ import {
   countActiveFilters,
   countFilterSlice,
   createFacetItems,
-  createFilterSliceAdapter,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
   isFacetItemCollection,
   resolveSliceEmptyValue,
   useOptionalResponsiveFilterSlice,
+  useOptionalResponsiveFiltersMeta,
+  useOptionalResponsiveFiltersSelector,
   useResponsiveFilterSlice,
+  useResponsiveFilters,
   useResponsiveFiltersActions,
   useResponsiveFiltersMeta,
   useResponsiveFiltersSelector,
@@ -29,6 +32,7 @@ import {
   type FilterRecord,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
+  type UseResponsiveFilterSliceOptions,
 } from "@/lib/responsive-filters-context"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -164,7 +168,7 @@ describe("countActiveFilters", () => {
   })
 })
 
-describe("createFilterSliceAdapter", () => {
+describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
   interface DemoFilters extends Record<string, unknown> {
     readonly status: readonly string[]
     readonly priority: string | null
@@ -195,9 +199,6 @@ describe("createFilterSliceAdapter", () => {
     const openFacet = vi.fn()
     const closeFacet = vi.fn()
 
-    const initialFocusRef = { current: null }
-    const popupRef = { current: null }
-
     const selectionCommit: SelectionCommitContextValue<DemoFilters> = {
       state: {
         value,
@@ -217,10 +218,6 @@ describe("createFilterSliceAdapter", () => {
       meta: {
         activeSurface: overrides?.surface === "bar" ? "native" : "drawer",
         edge: overrides?.surface === "bar" ? undefined : "bottom",
-        hasVirtualKeyboardProvider: overrides?.surface !== "bar",
-        dismissPolicy: "discard",
-        initialFocusRef,
-        popupRef,
       },
     }
 
@@ -275,9 +272,29 @@ describe("createFilterSliceAdapter", () => {
 
   it("reads slice draft/committed state and delegates select, clear, reset, commit, and cancel", () => {
     const { hub, spies } = makeStubHub()
-    const slice = createFilterSliceAdapter(hub, "status", {
-      emptyValue: [] as readonly string[],
-    })
+    let capturedSlice: SelectionCommitContextValue<readonly string[]> | null =
+      null
+
+    function SliceProbe() {
+      capturedSlice = useResponsiveFilterSlice<DemoFilters, "status">(
+        "status",
+        {
+          emptyValue: [] as readonly string[],
+        },
+      )
+      return null
+    }
+
+    renderToString(
+      createElement(
+        ResponsiveFiltersProvider<DemoFilters>,
+        { value: hub },
+        createElement(SliceProbe),
+      ),
+    )
+
+    expect(capturedSlice).not.toBeNull()
+    const slice = capturedSlice!
 
     expect(slice.state.value).toEqual(["todo", "in-progress"])
     expect(slice.state.committedValue).toEqual(["todo"])
@@ -285,6 +302,17 @@ describe("createFilterSliceAdapter", () => {
     expect(slice.state.isDirty).toBe(true)
     expect(slice.state.isEmpty).toBe(false)
     expect(slice.state.canCommit).toBe(true)
+    expect(Object.keys(slice.meta).sort()).toEqual(["activeSurface", "edge"])
+    expect(slice.meta).toEqual({ activeSurface: "drawer", edge: "bottom" })
+
+    const invalidSliceOptions: UseResponsiveFilterSliceOptions<
+      readonly string[]
+    > = {
+      emptyValue: [],
+      // @ts-expect-error filter-slice options no longer accept initialFocusRef or popupRef
+      initialFocusRef: { current: null },
+    }
+    expect(invalidSliceOptions.emptyValue).toEqual([])
 
     slice.actions.select(["done"])
     expect(spies.setFilter).toHaveBeenCalledTimes(1)
@@ -320,17 +348,36 @@ describe("createFilterSliceAdapter", () => {
       committedValue: { status: ["todo"], priority: null },
       value: { status: ["todo"], priority: "urgent" },
     })
-    const statusSlice = createFilterSliceAdapter(hub, "status", {
-      emptyValue: [] as readonly string[],
-    })
-    const prioritySlice = createFilterSliceAdapter(hub, "priority", {
-      emptyValue: null as string | null,
-    })
 
-    expect(statusSlice.state.isDirty).toBe(false)
-    expect(statusSlice.state.isEmpty).toBe(false)
-    expect(prioritySlice.state.isDirty).toBe(true)
-    expect(prioritySlice.state.isEmpty).toBe(false)
+    let statusSlice: SelectionCommitContextValue<readonly string[]> | null =
+      null
+    let prioritySlice: SelectionCommitContextValue<string | null> | null = null
+
+    function DualSliceProbe() {
+      statusSlice = useResponsiveFilterSlice<DemoFilters, "status">("status", {
+        emptyValue: [] as readonly string[],
+      })
+      prioritySlice = useResponsiveFilterSlice<DemoFilters, "priority">(
+        "priority",
+        {
+          emptyValue: null as string | null,
+        },
+      )
+      return null
+    }
+
+    renderToString(
+      createElement(
+        ResponsiveFiltersProvider<DemoFilters>,
+        { value: hub },
+        createElement(DualSliceProbe),
+      ),
+    )
+
+    expect(statusSlice!.state.isDirty).toBe(false)
+    expect(statusSlice!.state.isEmpty).toBe(false)
+    expect(prioritySlice!.state.isDirty).toBe(true)
+    expect(prioritySlice!.state.isEmpty).toBe(false)
   })
 })
 
@@ -461,10 +508,6 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
       meta: {
         activeSurface: "drawer",
         edge: "bottom",
-        hasVirtualKeyboardProvider: true,
-        dismissPolicy: "discard",
-        initialFocusRef: { current: null },
-        popupRef: { current: null },
       },
     }
 
@@ -595,34 +638,84 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     expect(ResponsiveFiltersStoreContext).toBeDefined()
   })
 
-  it("supports legacy raw ResponsiveFiltersContext fallback and throws clear errors when slice identity is missing", () => {
-    const { hub, spies } = makeHub(
+  it("removes createFilterSliceAdapter and legacyHub raw-context fallbacks while keeping ResponsiveFiltersContext strictly for useResponsiveFilters()", () => {
+    expect("createFilterSliceAdapter" in filtersContextModule).toBe(false)
+
+    const { hub } = makeHub(
       { status: ["todo", "done"], minScore: null },
       { status: ["todo"], minScore: null },
     )
 
-    let statusCount = 0
+    let hubFromRawContext: ResponsiveFiltersContextValue<HubModel> | null = null
+    let optionalSliceFromRaw: unknown = "unset"
+    let optionalSelectorFromRaw: unknown = "unset"
+    let optionalMetaFromRaw: unknown = "unset"
 
-    function LegacySliceProbe() {
-      const slice = useResponsiveFilterSlice<HubModel, "status">("status")
-      statusCount = slice.state.value.length
-      slice.actions.clear()
-      return createElement("span", null, slice.state.value.join(","))
+    function RawContextProbe() {
+      hubFromRawContext = useResponsiveFilters<HubModel>()
+      optionalSliceFromRaw = useOptionalResponsiveFilterSlice<
+        HubModel,
+        "status"
+      >("status")
+      optionalSelectorFromRaw = useOptionalResponsiveFiltersSelector<
+        HubModel,
+        string
+      >((state) => state.surface)
+      optionalMetaFromRaw = useOptionalResponsiveFiltersMeta<HubModel>()
+      return null
     }
 
-    const html = renderToString(
+    renderToString(
       createElement(
         ResponsiveFiltersContext,
         {
           value: hub as unknown as ResponsiveFiltersContextValue<FilterRecord>,
         },
-        createElement(LegacySliceProbe),
+        createElement(RawContextProbe),
       ),
     )
 
-    expect(html).toContain("todo,done")
-    expect(statusCount).toBe(2)
-    expect(spies.clearFilter).toHaveBeenCalledWith("status", [])
+    expect(hubFromRawContext).toBe(hub)
+    expect(optionalSliceFromRaw).toBeNull()
+    expect(optionalSelectorFromRaw).toBeNull()
+    expect(optionalMetaFromRaw).toBeNull()
+
+    function RequiredSliceFromRawProbe() {
+      useResponsiveFilterSlice<HubModel, "status">("status")
+      return null
+    }
+    function RequiredSelectorFromRawProbe() {
+      useResponsiveFiltersSelector<HubModel, string>((state) => state.surface)
+      return null
+    }
+    function RequiredActionsFromRawProbe() {
+      useResponsiveFiltersActions<HubModel>()
+      return null
+    }
+    function RequiredMetaFromRawProbe() {
+      useResponsiveFiltersMeta<HubModel>()
+      return null
+    }
+
+    for (const Probe of [
+      RequiredSliceFromRawProbe,
+      RequiredSelectorFromRawProbe,
+      RequiredActionsFromRawProbe,
+      RequiredMetaFromRawProbe,
+    ]) {
+      expect(() =>
+        renderToString(
+          createElement(
+            ResponsiveFiltersContext,
+            {
+              value:
+                hub as unknown as ResponsiveFiltersContextValue<FilterRecord>,
+            },
+            createElement(Probe),
+          ),
+        ),
+      ).toThrow(/ResponsiveFilters hub/)
+    }
 
     function MissingItemContextProbe() {
       useResponsiveFilterSlice<number | null>()

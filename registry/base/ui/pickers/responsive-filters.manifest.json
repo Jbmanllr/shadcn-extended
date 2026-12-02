@@ -30,7 +30,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "filters", "picker"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersProvider` (store-backed slice subscriptions) and `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
   "meta": {
     "base": "base",
     "tier": 2

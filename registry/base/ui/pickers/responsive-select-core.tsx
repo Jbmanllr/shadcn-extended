@@ -12,6 +12,7 @@ import {
   useRef,
   useSyncExternalStore,
   type ComponentProps,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type ReactElement,
@@ -19,10 +20,11 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { mergeProps } from "@base-ui/react/merge-props"
-import { Select as SelectPrimitive } from "@base-ui/react/select"
+import type { Select as SelectPrimitive } from "@base-ui/react/select"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
@@ -214,9 +216,10 @@ function hasNullSelectItemLabel(
 }
 
 /**
- * Pre-indexes flat or grouped `items` into an `O(1)` lookup `Map<value, label>`.
- * Returns `undefined` when `items` is absent or a plain `Record` (which already
- * supports `O(1)` `Object.hasOwn` lookups).
+ * Pre-indexes flat or grouped `items` in `O(N)` into a `Map<value, label>` for
+ * `O(1)` single-value lookups (`O(K)` for `K` selected values in `multiple`
+ * mode). Returns `undefined` when `items` is absent or a plain `Record` (which
+ * already supports `O(1)` `Object.hasOwn` lookups).
  */
 export function buildSelectItemsIndex(
   items: ResponsiveSelectItems | undefined,
@@ -327,8 +330,8 @@ function resolveSingleSelectLabel<Value>(
 }
 
 /**
- * Stateless `O(1)` label resolver mirroring Base UI `Select.Value`'s exact
- * 7-tier precedence without DOM registration or `keepMounted`:
+ * Stateless label resolver mirroring Base UI `Select.Value`'s exact 7-tier
+ * precedence without DOM registration or `keepMounted`:
  * 1. `children` render function
  * 2. static `children`
  * 3. `placeholder` (unless `{ value: null }` / `"null"` exists in `items`)
@@ -336,6 +339,11 @@ function resolveSingleSelectLabel<Value>(
  * 5. `value.label`
  * 6. `Map`-indexed `items` array or `Object.hasOwn` `Record` (joining `multiple` with `", "`)
  * 7. serialized value fallback
+ *
+ * Complexity: `O(1)` per single value with a `Record` or pre-indexed
+ * `itemsIndex` (`O(N)` once to build `itemsIndex` from an `N`-item array),
+ * `O(K)` for `K` selected values in `multiple` mode, and `O(N)` linear scan
+ * per unmatched value when a custom `isItemEqualToValue` predicate is supplied.
  */
 export function resolveSelectValueLabel<Value = unknown>({
   value,
@@ -592,6 +600,13 @@ export interface ResponsiveSelectProps<
     ResponsiveOverlayInput<"select", TBreakpoint> | undefined
   readonly value?: SelectInputValue<Value, Multiple> | null | undefined
   readonly defaultValue?: SelectInputValue<Value, Multiple> | null | undefined
+  /**
+   * Called with the committed selection value. Intentionally omits Base UI's
+   * `Select.Root.ChangeEventDetails` second argument (ADR-0005 / ADR-0008),
+   * because staged commits happen via `ResponsiveSelectApply` and adapted
+   * Drawer/Sheet selections run on the dedicated WAI-ARIA listbox rather than
+   * `Select.Root`.
+   */
   readonly onValueChange?:
     ((value: SelectOutputValue<Value, Multiple>) => void) | undefined
   readonly multiple?: Multiple | undefined
@@ -875,11 +890,29 @@ export function ResponsiveSelect<
     if (targetForm === null) {
       return
     }
-    const handleReset = () => {
-      handleNativeFormReset()
+    let active = true
+    const pendingTimers = new Set<ReturnType<typeof setTimeout>>()
+    const handleReset = (event: Event) => {
+      // Defer to a macrotask rather than `queueMicrotask`: on real user clicks
+      // of `<button type="reset">`, browsers flush microtasks after each
+      // listener before the event bubbles to React's root container where
+      // `<form onReset={(e) => e.preventDefault()}>` executes.
+      const timerId = setTimeout(() => {
+        pendingTimers.delete(timerId)
+        if (!active || event.defaultPrevented) {
+          return
+        }
+        handleNativeFormReset()
+      }, 0)
+      pendingTimers.add(timerId)
     }
     targetForm.addEventListener("reset", handleReset, { passive: true })
     return () => {
+      active = false
+      for (const timerId of pendingTimers) {
+        clearTimeout(timerId)
+      }
+      pendingTimers.clear()
       targetForm.removeEventListener("reset", handleReset)
     }
   }, [controller.contextValue.meta.triggerRef, form, surface])
@@ -1119,15 +1152,28 @@ export function ResponsiveSelect<
   )
 }
 
+export type ResponsiveSelectTriggerState = Pick<
+  SelectPrimitive.Trigger.State,
+  "open" | "disabled"
+>
+
 export interface ResponsiveSelectTriggerProps extends Omit<
   ComponentProps<typeof SelectTrigger>,
-  "className"
+  "className" | "render" | "style"
 > {
   readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ResponsiveSelectTriggerState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveSelectTriggerState>
+    | undefined
 }
 
 const ADAPTED_TRIGGER_CLASS =
-  "flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-md *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 dark:bg-input/30 dark:hover:bg-input/50 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 /**
  * Trigger button for `ResponsiveSelect`.
@@ -1138,6 +1184,7 @@ const ADAPTED_TRIGGER_CLASS =
  */
 export function ResponsiveSelectTrigger({
   className,
+  style,
   size = "default",
   id: idProp,
   disabled: disabledProp = false,
@@ -1189,6 +1236,7 @@ export function ResponsiveSelectTrigger({
         disabled={isDisabled}
         nativeButton={nativeButton}
         render={render}
+        style={style}
         aria-readonly={isReadOnly || undefined}
         aria-invalid={resolvedAriaInvalid}
         data-surface="select"
@@ -1261,40 +1309,48 @@ export function ResponsiveSelectTrigger({
     }
   }
 
-  const TriggerPrimitive =
-    select.state.surface === "drawer" ? DrawerTrigger : SheetTrigger
+  const adaptedTriggerProps = {
+    ref: mergedTriggerRef,
+    id: resolvedId,
+    disabled: isDisabled,
+    nativeButton,
+    render,
+    style,
+    role: "combobox" as const,
+    "aria-haspopup": "listbox" as const,
+    "aria-expanded": select.state.open,
+    "aria-controls": select.state.open ? select.meta.listboxId : undefined,
+    "aria-readonly": isReadOnly || undefined,
+    "aria-required": select.state.required || undefined,
+    "aria-disabled": isDisabled || undefined,
+    "aria-invalid": resolvedAriaInvalid,
+    "data-slot": "select-trigger",
+    "data-size": size,
+    "data-surface": select.state.surface,
+    "data-edge": select.state.edge,
+    "data-placeholder": isCommittedEmpty ? "" : undefined,
+    "data-readonly": isReadOnly ? "" : undefined,
+    "data-invalid": isInvalid ? "" : undefined,
+    onMouseDown: handleAdaptedMouseDown,
+    onClick: handleAdaptedClick,
+    onKeyDown: handleAdaptedKeyDown,
+    className: cn(ADAPTED_TRIGGER_CLASS, className),
+  }
+
+  if (select.state.surface === "drawer") {
+    return (
+      <DrawerTrigger {...adaptedTriggerProps} {...props}>
+        {children}
+        {TRIGGER_CHEVRON_ICON}
+      </DrawerTrigger>
+    )
+  }
 
   return (
-    <TriggerPrimitive
-      ref={mergedTriggerRef}
-      id={resolvedId}
-      disabled={isDisabled}
-      nativeButton={nativeButton}
-      render={render as ReactElement | undefined}
-      role="combobox"
-      aria-haspopup="listbox"
-      aria-expanded={select.state.open}
-      aria-controls={select.state.open ? select.meta.listboxId : undefined}
-      aria-readonly={isReadOnly || undefined}
-      aria-required={select.state.required || undefined}
-      aria-disabled={isDisabled || undefined}
-      aria-invalid={resolvedAriaInvalid}
-      data-slot="select-trigger"
-      data-size={size}
-      data-surface={select.state.surface}
-      data-edge={select.state.edge}
-      data-placeholder={isCommittedEmpty ? "" : undefined}
-      data-readonly={isReadOnly ? "" : undefined}
-      data-invalid={isInvalid ? "" : undefined}
-      onMouseDown={handleAdaptedMouseDown}
-      onClick={handleAdaptedClick}
-      onKeyDown={handleAdaptedKeyDown}
-      className={cn(ADAPTED_TRIGGER_CLASS, className)}
-      {...(props as Record<string, unknown>)}
-    >
+    <SheetTrigger {...adaptedTriggerProps} {...props}>
       {children}
       {TRIGGER_CHEVRON_ICON}
-    </TriggerPrimitive>
+    </SheetTrigger>
   )
 }
 
@@ -1343,9 +1399,12 @@ export interface ResponsiveSelectValueProps extends Omit<
 }
 
 /**
- * Stateless `O(1)` value readout mirroring Base UI's 7-tier `Select.Value`
- * precedence, always reading `committedValue` (never an uncommitted Staged
- * Draft) with zero DOM registration and zero `keepMounted`.
+ * Stateless value readout mirroring Base UI's 7-tier `Select.Value` precedence,
+ * always reading `committedValue` (never an uncommitted Staged Draft) with zero
+ * DOM registration and zero `keepMounted` (`O(1)` per single value via `Record`
+ * or memoized `O(N)` `itemsIndex`, `O(K)` for `K` selected values in `multiple`
+ * mode, and `O(N)` linear fallback per unmatched value with custom
+ * `isItemEqualToValue`).
  */
 export function ResponsiveSelectValue({
   className,
@@ -1418,11 +1477,20 @@ export function ResponsiveSelectValue({
   )
 }
 
+export type ResponsiveSelectContentState = Pick<
+  SelectPrimitive.Popup.State,
+  "open" | "transitionStatus"
+>
+
 export interface ResponsiveSelectContentProps extends Omit<
   ComponentProps<"div">,
   "className"
 > {
   readonly className?: string | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveSelectContentState>
+    | undefined
   readonly side?: SelectPrimitive.Positioner.Props["side"] | undefined
   readonly sideOffset?:
     SelectPrimitive.Positioner.Props["sideOffset"] | undefined
@@ -1489,6 +1557,18 @@ export function AdaptedListbox({
     () => true,
   )
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Ignore React synthetic events bubbling across createPortal from
+    // ResponsiveSelectHeader or ResponsiveSelectFooter DOM subtrees.
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
+    onKeyDown(event)
+  }
+
   return (
     <div
       ref={listboxRef}
@@ -1500,7 +1580,7 @@ export function AdaptedListbox({
       aria-labelledby={ariaLabelledBy}
       tabIndex={isListboxTabStop ? 0 : -1}
       onFocus={onFocus}
-      onKeyDown={onKeyDown}
+      onKeyDown={handleKeyDown}
       data-slot="select-list"
       className="flex flex-col p-2 outline-none"
     >

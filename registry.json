@@ -30,7 +30,7 @@
       "name": "keyboard-shortcut-store",
       "type": "registry:lib",
       "title": "Keyboard Shortcut Store",
-      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
+      "description": "Client-only deduplicated global keydown shortcut store (at most 1 window listener across N subscribers, clean teardown at 0, LIFO dispatch, mod+k normalization with non-Latin event.code layout fallback, IME/defaultPrevented guards, and ignoreEditable policy) plus useCommandShortcut hook with zero dependencies.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -106,7 +106,7 @@
       "name": "responsive-filters-context",
       "type": "registry:lib",
       "title": "Responsive Filters Context",
-      "description": "Decoupled micro-module exporting ResponsiveFiltersContext, createFilterSliceAdapter, useResponsiveFilterSlice, useResponsiveFilters, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
+      "description": "Decoupled micro-module exporting ResponsiveFiltersProvider, createResponsiveFiltersStore, ResponsiveFiltersContext, useResponsiveFilterSlice, useResponsiveFilters, useResponsiveFiltersSelector, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
       "dependencies": [],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -404,6 +404,7 @@
       "title": "Responsive Breadcrumb",
       "description": "3-way responsive breadcrumb composing unmodified host Breadcrumb primitives with ResponsiveDropdownMenu across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet, co-packaging the opt-in tree-shakable useResponsiveBreadcrumbCollapse engine and ResponsiveBreadcrumbItems.",
       "dependencies": [
+        "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
@@ -491,6 +492,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "breadcrumb",
         "button",
         "input-group",
         "kbd",
@@ -780,7 +782,7 @@
         "filters",
         "picker"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Lifts combined filter state into a single atomic `useSelectionCommit` root (`commitMode` defaulting to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, `dismissPolicy` defaulting to `\"discard\"`) shared via `ResponsiveFiltersProvider` (store-backed slice subscriptions) and `ResponsiveFiltersContext`. Composes `<ResponsiveFacetedFilter name=\"...\">` and custom `<ResponsiveFiltersItem name=\"...\" title=\"...\">` facets with zero coupling to TanStack Table, URL routers, `motion/react`, or `responsive-command`.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -790,14 +792,16 @@
       "name": "responsive-hover-card",
       "type": "registry:ui",
       "title": "Responsive Hover Card",
-      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), delegating adapted Popover, Drawer, and Sheet Surfaces to ResponsivePopover with zero double-tap traps.",
+      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), coordinating unmodified host HoverCard, Popover, Drawer, and Sheet Surfaces through a single overlay controller with zero double-tap traps.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
         "hover-card",
-        "Jbmanllr/shadcn-extended/responsive-popover",
+        "popover",
+        "drawer",
+        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -865,7 +869,7 @@
       "name": "responsive-menubar",
       "type": "registry:ui",
       "title": "Responsive Menubar",
-      "description": "3-way responsive menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 16-export Menubar parity, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
+      "description": "3-way responsive menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 16-export host Menubar parity, composable ResponsiveMenubarMobileTrigger, 5 opt-in Action Sheet helpers, unified multi-level drill-down, cascading disabled state, and pure-CSS Input Capability adaptation.",
       "dependencies": [
         "@base-ui/react",
         "cn",
@@ -893,7 +897,7 @@
         "menu",
         "menubar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `ResponsiveMenubarMenu` to prevent Base UI nested-menu warnings, hides `ResponsiveMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Wraps unmodified host `Menubar`, `Drawer`, `Sheet`, and `Button` primitives while delegating adapted Drawer/Sheet rows and arbitrary-depth drill-down to Tier 1 `responsive-action-sheet`. Exports composable `ResponsiveMenubarMobileTrigger` (returning `null` on `menubar`, rendering host `DrawerTrigger`/`SheetTrigger` on Drawer/Sheet with an automatic `menuLabel` fallback when omitted) and derives `ResponsiveMenubar`, `ResponsiveMenubarTrigger`, and `ResponsiveMenubarContent` from host `Menubar` prop contracts. Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer or Sheet, omits `modal` on `ResponsiveMenubarMenu` to prevent Base UI nested-menu warnings, hides `ResponsiveMenubarShortcut` via pure CSS `@media (any-hover: none)` on `menubar` and `sheet` (omitted on `drawer`), and applies `pointer-coarse:min-h-11` on `menubar` and `min-h-11` on Drawer/Sheet with zero `use-input-capability` dependency.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1053,7 +1057,7 @@
       "name": "responsive-select",
       "type": "registry:ui",
       "title": "Responsive Select",
-      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless O(1) ResponsiveSelectValue resolution, rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
+      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless ResponsiveSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
       "dependencies": [
         "@base-ui/react",
         "cn",

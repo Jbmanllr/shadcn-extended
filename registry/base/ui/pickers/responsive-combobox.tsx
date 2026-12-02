@@ -116,12 +116,7 @@ export function ResponsiveComboboxInput({
   const isBlocked = resolvedDisabled || isReadOnly
   const showTrigger = showTriggerProp ?? !isInsideContent
 
-  const attachInputRef = useCallback(
-    (node: HTMLInputElement | null) =>
-      registerInputElement(node, isInsideContent),
-    [isInsideContent, registerInputElement],
-  )
-  const mergedInputRef = useMergedRefs(attachInputRef, ref)
+  const mergedInputRef = useMergedRefs(registerInputElement, ref)
 
   const attachAdaptedTriggerRef = useCallback(
     (node: HTMLElement | null) => {
@@ -168,7 +163,9 @@ export function ResponsiveComboboxInput({
             {showPatternAClear ? (
               <Combobox.Clear
                 data-slot="combobox-clear"
-                disabled={isBlocked}
+                disabled={resolvedDisabled}
+                aria-disabled={isReadOnly || undefined}
+                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                 render={
                   <InputGroupButton
                     variant="ghost"
@@ -284,7 +281,6 @@ export function ResponsiveComboboxInput({
       variant="ghost"
       id={resolvedId}
       disabled={resolvedDisabled}
-      aria-readonly={isReadOnly || undefined}
       data-slot="input-group-control"
       data-readonly={isReadOnly ? "" : undefined}
       data-placeholder={state.isCommittedEmpty ? "" : undefined}
@@ -346,9 +342,11 @@ export function ResponsiveComboboxInput({
             variant="ghost"
             size="icon-xs"
             aria-label={clearLabel}
-            disabled={isBlocked}
+            disabled={resolvedDisabled}
+            aria-disabled={isReadOnly || undefined}
+            tabIndex={isReadOnly ? -1 : undefined}
             onClick={clearCommitted}
-            className="relative after:absolute after:-inset-2.5"
+            className="relative after:absolute after:-inset-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {X_ICON}
           </InputGroupButton>
@@ -379,11 +377,7 @@ export function ResponsiveComboboxSearch({
   const { state, actions } = useResponsiveComboboxContext()
   const { registerInputElement } = actions
 
-  const attachSearchRef = useCallback(
-    (node: HTMLInputElement | null) => registerInputElement(node, true),
-    [registerInputElement],
-  )
-  const mergedSearchRef = useMergedRefs(attachSearchRef, ref)
+  const mergedSearchRef = useMergedRefs(registerInputElement, ref)
 
   if (state.surface === "combobox") {
     return null
@@ -1071,12 +1065,7 @@ export function ResponsiveComboboxChipsInput({
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
 
-  const attachChipsInputRef = useCallback(
-    (node: HTMLInputElement | null) =>
-      registerInputElement(node, isInsideContent),
-    [isInsideContent, registerInputElement],
-  )
-  const mergedChipsInputRef = useMergedRefs(attachChipsInputRef, ref)
+  const mergedChipsInputRef = useMergedRefs(registerInputElement, ref)
 
   const attachChipsTriggerRef = useCallback(
     (node: HTMLElement | null) => {
@@ -1118,7 +1107,6 @@ export function ResponsiveComboboxChipsInput({
       size="sm"
       id={resolvedId}
       disabled={resolvedDisabled}
-      aria-readonly={isReadOnly || undefined}
       data-slot="combobox-chip-trigger"
       data-readonly={isReadOnly ? "" : undefined}
       {...(ariaLabel !== undefined

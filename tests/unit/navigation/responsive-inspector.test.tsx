@@ -17,7 +17,10 @@ import {
   validateInspectorSnapPoints,
   type InspectorDismissBehavior,
   type ResponsiveInspectorContentProps,
+  type ResponsiveInspectorDrawerProps,
   type ResponsiveInspectorProps,
+  type ResponsiveInspectorSheetProps,
+  type ResponsiveInspectorState,
   type ResponsiveInspectorSurface,
 } from "@/components/ui/responsive-inspector"
 import {
@@ -102,10 +105,12 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
     // Zero extra wrapper DOM between flex container, <main>, and <aside>
     expect(first).toContain('<div class="flex"><main>Canvas</main><aside')
     expect(first).toContain('data-surface="panel"')
+    expect(first).toContain('data-slot="sheet-header"')
+    expect(first).toContain('data-slot="sheet-footer"')
     expect(first).toContain("Node Details")
     expect(first).toContain("panel:true:148px")
-    // Header gets right-padding clearance when close button is visible and decorative icon has aria-hidden
-    expect(first).toContain("pe-12")
+    // Header renders inner pe-8 clearance wrapper when close button is visible (without overriding SheetHeader spacing) and decorative icon has aria-hidden
+    expect(first).toContain("pe-8")
     expect(first).toContain('aria-hidden="true"')
     expect(first).toContain("pointer-coarse:after:-inset-2")
     // Zero dangling aria-labelledby/aria-describedby on SSR before layout registration
@@ -165,33 +170,38 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       </ResponsiveInspector>,
     )
 
-    // Panel Trigger nativeButton={false} sets role="button", tabIndex=0, aria-controls pointing to panel id, and no HTML button type/disabled
-    expect(openPanelHtml).toContain(
-      '<div data-slot="responsive-inspector-trigger"',
+    // Panel Trigger nativeButton={false} delegates to Base UI ButtonPrimitive:
+    // sets role="button", tabIndex=0, aria-controls pointing to panel id, data-popup-open (not data-open/data-closed)
+    expect(openPanelHtml).toMatch(
+      /<div[^>]*data-slot="responsive-inspector-trigger"/,
     )
     expect(openPanelHtml).toContain('role="button"')
     expect(openPanelHtml).toContain('tabindex="0"')
     expect(openPanelHtml).toContain('aria-controls="custom-inspector-aside"')
+    expect(openPanelHtml).toContain('data-popup-open=""')
+    expect(openPanelHtml).not.toMatch(
+      /<div[^>]*data-slot="responsive-inspector-trigger"[^>]*data-open=""/,
+    )
     expect(openPanelHtml).toContain('tabindex="-1"')
     expect(openPanelHtml).toContain('aria-disabled="true"')
     expect(openPanelHtml).toContain('data-disabled=""')
     // Panel Close nativeButton={false} renders accessible non-native close controls
-    expect(openPanelHtml).toContain(
-      '<span data-slot="responsive-inspector-close"',
+    expect(openPanelHtml).toMatch(
+      /<span[^>]*data-slot="responsive-inspector-close"/,
     )
     // Custom render on panel Content renders <section> while preserving id and data-slot
     expect(openPanelHtml).toContain(
       '<section data-custom-panel="true" data-slot="responsive-inspector-panel"',
     )
     expect(openPanelHtml).toContain('id="custom-inspector-aside"')
-    // Header omits pe-12 clearance when showCloseButton={false}
-    expect(openPanelHtml).not.toContain("pe-12")
+    // Header omits pe-8 clearance wrapper when showCloseButton={false}
+    expect(openPanelHtml).not.toContain("pe-8")
     // Invalid snapPoints ("50dvh", "50%") are filtered out, keeping valid ["148px", 0.5]
     expect(openPanelHtml).toContain(
       'data-snap-points="[&quot;148px&quot;,0.5]"',
     )
 
-    // Closed unmounted panel omits aria-controls (zero dangling IDREF)
+    // Closed unmounted panel omits aria-controls and data-popup-open/data-closed on Trigger
     const closedPanelHtml = renderToString(
       <ResponsiveInspector open={false} panelProps={{ id: "closed-aside" }}>
         <ResponsiveInspectorTrigger>Toggle</ResponsiveInspectorTrigger>
@@ -201,6 +211,8 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       </ResponsiveInspector>,
     )
     expect(closedPanelHtml).not.toContain("aria-controls=")
+    expect(closedPanelHtml).not.toContain("data-popup-open=")
+    expect(closedPanelHtml).not.toContain("data-closed=")
   })
 
   it("renders Drawer and Sheet Surfaces deterministically on SSR when responsive resolves to them", () => {
@@ -325,12 +337,19 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
     expect(first).toContain('data-surface="panel"')
   })
 
-  it("enforces modal exclusion of panel, discriminated dismissBehavior types, and Content initialFocus/finalFocus symmetry", () => {
+  it("enforces modal exclusion of panel, discriminated dismissBehavior types, slimmed drawerProps/sheetProps, removed hasFooter, and Content initialFocus/finalFocus symmetry", () => {
     const validSurface: ResponsiveInspectorSurface = "panel"
     const validDismiss: InspectorDismissBehavior = "peek-locked"
     const validModal: ResponsiveInspectorProps["modal"] = {
       drawer: false,
       sheet: true,
+    }
+    const validDrawerProps: ResponsiveInspectorDrawerProps = {
+      showSwipeHandle: false,
+      disablePointerDismissal: false,
+    }
+    const validSheetProps: ResponsiveInspectorSheetProps = {
+      disablePointerDismissal: false,
     }
     const validContentFocusProps: Pick<
       ResponsiveInspectorContentProps,
@@ -343,6 +362,8 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       validSurface,
       validDismiss,
       validModal,
+      validDrawerProps,
+      validSheetProps,
       validContentFocusProps,
     ]).toBeDefined()
 
@@ -350,6 +371,38 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       // @ts-expect-error "panel" is excluded from ResponsiveInspector modal map
       panel: true,
     }
-    expect(invalidModal).toBeDefined()
+    const invalidDrawerSnapPoints: ResponsiveInspectorDrawerProps = {
+      // @ts-expect-error snapPoints belongs on ResponsiveInspector root, not drawerProps
+      snapPoints: ["148px", 1],
+    }
+    const invalidDrawerComplete: ResponsiveInspectorDrawerProps = {
+      // @ts-expect-error onOpenChangeComplete belongs on ResponsiveInspector root, not drawerProps
+      onOpenChangeComplete: () => {},
+    }
+    const invalidDrawerFocus: ResponsiveInspectorDrawerProps = {
+      // @ts-expect-error initialFocus belongs on ResponsiveInspectorContent, not drawerProps
+      initialFocus: false,
+    }
+    const invalidSheetComplete: ResponsiveInspectorSheetProps = {
+      // @ts-expect-error onOpenChangeComplete belongs on ResponsiveInspector root, not sheetProps
+      onOpenChangeComplete: () => {},
+    }
+    const invalidSheetFocus: ResponsiveInspectorSheetProps = {
+      // @ts-expect-error finalFocus belongs on ResponsiveInspectorContent, not sheetProps
+      finalFocus: false,
+    }
+    type RemovedHasFooter =
+      // @ts-expect-error hasFooter was removed from ResponsiveInspectorState
+      ResponsiveInspectorState["hasFooter"]
+    const removedHasFooterCheck: RemovedHasFooter | undefined = undefined
+    expect([
+      invalidModal,
+      invalidDrawerSnapPoints,
+      invalidDrawerComplete,
+      invalidDrawerFocus,
+      invalidSheetComplete,
+      invalidSheetFocus,
+      removedHasFooterCheck,
+    ]).toBeDefined()
   })
 })

@@ -95,6 +95,25 @@ export default defineConfig(
     },
   },
   {
+    // Adapted `ResponsiveSelectTrigger` mirrors stock `SelectTrigger` (`base-nova`)
+    // small-size radius token `data-[size=sm]:rounded-[min(var(--radius-md),10px)]` (ADR-0008).
+    files: ["registry/base/ui/pickers/responsive-select-core.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[*var(--drawer-*)*]",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+            "rounded-[min(var(--radius-md),10px)]",
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

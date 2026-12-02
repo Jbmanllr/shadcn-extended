@@ -1,6 +1,6 @@
 # ResponsiveMenubar
 
-3-way responsive application menubar adapting across **Menubar** (`"menubar"` **Native Surface**), **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** by **Breakpoint**, with full 16-export `Menubar` parity, 5 opt-in **Action Sheet** helpers, arbitrary-depth drill-down via `responsive-action-sheet`, pure-CSS **Input Capability** ergonomics, and zero `use-input-capability` dependency.
+3-way responsive application menubar adapting across **Menubar** (`"menubar"` **Native Surface**), **Action Sheet** **Drawer**, and **Action Sheet** **Sheet** by **Breakpoint**, with full 16-export `Menubar` host prop parity, composable `ResponsiveMenubarMobileTrigger`, 5 opt-in **Action Sheet** helpers, arbitrary-depth drill-down via `responsive-action-sheet`, pure-CSS **Input Capability** ergonomics, and zero `use-input-capability` dependency.
 
 ## Prerequisites
 
@@ -97,14 +97,15 @@ export function Example() {
 - **Pure-CSS Input Capability ergonomics (zero `use-input-capability`)**:
   - `ResponsiveMenubarShortcut` hides via pure CSS `@media (any-hover: none)` on `"menubar"` and `"sheet"` (keeping shortcuts visible on hybrid devices like iPad + Magic Keyboard) and renders `null` on `"drawer"`.
   - Touch targets expand via `pointer-coarse:min-h-11` on `"menubar"` and default to `min-h-11` (`44px`) rows on **Drawer** and **Sheet**.
-- **Cascading `disabled` & modal hygiene**: setting `disabled` on `ResponsiveMenubar` or `ResponsiveMenubarMenu` cascades to child triggers and items; `ResponsiveMenubarMenu` intentionally omits `modal` to prevent Base UI nested-menu warnings when inside a `Menubar`.
+- **Cascading `disabled`, `showCloseButton` & modal hygiene**: setting `disabled` on `ResponsiveMenubar` or `ResponsiveMenubarMenu` cascades to `ResponsiveMenubarMobileTrigger` and child triggers/items; `showCloseButton` lives on the `ResponsiveMenubar` root (`sheetProps` narrows to `ResponsiveSheetOptions`); `ResponsiveMenubarMenu` intentionally omits `modal` to prevent Base UI nested-menu warnings when inside a `Menubar`.
 
 ## Composable Parts
 
-Exports all 16 drop-in `Menubar` parts plus 5 opt-in **Action Sheet** helpers:
+Exports all 16 drop-in `Menubar` parts, composable `ResponsiveMenubarMobileTrigger`, and 5 opt-in **Action Sheet** helpers:
 
-- **Drop-in parts**: `ResponsiveMenubar`, `ResponsiveMenubarMenu`, `ResponsiveMenubarPortal`, `ResponsiveMenubarTrigger`, `ResponsiveMenubarContent`, `ResponsiveMenubarGroup`, `ResponsiveMenubarLabel`, `ResponsiveMenubarItem` (preserves Base UI `render`, `variant="default" | "destructive"`, `inset`, `disabled`, `closeOnClick`), `ResponsiveMenubarCheckboxItem`, `ResponsiveMenubarRadioGroup`, `ResponsiveMenubarRadioItem`, `ResponsiveMenubarSeparator`, `ResponsiveMenubarShortcut`, `ResponsiveMenubarSub`, `ResponsiveMenubarSubTrigger`, `ResponsiveMenubarSubContent`.
-- **Opt-in Action Sheet helpers**: `ResponsiveMenubarHeader`, `ResponsiveMenubarTitle`, `ResponsiveMenubarDescription`, `ResponsiveMenubarFooter` (render `null` on `"menubar"`), and `ResponsiveMenubarClose`.
+- **Drop-in parts**: `ResponsiveMenubar`, `ResponsiveMenubarMenu`, `ResponsiveMenubarPortal`, `ResponsiveMenubarTrigger`, `ResponsiveMenubarContent`, `ResponsiveMenubarGroup`, `ResponsiveMenubarLabel`, `ResponsiveMenubarItem` (preserves Base UI `render`, `variant="default" | "destructive"`, `inset`, `disabled`, `closeOnClick`), `ResponsiveMenubarCheckboxItem`, `ResponsiveMenubarRadioGroup`, `ResponsiveMenubarRadioItem`, `ResponsiveMenubarSeparator`, `ResponsiveMenubarShortcut`, `ResponsiveMenubarSub`, `ResponsiveMenubarSubTrigger`, `ResponsiveMenubarSubContent`. `ResponsiveMenubar`, `ResponsiveMenubarTrigger`, and `ResponsiveMenubarContent` derive directly from unmodified host `Menubar`, `MenubarTrigger`, and `MenubarContent` props—preserving `render`, `OffsetFunction`, and native `<button>` attributes (`type`, `name`, `value`, `form`) while keeping string `className` safety and preventing `render` leakage onto adapted wrapper elements.
+- **Composable mobile launcher**: `ResponsiveMenubarMobileTrigger` returns `null` on `"menubar"` and renders host `DrawerTrigger` / `SheetTrigger` outside `ActionSheetSurfaceContent` on **Drawer** and **Sheet** with `render`, `nativeButton`, cascaded `disabled`, merged `setTriggerElement` ref for `finalFocus`, and a default host `Button` fallback. When omitted, `ResponsiveMenubar` automatically renders a default mobile trigger using `menuLabel`.
+- **Opt-in Action Sheet helpers**: `ResponsiveMenubarHeader`, `ResponsiveMenubarTitle`, `ResponsiveMenubarDescription`, `ResponsiveMenubarFooter`, and `ResponsiveMenubarClose` (all render `null` on `"menubar"`, with `ResponsiveMenubarClose` delegating to host `DrawerClose` / `SheetClose` on **Drawer** and **Sheet**).
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Mobile Drawer Hygiene
 

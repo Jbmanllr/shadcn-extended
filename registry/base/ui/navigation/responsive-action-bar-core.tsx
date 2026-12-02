@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -18,6 +19,7 @@ import {
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { XIcon } from "lucide-react"
@@ -37,6 +39,7 @@ import {
   containsElementOfType,
   createOverlayChangeEventDetails,
   partitionElementChildren,
+  resolveAndFocusTarget,
   resolveForcedNativeNonModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -79,6 +82,17 @@ export type ResponsiveActionBarChangeEventDetails =
 
 export type ResponsiveActionBarDrawerProps = ResponsiveDrawerOptions
 export type ResponsiveActionBarSheetProps = ResponsiveSheetOptions
+
+export interface ResponsiveActionBarAnnouncements {
+  readonly opened?: string | undefined
+  readonly closed?: string | undefined
+}
+
+export type ResponsiveActionBarAnnouncementsProp =
+  false | ResponsiveActionBarAnnouncements
+
+const DEFAULT_OPENED_ANNOUNCEMENT = "Selection actions available"
+const DEFAULT_CLOSED_ANNOUNCEMENT = "Selection cleared"
 
 const DEFAULT_ACTION_BAR_RESPONSIVE: Readonly<{ readonly base: "bar" }> =
   Object.freeze({ base: "bar" })
@@ -179,32 +193,6 @@ export function normalizeActionBarDrawerSnapConfig(
   return drawerProps
 }
 
-function resolveFocusTarget(
-  finalFocus: ResponsiveOverlayFinalFocus | undefined,
-  fallbackTarget: HTMLElement | null,
-): HTMLElement | null {
-  if (finalFocus === false) {
-    return null
-  }
-  if (typeof finalFocus === "function") {
-    const resolved = finalFocus("")
-    if (resolved instanceof HTMLElement) {
-      return resolved.isConnected ? resolved : null
-    }
-    if (resolved === false) {
-      return null
-    }
-  } else if (
-    finalFocus !== undefined &&
-    finalFocus !== null &&
-    typeof finalFocus === "object" &&
-    "current" in finalFocus
-  ) {
-    return finalFocus.current?.isConnected ? finalFocus.current : null
-  }
-  return fallbackTarget?.isConnected ? fallbackTarget : null
-}
-
 interface ResponsiveActionBarConfigValue {
   readonly surface: ResponsiveActionBarSurface
   readonly edge: EdgeDirection | undefined
@@ -283,6 +271,7 @@ export interface ResponsiveActionBarProps<
   readonly disabled?: boolean | undefined
   readonly orientation?: ToolbarPrimitive.Root.Orientation | undefined
   readonly loopFocus?: boolean | undefined
+  readonly announcements?: ResponsiveActionBarAnnouncementsProp | undefined
   readonly drawerProps?: ResponsiveActionBarDrawerProps | undefined
   readonly sheetProps?: ResponsiveActionBarSheetProps | undefined
   readonly children?: ReactNode | undefined
@@ -305,6 +294,7 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   disabled = false,
   orientation,
   loopFocus = true,
+  announcements,
   drawerProps,
   sheetProps,
   children,
@@ -350,6 +340,14 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
 
   // Persistent live-region announcements for 0 <-> N bar transitions (render-time
   // state sync keeps SSR deterministic and avoids colliding with visible count text).
+  const openedAnnouncement =
+    announcements === false
+      ? ""
+      : (announcements?.opened ?? DEFAULT_OPENED_ANNOUNCEMENT)
+  const closedAnnouncement =
+    announcements === false
+      ? ""
+      : (announcements?.closed ?? DEFAULT_CLOSED_ANNOUNCEMENT)
   const [prevOpenForLiveRegion, setPrevOpenForLiveRegion] = useState(
     controller.open,
   )
@@ -357,7 +355,7 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
   if (prevOpenForLiveRegion !== controller.open) {
     setPrevOpenForLiveRegion(controller.open)
     setLiveAnnouncement(
-      controller.open ? "Selection actions available" : "Selection cleared",
+      controller.open ? openedAnnouncement : closedAnnouncement,
     )
   }
 
@@ -452,15 +450,17 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
       <ResponsiveActionBarConfigContext value={configValue}>
         <ResponsiveActionBarOpenContext value={controller.open}>
           <ResponsiveOverlayProvider value={controller.contextValue}>
-            <span
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              data-slot="responsive-action-bar-live-region"
-              className="sr-only"
-            >
-              {liveAnnouncement}
-            </span>
+            {announcements !== false ? (
+              <span
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                data-slot="responsive-action-bar-live-region"
+                className="sr-only"
+              >
+                {liveAnnouncement}
+              </span>
+            ) : null}
             {surface === "bar" ? (
               children
             ) : (
@@ -507,6 +507,8 @@ export interface ResponsiveActionBarContentProps extends Omit<
 > {
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly className?: string | undefined
+  readonly render?:
+    ReactElement | ComponentRenderFn<HTMLProps, object> | undefined
   readonly position?: "fixed" | "sticky" | undefined
   readonly anchor?: "bottom" | "top" | undefined
   readonly orientation?: ToolbarPrimitive.Root.Orientation | undefined
@@ -535,6 +537,7 @@ export function ResponsiveActionBarContent({
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   className,
+  render,
   children,
   ref,
   ...props
@@ -612,11 +615,11 @@ export function ResponsiveActionBarContent({
       if (!wasInside) {
         return
       }
-      const target = resolveFocusTarget(
+      resolveAndFocusTarget(
         finalFocusPropRef.current,
         lastExternalFocusRef.current,
+        { preventScroll: true },
       )
-      target?.focus({ preventScroll: true })
     }
   }, [config.surface, isOpen])
 
@@ -739,6 +742,7 @@ export function ResponsiveActionBarContent({
     return (
       <ToolbarPrimitive.Root
         ref={mergedContentRef}
+        render={render}
         data-slot="responsive-action-bar-content"
         data-surface="bar"
         data-position={position}
@@ -828,6 +832,7 @@ export function ResponsiveActionBarContent({
           initialFocus={resolvedInitialFocus}
           finalFocus={resolvedFinalFocus}
           className={className}
+          render={render}
           {...popupAriaProps}
           {...props}
         >
@@ -856,6 +861,7 @@ export function ResponsiveActionBarContent({
         initialFocus={resolvedInitialFocus}
         finalFocus={resolvedFinalFocus}
         className={className}
+        render={render}
         {...popupAriaProps}
         {...props}
       >
@@ -1103,7 +1109,7 @@ export function ResponsiveActionBarSeparator({
 }
 
 export interface ResponsiveActionBarTitleProps extends Omit<
-  ComponentProps<"h2">,
+  DrawerPrimitive.Title.Props,
   "className"
 > {
   readonly className?: string | undefined
@@ -1128,11 +1134,20 @@ export function ResponsiveActionBarTitle({
   if (config.surface === "bar") {
     return null
   }
-  const TitleComponent = config.surface === "drawer" ? DrawerTitle : SheetTitle
+  if (config.surface === "drawer") {
+    return (
+      <DrawerTitle
+        id={resolvedId}
+        data-surface="drawer"
+        data-edge={config.edge}
+        {...props}
+      />
+    )
+  }
   return (
-    <TitleComponent
+    <SheetTitle
       id={resolvedId}
-      data-surface={config.surface}
+      data-surface="sheet"
       data-edge={config.edge}
       {...props}
     />
@@ -1140,7 +1155,7 @@ export function ResponsiveActionBarTitle({
 }
 
 export interface ResponsiveActionBarDescriptionProps extends Omit<
-  ComponentProps<"p">,
+  DrawerPrimitive.Description.Props,
   "className"
 > {
   readonly className?: string | undefined
@@ -1153,13 +1168,16 @@ export function ResponsiveActionBarDescription(
   if (config.surface === "bar") {
     return null
   }
-  const DescriptionComponent =
-    config.surface === "drawer" ? DrawerDescription : SheetDescription
+  if (config.surface === "drawer") {
+    return (
+      <DrawerDescription
+        data-surface="drawer"
+        data-edge={config.edge}
+        {...props}
+      />
+    )
+  }
   return (
-    <DescriptionComponent
-      data-surface={config.surface}
-      data-edge={config.edge}
-      {...props}
-    />
+    <SheetDescription data-surface="sheet" data-edge={config.edge} {...props} />
   )
 }

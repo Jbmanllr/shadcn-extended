@@ -2,7 +2,7 @@
   "name": "responsive-filters-context",
   "type": "registry:lib",
   "title": "Responsive Filters Context",
-  "description": "Decoupled micro-module exporting ResponsiveFiltersContext, createFilterSliceAdapter, useResponsiveFilterSlice, useResponsiveFilters, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
+  "description": "Decoupled micro-module exporting ResponsiveFiltersProvider, createResponsiveFiltersStore, ResponsiveFiltersContext, useResponsiveFilterSlice, useResponsiveFilters, useResponsiveFiltersSelector, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
   "dependencies": [],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/responsive-engine",

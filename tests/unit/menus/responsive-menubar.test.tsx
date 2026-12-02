@@ -16,6 +16,7 @@ import {
   ResponsiveMenubarItem,
   ResponsiveMenubarLabel,
   ResponsiveMenubarMenu,
+  ResponsiveMenubarMobileTrigger,
   ResponsiveMenubarPortal,
   ResponsiveMenubarRadioGroup,
   ResponsiveMenubarRadioItem,
@@ -26,6 +27,20 @@ import {
   ResponsiveMenubarSubTrigger,
   ResponsiveMenubarTitle,
   ResponsiveMenubarTrigger,
+  type ResponsiveMenubarCheckboxItemProps,
+  type ResponsiveMenubarContentProps,
+  type ResponsiveMenubarContentState,
+  type ResponsiveMenubarItemProps,
+  type ResponsiveMenubarItemState,
+  type ResponsiveMenubarMobileTriggerProps,
+  type ResponsiveMenubarProps,
+  type ResponsiveMenubarRadioItemProps,
+  type ResponsiveMenubarSelectableItemState,
+  type ResponsiveMenubarSubContentProps,
+  type ResponsiveMenubarSubContentState,
+  type ResponsiveMenubarSubTriggerProps,
+  type ResponsiveMenubarSubTriggerState,
+  type ResponsiveMenubarTriggerProps,
 } from "@/components/ui/responsive-menubar"
 import {
   ResponsiveOverlayProvider,
@@ -118,10 +133,12 @@ describe("ResponsiveMenubar SSR", () => {
 
     const sheetHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
-        <ResponsiveMenubar
-          responsive={responsive}
-          overlayTrigger={<Button variant="secondary">Custom Menu</Button>}
-        >
+        <ResponsiveMenubar responsive={responsive}>
+          <ResponsiveMenubarMobileTrigger
+            render={<Button variant="secondary" />}
+          >
+            Custom Menu
+          </ResponsiveMenubarMobileTrigger>
           <ResponsiveMenubarMenu>
             <ResponsiveMenubarTrigger>Edit</ResponsiveMenubarTrigger>
             <ResponsiveMenubarContent>
@@ -135,12 +152,16 @@ describe("ResponsiveMenubar SSR", () => {
     expect(sheetHtml).toContain('data-slot="responsive-menubar"')
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="left"')
+    expect(sheetHtml).toContain('data-menubar-part="mobile-trigger"')
     expect(sheetHtml).toContain("Custom Menu")
     expect(sheetHtml).not.toContain('role="menubar"')
 
     const menubarHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
         <ResponsiveMenubar responsive={responsive}>
+          <ResponsiveMenubarMobileTrigger>
+            Should Hide On Menubar
+          </ResponsiveMenubarMobileTrigger>
           <ResponsiveMenubarMenu>
             <ResponsiveMenubarTrigger>View</ResponsiveMenubarTrigger>
             <ResponsiveMenubarContent>
@@ -154,6 +175,8 @@ describe("ResponsiveMenubar SSR", () => {
     expect(menubarHtml).toContain('role="menubar"')
     expect(menubarHtml).toContain('data-surface="menubar"')
     expect(menubarHtml).toContain("View")
+    expect(menubarHtml).not.toContain("Should Hide On Menubar")
+    expect(menubarHtml).not.toContain('data-menubar-part="mobile-trigger"')
   })
 
   it("renders ResponsiveMenubarDemo deterministically on the server across breakpoints", () => {
@@ -288,5 +311,350 @@ describe("ResponsiveMenubar SSR", () => {
     expect(adaptedPartsHtml).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
     )
+
+    const nativeMenubarContext: ResponsiveOverlayContextValue<"menubar"> = {
+      ...sheetContext,
+      state: {
+        ...sheetContext.state,
+        resolved: { surface: "menubar" },
+        surface: "menubar",
+        edge: undefined,
+      },
+    }
+    const nativeCloseHtml = renderToString(
+      <ResponsiveOverlayProvider value={nativeMenubarContext}>
+        <ResponsiveMenubarClose>Dismiss</ResponsiveMenubarClose>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(nativeCloseHtml).toBe("")
+  })
+
+  it("supports composable ResponsiveMenubarMobileTrigger variants (children, element render, non-native render, disabled cascade) and rejects removed overlayTrigger/sheetProps.showCloseButton", () => {
+    const customChildrenHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar disabled>
+          <ResponsiveMenubarMobileTrigger>
+            Open Workspace
+          </ResponsiveMenubarMobileTrigger>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(customChildrenHtml).toContain('data-menubar-part="mobile-trigger"')
+    expect(customChildrenHtml).toContain('data-surface="drawer"')
+    expect(customChildrenHtml).toContain("Open Workspace")
+    expect(customChildrenHtml).not.toContain(">Menu<")
+    expect(customChildrenHtml).toContain('disabled=""')
+
+    const nonNativeTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar>
+          <ResponsiveMenubarMobileTrigger
+            nativeButton={false}
+            render={<span data-custom-trigger="true" />}
+          >
+            Span Launcher
+          </ResponsiveMenubarMobileTrigger>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(nonNativeTriggerHtml).toMatch(
+      /<span[^>]*data-custom-trigger="true"[^>]*role="button"/,
+    )
+    expect(nonNativeTriggerHtml).toContain("Span Launcher")
+
+    // Type-level contract checks: removed props must fail typechecking.
+    const removedOverlayTriggerCheck = () => (
+      <ResponsiveMenubar
+        // @ts-expect-error overlayTrigger was replaced by ResponsiveMenubarMobileTrigger
+        overlayTrigger={<Button>Legacy</Button>}
+      />
+    )
+    const removedSheetCloseButtonCheck = () => (
+      <ResponsiveMenubar
+        sheetProps={{
+          // @ts-expect-error showCloseButton belongs on ResponsiveMenubar root, not sheetProps
+          showCloseButton: false,
+        }}
+      />
+    )
+    expect(typeof removedOverlayTriggerCheck).toBe("function")
+    expect(typeof removedSheetCloseButtonCheck).toBe("function")
+  })
+
+  it("derives ResponsiveMenubar, ResponsiveMenubarTrigger, and ResponsiveMenubarContent props from host Menubar primitives without leaking render onto adapted wrappers", () => {
+    const nativeRootRenderHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          render={<nav data-custom-root="true" />}
+        >
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger
+              type="button"
+              name="file-menu"
+              value="file"
+              form="menubar-form"
+            >
+              File
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent
+              sideOffset={() => 12}
+              render={<section data-custom-content="true" />}
+            >
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(nativeRootRenderHtml).toMatch(
+      /<nav[^>]*data-custom-root="true"[^>]*role="menubar"/,
+    )
+    expect(nativeRootRenderHtml).toContain('type="button"')
+    expect(nativeRootRenderHtml).toContain('name="file-menu"')
+    expect(nativeRootRenderHtml).toContain('value="file"')
+    expect(nativeRootRenderHtml).toContain('form="menubar-form"')
+
+    const adaptedRootRenderHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          responsive={{ base: "drawer", lg: "menubar" }}
+          render={<nav data-custom-root="true" />}
+          style={(state) => ({
+            opacity: state.hasSubmenuOpen ? 1 : 0.9,
+          })}
+        >
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger
+              type="button"
+              name="file-menu"
+              value="file"
+              form="menubar-form"
+            >
+              File
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent
+              render={<section data-custom-content="true" />}
+            >
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(adaptedRootRenderHtml).toContain('data-slot="responsive-menubar"')
+    expect(adaptedRootRenderHtml).not.toContain("render=")
+    expect(adaptedRootRenderHtml).not.toContain('data-custom-root="true"')
+
+    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        edge: "right",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const adaptedTriggerAttrsHtml = renderToString(
+      <ResponsiveOverlayProvider value={sheetContext}>
+        <ResponsiveMenubarMenu>
+          <ResponsiveMenubarTrigger
+            type="button"
+            name="file-menu"
+            value="file"
+            form="menubar-form"
+            openOnHover
+            delay={50}
+            closeDelay={25}
+          >
+            File
+          </ResponsiveMenubarTrigger>
+          <ResponsiveMenubarContent
+            render={<section data-custom-content="true" />}
+          >
+            <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+          </ResponsiveMenubarContent>
+        </ResponsiveMenubarMenu>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(adaptedTriggerAttrsHtml).toContain('name="file-menu"')
+    expect(adaptedTriggerAttrsHtml).toContain('value="file"')
+    expect(adaptedTriggerAttrsHtml).toContain('form="menubar-form"')
+    expect(adaptedTriggerAttrsHtml).not.toContain("openOnHover")
+    expect(adaptedTriggerAttrsHtml).not.toContain("closeDelay")
+
+    // String className safety check: function className must remain rejected where cn() is used.
+    const invalidClassNames: readonly unknown[] = [
+      // @ts-expect-error className must remain string where cn() is called
+      (() => "x") satisfies ResponsiveMenubarProps["className"],
+      // @ts-expect-error className must remain string where cn() is called
+      (() => "x") satisfies ResponsiveMenubarMobileTriggerProps["className"],
+      // @ts-expect-error className must remain string where cn() is called
+      (() => "x") satisfies ResponsiveMenubarTriggerProps["className"],
+      // @ts-expect-error className must remain string where cn() is called
+      (() => "x") satisfies ResponsiveMenubarContentProps["className"],
+    ]
+    expect(invalidClassNames).toHaveLength(4)
+  })
+
+  it("narrows cross-Surface render/style states to honest intersections and forwards Trigger type across Drawer and Sheet", () => {
+    const validItemStyle: ResponsiveMenubarItemProps["style"] = (
+      state: ResponsiveMenubarItemState,
+    ) => ({ opacity: state.disabled ? 0.5 : 1 })
+    const validCheckboxStyle: ResponsiveMenubarCheckboxItemProps["style"] = (
+      state: ResponsiveMenubarSelectableItemState,
+    ) => ({ opacity: state.checked && !state.disabled ? 1 : 0.7 })
+    const validRadioRender: ResponsiveMenubarRadioItemProps["render"] = (
+      props,
+      state: ResponsiveMenubarSelectableItemState,
+    ) => <div {...props} data-checked-flag={String(state.checked)} />
+    const validSubTriggerStyle: ResponsiveMenubarSubTriggerProps["style"] = (
+      state: ResponsiveMenubarSubTriggerState,
+    ) => ({ opacity: state.open || !state.disabled ? 1 : 0.5 })
+    const validSubContentStyle: ResponsiveMenubarSubContentProps["style"] = (
+      state: ResponsiveMenubarSubContentState,
+    ) => ({ opacity: state.open && state.nested ? 1 : 0.8 })
+    const validContentRender: ResponsiveMenubarContentProps["render"] = (
+      props,
+      state: ResponsiveMenubarContentState,
+    ) => (
+      <section
+        {...props}
+        data-open-nested={`${String(state.open)}:${String(state.nested)}`}
+      />
+    )
+
+    // Native-only Base UI state fields must NOT leak onto cross-Surface render/style callbacks
+    const invalidStateAccess: readonly unknown[] = [
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetCheckboxItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarCheckboxItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetRadioItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarRadioItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetSubTrigger
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarSubTriggerProps["style"],
+      ((state) => {
+        // @ts-expect-error side is native-only and absent on ActionSheetSubContent
+        void state.side
+        return undefined
+      }) satisfies ResponsiveMenubarSubContentProps["style"],
+      ((state) => {
+        // @ts-expect-error transitionStatus is native-only and absent on ActionSheetSubContent
+        void state.transitionStatus
+        return undefined
+      }) satisfies ResponsiveMenubarContentProps["style"],
+    ]
+    expect([
+      validItemStyle,
+      validCheckboxStyle,
+      validRadioRender,
+      validSubTriggerStyle,
+      validSubContentStyle,
+      validContentRender,
+      ...invalidStateAccess,
+    ]).toHaveLength(12)
+
+    // Trigger `type` forwarding on both Drawer and Sheet adapted Surfaces
+    for (const surface of ["drawer", "sheet"] as const) {
+      const ctx: ResponsiveOverlayContextValue<typeof surface> = {
+        state: {
+          resolved:
+            surface === "drawer"
+              ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
+              : { surface: "sheet", edge: "right" },
+          surface,
+          edge: surface === "drawer" ? "bottom" : "right",
+          swipeDirection: surface === "drawer" ? "down" : undefined,
+          open: true,
+          modal: true,
+          payload: undefined,
+          activeTriggerId: null,
+          openedWithoutTrigger: false,
+        },
+        actions: {
+          setOpen: () => true,
+          close: () => true,
+          onOpenChange: () => {},
+          setTriggerElement: () => {},
+        },
+        meta: {
+          triggerRef: { current: null },
+          handle: undefined,
+          resolveFinalFocus: () => true,
+        },
+      }
+
+      const explicitTypeHtml = renderToString(
+        <ResponsiveOverlayProvider value={ctx}>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger type="submit">
+              Submit Menu
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Go</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveOverlayProvider>,
+      )
+      expect(explicitTypeHtml).toContain('type="submit"')
+
+      const defaultTypeHtml = renderToString(
+        <ResponsiveOverlayProvider value={ctx}>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>Default Menu</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Go</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveOverlayProvider>,
+      )
+      expect(defaultTypeHtml).toContain('type="button"')
+    }
   })
 })

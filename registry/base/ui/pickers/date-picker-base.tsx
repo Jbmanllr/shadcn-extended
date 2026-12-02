@@ -14,6 +14,7 @@ import {
   type RefObject,
 } from "react"
 import { cn } from "cn"
+import { format as formatDate } from "date-fns/format"
 import { isSameMonth } from "date-fns/isSameMonth"
 import { startOfDay } from "date-fns/startOfDay"
 import { startOfMonth } from "date-fns/startOfMonth"
@@ -878,7 +879,6 @@ export function DatePickerRootBase<
     requestClose,
     onCancel: handleSelectionCancel,
     onDirtyDismissAttempt,
-    popupRef,
   })
 
   useIsomorphicLayoutEffect(() => {
@@ -935,6 +935,10 @@ export function DatePickerRootBase<
 
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      onOpenChange?.(nextOpen, details)
+      if (details.isCanceled) {
+        return
+      }
       handleCommitOpenChange(nextOpen, details)
       if (details.isCanceled) {
         return
@@ -942,7 +946,6 @@ export function DatePickerRootBase<
       if (!isOpenControlled) {
         setUncontrolledOpen(nextOpen)
       }
-      onOpenChange?.(nextOpen, details)
     },
     [handleCommitOpenChange, isOpenControlled, onOpenChange],
   )
@@ -1174,6 +1177,7 @@ export function DatePickerContentBase({
   sideOffset = 4,
   initialFocus,
   className,
+  innerClassName,
   ref,
   children,
   ...props
@@ -1195,6 +1199,7 @@ export function DatePickerContentBase({
         state.surface === "popover" ? "w-auto p-0" : "p-0",
         className,
       )}
+      innerClassName={cn("data-[edge=bottom]:pb-0", innerClassName)}
       {...props}
     >
       <ResponsivePickerFrame
@@ -1423,7 +1428,7 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
 
 export type DatePickerCalendarBaseProps = Omit<
   PropsBase,
-  "mode" | "required" | "numberOfMonths"
+  "mode" | "required" | "numberOfMonths" | "defaultMonth"
 > & {
   readonly numberOfMonths?: ResponsiveNumberOfMonths | undefined
   readonly buttonVariant?: ComponentProps<typeof Button>["variant"] | undefined
@@ -1518,7 +1523,7 @@ export function DatePickerCalendarAdapter({
   locale: localeProp,
   timeZone: timeZoneProp,
   today: todayProp,
-  labels,
+  dateLib: dateLibProp,
   showWeekNumber,
   ref,
   wrapperRef,
@@ -1621,18 +1626,30 @@ export function DatePickerCalendarAdapter({
     [onMonthChangeProp, setMonth],
   )
 
-  const mergedLabels = useMemo(
-    () => ({
-      labelDayButton: (date: Date) =>
-        formatDateValue(date, {
-          locale: resolvedLocale,
-          timeZone: resolvedTimeZone,
-          formatOptions: FULL_DATE_FORMAT_OPTIONS,
-        }),
-      ...labels,
-    }),
-    [labels, resolvedLocale, resolvedTimeZone],
-  )
+  const mergedDateLib = useMemo<PropsBase["dateLib"]>(() => {
+    if (dateLibProp?.format !== undefined) {
+      return dateLibProp
+    }
+    return {
+      ...dateLibProp,
+      // `react-day-picker` v10's default English `labelDayButton` formats via
+      // `dateLib.format(date, "PPPP")`, emitting ordinal days ("15th") that
+      // fail WCAG 2.5.3 `label-content-name-mismatch` against visible "15".
+      // Formatting `"PPPP"` with cardinal `Intl.DateTimeFormat` keeps v10's
+      // `"Today"`/`"selected"` modifier announcements, locale translations, and
+      // explicit consumer `labels` completely unmodified.
+      format: (date, formatStr, options) => {
+        if (formatStr === "PPPP") {
+          return formatDateValue(date, {
+            locale: options?.locale ?? resolvedLocale,
+            timeZone: resolvedTimeZone,
+            formatOptions: FULL_DATE_FORMAT_OPTIONS,
+          })
+        }
+        return formatDate(date, formatStr, options)
+      },
+    }
+  }, [dateLibProp, resolvedLocale, resolvedTimeZone])
 
   const sharedCalendarProps = {
     captionLayout,
@@ -1644,7 +1661,7 @@ export function DatePickerCalendarAdapter({
     locale: resolvedLocale,
     timeZone: resolvedTimeZone,
     today: todayProp ?? state.today,
-    labels: mergedLabels,
+    dateLib: mergedDateLib,
     showWeekNumber,
     classNames: mergedClassNames,
     components: mergedComponents,

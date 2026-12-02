@@ -2,16 +2,18 @@
 
 import {
   Fragment,
+  cloneElement,
   createContext,
+  isValidElement,
   use,
-  useMemo,
+  useState,
   type ComponentProps,
-  type HTMLAttributes,
   type Key,
   type MouseEventHandler,
   type ReactElement,
   type ReactNode,
 } from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
 import { cn } from "cn"
 
 import {
@@ -58,9 +60,9 @@ import {
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
 import {
-  isEdgeDirection,
+  areResponsiveInputsEqual,
+  cloneAndFreezeResponsiveInput,
   type Breakpoint,
-  type EdgeDirection,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
@@ -69,6 +71,9 @@ export type ResponsiveBreadcrumbSurface = ResponsiveDropdownMenuSurface
 const DEFAULT_ELLIPSIS_LABEL = "Toggle breadcrumb menu"
 const DEFAULT_MENU_LABEL = "Navigate to"
 const DEFAULT_ELLIPSIS_ICON = <BreadcrumbEllipsis />
+const DISABLED_BREADCRUMB_LINK_RENDER = (
+  <span role="link" aria-disabled="true" />
+)
 
 const DEFAULT_BREADCRUMB_COLLAPSE: ResponsiveBreadcrumbCollapseInput =
   Object.freeze({
@@ -87,59 +92,13 @@ const DEFAULT_BREADCRUMB_CONTEXT: ResponsiveBreadcrumbContextValue =
 const ResponsiveBreadcrumbContext =
   createContext<ResponsiveBreadcrumbContextValue>(DEFAULT_BREADCRUMB_CONTEXT)
 
-const MAX_RESPONSIVE_CACHE_SIZE = 128
-const stableResponsiveCache = new Map<
-  string,
-  ResponsiveOverlayInput<"dropdown", string>
->()
-
-function getStableResponsiveInput<TBreakpoint extends string>(
-  input: ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined,
-): ResponsiveOverlayInput<"dropdown", string> | undefined {
-  if (input === undefined || typeof input === "string") {
-    return input
+function createBreadcrumbContextValue(
+  input: ResponsiveOverlayInput<"dropdown", string> | undefined,
+): ResponsiveBreadcrumbContextValue {
+  if (input === undefined) {
+    return DEFAULT_BREADCRUMB_CONTEXT
   }
-  const entries = Object.entries(input).sort(([a], [b]) => a.localeCompare(b))
-  let key = ""
-  const normalized: Record<
-    string,
-    | "dropdown"
-    | "drawer"
-    | "sheet"
-    | { readonly surface: "drawer" | "sheet"; readonly edge?: EdgeDirection }
-  > = {}
-  for (const [tier, raw] of entries) {
-    if (raw === "dropdown" || raw === "drawer" || raw === "sheet") {
-      key += `|${tier}=${raw}`
-      normalized[tier] = raw
-    } else if (
-      typeof raw === "object" &&
-      raw !== null &&
-      "surface" in raw &&
-      (raw.surface === "drawer" || raw.surface === "sheet")
-    ) {
-      const edge =
-        "edge" in raw && isEdgeDirection(raw.edge) ? raw.edge : undefined
-      key += `|${tier}=${raw.surface}:${edge ?? ""}`
-      normalized[tier] =
-        edge !== undefined
-          ? { surface: raw.surface, edge }
-          : { surface: raw.surface }
-    }
-  }
-  const cached = stableResponsiveCache.get(key)
-  if (cached !== undefined) {
-    return cached
-  }
-  if (stableResponsiveCache.size >= MAX_RESPONSIVE_CACHE_SIZE) {
-    const oldest = stableResponsiveCache.keys().next().value
-    if (oldest !== undefined) {
-      stableResponsiveCache.delete(oldest)
-    }
-  }
-  const frozen = Object.freeze(normalized)
-  stableResponsiveCache.set(key, frozen)
-  return frozen
+  return Object.freeze({ responsive: cloneAndFreezeResponsiveInput(input) })
 }
 
 export interface ResponsiveBreadcrumbProps<
@@ -154,17 +113,25 @@ export function ResponsiveBreadcrumb<TBreakpoint extends string = Breakpoint>({
   children,
   ...props
 }: ResponsiveBreadcrumbProps<TBreakpoint>) {
-  const stableResponsive = getStableResponsiveInput(responsive)
-  const contextValue = useMemo<ResponsiveBreadcrumbContextValue>(
-    () =>
-      stableResponsive === undefined
-        ? DEFAULT_BREADCRUMB_CONTEXT
-        : Object.freeze({ responsive: stableResponsive }),
-    [stableResponsive],
+  const [contextValue, setContextValue] =
+    useState<ResponsiveBreadcrumbContextValue>(() =>
+      createBreadcrumbContextValue(responsive),
+    )
+
+  const isSameResponsive = areResponsiveInputsEqual(
+    contextValue.responsive,
+    responsive,
   )
+  const resolvedContextValue = isSameResponsive
+    ? contextValue
+    : createBreadcrumbContextValue(responsive)
+
+  if (!isSameResponsive) {
+    setContextValue(resolvedContextValue)
+  }
 
   return (
-    <ResponsiveBreadcrumbContext value={contextValue}>
+    <ResponsiveBreadcrumbContext value={resolvedContextValue}>
       <Breadcrumb {...props}>{children}</Breadcrumb>
     </ResponsiveBreadcrumbContext>
   )
@@ -329,7 +296,7 @@ export type ResponsiveBreadcrumbMenuSeparatorProps =
 export const ResponsiveBreadcrumbMenuSeparator = ResponsiveDropdownMenuSeparator
 
 export type ResponsiveBreadcrumbSegmentRender =
-  ReactElement | ((props: HTMLAttributes<HTMLElement>) => ReactElement)
+  ReactElement | ((props: ComponentProps<"a">) => ReactElement)
 
 export interface ResponsiveBreadcrumbSegment {
   readonly key?: Key | undefined
@@ -379,14 +346,12 @@ function renderVisibleSegment(
 
   if (segment.disabled) {
     return (
-      <span
-        data-slot="breadcrumb-link"
-        role="link"
-        aria-disabled="true"
+      <ResponsiveBreadcrumbLink
+        render={DISABLED_BREADCRUMB_LINK_RENDER}
         className="pointer-events-none opacity-50"
       >
         {segment.label}
-      </span>
+      </ResponsiveBreadcrumbLink>
     )
   }
 
@@ -417,6 +382,21 @@ function renderVisibleSegment(
   )
 }
 
+function mergeSegmentRenderHref(
+  render: ResponsiveBreadcrumbSegmentRender,
+  href: string,
+): ResponsiveBreadcrumbMenuItemProps["render"] {
+  if (typeof render === "function") {
+    return (props) => render(mergeProps<"a">({ href }, props))
+  }
+
+  if (isValidElement<ComponentProps<"a">>(render)) {
+    return cloneElement(render, mergeProps<"a">({ href }, render.props))
+  }
+
+  return render
+}
+
 function renderCollapsedSegment(
   segment: ResponsiveBreadcrumbSegment,
   originalIndex: number,
@@ -426,7 +406,11 @@ function renderCollapsedSegment(
   const isCurrent = isCurrentSegment(segment, originalIndex, totalLength)
   const itemRender = segment.disabled ? undefined : segment.render !==
     undefined ? (
-    segment.render
+    segment.href !== undefined ? (
+      mergeSegmentRenderHref(segment.render, segment.href)
+    ) : (
+      segment.render
+    )
   ) : segment.href !== undefined ? (
     <a href={segment.href} />
   ) : undefined

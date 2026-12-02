@@ -1,5 +1,3 @@
-import type { RefObject } from "react"
-
 import {
   normalizeSurfaceKind,
   type EdgeDirection,
@@ -47,10 +45,6 @@ export interface SelectionCommitActions<T = unknown> {
 export interface SelectionCommitMeta {
   readonly activeSurface: SelectionCommitSurfaceKind
   readonly edge: EdgeDirection | undefined
-  readonly hasVirtualKeyboardProvider: boolean
-  readonly dismissPolicy: StagedDismissPolicy
-  readonly initialFocusRef: RefObject<HTMLElement | null>
-  readonly popupRef: RefObject<HTMLElement | null>
 }
 
 export interface SelectionCommitContextValue<T = unknown> {

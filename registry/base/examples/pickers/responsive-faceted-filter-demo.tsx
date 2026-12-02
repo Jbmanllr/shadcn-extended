@@ -70,7 +70,7 @@ export function ResponsiveFacetedFilterDemo() {
         responsive={THREE_WAY_RESPONSIVE}
       >
         <ResponsiveFacetedFilterTrigger />
-        <ResponsiveFacetedFilterContent>
+        <ResponsiveFacetedFilterContent side="bottom" className="lg:w-72">
           <ResponsiveFacetedFilterHeader>
             <ResponsiveFacetedFilterTitle>
               Filter by status

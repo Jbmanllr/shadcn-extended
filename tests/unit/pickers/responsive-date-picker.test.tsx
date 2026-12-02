@@ -1,6 +1,7 @@
 import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { getDefaultClassNames } from "react-day-picker"
+import { fr } from "react-day-picker/locale"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -282,5 +283,58 @@ describe("ResponsiveDatePicker SSR", () => {
         </ResponsiveDatePicker>,
       ),
     ).toThrow(/range.*single/i)
+  })
+
+  it("preserves react-day-picker v10 Today/selected day labels and locale translations while honoring explicit consumer labels", () => {
+    const today = new Date(2026, 6, 15)
+    const selected = new Date(2026, 6, 20)
+
+    const defaultHtml = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={selected}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={today}
+      >
+        <ResponsiveDatePickerCalendar />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(defaultHtml).toMatch(/aria-label="Today, [^"]*July 15[^"]*"/)
+    expect(defaultHtml).toMatch(/aria-label="[^"]*July 20[^"]*, selected"/)
+
+    const frHtml = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={selected}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={today}
+        locale={fr}
+      >
+        <ResponsiveDatePickerCalendar />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(frHtml).toMatch(
+      /aria-label="Aujourd(?:&#x27;|')hui, [^"]*15 juillet[^"]*"/,
+    )
+    expect(frHtml).toMatch(/aria-label="[^"]*20 juillet[^"]*, sélectionné"/)
+
+    const customHtml = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={selected}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={today}
+        locale={fr}
+      >
+        <ResponsiveDatePickerCalendar
+          labels={{
+            labelDayButton: (date, modifiers) =>
+              `Custom:${date.getDate()}${modifiers.selected ? ":sel" : ""}`,
+          }}
+        />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(customHtml).toContain('aria-label="Custom:15"')
+    expect(customHtml).toContain('aria-label="Custom:20:sel"')
   })
 })

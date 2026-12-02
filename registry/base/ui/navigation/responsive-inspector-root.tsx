@@ -15,7 +15,6 @@ import {
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import type { Drawer } from "@/components/ui/drawer"
 import {
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
@@ -25,6 +24,8 @@ import {
   hasVerticalDrawerInTable,
   isDevEnvironment,
   isVerticalEdge,
+  resolveAndFocusTarget,
+  resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
@@ -39,7 +40,6 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import type { Sheet } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -74,7 +74,6 @@ export interface ResponsiveInspectorState {
   readonly isVerticalSnapActive: boolean
   readonly isExpanded: boolean
   readonly isAtMinSnapPoint: boolean
-  readonly hasFooter: boolean
 }
 
 export interface ResponsiveInspectorActions {
@@ -104,48 +103,12 @@ type DrawerSnapPointOptionKeys =
   | "onSnapPointChange"
   | "snapToSequentialPoints"
 
-export interface ResponsiveInspectorDrawerProps
-  extends
-    Omit<ResponsiveDrawerOptions, DrawerSnapPointOptionKeys>,
-    Omit<
-      ComponentProps<typeof Drawer>,
-      | "open"
-      | "defaultOpen"
-      | "onOpenChange"
-      | "modal"
-      | "swipeDirection"
-      | "handle"
-      | "triggerId"
-      | "defaultTriggerId"
-      | DrawerSnapPointOptionKeys
-      | "showSwipeHandle"
-      | "disablePointerDismissal"
-      | "children"
-    > {
-  readonly initialFocus?:
-    DrawerPrimitive.Popup.Props["initialFocus"] | undefined
-  readonly finalFocus?: DrawerPrimitive.Popup.Props["finalFocus"] | undefined
-}
+export type ResponsiveInspectorDrawerProps = Omit<
+  ResponsiveDrawerOptions,
+  DrawerSnapPointOptionKeys
+>
 
-export interface ResponsiveInspectorSheetProps
-  extends
-    ResponsiveSheetOptions,
-    Omit<
-      ComponentProps<typeof Sheet>,
-      | "open"
-      | "defaultOpen"
-      | "onOpenChange"
-      | "modal"
-      | "handle"
-      | "triggerId"
-      | "defaultTriggerId"
-      | "disablePointerDismissal"
-      | "children"
-    > {
-  readonly initialFocus?:
-    DialogPrimitive.Popup.Props["initialFocus"] | undefined
-  readonly finalFocus?: DialogPrimitive.Popup.Props["finalFocus"] | undefined
-}
+export type ResponsiveInspectorSheetProps = ResponsiveSheetOptions
 
 export interface ResponsiveInspectorProps<
   Payload = unknown,
@@ -245,7 +208,6 @@ interface ResponsiveInspectorInternalActionsValue {
   readonly registerPanelTitleId: (id: string) => () => void
   readonly registerPanelDescriptionId: (id: string) => () => void
   readonly registerPanelId: (id: string) => () => void
-  readonly registerFooter: () => () => void
   readonly setContentElement: (element: HTMLElement | null) => void
   readonly setFocusInsideContent: (inside: boolean) => void
   readonly getFocusWasInsideOnClose: () => boolean
@@ -256,14 +218,6 @@ interface ResponsiveInspectorPanelMetaValue {
   readonly panelId: string
   readonly isPanelMounted: boolean
   readonly panelProps: ResponsiveInspectorPanelProps | undefined
-  readonly drawerInitialFocus:
-    DrawerPrimitive.Popup.Props["initialFocus"] | undefined
-  readonly drawerFinalFocus:
-    DrawerPrimitive.Popup.Props["finalFocus"] | undefined
-  readonly sheetInitialFocus:
-    DialogPrimitive.Popup.Props["initialFocus"] | undefined
-  readonly sheetFinalFocus:
-    DialogPrimitive.Popup.Props["finalFocus"] | undefined
   readonly panelTitleId: string | null
   readonly panelDescriptionId: string | null
 }
@@ -350,7 +304,6 @@ interface InspectorLatestSnapshot<Payload> {
   readonly activeSnapPoint: InspectorSnapPoint | null
   readonly initialSnapPoint: InspectorSnapPoint | null
   readonly isVerticalSnapActive: boolean
-  readonly activeActionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
 }
 
 export function ResponsiveInspector<
@@ -363,7 +316,7 @@ export function ResponsiveInspector<
   onOpenChange,
   onOpenChangeComplete,
   modal,
-  disablePointerDismissal = true,
+  disablePointerDismissal,
   snapPoints: snapPointsProp,
   snapPoint: snapPointProp,
   defaultSnapPoint,
@@ -433,7 +386,6 @@ export function ResponsiveInspector<
   const [panelDescriptionId, setPanelDescriptionId] = useState<string | null>(
     null,
   )
-  const [footerCount, setFooterCount] = useState(0)
 
   const registerPanelTitleId = useCallback((id: string) => {
     setPanelTitleId(id)
@@ -456,13 +408,6 @@ export function ResponsiveInspector<
     }
   }, [])
 
-  const registerFooter = useCallback(() => {
-    setFooterCount((count) => count + 1)
-    return () => {
-      setFooterCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
-
   const contentElementRef = useRef<HTMLElement | null>(null)
   const focusInsideContentRef = useRef<boolean>(false)
   const focusWasInsideOnCloseRef = useRef<boolean>(false)
@@ -480,9 +425,6 @@ export function ResponsiveInspector<
     return focusWasInsideOnCloseRef.current
   }, [])
 
-  const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    null,
-  )
   const emptyTriggerRef = useRef<HTMLElement | null>(null)
   const latestRef = useRef<InspectorLatestSnapshot<Payload>>({
     surface: "panel",
@@ -498,7 +440,6 @@ export function ResponsiveInspector<
     activeSnapPoint,
     initialSnapPoint,
     isVerticalSnapActive: false,
-    activeActionsRef: internalActionsRef,
   })
 
   const restorePanelTriggerFocus = useCallback((forceWhenUnmounted = false) => {
@@ -520,32 +461,31 @@ export function ResponsiveInspector<
     }
 
     const latest = latestRef.current
-    let target: HTMLElement | null = null
+    let handleTrigger: HTMLElement | null = null
     if (latest.handle !== undefined) {
       const snap = latest.handle.getSnapshot()
       if (!snap.openedWithoutTrigger && snap.activeTriggerId !== null) {
         const triggerEl = latest.handle.getTrigger(
           snap.activeTriggerId,
         )?.element
-        if (triggerEl && triggerEl.isConnected) {
-          target = triggerEl
+        if (
+          triggerEl !== undefined &&
+          triggerEl !== null &&
+          triggerEl.isConnected
+        ) {
+          handleTrigger = triggerEl
         }
-      }
-    }
-    if (target === null) {
-      const inlineTrigger = latest.triggerRef.current
-      if (inlineTrigger && inlineTrigger.isConnected) {
-        target = inlineTrigger
       }
     }
 
-    if (target !== null) {
+    const resolvedTarget = resolveFinalFocusTarget(
+      true,
+      handleTrigger ?? latest.triggerRef.current,
+    )
+    if (typeof resolvedTarget !== "boolean") {
       restoredFocusOnCloseRef.current = true
-      const focusTarget = target
       queueMicrotask(() => {
-        if (focusTarget.isConnected) {
-          focusTarget.focus({ preventScroll: true })
-        }
+        resolveAndFocusTarget(true, resolvedTarget, { preventScroll: true })
       })
     }
   }, [])
@@ -599,13 +539,13 @@ export function ResponsiveInspector<
       if (
         !nextOpen &&
         latest.dismissBehavior === "peek-locked" &&
+        latest.isVerticalSnapActive &&
         (eventDetails.reason === "escape-key" ||
           eventDetails.reason === "close-watcher")
       ) {
         eventDetails.cancel()
         const peekPoint = latest.effectiveSnapPoints[0]
         if (
-          latest.isVerticalSnapActive &&
           peekPoint !== undefined &&
           !Object.is(latest.activeSnapPoint, peekPoint)
         ) {
@@ -646,22 +586,11 @@ export function ResponsiveInspector<
 
   const {
     showSwipeHandle = true,
-    initialFocus: drawerInitialFocus,
-    finalFocus: drawerFinalFocus,
     disablePointerDismissal: drawerDisablePointerDismissal,
-    onOpenChangeComplete: drawerOnOpenChangeComplete,
-    actionsRef: drawerActionsRefProp,
-    ...restDrawerProps
   } = drawerProps ?? {}
 
-  const {
-    initialFocus: sheetInitialFocus,
-    finalFocus: sheetFinalFocus,
-    disablePointerDismissal: sheetDisablePointerDismissal,
-    onOpenChangeComplete: sheetOnOpenChangeComplete,
-    actionsRef: sheetActionsRefProp,
-    ...restSheetProps
-  } = sheetProps ?? {}
+  const { disablePointerDismissal: sheetDisablePointerDismissal } =
+    sheetProps ?? {}
 
   const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
     () => ({
@@ -688,22 +617,6 @@ export function ResponsiveInspector<
     }),
     [],
   )
-  const panelActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
-    panelActions,
-  )
-  const effectiveDrawerActionsRef =
-    drawerActionsRefProp ?? actionsRefProp ?? internalActionsRef
-  const effectiveSheetActionsRef =
-    sheetActionsRefProp ?? actionsRefProp ?? internalActionsRef
-
-  const closePrimitive = useCallback(() => {
-    const current = latestRef.current.activeActionsRef.current
-    if (current === null) {
-      return false
-    }
-    current.close()
-    return true
-  }, [])
 
   const controller = useResponsiveOverlayController<
     ResponsiveInspectorSurface,
@@ -722,7 +635,6 @@ export function ResponsiveInspector<
     triggerId,
     componentName: "ResponsiveInspector",
     actionsRef: actionsRefProp,
-    closePrimitive,
     primitiveHandleAdapter: handleBridge.adapter,
   })
 
@@ -831,15 +743,7 @@ export function ResponsiveInspector<
 
   useSyncOverlayPrimitiveHandle(handleBridge, activePrimitiveHandle)
 
-  const activeActionsRef =
-    resolved.surface === "drawer"
-      ? effectiveDrawerActionsRef
-      : resolved.surface === "sheet"
-        ? effectiveSheetActionsRef
-        : panelActionsRef
-
   useIsomorphicLayoutEffect(() => {
-    panelActionsRef.current = resolved.surface === "panel" ? panelActions : null
     latestRef.current = {
       surface: resolved.surface,
       open: controller.open,
@@ -854,10 +758,8 @@ export function ResponsiveInspector<
       activeSnapPoint,
       initialSnapPoint,
       isVerticalSnapActive,
-      activeActionsRef,
     }
   }, [
-    activeActionsRef,
     activeSnapPoint,
     controller.contextValue.meta.triggerRef,
     controller.onOpenChange,
@@ -870,14 +772,13 @@ export function ResponsiveInspector<
     isVerticalSnapActive,
     onOpenChange,
     onSnapPointChangeProp,
-    panelActions,
     resolved.surface,
   ])
 
   useNativeOverlayLifecycle({
     isNativeSurface: resolved.surface === "panel",
     open: controller.open,
-    actionsRef: actionsRefProp,
+    actionsRef: controller.actionsRef,
     nativeActions: panelActions,
     onOpenChangeComplete,
   })
@@ -971,7 +872,6 @@ export function ResponsiveInspector<
       registerPanelTitleId,
       registerPanelDescriptionId,
       registerPanelId,
-      registerFooter,
       setContentElement,
       setFocusInsideContent,
       getFocusWasInsideOnClose,
@@ -979,7 +879,6 @@ export function ResponsiveInspector<
     }),
     [
       getFocusWasInsideOnClose,
-      registerFooter,
       registerPanelDescriptionId,
       registerPanelId,
       registerPanelTitleId,
@@ -998,23 +897,15 @@ export function ResponsiveInspector<
       panelId: resolvedPanelId,
       isPanelMounted,
       panelProps,
-      drawerInitialFocus,
-      drawerFinalFocus,
-      sheetInitialFocus,
-      sheetFinalFocus,
       panelTitleId,
       panelDescriptionId,
     }),
     [
-      drawerFinalFocus,
-      drawerInitialFocus,
       isPanelMounted,
       panelDescriptionId,
       panelProps,
       panelTitleId,
       resolvedPanelId,
-      sheetFinalFocus,
-      sheetInitialFocus,
     ],
   )
 
@@ -1031,7 +922,6 @@ export function ResponsiveInspector<
         isVerticalSnapActive,
         isExpanded,
         isAtMinSnapPoint,
-        hasFooter: footerCount > 0,
       },
       actions: {
         setOpen: setOpenAction,
@@ -1047,7 +937,6 @@ export function ResponsiveInspector<
       dismissBehavior,
       edge,
       effectiveSnapPoints,
-      footerCount,
       isAtMinSnapPoint,
       isExpanded,
       isVerticalSnapActive,
@@ -1064,6 +953,16 @@ export function ResponsiveInspector<
   // uncontrolled during zero-unmount `drawer (bottom) <-> drawer (right)` morphs.
   const drawerControlledSnapPoint: InspectorSnapPoint | null =
     isVerticalSnapActive ? activeSnapPoint : null
+
+  const resolvedDrawerDisablePointerDismissal =
+    drawerDisablePointerDismissal ??
+    disablePointerDismissal ??
+    controller.modal === false
+
+  const resolvedSheetDisablePointerDismissal =
+    sheetDisablePointerDismissal ??
+    disablePointerDismissal ??
+    controller.modal === false
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
@@ -1085,21 +984,14 @@ export function ResponsiveInspector<
                   }
                   showSwipeHandle={showSwipeHandle}
                   drawerDisablePointerDismissal={
-                    drawerDisablePointerDismissal ?? disablePointerDismissal
+                    resolvedDrawerDisablePointerDismissal
                   }
                   sheetDisablePointerDismissal={
-                    sheetDisablePointerDismissal ?? disablePointerDismissal
+                    resolvedSheetDisablePointerDismissal
                   }
-                  onDrawerOpenChange={controller.onOpenChange}
-                  onSheetOpenChange={controller.onOpenChange}
-                  onDrawerOpenChangeComplete={
-                    drawerOnOpenChangeComplete ?? onOpenChangeComplete
-                  }
-                  onSheetOpenChangeComplete={
-                    sheetOnOpenChangeComplete ?? onOpenChangeComplete
-                  }
-                  drawerActionsRef={effectiveDrawerActionsRef}
-                  sheetActionsRef={effectiveSheetActionsRef}
+                  onOpenChange={controller.onOpenChange}
+                  onOpenChangeComplete={onOpenChangeComplete}
+                  actionsRef={controller.actionsRef}
                   drawerHandle={drawerHandle}
                   sheetHandle={sheetHandle}
                   triggerId={controller.triggerId}
@@ -1108,8 +1000,6 @@ export function ResponsiveInspector<
                     ...guardedSnapPointsProps,
                     snapPoint: drawerControlledSnapPoint,
                   }}
-                  drawerRestProps={restDrawerProps}
-                  sheetRestProps={restSheetProps}
                 >
                   {renderedChildren}
                 </ResponsiveAdaptedOverlayRoot>

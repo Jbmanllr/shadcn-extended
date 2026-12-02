@@ -465,8 +465,47 @@ describe("ResponsiveContextMenu SSR", () => {
       </ResponsiveOverlayProvider>,
     )
 
-    expect(closeHtml).toMatch(
-      /<span[^>]*data-slot="responsive-context-menu-close"[^>]*role="button"[^>]*tabindex="0"[^>]*>Dismiss<\/span>/,
+    // Close renders null inside native role="menu" on "context-menu"
+    expect(closeHtml).toBe("")
+  })
+
+  it("accepts closeParentOnEsc on ResponsiveContextMenu root across native and adapted Surfaces", () => {
+    const nativeHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg" inputCapability="fine">
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+          closeParentOnEsc
+        >
+          <ResponsiveContextMenuTrigger>
+            <span>Row with closeParentOnEsc</span>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
     )
+
+    expect(nativeHtml).toContain('data-surface="context-menu"')
+    expect(nativeHtml).toContain("Row with closeParentOnEsc")
+
+    const adaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+          closeParentOnEsc={false}
+        >
+          <ResponsiveContextMenuTrigger>
+            <span>Mobile row with closeParentOnEsc</span>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(adaptedHtml).toContain('data-surface="drawer"')
+    expect(adaptedHtml).toContain("Mobile row with closeParentOnEsc")
   })
 })

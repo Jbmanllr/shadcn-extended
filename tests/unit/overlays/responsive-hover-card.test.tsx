@@ -436,4 +436,134 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
     expect(html).toContain('<div data-custom-desc="yes"')
     expect(html).toContain('data-slot="responsive-hover-card-description"')
   })
+
+  it("preserves all anchor attributes for both element and function render props on adapted ResponsiveLinkHoverCard Surfaces", () => {
+    const surfaces = [
+      {
+        label: "popover",
+        ssrBreakpoint: "md" as const,
+        inputCapability: "coarse" as const,
+        coarseSurface: "popover" as const,
+        expectedSlot: "popover-trigger",
+      },
+      {
+        label: "drawer",
+        ssrBreakpoint: "base" as const,
+        inputCapability: "fine" as const,
+        coarseSurface: "popover" as const,
+        expectedSlot: "drawer-trigger",
+      },
+      {
+        label: "sheet",
+        ssrBreakpoint: "md" as const,
+        inputCapability: "coarse" as const,
+        coarseSurface: { surface: "sheet" as const, edge: "right" as const },
+        expectedSlot: "sheet-trigger",
+      },
+    ]
+
+    for (const surfaceCase of surfaces) {
+      const elementRenderHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint={surfaceCase.ssrBreakpoint}
+          inputCapability={surfaceCase.inputCapability}
+        >
+          <ResponsiveLinkHoverCard
+            responsive="md"
+            coarseSurface={surfaceCase.coarseSurface}
+          >
+            <ResponsiveHoverCardTrigger
+              href="https://example.com/spec"
+              target="_blank"
+              rel="noopener noreferrer"
+              download="spec.pdf"
+              hrefLang="en-US"
+              ping="https://example.com/ping"
+              referrerPolicy="no-referrer"
+              render={<a data-kind="element-link" />}
+            >
+              Element link
+            </ResponsiveHoverCardTrigger>
+          </ResponsiveLinkHoverCard>
+        </ResponsiveProvider>,
+      )
+
+      expect(elementRenderHtml).toContain(
+        `data-slot="${surfaceCase.expectedSlot}"`,
+      )
+      expect(elementRenderHtml).toContain('data-kind="element-link"')
+      expect(elementRenderHtml).toContain('href="https://example.com/spec"')
+      expect(elementRenderHtml).toContain('target="_blank"')
+      expect(elementRenderHtml).toContain('rel="noopener noreferrer"')
+      expect(elementRenderHtml).toContain('download="spec.pdf"')
+      expect(elementRenderHtml).toContain('hrefLang="en-US"')
+      expect(elementRenderHtml).toContain('ping="https://example.com/ping"')
+      expect(elementRenderHtml).toContain('referrerPolicy="no-referrer"')
+
+      const functionRenderHtml = renderToString(
+        <ResponsiveProvider
+          ssrBreakpoint={surfaceCase.ssrBreakpoint}
+          inputCapability={surfaceCase.inputCapability}
+        >
+          <ResponsiveLinkHoverCard
+            responsive="md"
+            coarseSurface={surfaceCase.coarseSurface}
+          >
+            <ResponsiveHoverCardTrigger
+              href="https://example.com/fn-spec"
+              target="_blank"
+              rel="noopener noreferrer"
+              download="fn-spec.pdf"
+              hrefLang="fr"
+              ping="https://example.com/fn-ping"
+              referrerPolicy="origin"
+              render={(props, state) => (
+                <a
+                  {...props}
+                  data-kind="function-link"
+                  data-state-open={String(state.open)}
+                />
+              )}
+            >
+              Function link
+            </ResponsiveHoverCardTrigger>
+          </ResponsiveLinkHoverCard>
+        </ResponsiveProvider>,
+      )
+
+      expect(functionRenderHtml).toContain(
+        `data-slot="${surfaceCase.expectedSlot}"`,
+      )
+      expect(functionRenderHtml).toContain('data-kind="function-link"')
+      expect(functionRenderHtml).toContain('data-state-open="false"')
+      expect(functionRenderHtml).toContain('href="https://example.com/fn-spec"')
+      expect(functionRenderHtml).toContain('target="_blank"')
+      expect(functionRenderHtml).toContain('rel="noopener noreferrer"')
+      expect(functionRenderHtml).toContain('download="fn-spec.pdf"')
+      expect(functionRenderHtml).toContain('hrefLang="fr"')
+      expect(functionRenderHtml).toContain('ping="https://example.com/fn-ping"')
+      expect(functionRenderHtml).toContain('referrerPolicy="origin"')
+    }
+  })
+
+  it("preserves explicit anchor attributes on element render over trigger fallback attributes matching native hover-card", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="coarse">
+        <ResponsiveLinkHoverCard responsive="md" coarseSurface="popover">
+          <ResponsiveHoverCardTrigger
+            href="https://example.com/fallback"
+            target="_blank"
+            rel="noopener"
+            render={<a href="https://example.com/explicit" />}
+          >
+            Override link
+          </ResponsiveHoverCardTrigger>
+        </ResponsiveLinkHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('href="https://example.com/explicit"')
+    expect(html).toContain('target="_blank"')
+    expect(html).toContain('rel="noopener"')
+  })
 })

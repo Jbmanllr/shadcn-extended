@@ -13,6 +13,7 @@ import {
 } from "react"
 import { cn } from "cn"
 import {
+  createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
   type ResponsiveOverlayChangeEventDetails,
@@ -135,7 +136,7 @@ export interface ActionSheetEscapeDismissTarget<
     ResponsiveOverlayChangeEventDetails,
 > {
   readonly getDepth: () => number
-  readonly pop: () => boolean
+  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
   readonly onOpenChange?:
     ((open: boolean, details: TDetails) => void) | undefined
 }
@@ -159,7 +160,14 @@ export function interceptActionSheetEscapeDismiss<
     target.getDepth() > 0
   ) {
     details.cancel()
-    target.pop()
+    target.pop(
+      createOverlayChangeEventDetails({
+        reason:
+          details.reason === "close-watcher" ? "close-watcher" : "escape-key",
+        event: details.event,
+        trigger: details.trigger,
+      }),
+    )
     return true
   }
 
@@ -169,14 +177,14 @@ export function interceptActionSheetEscapeDismiss<
 
 export interface ActionSheetDrilldownControllerBinding {
   readonly getDepth: () => number
-  readonly pop: () => boolean
-  readonly reset: () => void
+  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
+  readonly reset: (eventDetails?: ResponsiveOverlayChangeEventDetails) => void
 }
 
 export interface ActionSheetDrilldownController {
   readonly getDepth: () => number
-  readonly pop: () => boolean
-  readonly reset: () => void
+  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
+  readonly reset: (eventDetails?: ResponsiveOverlayChangeEventDetails) => void
   readonly handleSheetOpenChange: <
     TDetails extends ResponsiveOverlayChangeEventDetails,
   >(
@@ -198,9 +206,10 @@ export function useActionSheetDrilldownController(): ActionSheetDrilldownControl
 
   return useMemo<ActionSheetDrilldownController>(() => {
     const getDepth = () => bindingRef.current?.getDepth() ?? 0
-    const pop = () => bindingRef.current?.pop() ?? false
-    const reset = () => {
-      bindingRef.current?.reset()
+    const pop = (eventDetails?: ResponsiveOverlayChangeEventDetails) =>
+      bindingRef.current?.pop(eventDetails) ?? false
+    const reset = (eventDetails?: ResponsiveOverlayChangeEventDetails) => {
+      bindingRef.current?.reset(eventDetails)
     }
 
     return {
@@ -218,7 +227,13 @@ export function useActionSheetDrilldownController(): ActionSheetDrilldownControl
           },
         )
         if (!intercepted && !nextOpen && !details.isCanceled) {
-          reset()
+          reset(
+            createOverlayChangeEventDetails({
+              reason: details.reason,
+              event: details.event,
+              trigger: details.trigger,
+            }),
+          )
         }
         return intercepted
       },
@@ -232,25 +247,6 @@ export function useActionSheetDrilldownController(): ActionSheetDrilldownControl
       },
     }
   }, [])
-}
-
-/**
- * Resets an `ActionSheetDrilldownController` strictly when `surface` actually
- * changes across renders — never on initial mount, so `defaultOpen` /
- * controlled `open={true}` submenus on Sheet are preserved on mount.
- */
-export function useSafeDrilldownReset(
-  drilldownController: ActionSheetDrilldownController,
-  surface: string,
-): void {
-  const prevSurfaceRef = useRef<string>(surface)
-
-  useIsomorphicLayoutEffect(() => {
-    if (prevSurfaceRef.current !== surface) {
-      prevSurfaceRef.current = surface
-      drilldownController.reset()
-    }
-  }, [drilldownController, surface])
 }
 
 export interface UseMenuAdaptedOpenChangeHandlersOptions<
@@ -502,8 +498,12 @@ export interface ActionSheetDrilldownEntry {
   readonly id: string
   readonly title: string
   readonly triggerElement: HTMLElement | null
-  readonly onRequestClose?: (() => void) | undefined
-  readonly onAfterClose?: (() => void) | undefined
+  readonly onRequestClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+  readonly onBeforeClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+  readonly onAfterClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
 }
 
 export interface ActionSheetDrilldownRemoveOptions {
@@ -519,12 +519,12 @@ export interface ActionSheetDrilldownState {
 
 export interface ActionSheetDrilldownActions {
   readonly push: (entry: ActionSheetDrilldownEntry) => void
-  readonly pop: () => boolean
+  readonly pop: (eventDetails?: ResponsiveOverlayChangeEventDetails) => boolean
   readonly remove: (
     id: string,
     options?: ActionSheetDrilldownRemoveOptions,
   ) => boolean
-  readonly reset: () => void
+  readonly reset: (eventDetails?: ResponsiveOverlayChangeEventDetails) => void
 }
 
 export interface ActionSheetDrilldownMeta {
@@ -567,8 +567,12 @@ const EMPTY_DRILLDOWN_PATH: readonly ActionSheetDrilldownEntry[] =
 interface StoredDrilldownEntry {
   readonly id: string
   readonly title: string
-  readonly onRequestClose?: (() => void) | undefined
-  readonly onAfterClose?: (() => void) | undefined
+  readonly onRequestClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+  readonly onBeforeClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+  readonly onAfterClose?:
+    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
 }
 
 export interface ActionSheetDrilldownProviderProps {
@@ -651,6 +655,7 @@ export function ActionSheetDrilldownProvider({
         title: entry.title,
         triggerElement: null,
         onRequestClose: entry.onRequestClose,
+        onBeforeClose: entry.onBeforeClose,
         onAfterClose: entry.onAfterClose,
       })),
     [effectiveStoredPath],
@@ -774,6 +779,7 @@ export function ActionSheetDrilldownProvider({
         id: entry.id,
         title: entry.title,
         onRequestClose: entry.onRequestClose,
+        onBeforeClose: entry.onBeforeClose,
         onAfterClose: entry.onAfterClose,
       }
 
@@ -801,38 +807,52 @@ export function ActionSheetDrilldownProvider({
     [isControlled],
   )
 
-  const pop = useCallback((): boolean => {
-    const currentPath = effectivePathRef.current
-    if (currentPath.length === 0) {
-      return false
-    }
-    const popped = currentPath[currentPath.length - 1]
-    if (popped?.onRequestClose !== undefined) {
-      popped.onRequestClose()
-      return true
-    }
-
-    pendingPopFocusRef.current =
-      popped !== undefined
-        ? (triggerElementsRef.current.get(popped.id) ?? null)
-        : null
-
-    if (currentPath.length === 1) {
-      if (!isControlled) {
-        effectivePathRef.current = EMPTY_DRILLDOWN_PATH
-        setInternalPath(EMPTY_DRILLDOWN_PATH)
+  const pop = useCallback(
+    (eventDetails?: ResponsiveOverlayChangeEventDetails): boolean => {
+      const currentPath = effectivePathRef.current
+      if (currentPath.length === 0) {
+        return false
       }
-      popped?.onAfterClose?.()
-      onRootSectionChangeRef.current?.(null)
-      return true
-    }
+      const popped = currentPath[currentPath.length - 1]
+      const closeDetails =
+        eventDetails ??
+        createOverlayChangeEventDetails({ reason: "close-press" })
 
-    const nextPath = currentPath.slice(0, -1)
-    effectivePathRef.current = nextPath
-    setInternalPath(nextPath)
-    popped?.onAfterClose?.()
-    return true
-  }, [isControlled])
+      if (popped?.onRequestClose !== undefined) {
+        popped.onRequestClose(closeDetails)
+        return !closeDetails.isCanceled
+      }
+
+      if (popped?.onBeforeClose !== undefined) {
+        popped.onBeforeClose(closeDetails)
+        if (closeDetails.isCanceled) {
+          return false
+        }
+      }
+
+      pendingPopFocusRef.current =
+        popped !== undefined
+          ? (triggerElementsRef.current.get(popped.id) ?? null)
+          : null
+
+      if (currentPath.length === 1) {
+        if (!isControlled) {
+          effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+          setInternalPath(EMPTY_DRILLDOWN_PATH)
+        }
+        popped?.onAfterClose?.(closeDetails)
+        onRootSectionChangeRef.current?.(null)
+        return true
+      }
+
+      const nextPath = currentPath.slice(0, -1)
+      effectivePathRef.current = nextPath
+      setInternalPath(nextPath)
+      popped?.onAfterClose?.(closeDetails)
+      return true
+    },
+    [isControlled],
+  )
 
   const remove = useCallback(
     (
@@ -848,6 +868,7 @@ export function ActionSheetDrilldownProvider({
         return false
       }
       const shouldNotify = options?.notify ?? true
+      const closeDetails = createOverlayChangeEventDetails({ reason: "none" })
       const removedEntries = currentPath.slice(index)
       const removed = currentPath[index]
       pendingPopFocusRef.current =
@@ -862,7 +883,8 @@ export function ActionSheetDrilldownProvider({
         }
         if (shouldNotify) {
           for (let i = removedEntries.length - 1; i >= 0; i -= 1) {
-            removedEntries[i]?.onAfterClose?.()
+            removedEntries[i]?.onBeforeClose?.(closeDetails)
+            removedEntries[i]?.onAfterClose?.(closeDetails)
           }
           onRootSectionChangeRef.current?.(null)
         }
@@ -874,7 +896,8 @@ export function ActionSheetDrilldownProvider({
       setInternalPath(nextPath)
       if (shouldNotify) {
         for (let i = removedEntries.length - 1; i >= 0; i -= 1) {
-          removedEntries[i]?.onAfterClose?.()
+          removedEntries[i]?.onBeforeClose?.(closeDetails)
+          removedEntries[i]?.onAfterClose?.(closeDetails)
         }
       }
       return true
@@ -882,26 +905,32 @@ export function ActionSheetDrilldownProvider({
     [isControlled],
   )
 
-  const reset = useCallback(() => {
-    const currentPath = effectivePathRef.current
-    pendingPopFocusRef.current = null
-    pendingPushFocusIdRef.current = null
-    effectivePathRef.current = EMPTY_DRILLDOWN_PATH
-    setInternalPath(EMPTY_DRILLDOWN_PATH)
+  const reset = useCallback(
+    (eventDetails?: ResponsiveOverlayChangeEventDetails) => {
+      const currentPath = effectivePathRef.current
+      const closeDetails =
+        eventDetails ?? createOverlayChangeEventDetails({ reason: "none" })
+      pendingPopFocusRef.current = null
+      pendingPushFocusIdRef.current = null
+      effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+      setInternalPath(EMPTY_DRILLDOWN_PATH)
 
-    for (let i = currentPath.length - 1; i >= 0; i -= 1) {
-      const entry = currentPath[i]
-      if (entry?.onRequestClose !== undefined) {
-        entry.onRequestClose()
-      } else {
-        entry?.onAfterClose?.()
+      for (let i = currentPath.length - 1; i >= 0; i -= 1) {
+        const entry = currentPath[i]
+        if (entry?.onRequestClose !== undefined) {
+          entry.onRequestClose(closeDetails)
+        } else {
+          entry?.onBeforeClose?.(closeDetails)
+          entry?.onAfterClose?.(closeDetails)
+        }
       }
-    }
 
-    if (!isControlled && currentPath.length > 0) {
-      onRootSectionChangeRef.current?.(null)
-    }
-  }, [isControlled])
+      if (!isControlled && currentPath.length > 0) {
+        onRootSectionChangeRef.current?.(null)
+      }
+    },
+    [isControlled],
+  )
 
   useIsomorphicLayoutEffect(() => {
     if (resolvedController === null) {

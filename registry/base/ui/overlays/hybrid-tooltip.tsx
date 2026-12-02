@@ -151,7 +151,10 @@ const defaultProviderContext: HybridTooltipProviderContextValue = Object.freeze(
 const HybridTooltipProviderContext =
   createContext<HybridTooltipProviderContextValue>(defaultProviderContext)
 
+type HybridTooltipRootKind = "hybrid" | "action"
+
 interface HybridTooltipContextValue {
+  readonly rootKind: HybridTooltipRootKind
   readonly surface: HybridTooltipSurface
   readonly disabled: boolean
   readonly triggerId?: string | undefined
@@ -303,6 +306,7 @@ export function HybridTooltip({
 
   const contextValue = useMemo<HybridTooltipContextValue>(
     () => ({
+      rootKind: "hybrid",
       surface: resolvedSurface,
       disabled,
       triggerId,
@@ -355,6 +359,7 @@ export function HybridActionTooltip<Payload = unknown>({
 }: HybridActionTooltipProps<Payload>) {
   const contextValue = useMemo<HybridTooltipContextValue>(
     () => ({
+      rootKind: "action",
       surface: "tooltip",
       disabled,
     }),
@@ -371,13 +376,94 @@ export function HybridActionTooltip<Payload = unknown>({
   )
 }
 
-export interface HybridTooltipTriggerProps<Payload = unknown> extends Omit<
+export type HybridActionTooltipTriggerProps<Payload = unknown> =
+  TooltipPrimitive.Trigger.Props<Payload>
+
+/**
+ * Tooltip-only trigger intended strictly for `HybridActionTooltip` and detached
+ * `Tooltip.Handle<Payload>` usage so typed handles and payloads are never
+ * silently dropped on coarse touch devices. Only falls back to `PopoverTrigger`
+ * as a dev-warned crash guard when misused inside `<HybridTooltip>` without a
+ * `handle`.
+ */
+export function HybridActionTooltipTrigger<Payload = unknown>({
+  handle,
+  payload,
+  id: idProp,
+  delay,
+  closeDelay,
+  closeOnClick,
+  disabled: disabledProp,
+  ...props
+}: HybridActionTooltipTriggerProps<Payload>) {
+  const context = use(HybridTooltipContext)
+  const warnedHybridNestingRef = useRef(false)
+
+  if (context === null && handle === undefined) {
+    throw new Error(
+      "HybridActionTooltipTrigger must be used within HybridActionTooltip or provided with a Tooltip handle.",
+    )
+  }
+
+  const isNestedInsideHybridTooltip = context?.rootKind === "hybrid"
+
+  useEffect(() => {
+    if (
+      !isDevEnvironment() ||
+      !isNestedInsideHybridTooltip ||
+      warnedHybridNestingRef.current
+    ) {
+      return
+    }
+    warnedHybridNestingRef.current = true
+    console.warn(
+      "[shadcn-extended] HybridActionTooltipTrigger: Mounted inside <HybridTooltip>. <HybridTooltip> can adapt to a Popover Surface where TooltipTrigger and Tooltip.Handle are unsupported. Use <HybridTooltipTrigger> inside <HybridTooltip>, or pair <HybridActionTooltipTrigger> with <HybridActionTooltip>.",
+    )
+  }, [isNestedInsideHybridTooltip])
+
+  const effectiveDisabled =
+    handle === undefined && context !== null
+      ? (disabledProp ?? context.disabled)
+      : disabledProp
+
+  if (
+    isNestedInsideHybridTooltip &&
+    context.surface === "popover" &&
+    handle === undefined
+  ) {
+    return (
+      <PopoverTrigger
+        id={idProp ?? context.triggerId}
+        delay={delay}
+        closeDelay={closeDelay}
+        openOnHover={!effectiveDisabled}
+        data-surface="popover"
+        data-trigger-disabled={effectiveDisabled ? "" : undefined}
+        {...props}
+      />
+    )
+  }
+
+  return (
+    <TooltipTrigger
+      id={idProp}
+      handle={handle as TooltipPrimitive.Handle<unknown> | undefined}
+      payload={payload}
+      delay={delay}
+      closeDelay={closeDelay}
+      closeOnClick={closeOnClick}
+      disabled={effectiveDisabled}
+      data-surface="tooltip"
+      {...props}
+    />
+  )
+}
+
+export interface HybridTooltipTriggerProps extends Omit<
   ComponentProps<"button">,
   "className" | "style" | "ref" | "disabled"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
-  readonly handle?: TooltipPrimitive.Handle<Payload> | undefined
-  readonly payload?: Payload | undefined
   readonly delay?: number | undefined
   readonly closeDelay?: number | undefined
   readonly closeOnClick?: boolean | undefined
@@ -398,9 +484,7 @@ export interface HybridTooltipTriggerProps<Payload = unknown> extends Omit<
     | undefined
 }
 
-export function HybridTooltipTrigger<Payload = unknown>({
-  handle,
-  payload,
+export function HybridTooltipTrigger({
   id: idProp,
   delay,
   closeDelay,
@@ -412,20 +496,20 @@ export function HybridTooltipTrigger<Payload = unknown>({
   render,
   ref,
   ...props
-}: HybridTooltipTriggerProps<Payload>) {
+}: HybridTooltipTriggerProps) {
   const context = use(HybridTooltipContext)
   const providerContext = use(HybridTooltipProviderContext)
   const triggerElementRef = useRef<HTMLElement | null>(null)
   const warnedTapInterceptionRef = useRef(false)
 
-  if (context === null && handle === undefined) {
+  if (context === null) {
     throw new Error(
-      "HybridTooltipTrigger must be used within HybridTooltip or HybridActionTooltip (or provided with a Tooltip handle).",
+      "HybridTooltipTrigger must be used within HybridTooltip or HybridActionTooltip. For detached Tooltip.Handle triggers, use HybridActionTooltipTrigger.",
     )
   }
 
-  const surface: HybridTooltipSurface = context?.surface ?? "tooltip"
-  const registerTriggerId = context?.registerTriggerId
+  const surface: HybridTooltipSurface = context.surface
+  const registerTriggerId = context.registerTriggerId
   const staticInteractiveTarget =
     isDevEnvironment() && surface === "popover"
       ? hasInteractiveRenderWarningTarget(
@@ -480,8 +564,8 @@ export function HybridTooltipTrigger<Payload = unknown>({
     [ref],
   )
 
-  const isTriggerDisabled = disabledProp ?? context?.disabled ?? false
-  const isPopupDisabled = Boolean(context?.disabled || isTriggerDisabled)
+  const isTriggerDisabled = disabledProp ?? context.disabled
+  const isPopupDisabled = Boolean(context.disabled || isTriggerDisabled)
 
   const handlePopoverClick = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
@@ -502,7 +586,7 @@ export function HybridTooltipTrigger<Payload = unknown>({
     return (
       <PopoverTrigger
         ref={assignPopoverRef}
-        id={idProp ?? context?.triggerId}
+        id={idProp ?? context.triggerId}
         nativeButton={nativeButton}
         openOnHover={isPopupDisabled ? false : openOnHover}
         delay={effectiveDelay}
@@ -520,12 +604,10 @@ export function HybridTooltipTrigger<Payload = unknown>({
     <TooltipTrigger
       ref={assignTooltipRef}
       id={idProp}
-      handle={handle as TooltipPrimitive.Handle<unknown> | undefined}
-      payload={payload}
       delay={delay}
       closeDelay={closeDelay}
       closeOnClick={closeOnClick}
-      disabled={context !== null ? isTriggerDisabled : disabledProp}
+      disabled={isTriggerDisabled}
       onClick={onClick}
       render={render}
       data-surface="tooltip"

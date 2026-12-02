@@ -40,28 +40,17 @@ import {
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
-  useSafeDrilldownReset,
   type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
-  type ResponsiveMenuCheckboxItemProps,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
-  type ResponsiveMenuGroupProps,
   type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
-  type ResponsiveMenuLabelProps,
-  type ResponsiveMenuRadioGroupProps,
-  type ResponsiveMenuRadioItemProps,
   type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSeparatorProps,
-  type ResponsiveMenuShortcutProps,
-  type ResponsiveMenuSubContentProps,
-  type ResponsiveMenuSubProps,
-  type ResponsiveMenuSubTriggerProps,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -251,8 +240,6 @@ export function ResponsiveDropdownMenu<
     anchored: surface === "dropdown",
     inlineTriggerIds,
   })
-
-  useSafeDrilldownReset(drilldownController, surface)
 
   const {
     resolvedAnchorTriggerId: resolvedDropdownAnchorId,
@@ -591,45 +578,8 @@ export function ResponsiveDropdownMenuContent({
   )
 }
 
-export type ResponsiveDropdownMenuGroupProps = ResponsiveMenuGroupProps
-export type ResponsiveDropdownMenuLabelProps = ResponsiveMenuLabelProps
-export type ResponsiveDropdownMenuItemState = ResponsiveMenuItemState
-export type ResponsiveDropdownMenuSelectableItemState =
-  ResponsiveMenuSelectableItemState
-export type ResponsiveDropdownMenuSubTriggerState =
-  ResponsiveMenuSubTriggerState
-export type ResponsiveDropdownMenuItemProps = ResponsiveMenuItemProps
-export type ResponsiveDropdownMenuCheckboxItemProps =
-  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
-export type ResponsiveDropdownMenuRadioGroupProps =
-  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
-export type ResponsiveDropdownMenuRadioItemProps = ResponsiveMenuRadioItemProps
-export type ResponsiveDropdownMenuSeparatorProps = ResponsiveMenuSeparatorProps
-export type ResponsiveDropdownMenuShortcutProps = ResponsiveMenuShortcutProps
-export type ResponsiveDropdownMenuSubProps = ResponsiveMenuSubProps<
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->
-export type ResponsiveDropdownMenuSubTriggerProps =
-  ResponsiveMenuSubTriggerProps
-export type ResponsiveDropdownMenuSubContentProps =
-  ResponsiveMenuSubContentProps
-export type ResponsiveDropdownMenuHeaderProps = ResponsiveMenuHeaderProps
-export type ResponsiveDropdownMenuTitleProps = ResponsiveMenuTitleProps
-export type ResponsiveDropdownMenuDescriptionProps =
-  ResponsiveMenuDescriptionProps
-export type ResponsiveDropdownMenuFooterProps = ResponsiveMenuFooterProps
-export type ResponsiveDropdownMenuCloseProps = ResponsiveMenuCloseProps
-
-const dropdownMenuParts = createResponsiveMenuParts<
-  "dropdown",
-  MenuPrimitive.CheckboxItem.ChangeEventDetails,
-  MenuPrimitive.RadioGroup.ChangeEventDetails,
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->({
+const dropdownMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
-  nativeCloseSlot: "responsive-dropdown-menu-close",
   defaultSubContentAlignOffset: -3,
   primitives: {
     Group: DropdownMenuGroup,
@@ -662,3 +612,50 @@ export const ResponsiveDropdownMenuTitle = dropdownMenuParts.Title
 export const ResponsiveDropdownMenuDescription = dropdownMenuParts.Description
 export const ResponsiveDropdownMenuFooter = dropdownMenuParts.Footer
 export const ResponsiveDropdownMenuClose = dropdownMenuParts.Close
+
+export type ResponsiveDropdownMenuGroupProps = ComponentProps<
+  typeof ResponsiveDropdownMenuGroup
+>
+export type ResponsiveDropdownMenuLabelProps = ComponentProps<
+  typeof ResponsiveDropdownMenuLabel
+>
+export type ResponsiveDropdownMenuItemState = ResponsiveMenuItemState
+export type ResponsiveDropdownMenuSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveDropdownMenuSubTriggerState =
+  ResponsiveMenuSubTriggerState
+export type ResponsiveDropdownMenuSubContentState =
+  ResponsiveMenuSubContentState
+export type ResponsiveDropdownMenuItemProps = ComponentProps<
+  typeof ResponsiveDropdownMenuItem
+>
+export type ResponsiveDropdownMenuCheckboxItemProps = ComponentProps<
+  typeof ResponsiveDropdownMenuCheckboxItem
+>
+export type ResponsiveDropdownMenuRadioGroupProps = ComponentProps<
+  typeof ResponsiveDropdownMenuRadioGroup
+>
+export type ResponsiveDropdownMenuRadioItemProps = ComponentProps<
+  typeof ResponsiveDropdownMenuRadioItem
+>
+export type ResponsiveDropdownMenuSeparatorProps = ComponentProps<
+  typeof ResponsiveDropdownMenuSeparator
+>
+export type ResponsiveDropdownMenuShortcutProps = ComponentProps<
+  typeof ResponsiveDropdownMenuShortcut
+>
+export type ResponsiveDropdownMenuSubProps = ComponentProps<
+  typeof ResponsiveDropdownMenuSub
+>
+export type ResponsiveDropdownMenuSubTriggerProps = ComponentProps<
+  typeof ResponsiveDropdownMenuSubTrigger
+>
+export type ResponsiveDropdownMenuSubContentProps = ComponentProps<
+  typeof ResponsiveDropdownMenuSubContent
+>
+export type ResponsiveDropdownMenuHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveDropdownMenuTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveDropdownMenuDescriptionProps =
+  ResponsiveMenuDescriptionProps
+export type ResponsiveDropdownMenuFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveDropdownMenuCloseProps = ResponsiveMenuCloseProps

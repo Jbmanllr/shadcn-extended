@@ -10,6 +10,7 @@ import { HybridTooltipDemo } from "../../../registry/base/examples/overlays/hybr
 import { Button } from "@/components/ui/button"
 import {
   HybridActionTooltip,
+  HybridActionTooltipTrigger,
   HybridTooltip,
   HybridTooltipContent,
   HybridTooltipProvider,
@@ -455,14 +456,14 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
           <HybridTooltipContent>Navigate to target</HybridTooltipContent>
         </HybridActionTooltip>
 
-        <HybridTooltipTrigger
+        <HybridActionTooltipTrigger
           handle={detachedHandle}
           payload={{ label: "Detached payload copy" }}
           delay={0}
           render={<Button variant="outline" />}
         >
           Detached trigger
-        </HybridTooltipTrigger>
+        </HybridActionTooltipTrigger>
         <HybridActionTooltip handle={detachedHandle}>
           {({ payload }) => (
             <HybridTooltipContent>
@@ -850,5 +851,127 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
 
     await demoView.unmount()
+  })
+
+  it("supports typed Tooltip.Handle payloads on HybridActionTooltipTrigger and warns once in dev when nested inside HybridTooltip", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const handle = TooltipPrimitive.createHandle<{
+      readonly shortcut: string
+    }>()
+
+    const validView = await render(
+      <main className="flex items-center gap-6 p-24">
+        <HybridActionTooltipTrigger
+          handle={handle}
+          payload={{ shortcut: "Cmd+S" }}
+          delay={0}
+          render={<Button variant="outline" />}
+        >
+          Save action
+        </HybridActionTooltipTrigger>
+        <HybridActionTooltipTrigger
+          handle={handle}
+          payload={{ shortcut: "Cmd+K" }}
+          delay={0}
+          render={<Button variant="outline" />}
+        >
+          Command action
+        </HybridActionTooltipTrigger>
+        <HybridActionTooltip handle={handle}>
+          {({ payload }) => (
+            <HybridTooltipContent>
+              {payload?.shortcut ?? "None"}
+            </HybridTooltipContent>
+          )}
+        </HybridActionTooltip>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Save action" }).hover()
+      await expect
+        .element(page.getByText("Cmd+S"))
+        .toHaveAttribute("data-surface", "tooltip")
+
+      await page.getByRole("button", { name: "Command action" }).hover()
+      await expect
+        .element(page.getByText("Cmd+K"))
+        .toHaveAttribute("data-surface", "tooltip")
+
+      expect((await runPortalAxe()).violations).toEqual([])
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await validView.unmount()
+    }
+
+    // Misuse: HybridActionTooltipTrigger nested inside HybridTooltip emits a one-time dev warning on both tooltip and popover surfaces without throwing.
+    warnSpy.mockClear()
+    const nestedView = await render(
+      <main className="flex items-center gap-6 p-24">
+        <HybridTooltip surface="tooltip">
+          <HybridActionTooltipTrigger
+            delay={0}
+            render={<Button variant="outline" />}
+          >
+            Nested on tooltip
+          </HybridActionTooltipTrigger>
+          <HybridTooltipContent>Nested tooltip body</HybridTooltipContent>
+        </HybridTooltip>
+
+        <HybridTooltip surface="popover">
+          <HybridActionTooltipTrigger
+            delay={0}
+            render={<Button variant="outline" />}
+          >
+            Nested on popover
+          </HybridActionTooltipTrigger>
+          <HybridTooltipContent>Nested popover body</HybridTooltipContent>
+        </HybridTooltip>
+      </main>,
+    )
+
+    try {
+      await nextFrames(3)
+      const nestingWarnings = warnSpy.mock.calls
+        .map(([msg]) => String(msg))
+        .filter((msg) => msg.includes("HybridActionTooltipTrigger"))
+      expect(nestingWarnings).toHaveLength(2)
+
+      // Re-rendering does not emit duplicate warnings
+      await nestedView.rerender(
+        <main className="flex items-center gap-6 p-24">
+          <HybridTooltip surface="tooltip">
+            <HybridActionTooltipTrigger
+              delay={0}
+              render={<Button variant="outline" />}
+            >
+              Nested on tooltip updated
+            </HybridActionTooltipTrigger>
+            <HybridTooltipContent>Nested tooltip body</HybridTooltipContent>
+          </HybridTooltip>
+
+          <HybridTooltip surface="popover">
+            <HybridActionTooltipTrigger
+              delay={0}
+              render={<Button variant="outline" />}
+            >
+              Nested on popover updated
+            </HybridActionTooltipTrigger>
+            <HybridTooltipContent>Nested popover body</HybridTooltipContent>
+          </HybridTooltip>
+        </main>,
+      )
+      await nextFrames(2)
+      const warningsAfterRerender = warnSpy.mock.calls
+        .map(([msg]) => String(msg))
+        .filter((msg) => msg.includes("HybridActionTooltipTrigger"))
+      expect(warningsAfterRerender).toHaveLength(2)
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      await nestedView.unmount()
+    }
   })
 })

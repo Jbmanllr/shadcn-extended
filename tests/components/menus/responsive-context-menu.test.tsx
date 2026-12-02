@@ -566,6 +566,13 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
                       </ResponsiveContextMenuItem>
                     </ResponsiveContextMenuSubContent>
                   </ResponsiveContextMenuSub>
+                  <ResponsiveContextMenuFooter>
+                    <ResponsiveContextMenuClose
+                      render={<Button variant="outline" />}
+                    >
+                      Dismiss Hybrid
+                    </ResponsiveContextMenuClose>
+                  </ResponsiveContextMenuFooter>
                 </ResponsiveContextMenuContent>
               </ResponsiveContextMenuPortal>
             </ResponsiveContextMenu>
@@ -611,6 +618,15 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     const axeHybrid = await runPortalAxe()
     expect(axeHybrid.violations).toEqual([])
 
+    // Close renders host DrawerClose inside the MobileTrigger fallback portal.
+    const hybridDrawerClose = page.getByRole("button", {
+      name: "Dismiss Hybrid",
+    })
+    await expect.element(hybridDrawerClose).toBeVisible()
+    await expect
+      .element(hybridDrawerClose)
+      .toHaveAttribute("data-slot", "drawer-close")
+
     // Dismiss via Escape -> restores finalFocus to MobileTrigger and preserves Trigger child state.
     await userEvent.keyboard("{Escape}")
     await expect
@@ -631,6 +647,10 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     )!
     await rightClickElement(triggerEl)
     await expect.element(page.getByRole("menu")).toBeVisible()
+    // Close renders null inside native right-clicked role="menu".
+    expect(
+      document.querySelector('[data-slot="context-menu-content"]')?.textContent,
+    ).not.toContain("Dismiss Hybrid")
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() => document.querySelector('[data-slot="context-menu-content"]'))
@@ -980,6 +1000,56 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
       .toBeNull()
 
+    await view.unmount()
+  })
+
+  it("forwards closeParentOnEsc to host ContextMenu on 'context-menu' without warnings or axe violations", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await emulateFineDesktop(1200, 800)
+
+    const view = await render(
+      <main>
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+          closeParentOnEsc
+        >
+          <ResponsiveContextMenuTrigger>
+            <div className="p-6">Context target with closeParentOnEsc</div>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+            <ResponsiveContextMenuSub>
+              <ResponsiveContextMenuSubTrigger>
+                Export
+              </ResponsiveContextMenuSubTrigger>
+              <ResponsiveContextMenuSubContent>
+                <ResponsiveContextMenuItem>CSV</ResponsiveContextMenuItem>
+              </ResponsiveContextMenuSubContent>
+            </ResponsiveContextMenuSub>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </main>,
+    )
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-slot="context-menu-trigger"]',
+    )!
+    await rightClickElement(trigger)
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+
+    const axe = await runPortalAxe()
+    expect(axe.violations).toEqual([])
+
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="context-menu-content"]'))
+      .toBeNull()
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
     await view.unmount()
   })
 })

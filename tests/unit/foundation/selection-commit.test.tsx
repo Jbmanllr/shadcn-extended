@@ -22,6 +22,8 @@ import {
   useSelectionCommitActions,
   useSelectionCommitMeta,
   type SelectionCommitContextValue,
+  type SelectionCommitMeta,
+  type UseSelectionCommitOptions,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 
@@ -168,10 +170,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     meta: {
       activeSurface: "drawer",
       edge: "bottom",
-      hasVirtualKeyboardProvider: true,
-      dismissPolicy: "discard",
-      initialFocusRef: { current: null },
-      popupRef: { current: null },
     },
   })
 
@@ -233,7 +231,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
         ...base.meta,
         activeSurface: "native",
         edge: undefined,
-        hasVirtualKeyboardProvider: false,
       },
     }
 
@@ -299,8 +296,36 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(typeof captured!.setCommittedValue).toBe("function")
     expect(splitActionsMatches).toBe(true)
     expect(splitMetaMatches).toBe(true)
+    expect(Object.keys(captured!.meta).sort()).toEqual([
+      "activeSurface",
+      "edge",
+    ])
     expect(SelectionCommitActionsContext).toBeDefined()
     expect(SelectionCommitMetaContext).toBeDefined()
+  })
+
+  it("narrows SelectionCommitMeta to { activeSurface, edge } and omits initialFocusRef/popupRef from UseSelectionCommitOptions", () => {
+    const validMeta: SelectionCommitMeta = {
+      activeSurface: "drawer",
+      edge: "bottom",
+    }
+    const invalidMeta: SelectionCommitMeta = {
+      activeSurface: "drawer",
+      edge: "bottom",
+      // @ts-expect-error SelectionCommitMeta only exposes activeSurface and edge
+      hasVirtualKeyboardProvider: true,
+    }
+    const invalidOptions: UseSelectionCommitOptions<string[]> = {
+      emptyValue: [],
+      surface: "drawer",
+      dismissPolicy: "discard",
+      // @ts-expect-error UseSelectionCommitOptions no longer accepts initialFocusRef or popupRef
+      popupRef: { current: null },
+    }
+
+    expect(validMeta).toEqual({ activeSurface: "drawer", edge: "bottom" })
+    expect(invalidMeta.activeSurface).toBe("drawer")
+    expect(invalidOptions.dismissPolicy).toBe("discard")
   })
 
   it("falls back cleanly to raw SelectionCommitContext when split contexts are not mounted", () => {

@@ -9,21 +9,16 @@ import {
   type ComponentProps,
   type CSSProperties,
   type FocusEvent,
-  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
-  type SyntheticEvent,
 } from "react"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { mergeProps } from "@base-ui/react/merge-props"
-import type {
-  BaseUIEvent,
-  ComponentRenderFn,
-  HTMLProps,
-} from "@base-ui/react/types"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { XIcon } from "lucide-react"
@@ -43,6 +38,7 @@ import {
   ResponsiveSheetContentShell,
   getDrawerPrimitiveHandle,
   getSheetPrimitiveHandle,
+  resolveFinalFocusTarget,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
   useDetachedOverlayTrigger,
@@ -178,90 +174,6 @@ function resolveShowCloseButton(
   return showCloseButton ?? surface !== "drawer"
 }
 
-function invokeBaseUIEventHandler<TEvent extends SyntheticEvent>(
-  handler: ((event: BaseUIEvent<TEvent>) => void) | undefined,
-  event: TEvent,
-): boolean {
-  if (handler === undefined) {
-    return event.defaultPrevented
-  }
-  let prevented = false
-  const baseUIEvent: BaseUIEvent<TEvent> = Object.create(event, {
-    preventBaseUIHandler: {
-      value: () => {
-        prevented = true
-      },
-    },
-    baseUIHandlerPrevented: {
-      get: () => prevented,
-    },
-  })
-  handler(baseUIEvent)
-  return prevented || baseUIEvent.isDefaultPrevented() || event.defaultPrevented
-}
-
-function buildPanelButtonProps({
-  nativeButton,
-  render,
-  disabled,
-  type,
-  tabIndex,
-}: {
-  readonly nativeButton: boolean | undefined
-  readonly render: unknown
-  readonly disabled: boolean | undefined
-  readonly type: ComponentProps<"button">["type"]
-  readonly tabIndex: number | undefined
-}): {
-  readonly htmlProps: ComponentProps<"button">
-  readonly dataDisabled: "" | undefined
-} {
-  if (nativeButton === false) {
-    return {
-      htmlProps: {
-        role: "button",
-        tabIndex: disabled ? -1 : (tabIndex ?? 0),
-        "aria-disabled": disabled ? "true" : undefined,
-      },
-      dataDisabled: disabled ? "" : undefined,
-    }
-  }
-  if (render === undefined) {
-    return {
-      htmlProps: {
-        type: type ?? "button",
-        disabled,
-        ...(tabIndex !== undefined ? { tabIndex } : {}),
-      },
-      dataDisabled: undefined,
-    }
-  }
-  return {
-    htmlProps: {
-      ...(type !== undefined ? { type } : {}),
-      ...(disabled !== undefined ? { disabled } : {}),
-      ...(tabIndex !== undefined ? { tabIndex } : {}),
-    },
-    dataDisabled: undefined,
-  }
-}
-
-function handleNonNativeButtonKeyDown(
-  event: KeyboardEvent<HTMLButtonElement>,
-  disabled: boolean,
-): void {
-  if (disabled) {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault()
-    }
-    return
-  }
-  if (event.key === "Enter" || event.key === " ") {
-    event.preventDefault()
-    event.currentTarget.click()
-  }
-}
-
 function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   id,
   handle,
@@ -269,16 +181,12 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   isOpen,
   ariaControls,
   onClick,
-  onKeyDown,
   render,
-  nativeButton,
+  nativeButton = true,
   disabled,
-  type,
-  tabIndex,
   className,
   style,
   ref,
-  children,
   onPanelToggle,
   ...rest
 }: Omit<ResponsiveInspectorTriggerProps<Payload>, "payload" | "handle"> & {
@@ -289,7 +197,6 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   readonly onPanelToggle: (event: MouseEvent<HTMLButtonElement>) => void
 }) {
   const isDisabled = Boolean(disabled)
-  const isNonNativeButton = nativeButton === false
   const triggerState: DialogPrimitive.Trigger.State = {
     open: isOpen,
     disabled: isDisabled,
@@ -298,27 +205,13 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
     typeof className === "function" ? className(triggerState) : className
   const resolvedStyle =
     typeof style === "function" ? style(triggerState) : style
-  const resolvedRender: useRender.RenderProp | undefined =
+  const resolvedRender: ButtonPrimitive.Props["render"] =
     typeof render === "function"
       ? (renderProps) => render(renderProps, triggerState)
       : render
 
-  const { htmlProps: buttonAccessibilityProps, dataDisabled } =
-    buildPanelButtonProps({
-      nativeButton,
-      render,
-      disabled,
-      type,
-      tabIndex,
-    })
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (isDisabled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    if (invokeBaseUIEventHandler(onClick, event)) {
+  const handleToggleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.defaultPrevented) {
       return
     }
     if (isDetached && handle !== undefined) {
@@ -337,41 +230,30 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
     onPanelToggle(event)
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (invokeBaseUIEventHandler(onKeyDown, event) || !isNonNativeButton) {
-      return
-    }
-    handleNonNativeButtonKeyDown(event, isDisabled)
-  }
-
-  const mergedButtonProps = mergeProps<"button">(
+  const buttonProps = mergeProps<"button">(
     {
       id,
       "aria-expanded": isOpen,
       "aria-controls": ariaControls,
-      ...buttonAccessibilityProps,
       className: resolvedClassName,
       style: resolvedStyle,
-      onClick: handleClick,
-      onKeyDown: handleKeyDown,
-      children,
+      onClick: handleToggleClick,
     },
-    rest,
+    { ...rest, onClick },
   )
 
-  return useRender({
-    defaultTagName: "button",
-    render: resolvedRender,
-    ref,
-    props: {
-      "data-slot": "responsive-inspector-trigger",
-      "data-surface": "panel",
-      "data-open": isOpen ? "" : undefined,
-      "data-closed": !isOpen ? "" : undefined,
-      "data-disabled": dataDisabled,
-      ...mergedButtonProps,
-    },
-  })
+  return (
+    <ButtonPrimitive
+      data-slot="responsive-inspector-trigger"
+      data-surface="panel"
+      data-popup-open={isOpen ? "" : undefined}
+      ref={ref}
+      disabled={disabled}
+      nativeButton={nativeButton}
+      render={resolvedRender}
+      {...buttonProps}
+    />
+  )
 }
 
 function ResponsiveInspectorTrigger<Payload = unknown>({
@@ -413,17 +295,21 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
 
   const inlineOpen = overlayContext?.state.open ?? false
   const overlaySetOpen = overlayContext?.actions.setOpen
+  const overlaySetTriggerElement = overlayContext?.actions.setTriggerElement
   const internalSetOpen = internalActions?.setOpen
 
   const handlePanelToggle = useCallback(
     (event: MouseEvent<HTMLButtonElement>) => {
+      if (!inlineOpen) {
+        overlaySetTriggerElement?.(event.currentTarget)
+      }
       if (internalSetOpen !== undefined) {
         internalSetOpen(!inlineOpen, "trigger-press", event.nativeEvent)
         return
       }
       overlaySetOpen?.(!inlineOpen)
     },
-    [inlineOpen, internalSetOpen, overlaySetOpen],
+    [inlineOpen, internalSetOpen, overlaySetOpen, overlaySetTriggerElement],
   )
 
   if (surface === "panel") {
@@ -676,7 +562,7 @@ function ResponsiveInspectorContent({
 
   const mergedContentRef = useMergedRefs<HTMLElement>(handlePopupRef, ref)
 
-  const { resolveFinalFocus, triggerRef } = meta
+  const { handle, resolveFinalFocus, triggerRef } = meta
   const nonModalFinalFocus = useCallback<
     Exclude<
       ResponsiveOverlayFinalFocus,
@@ -702,27 +588,13 @@ function ResponsiveInspectorContent({
       if (!shouldRestore) {
         return false
       }
-      const fallback = resolveFinalFocus()
-      if (typeof fallback === "function") {
-        return fallback(interactionType)
-      }
-      if (typeof fallback === "boolean") {
-        return fallback
-      }
-      if (
-        fallback !== undefined &&
-        fallback !== null &&
-        "current" in fallback
-      ) {
-        return fallback.current
-      }
-      const triggerEl = triggerRef.current
-      if (triggerEl !== null && triggerEl.isConnected) {
-        return triggerEl
-      }
-      return true
+      return resolveFinalFocusTarget(
+        resolveFinalFocus(),
+        handle !== undefined ? null : triggerRef.current,
+        interactionType,
+      )
     },
-    [getFocusWasInsideOnClose, resolveFinalFocus, triggerRef],
+    [getFocusWasInsideOnClose, handle, resolveFinalFocus, triggerRef],
   )
 
   const resolvedShowClose = resolveShowCloseButton(showCloseButton, surface)
@@ -752,13 +624,9 @@ function ResponsiveInspectorContent({
   if (surface === "drawer") {
     const resolvedEdge = edge ?? "bottom"
     const effectiveInitialFocus =
-      initialFocus ??
-      panelMeta.drawerInitialFocus ??
-      (isNonModal ? false : undefined)
+      initialFocus ?? (isNonModal ? false : undefined)
     const effectiveFinalFocus =
-      finalFocus ??
-      panelMeta.drawerFinalFocus ??
-      (isNonModal ? nonModalFinalFocus : undefined)
+      finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
 
     return (
       <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
@@ -788,14 +656,9 @@ function ResponsiveInspectorContent({
   }
 
   const resolvedEdge = edge ?? "right"
-  const effectiveInitialFocus =
-    initialFocus ??
-    panelMeta.sheetInitialFocus ??
-    (isNonModal ? false : undefined)
+  const effectiveInitialFocus = initialFocus ?? (isNonModal ? false : undefined)
   const effectiveFinalFocus =
-    finalFocus ??
-    panelMeta.sheetFinalFocus ??
-    (isNonModal ? nonModalFinalFocus : undefined)
+    finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
 
   return (
     <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
@@ -828,28 +691,23 @@ function ResponsiveInspectorHeader({
   const { surface, edge } = useResponsiveInspectorSurface()
   const hasCloseButton = use(ResponsiveInspectorHasCloseButtonContext)
 
-  if (surface === "panel") {
-    return (
-      <div
-        data-slot="responsive-inspector-header"
-        data-surface="panel"
-        className={cn(
-          "flex shrink-0 flex-col gap-0.5 p-4",
-          hasCloseButton && "pe-12",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </div>
-    )
-  }
-
   const clearanceChildren = hasCloseButton ? (
     <div className="flex flex-col gap-0.5 pe-8">{children}</div>
   ) : (
     children
   )
+
+  if (surface === "panel") {
+    return (
+      <SheetHeader
+        data-surface="panel"
+        className={cn("shrink-0", className)}
+        {...props}
+      >
+        {clearanceChildren}
+      </SheetHeader>
+    )
+  }
 
   if (surface === "drawer") {
     return (
@@ -1038,18 +896,12 @@ function ResponsiveInspectorFooter({
   ...props
 }: ResponsiveInspectorFooterProps) {
   const { surface, edge } = useResponsiveInspectorSurface()
-  const { registerFooter } = useResponsiveInspectorInternalActions()
-
-  useIsomorphicLayoutEffect(() => {
-    return registerFooter()
-  }, [registerFooter])
 
   if (surface === "panel") {
     return (
-      <div
-        data-slot="responsive-inspector-footer"
+      <SheetFooter
         data-surface="panel"
-        className={cn("mt-auto flex shrink-0 flex-col gap-2 p-4", className)}
+        className={cn("shrink-0", className)}
         {...props}
       />
     )
@@ -1077,81 +929,35 @@ function ResponsiveInspectorFooter({
 }
 
 function ResponsiveInspectorPanelClose({
-  render,
-  nativeButton,
-  onClick,
-  onKeyDown,
   disabled,
-  type,
-  tabIndex,
-  className,
-  style,
-  children,
+  nativeButton = true,
+  onClick,
   ...props
 }: ResponsiveInspectorCloseProps) {
   const { setOpen } = useResponsiveInspectorInternalActions()
-  const isDisabled = Boolean(disabled)
-  const isNonNativeButton = nativeButton === false
-  const closeState: DialogPrimitive.Close.State = {
-    disabled: isDisabled,
-  }
-  const resolvedStyle =
-    typeof style === "function" ? style(closeState) : (style ?? undefined)
-  const resolvedRender: useRender.RenderProp | undefined =
-    typeof render === "function"
-      ? (renderProps) => render(renderProps, closeState)
-      : render
 
-  const { htmlProps: buttonAccessibilityProps, dataDisabled } =
-    buildPanelButtonProps({
-      nativeButton,
-      render,
-      disabled,
-      type,
-      tabIndex,
-    })
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (isDisabled) {
-      event.preventDefault()
-      event.stopPropagation()
-      return
-    }
-    if (invokeBaseUIEventHandler(onClick, event)) {
+  const handleCloseClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (event.defaultPrevented) {
       return
     }
     setOpen(false, "close-press", event.nativeEvent)
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (invokeBaseUIEventHandler(onKeyDown, event) || !isNonNativeButton) {
-      return
-    }
-    handleNonNativeButtonKeyDown(event, isDisabled)
-  }
-
-  const mergedCloseProps = mergeProps<"button">(
-    {
-      ...buttonAccessibilityProps,
-      className,
-      style: resolvedStyle,
-      onClick: handleClick,
-      onKeyDown: handleKeyDown,
-      children,
-    },
-    props,
+  const mergedClick = mergeProps<"button">(
+    { onClick: handleCloseClick },
+    { onClick },
   )
 
-  return useRender({
-    defaultTagName: "button",
-    render: resolvedRender,
-    props: {
-      "data-slot": "responsive-inspector-close",
-      "data-surface": "panel",
-      "data-disabled": dataDisabled,
-      ...mergedCloseProps,
-    },
-  })
+  return (
+    <ButtonPrimitive
+      data-slot="responsive-inspector-close"
+      data-surface="panel"
+      disabled={disabled}
+      nativeButton={nativeButton}
+      {...props}
+      onClick={mergedClick.onClick}
+    />
+  )
 }
 
 function ResponsiveInspectorClose(props: ResponsiveInspectorCloseProps) {

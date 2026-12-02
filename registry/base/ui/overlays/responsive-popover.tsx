@@ -44,7 +44,7 @@ import {
   resolveOverlayTriggerSurface,
   useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
-  useDevPostOpenCheck,
+  useDevModalPopoverCloseWarning,
   useInlineTriggerRegistry,
   useMergedRefs,
   useOptionalResponsiveOverlay,
@@ -123,12 +123,6 @@ export type ResponsivePopoverHoverProps = Pick<
   PopoverPrimitive.Trigger.Props,
   "openOnHover" | "delay" | "closeDelay"
 >
-
-const POPOVER_DRAWER_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:data-[edge=bottom]:pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
-
-const POPOVER_SHEET_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:data-[edge=bottom]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
 
 interface ResponsivePopoverInternalContextValue {
   readonly hasHandle: boolean
@@ -411,6 +405,7 @@ export interface ResponsivePopoverContentProps
     ResponsivePopoverPositioningProps {
   readonly showCloseButton?: boolean | undefined
   readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsivePopoverPopupState) => CSSProperties | undefined)
@@ -430,6 +425,7 @@ export function ResponsivePopoverContent({
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   style,
   render,
   ref,
@@ -440,21 +436,14 @@ export function ResponsivePopoverContent({
   const popoverPopupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopoverRef = useMergedRefs(popoverPopupRef, ref)
 
-  useDevPostOpenCheck({
-    active: state.open && state.surface === "popover" && state.modal !== false,
-    check: () => {
-      const element = popoverPopupRef.current
-      if (!element) {
-        return false
-      }
-      if (element.querySelector('[data-slot="popover-close"]') !== null) {
-        return false
-      }
-      console.warn(
-        '[shadcn-extended] ResponsivePopover: `modal` is enabled on the "popover" Surface, but no <ResponsivePopoverClose> is mounted inside <ResponsivePopoverContent>. Base UI only enables modal focus trapping on Popover when Popover.Close is rendered inside the popup (you can visually hide it with `className="sr-only"`).',
-      )
-      return true
-    },
+  useDevModalPopoverCloseWarning({
+    open: state.open,
+    surface: state.surface,
+    modal: state.modal,
+    popupRef: popoverPopupRef,
+    componentName: "ResponsivePopover",
+    closeComponentName: "ResponsivePopoverClose",
+    contentComponentName: "ResponsivePopoverContent",
   })
 
   if (state.surface === "popover") {
@@ -486,7 +475,8 @@ export function ResponsivePopoverContent({
         edge={edge}
         componentName="ResponsivePopover"
         innerDataSlot="responsive-popover-inner"
-        innerClassName={POPOVER_DRAWER_INNER_CLASS}
+        padUnstructured
+        innerClassName={innerClassName}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         className={className}
@@ -508,7 +498,8 @@ export function ResponsivePopoverContent({
       showCloseButton={showCloseButton}
       componentName="ResponsivePopover"
       innerDataSlot="responsive-popover-inner"
-      innerClassName={POPOVER_SHEET_INNER_CLASS}
+      padUnstructured
+      innerClassName={innerClassName}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
       className={className}

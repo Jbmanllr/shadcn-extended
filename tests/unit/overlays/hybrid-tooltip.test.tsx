@@ -1,9 +1,11 @@
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
   HybridActionTooltip,
+  HybridActionTooltipTrigger,
   HybridTooltip,
   HybridTooltipContent,
   HybridTooltipProvider,
@@ -175,5 +177,85 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
 
     expect(tooltipOverrideFalseHtml).not.toContain("data-trigger-disabled")
     expect(popoverOverrideFalseHtml).not.toContain("data-trigger-disabled")
+  })
+
+  it("isolates detached Tooltip.Handle and payload strictly to HybridActionTooltipTrigger at compile time and SSR", () => {
+    const typedHandle = TooltipPrimitive.createHandle<{
+      readonly label: string
+    }>()
+
+    const detachedHtml = renderToString(
+      <div>
+        <HybridActionTooltipTrigger
+          handle={typedHandle}
+          payload={{ label: "Archive shortcut" }}
+          render={<Button variant="outline" />}
+        >
+          Detached action
+        </HybridActionTooltipTrigger>
+        <HybridActionTooltip handle={typedHandle}>
+          {({ payload }) => (
+            <HybridTooltipContent>
+              {payload?.label ?? "Fallback"}
+            </HybridTooltipContent>
+          )}
+        </HybridActionTooltip>
+      </div>,
+    )
+
+    expect(detachedHtml).toContain('data-slot="tooltip-trigger"')
+    expect(detachedHtml).toContain('data-surface="tooltip"')
+    expect(detachedHtml).toContain("Detached action")
+
+    const inlineActionHtml = renderToString(
+      <HybridActionTooltip disabled>
+        <HybridActionTooltipTrigger render={<Button variant="outline" />}>
+          Inline action
+        </HybridActionTooltipTrigger>
+        <HybridTooltipContent>Inline tip</HybridTooltipContent>
+      </HybridActionTooltip>,
+    )
+
+    expect(inlineActionHtml).toContain('data-slot="tooltip-trigger"')
+    expect(inlineActionHtml).toContain('data-surface="tooltip"')
+    expect(inlineActionHtml).toContain('data-trigger-disabled=""')
+
+    // Compile-time contract: HybridTooltipTrigger must reject handle and payload props.
+    const verifyRejectedHandleProp = () => (
+      <HybridTooltip>
+        <HybridTooltipTrigger
+          // @ts-expect-error handle is restricted to HybridActionTooltipTrigger
+          handle={typedHandle}
+        >
+          Invalid handle trigger
+        </HybridTooltipTrigger>
+      </HybridTooltip>
+    )
+    const verifyRejectedPayloadProp = () => (
+      <HybridTooltip>
+        <HybridTooltipTrigger
+          // @ts-expect-error payload is restricted to HybridActionTooltipTrigger
+          payload={{ label: "Invalid" }}
+        >
+          Invalid payload trigger
+        </HybridTooltipTrigger>
+      </HybridTooltip>
+    )
+    expect(typeof verifyRejectedHandleProp).toBe("function")
+    expect(typeof verifyRejectedPayloadProp).toBe("function")
+
+    expect(() =>
+      renderToString(
+        <HybridTooltipTrigger>Orphan hybrid trigger</HybridTooltipTrigger>,
+      ),
+    ).toThrow(/HybridTooltipTrigger must be used within/)
+
+    expect(() =>
+      renderToString(
+        <HybridActionTooltipTrigger>
+          Orphan action trigger
+        </HybridActionTooltipTrigger>,
+      ),
+    ).toThrow(/HybridActionTooltipTrigger must be used within/)
   })
 })

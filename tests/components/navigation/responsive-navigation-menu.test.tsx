@@ -1184,4 +1184,694 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
   })
+
+  it("opens nested Drawers and resolves section titles when Trigger and Content are wrapped in custom user components (click and controlled value)", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    function WrappedTrigger({ label }: { readonly label: string }) {
+      return (
+        <ResponsiveNavigationMenuTrigger>
+          {label}
+        </ResponsiveNavigationMenuTrigger>
+      )
+    }
+
+    function WrappedContent({
+      linkHref,
+      linkLabel,
+    }: {
+      readonly linkHref: string
+      readonly linkLabel: string
+    }) {
+      return (
+        <ResponsiveNavigationMenuContent>
+          <ResponsiveNavigationMenuLink href={linkHref}>
+            {linkLabel}
+          </ResponsiveNavigationMenuLink>
+        </ResponsiveNavigationMenuContent>
+      )
+    }
+
+    // 1. Click-opened wrapped items on Drawer (375px)
+    await page.viewport(375, 812)
+    const clickView = await render(
+      <main>
+        <ResponsiveNavigationMenuDrilldown responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Wrapped Drawer
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="wrapped-products">
+              <WrappedTrigger label="Wrapped Products" />
+              <WrappedContent
+                linkHref="#wrapped-analytics"
+                linkLabel="Wrapped Analytics"
+              />
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink href="#direct-pricing">
+                Direct Pricing
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenuDrilldown>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Wrapped Drawer" }).click()
+      const wrappedTrigger = page.getByRole("button", {
+        name: "Wrapped Products",
+      })
+      await expect.element(wrappedTrigger).toBeVisible()
+      await expect
+        .element(page.getByRole("link", { name: "Direct Pricing" }))
+        .toBeVisible()
+
+      await wrappedTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Wrapped Analytics" }))
+        .toBeVisible()
+      await expect
+        .element(page.getByRole("heading", { name: "Wrapped Products" }))
+        .toBeVisible()
+
+      const popups = document.querySelectorAll<HTMLElement>(
+        '[data-slot="drawer-popup"]',
+      )
+      expect(popups.length).toBe(2)
+      await waitForSettled(popups[1]!)
+      const drawerAxe = await runAxe(document.body)
+      expect(drawerAxe.violations).toEqual([])
+    } finally {
+      await clickView.unmount()
+    }
+
+    // 2. Controlled `value` open (no click) on Drawer and Sheet
+    function ControlledWrappedFixture() {
+      const [open, setOpen] = useState(false)
+      const [value, setValue] = useState<string | null>("wrapped-docs")
+      return (
+        <main>
+          <Button variant="outline" onClick={() => setOpen(true)}>
+            Open Controlled Wrapped
+          </Button>
+          <ResponsiveNavigationMenuDrilldown
+            responsive={THREE_WAY}
+            open={open}
+            onOpenChange={(next) => setOpen(next)}
+            value={value}
+            onValueChange={(next) => setValue(next)}
+          >
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem value="wrapped-docs">
+                <WrappedTrigger label="Wrapped Docs" />
+                <WrappedContent
+                  linkHref="#wrapped-guide"
+                  linkLabel="Wrapped Guide"
+                />
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenuDrilldown>
+        </main>
+      )
+    }
+
+    await page.viewport(375, 812)
+    const controlledDrawerView = await render(<ControlledWrappedFixture />)
+    try {
+      await page
+        .getByRole("button", { name: "Open Controlled Wrapped" })
+        .click()
+      await expect
+        .element(page.getByRole("link", { name: "Wrapped Guide" }))
+        .toBeVisible()
+      await expect
+        .element(page.getByRole("heading", { name: "Wrapped Docs" }))
+        .toBeVisible()
+    } finally {
+      await controlledDrawerView.unmount()
+    }
+
+    await page.viewport(640, 812)
+    const controlledSheetView = await render(<ControlledWrappedFixture />)
+    try {
+      await page
+        .getByRole("button", { name: "Open Controlled Wrapped" })
+        .click()
+      await expect
+        .element(page.getByRole("link", { name: "Wrapped Guide" }))
+        .toBeVisible()
+      await expect
+        .element(page.getByRole("heading", { name: "Wrapped Docs" }))
+        .toBeVisible()
+    } finally {
+      await controlledSheetView.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("inherits Accordion presentation and emits a one-time dev console.warn when ResponsiveNavigationMenuDrilldown is nested inside an Accordion ResponsiveNavigationMenu", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    await page.viewport(375, 812)
+
+    const view = await render(
+      <main>
+        <ResponsiveNavigationMenu responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Accordion Parent
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="parent-sec">
+              <ResponsiveNavigationMenuTrigger>
+                Parent Section
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuDrilldown aria-label="Mismatched nested">
+                  <ResponsiveNavigationMenuList data-testid="nested-mismatched-list">
+                    <ResponsiveNavigationMenuItem value="child-sec">
+                      <ResponsiveNavigationMenuTrigger>
+                        Child Section
+                      </ResponsiveNavigationMenuTrigger>
+                      <ResponsiveNavigationMenuContent>
+                        <ResponsiveNavigationMenuLink
+                          href="#child-link"
+                          onClick={(e) => e.preventDefault()}
+                        >
+                          Child Link
+                        </ResponsiveNavigationMenuLink>
+                      </ResponsiveNavigationMenuContent>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenuDrilldown>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Accordion Parent" }).click()
+      await page.getByRole("button", { name: "Parent Section" }).click()
+
+      const childTrigger = page.getByRole("button", { name: "Child Section" })
+      await expect.element(childTrigger).toBeVisible()
+
+      // One-time dev warning emitted when nested Drilldown mounts inside Accordion root
+      const mismatchWarns = warnSpy.mock.calls.filter(([msg]) =>
+        String(msg).includes("ResponsiveNavigationMenuDrilldown"),
+      )
+      expect(mismatchWarns.length).toBe(1)
+
+      // Drawer: inherits Accordion presentation (no 2nd nested Drawer popup)
+      const nestedList = page.getByTestId("nested-mismatched-list").element()
+      expect(nestedList.getAttribute("data-slot")).toBe("accordion")
+      await childTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Child Link" }))
+        .toBeVisible()
+      expect(
+        document.querySelectorAll('[data-slot="drawer-popup"]').length,
+      ).toBe(1)
+
+      // Swap to Sheet (640px): still inherits Accordion presentation (trigger is interactive, not inert) and does NOT warn again
+      await page.viewport(640, 812)
+      await expect
+        .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+        .not.toBeNull()
+      await expect.element(childTrigger).toBeVisible()
+      // Expand and collapse on Sheet to prove Accordion trigger is live
+      await childTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Child Link" }))
+        .toBeVisible()
+      await childTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Child Link" }))
+        .not.toBeInTheDocument()
+
+      const mismatchWarnsAfterSwap = warnSpy.mock.calls.filter(([msg]) =>
+        String(msg).includes("ResponsiveNavigationMenuDrilldown"),
+      )
+      expect(mismatchWarnsAfterSwap.length).toBe(1)
+
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="sheet-content"]')!,
+      )
+      const sheetAxe = await runAxe(document.body)
+      expect(sheetAxe.violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves ref and HTML/ARIA attributes with custom render on Accordion List/Item and strips root-only props while forwarding DOM props on nested roots", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    // 1. Custom `render` on ResponsiveNavigationMenuList and ResponsiveNavigationMenuItem on Drawer (Accordion)
+    await page.viewport(375, 812)
+    let listNode: HTMLElement | null = null
+    let itemNode: HTMLElement | null = null
+
+    const accordionView = await render(
+      <main>
+        <ResponsiveNavigationMenu responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Custom Accordion
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList
+            ref={(el) => {
+              listNode = el
+            }}
+            id="custom-accordion-list"
+            aria-label="Primary sections"
+            data-testid="custom-accordion-list"
+            render={<ol data-custom-list="yes" />}
+          >
+            <ResponsiveNavigationMenuItem
+              ref={(el) => {
+                itemNode = el
+              }}
+              value="sec-1"
+              id="custom-accordion-item"
+              data-testid="custom-accordion-item"
+              render={<li data-custom-item="yes" />}
+            >
+              <ResponsiveNavigationMenuTrigger>
+                Section One
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenu
+                  id="adapted-nested-root"
+                  data-testid="adapted-nested-root"
+                  aria-label="Nested tools"
+                  responsive={THREE_WAY}
+                  open={true}
+                  defaultOpen={true}
+                  onOpenChange={() => {}}
+                  modal={false}
+                  align="end"
+                  drawerProps={{ showSwipeHandle: false }}
+                  sheetProps={{ disablePointerDismissal: true }}
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#nested-item"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Nested Item
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+                <span id="nested-heading">Secondary tools</span>
+                <ResponsiveNavigationMenu
+                  data-testid="adapted-nested-labelledby"
+                  aria-labelledby="nested-heading"
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#nested-labelled"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Labelled Item
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+                <ResponsiveNavigationMenu
+                  data-testid="adapted-nested-custom-render"
+                  aria-label="Custom nav landmark"
+                  render={<nav />}
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#nested-custom"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Custom Nav Item
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Custom Accordion" }).click()
+      const listEl = page.getByTestId("custom-accordion-list").element()
+      const itemEl = page.getByTestId("custom-accordion-item").element()
+
+      expect(listEl.tagName).toBe("OL")
+      expect(listEl.id).toBe("custom-accordion-list")
+      expect(listEl.getAttribute("aria-label")).toBe("Primary sections")
+      expect(listEl.getAttribute("data-custom-list")).toBe("yes")
+      expect(listNode).toBe(listEl)
+
+      expect(itemEl.tagName).toBe("LI")
+      expect(itemEl.id).toBe("custom-accordion-item")
+      expect(itemEl.getAttribute("data-custom-item")).toBe("yes")
+      expect(itemNode).toBe(itemEl)
+
+      // Expand Section One to inspect adapted nested wrapper DOM prop forwarding & root-only prop stripping
+      await page.getByRole("button", { name: "Section One" }).click()
+      const adaptedNestedEl = page.getByTestId("adapted-nested-root").element()
+      expect(adaptedNestedEl.id).toBe("adapted-nested-root")
+      expect(adaptedNestedEl.getAttribute("data-slot")).toBe(
+        "responsive-navigation-menu-nested",
+      )
+      expect(adaptedNestedEl.getAttribute("aria-label")).toBe("Nested tools")
+      expect(adaptedNestedEl.getAttribute("role")).toBe("group")
+      expect(adaptedNestedEl.hasAttribute("responsive")).toBe(false)
+      expect(adaptedNestedEl.hasAttribute("open")).toBe(false)
+      expect(adaptedNestedEl.hasAttribute("modal")).toBe(false)
+      expect(adaptedNestedEl.hasAttribute("align")).toBe(false)
+      expect(adaptedNestedEl.hasAttribute("drawerprops")).toBe(false)
+      expect(adaptedNestedEl.hasAttribute("sheetprops")).toBe(false)
+
+      const labelledByEl = page
+        .getByTestId("adapted-nested-labelledby")
+        .element()
+      expect(labelledByEl.getAttribute("aria-labelledby")).toBe(
+        "nested-heading",
+      )
+      expect(labelledByEl.getAttribute("role")).toBe("group")
+
+      const customNavEl = page
+        .getByTestId("adapted-nested-custom-render")
+        .element()
+      expect(customNavEl.tagName).toBe("NAV")
+      expect(customNavEl.getAttribute("aria-label")).toBe("Custom nav landmark")
+      expect(customNavEl.getAttribute("role")).toBeNull()
+
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="drawer-popup"]')!,
+      )
+      const nestedAriaAxe = await runAxe(document.body)
+      expect(nestedAriaAxe.violations).toEqual([])
+    } finally {
+      await accordionView.unmount()
+    }
+
+    // 2. Native Surface nested root strips root-only props and forwards DOM props without React errors
+    await page.viewport(1024, 768)
+    const nativeNestedView = await render(
+      <main>
+        <ResponsiveNavigationMenu responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="parent">
+              <ResponsiveNavigationMenuTrigger>
+                Parent
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenu
+                  id="native-nested-root"
+                  data-testid="native-nested-root"
+                  aria-label="Nested tools"
+                  responsive={THREE_WAY}
+                  open={true}
+                  defaultOpen={true}
+                  onOpenChange={() => {}}
+                  modal={false}
+                  align="end"
+                  drawerProps={{ showSwipeHandle: false }}
+                  sheetProps={{ disablePointerDismissal: true }}
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink href="#sub">
+                        Sub Link
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Parent" }).click()
+      const nativeNestedEl = page.getByTestId("native-nested-root").element()
+      expect(nativeNestedEl.id).toBe("native-nested-root")
+      expect(nativeNestedEl.hasAttribute("responsive")).toBe(false)
+      expect(nativeNestedEl.hasAttribute("open")).toBe(false)
+      expect(nativeNestedEl.hasAttribute("modal")).toBe(false)
+      expect(nativeNestedEl.hasAttribute("align")).toBe(false)
+      expect(nativeNestedEl.hasAttribute("drawerprops")).toBe(false)
+      expect(nativeNestedEl.hasAttribute("sheetprops")).toBe(false)
+    } finally {
+      await nativeNestedView.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("wires Root render, Trigger nativeButton={false}, and Content keepMounted across Surfaces with zero warnings and zero axe violations", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Native Surface (1024px): Root render, Trigger nativeButton={false}, Content keepMounted
+    await page.viewport(1024, 768)
+    const nativeView = await render(
+      <main>
+        <ResponsiveNavigationMenu
+          responsive={THREE_WAY}
+          render={<section data-testid="rendered-native-root" />}
+        >
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="resources">
+              <ResponsiveNavigationMenuTrigger
+                nativeButton={false}
+                render={<span data-testid="native-span-trigger" />}
+              >
+                Resources
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent keepMounted>
+                <ResponsiveNavigationMenuLink
+                  data-testid="keep-mounted-link"
+                  href="#guides"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  Guides
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      const rootEl = page.getByTestId("rendered-native-root").element()
+      expect(rootEl.tagName).toBe("SECTION")
+      expect(rootEl.getAttribute("data-slot")).toBe("navigation-menu")
+
+      const spanTrigger = page.getByTestId("native-span-trigger").element()
+      expect(spanTrigger.tagName).toBe("SPAN")
+      expect(spanTrigger.getAttribute("role")).toBe("button")
+      expect(spanTrigger.getAttribute("tabindex")).toBe("0")
+      expect(spanTrigger.hasAttribute("nativebutton")).toBe(false)
+
+      // keepMounted keeps content mounted in DOM while popup is closed
+      expect(
+        document.querySelector('[data-testid="keep-mounted-link"]'),
+      ).not.toBeNull()
+
+      const nativeClosedAxe = await runAxe(document.body)
+      expect(nativeClosedAxe.violations).toEqual([])
+
+      await page.getByTestId("native-span-trigger").click()
+      await expect.element(page.getByTestId("keep-mounted-link")).toBeVisible()
+    } finally {
+      await nativeView.unmount()
+    }
+
+    // 2. Adapted Accordion (Drawer 375px): Root render (top-level & nested), Trigger nativeButton={false}, keepMounted stripped
+    await page.viewport(375, 812)
+    const accordionView = await render(
+      <main>
+        <ResponsiveNavigationMenu
+          responsive={THREE_WAY}
+          render={<section data-testid="rendered-adapted-root" />}
+        >
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Parity Accordion
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="docs">
+              <ResponsiveNavigationMenuTrigger
+                nativeButton={false}
+                render={<span data-testid="accordion-span-trigger" />}
+              >
+                Docs
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent
+                keepMounted
+                data-testid="accordion-parity-content"
+              >
+                <ResponsiveNavigationMenu
+                  render={<section data-testid="rendered-adapted-nested" />}
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#api"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        API
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Parity Accordion" }).click()
+      const adaptedRoot = page.getByTestId("rendered-adapted-root").element()
+      expect(adaptedRoot.tagName).toBe("SECTION")
+
+      const accTrigger = page.getByTestId("accordion-span-trigger").element()
+      expect(accTrigger.tagName).toBe("SPAN")
+      expect(accTrigger.getAttribute("role")).toBe("button")
+      expect(accTrigger.hasAttribute("nativebutton")).toBe(false)
+
+      await page.getByTestId("accordion-span-trigger").click()
+      const nestedSection = page
+        .getByTestId("rendered-adapted-nested")
+        .element()
+      expect(nestedSection.tagName).toBe("SECTION")
+      expect(nestedSection.getAttribute("data-slot")).toBe(
+        "responsive-navigation-menu-nested",
+      )
+      expect(
+        page
+          .getByTestId("accordion-parity-content")
+          .element()
+          .hasAttribute("keepmounted"),
+      ).toBe(false)
+
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="drawer-popup"]')!,
+      )
+      const accordionAxe = await runAxe(document.body)
+      expect(accordionAxe.violations).toEqual([])
+    } finally {
+      await accordionView.unmount()
+    }
+
+    // 3. Drilldown (Sheet 640px & Drawer 375px): Trigger nativeButton={false} with keyboard Enter + click, keepMounted stripped
+    await page.viewport(640, 812)
+    const drilldownView = await render(
+      <main>
+        <ResponsiveNavigationMenuDrilldown responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Parity Drilldown
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="platform">
+              <ResponsiveNavigationMenuTrigger
+                nativeButton={false}
+                render={<span data-testid="drilldown-span-trigger" />}
+              >
+                Platform
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent
+                keepMounted
+                data-testid="drilldown-parity-content"
+              >
+                <ResponsiveNavigationMenuLink
+                  href="#edge"
+                  onClick={(e) => e.preventDefault()}
+                >
+                  Edge Runtime
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenuDrilldown>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Parity Drilldown" }).click()
+      const sheetSpanTrigger = page
+        .getByTestId("drilldown-span-trigger")
+        .element() as HTMLElement
+      expect(sheetSpanTrigger.tagName).toBe("SPAN")
+      expect(sheetSpanTrigger.getAttribute("role")).toBe("button")
+      expect(sheetSpanTrigger.getAttribute("tabindex")).toBe("0")
+      expect(sheetSpanTrigger.hasAttribute("nativebutton")).toBe(false)
+
+      // Keyboard Enter activates non-native Sheet drilldown trigger
+      sheetSpanTrigger.focus()
+      await userEvent.keyboard("{Enter}")
+      await expect
+        .element(page.getByRole("link", { name: "Edge Runtime" }))
+        .toBeVisible()
+      expect(
+        page
+          .getByTestId("drilldown-parity-content")
+          .element()
+          .hasAttribute("keepmounted"),
+      ).toBe(false)
+
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="sheet-content"]')!,
+      )
+      await waitForSettled(
+        document.querySelector<HTMLElement>(
+          '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"]',
+        )!,
+      )
+      const sheetAxe = await runAxe(document.body)
+      expect(sheetAxe.violations).toEqual([])
+
+      // Swap to Drawer (375px): nativeButton={false} works on DrawerTrigger too
+      await page.viewport(375, 812)
+      const drawerSpanTrigger = page.getByTestId("drilldown-span-trigger")
+      await expect.element(drawerSpanTrigger).toBeVisible()
+      expect(drawerSpanTrigger.element().tagName).toBe("SPAN")
+      expect(drawerSpanTrigger.element().getAttribute("role")).toBe("button")
+      await drawerSpanTrigger.click()
+      await expect
+        .element(page.getByRole("link", { name: "Edge Runtime" }))
+        .toBeVisible()
+    } finally {
+      await drilldownView.unmount()
+    }
+
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+  })
 })

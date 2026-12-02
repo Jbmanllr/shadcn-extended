@@ -20,7 +20,6 @@ import {
 import type { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
@@ -48,29 +47,18 @@ import {
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
-  useSafeDrilldownReset,
   type ActionSheetDrilldownController,
   type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
-  type ResponsiveMenuCheckboxItemProps,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
-  type ResponsiveMenuGroupProps,
   type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
-  type ResponsiveMenuLabelProps,
-  type ResponsiveMenuRadioGroupProps,
-  type ResponsiveMenuRadioItemProps,
   type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSeparatorProps,
-  type ResponsiveMenuShortcutProps,
-  type ResponsiveMenuSubContentProps,
-  type ResponsiveMenuSubProps,
-  type ResponsiveMenuSubTriggerProps,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -270,6 +258,8 @@ export interface ResponsiveContextMenuProps<
   readonly highlightItemOnHover?: boolean | undefined
   readonly orientation?: ContextMenuPrimitive.Root.Props["orientation"]
   readonly disabled?: boolean | undefined
+  readonly closeParentOnEsc?:
+    ContextMenuPrimitive.Root.Props["closeParentOnEsc"] | undefined
   readonly onItemHighlighted?:
     ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
   readonly drawerProps?: ResponsiveContextMenuDrawerProps | undefined
@@ -300,6 +290,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   highlightItemOnHover,
   orientation,
   disabled = false,
+  closeParentOnEsc,
   onItemHighlighted,
   drawerProps,
   sheetProps,
@@ -495,8 +486,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     openSourceRef.current = activeOpenSource
   }, [activeOpenSource, surface])
 
-  useSafeDrilldownReset(drilldownController, surface)
-
   const unmountImperative = useCallback(() => {
     getActivePrimitiveActions()?.unmount()
   }, [getActivePrimitiveActions])
@@ -513,10 +502,10 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   )
 
   const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean): boolean => {
       if (nextOpen) {
         if (disabled) {
-          return
+          return false
         }
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
@@ -524,7 +513,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
           pendingSource: "adapted-context-menu",
         }))
       }
-      controllerSetOpen(nextOpen)
+      return controllerSetOpen(nextOpen) !== false
     },
     [controllerSetOpen, disabled],
   )
@@ -806,6 +795,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
                 highlightItemOnHover={highlightItemOnHover}
                 orientation={orientation}
                 disabled={disabled}
+                closeParentOnEsc={closeParentOnEsc}
                 onItemHighlighted={onItemHighlighted}
               >
                 {children}
@@ -1275,42 +1265,8 @@ export function ResponsiveContextMenuContent({
   return renderActionSheetContent()
 }
 
-export type ResponsiveContextMenuGroupProps = ResponsiveMenuGroupProps
-export type ResponsiveContextMenuLabelProps = ResponsiveMenuLabelProps
-export type ResponsiveContextMenuItemState = ResponsiveMenuItemState
-export type ResponsiveContextMenuSelectableItemState =
-  ResponsiveMenuSelectableItemState
-export type ResponsiveContextMenuSubTriggerState = ResponsiveMenuSubTriggerState
-export type ResponsiveContextMenuItemProps = ResponsiveMenuItemProps
-export type ResponsiveContextMenuCheckboxItemProps =
-  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
-export type ResponsiveContextMenuRadioGroupProps =
-  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
-export type ResponsiveContextMenuRadioItemProps = ResponsiveMenuRadioItemProps
-export type ResponsiveContextMenuSeparatorProps = ResponsiveMenuSeparatorProps
-export type ResponsiveContextMenuShortcutProps = ResponsiveMenuShortcutProps
-export type ResponsiveContextMenuSubProps = ResponsiveMenuSubProps<
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->
-export type ResponsiveContextMenuSubTriggerProps = ResponsiveMenuSubTriggerProps
-export type ResponsiveContextMenuSubContentProps = ResponsiveMenuSubContentProps
-export type ResponsiveContextMenuHeaderProps = ResponsiveMenuHeaderProps
-export type ResponsiveContextMenuTitleProps = ResponsiveMenuTitleProps
-export type ResponsiveContextMenuDescriptionProps =
-  ResponsiveMenuDescriptionProps
-export type ResponsiveContextMenuFooterProps = ResponsiveMenuFooterProps
-export type ResponsiveContextMenuCloseProps = ResponsiveMenuCloseProps
-
-const contextMenuParts = createResponsiveMenuParts<
-  "context-menu",
-  MenuPrimitive.CheckboxItem.ChangeEventDetails,
-  MenuPrimitive.RadioGroup.ChangeEventDetails,
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->({
+const contextMenuParts = createResponsiveMenuParts({
   nativeSurface: "context-menu",
-  nativeCloseSlot: "responsive-context-menu-close",
   defaultSubContentAlignOffset: 4,
   nativeSubContentClassName: "shadow-lg",
   primitives: {
@@ -1344,3 +1300,48 @@ export const ResponsiveContextMenuTitle = contextMenuParts.Title
 export const ResponsiveContextMenuDescription = contextMenuParts.Description
 export const ResponsiveContextMenuFooter = contextMenuParts.Footer
 export const ResponsiveContextMenuClose = contextMenuParts.Close
+
+export type ResponsiveContextMenuGroupProps = ComponentProps<
+  typeof ResponsiveContextMenuGroup
+>
+export type ResponsiveContextMenuLabelProps = ComponentProps<
+  typeof ResponsiveContextMenuLabel
+>
+export type ResponsiveContextMenuItemState = ResponsiveMenuItemState
+export type ResponsiveContextMenuSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveContextMenuSubTriggerState = ResponsiveMenuSubTriggerState
+export type ResponsiveContextMenuSubContentState = ResponsiveMenuSubContentState
+export type ResponsiveContextMenuItemProps = ComponentProps<
+  typeof ResponsiveContextMenuItem
+>
+export type ResponsiveContextMenuCheckboxItemProps = ComponentProps<
+  typeof ResponsiveContextMenuCheckboxItem
+>
+export type ResponsiveContextMenuRadioGroupProps = ComponentProps<
+  typeof ResponsiveContextMenuRadioGroup
+>
+export type ResponsiveContextMenuRadioItemProps = ComponentProps<
+  typeof ResponsiveContextMenuRadioItem
+>
+export type ResponsiveContextMenuSeparatorProps = ComponentProps<
+  typeof ResponsiveContextMenuSeparator
+>
+export type ResponsiveContextMenuShortcutProps = ComponentProps<
+  typeof ResponsiveContextMenuShortcut
+>
+export type ResponsiveContextMenuSubProps = ComponentProps<
+  typeof ResponsiveContextMenuSub
+>
+export type ResponsiveContextMenuSubTriggerProps = ComponentProps<
+  typeof ResponsiveContextMenuSubTrigger
+>
+export type ResponsiveContextMenuSubContentProps = ComponentProps<
+  typeof ResponsiveContextMenuSubContent
+>
+export type ResponsiveContextMenuHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveContextMenuTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveContextMenuDescriptionProps =
+  ResponsiveMenuDescriptionProps
+export type ResponsiveContextMenuFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveContextMenuCloseProps = ResponsiveMenuCloseProps

@@ -1015,7 +1015,7 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it("routes imperative handle calls through ResponsivePopover when initially mounted on drawer, sheet, or popover", async () => {
+  it("routes imperative handle calls directly through the single controller when initially mounted on drawer, sheet, or popover", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
@@ -1221,6 +1221,459 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
       expect(popoverNotifications).toEqual([true, false])
     } finally {
       await popoverView.unmount()
+    }
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("destructures innerClassName on ResponsiveHoverCardContent so it never leaks onto host HoverCardContent while applying to adapted Drawer/Sheet shells", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <ResponsiveProvider inputCapability="fine">
+        <ResponsiveHoverCard defaultOpen responsive="md">
+          <ResponsiveHoverCardTrigger>@ada</ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent
+            aria-label="Hover inner class card"
+            innerClassName="px-6"
+          >
+            <ResponsiveHoverCardBody>
+              <p>Ada details</p>
+            </ResponsiveHoverCardBody>
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await expect
+        .poll(() => document.querySelector('[data-slot="hover-card-content"]'))
+        .not.toBeNull()
+      const hoverEl = document.querySelector(
+        '[data-slot="hover-card-content"]',
+      ) as HTMLElement
+      expect(hoverEl.hasAttribute("innerclassname")).toBe(false)
+      expect(hoverEl.classList.contains("px-6")).toBe(false)
+      expect(errorSpy).not.toHaveBeenCalled()
+
+      // Adapted Drawer Surface applies innerClassName to inner shell
+      await page.viewport(390, 844)
+      await expect
+        .element(page.getByRole("dialog", { name: "Hover inner class card" }))
+        .toHaveAttribute("data-surface", "drawer")
+      const drawerInner = document.querySelector(
+        '[data-slot="responsive-hover-card-inner"]',
+      ) as HTMLElement
+      expect(drawerInner).not.toBeNull()
+      expect(drawerInner.classList.contains("px-6")).toBe(true)
+      expect(errorSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("maintains single-controller handle ownership, single onOpenChange dispatch, and details.cancel() vetoes across live 4-Surface round-trip swaps", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await page.viewport(1200, 800)
+
+    const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
+    const events: Array<{
+      readonly open: boolean
+      readonly canceled: boolean
+    }> = []
+    let vetoNext = false
+    let setCapabilityControl: ((next: InputCapability) => void) | null = null
+
+    function SingleControllerRoundTripHarness() {
+      const [capability, setCapability] = useState<InputCapability>("fine")
+      const [open, setOpen] = useState(false)
+      setCapabilityControl = setCapability
+
+      return (
+        <main className="flex flex-wrap gap-3 p-8">
+          <ResponsiveHoverCardTrigger
+            handle={handle}
+            id="rt-alpha"
+            payload={{ name: "Alpha" }}
+            delay={10}
+            closeDelay={10}
+          >
+            @rt_alpha
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardTrigger
+            handle={handle}
+            id="rt-beta"
+            payload={{ name: "Beta" }}
+            delay={10}
+            closeDelay={10}
+          >
+            @rt_beta
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveProvider inputCapability={capability}>
+            <ResponsiveHoverCard
+              handle={handle}
+              responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
+              coarseSurface="popover"
+              open={open}
+              onOpenChange={(nextOpen, details) => {
+                if (vetoNext) {
+                  details.cancel()
+                  events.push({ open: nextOpen, canceled: true })
+                  return
+                }
+                events.push({ open: nextOpen, canceled: false })
+                setOpen(nextOpen)
+              }}
+            >
+              {({ payload }) => (
+                <ResponsiveHoverCardContent aria-label="Round trip card">
+                  <p data-testid="rt-payload">{payload?.name ?? "Empty"}</p>
+                  <ResponsiveHoverCardClose
+                    render={<Button variant="outline" />}
+                  >
+                    Close RT
+                  </ResponsiveHoverCardClose>
+                </ResponsiveHoverCardContent>
+              )}
+            </ResponsiveHoverCard>
+          </ResponsiveProvider>
+        </main>
+      )
+    }
+
+    const view = await render(<SingleControllerRoundTripHarness />)
+    try {
+      // 1. Open on hover-card -> single onOpenChange(true)
+      handle.open("rt-alpha")
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-slot="hover-card-content"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe("hover-card")
+      await expect
+        .element(page.getByTestId("rt-payload"))
+        .toHaveTextContent("Alpha")
+      expect(events).toEqual([{ open: true, canceled: false }])
+
+      // 2. Swap hover-card -> popover -> sheet -> drawer -> back to hover-card while open
+      setCapabilityControl!("coarse")
+      await expect
+        .element(page.getByRole("dialog", { name: "Round trip card" }))
+        .toHaveAttribute("data-surface", "popover")
+
+      await page.viewport(720, 800)
+      await expect
+        .element(page.getByRole("dialog", { name: "Round trip card" }))
+        .toHaveAttribute("data-surface", "sheet")
+
+      await page.viewport(390, 844)
+      await expect
+        .element(page.getByRole("dialog", { name: "Round trip card" }))
+        .toHaveAttribute("data-surface", "drawer")
+
+      // Veto close on Drawer -> single notification, remains open
+      vetoNext = true
+      handle.close()
+      await nextFrames(3)
+      expect(events).toEqual([
+        { open: true, canceled: false },
+        { open: false, canceled: true },
+      ])
+      await expect
+        .element(page.getByRole("dialog", { name: "Round trip card" }))
+        .toBeVisible()
+
+      // Swap back to hover-card -> previously double-controller unmount detached handle.attachRoot!
+      await page.viewport(1200, 800)
+      setCapabilityControl!("fine")
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-slot="hover-card-content"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe("hover-card")
+
+      // Veto close on hover-card AFTER returning from adapted Surface -> proves handle.attachRoot was NOT detached!
+      vetoNext = true
+      handle.close()
+      await nextFrames(3)
+      expect(events).toEqual([
+        { open: true, canceled: false },
+        { open: false, canceled: true },
+        { open: false, canceled: true },
+      ])
+      expect(
+        document.querySelector('[data-slot="hover-card-content"]'),
+      ).not.toBeNull()
+
+      // Close on hover-card via handle.close() -> MUST still work and dispatch exactly once
+      vetoNext = false
+      handle.close()
+      await expect
+        .poll(() => document.querySelector('[data-slot="hover-card-content"]'))
+        .toBeNull()
+      expect(events).toEqual([
+        { open: true, canceled: false },
+        { open: false, canceled: true },
+        { open: false, canceled: true },
+        { open: false, canceled: false },
+      ])
+
+      // Re-open on hover-card with different trigger via handle.open("rt-beta") after round-trip
+      handle.open("rt-beta")
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-slot="hover-card-content"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe("hover-card")
+      await expect
+        .element(page.getByTestId("rt-payload"))
+        .toHaveTextContent("Beta")
+      expect(events).toEqual([
+        { open: true, canceled: false },
+        { open: false, canceled: true },
+        { open: false, canceled: true },
+        { open: false, canceled: false },
+        { open: true, canceled: false },
+      ])
+
+      // Swap to popover while closed, then open via handle.open("rt-alpha") -> single dispatch
+      handle.close()
+      await expect
+        .poll(() => document.querySelector('[data-slot="hover-card-content"]'))
+        .toBeNull()
+      setCapabilityControl!("coarse")
+      await nextFrames(2)
+      handle.open("rt-alpha")
+      await expect
+        .element(page.getByRole("dialog", { name: "Round trip card" }))
+        .toHaveAttribute("data-surface", "popover")
+      await expect
+        .element(page.getByTestId("rt-payload"))
+        .toHaveTextContent("Alpha")
+      expect(events).toEqual([
+        { open: true, canceled: false },
+        { open: false, canceled: true },
+        { open: false, canceled: true },
+        { open: false, canceled: false },
+        { open: true, canceled: false },
+        { open: false, canceled: false },
+        { open: true, canceled: false },
+      ])
+
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("warns in dev when modal popover Surface mounts without ResponsiveHoverCardClose and stays silent when Close is present", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    await page.viewport(1200, 800)
+
+    const withoutCloseView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <ResponsiveHoverCard modal={{ popover: true }} defaultOpen>
+          <ResponsiveHoverCardTrigger>Modal popover</ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent aria-label="Modal popover missing close">
+            <p>Missing close control</p>
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await expect
+        .element(
+          page.getByRole("dialog", { name: "Modal popover missing close" }),
+        )
+        .toHaveAttribute("data-surface", "popover")
+      await nextFrames(3)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy.mock.calls[0]?.[0]).toContain("ResponsiveHoverCardClose")
+    } finally {
+      await withoutCloseView.unmount()
+    }
+
+    warnSpy.mockClear()
+    const withCloseView = await render(
+      <ResponsiveProvider inputCapability="coarse">
+        <ResponsiveHoverCard modal={{ popover: true }} defaultOpen>
+          <ResponsiveHoverCardTrigger>
+            Modal popover with close
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent aria-label="Modal popover with close">
+            <p>Has close control</p>
+            <ResponsiveHoverCardClose render={<Button variant="outline" />}>
+              Dismiss
+            </ResponsiveHoverCardClose>
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await expect
+        .element(page.getByRole("dialog", { name: "Modal popover with close" }))
+        .toHaveAttribute("data-surface", "popover")
+      await nextFrames(3)
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await withCloseView.unmount()
+    }
+  })
+
+  it("preserves all anchor attributes for both element and function render props on adapted ResponsiveLinkHoverCard triggers across popover, drawer, and sheet", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const surfaceConfigs = [
+      {
+        surface: "popover" as const,
+        width: 1200,
+        height: 800,
+        slot: "popover-trigger",
+      },
+      {
+        surface: "sheet" as const,
+        width: 720,
+        height: 800,
+        slot: "sheet-trigger",
+      },
+      {
+        surface: "drawer" as const,
+        width: 390,
+        height: 844,
+        slot: "drawer-trigger",
+      },
+    ]
+
+    for (const cfg of surfaceConfigs) {
+      await page.viewport(cfg.width, cfg.height)
+      const view = await render(
+        <main className="flex flex-wrap gap-4 p-8">
+          <ResponsiveProvider inputCapability="coarse">
+            <ResponsiveLinkHoverCard
+              responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
+              coarseSurface="popover"
+            >
+              <ResponsiveHoverCardTrigger
+                href="https://example.com/fn-doc"
+                target="_blank"
+                rel="noopener noreferrer"
+                download="fn-doc.pdf"
+                hrefLang="en"
+                ping="https://example.com/ping-fn"
+                referrerPolicy="no-referrer"
+                render={(props, state) => (
+                  <a
+                    {...props}
+                    data-testid={`fn-link-${cfg.surface}`}
+                    data-open-state={String(state.open)}
+                  />
+                )}
+              >
+                Function link ({cfg.surface})
+              </ResponsiveHoverCardTrigger>
+              <ResponsiveHoverCardContent
+                aria-label={`Fn preview ${cfg.surface}`}
+              >
+                <a href="https://example.com/fn-doc">Visit fn doc</a>
+                <ResponsiveHoverCardClose render={<Button variant="outline" />}>
+                  Close fn
+                </ResponsiveHoverCardClose>
+              </ResponsiveHoverCardContent>
+            </ResponsiveLinkHoverCard>
+
+            <ResponsiveLinkHoverCard
+              responsive={{ base: "drawer", sm: "sheet", lg: "hover-card" }}
+              coarseSurface="popover"
+            >
+              <ResponsiveHoverCardTrigger
+                href="https://example.com/el-doc"
+                target="_blank"
+                rel="noopener"
+                download="el-doc.pdf"
+                hrefLang="fr"
+                ping="https://example.com/ping-el"
+                referrerPolicy="origin"
+                render={<a data-testid={`el-link-${cfg.surface}`} />}
+              >
+                Element link ({cfg.surface})
+              </ResponsiveHoverCardTrigger>
+              <ResponsiveHoverCardContent
+                aria-label={`El preview ${cfg.surface}`}
+              >
+                <a href="https://example.com/el-doc">Visit el doc</a>
+                <ResponsiveHoverCardClose render={<Button variant="outline" />}>
+                  Close el
+                </ResponsiveHoverCardClose>
+              </ResponsiveHoverCardContent>
+            </ResponsiveLinkHoverCard>
+          </ResponsiveProvider>
+        </main>,
+      )
+
+      try {
+        const fnLink = page
+          .getByTestId(`fn-link-${cfg.surface}`)
+          .element() as HTMLAnchorElement
+        expect(fnLink.tagName).toBe("A")
+        expect(fnLink.getAttribute("data-slot")).toBe(cfg.slot)
+        expect(fnLink.getAttribute("data-surface")).toBe(cfg.surface)
+        expect(fnLink.getAttribute("href")).toBe("https://example.com/fn-doc")
+        expect(fnLink.getAttribute("target")).toBe("_blank")
+        expect(fnLink.getAttribute("rel")).toBe("noopener noreferrer")
+        expect(fnLink.getAttribute("download")).toBe("fn-doc.pdf")
+        expect(fnLink.getAttribute("hreflang")).toBe("en")
+        expect(fnLink.getAttribute("ping")).toBe("https://example.com/ping-fn")
+        expect(fnLink.getAttribute("referrerpolicy")).toBe("no-referrer")
+
+        const elLink = page
+          .getByTestId(`el-link-${cfg.surface}`)
+          .element() as HTMLAnchorElement
+        expect(elLink.tagName).toBe("A")
+        expect(elLink.getAttribute("data-slot")).toBe(cfg.slot)
+        expect(elLink.getAttribute("data-surface")).toBe(cfg.surface)
+        expect(elLink.getAttribute("href")).toBe("https://example.com/el-doc")
+        expect(elLink.getAttribute("target")).toBe("_blank")
+        expect(elLink.getAttribute("rel")).toBe("noopener")
+        expect(elLink.getAttribute("download")).toBe("el-doc.pdf")
+        expect(elLink.getAttribute("hreflang")).toBe("fr")
+        expect(elLink.getAttribute("ping")).toBe("https://example.com/ping-el")
+        expect(elLink.getAttribute("referrerpolicy")).toBe("origin")
+
+        // Plain click opens the preview card on the adapted surface and updates state.open
+        fnLink.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+          }),
+        )
+        const dialog = page.getByRole("dialog", {
+          name: `Fn preview ${cfg.surface}`,
+        })
+        await expect
+          .element(dialog)
+          .toHaveAttribute("data-surface", cfg.surface)
+        expect(fnLink.getAttribute("data-open-state")).toBe("true")
+        expect((await runAxe(document.body)).violations).toEqual([])
+
+        await page.getByRole("button", { name: "Close fn" }).click()
+        await expect.element(dialog).not.toBeInTheDocument()
+      } finally {
+        await view.unmount()
+      }
     }
 
     expect(errorSpy).not.toHaveBeenCalled()

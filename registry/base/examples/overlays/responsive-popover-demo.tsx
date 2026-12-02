@@ -33,7 +33,12 @@ export function ResponsivePopoverDemo() {
       <ResponsivePopoverTrigger render={<Button variant="outline" />}>
         Dimensions
       </ResponsivePopoverTrigger>
-      <ResponsivePopoverContent align="start" sideOffset={6}>
+      <ResponsivePopoverContent
+        align="start"
+        side="bottom"
+        sideOffset={6}
+        className="lg:w-80"
+      >
         <ResponsivePopoverHeader>
           <ResponsivePopoverTitle>Dimensions</ResponsivePopoverTitle>
           <ResponsivePopoverDescription>
