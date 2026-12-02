@@ -5,7 +5,7 @@ Embedded command list (`ResponsiveCommand`) and 3-way `⌘K` command palette ove
 ## Prerequisites & ADR-0007 Exception
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `ResponsiveCommand` does **not** wrap or overwrite any pre-existing host primitive `@/components/ui/command.tsx` file; instead it builds directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) while composing Tier 1 `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and unmodified host `button`, `input-group`, and `kbd`.
+- **Explicit ADR-0007 exception to host primitive wrapping**: stock `shadcn/ui` `command.tsx` wraps `cmdk` (which pulls four non-tree-shakable `@radix-ui/*` packages, mutates DOM order via `appendChild()`, breaks virtualization, and triggers `axe` `aria-required-children` errors). `ResponsiveCommand` does **not** wrap or overwrite any pre-existing host primitive `@/components/ui/command.tsx` file; instead it builds directly on `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`) while composing Tier 1 `ResponsiveDialog`, `ResponsivePickerFrame`, `useInputCapability`, `keyboard-shortcut-store`, and unmodified host `breadcrumb`, `button`, `input-group`, and `kbd`.
 
 ## Installation
 
@@ -151,4 +151,4 @@ When `ResponsiveCommandDialog` resolves to a **Drawer**, it inherits Tier 1 `Res
 
 - **Strict capability isolation**: `responsive-command` never pulls `selection-commit`, `cmdk`, `@radix-ui/*`, or host `command`.
 - **Coexists with pre-existing host `command.tsx`**: consumers with an existing `@/components/ui/command.tsx` file experience zero overwrites and zero filename collisions.
-- **Unmodified host primitives**: wraps host `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/kbd`, and Tier 1 `ResponsiveDialog`'s host primitives untouched.
+- **Unmodified host primitives**: wraps host `@/components/ui/breadcrumb`, `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/kbd`, and Tier 1 `ResponsiveDialog`'s host primitives untouched.
