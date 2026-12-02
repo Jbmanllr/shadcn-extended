@@ -49,7 +49,6 @@ import {
   flattenLabeledItems,
   hasLabelProp,
   hasValueProp,
-  normalizePickerSurface,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
   type PickerSurfaceKind,
@@ -58,8 +57,7 @@ import {
   IMMEDIATE_COMMIT_DEFAULTS,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitProvider,
-  areSetValuesEqual,
-  areValuesEqual,
+  createSelectionEquality,
   useSelectionCommit,
   useSelectionCommitContext,
   type SelectionCommitInput,
@@ -68,12 +66,13 @@ import {
 } from "@/components/ui/selection-commit"
 import { SheetTrigger } from "@/components/ui/sheet"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  OverlayModalMode,
-  ResponsiveInput,
-  ResponsiveModalProp,
+import {
+  normalizeSurfaceKind,
+  type Breakpoint,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResponsiveInput,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveComboboxSurface = "combobox" | "drawer" | "sheet"
@@ -120,8 +119,6 @@ interface ComboboxCollectionMeta {
 }
 
 const COLLECTION_META = new WeakMap<object, ComboboxCollectionMeta>()
-
-export { isOpenTriggerKey }
 
 type CreateComboboxItemsData<Item> = Parameters<
   typeof Combobox.createItems<Item, ComboboxPrimitiveValue>
@@ -457,14 +454,10 @@ export type ResponsiveComboboxProps<
   | "modal"
   | "actionsRef"
 > & {
-  /** Responsive Breakpoint → Surface map (`"combobox" | "drawer" | "sheet"`). */
   readonly responsive?:
     ResponsiveInput<ResponsiveComboboxSurface, TBreakpoint> | undefined
-  /** Controlled selected value (`Value | null` single, `readonly Value[]` multiple). */
   readonly value?: ComboboxInputValue<Value, Multiple> | undefined
-  /** Initial uncontrolled selected value. */
   readonly defaultValue?: ComboboxInputValue<Value, Multiple> | undefined
-  /** Fired on immediate selection or when a Staged Draft is applied. */
   readonly onValueChange?:
     | ((
         value: ComboboxOutputValue<Value, Multiple>,
@@ -485,26 +478,19 @@ export type ResponsiveComboboxProps<
   /** Fired when `dismissPolicy="prevent"` blocks an unintended dismissal of a dirty Staged Draft. */
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
-  /** Controlled open state. */
   readonly open?: boolean | undefined
-  /** Initial uncontrolled open state. */
   readonly defaultOpen?: boolean | undefined
-  /** Fired when the overlay opens or closes across any Surface. */
   readonly onOpenChange?:
     | ((
         open: boolean,
         eventDetails: ResponsiveOverlayChangeEventDetails,
       ) => void)
     | undefined
-  /** Fired after open or close animations finish. */
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   /** Per-Surface modal configuration. Defaults to `{ combobox: false, drawer: true, sheet: true }`. */
   readonly modal?: ResponsiveModalProp<ResponsiveComboboxSurface> | undefined
-  /** Pass-through props for the host `Drawer` root when adapted to `"drawer"`. */
   readonly drawerProps?: ResponsiveComboboxDrawerProps | undefined
-  /** Pass-through props for the host `Sheet` root when adapted to `"sheet"`. */
   readonly sheetProps?: ResponsiveComboboxSheetProps | undefined
-  /** Imperative close/unmount handle. */
   readonly actionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
 }
@@ -695,33 +681,16 @@ export function ResponsiveCombobox<
 
   const surface: ResponsiveComboboxSurface = controller.resolved.surface
   const isAdapted = surface !== "combobox"
-  const pickerSurface = normalizePickerSurface(surface)
+  const pickerSurface = normalizeSurfaceKind(surface)
   const edge: EdgeDirection | undefined =
     "edge" in controller.resolved ? controller.resolved.edge : undefined
 
-  const isEqual = useCallback(
-    (a: unknown, b: unknown): boolean => {
-      if (isMultiple) {
-        const listA = Array.isArray(a) ? a : EMPTY_VALUES
-        const listB = Array.isArray(b) ? b : EMPTY_VALUES
-        return areSetValuesEqual(
-          listA,
-          listB,
-          isItemEqualToValue as
-            ((x: unknown, y: unknown) => boolean) | undefined,
-        )
-      }
-      if (Object.is(a, b)) {
-        return true
-      }
-      if (a == null || b == null) {
-        return false
-      }
-      if (isItemEqualToValue !== undefined) {
-        return (isItemEqualToValue as (x: unknown, y: unknown) => boolean)(a, b)
-      }
-      return areValuesEqual(a, b)
-    },
+  const isEqual = useMemo(
+    () =>
+      createSelectionEquality<unknown>(
+        isMultiple,
+        isItemEqualToValue as ((x: unknown, y: unknown) => boolean) | undefined,
+      ),
     [isItemEqualToValue, isMultiple],
   )
 
@@ -747,10 +716,7 @@ export function ResponsiveCombobox<
     [isMultiple, isValueControlled, onValueChangeProp],
   )
 
-  const closeOverlay = controller.contextValue.actions.close
-  const requestClose = useCallback(() => {
-    closeOverlay()
-  }, [closeOverlay])
+  const requestClose = controller.contextValue.actions.close
 
   const handleSelectionCancel = useCallback(
     (draft: unknown, details?: SelectionCommitOpenChangeDetails) => {
@@ -1175,16 +1141,38 @@ const INPUT_ONLY_PROP_KEYS = new Set<string>([
   "width",
 ])
 
+export interface ExtractedAdaptedTriggerProps {
+  readonly forwardedProps: Record<string, unknown>
+  readonly userOnClick: ComponentProps<"button">["onClick"] | undefined
+  readonly userOnKeyDown: ComponentProps<"button">["onKeyDown"] | undefined
+}
+
 export function extractAdaptedTriggerProps(
   source: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {}
+): ExtractedAdaptedTriggerProps {
+  const forwardedProps: Record<string, unknown> = {}
+  let userOnClick: ComponentProps<"button">["onClick"] | undefined
+  let userOnKeyDown: ComponentProps<"button">["onKeyDown"] | undefined
+
   for (const [key, value] of Object.entries(source)) {
+    if (key === "onClick") {
+      if (typeof value === "function") {
+        userOnClick = value as ComponentProps<"button">["onClick"]
+      }
+      continue
+    }
+    if (key === "onKeyDown") {
+      if (typeof value === "function") {
+        userOnKeyDown = value as ComponentProps<"button">["onKeyDown"]
+      }
+      continue
+    }
     if (!INPUT_ONLY_PROP_KEYS.has(key) && value !== undefined) {
-      result[key] = value
+      forwardedProps[key] = value
     }
   }
-  return result
+
+  return { forwardedProps, userOnClick, userOnKeyDown }
 }
 
 export interface ResponsiveComboboxTriggerProps extends Omit<
@@ -1195,10 +1183,6 @@ export interface ResponsiveComboboxTriggerProps extends Omit<
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
-/**
- * Pattern B button trigger opening the combobox across `"combobox"`, `"drawer"`,
- * and `"sheet"`, preserving focus restoration across live Breakpoint swaps.
- */
 export function ResponsiveComboboxTrigger({
   className,
   children,

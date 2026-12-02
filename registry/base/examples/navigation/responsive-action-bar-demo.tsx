@@ -75,12 +75,6 @@ const DRAWER_PRESET_DRAWER_PROPS: ResponsiveActionBarDrawerProps = {
   showSwipeHandle: true,
 }
 
-/**
- * Runnable demo showcasing a selectable document list driving `ResponsiveActionBar`
- * with primary actions, a disabled action (`focusableWhenDisabled`), a responsive
- * `Overflow` menu with nested `Sub` and `CheckboxItem`, and opt-in non-modal
- * Drawer / Sheet presets.
- */
 export function ResponsiveActionBarDemo() {
   const [selectedIds, setSelectedIds] = useState<readonly string[]>([
     "doc-1",

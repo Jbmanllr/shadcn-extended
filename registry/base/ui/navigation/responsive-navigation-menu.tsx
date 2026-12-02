@@ -112,10 +112,6 @@ export {
 const DRILLDOWN_TRIGGER_CLASS =
   "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50"
 
-// ---------------------------------------------------------------------------
-// Tree-shakable Drilldown Strategy & Root (ResponsiveNavigationMenuDrilldown)
-// ---------------------------------------------------------------------------
-
 interface NavigationDrilldownItemStateValue {
   readonly itemId: string
   readonly surface: "drawer" | "sheet"

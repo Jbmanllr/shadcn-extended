@@ -54,22 +54,13 @@ import {
 } from "@/components/ui/responsive-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { runAxe } from "../../setup/axe"
+import { runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-/**
- * Runs axe-core on document.body while disabling only the document-level
- * `region` best-practice rule (Base UI portals menus/dialogs directly under
- * `document.body`), keeping all WCAG/ARIA rules active.
- */
-async function runActionBarAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -929,7 +920,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       .toBe(1)
 
     // axe-core clean on Drawer Surface
-    const drawerAxe = await runActionBarAxe()
+    const drawerAxe = await runPortalAxe()
     expect(drawerAxe.violations).toEqual([])
 
     await nestedTopView.unmount()
@@ -1034,7 +1025,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       expect(renderCount).toBe(countBeforeKeyboard)
 
       // axe-core clean on "bar" Surface
-      const barAxe = await runActionBarAxe()
+      const barAxe = await runPortalAxe()
       expect(barAxe.violations).toEqual([])
 
       await kbView.unmount()
@@ -1096,7 +1087,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       .toBeNull()
 
     // axe-core clean on Sheet Surface
-    const sheetAxe = await runActionBarAxe()
+    const sheetAxe = await runPortalAxe()
     expect(sheetAxe.violations).toEqual([])
 
     // Resize to lg (1200px -> bar): outer uncontrolled open survives
@@ -1147,7 +1138,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       .element(page.getByText(/Moved 3 document\(s\) to Q1 Review/))
       .toBeVisible()
 
-    const demoAxe = await runActionBarAxe()
+    const demoAxe = await runPortalAxe()
     expect(demoAxe.violations).toEqual([])
 
     await demoView.unmount()
@@ -1220,6 +1211,27 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       expect(getComputedStyle(shortcut.element()).display).toBe("none")
     } finally {
       await resetEmulation()
+      await view.unmount()
+    }
+  })
+
+  it("allocates zero window.matchMedia listeners when mounted with default bar responsive policy", async () => {
+    const matchMediaSpy = vi.spyOn(window, "matchMedia")
+    const view = await render(
+      <ResponsiveActionBar open={true}>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarSelection>
+            <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
+            <ResponsiveActionBarClear />
+          </ResponsiveActionBarSelection>
+          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    try {
+      await nextFrames(2)
+      expect(matchMediaSpy).not.toHaveBeenCalled()
+    } finally {
       await view.unmount()
     }
   })

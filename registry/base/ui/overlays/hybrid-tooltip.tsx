@@ -197,11 +197,6 @@ function hasInteractiveRenderWarningTarget(
 
 export type HybridTooltipProviderProps = TooltipPrimitive.Provider.Props
 
-/**
- * Shared delay/warmup provider for `HybridTooltip` and `HybridActionTooltip`.
- * Wraps host `TooltipProvider` for `"tooltip"` Surfaces and propagates `delay`
- * and `closeDelay` to `"popover"` triggers (falling back to `300`/`0`).
- */
 export function HybridTooltipProvider({
   delay,
   closeDelay,
@@ -403,15 +398,6 @@ export interface HybridTooltipTriggerProps<Payload = unknown> extends Omit<
     | undefined
 }
 
-/**
- * Adaptive trigger for `HybridTooltip` and `HybridActionTooltip` (including
- * detached Base UI `Tooltip.Handle` triggers for `HybridActionTooltip`).
- * Forwards `nativeButton` and `openOnHover` strictly to `PopoverTrigger`,
- * `closeOnClick` strictly to `TooltipTrigger`, keeps popup `disabled` semantics
- * consistent across both Surfaces (suppressing popup opening without disabling
- * the trigger element), and propagates `HybridTooltipProvider` delays to
- * `"popover"`.
- */
 export function HybridTooltipTrigger<Payload = unknown>({
   handle,
   payload,
@@ -489,7 +475,6 @@ export function HybridTooltipTrigger<Payload = unknown>({
     () => createTriggerRefAssigner<HTMLElement>(ref, triggerElementRef),
     [ref],
   )
-
   const assignTooltipRef = useMemo(
     () => createTriggerRefAssigner<HTMLButtonElement>(ref),
     [ref],
@@ -565,12 +550,6 @@ export interface HybridTooltipContentProps
     | undefined
 }
 
-/**
- * Adaptive popup content for `HybridTooltip` and `HybridActionTooltip`.
- * Unifies `side="top"`, `sideOffset={4}`, `align="center"`, and `alignOffset={0}`
- * across both Surfaces, preserves host `data-slot`, stamps `data-surface`, and
- * styles host `PopoverContent` + `PopoverPrimitive.Arrow` to match host `TooltipContent`.
- */
 export function HybridTooltipContent({
   side = "top",
   sideOffset = 4,

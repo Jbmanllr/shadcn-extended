@@ -14,14 +14,18 @@ import {
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import {
+  normalizeSurfaceKind,
+  type EdgeDirection,
+} from "@/lib/responsive-engine"
 import {
   areDateRangesEqual,
   areDatesEqual,
   areSetValuesEqual,
   areValuesEqual,
+  createSelectionEquality,
   IMMEDIATE_COMMIT_DEFAULTS,
-  normalizeCommitSurface,
+  isUpdater,
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,
@@ -42,8 +46,9 @@ export {
   areDatesEqual,
   areSetValuesEqual,
   areValuesEqual,
+  createSelectionEquality,
   IMMEDIATE_COMMIT_DEFAULTS,
-  normalizeCommitSurface,
+  isUpdater,
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,
@@ -67,10 +72,6 @@ const PREVENTABLE_DISMISS_REASONS = new Set<string>([
   "escape-key",
   "close-watcher",
 ])
-
-function isUpdater<T>(next: T | ((prev: T) => T)): next is (prev: T) => T {
-  return typeof next === "function"
-}
 
 export interface UseSelectionCommitOptions<T> {
   readonly value?: T | undefined
@@ -194,7 +195,7 @@ export function useSelectionCommit<T>({
     ? controlledCommittedValue
     : uncontrolledValue
 
-  const activeSurface = normalizeCommitSurface(surface)
+  const activeSurface = normalizeSurfaceKind(surface)
   const resolvedMode = resolveCommitMode(
     commitMode,
     activeSurface,
@@ -232,6 +233,77 @@ export function useSelectionCommit<T>({
     }
   }, [requestClose])
 
+  const readCurrentSnapshot = useCallback(() => {
+    const currentDraft = draftBufferRef.current
+    const currentCommitted = isControlled
+      ? controlledCommittedValue
+      : uncontrolledValueRef.current
+    return {
+      currentDraft,
+      currentCommitted,
+      snapshot: deriveCommitSnapshot(
+        currentDraft,
+        currentCommitted,
+        resolvedMode,
+        isEqual,
+        isDraftValid,
+      ),
+    }
+  }, [
+    controlledCommittedValue,
+    isControlled,
+    isDraftValid,
+    isEqual,
+    resolvedMode,
+  ])
+
+  const applyValueTransition = useCallback(
+    (next: T | ((prev: T) => T), shouldCloseOnImmediate: boolean) => {
+      const { currentCommitted, snapshot } = readCurrentSnapshot()
+      const nextValue = isUpdater(next) ? next(snapshot.value) : next
+
+      if (snapshot.mode === "staged") {
+        updateDraftBuffer(
+          isEqual(nextValue, currentCommitted)
+            ? INACTIVE_DRAFT
+            : { active: true, value: nextValue, staged: true },
+        )
+        return
+      }
+
+      const nextValid = isDraftValid ? isDraftValid(nextValue) : true
+      if (!nextValid) {
+        updateDraftBuffer(
+          isEqual(nextValue, currentCommitted)
+            ? INACTIVE_DRAFT
+            : { active: true, value: nextValue, staged: false },
+        )
+        return
+      }
+
+      updateDraftBuffer(INACTIVE_DRAFT)
+      if (!isEqual(nextValue, currentCommitted)) {
+        if (!isControlled) {
+          updateUncontrolledValue(nextValue)
+        }
+        onValueChange?.(nextValue)
+      }
+      if (shouldCloseOnImmediate) {
+        closeExplicitly()
+      }
+    },
+    [
+      closeExplicitly,
+      isControlled,
+      isDraftValid,
+      isEqual,
+      onValueChange,
+      readCurrentSnapshot,
+      updateDraftBuffer,
+      updateUncontrolledValue,
+    ],
+  )
+
   const setCommittedValue = useCallback(
     (next: T | ((prev: T) => T)) => {
       updateDraftBuffer(INACTIVE_DRAFT)
@@ -247,85 +319,13 @@ export function useSelectionCommit<T>({
 
   const select = useCallback(
     (next: T | ((prev: T) => T)) => {
-      const currentDraft = draftBufferRef.current
-      const currentCommitted = isControlled
-        ? controlledCommittedValue
-        : uncontrolledValueRef.current
-      const snapshot = deriveCommitSnapshot(
-        currentDraft,
-        currentCommitted,
-        resolvedMode,
-        isEqual,
-        isDraftValid,
-      )
-
-      if (snapshot.mode === "staged") {
-        const nextValue = isUpdater(next) ? next(snapshot.value) : next
-        updateDraftBuffer(
-          isEqual(nextValue, currentCommitted)
-            ? INACTIVE_DRAFT
-            : {
-                active: true,
-                value: nextValue,
-                staged: true,
-              },
-        )
-        return
-      }
-
-      const nextValue = isUpdater(next) ? next(snapshot.value) : next
-      const nextValid = isDraftValid ? isDraftValid(nextValue) : true
-
-      if (!nextValid) {
-        updateDraftBuffer(
-          isEqual(nextValue, currentCommitted)
-            ? INACTIVE_DRAFT
-            : {
-                active: true,
-                value: nextValue,
-                staged: false,
-              },
-        )
-        return
-      }
-
-      updateDraftBuffer(INACTIVE_DRAFT)
-      if (!isEqual(nextValue, currentCommitted)) {
-        if (!isControlled) {
-          updateUncontrolledValue(nextValue)
-        }
-        onValueChange?.(nextValue)
-      }
-      if (closeOnImmediateSelect) {
-        closeExplicitly()
-      }
+      applyValueTransition(next, closeOnImmediateSelect)
     },
-    [
-      closeExplicitly,
-      closeOnImmediateSelect,
-      controlledCommittedValue,
-      isControlled,
-      isDraftValid,
-      isEqual,
-      onValueChange,
-      resolvedMode,
-      updateDraftBuffer,
-      updateUncontrolledValue,
-    ],
+    [applyValueTransition, closeOnImmediateSelect],
   )
 
   const commit = useCallback((): boolean => {
-    const currentDraft = draftBufferRef.current
-    const currentCommitted = isControlled
-      ? controlledCommittedValue
-      : uncontrolledValueRef.current
-    const snapshot = deriveCommitSnapshot(
-      currentDraft,
-      currentCommitted,
-      resolvedMode,
-      isEqual,
-      isDraftValid,
-    )
+    const { snapshot } = readCurrentSnapshot()
 
     if (!snapshot.canCommit) {
       return false
@@ -344,128 +344,38 @@ export function useSelectionCommit<T>({
   }, [
     closeExplicitly,
     closeOnCommit,
-    controlledCommittedValue,
     isControlled,
-    isDraftValid,
-    isEqual,
     onValueChange,
-    resolvedMode,
+    readCurrentSnapshot,
     updateDraftBuffer,
     updateUncontrolledValue,
   ])
 
   const clear = useCallback(() => {
-    const currentDraft = draftBufferRef.current
-    const currentCommitted = isControlled
-      ? controlledCommittedValue
-      : uncontrolledValueRef.current
-    const snapshot = deriveCommitSnapshot(
-      currentDraft,
-      currentCommitted,
-      resolvedMode,
-      isEqual,
-      isDraftValid,
-    )
-
-    if (snapshot.mode === "staged") {
-      updateDraftBuffer(
-        isEqual(emptyValue, currentCommitted)
-          ? INACTIVE_DRAFT
-          : {
-              active: true,
-              value: emptyValue,
-              staged: true,
-            },
-      )
-      return
-    }
-
-    const emptyValid = isDraftValid ? isDraftValid(emptyValue) : true
-    if (!emptyValid) {
-      updateDraftBuffer(
-        isEqual(emptyValue, currentCommitted)
-          ? INACTIVE_DRAFT
-          : {
-              active: true,
-              value: emptyValue,
-              staged: false,
-            },
-      )
-      return
-    }
-
-    updateDraftBuffer(INACTIVE_DRAFT)
-    if (!isEqual(emptyValue, currentCommitted)) {
-      if (!isControlled) {
-        updateUncontrolledValue(emptyValue)
-      }
-      onValueChange?.(emptyValue)
-    }
-  }, [
-    controlledCommittedValue,
-    emptyValue,
-    isControlled,
-    isDraftValid,
-    isEqual,
-    onValueChange,
-    resolvedMode,
-    updateDraftBuffer,
-    updateUncontrolledValue,
-  ])
+    applyValueTransition(emptyValue, false)
+  }, [applyValueTransition, emptyValue])
 
   const reset = useCallback(() => {
     updateDraftBuffer(INACTIVE_DRAFT)
   }, [updateDraftBuffer])
 
   const cancel = useCallback(() => {
-    const currentDraft = draftBufferRef.current
-    const currentCommitted = isControlled
-      ? controlledCommittedValue
-      : uncontrolledValueRef.current
-    const snapshot = deriveCommitSnapshot(
-      currentDraft,
-      currentCommitted,
-      resolvedMode,
-      isEqual,
-      isDraftValid,
-    )
+    const { snapshot } = readCurrentSnapshot()
 
     if (snapshot.isDirty) {
       onCancel?.(snapshot.value)
     }
     updateDraftBuffer(INACTIVE_DRAFT)
     closeExplicitly()
-  }, [
-    closeExplicitly,
-    controlledCommittedValue,
-    isControlled,
-    isDraftValid,
-    isEqual,
-    onCancel,
-    resolvedMode,
-    updateDraftBuffer,
-  ])
+  }, [closeExplicitly, onCancel, readCurrentSnapshot, updateDraftBuffer])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => {
-      if (nextOpen) {
-        return
-      }
-      if (explicitCloseRef.current) {
+      if (nextOpen || explicitCloseRef.current) {
         return
       }
 
-      const currentDraft = draftBufferRef.current
-      const currentCommitted = isControlled
-        ? controlledCommittedValue
-        : uncontrolledValueRef.current
-      const snapshot = deriveCommitSnapshot(
-        currentDraft,
-        currentCommitted,
-        resolvedMode,
-        isEqual,
-        isDraftValid,
-      )
+      const { currentDraft, snapshot } = readCurrentSnapshot()
 
       if (snapshot.mode === "staged" && details.reason === "item-press") {
         details.cancel()
@@ -514,15 +424,12 @@ export function useSelectionCommit<T>({
       updateDraftBuffer(INACTIVE_DRAFT)
     },
     [
-      controlledCommittedValue,
       dismissPolicy,
       isControlled,
-      isDraftValid,
-      isEqual,
       onCancel,
       onDirtyDismissAttempt,
       onValueChange,
-      resolvedMode,
+      readCurrentSnapshot,
       updateDraftBuffer,
       updateUncontrolledValue,
     ],
@@ -631,17 +538,6 @@ export function useSelectionCommitContext<
   return context as SelectionCommitContextValue<T>
 }
 
-export function useOptionalSelectionCommitContext<
-  T = unknown,
->(): SelectionCommitContextValue<T> | null {
-  return use(SelectionCommitContext) as SelectionCommitContextValue<T> | null
-}
-
-/**
- * Reads only the stable `actions` slice of `SelectionCommitContext`, avoiding
- * re-renders on Staged Draft value changes for action-only consumers (such as
- * `SelectionCommitCancel`).
- */
 export function useSelectionCommitActions<
   T = unknown,
 >(): SelectionCommitActions<T> {

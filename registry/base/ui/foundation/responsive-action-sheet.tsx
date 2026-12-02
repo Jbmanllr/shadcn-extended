@@ -50,6 +50,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   toDrawerSwipeDirection,
   type EdgeDirection,
@@ -67,12 +68,10 @@ import {
   ResponsiveMenuProvider,
   ActionSheetDrilldownStableContext,
   useOptionalActionSheetDrilldown,
-  type ActionSheetDrilldownProviderProps,
   ActionSheetDrilldownProvider,
 } from "@/components/ui/responsive-action-sheet-core"
 import {
   useActionSheetRovingTabIndex,
-  type ActionSheetListProps,
   ActionSheetList,
   ActionSheetGroupContext,
 } from "@/components/ui/responsive-action-sheet-items"
@@ -98,7 +97,6 @@ export {
   type ResponsiveMenuState,
   type ResponsiveMenuActions,
   type ResponsiveMenuContextValue,
-  ResponsiveMenuContext,
   useResponsiveMenu,
   useOptionalResponsiveMenu,
   type ResponsiveMenuProviderProps,
@@ -109,7 +107,6 @@ export {
   type ActionSheetDrilldownActions,
   type ActionSheetDrilldownMeta,
   type ActionSheetDrilldownContextValue,
-  useActionSheetDrilldown,
   useOptionalActionSheetDrilldown,
   type ActionSheetDrilldownProviderProps,
   ActionSheetDrilldownProvider,
@@ -136,10 +133,6 @@ export {
   type ActionSheetShortcutProps,
   ActionSheetShortcut,
 } from "@/components/ui/responsive-action-sheet-items"
-
-// ---------------------------------------------------------------------------
-// ActionSheetSubHeader (Unified Drawer & Sheet Back Header)
-// ---------------------------------------------------------------------------
 
 export interface ActionSheetSubHeaderProps extends Omit<
   ComponentProps<"div">,
@@ -238,10 +231,6 @@ export function ActionSheetSubHeader({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetSub, ActionSheetSubTrigger, ActionSheetSubContent
-// ---------------------------------------------------------------------------
-
 interface ActionSheetSubStateValue {
   readonly open: boolean
   readonly isActive: boolean
@@ -327,6 +316,7 @@ export function ActionSheetSub({
   onOpenChange,
   children,
 }: ActionSheetSubProps) {
+  const { defaultEdge } = useResponsiveConfig()
   const menuContext = useOptionalResponsiveMenu()
   const drilldown = useOptionalActionSheetDrilldown()
   const drilldownStable = use(ActionSheetDrilldownStableContext)
@@ -340,7 +330,7 @@ export function ActionSheetSub({
       : "drawer"
   const resolvedEdge: EdgeDirection =
     menuContext?.state.edge ??
-    (resolvedSurface === "sheet" ? "right" : "bottom")
+    (resolvedSurface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
 
   const isControlled = openProp !== undefined
   const [uncontrolledDrawerOpen, setUncontrolledDrawerOpen] = useState<boolean>(
@@ -613,10 +603,6 @@ export function ActionSheetSub({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetSubTrigger (useRender on Sheet, DrawerTrigger on Drawer)
-// ---------------------------------------------------------------------------
-
 export type ActionSheetSubTriggerState = {
   readonly open: boolean
   readonly disabled: boolean
@@ -861,10 +847,6 @@ export function ActionSheetSubTrigger({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetSubContent
-// ---------------------------------------------------------------------------
-
 export interface ActionSheetSubContentProps extends Omit<
   ComponentProps<"div">,
   "title"
@@ -1083,10 +1065,6 @@ export function ActionSheetSubContent({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetSurfaceContent & Composable Chrome Slots (Header/Title/Desc/Footer/Close)
-// ---------------------------------------------------------------------------
-
 interface ActionSheetSurfaceSlotsContextValue {
   readonly leadingSlot: HTMLDivElement | null
   readonly trailingSlot: HTMLDivElement | null
@@ -1116,16 +1094,11 @@ export interface ActionSheetSurfaceContentProps extends Omit<
   readonly modal?: OverlayModalMode | undefined
   readonly showCloseButton?: boolean | undefined
   readonly closeIcon?: ReactNode | undefined
-  readonly closeLabel?: string | undefined
   readonly defaultAriaLabel?: string | undefined
   readonly loopFocus?: boolean | undefined
   readonly componentName?: string | undefined
   readonly innerDataSlot?: string | undefined
   readonly bodyDataSlot?: string | undefined
-  readonly listClassName?: string | undefined
-  readonly listProps?: Omit<ActionSheetListProps, "children"> | undefined
-  readonly drilldownProps?:
-    Omit<ActionSheetDrilldownProviderProps, "children"> | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
   readonly className?: string | undefined
@@ -1142,20 +1115,6 @@ export interface ActionSheetSurfaceContentProps extends Omit<
     | undefined
 }
 
-/**
- * Shared adapted Drawer / Sheet Action Sheet content shell for menu components:
- * - Renders `ResponsiveDrawerContentShell` on `"drawer"` and
- *   `ResponsiveSheetContentShell` + `ActionSheetDrilldownProvider` on `"sheet"`.
- * - Provides portal-based leading/trailing slots so `ActionSheetHeader`,
- *   `ActionSheetTitle`, `ActionSheetDescription`, `ActionSheetFooter`, and
- *   `ActionSheetClose` work cleanly even inside custom React wrapper components
- *   or `React.memo` (zero fragile `node.type ===` child introspection).
- * - Wires `useTitleRegistry()` so mounted Titles name both the dialog popup
- *   and the inner `ActionSheetList` (`aria-labelledby={titleId}`) without
- *   hardcoded `"Menu"` fallback text when a Title is present.
- * - Automatically applies Sheet top-right close button clearance (`pt-12`)
- *   when `showCloseButton` is true and no leading header/title is mounted.
- */
 export function ActionSheetSurfaceContent({
   surface: surfaceProp,
   edge: edgeProp,
@@ -1163,15 +1122,11 @@ export function ActionSheetSurfaceContent({
   modal: modalProp,
   showCloseButton = true,
   closeIcon,
-  closeLabel,
   defaultAriaLabel = "Menu",
   loopFocus: loopFocusProp,
   componentName = "ActionSheet",
   innerDataSlot = "action-sheet-inner",
   bodyDataSlot = "action-sheet-body",
-  listClassName,
-  listProps,
-  drilldownProps,
   initialFocus,
   finalFocus,
   "aria-label": ariaLabel,
@@ -1185,18 +1140,8 @@ export function ActionSheetSurfaceContent({
 }: ActionSheetSurfaceContentProps) {
   const menuContext = useOptionalResponsiveMenu()
   const overlayContext = useOptionalResponsiveOverlay()
-
-  const resolvedSurface: "drawer" | "sheet" =
-    surfaceProp ??
-    (menuContext?.state.surface === "sheet" ||
-    overlayContext?.state.surface === "sheet"
-      ? "sheet"
-      : "drawer")
-  const resolvedEdge: EdgeDirection =
-    edgeProp ??
-    menuContext?.state.edge ??
-    overlayContext?.state.edge ??
-    (resolvedSurface === "sheet" ? "right" : "bottom")
+  const { surface: resolvedSurface, edge: resolvedEdge } =
+    useResolvedActionSheetChromeSurface(surfaceProp, edgeProp)
   const resolvedOpen =
     openProp ?? menuContext?.state.open ?? overlayContext?.state.open ?? true
   const resolvedModal = modalProp ?? overlayContext?.state.modal ?? true
@@ -1230,11 +1175,15 @@ export function ActionSheetSurfaceContent({
     [leadingSlot, registerLeading, titleRegistry.registerTitle, trailingSlot],
   )
 
+  const fallbackAriaLabel =
+    defaultAriaLabel !== undefined && defaultAriaLabel.trim().length > 0
+      ? defaultAriaLabel
+      : undefined
   const resolvedPopupAriaLabel =
     ariaLabel !== undefined
       ? ariaLabel
       : ariaLabelledBy === undefined && !titleRegistry.hasMountedTitle
-        ? defaultAriaLabel
+        ? fallbackAriaLabel
         : undefined
   const popupAriaProps = {
     ...(resolvedPopupAriaLabel !== undefined
@@ -1255,7 +1204,9 @@ export function ActionSheetSurfaceContent({
         ? { "aria-label": ariaLabel }
         : titleRegistry.titleId !== null
           ? { "aria-labelledby": titleRegistry.titleId }
-          : { "aria-label": defaultAriaLabel }
+          : fallbackAriaLabel !== undefined
+            ? { "aria-label": fallbackAriaLabel }
+            : {}
 
   const leadingSlotNode = (
     <div
@@ -1296,8 +1247,7 @@ export function ActionSheetSurfaceContent({
             <ActionSheetList
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              {...listProps}
-              className={cn("p-2", listClassName, listProps?.className)}
+              className="p-2"
             >
               {children}
             </ActionSheetList>
@@ -1318,7 +1268,6 @@ export function ActionSheetSurfaceContent({
         modal={resolvedModal}
         showCloseButton={showCloseButton}
         closeIcon={closeIcon}
-        closeLabel={closeLabel}
         open={resolvedOpen}
         componentName={componentName}
         warnMissingAccessibleName={false}
@@ -1332,18 +1281,12 @@ export function ActionSheetSurfaceContent({
         {...props}
       >
         {leadingSlotNode}
-        <ActionSheetDrilldownProvider {...drilldownProps}>
+        <ActionSheetDrilldownProvider>
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
               loopFocus={resolvedLoopFocus}
               {...listAriaProps}
-              {...listProps}
-              className={cn(
-                "p-2",
-                needsSheetCloseClearance && "pt-12",
-                listClassName,
-                listProps?.className,
-              )}
+              className={cn("p-2", needsSheetCloseClearance && "pt-12")}
             >
               {children}
             </ActionSheetList>
@@ -1362,6 +1305,7 @@ function useResolvedActionSheetChromeSurface(
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection
 } {
+  const { defaultEdge } = useResponsiveConfig()
   const menuContext = useOptionalResponsiveMenu()
   const overlayContext = useOptionalResponsiveOverlay()
 
@@ -1375,7 +1319,7 @@ function useResolvedActionSheetChromeSurface(
     edgeProp ??
     menuContext?.state.edge ??
     overlayContext?.state.edge ??
-    (surface === "sheet" ? "right" : "bottom")
+    (surface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
 
   return { surface, edge }
 }
@@ -1718,6 +1662,7 @@ export function ActionSheetClose({
   ref,
   ...props
 }: ActionSheetCloseProps) {
+  const { defaultEdge } = useResponsiveConfig()
   const menuContext = useOptionalResponsiveMenu()
   const overlayContext = useOptionalResponsiveOverlay()
   const slots = use(ActionSheetSurfaceSlotsContext)
@@ -1734,7 +1679,7 @@ export function ActionSheetClose({
     edgeProp ??
     menuContext?.state.edge ??
     overlayContext?.state.edge ??
-    (resolvedSurface === "sheet" ? "right" : "bottom")
+    (resolvedSurface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
 
   if (resolvedSurface !== "drawer" && resolvedSurface !== "sheet") {
     return (

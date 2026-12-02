@@ -27,13 +27,14 @@ import {
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
-export { isEdgeDirection }
-
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
 export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
+// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
 export function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
@@ -42,14 +43,6 @@ export function isDevEnvironment(): boolean {
   }
 }
 
-/**
- * Pure anchor resolver shared by anchored overlays (Popover, DropdownMenu) for
- * detached `ResponsiveOverlayHandle` usage:
- * - When `requestedTriggerId` is provided, requires it to be mounted.
- * - When unanchored (`null` / `undefined`), falls back to a lone mounted inline
- *   trigger or lone mounted detached trigger; returns `null` when absent or
- *   ambiguous so anchored overlays close gracefully instead of letting Base UI throw.
- */
 export interface UseAnchoredNativeTriggerGuardOptions {
   readonly handle:
     { readonly getTriggerIds: () => readonly string[] } | undefined
@@ -132,6 +125,12 @@ export function useAnchoredNativeTriggerGuard({
   return { resolvedAnchorTriggerId, canAnchor }
 }
 
+/**
+ * Anchor resolver for detached `ResponsiveOverlayHandle` usage on anchored
+ * Native Surfaces: requires `requestedTriggerId` to be mounted when provided,
+ * falls back to a lone mounted inline or detached trigger when unanchored, and
+ * returns `null` when absent or ambiguous so callers close instead of letting Base UI throw.
+ */
 export function resolveAnchoredTriggerId(
   requestedTriggerId: string | null | undefined,
   detachedTriggerIds: readonly string[],
@@ -269,9 +268,6 @@ function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
 }
 
-/**
- * Resolves a scalar `modal` value or per-Surface `modal` map in O(1) time.
- */
 export function resolveSurfaceModal<S extends string>(
   modal: ResponsiveModalProp<S> | undefined,
   surface: NoInfer<S>,
@@ -300,18 +296,32 @@ export function resolveSurfaceModal<S extends string>(
   return modal[surface] ?? surfaceDefault
 }
 
-/**
- * Returns true when an Edge Direction operates along the vertical axis
- * (`"bottom"` or `"top"`), where Base UI `Drawer` supports `snapPoints`.
- */
+export function resolveForcedNativeNonModal<Native extends string>(
+  modal: ResponsiveModalProp<Native | "drawer" | "sheet"> | undefined,
+  nativeSurface: Native,
+): Partial<Record<Native | "drawer" | "sheet", OverlayModalMode>> | undefined {
+  if (modal === undefined) {
+    return undefined
+  }
+  const next: Partial<Record<Native | "drawer" | "sheet", OverlayModalMode>> =
+    {}
+  if (isOverlayModalMode(modal)) {
+    const adapted: Partial<Record<"drawer" | "sheet", OverlayModalMode>> = {
+      drawer: modal,
+      sheet: modal,
+    }
+    Object.assign(next, adapted)
+  } else {
+    Object.assign(next, modal)
+  }
+  next[nativeSurface] = false
+  return next
+}
+
 export function isVerticalEdge(edge: EdgeDirection): boolean {
   return edge === "bottom" || edge === "top"
 }
 
-/**
- * Returns true if at least one Breakpoint in `compiled.table` resolves to a
- * vertical Drawer (`edge === "bottom" | "top"`).
- */
 export function hasVerticalDrawerInTable<S extends string>(
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
 ): boolean {
@@ -338,10 +348,20 @@ function isVerticalDrawerVariant(
   )
 }
 
+function hasVerticalDrawer<S extends string>(
+  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+  extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
+): boolean {
+  return (
+    hasVerticalDrawerInTable(compiled) ||
+    (extraSurfaces?.some(isVerticalDrawerVariant) ?? false)
+  )
+}
+
 /**
  * Resolves `DrawerSnapPointsConfig` for a specific Drawer edge, preserving an
  * uncontrolled `defaultSnapPoint` across vertical ↔ horizontal morphs when any
- * vertical Drawer exists in the component's surface space.
+ * vertical Drawer exists so Base UI's `useControlled` does not warn.
  */
 export function resolveVerticalSnapPointsForEdge(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
@@ -377,13 +397,6 @@ export function resolveVerticalSnapPointsForEdge(
   return EMPTY_SNAP_POINTS_PROPS
 }
 
-/**
- * Pure vertical-only `snapPoints` guard:
- * - Forwards `snapPoints*` only when `resolved` is a vertical Drawer (`"bottom"` or `"top"`).
- * - Strips all `snapPoints*` props to `undefined` on horizontal Drawer edges or non-Drawer Surfaces.
- * - Flags `shouldWarnNoVerticalDrawer` only when `snapPoints` is non-empty and no configured
- *   Breakpoint in `compiled` (or optional Stage 2 `extraSurfaces`) resolves to a vertical Drawer edge.
- */
 export function resolveDrawerSnapPoints<S extends string>(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
   resolved: ResolvedSurfaceVariant<S>,
@@ -393,10 +406,7 @@ export function resolveDrawerSnapPoints<S extends string>(
   const hasConfiguredSnapPoints =
     drawerSnapConfig?.snapPoints != null &&
     drawerSnapConfig.snapPoints.length > 0
-
-  const hasVertical =
-    hasVerticalDrawerInTable(compiled) ||
-    (extraSurfaces?.some(isVerticalDrawerVariant) ?? false)
+  const hasVertical = hasVerticalDrawer(compiled, extraSurfaces)
 
   if (!hasConfiguredSnapPoints) {
     return {
@@ -406,32 +416,24 @@ export function resolveDrawerSnapPoints<S extends string>(
     }
   }
 
-  if (isVerticalDrawerVariant(resolved)) {
-    return {
-      snapPointsProps: {
-        snapPoints: drawerSnapConfig.snapPoints,
-        snapPoint: drawerSnapConfig.snapPoint,
-        defaultSnapPoint: drawerSnapConfig.defaultSnapPoint,
-        onSnapPointChange: drawerSnapConfig.onSnapPointChange,
-        snapToSequentialPoints: drawerSnapConfig.snapToSequentialPoints,
-      },
-      hasVerticalDrawerBreakpoint: hasVertical,
-      shouldWarnNoVerticalDrawer: false,
-    }
-  }
+  const snapPointsProps =
+    resolved.surface === "drawer" &&
+    "edge" in resolved &&
+    isEdgeDirection(resolved.edge)
+      ? resolveVerticalSnapPointsForEdge(
+          drawerSnapConfig,
+          resolved.edge,
+          hasVertical,
+        )
+      : EMPTY_SNAP_POINTS_PROPS
 
   return {
-    snapPointsProps: EMPTY_SNAP_POINTS_PROPS,
+    snapPointsProps,
     hasVerticalDrawerBreakpoint: hasVertical,
     shouldWarnNoVerticalDrawer: !hasVertical,
   }
 }
 
-/**
- * Emits a one-time development warning when `snapPoints` are configured on a
- * responsive overlay whose Breakpoint table (plus optional Stage 2
- * `extraSurfaces`) never resolves to a vertical Drawer.
- */
 export function useDrawerSnapPointsGuard<S extends string>(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
   resolved: ResolvedSurfaceVariant<S>,
@@ -440,17 +442,13 @@ export function useDrawerSnapPointsGuard<S extends string>(
   extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
 ): DrawerSnapPointsConfig {
   const warnedRef = useRef(false)
-  const result = resolveDrawerSnapPoints(
-    drawerSnapConfig,
-    resolved,
-    compiled,
-    extraSurfaces,
-  )
+  const { snapPointsProps, shouldWarnNoVerticalDrawer } =
+    resolveDrawerSnapPoints(drawerSnapConfig, resolved, compiled, extraSurfaces)
 
   useEffect(() => {
     if (
       !isDevEnvironment() ||
-      !result.shouldWarnNoVerticalDrawer ||
+      !shouldWarnNoVerticalDrawer ||
       warnedRef.current
     ) {
       return
@@ -459,31 +457,11 @@ export function useDrawerSnapPointsGuard<S extends string>(
     console.warn(
       `[shadcn-extended] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
     )
-  }, [componentName, result.shouldWarnNoVerticalDrawer])
+  }, [componentName, shouldWarnNoVerticalDrawer])
 
-  // Keep uncontrolled `defaultSnapPoint` stable across live vertical ↔ horizontal
-  // Drawer morphs so Base UI's `useControlled` does not warn when `snapPoints`
-  // suspends to `undefined` on horizontal edges (`snapPoints: undefined` disables
-  // snap-point behavior completely in both Base UI and host `Drawer`).
-  if (
-    resolved.surface === "drawer" &&
-    "edge" in resolved &&
-    isEdgeDirection(resolved.edge)
-  ) {
-    return resolveVerticalSnapPointsForEdge(
-      drawerSnapConfig,
-      resolved.edge,
-      result.hasVerticalDrawerBreakpoint,
-    )
-  }
-
-  return result.snapPointsProps
+  return snapPointsProps
 }
 
-/**
- * Checks whether a dialog-role popup element exposes a non-empty `aria-label`
- * or `aria-labelledby` attribute.
- */
 export function hasAccessibleDialogName(element: Element): boolean {
   const ariaLabel = element.getAttribute("aria-label")
   if (ariaLabel !== null && ariaLabel.trim().length > 0) {
@@ -496,61 +474,83 @@ export function hasAccessibleDialogName(element: Element): boolean {
   return false
 }
 
-export interface UseAccessibleDialogNameWarningOptions {
-  readonly open: boolean
-  readonly popupRef: RefObject<HTMLElement | null>
-  readonly enabled?: boolean | undefined
-  readonly componentName?: string | undefined
+export interface UseDevPostOpenCheckOptions {
+  readonly active: boolean
+  /** Return `true` after emitting a warning so the check stops re-running for this mount. */
+  readonly check: () => boolean
 }
 
-/**
- * Dev-only accessible-name check: warns at most once per mounted overlay when
- * an open `role="dialog"` / `role="alertdialog"` popup has neither `aria-label`
- * nor `aria-labelledby`, without injecting hardcoded English fallback text.
- */
-export function useAccessibleDialogNameWarning({
-  open,
-  popupRef,
-  enabled = true,
-  componentName = "ResponsiveOverlay",
-}: UseAccessibleDialogNameWarningOptions): void {
+export function useDevPostOpenCheck({
+  active,
+  check,
+}: UseDevPostOpenCheckOptions): void {
   const warnedRef = useRef(false)
+  const runCheck = useEffectEvent(check)
 
   useEffect(() => {
-    if (!isDevEnvironment() || !open || !enabled || warnedRef.current) {
+    if (!isDevEnvironment() || !active || warnedRef.current) {
       return
     }
 
-    const check = () => {
+    const execute = () => {
       if (warnedRef.current) {
         return
       }
-      const element = popupRef.current
-      if (!element) {
-        return
-      }
-      const role = element.getAttribute("role")
-      if (role !== "dialog" && role !== "alertdialog") {
-        return
-      }
-      if (!hasAccessibleDialogName(element)) {
+      if (runCheck()) {
         warnedRef.current = true
-        console.warn(
-          `[shadcn-extended] ${componentName}: Open ${role} popup is missing an accessible name. Render a Title component or provide \`aria-label\` / \`aria-labelledby\` on Content.`,
-        )
       }
     }
 
     if (typeof requestAnimationFrame === "function") {
-      const frameId = requestAnimationFrame(check)
+      const frameId = requestAnimationFrame(execute)
       return () => {
         cancelAnimationFrame(frameId)
       }
     }
 
-    check()
+    execute()
     return undefined
-  }, [componentName, enabled, open, popupRef])
+  }, [active])
+}
+
+export interface UseAccessibleDialogNameWarningOptions {
+  readonly open: boolean
+  readonly popupRef: RefObject<HTMLElement | null>
+  readonly enabled?: boolean | undefined
+  readonly componentName?: string | undefined
+  readonly requireDialogRole?: boolean | undefined
+  readonly warningMessage?: string | undefined
+}
+
+export function useAccessibleDialogNameWarning({
+  open,
+  popupRef,
+  enabled = true,
+  componentName = "ResponsiveOverlay",
+  requireDialogRole = true,
+  warningMessage,
+}: UseAccessibleDialogNameWarningOptions): void {
+  useDevPostOpenCheck({
+    active: open && enabled,
+    check: () => {
+      const element = popupRef.current
+      if (!element) {
+        return false
+      }
+      const role = element.getAttribute("role")
+      if (requireDialogRole && role !== "dialog" && role !== "alertdialog") {
+        return false
+      }
+      if (hasAccessibleDialogName(element)) {
+        return false
+      }
+      console.warn(
+        warningMessage ??
+          `[shadcn-extended] ${componentName}: Open ${role ?? "dialog"} popup is missing an accessible name. Render a Title component or provide \`aria-label\` / \`aria-labelledby\` on Content.`,
+      )
+      return true
+    },
+  })
 }
 
 /**
@@ -959,10 +959,6 @@ export function extractPlainText(node: ReactNode, separator = ""): string {
   return ""
 }
 
-/**
- * Returns true for keyboard keys that open a popup trigger (`ArrowDown`,
- * `ArrowUp`, `Enter`, or `Space`).
- */
 export function isOpenTriggerKey(key: string): boolean {
   return (
     key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " "

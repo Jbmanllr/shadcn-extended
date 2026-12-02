@@ -114,11 +114,7 @@ function canUseWindowKeyDown(): boolean {
   )
 }
 
-/**
- * Detects Apple platforms (`macOS`, `iOS`, `iPadOS`) for `"mod"` modifier
- * resolution (`Meta` on Apple platforms, `Ctrl` elsewhere).
- */
-export function isApplePlatform(): boolean {
+function isApplePlatform(): boolean {
   if (typeof navigator === "undefined") {
     return false
   }
@@ -333,6 +329,7 @@ function shouldIgnoreEditableTarget(
 }
 
 function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
+  // WebKit/Safari reports IME composition via keyCode 229 even when isComposing is false.
   if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) {
     return
   }
@@ -472,7 +469,7 @@ export function useCommandShortcut(
   const key =
     typeof shortcut === "string"
       ? shortcut
-      : typeof shortcut === "object" && shortcut !== null
+      : typeof shortcut === "object"
         ? shortcut.key
         : ""
   const enabled =

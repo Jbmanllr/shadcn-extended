@@ -10,7 +10,8 @@
     "separator",
     "sheet",
     "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

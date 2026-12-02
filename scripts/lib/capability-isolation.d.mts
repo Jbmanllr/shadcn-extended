@@ -1,6 +1,7 @@
 export interface RegistryItemLike {
   readonly name?: unknown
   readonly dependencies?: readonly string[] | undefined
+  readonly devDependencies?: readonly string[] | undefined
   readonly registryDependencies?: readonly string[] | undefined
   readonly files?:
     | readonly {
@@ -38,8 +39,6 @@ export declare const TIER3_CAPABILITY_ISOLATION_RULES: Readonly<
 export declare const ALL_CAPABILITY_ISOLATION_RULES: Readonly<
   Record<string, CapabilityIsolationRule>
 >
-
-export declare function normalizeRegistryDependencyName(dep: string): string
 
 export declare function resolveTransitiveRegistryGraph(
   itemName: string,

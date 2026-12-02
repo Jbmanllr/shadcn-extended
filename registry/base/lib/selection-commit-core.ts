@@ -80,21 +80,12 @@ export const STAGED_ADAPTED_COMMIT_DEFAULTS: Readonly<
   sheet: "staged",
 })
 
-/**
- * Normalizes concrete Native Surface literals (`"popover"`, `"dialog"`,
- * `"combobox"`, `"select"`, `"bar"`, etc.) to `"native"`, preserving `"drawer"`
- * and `"sheet"`.
- */
-export function normalizeCommitSurface(
-  surface: string,
-): SelectionCommitSurfaceKind {
-  return normalizeSurfaceKind(surface)
+export function isUpdater<T>(
+  next: T | ((prev: T) => T),
+): next is (prev: T) => T {
+  return typeof next === "function"
 }
 
-/**
- * Resolves a scalar or per-Surface `commitMode` against the active Surface and
- * component defaults in O(1) time.
- */
 export function resolveCommitMode(
   commitMode: SelectionCommitInput | undefined,
   surface: string,
@@ -104,7 +95,7 @@ export function resolveCommitMode(
         Record<SelectionCommitSurfaceKind, SelectionCommitMode>
       > = IMMEDIATE_COMMIT_DEFAULTS,
 ): SelectionCommitMode {
-  const normalizedSurface = normalizeCommitSurface(surface)
+  const normalizedSurface = normalizeSurfaceKind(surface)
   const surfaceDefault =
     typeof defaults === "string" ? defaults : defaults[normalizedSurface]
 
@@ -117,11 +108,23 @@ export function resolveCommitMode(
   return commitMode[normalizedSurface] ?? surfaceDefault
 }
 
-/**
- * Default scalar comparator using `Object.is`.
- */
 export function areValuesEqual<T>(a: T, b: T): boolean {
   return Object.is(a, b)
+}
+
+export function createSelectionEquality<TValue>(
+  multiple: boolean,
+  isItemEqualToValue?: ((item: unknown, value: unknown) => boolean) | undefined,
+): (a: TValue, b: TValue) => boolean {
+  return (a, b) => {
+    if (multiple && Array.isArray(a) && Array.isArray(b)) {
+      return areSetValuesEqual(a, b, isItemEqualToValue)
+    }
+    if (isItemEqualToValue !== undefined && a != null && b != null) {
+      return isItemEqualToValue(a, b)
+    }
+    return areValuesEqual(a, b)
+  }
 }
 
 /**
@@ -186,9 +189,6 @@ export function areSetValuesEqual<T>(
   return true
 }
 
-/**
- * Timestamp comparator for `Date | undefined | null`.
- */
 export function areDatesEqual(
   a: Date | undefined | null,
   b: Date | undefined | null,
@@ -202,9 +202,6 @@ export function areDatesEqual(
   return Object.is(a.getTime(), b.getTime())
 }
 
-/**
- * Timestamp comparator for `{ from?: Date; to?: Date } | undefined | null`.
- */
 export function areDateRangesEqual(
   a: SelectionDateRange | undefined | null,
   b: SelectionDateRange | undefined | null,

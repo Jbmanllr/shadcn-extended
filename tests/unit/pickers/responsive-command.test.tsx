@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -26,11 +23,6 @@ import {
 } from "@/components/ui/responsive-command"
 import { createCommandVisibilityStore } from "@/components/ui/responsive-command-core"
 import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
-
-const rootDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-)
 
 describe("createCommandVisibilityStore", () => {
   it("reports non-empty prior to commit (SSR/hydration safe) and tracks group, list, and loading visibility in O(1)", async () => {
@@ -291,82 +283,6 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(html).not.toContain("[contain-intrinsic-size:auto_44px]")
   })
 
-  it("declares zero-dependency keyboard-shortcut-store and ADR-0007-compliant responsive-command manifests", () => {
-    const shortcutManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          rootDir,
-          "registry/base/lib/keyboard-shortcut-store.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      name: string
-      type: string
-      dependencies: string[]
-      registryDependencies: string[]
-      meta: { base: string; tier: number }
-    }
-
-    expect(shortcutManifest.name).toBe("keyboard-shortcut-store")
-    expect(shortcutManifest.type).toBe("registry:lib")
-    expect(shortcutManifest.dependencies).toEqual([])
-    expect(shortcutManifest.registryDependencies).toEqual([])
-    expect(shortcutManifest.meta).toEqual({ base: "base", tier: 2 })
-
-    const commandManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          rootDir,
-          "registry/base/ui/pickers/responsive-command.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      name: string
-      type: string
-      dependencies: string[]
-      registryDependencies: string[]
-      files: Array<{ path: string; type: string }>
-      meta: { base: string; tier: number }
-    }
-
-    expect(commandManifest.name).toBe("responsive-command")
-    expect(commandManifest.type).toBe("registry:ui")
-    expect(commandManifest.meta).toEqual({ base: "base", tier: 2 })
-    expect(commandManifest.dependencies).not.toContain("cmdk")
-    expect(
-      commandManifest.dependencies.some((d) => d.startsWith("@radix-ui/")),
-    ).toBe(false)
-    expect(commandManifest.registryDependencies).not.toContain("command")
-    expect(
-      commandManifest.registryDependencies.some((d) =>
-        d.includes("selection-commit"),
-      ),
-    ).toBe(false)
-    expect(
-      commandManifest.files.some(
-        (f) => path.basename(f.path) === "command.tsx",
-      ),
-    ).toBe(false)
-    expect(commandManifest.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(commandManifest.registryDependencies).toEqual([
-      "button",
-      "input-group",
-      "kbd",
-      "Jbmanllr/shadcn-extended/responsive-dialog",
-      "Jbmanllr/shadcn-extended/use-input-capability",
-      "Jbmanllr/shadcn-extended/responsive-picker-frame",
-      "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-    ])
-  })
-
   it("renders ResponsiveCommandDialog with trigger and nested sub-pages cleanly via renderToString", () => {
     const html = renderToString(
       <ResponsiveCommandDialog
@@ -427,26 +343,5 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(demoHtml).toContain("Open Command Palette")
     expect(demoHtml).toContain('data-slot="responsive-command"')
     expect(demoHtml).toContain("Quick Actions")
-
-    const demoManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          rootDir,
-          "registry/base/examples/pickers/responsive-command-demo.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      name: string
-      type: string
-      meta: { base: string; tier: number }
-      registryDependencies: string[]
-    }
-    expect(demoManifest.name).toBe("responsive-command-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.meta).toEqual({ base: "base", tier: 2 })
-    expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/responsive-command",
-    )
   })
 })

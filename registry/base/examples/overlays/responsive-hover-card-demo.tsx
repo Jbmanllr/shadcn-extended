@@ -15,15 +15,6 @@ import {
   ResponsiveLinkHoverCard,
 } from "@/components/ui/responsive-hover-card"
 
-/**
- * Runnable demo showcasing 2-axis Breakpoint x Input Capability adaptation:
- * 1. `<ResponsiveHoverCard>` non-link entity card (`md+` fine HoverCard,
- *    `md+` coarse Popover, `< md` Drawer).
- * 2. `<ResponsiveLinkHoverCard>` default link preview (native `<a href>` on
- *    coarse touch, zero double-tap trap).
- * 3. `<ResponsiveLinkHoverCard>` opted-in touch preview (`responsive="md"`,
- *    `coarseSurface="popover"`, reachable in-card `<a href>`).
- */
 export function ResponsiveHoverCardDemo() {
   return (
     <div className="flex flex-wrap items-center gap-4">

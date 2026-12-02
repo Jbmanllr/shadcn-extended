@@ -24,6 +24,7 @@ import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
+  isEdgeDirection,
   type Breakpoint,
   type CompiledResponsiveTable,
   type DrawerSwipeDirection,
@@ -49,18 +50,19 @@ import {
   hasVerticalDrawerInTable,
   isDevEnvironment,
   isDrawerSwipeDirection,
-  isEdgeDirection,
   isOpenTriggerKey,
   isVerticalEdge,
   mergeRefs,
   partitionElementChildren,
   resolveAnchoredTriggerId,
   resolveDrawerSnapPoints,
+  resolveForcedNativeNonModal,
   resolveSurfaceModal,
   resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
   useAnchoredNativeTriggerGuard,
+  useDevPostOpenCheck,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
@@ -84,6 +86,7 @@ import {
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
   type UseAnchoredNativeTriggerGuardOptions,
+  type UseDevPostOpenCheckOptions,
   type UseNativeOverlayLifecycleOptions,
 } from "@/lib/responsive-overlay-helpers"
 
@@ -101,11 +104,13 @@ export {
   partitionElementChildren,
   resolveAnchoredTriggerId,
   resolveDrawerSnapPoints,
+  resolveForcedNativeNonModal,
   resolveSurfaceModal,
   resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
   useAnchoredNativeTriggerGuard,
+  useDevPostOpenCheck,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
@@ -129,7 +134,30 @@ export {
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
   type UseAnchoredNativeTriggerGuardOptions,
+  type UseDevPostOpenCheckOptions,
   type UseNativeOverlayLifecycleOptions,
+}
+
+export function getDrawerPrimitiveHandle<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  active: boolean,
+): DrawerPrimitive.Handle<Payload> | undefined {
+  return handle !== undefined && active
+    ? handle.getPrimitiveHandle("drawer", () =>
+        DrawerPrimitive.createHandle<Payload>(),
+      )
+    : undefined
+}
+
+export function getSheetPrimitiveHandle<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+  active: boolean,
+): DialogPrimitive.Handle<Payload> | undefined {
+  return handle !== undefined && active
+    ? handle.getPrimitiveHandle("sheet", () =>
+        DialogPrimitive.createHandle<Payload>(),
+      )
+    : undefined
 }
 
 export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
@@ -576,23 +604,13 @@ export interface UseResponsiveOverlayControllerOptions<
 > {
   readonly responsive?: ResponsiveInput<S, TBreakpoint> | undefined
   readonly nativeSurface: S
-  /**
-   * Optional Stage 2 transform (e.g. Input Capability arbitration in
-   * `ResponsiveHoverCard` / `ResponsiveContextMenu`) mapping the Breakpoint-resolved
-   * variant to the effective rendered Surface variant.
-   */
   readonly transformResolved?:
     | ((
         stage1: ResolvedSurfaceVariant<S | "drawer" | "sheet">,
       ) => ResolvedSurfaceVariant<TResolvedSurface>)
     | undefined
-  /**
-   * Optional pre-resolved Surface variant overriding Stage 1 resolution directly.
-   * When both `resolvedOverride` and `transformResolved` are provided,
-   * `resolvedOverride` takes precedence.
-   */
-  readonly resolvedOverride?:
-    ResolvedSurfaceVariant<TResolvedSurface> | undefined
+  readonly extraSnapSurfaces?:
+    readonly ResolvedSurfaceVariant<string>[] | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?: OverlayOpenChangeCallback<TEventDetails> | undefined
@@ -670,7 +688,7 @@ export function useResponsiveOverlayController({
   responsive,
   nativeSurface,
   transformResolved,
-  resolvedOverride,
+  extraSnapSurfaces,
   open: openProp,
   defaultOpen,
   onOpenChange: onOpenChangeProp,
@@ -702,11 +720,9 @@ export function useResponsiveOverlayController({
   >(responsive, nativeSurface, config)
   const stage1Resolved = useCompiledResponsiveSurface(compiled)
   const resolved =
-    resolvedOverride !== undefined
-      ? resolvedOverride
-      : transformResolved !== undefined
-        ? transformResolved(stage1Resolved)
-        : stage1Resolved
+    transformResolved !== undefined
+      ? transformResolved(stage1Resolved)
+      : stage1Resolved
 
   const resolvedSurface = resolved.surface
   const edge =
@@ -729,6 +745,7 @@ export function useResponsiveOverlayController({
     resolved,
     compiled,
     componentName,
+    extraSnapSurfaces,
   )
 
   const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
@@ -1290,29 +1307,22 @@ export interface ResponsiveNonModalSheetContentProps extends Omit<
   readonly modal?: OverlayModalMode | undefined
   readonly showCloseButton?: boolean | undefined
   readonly closeIcon?: ReactNode | undefined
-  readonly closeLabel?: string | undefined
   readonly open?: boolean | undefined
   readonly warnMissingAccessibleName?: boolean | undefined
   readonly componentName?: string | undefined
 }
 
 /**
- * Approved ADR-0002 exception for DRY non-modal Sheet reuse (`ResponsiveActionBar`,
- * `ResponsiveInspector`, and non-modal Sheet overlays):
- * - Defaults `modal` from `overlayContext?.state.modal ?? true`.
- * - When `modal !== false`, delegates directly to unmodified host `SheetContent`
- *   (honoring custom `closeIcon`/`closeLabel` via an explicit close button when provided).
- * - When `modal === false`, renders `DialogPrimitive.Portal` + `DialogPrimitive.Popup`
- *   with semantic tokens, a host `Button` close control (accepting optional `closeIcon`
- *   for zero icon-library dependency), `data-slot="sheet-content"`, `data-side={side}`,
- *   and zero blocking `SheetOverlay` backdrop.
+ * Approved ADR-0002 exception for non-modal Sheet reuse:
+ * delegates to unmodified host `SheetContent` when `modal !== false`, and
+ * renders zero-backdrop `DialogPrimitive.Portal` + `DialogPrimitive.Popup`
+ * strictly when `modal === false`.
  */
 export function ResponsiveNonModalSheetContent({
   side = "right",
   modal: modalProp,
   showCloseButton = true,
   closeIcon,
-  closeLabel,
   open: openProp,
   warnMissingAccessibleName = true,
   componentName = "ResponsiveOverlay",
@@ -1330,9 +1340,7 @@ export function ResponsiveNonModalSheetContent({
   const resolvedFinalFocus = overlayContext
     ? overlayContext.meta.resolveFinalFocus(finalFocusProp)
     : finalFocusProp
-  const hasCustomCloseControl =
-    closeIcon !== undefined || closeLabel !== undefined
-  const resolvedCloseLabel = closeLabel ?? "Close"
+  const hasCustomCloseControl = closeIcon !== undefined
 
   useAccessibleDialogNameWarning({
     open: resolvedOpen,
@@ -1353,7 +1361,7 @@ export function ResponsiveNonModalSheetContent({
       }
     >
       {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
-      <span className="sr-only">{resolvedCloseLabel}</span>
+      <span className="sr-only">Close</span>
     </DialogPrimitive.Close>
   ) : null
 
@@ -1418,7 +1426,6 @@ export function ResponsiveSheetContentShell({
   modal,
   showCloseButton = true,
   closeIcon,
-  closeLabel,
   open,
   warnMissingAccessibleName = true,
   componentName = "ResponsiveOverlay",
@@ -1434,7 +1441,6 @@ export function ResponsiveSheetContentShell({
       modal={modal}
       showCloseButton={showCloseButton}
       closeIcon={closeIcon}
-      closeLabel={closeLabel}
       open={open}
       warnMissingAccessibleName={warnMissingAccessibleName}
       componentName={componentName}
@@ -1460,7 +1466,7 @@ export function ResponsiveSheetContentShell({
   )
 }
 
-export interface ResponsiveAdaptedOverlayRootProps {
+export interface ResponsiveAdaptedOverlayRootProps<Payload = unknown> {
   readonly surface: "drawer" | "sheet"
   readonly open: boolean
   readonly modal?: OverlayModalMode | undefined
@@ -1468,22 +1474,37 @@ export interface ResponsiveAdaptedOverlayRootProps {
   readonly showSwipeHandle?: boolean | undefined
   readonly drawerDisablePointerDismissal?: boolean | undefined
   readonly sheetDisablePointerDismissal?: boolean | undefined
-  readonly onDrawerOpenChange: (
-    open: boolean,
-    eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-  ) => void
-  readonly onSheetOpenChange: (
-    open: boolean,
-    eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-  ) => void
+  readonly onOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails:
+          | DrawerPrimitive.Root.ChangeEventDetails
+          | DialogPrimitive.Root.ChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onDrawerOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onSheetOpenChange?:
+    | ((
+        open: boolean,
+        eventDetails: DialogPrimitive.Root.ChangeEventDetails,
+      ) => void)
+    | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly onDrawerOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly onSheetOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
   readonly drawerActionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
   readonly sheetActionsRef?:
     RefObject<ResponsiveOverlayPrimitiveActions | null> | undefined
-  readonly drawerHandle?: DrawerPrimitive.Handle<unknown> | undefined
-  readonly sheetHandle?: DialogPrimitive.Handle<unknown> | undefined
+  readonly drawerHandle?: DrawerPrimitive.Handle<Payload> | undefined
+  readonly sheetHandle?: DialogPrimitive.Handle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly snapPointsProps?: DrawerSnapPointsConfig | undefined
@@ -1533,7 +1554,7 @@ export interface ResponsiveAdaptedOverlayRootProps {
  * `swipeDirection`, `showSwipeHandle`, `disablePointerDismissal`,
  * `snapPointsProps`, `actionsRef`, and detached `handle`/`triggerId`).
  */
-export function ResponsiveAdaptedOverlayRoot({
+export function ResponsiveAdaptedOverlayRoot<Payload = unknown>({
   surface,
   open,
   modal,
@@ -1541,10 +1562,13 @@ export function ResponsiveAdaptedOverlayRoot({
   showSwipeHandle,
   drawerDisablePointerDismissal,
   sheetDisablePointerDismissal,
+  onOpenChange,
   onDrawerOpenChange,
   onSheetOpenChange,
+  onOpenChangeComplete,
   onDrawerOpenChangeComplete,
   onSheetOpenChangeComplete,
+  actionsRef,
   drawerActionsRef,
   sheetActionsRef,
   drawerHandle,
@@ -1555,7 +1579,7 @@ export function ResponsiveAdaptedOverlayRoot({
   drawerRestProps,
   sheetRestProps,
   children,
-}: ResponsiveAdaptedOverlayRootProps) {
+}: ResponsiveAdaptedOverlayRootProps<Payload>) {
   if (surface === "drawer") {
     return (
       <Drawer
@@ -1565,9 +1589,11 @@ export function ResponsiveAdaptedOverlayRoot({
         swipeDirection={swipeDirection}
         showSwipeHandle={showSwipeHandle}
         disablePointerDismissal={drawerDisablePointerDismissal}
-        onOpenChange={onDrawerOpenChange}
-        onOpenChangeComplete={onDrawerOpenChangeComplete}
-        actionsRef={drawerActionsRef}
+        onOpenChange={onDrawerOpenChange ?? onOpenChange}
+        onOpenChangeComplete={
+          onDrawerOpenChangeComplete ?? onOpenChangeComplete
+        }
+        actionsRef={drawerActionsRef ?? actionsRef}
         handle={drawerHandle}
         triggerId={triggerId}
         defaultTriggerId={defaultTriggerId}
@@ -1588,9 +1614,9 @@ export function ResponsiveAdaptedOverlayRoot({
       open={open}
       modal={modal}
       disablePointerDismissal={sheetDisablePointerDismissal}
-      onOpenChange={onSheetOpenChange}
-      onOpenChangeComplete={onSheetOpenChangeComplete}
-      actionsRef={sheetActionsRef}
+      onOpenChange={onSheetOpenChange ?? onOpenChange}
+      onOpenChangeComplete={onSheetOpenChangeComplete ?? onOpenChangeComplete}
+      actionsRef={sheetActionsRef ?? actionsRef}
       handle={sheetHandle}
       triggerId={triggerId}
       defaultTriggerId={defaultTriggerId}

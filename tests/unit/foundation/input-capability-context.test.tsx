@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { use } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -52,23 +50,5 @@ describe("input-capability-context", () => {
     expect(defaultInputCapabilityContext).toEqual({
       ssrInputCapability: "fine",
     })
-  })
-
-  it("declares zero npm and zero registry dependencies in its manifest", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/lib/input-capability-context.manifest.json",
-    )
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-    }
-
-    expect(manifest.name).toBe("input-capability-context")
-    expect(manifest.type).toBe("registry:lib")
-    expect(manifest.dependencies).toEqual([])
-    expect(manifest.registryDependencies).toEqual([])
   })
 })

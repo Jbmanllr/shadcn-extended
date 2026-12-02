@@ -351,10 +351,6 @@ export function ActionSheetList({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetGroup & ActionSheetLabel
-// ---------------------------------------------------------------------------
-
 type ActionSheetGroupLabelSetter = (
   updater:
     string | undefined | ((prev: string | undefined) => string | undefined),
@@ -444,10 +440,6 @@ export function ActionSheetLabel({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// ActionSheetItem (via @base-ui/react/use-render)
-// ---------------------------------------------------------------------------
 
 export type ActionSheetItemState = {
   readonly disabled: boolean
@@ -564,10 +556,6 @@ export function ActionSheetItem({
     },
   })
 }
-
-// ---------------------------------------------------------------------------
-// Shared Selectable Row Base (ActionSheetCheckboxItem & ActionSheetRadioItem)
-// ---------------------------------------------------------------------------
 
 export type ActionSheetSelectableItemState = {
   readonly checked: boolean
@@ -696,10 +684,6 @@ function ActionSheetSelectableRow({
   })
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetCheckboxItem
-// ---------------------------------------------------------------------------
-
 export interface ActionSheetCheckboxItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
   "type" | "disabled"
@@ -760,10 +744,6 @@ export function ActionSheetCheckboxItem({
     </ActionSheetSelectableRow>
   )
 }
-
-// ---------------------------------------------------------------------------
-// ActionSheetRadioGroup & ActionSheetRadioItem (Split State / Actions Context)
-// ---------------------------------------------------------------------------
 
 interface ActionSheetRadioGroupStateValue {
   readonly value: string | undefined
@@ -913,10 +893,6 @@ export function ActionSheetRadioItem({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetSeparator (wrapping stock @/components/ui/separator)
-// ---------------------------------------------------------------------------
-
 export type ActionSheetSeparatorProps = ComponentProps<typeof Separator>
 
 export function ActionSheetSeparator({
@@ -935,10 +911,6 @@ export function ActionSheetSeparator({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// ActionSheetShortcut
-// ---------------------------------------------------------------------------
 
 export type ActionSheetShortcutProps = ComponentProps<"span">
 

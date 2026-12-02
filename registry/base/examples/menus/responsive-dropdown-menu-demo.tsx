@@ -38,12 +38,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "dropdown",
 } as const
 
-/**
- * Runnable demo showcasing 3-way `ResponsiveDropdownMenu` adaptation:
- * Action Sheet Drawer (`< sm`), Action Sheet Sheet (`sm` to `< lg`), and
- * `DropdownMenu` Native Surface (`>= lg`) with nested submenus, checkboxes,
- * radio groups, destructive actions, and opt-in Action Sheet Header/Footer.
- */
 export function ResponsiveDropdownMenuDemo() {
   const [showStatusBar, setShowStatusBar] = useState(true)
   const [density, setDensity] = useState("comfortable")

@@ -3,15 +3,16 @@ import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { ALIAS_ROOTS } from "../../../vite.config"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
-  validateCapabilityIsolation,
   validateImportSpecifier,
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
   validateManifestRegistryDependency,
 } from "../../../scripts/check-registry-invariants.mjs"
+import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
@@ -345,26 +346,67 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     ).toBe(true)
   })
 
+  it("rejects unused internal registryDependencies and versioned forbidden packages", () => {
+    const syncErrors = validateManifestDependencySync([
+      {
+        name: "base-lib",
+        files: [
+          { path: "registry/base/lib/base-lib.ts", content: "export {}" },
+        ],
+      },
+      {
+        name: "consumer-ui",
+        registryDependencies: ["Jbmanllr/shadcn-extended/base-lib"],
+        files: [
+          {
+            path: "registry/base/ui/overlays/consumer-ui.tsx",
+            content: "export const x = 1",
+          },
+        ],
+      },
+    ])
+    expect(
+      syncErrors.some((e) =>
+        e.includes(
+          'unused internal registryDependency "Jbmanllr/shadcn-extended/base-lib"',
+        ),
+      ),
+    ).toBe(true)
+
+    const isolationErrors = validateCapabilityIsolation([
+      {
+        name: "responsive-alert-dialog",
+        dependencies: ["lucide-react@^1.0.0"],
+        files: [],
+      },
+    ])
+    expect(isolationErrors.some((e) => e.includes("lucide-react@^1.0.0"))).toBe(
+      true,
+    )
+  })
+
   it("keeps tsconfig.json and vite.config.ts alias resolution precedence aligned", () => {
     const tsconfig = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
     ) as { compilerOptions: { paths: Record<string, readonly string[]> } }
-    const viteSource = fs.readFileSync(
-      path.join(ROOT_DIR, "vite.config.ts"),
-      "utf8",
-    )
 
     const uiPaths = tsconfig.compilerOptions.paths["@/components/ui/*"] ?? []
     expect(uiPaths[0]).toBe("./src/components/ui/*")
 
-    const srcUiPos = viteSource.indexOf('"src/components/ui"')
-    const foundationUiPos = viteSource.indexOf('"registry/base/ui/foundation"')
-    expect(srcUiPos).toBeGreaterThan(-1)
-    expect(foundationUiPos).toBeGreaterThan(srcUiPos)
+    const uiAlias = ALIAS_ROOTS.find(
+      (entry) => entry.prefix === "@/components/ui/",
+    )
+    expect(uiAlias?.directories[0]).toBe(
+      path.resolve(ROOT_DIR, "src/components/ui"),
+    )
+    expect(uiAlias?.directories[1]).toBe(
+      path.resolve(ROOT_DIR, "registry/base/ui/foundation"),
+    )
 
-    const srcLibPos = viteSource.indexOf('"src/lib"')
-    const regLibPos = viteSource.indexOf('"registry/base/lib"')
-    expect(srcLibPos).toBeGreaterThan(-1)
-    expect(regLibPos).toBeGreaterThan(srcLibPos)
+    const libAlias = ALIAS_ROOTS.find((entry) => entry.prefix === "@/lib/")
+    expect(libAlias?.directories).toEqual([
+      path.resolve(ROOT_DIR, "src/lib"),
+      path.resolve(ROOT_DIR, "registry/base/lib"),
+    ])
   })
 })

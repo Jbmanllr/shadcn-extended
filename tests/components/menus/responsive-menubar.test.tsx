@@ -31,21 +31,12 @@ import {
   ResponsiveMenubarTrigger,
 } from "@/components/ui/responsive-menubar"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { runAxe } from "../../setup/axe"
+import { runPortalAxe } from "../../setup/axe"
 import {
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-/**
- * Runs axe-core on document.body while disabling only the document-level
- * `region` best-practice rule (Base UI portals `role="menu"` directly under
- * `document.body`), keeping all WCAG/ARIA rules active.
- */
-async function runMenubarAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -194,7 +185,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
 
-    const menubarAxe = await runMenubarAxe()
+    const menubarAxe = await runPortalAxe()
     expect(menubarAxe.violations).toEqual([])
     await desktopView.unmount()
 
@@ -246,7 +237,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(drawerDialog.element().classList.contains("shadow-xl")).toBe(true)
     expect(document.querySelector('[data-slot="menubar-content"]')).toBeNull()
 
-    const drawerFallbackAxe = await runMenubarAxe()
+    const drawerFallbackAxe = await runPortalAxe()
     expect(drawerFallbackAxe.violations).toEqual([])
     await drawerFallbackView.unmount()
 
@@ -298,7 +289,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(sheetDialog.element().getAttribute("aria-labelledby")).toBeTruthy()
     expect(sheetDialog.element().classList.contains("shadow-xl")).toBe(true)
 
-    const sheetAxe = await runMenubarAxe()
+    const sheetAxe = await runPortalAxe()
     expect(sheetAxe.violations).toEqual([])
 
     await page.getByRole("button", { name: "Dismiss Menu" }).click()
@@ -373,7 +364,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       )
       .toBe(true)
 
-    const depth1Axe = await runMenubarAxe()
+    const depth1Axe = await runPortalAxe()
     expect(depth1Axe.violations).toEqual([])
 
     // Drill into Depth 2 (Share)
@@ -386,7 +377,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       )
       .toBe(3)
 
-    const depth2Axe = await runMenubarAxe()
+    const depth2Axe = await runPortalAxe()
     expect(depth2Axe.violations).toEqual([])
 
     // Back button at Depth 2 pops ONLY Depth 2 and restores focus to Share trigger
@@ -510,7 +501,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       )?.hidden,
     ).toBe(true)
 
-    const depth1Axe = await runMenubarAxe()
+    const depth1Axe = await runPortalAxe()
     expect(depth1Axe.violations).toEqual([])
 
     // Drill into Depth 2 (Share)
@@ -532,7 +523,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(subPanels[0]!.hidden).toBe(true)
     expect(subPanels[1]!.hidden).toBe(false)
 
-    const depth2Axe = await runMenubarAxe()
+    const depth2Axe = await runPortalAxe()
     expect(depth2Axe.violations).toEqual([])
 
     // Escape at Depth 2 pops ONLY to Depth 1 via Sheet onOpenChange details.cancel() + pop()
@@ -1196,7 +1187,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       .element(bookmarksCheckbox)
       .toHaveAttribute("aria-checked", "false")
 
-    const desktopAxe = await runMenubarAxe()
+    const desktopAxe = await runPortalAxe()
     expect(desktopAxe.violations).toEqual([])
 
     // 2. Tablet "sheet"
@@ -1205,7 +1196,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     await expect
       .element(page.getByRole("dialog", { name: "Application Menu" }))
       .toBeVisible()
-    const sheetAxe = await runMenubarAxe()
+    const sheetAxe = await runPortalAxe()
     expect(sheetAxe.violations).toEqual([])
     await page.getByRole("button", { name: "Close" }).first().click()
     await expect
@@ -1220,7 +1211,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     await expect
       .element(page.getByRole("dialog", { name: "Application Menu" }))
       .toBeVisible()
-    const drawerAxe = await runMenubarAxe()
+    const drawerAxe = await runPortalAxe()
     expect(drawerAxe.violations).toEqual([])
 
     await view.unmount()

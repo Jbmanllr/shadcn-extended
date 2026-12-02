@@ -64,13 +64,6 @@ const ASYNC_CATALOG: readonly FrameworkOption[] = [
   { id: "ap-northeast", name: "AP Northeast (Tokyo)", category: "Asia" },
 ]
 
-/**
- * Runnable demo showcasing `ResponsiveCombobox` across `"drawer"` (base),
- * `"sheet"` (sm), and `"combobox"` (lg):
- * - Pattern A single-select with `showClear`
- * - Pattern A multi-select with `Chips` + in-Content summary rail + Staged Draft footer
- * - Pattern B button trigger + panel input with async (`filter={null}` + `aria-busy` + `Status`)
- */
 export function ResponsiveComboboxDemo() {
   const [singleFramework, setSingleFramework] = useState<string | null>("next")
   const [selectedFrameworks, setSelectedFrameworks] = useState<string[]>([

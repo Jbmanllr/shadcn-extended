@@ -53,7 +53,6 @@ import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
-  normalizePickerSurface,
   useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
@@ -99,11 +98,12 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+import {
+  normalizeSurfaceKind,
+  type Breakpoint,
+  type EdgeDirection,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export {
@@ -146,10 +146,6 @@ function clampMonths(value: number): number {
   return Math.floor(value)
 }
 
-/**
- * Resolves a scalar or per-Surface `numberOfMonths` configuration against the
- * active Surface and component defaults.
- */
 export function resolveNumberOfMonths(
   numberOfMonths: ResponsiveNumberOfMonths | undefined,
   surface: ResponsivePopoverSurface,
@@ -193,9 +189,6 @@ export function getTodayInTimeZone(
   )
 }
 
-/**
- * Computes the calendar month to display when a single-date preset is applied.
- */
 export function resolveDatePresetMonth(
   value: Date | undefined,
 ): Date | undefined {
@@ -282,11 +275,6 @@ function serializeFormatOptions(
   return serialized
 }
 
-/**
- * Returns a cached zero-bundle `Intl.DateTimeFormat` instance keyed by
- * `${localeCode}|${timeZone}` (plus serialized options when custom
- * `Intl.DateTimeFormatOptions` are supplied).
- */
 export function getCachedDateTimeFormat(
   locale?: string | Partial<Locale>,
   timeZone?: string,
@@ -334,10 +322,6 @@ export interface DatePickerFormatOptions {
   readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
 }
 
-/**
- * Formats a single `Date` using the cached `Intl.DateTimeFormat` honoring
- * `locale` and IANA `timeZone`.
- */
 export function formatDateValue(
   date: Date,
   options?: DatePickerFormatOptions,
@@ -350,11 +334,6 @@ export function formatDateValue(
   return formatter.format(date)
 }
 
-/**
- * Formats a `DateRange` using the cached `Intl.DateTimeFormat.formatRange`
- * (or `format` for a single-endpoint range) honoring `locale` and IANA
- * `timeZone`.
- */
 export function formatDateRangeValue(
   range: DateRange,
   options?: DatePickerFormatOptions,
@@ -379,34 +358,13 @@ function isPresetResolver<TValue>(
   return typeof value === "function"
 }
 
-// ---------------------------------------------------------------------------
-// Module-level hoisted Calendar overrides (zero-fork workarounds for host Calendar)
-// ---------------------------------------------------------------------------
-
-/**
- * Hoisted `Root` component override replacing host `Calendar`'s inline arrow
- * component to prevent full DOM remounting across parent re-renders.
- */
-export function StableCalendarRoot({
-  className,
-  rootRef,
-  ...props
-}: RootProps) {
+function StableCalendarRoot({ className, rootRef, ...props }: RootProps) {
   return (
-    <div
-      data-slot="calendar"
-      ref={rootRef}
-      className={cn(className)}
-      {...props}
-    />
+    <div data-slot="calendar" ref={rootRef} className={className} {...props} />
   )
 }
 
-/**
- * Hoisted `Chevron` component override preserving host `Calendar`'s Lucide
- * icons (`shadcn` `transformIcons` compatible) without inline remounting.
- */
-export function StableCalendarChevron({
+function StableCalendarChevron({
   className,
   orientation,
   ...props
@@ -426,21 +384,15 @@ export function StableCalendarChevron({
 }
 
 /**
- * Hoisted `DayButton` component override fixing upstream host `Calendar`
- * defects without forking:
- * 1. Destructures `ref` and merges it with the internal focus ref via
- *    `useMergedRefs` so `{...props}` never overwrites keyboard arrow focus
- *    (`shadcn-ui/ui#9401`).
- * 2. Reads `locale` from `useDayPicker()` context instead of closing over an
- *    inline render function.
- * 3. Omits `dark:hover:text-foreground` so selected primary days preserve
- *    full contrast on dark-mode hover.
+ * Hoisted `DayButton` override fixing upstream host `Calendar` defects without
+ * forking: merges external `ref` with the internal focus ref (`shadcn-ui/ui#9401`),
+ * reads `locale` from `useDayPicker()`, and omits `dark:hover:text-foreground`.
  */
-export type StableCalendarDayButtonProps = DayButtonProps & {
+type StableCalendarDayButtonProps = DayButtonProps & {
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
-export function StableCalendarDayButton({
+function StableCalendarDayButton({
   className,
   day,
   modifiers,
@@ -489,12 +441,8 @@ export function StableCalendarDayButton({
   )
 }
 
-/**
- * Hoisted `WeekNumber` component override replacing host `Calendar`'s inline
- * arrow component while rendering a semantic `<th>` (fixing HTML5 `scope`
- * validation and preventing `week` object attribute leakage onto the DOM).
- */
-export function StableCalendarWeekNumber({
+/** Renders a semantic `<th>` and strips DayPicker's `week` object from DOM props. */
+function StableCalendarWeekNumber({
   week: _week,
   children,
   ...props
@@ -508,12 +456,8 @@ export function StableCalendarWeekNumber({
   )
 }
 
-/**
- * Hoisted `Dropdown` component override stamping `data-base-ui-swipe-ignore`
- * on `dropdown_root` and its native `<select>` so touch interactions on
- * `captionLayout="dropdown"` never hijack Drawer swipe gestures.
- */
-export function StableCalendarDropdown({
+/** Stamps `data-base-ui-swipe-ignore` so touch dropdowns don't hijack Drawer swipes. */
+function StableCalendarDropdown({
   options,
   className,
   ...selectProps
@@ -530,7 +474,7 @@ export function StableCalendarDropdown({
     <span
       data-disabled={selectProps.disabled ? "" : undefined}
       data-base-ui-swipe-ignore=""
-      className={cn(classNames.dropdown_root)}
+      className={classNames.dropdown_root}
     >
       <SelectComponent
         data-base-ui-swipe-ignore=""
@@ -543,12 +487,9 @@ export function StableCalendarDropdown({
           </OptionComponent>
         ))}
       </SelectComponent>
-      <span className={cn(classNames.caption_label)} aria-hidden="true">
+      <span className={classNames.caption_label} aria-hidden="true">
         {selectedOption?.label}
-        <ChevronComponent
-          orientation="down"
-          className={cn(classNames.chevron)}
-        />
+        <ChevronComponent orientation="down" className={classNames.chevron} />
       </span>
     </span>
   )
@@ -563,16 +504,12 @@ export const STABLE_CALENDAR_COMPONENTS: Partial<CustomComponents> =
     Dropdown: StableCalendarDropdown,
   })
 
-// ---------------------------------------------------------------------------
-// Shared Date Picker Context & Compound Primitives
-// ---------------------------------------------------------------------------
-
 export type DatePickerPresetsLayout = "auto" | "side" | "rail" | "wrap"
 export type DatePickerResolvedPresetsLayout =
   "side" | "bottom" | "rail" | "wrap"
 export type DatePickerPresetsPopoverPlacement = "side" | "bottom"
 
-export function resolveDatePickerPresetsLayout(
+function resolveDatePickerPresetsLayout(
   layout: DatePickerPresetsLayout,
   popoverPlacement: DatePickerPresetsPopoverPlacement,
   surface: ResponsivePopoverSurface,
@@ -756,12 +693,6 @@ export interface DatePickerRootBaseProps<
   ) => Date | undefined
 }
 
-/**
- * Shared Root controller for `ResponsiveDatePicker` and
- * `ResponsiveDateRangePicker`. Calls `useResponsiveSurface` and
- * `useSelectionCommit` above `<ResponsivePopover>` so draft selection,
- * controlled `month`, and `aria-live` announcements survive live Surface swaps.
- */
 export function DatePickerRootBase<
   TMode extends DatePickerMode,
   TBreakpoint extends string = Breakpoint,
@@ -1177,11 +1108,6 @@ export interface DatePickerValueBaseProps<
   ) => string
 }
 
-/**
- * Shared committed-value trigger display for `ResponsiveDatePickerValue` and
- * `ResponsiveDateRangePickerValue`. Always reads `committedValue` so staged
- * edits and transient half-ranges never cause background trigger flicker.
- */
 export function DatePickerValueBase<
   TMode extends DatePickerMode,
   TFormatted = NonNullable<DatePickerModeValueMap[TMode]>,
@@ -1242,11 +1168,6 @@ export interface DatePickerContentBaseProps extends ResponsivePopoverContentProp
   readonly mode?: DatePickerMode | undefined
 }
 
-/**
- * Adaptive date-picker content container wrapping `ResponsivePopoverContent`
- * and `ResponsivePickerFrame` with touch-safe `initialFocus` and CSS grid/flex
- * layout coordination for `*Header`, `*Presets`, `*Calendar`, and `*Footer`.
- */
 export function DatePickerContentBase({
   mode,
   align = "start",
@@ -1258,7 +1179,7 @@ export function DatePickerContentBase({
   ...props
 }: DatePickerContentBaseProps) {
   const { state, meta } = useDatePickerBase(mode)
-  const pickerSurface = normalizePickerSurface(state.surface)
+  const pickerSurface = normalizeSurfaceKind(state.surface)
   const mergedPopupRef = useMergedRefs(meta.popupRef, ref)
 
   return (
@@ -1376,12 +1297,6 @@ export interface DatePickerPresetsBaseProps extends ComponentProps<"div"> {
   readonly popoverPlacement?: DatePickerPresetsPopoverPlacement | undefined
 }
 
-/**
- * Composable preset container adapting automatically across Surfaces:
- * - `"popover"`: sidebar (`popoverPlacement="side"`) or bottom bar (`"bottom"`).
- * - Vertical Drawer: horizontal rail with `data-base-ui-swipe-ignore="x"`.
- * - Lateral Drawer / Sheet: `flex-wrap` chip bar.
- */
 export function DatePickerPresetsBase({
   layout = "auto",
   popoverPlacement = "side",
@@ -1505,10 +1420,6 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// Zero-Fork Host Calendar Adapter (shared by single & range pickers)
-// ---------------------------------------------------------------------------
 
 export type DatePickerCalendarBaseProps = Omit<
   PropsBase,
@@ -1756,7 +1667,7 @@ export function DatePickerCalendarAdapter({
       ref={mergedWrapperRef}
       data-slot="date-picker-calendar"
       data-surface={state.surface}
-      className={cn(isAdapted ? "px-2 py-2" : "order-1")}
+      className={isAdapted ? "px-2 py-2" : "order-1"}
     >
       <Calendar
         {...sharedCalendarProps}

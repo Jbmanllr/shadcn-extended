@@ -1,3 +1,4 @@
+import { expect } from "vitest"
 import { cdp, page } from "vitest/browser"
 
 /**
@@ -115,9 +116,6 @@ export async function dispatchTouchTap(
     mobileMetrics = false,
     settleFrames = 0,
   } = options
-  const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
   const session = cdp()
   if (mobileMetrics) {
     await session.send("Emulation.setDeviceMetricsOverride", {
@@ -126,6 +124,7 @@ export async function dispatchTouchTap(
       deviceScaleFactor: 2,
       mobile: true,
     })
+    await nextFrames(1)
   }
   if (enableTouch) {
     await session.send("Emulation.setTouchEmulationEnabled", {
@@ -133,6 +132,9 @@ export async function dispatchTouchTap(
       maxTouchPoints: 5,
     })
   }
+  const rect = element.getBoundingClientRect()
+  const x = Math.round(rect.left + rect.width / 2)
+  const y = Math.round(rect.top + rect.height / 2)
   await dispatchTouchTapAt(x, y)
   if (settleFrames > 0) {
     await nextFrames(settleFrames)
@@ -202,4 +204,24 @@ export function isScrollUnlocked(): boolean {
   const bodyOverflow = getComputedStyle(document.body).overflow
   const htmlOverflow = getComputedStyle(document.documentElement).overflow
   return bodyOverflow !== "hidden" && htmlOverflow !== "hidden"
+}
+
+export async function waitForSettledOpacity(
+  selectorOrElement: string | Element,
+): Promise<void> {
+  await expect
+    .poll(() => {
+      const el =
+        typeof selectorOrElement === "string"
+          ? document.querySelector<HTMLElement>(selectorOrElement)
+          : selectorOrElement
+      return el ? getComputedStyle(el).opacity : null
+    })
+    .toBe("1")
+}
+
+export async function waitForNoEndingOverlays(): Promise<void> {
+  await expect
+    .poll(() => document.querySelector("[data-ending-style]"))
+    .toBeNull()
 }

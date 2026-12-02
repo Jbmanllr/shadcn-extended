@@ -56,11 +56,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
-/**
- * Runnable demo showcasing standalone `ResponsiveFacetedFilter` with both a
- * searchable multi-select facet and a compact searchless single-select facet,
- * O(1) trigger badges, and mobile Staged Draft commits.
- */
 export function ResponsiveFacetedFilterDemo() {
   const [statuses, setStatuses] = useState<string[]>(["todo", "in-progress"])
   const [priority, setPriority] = useState<string | null>("high")

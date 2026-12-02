@@ -10,19 +10,19 @@ import {
   ResponsivePickerScrollBody,
   createTouchSafeInitialFocus,
   flattenLabeledItems,
-  normalizePickerSurface,
 } from "@/components/ui/responsive-picker-frame"
+import { normalizeSurfaceKind } from "@/lib/responsive-engine"
 
 describe("responsive-picker-frame pure logic and SSR", () => {
   it("normalizes concrete Native Surface literals to 'native' while preserving drawer and sheet", () => {
-    expect(normalizePickerSurface("drawer")).toBe("drawer")
-    expect(normalizePickerSurface("sheet")).toBe("sheet")
-    expect(normalizePickerSurface("native")).toBe("native")
-    expect(normalizePickerSurface("popover")).toBe("native")
-    expect(normalizePickerSurface("dialog")).toBe("native")
-    expect(normalizePickerSurface("combobox")).toBe("native")
-    expect(normalizePickerSurface("select")).toBe("native")
-    expect(normalizePickerSurface("bar")).toBe("native")
+    expect(normalizeSurfaceKind("drawer")).toBe("drawer")
+    expect(normalizeSurfaceKind("sheet")).toBe("sheet")
+    expect(normalizeSurfaceKind("native")).toBe("native")
+    expect(normalizeSurfaceKind("popover")).toBe("native")
+    expect(normalizeSurfaceKind("dialog")).toBe("native")
+    expect(normalizeSurfaceKind("combobox")).toBe("native")
+    expect(normalizeSurfaceKind("select")).toBe("native")
+    expect(normalizeSurfaceKind("bar")).toBe("native")
   })
 
   it("createTouchSafeInitialFocus focuses popupRef on touch and targetRef on keyboard/mouse/programmatic open", () => {

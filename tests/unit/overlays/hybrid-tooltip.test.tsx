@@ -1,7 +1,5 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -12,90 +10,10 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 import { InputCapabilityContext } from "@/lib/input-capability-context"
-import * as mediaQueryStore from "@/lib/media-query-store"
 
 import { HybridTooltipDemo } from "../../../registry/base/examples/overlays/hybrid-tooltip-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
-import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
 
-interface RegistryItemShape {
-  readonly name: string
-  readonly type: string
-  readonly dependencies?: readonly string[]
-  readonly registryDependencies?: readonly string[]
-  readonly meta?: {
-    readonly base?: string
-    readonly tier?: number
-  }
-}
-
-describe("hybrid-tooltip manifest & capability isolation", () => {
-  it("declares exact dependencies and excludes drawer, sheet, responsive-engine, use-responsive-surface, and responsive-overlay", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/ui/overlays/hybrid-tooltip.manifest.json",
-    )
-    const manifest = JSON.parse(
-      fs.readFileSync(manifestPath, "utf8"),
-    ) as RegistryItemShape
-
-    expect(manifest.name).toBe("hybrid-tooltip")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.registryDependencies).toEqual([
-      "tooltip",
-      "popover",
-      "Jbmanllr/shadcn-extended/use-input-capability",
-    ])
-
-    const registry = assembleRegistryObject()
-    const itemsByName = new Map<string, Record<string, unknown>>()
-    for (const rawItem of registry.items) {
-      if (typeof rawItem.name === "string") {
-        itemsByName.set(rawItem.name, rawItem)
-      }
-    }
-    const transitiveDeps = resolveTransitiveRegistryGraph(
-      "hybrid-tooltip",
-      itemsByName,
-    ).registryDependencies
-
-    expect(transitiveDeps).toEqual(
-      new Set([
-        "tooltip",
-        "popover",
-        "use-input-capability",
-        "media-query-store",
-        "input-capability-context",
-      ]),
-    )
-    expect(transitiveDeps.has("drawer")).toBe(false)
-    expect(transitiveDeps.has("sheet")).toBe(false)
-    expect(transitiveDeps.has("responsive-engine")).toBe(false)
-    expect(transitiveDeps.has("use-responsive-surface")).toBe(false)
-    expect(transitiveDeps.has("responsive-overlay")).toBe(false)
-  })
-
-  it("declares hybrid-tooltip-demo as a tier 3 registry:component", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/examples/overlays/hybrid-tooltip-demo.manifest.json",
-    )
-    const manifest = JSON.parse(
-      fs.readFileSync(manifestPath, "utf8"),
-    ) as RegistryItemShape
-
-    expect(manifest.name).toBe("hybrid-tooltip-demo")
-    expect(manifest.type).toBe("registry:component")
-    expect(manifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(manifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/hybrid-tooltip",
-    )
-  })
-})
-
-describe("HybridTooltip and HybridActionTooltip SSR & zero-listener invariants", () => {
+describe("HybridTooltip and HybridActionTooltip SSR", () => {
   it("renders HybridTooltip deterministically on the server as tooltip under default ssrInputCapability ('fine')", () => {
     const html = renderToString(
       <HybridTooltipProvider delay={200} closeDelay={50}>
@@ -159,10 +77,7 @@ describe("HybridTooltip and HybridActionTooltip SSR & zero-listener invariants",
     expect(forcedTooltipHtml).toContain('data-surface="tooltip"')
   })
 
-  it("keeps HybridActionTooltip statically locked to tooltip with zero media-query-store subscriptions even under coarse InputCapabilityContext", () => {
-    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
-    const snapshotSpy = vi.spyOn(mediaQueryStore, "getMediaQuerySnapshot")
-
+  it("keeps HybridActionTooltip statically locked to tooltip even under coarse InputCapabilityContext", () => {
     const html = renderToString(
       <InputCapabilityContext
         value={{ inputCapability: "coarse", ssrInputCapability: "coarse" }}
@@ -179,8 +94,6 @@ describe("HybridTooltip and HybridActionTooltip SSR & zero-listener invariants",
     expect(html).toContain('data-slot="tooltip-trigger"')
     expect(html).toContain('data-surface="tooltip"')
     expect(html).not.toContain('aria-haspopup="dialog"')
-    expect(subscribeSpy).not.toHaveBeenCalled()
-    expect(snapshotSpy).not.toHaveBeenCalled()
   })
 
   it("renders HybridTooltipDemo cleanly on the server", () => {

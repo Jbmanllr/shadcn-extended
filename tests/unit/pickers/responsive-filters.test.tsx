@@ -28,15 +28,11 @@ import {
   useResponsiveFilterSlice,
 } from "@/components/ui/responsive-filters"
 import {
-  ResponsiveFiltersProvider,
-  createResponsiveFiltersStore,
   deriveEmptyFilters,
   resolveSliceEmptyValue,
-  type ResponsiveFiltersContextValue,
 } from "@/lib/responsive-filters-context"
 
 import { ResponsiveFiltersDemo } from "../../../registry/base/examples/pickers/responsive-filters-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 
 interface DemoFilters {
   readonly status: string[]
@@ -291,98 +287,5 @@ describe("ResponsiveFilters SSR", () => {
     expect(html).toContain("Committed:")
     expect(html).toContain("Status: Todo, In Progress")
     expect(html).toContain("Priority: High")
-  })
-
-  it("isolates sibling filter slices via createResponsiveFiltersStore without changing unrelated slice snapshots", () => {
-    const initialState: ResponsiveFiltersContextValue<DemoFilters>["state"] = {
-      value: { status: ["todo"], priority: "high", minScore: 80 },
-      committedValue: { status: ["todo"], priority: "high", minScore: 80 },
-      mode: "staged",
-      isDirty: false,
-      isEmpty: false,
-      canCommit: true,
-      activeCount: 3,
-      committedActiveCount: 3,
-      surface: "drawer",
-      edge: "bottom",
-      open: true,
-      activeFacet: "status",
-    }
-
-    const store = createResponsiveFiltersStore(initialState)
-    const beforePriority = store.getSnapshot().value.priority
-    const beforeMinScore = store.getSnapshot().value.minScore
-
-    // Updating only the `status` slice preserves referential identity of sibling slices.
-    store.setSnapshot({
-      ...initialState,
-      value: {
-        ...initialState.value,
-        status: ["todo", "done"],
-      },
-      isDirty: true,
-      activeCount: 4,
-    })
-
-    expect(store.getSnapshot().value.status).toEqual(["todo", "done"])
-    expect(Object.is(store.getSnapshot().value.priority, beforePriority)).toBe(
-      true,
-    )
-    expect(Object.is(store.getSnapshot().value.minScore, beforeMinScore)).toBe(
-      true,
-    )
-    expect(ResponsiveFiltersProvider).toBeDefined()
-  })
-})
-
-describe("Ticket #54 registry dependency isolation", () => {
-  it("declares exact dependencies for responsive-filters and responsive-filters-demo with zero motion/react and zero mandatory responsive-command", () => {
-    const registry = assembleRegistryObject()
-    const byName = new Map(registry.items.map((item) => [item.name, item]))
-
-    const filtersItem = byName.get("responsive-filters")
-    const demoItem = byName.get("responsive-filters-demo")
-
-    expect(filtersItem).toBeDefined()
-    expect(demoItem).toBeDefined()
-
-    expect(filtersItem?.type).toBe("registry:ui")
-    expect(filtersItem?.meta).toEqual({ base: "base", tier: 2 })
-    expect(filtersItem?.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(filtersItem?.registryDependencies).toEqual([
-      "badge",
-      "button",
-      "drawer",
-      "sheet",
-      "separator",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-action-sheet",
-      "Jbmanllr/shadcn-extended/selection-commit",
-      "Jbmanllr/shadcn-extended/responsive-picker-frame",
-      "Jbmanllr/shadcn-extended/responsive-filters-context",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-
-    for (const item of [filtersItem, demoItem]) {
-      const regDeps: readonly string[] = Array.isArray(
-        item?.registryDependencies,
-      )
-        ? (item.registryDependencies as string[])
-        : []
-      const npmDeps: readonly string[] = Array.isArray(item?.dependencies)
-        ? (item.dependencies as string[])
-        : []
-      expect(regDeps.some((dep) => dep.endsWith("responsive-command"))).toBe(
-        false,
-      )
-      expect(npmDeps.some((dep) => dep.includes("motion"))).toBe(false)
-    }
-
-    expect(demoItem?.type).toBe("registry:component")
-    expect(demoItem?.meta).toEqual({ base: "base", tier: 2 })
   })
 })

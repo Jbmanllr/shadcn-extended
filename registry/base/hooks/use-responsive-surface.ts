@@ -11,25 +11,36 @@ import {
   buildTransitionQueries,
   compileResponsiveTable,
   type Breakpoint,
+  type CompiledBreakpointTable,
   type CompiledResponsiveTable,
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
 } from "@/lib/responsive-engine"
 
+const EMPTY_TRANSITIONS: readonly string[] = Object.freeze([])
+
 function noop(): void {}
 
-/**
- * Subscribes to a pre-compiled `CompiledResponsiveTable` via a single
- * `useSyncExternalStore` call covering only `compiled.transitions`.
- */
-export function useCompiledResponsiveSurface<S extends string>(
-  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
-): ResolvedSurfaceVariant<S> {
+export interface UseCompiledBreakpointValueOptions<TValue> {
+  /** When true, skips all media-query subscriptions and returns `disabledValue` on both client and server. */
+  readonly disabled?: boolean | undefined
+  readonly disabledValue?: TValue | undefined
+}
+
+export function useCompiledBreakpointValue<TValue>(
+  compiled: CompiledBreakpointTable<TValue, Readonly<Record<string, string>>>,
+  options?: UseCompiledBreakpointValueOptions<TValue>,
+): TValue {
   const config = use(ResponsiveConfigContext)
+  const isDisabled =
+    options?.disabled === true && options.disabledValue !== undefined
+  const activeTransitions = isDisabled
+    ? EMPTY_TRANSITIONS
+    : compiled.transitions
 
   const transitionQueries = useMemo(
-    () => buildTransitionQueries(compiled.transitions, config.breakpoints),
-    [compiled, config.breakpoints],
+    () => buildTransitionQueries(activeTransitions, config.breakpoints),
+    [activeTransitions, config.breakpoints],
   )
 
   const subscribe = useCallback(
@@ -51,7 +62,12 @@ export function useCompiledResponsiveSurface<S extends string>(
     [transitionQueries],
   )
 
-  const getSnapshot = useCallback((): ResolvedSurfaceVariant<S> => {
+  const disabledValue = options?.disabledValue
+
+  const getSnapshot = useCallback((): TValue => {
+    if (isDisabled) {
+      return disabledValue as TValue
+    }
     for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
       const entry = transitionQueries[i]
       if (entry !== undefined && getMediaQuerySnapshot(entry.query, false)) {
@@ -62,15 +78,22 @@ export function useCompiledResponsiveSurface<S extends string>(
       }
     }
     return compiled.table.base
-  }, [compiled, transitionQueries])
+  }, [compiled, disabledValue, isDisabled, transitionQueries])
 
-  const getServerSnapshot = useCallback(
-    (): ResolvedSurfaceVariant<S> =>
-      compiled.table[config.ssrBreakpoint] ?? compiled.table.base,
-    [compiled, config.ssrBreakpoint],
-  )
+  const getServerSnapshot = useCallback((): TValue => {
+    if (isDisabled) {
+      return disabledValue as TValue
+    }
+    return compiled.table[config.ssrBreakpoint] ?? compiled.table.base
+  }, [compiled, config.ssrBreakpoint, disabledValue, isDisabled])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
+export function useCompiledResponsiveSurface<S extends string>(
+  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+): ResolvedSurfaceVariant<S> {
+  return useCompiledBreakpointValue(compiled)
 }
 
 /**

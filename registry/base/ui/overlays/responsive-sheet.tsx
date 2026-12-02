@@ -8,14 +8,13 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import {
-  Drawer,
   DrawerClose,
   DrawerDescription,
   DrawerFooter,
@@ -25,6 +24,9 @@ import {
 } from "@/components/ui/drawer"
 import {
   DEFAULT_OVERLAY_CLOSE_ICON,
+  getDrawerPrimitiveHandle,
+  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
@@ -40,7 +42,6 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  Sheet,
   SheetClose,
   SheetDescription,
   SheetFooter,
@@ -184,17 +185,14 @@ export function ResponsiveSheet<
   const { resolved } = controller
   const renderedChildren = controller.renderPayloadChildren(children)
 
-  const drawerHandle =
-    handle !== undefined && resolved.surface === "drawer"
-      ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle(),
-        )
-      : undefined
-
-  const sheetHandle =
-    handle !== undefined && resolved.surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
+  const drawerHandle = getDrawerPrimitiveHandle(
+    handle,
+    resolved.surface === "drawer",
+  )
+  const sheetHandle = getSheetPrimitiveHandle(
+    handle,
+    resolved.surface === "sheet",
+  )
 
   const activePrimitiveHandle = drawerHandle ?? sheetHandle ?? null
 
@@ -207,38 +205,27 @@ export function ResponsiveSheet<
 
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
-      {resolved.surface === "drawer" ? (
-        <Drawer
-          open={controller.open}
-          modal={controller.modal}
-          swipeDirection={resolved.swipeDirection}
-          showSwipeHandle={drawerProps?.showSwipeHandle}
-          disablePointerDismissal={drawerDisablePointerDismissal}
-          onOpenChange={controller.onOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
-          handle={drawerHandle}
-          triggerId={controller.triggerId}
-          defaultTriggerId={defaultTriggerId}
-          {...controller.snapPointsProps}
-        >
-          {renderedChildren}
-        </Drawer>
-      ) : (
-        <Sheet
-          open={controller.open}
-          modal={controller.modal}
-          disablePointerDismissal={sheetDisablePointerDismissal}
-          onOpenChange={controller.onOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
-          handle={sheetHandle}
-          triggerId={controller.triggerId}
-          defaultTriggerId={defaultTriggerId}
-        >
-          {renderedChildren}
-        </Sheet>
-      )}
+      <ResponsiveAdaptedOverlayRoot
+        surface={resolved.surface}
+        open={controller.open}
+        modal={controller.modal}
+        swipeDirection={
+          resolved.surface === "drawer" ? resolved.swipeDirection : undefined
+        }
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        drawerDisablePointerDismissal={drawerDisablePointerDismissal}
+        sheetDisablePointerDismissal={sheetDisablePointerDismissal}
+        onOpenChange={controller.onOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controller.actionsRef}
+        drawerHandle={drawerHandle}
+        sheetHandle={sheetHandle}
+        triggerId={controller.triggerId}
+        defaultTriggerId={defaultTriggerId}
+        snapPointsProps={controller.snapPointsProps}
+      >
+        {renderedChildren}
+      </ResponsiveAdaptedOverlayRoot>
     </ResponsiveOverlayProvider>
   )
 }
@@ -280,17 +267,11 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
     })
 
   if (activeSurface === "drawer") {
-    const drawerHandle =
-      handle !== undefined
-        ? handle.getPrimitiveHandle("drawer", () =>
-            DrawerPrimitive.createHandle(),
-          )
-        : undefined
     return (
       <DrawerTrigger
         id={resolvedId}
         ref={setTriggerRef}
-        handle={drawerHandle}
+        handle={getDrawerPrimitiveHandle(handle, true)}
         payload={payload}
         data-surface="drawer"
         data-edge={activeEdge}
@@ -299,15 +280,11 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
     )
   }
 
-  const sheetHandle =
-    handle !== undefined
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
   return (
     <SheetTrigger
       id={resolvedId}
       ref={setTriggerRef}
-      handle={sheetHandle}
+      handle={getSheetPrimitiveHandle(handle, true)}
       payload={payload}
       data-surface="sheet"
       data-edge={activeEdge}
@@ -344,6 +321,7 @@ export function ResponsiveSheetContent({
         {showDrawerCloseButton ? (
           <DrawerClose
             render={
+              // Extra right offset on left-swipe drawers clears stock DrawerContent's right-edge swipe handle.
               <Button
                 variant="ghost"
                 size="icon-sm"

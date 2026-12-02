@@ -73,13 +73,10 @@ import {
   ResponsiveFiltersProvider,
   areFilterRecordsEqual,
   countActiveFilters,
-  countFilterSlice,
-  createFacetItems,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
+  isDateRangeLike,
   resolveSliceEmptyValue,
-  useResponsiveFilterSlice,
-  useResponsiveFilters,
   useResponsiveFiltersActions,
   useResponsiveFiltersSelector,
   type CountActiveFiltersOptions,
@@ -91,19 +88,7 @@ import {
   type ResponsiveFiltersStore,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
-
-export {
-  areFilterRecordsEqual,
-  countActiveFilters,
-  countFilterSlice,
-  createFacetItems,
-  useResponsiveFilterSlice,
-  useResponsiveFilters,
-  type CountActiveFiltersOptions,
-  type FilterRecord,
-  type ResponsiveFiltersContextValue,
-  type ResponsiveFiltersSurface,
-}
+import { isUpdater } from "@/lib/selection-commit-core"
 
 export type ResponsiveFiltersChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
@@ -184,10 +169,6 @@ export function useResponsiveFiltersInternal(): ResponsiveFiltersInternalContext
   return ctx
 }
 
-function isUpdater<T>(next: T | ((prev: T) => T)): next is (prev: T) => T {
-  return typeof next === "function"
-}
-
 function getFilterShapeSignature(source: FilterRecord | undefined): string {
   if (source === undefined) {
     return ""
@@ -203,11 +184,10 @@ function getFilterShapeSignature(source: FilterRecord | undefined): string {
       kind = "null"
     } else if (entry instanceof Date) {
       kind = "date"
+    } else if (isDateRangeLike(entry)) {
+      kind = "range"
     } else if (typeof entry === "object") {
-      const subKeys = Object.keys(entry)
-      const isRange =
-        subKeys.length > 0 && subKeys.every((k) => k === "from" || k === "to")
-      kind = isRange ? "range" : "obj"
+      kind = "obj"
     } else {
       kind = typeof entry
     }
@@ -224,10 +204,6 @@ function resolveTargetElement(
   }
   return typeof target === "function" ? target() : target.current
 }
-
-// ---------------------------------------------------------------------------
-// Shared Hub Facet Chrome (Trigger Row, Sub-Header Trailing Actions, Shells)
-// ---------------------------------------------------------------------------
 
 interface FacetTriggerRowContentProps {
   readonly icon?: ReactNode | undefined
@@ -685,9 +661,8 @@ function SheetHubFacetShell({
   )
 
   const mergedRowButtonRef = useMergedRefs(rowButtonRef, attachDrilldownTrigger)
-  // Keep `backButtonRef` local to `SheetHubFacetShell` so `createTouchSafeInitialFocus`
-  // remains the single focus owner (focusing search inputs on fine pointer and Back on touch)
-  // without `ActionSheetDrilldownProvider` overriding it to Back unconditionally.
+  // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus
+  // instead of `ActionSheetDrilldownProvider` overriding it to Back unconditionally.
   const mergedBackButtonRef = backButtonRef
 
   useIsomorphicLayoutEffect(() => {
@@ -833,10 +808,6 @@ function SheetHubFacetShell({
     </>
   )
 }
-
-// ---------------------------------------------------------------------------
-// ResponsiveFilters Root
-// ---------------------------------------------------------------------------
 
 export interface ResponsiveFiltersProps<
   TFilters extends FilterRecord = FilterRecord,

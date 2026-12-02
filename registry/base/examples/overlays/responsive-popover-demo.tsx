@@ -23,10 +23,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
-/**
- * Runnable demo showcasing 3-way `ResponsivePopover` adaptation:
- * Drawer (`< sm`), Sheet (`sm` to `< lg`), and Popover Native Surface (`>= lg`).
- */
 export function ResponsivePopoverDemo() {
   const [width, setWidth] = useState("100%")
   const [height, setHeight] = useState("25px")

@@ -43,7 +43,6 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu"
-import { Drawer } from "@/components/ui/drawer"
 import {
   ActionSheetSurfaceContent,
   ResponsiveMenuProvider,
@@ -77,6 +76,7 @@ import {
 } from "@/components/ui/responsive-menu-parts"
 import {
   EMPTY_SNAP_POINTS_PROPS,
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   hasVerticalDrawerInTable,
@@ -84,7 +84,6 @@ import {
   resolveSurfaceModal,
   resolveVerticalSnapPointsForEdge,
   toBooleanModal,
-  useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
@@ -96,9 +95,8 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { useResponsiveConfig } from "@/components/ui/responsive-provider"
-import { Sheet } from "@/components/ui/sheet"
 import { useInputCapability } from "@/hooks/use-input-capability"
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   resolveAdaptedSurfaceVariant,
   type Breakpoint,
@@ -124,10 +122,7 @@ export type ResponsiveContextMenuChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
 
-export interface ResponsiveContextMenuActions {
-  readonly unmount: () => void
-  readonly close: () => void
-}
+export type ResponsiveContextMenuActions = ResponsiveOverlayPrimitiveActions
 
 export type ResponsiveContextMenuDrawerProps = ResponsiveDrawerOptions
 
@@ -190,7 +185,6 @@ export function resolveContextMenuFallbackSurface(
 
 interface ResponsiveContextMenuInternalState {
   readonly surface: ResponsiveContextMenuSurface
-  readonly open: boolean
   readonly openSource: ResponsiveContextMenuOpenSource
   readonly fallbackOpen: boolean
   readonly disabled: boolean
@@ -216,7 +210,6 @@ interface ResponsiveContextMenuInternalActions {
     nativeEvent: Event,
     triggerElement: HTMLElement,
   ) => void
-  readonly closeFromMobileTrigger: () => void
   readonly setMobileTriggerElement: (element: HTMLElement | null) => void
   readonly handleFallbackDrawerOpenChange: (
     nextOpen: boolean,
@@ -363,6 +356,15 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     [coarseSurface, config.defaultEdge, inputCapability],
   )
 
+  const fallbackResolved = resolveContextMenuFallbackSurface(
+    coarseSurface,
+    config.defaultEdge,
+  )
+  const extraSnapSurfaces = useMemo(
+    () => [fallbackResolved] as const,
+    [fallbackResolved],
+  )
+
   const controller = useResponsiveOverlayController<
     ResponsiveContextMenuSurface,
     ResponsiveContextMenuChangeEventDetails,
@@ -372,11 +374,13 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     responsive,
     nativeSurface: "context-menu",
     transformResolved,
+    extraSnapSurfaces,
     open: openProp,
     defaultOpen,
     onOpenChange: onOpenChangeProp,
     modal: modalProp,
     defaultModal: true,
+    drawerSnapPoints: drawerProps,
     componentName: "ResponsiveContextMenu",
     closePrimitive: closeActivePrimitive,
   })
@@ -386,6 +390,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     compiled,
     open: controllerOpen,
     modal: rawResolvedModal,
+    snapPointsProps: drawerSnapPointsProps,
     onOpenChange: controllerOnOpenChange,
     contextValue: controllerContextValue,
   } = controller
@@ -393,18 +398,12 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     close: closeOverlay,
     setOpen: controllerSetOpen,
     onOpenChange: dispatchOverlayOpenChange,
-    setTriggerElement,
   } = controllerContextValue.actions
 
   const surface = resolved.surface
   const edge = "edge" in resolved ? resolved.edge : undefined
   const swipeDirection =
     "swipeDirection" in resolved ? resolved.swipeDirection : undefined
-
-  const fallbackResolved = resolveContextMenuFallbackSurface(
-    coarseSurface,
-    config.defaultEdge,
-  )
 
   const resolvedModal: OverlayModalMode =
     surface === "context-menu"
@@ -414,18 +413,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     modalProp,
     fallbackResolved.surface,
     true,
-  )
-
-  const extraSnapSurfaces = useMemo(
-    () => [fallbackResolved] as const,
-    [fallbackResolved],
-  )
-  const drawerSnapPointsProps = useDrawerSnapPointsGuard(
-    drawerProps,
-    resolved,
-    compiled,
-    "ResponsiveContextMenu",
-    extraSnapSurfaces,
   )
 
   const hasAnyVerticalDrawer =
@@ -508,8 +495,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     openSourceRef.current = activeOpenSource
   }, [activeOpenSource, surface])
 
-  // Reset open Sheet drill-down levels strictly on live Breakpoint / Input
-  // Capability Surface swaps (preserving initial `defaultOpen`/`open={true}` submenus).
   useSafeDrilldownReset(drilldownController, surface)
 
   const unmountImperative = useCallback(() => {
@@ -614,10 +599,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     [disabled, dispatchOverlayOpenChange],
   )
 
-  const closeFromMobileTrigger = useCallback(() => {
-    closeOverlay()
-  }, [closeOverlay])
-
   const handleNativeContextMenuOpenChange = useCallback(
     (
       nextOpen: boolean,
@@ -674,41 +655,27 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   >(
     () => ({
       state: {
-        resolved,
-        surface,
-        edge,
-        swipeDirection,
+        ...controllerContextValue.state,
         open: effectiveOpen,
         modal: resolvedModal,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
       },
       actions: {
+        ...controllerContextValue.actions,
         setOpen: setOpenImperative,
-        close: closeOverlay,
-        onOpenChange: dispatchOverlayOpenChange,
-        setTriggerElement,
       },
       meta: {
-        triggerRef: controllerContextValue.meta.triggerRef,
-        handle: undefined,
+        ...controllerContextValue.meta,
         resolveFinalFocus,
       },
     }),
     [
-      closeOverlay,
-      controllerContextValue.meta.triggerRef,
-      dispatchOverlayOpenChange,
-      edge,
+      controllerContextValue.actions,
+      controllerContextValue.meta,
+      controllerContextValue.state,
       effectiveOpen,
       resolveFinalFocus,
-      resolved,
       resolvedModal,
       setOpenImperative,
-      setTriggerElement,
-      surface,
-      swipeDirection,
     ],
   )
 
@@ -727,31 +694,28 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   >(
     () => ({
       state: {
+        ...controllerContextValue.state,
         resolved: fallbackResolved,
         surface: fallbackResolved.surface,
         edge: fallbackEdge,
         swipeDirection: fallbackSwipeDirection,
         open: fallbackOpen,
         modal: fallbackModal,
-        payload: undefined,
-        activeTriggerId: null,
-        openedWithoutTrigger: false,
       },
       actions: {
+        ...controllerContextValue.actions,
         setOpen: setOpenImperative,
-        close: closeOverlay,
-        onOpenChange: dispatchOverlayOpenChange,
-        setTriggerElement,
       },
       meta: {
+        ...controllerContextValue.meta,
         triggerRef: mobileTriggerRef,
-        handle: undefined,
         resolveFinalFocus,
       },
     }),
     [
-      closeOverlay,
-      dispatchOverlayOpenChange,
+      controllerContextValue.actions,
+      controllerContextValue.meta,
+      controllerContextValue.state,
       fallbackEdge,
       fallbackModal,
       fallbackOpen,
@@ -759,14 +723,12 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       fallbackSwipeDirection,
       resolveFinalFocus,
       setOpenImperative,
-      setTriggerElement,
     ],
   )
 
   const internalStateValue = useMemo<ResponsiveContextMenuInternalState>(
     () => ({
       surface,
-      open: effectiveOpen,
       openSource: activeOpenSource,
       fallbackOpen,
       disabled,
@@ -783,7 +745,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       activeOpenSource,
       disabled,
       drawerProps,
-      effectiveOpen,
       fallbackModal,
       fallbackOpen,
       fallbackOverlayContextValue,
@@ -803,13 +764,11 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       closeAll: closeOverlay,
       openFromAdaptedContextMenu,
       openFromMobileTrigger,
-      closeFromMobileTrigger,
       setMobileTriggerElement,
       handleFallbackDrawerOpenChange: handleDrawerOpenChange,
       handleFallbackSheetOpenChange: handleSheetOpenChange,
     }),
     [
-      closeFromMobileTrigger,
       closeOverlay,
       drilldownController,
       handleDrawerOpenChange,
@@ -851,31 +810,27 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
               >
                 {children}
               </ContextMenu>
-            ) : surface === "drawer" ? (
-              <Drawer
+            ) : (
+              <ResponsiveAdaptedOverlayRoot
+                surface={surface}
                 open={effectiveOpen}
                 modal={resolvedModal}
                 swipeDirection={swipeDirection}
                 showSwipeHandle={drawerProps?.showSwipeHandle}
-                disablePointerDismissal={drawerProps?.disablePointerDismissal}
-                onOpenChange={handleDrawerOpenChange}
+                drawerDisablePointerDismissal={
+                  drawerProps?.disablePointerDismissal
+                }
+                sheetDisablePointerDismissal={
+                  sheetProps?.disablePointerDismissal
+                }
+                onDrawerOpenChange={handleDrawerOpenChange}
+                onSheetOpenChange={handleSheetOpenChange}
                 onOpenChangeComplete={onOpenChangeComplete}
                 actionsRef={adaptedActionsRef}
-                {...drawerSnapPointsProps}
+                snapPointsProps={drawerSnapPointsProps}
               >
                 {children}
-              </Drawer>
-            ) : (
-              <Sheet
-                open={effectiveOpen}
-                modal={resolvedModal}
-                disablePointerDismissal={sheetProps?.disablePointerDismissal}
-                onOpenChange={handleSheetOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={adaptedActionsRef}
-              >
-                {children}
-              </Sheet>
+              </ResponsiveAdaptedOverlayRoot>
             )}
           </ResponsiveMenuProvider>
         </ResponsiveOverlayProvider>
@@ -948,14 +903,7 @@ export function ResponsiveContextMenuTrigger({
   const internalState = useResponsiveContextMenuInternalState()
   const internalActions = useResponsiveContextMenuInternalActions()
 
-  const { setTriggerElement } = actions
-  const attachTriggerRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
-  const mergedTriggerRef = useMergedRefs(attachTriggerRef, ref)
+  const mergedTriggerRef = useMergedRefs(actions.setTriggerElement, ref)
 
   const handleAdaptedContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     onContextMenu?.(event)
@@ -1071,14 +1019,10 @@ export function ResponsiveContextMenuMobileTrigger({
         ? "Open menu"
         : undefined
 
-  const { setMobileTriggerElement } = internalActions
-  const attachMobileTriggerRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setMobileTriggerElement(node)
-    },
-    [setMobileTriggerElement],
+  const mergedMobileTriggerRef = useMergedRefs(
+    internalActions.setMobileTriggerElement,
+    ref,
   )
-  const mergedMobileTriggerRef = useMergedRefs(attachMobileTriggerRef, ref)
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (isDisabled) {
@@ -1088,7 +1032,7 @@ export function ResponsiveContextMenuMobileTrigger({
     onClick?.(event)
     if (!event.defaultPrevented) {
       if (isExpanded) {
-        internalActions.closeFromMobileTrigger()
+        internalActions.closeAll()
       } else {
         internalActions.openFromMobileTrigger(
           event.nativeEvent,
@@ -1247,88 +1191,18 @@ export function ResponsiveContextMenuContent({
     )
   }
 
-  // Non-remounting fallback Action Sheet portal when activated via MobileTrigger
-  // or programmatically while on the "context-menu" Native Surface.
-  if (state.surface === "context-menu") {
-    const fallbackSurface = internalState.fallbackResolved
-    const fallbackOpen = internalState.fallbackOpen
-
-    const fallbackContent = (
-      <ResponsiveOverlayProvider
-        value={internalState.fallbackOverlayContextValue}
-      >
-        <ResponsiveMenuProvider
-          surface={fallbackSurface.surface}
-          edge={fallbackSurface.edge}
-          open={fallbackOpen}
-          loopFocus={internalState.loopFocus}
-          closeAll={internalActions.closeAll}
-          drilldownController={internalActions.drilldownController}
-        >
-          <ActionSheetSurfaceContent
-            ref={ref}
-            surface={fallbackSurface.surface}
-            edge={fallbackSurface.edge}
-            open={fallbackOpen}
-            modal={internalState.fallbackModal}
-            showCloseButton={showCloseButton}
-            componentName="ResponsiveContextMenu"
-            innerDataSlot="responsive-context-menu-inner"
-            bodyDataSlot="responsive-context-menu-body"
-            initialFocus={initialFocus}
-            finalFocus={finalFocus}
-            aria-label={ariaLabel}
-            aria-labelledby={ariaLabelledBy}
-            className={className}
-            style={style}
-            render={render}
-            {...props}
-          >
-            {children}
-          </ActionSheetSurfaceContent>
-        </ResponsiveMenuProvider>
-      </ResponsiveOverlayProvider>
-    )
-
-    if (fallbackSurface.surface === "drawer") {
-      return (
-        <Drawer
-          open={fallbackOpen}
-          modal={internalState.fallbackModal}
-          swipeDirection={fallbackSurface.swipeDirection}
-          showSwipeHandle={internalState.drawerProps?.showSwipeHandle}
-          disablePointerDismissal={
-            internalState.drawerProps?.disablePointerDismissal
-          }
-          onOpenChange={internalActions.handleFallbackDrawerOpenChange}
-          onOpenChangeComplete={internalState.onOpenChangeComplete}
-          actionsRef={internalActions.fallbackActionsRef}
-          {...internalState.fallbackSnapPointsProps}
-        >
-          {fallbackContent}
-        </Drawer>
-      )
-    }
-
-    return (
-      <Sheet
-        open={fallbackOpen}
-        modal={internalState.fallbackModal}
-        disablePointerDismissal={
-          internalState.sheetProps?.disablePointerDismissal
-        }
-        onOpenChange={internalActions.handleFallbackSheetOpenChange}
-        onOpenChangeComplete={internalState.onOpenChangeComplete}
-        actionsRef={internalActions.fallbackActionsRef}
-      >
-        {fallbackContent}
-      </Sheet>
-    )
-  }
-
-  return (
+  const renderActionSheetContent = (overrides?: {
+    readonly surface?: "drawer" | "sheet"
+    readonly edge?: "bottom" | "top" | "left" | "right"
+    readonly open?: boolean
+    readonly modal?: OverlayModalMode
+  }) => (
     <ActionSheetSurfaceContent
       ref={ref}
+      surface={overrides?.surface}
+      edge={overrides?.edge}
+      open={overrides?.open}
+      modal={overrides?.modal}
       showCloseButton={showCloseButton}
       componentName="ResponsiveContextMenu"
       innerDataSlot="responsive-context-menu-inner"
@@ -1345,6 +1219,60 @@ export function ResponsiveContextMenuContent({
       {children}
     </ActionSheetSurfaceContent>
   )
+
+  // Non-remounting fallback Action Sheet portal when activated via MobileTrigger
+  // or programmatically while on the "context-menu" Native Surface.
+  if (state.surface === "context-menu") {
+    const fallbackSurface = internalState.fallbackResolved
+    const fallbackOpen = internalState.fallbackOpen
+
+    return (
+      <ResponsiveAdaptedOverlayRoot
+        surface={fallbackSurface.surface}
+        open={fallbackOpen}
+        modal={internalState.fallbackModal}
+        swipeDirection={
+          fallbackSurface.surface === "drawer"
+            ? fallbackSurface.swipeDirection
+            : undefined
+        }
+        showSwipeHandle={internalState.drawerProps?.showSwipeHandle}
+        drawerDisablePointerDismissal={
+          internalState.drawerProps?.disablePointerDismissal
+        }
+        sheetDisablePointerDismissal={
+          internalState.sheetProps?.disablePointerDismissal
+        }
+        onDrawerOpenChange={internalActions.handleFallbackDrawerOpenChange}
+        onSheetOpenChange={internalActions.handleFallbackSheetOpenChange}
+        onOpenChangeComplete={internalState.onOpenChangeComplete}
+        actionsRef={internalActions.fallbackActionsRef}
+        snapPointsProps={internalState.fallbackSnapPointsProps}
+      >
+        <ResponsiveOverlayProvider
+          value={internalState.fallbackOverlayContextValue}
+        >
+          <ResponsiveMenuProvider
+            surface={fallbackSurface.surface}
+            edge={fallbackSurface.edge}
+            open={fallbackOpen}
+            loopFocus={internalState.loopFocus}
+            closeAll={internalActions.closeAll}
+            drilldownController={internalActions.drilldownController}
+          >
+            {renderActionSheetContent({
+              surface: fallbackSurface.surface,
+              edge: fallbackSurface.edge,
+              open: fallbackOpen,
+              modal: internalState.fallbackModal,
+            })}
+          </ResponsiveMenuProvider>
+        </ResponsiveOverlayProvider>
+      </ResponsiveAdaptedOverlayRoot>
+    )
+  }
+
+  return renderActionSheetContent()
 }
 
 export type ResponsiveContextMenuGroupProps = ResponsiveMenuGroupProps

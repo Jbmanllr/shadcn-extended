@@ -38,26 +38,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  ActionSheetClose,
-  ActionSheetDescription,
-  ActionSheetFooter,
-  ActionSheetHeader,
   ActionSheetSurfaceContent,
-  ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
   useSafeDrilldownReset,
-  type ActionSheetCloseProps,
-  type ActionSheetDescriptionProps,
-  type ActionSheetFooterProps,
-  type ActionSheetHeaderProps,
-  type ActionSheetTitleProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
   type ResponsiveMenuCheckboxItemProps,
+  type ResponsiveMenuCloseProps,
+  type ResponsiveMenuDescriptionProps,
+  type ResponsiveMenuFooterProps,
   type ResponsiveMenuGroupProps,
+  type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
   type ResponsiveMenuLabelProps,
@@ -68,6 +62,7 @@ import {
   type ResponsiveMenuSubContentProps,
   type ResponsiveMenuSubProps,
   type ResponsiveMenuSubTriggerProps,
+  type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveAdaptedOverlayRoot,
@@ -80,8 +75,8 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { useResponsiveConfig } from "@/components/ui/responsive-provider"
 import { SheetTrigger } from "@/components/ui/sheet"
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import type {
   Breakpoint,
   DefaultResponsiveInput,
@@ -93,7 +88,6 @@ import type {
 } from "@/lib/responsive-engine"
 import {
   type ResponsiveActionBarSurface,
-  CLOSE_ICON,
   normalizeActionBarDrawerSnapConfig,
   useResponsiveActionBarConfig,
   useResponsiveActionBarActions,
@@ -253,7 +247,6 @@ const ResponsiveActionBarOverflowConfigContext =
   createContext<ResponsiveActionBarOverflowConfigValue | null>(null)
 const ResponsiveActionBarOverflowActionsContext =
   createContext<ResponsiveActionBarOverflowActionsValue | null>(null)
-const OverflowInsideHeaderContext = createContext<boolean>(false)
 
 function useResponsiveActionBarOverflowOpen(): boolean {
   const open = use(ResponsiveActionBarOverflowOpenContext)
@@ -493,10 +486,6 @@ export function ResponsiveActionBarOverflow<
   )
 }
 
-// ---------------------------------------------------------------------------
-// Overflow Trigger & Content
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveActionBarOverflowTriggerProps
   extends
     Omit<ToolbarPrimitive.Button.Props, "className" | "render" | "ref">,
@@ -652,7 +641,6 @@ export function ResponsiveActionBarOverflowContent({
       open={isOpen}
       modal={config.modal}
       showCloseButton={showCloseButton}
-      closeIcon={CLOSE_ICON}
       defaultAriaLabel="More actions"
       loopFocus={config.loopFocus}
       componentName="ResponsiveActionBarOverflow"
@@ -669,10 +657,6 @@ export function ResponsiveActionBarOverflowContent({
     </ActionSheetSurfaceContent>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Overflow Menu & Action Sheet Parts (Zero Toolbar.* Inside Portals)
-// ---------------------------------------------------------------------------
 
 export type ResponsiveActionBarOverflowGroupProps = ResponsiveMenuGroupProps
 export type ResponsiveActionBarOverflowLabelProps = ResponsiveMenuLabelProps
@@ -745,102 +729,18 @@ export const ResponsiveActionBarOverflowSubTrigger =
 export const ResponsiveActionBarOverflowSubContent =
   actionBarOverflowMenuParts.SubContent
 
-export type ResponsiveActionBarOverflowHeaderProps = Omit<
-  ActionSheetHeaderProps,
-  "surface" | "edge"
->
+export type ResponsiveActionBarOverflowHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveActionBarOverflowTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveActionBarOverflowDescriptionProps =
+  ResponsiveMenuDescriptionProps
+export type ResponsiveActionBarOverflowFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveActionBarOverflowCloseProps = ResponsiveMenuCloseProps
 
-export function ResponsiveActionBarOverflowHeader({
-  children,
-  ...props
-}: ResponsiveActionBarOverflowHeaderProps) {
-  const { surface, edge } = useResponsiveActionBarOverflowConfig()
-  if (surface === "dropdown") {
-    return null
-  }
-  return (
-    <OverflowInsideHeaderContext value={true}>
-      <ActionSheetHeader surface={surface} edge={edge} {...props}>
-        <div
-          className={
-            surface === "sheet" ? "flex flex-col gap-1.5 pe-8" : "contents"
-          }
-        >
-          {children}
-        </div>
-      </ActionSheetHeader>
-    </OverflowInsideHeaderContext>
-  )
-}
-
-export type ResponsiveActionBarOverflowTitleProps = Omit<
-  ActionSheetTitleProps,
-  "surface" | "edge"
->
-
-export function ResponsiveActionBarOverflowTitle(
-  props: ResponsiveActionBarOverflowTitleProps,
-) {
-  const { surface, edge } = useResponsiveActionBarOverflowConfig()
-  const insideHeader = use(OverflowInsideHeaderContext)
-  if (surface === "dropdown") {
-    return null
-  }
-  const titleNode = (
-    <ActionSheetTitle surface={surface} edge={edge} {...props} />
-  )
-  if (insideHeader) {
-    return titleNode
-  }
-  return (
-    <ActionSheetHeader surface={surface} edge={edge}>
-      <div
-        className={
-          surface === "sheet" ? "flex flex-col gap-1.5 pe-8" : "contents"
-        }
-      >
-        {titleNode}
-      </div>
-    </ActionSheetHeader>
-  )
-}
-
-export type ResponsiveActionBarOverflowDescriptionProps = Omit<
-  ActionSheetDescriptionProps,
-  "surface" | "edge"
->
-
-export function ResponsiveActionBarOverflowDescription(
-  props: ResponsiveActionBarOverflowDescriptionProps,
-) {
-  const { surface, edge } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? null : (
-    <ActionSheetDescription surface={surface} edge={edge} {...props} />
-  )
-}
-
-export type ResponsiveActionBarOverflowFooterProps = Omit<
-  ActionSheetFooterProps,
-  "surface" | "edge"
->
-
-export function ResponsiveActionBarOverflowFooter(
-  props: ResponsiveActionBarOverflowFooterProps,
-) {
-  const { surface, edge } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? null : (
-    <ActionSheetFooter surface={surface} edge={edge} {...props} />
-  )
-}
-
-export type ResponsiveActionBarOverflowCloseProps = Omit<
-  ActionSheetCloseProps,
-  "surface" | "edge"
->
-
-export function ResponsiveActionBarOverflowClose(
-  props: ResponsiveActionBarOverflowCloseProps,
-) {
-  const { surface, edge } = useResponsiveActionBarOverflowConfig()
-  return <ActionSheetClose surface={surface} edge={edge} {...props} />
-}
+export const ResponsiveActionBarOverflowHeader =
+  actionBarOverflowMenuParts.Header
+export const ResponsiveActionBarOverflowTitle = actionBarOverflowMenuParts.Title
+export const ResponsiveActionBarOverflowDescription =
+  actionBarOverflowMenuParts.Description
+export const ResponsiveActionBarOverflowFooter =
+  actionBarOverflowMenuParts.Footer
+export const ResponsiveActionBarOverflowClose = actionBarOverflowMenuParts.Close

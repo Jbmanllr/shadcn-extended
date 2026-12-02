@@ -22,21 +22,32 @@ export const BARREL_FILENAMES = new Set([
 
 export const SOURCE_EXTENSIONS_RE = /\.(ts|tsx|js|jsx|mts|mjs|cts|cjs)$/
 
+function stripNpmVersion(dep) {
+  if (dep.startsWith("@")) {
+    const atIdx = dep.indexOf("@", 1)
+    return atIdx > 0 ? dep.slice(0, atIdx) : dep
+  }
+  const atIdx = dep.indexOf("@")
+  return atIdx > 0 ? dep.slice(0, atIdx) : dep
+}
+
 export function isPackageMatch(specifier, packagePattern) {
+  const normalized = stripNpmVersion(specifier)
   if (packagePattern.endsWith("/")) {
-    return specifier.startsWith(packagePattern)
+    return normalized.startsWith(packagePattern)
   }
   return (
-    specifier === packagePattern || specifier.startsWith(`${packagePattern}/`)
+    normalized === packagePattern || normalized.startsWith(`${packagePattern}/`)
   )
 }
 
 export function getNpmPackageName(specifier) {
-  if (specifier.startsWith("@")) {
-    const parts = specifier.split("/")
-    return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : specifier
+  const normalized = stripNpmVersion(specifier)
+  if (normalized.startsWith("@")) {
+    const parts = normalized.split("/")
+    return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : normalized
   }
-  return specifier.split("/")[0] ?? specifier
+  return normalized.split("/")[0] ?? normalized
 }
 
 export function walkFiles(dir) {

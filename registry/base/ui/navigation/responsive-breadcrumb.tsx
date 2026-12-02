@@ -4,7 +4,6 @@ import {
   Fragment,
   createContext,
   use,
-  useId,
   useMemo,
   type ComponentProps,
   type HTMLAttributes,
@@ -55,19 +54,14 @@ import {
   type ResponsiveDropdownMenuTriggerProps,
 } from "@/components/ui/responsive-dropdown-menu"
 import {
-  containsElementOfType,
-  useIsomorphicLayoutEffect,
-  useOptionalResponsiveOverlay,
-  useTitleRegistry,
-} from "@/components/ui/responsive-overlay"
-import {
   useResponsiveBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  ResponsiveOverlayInput,
+import {
+  isEdgeDirection,
+  type Breakpoint,
+  type EdgeDirection,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveBreadcrumbSurface = ResponsiveDropdownMenuSurface
@@ -93,24 +87,11 @@ const DEFAULT_BREADCRUMB_CONTEXT: ResponsiveBreadcrumbContextValue =
 const ResponsiveBreadcrumbContext =
   createContext<ResponsiveBreadcrumbContextValue>(DEFAULT_BREADCRUMB_CONTEXT)
 
-const BreadcrumbTitleRegistryContext = createContext<
-  ((id?: string) => () => void) | null
->(null)
-
 const MAX_RESPONSIVE_CACHE_SIZE = 128
 const stableResponsiveCache = new Map<
   string,
   ResponsiveOverlayInput<"dropdown", string>
 >()
-
-function isEdgeDirection(value: unknown): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
-  )
-}
 
 function getStableResponsiveInput<TBreakpoint extends string>(
   input: ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined,
@@ -168,12 +149,6 @@ export interface ResponsiveBreadcrumbProps<
     ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined
 }
 
-/**
- * Root navigation container wrapping unmodified host `Breadcrumb` and providing
- * a stable subtree default `responsive` policy (`"dropdown" | "drawer" | "sheet"`)
- * to descendant `ResponsiveBreadcrumbMenu` and `ResponsiveBreadcrumbItems`
- * without allocating media-query listeners when no menus are rendered.
- */
 export function ResponsiveBreadcrumb<TBreakpoint extends string = Breakpoint>({
   responsive,
   children,
@@ -225,20 +200,11 @@ export type ResponsiveBreadcrumbEllipsisProps = ComponentProps<
 >
 export const ResponsiveBreadcrumbEllipsis = BreadcrumbEllipsis
 
-// ---------------------------------------------------------------------------
-// 3-Way Breadcrumb Menu Composition (delegating to ResponsiveDropdownMenu)
-// ---------------------------------------------------------------------------
-
 export type ResponsiveBreadcrumbMenuProps<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
 > = ResponsiveDropdownMenuProps<Payload, TBreakpoint>
 
-/**
- * Adaptive breadcrumb ellipsis or inline segment menu delegating directly to
- * Tier 1 `ResponsiveDropdownMenu` across `"dropdown" | "drawer" | "sheet"`.
- * Mount inside `ResponsiveBreadcrumbItem` (`<li>`) to preserve `<nav> > <ol> > <li>`.
- */
 export function ResponsiveBreadcrumbMenu<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -280,11 +246,6 @@ export interface ResponsiveBreadcrumbEllipsisTriggerProps<
   readonly className?: string | undefined
 }
 
-/**
- * Explicit ellipsis trigger wrapping host `Button variant="ghost" size="icon-sm"`
- * and `BreadcrumbEllipsis` with pure-CSS `44x44px` `::after` coarse hit-area
- * expansion (zero `use-input-capability` subscription; zero row-height stretch).
- */
 export function ResponsiveBreadcrumbEllipsisTrigger<Payload = unknown>({
   "aria-label": ariaLabel = DEFAULT_ELLIPSIS_LABEL,
   className,
@@ -317,24 +278,7 @@ export const ResponsiveBreadcrumbMenuHeader = ResponsiveDropdownMenuHeader
 
 export type ResponsiveBreadcrumbMenuTitleProps =
   ResponsiveDropdownMenuTitleProps
-
-export function ResponsiveBreadcrumbMenuTitle({
-  id,
-  ...props
-}: ResponsiveBreadcrumbMenuTitleProps) {
-  const registerTitle = use(BreadcrumbTitleRegistryContext)
-  const generatedId = useId()
-  const resolvedId = id ?? generatedId
-
-  useIsomorphicLayoutEffect(() => {
-    if (registerTitle === null) {
-      return
-    }
-    return registerTitle(resolvedId)
-  }, [registerTitle, resolvedId])
-
-  return <ResponsiveDropdownMenuTitle id={resolvedId} {...props} />
-}
+export const ResponsiveBreadcrumbMenuTitle = ResponsiveDropdownMenuTitle
 
 export type ResponsiveBreadcrumbMenuDescriptionProps =
   ResponsiveDropdownMenuDescriptionProps
@@ -349,63 +293,23 @@ export type ResponsiveBreadcrumbMenuCloseProps =
   ResponsiveDropdownMenuCloseProps
 export const ResponsiveBreadcrumbMenuClose = ResponsiveDropdownMenuClose
 
-const BREADCRUMB_TITLE_TYPES = new Set<unknown>([
-  ResponsiveBreadcrumbMenuTitle,
-  ResponsiveDropdownMenuTitle,
-])
-
-const BREADCRUMB_HEADER_TYPES = new Set<unknown>([
-  ResponsiveBreadcrumbMenuHeader,
-  ResponsiveDropdownMenuHeader,
-])
-
 export type ResponsiveBreadcrumbMenuContentProps =
   ResponsiveDropdownMenuContentProps
 
-/**
- * Adaptive menu content defaulting `align="start"` and `w-auto` on `"dropdown"`
- * (preventing narrow 28px ellipsis triggers from clamping menu width via
- * `w-(--anchor-width)`), and supplying fallback `aria-label="Navigate to"` on
- * Drawer/Sheet whenever neither `aria-label`, `aria-labelledby`, nor a mounted
- * `ResponsiveBreadcrumbMenuTitle` (even inside custom wrappers) is present.
- */
 export function ResponsiveBreadcrumbMenuContent({
   align = "start",
-  className,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
+  defaultAriaLabel = DEFAULT_MENU_LABEL,
   children,
   ...props
 }: ResponsiveBreadcrumbMenuContentProps) {
-  const surface = useOptionalResponsiveOverlay()?.state.surface
-  const titleRegistry = useTitleRegistry()
-  const isAdaptedSurface = surface === "drawer" || surface === "sheet"
-  const hasTitle =
-    titleRegistry.hasMountedTitle ||
-    containsElementOfType(
-      children,
-      BREADCRUMB_TITLE_TYPES,
-      BREADCRUMB_HEADER_TYPES,
-    )
-  const resolvedAriaLabel =
-    ariaLabel !== undefined
-      ? ariaLabel
-      : isAdaptedSurface && ariaLabelledBy === undefined && !hasTitle
-        ? DEFAULT_MENU_LABEL
-        : undefined
-
   return (
-    <BreadcrumbTitleRegistryContext value={titleRegistry.registerTitle}>
-      <ResponsiveDropdownMenuContent
-        align={align}
-        aria-label={resolvedAriaLabel}
-        aria-labelledby={ariaLabelledBy}
-        className={cn(surface === "dropdown" && "w-auto", className)}
-        {...props}
-      >
-        {children}
-      </ResponsiveDropdownMenuContent>
-    </BreadcrumbTitleRegistryContext>
+    <ResponsiveDropdownMenuContent
+      align={align}
+      defaultAriaLabel={defaultAriaLabel}
+      {...props}
+    >
+      {children}
+    </ResponsiveDropdownMenuContent>
   )
 }
 
@@ -423,10 +327,6 @@ export const ResponsiveBreadcrumbMenuLabel = ResponsiveDropdownMenuLabel
 export type ResponsiveBreadcrumbMenuSeparatorProps =
   ResponsiveDropdownMenuSeparatorProps
 export const ResponsiveBreadcrumbMenuSeparator = ResponsiveDropdownMenuSeparator
-
-// ---------------------------------------------------------------------------
-// Opt-In Declarative Breakpoint-Driven Collapsing List Primitive
-// ---------------------------------------------------------------------------
 
 export type ResponsiveBreadcrumbSegmentRender =
   ReactElement | ((props: HTMLAttributes<HTMLElement>) => ReactElement)
@@ -544,12 +444,6 @@ function renderCollapsedSegment(
   )
 }
 
-/**
- * Declarative tree-shakable list primitive mounted inside `ResponsiveBreadcrumbList`.
- * Collapses middle segments per Breakpoint (default `{ base: 2, sm: 3, lg: Infinity }`)
- * into a 3-way `ResponsiveBreadcrumbMenu` and marks the final segment `aria-current="page"`
- * via `ResponsiveBreadcrumbPage` unless opted out with `current: false`.
- */
 export function ResponsiveBreadcrumbItems<
   TBreakpoint extends string = Breakpoint,
 >({

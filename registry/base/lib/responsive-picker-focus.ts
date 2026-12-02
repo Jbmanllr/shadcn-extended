@@ -1,8 +1,8 @@
 "use client"
 
-import { useCallback, type RefObject } from "react"
+import { useCallback, type ReactNode, type RefObject } from "react"
 
-import { normalizeSurfaceKind, type SurfaceKind } from "@/lib/responsive-engine"
+import type { SurfaceKind } from "@/lib/responsive-engine"
 
 export type PickerSurfaceKind = SurfaceKind
 
@@ -14,15 +14,6 @@ export type PickerInitialFocusFn = (
 
 export type PickerInitialFocusTarget =
   RefObject<HTMLElement | null> | (() => HTMLElement | null)
-
-/**
- * Normalizes any resolved Surface name (including concrete Native Surface
- * literals such as `"popover"`, `"dialog"`, `"combobox"`, `"select"`, or
- * `"bar"`) into the 3-way picker surface kind (`"native" | "drawer" | "sheet"`).
- */
-export function normalizePickerSurface(surface: string): PickerSurfaceKind {
-  return normalizeSurfaceKind(surface)
-}
 
 function resolveTouchSafeInitialFocus(
   targetRef: PickerInitialFocusTarget,
@@ -38,11 +29,8 @@ function resolveTouchSafeInitialFocus(
 }
 
 /**
- * Unified touch-safe `initialFocus` factory for Base UI overlay popups:
- * - On `interactionType === "touch"`, focuses `popupRef` so mobile browsers do
- *   not automatically open the software keyboard before the user scans options.
- * - On keyboard, mouse, pen, or programmatic open (`""`), focuses `targetRef`
- *   (or falls back to `popupRef` when `targetRef` resolves to `null`).
+ * Focuses `popupRef` on touch open so mobile browsers do not auto-open the
+ * software keyboard before the user scans options; focuses `targetRef` otherwise.
  */
 export function createTouchSafeInitialFocus(
   targetRef: PickerInitialFocusTarget,
@@ -52,10 +40,6 @@ export function createTouchSafeInitialFocus(
     resolveTouchSafeInitialFocus(targetRef, popupRef, interactionType)
 }
 
-/**
- * React hook wrapper around `createTouchSafeInitialFocus` that returns a
- * referentially stable `initialFocus` callback without reading refs during render.
- */
 export function useTouchSafeInitialFocus(
   targetRef: PickerInitialFocusTarget,
   popupRef: RefObject<HTMLElement | null>,
@@ -69,7 +53,7 @@ export function useTouchSafeInitialFocus(
 
 export function hasLabelProp(
   value: unknown,
-): value is { readonly label: unknown } {
+): value is { readonly label: ReactNode } {
   return (
     typeof value === "object" &&
     value !== null &&

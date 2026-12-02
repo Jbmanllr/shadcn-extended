@@ -95,10 +95,6 @@ export {
   ResponsiveFilters,
 } from "@/components/ui/responsive-filters-root"
 
-// ---------------------------------------------------------------------------
-// ResponsiveFiltersTrigger & ResponsiveFiltersCount
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveFiltersCountProps extends Omit<
   ComponentProps<typeof Badge>,
   "className" | "children"
@@ -197,12 +193,6 @@ function selectTriggerSnapshot(state: ResponsiveFiltersState): TriggerSnapshot {
   }
 }
 
-/**
- * Mobile hub trigger rendered on `"drawer"` and `"sheet"` Surfaces (returns
- * `null` on `"bar"` where facets render inline). Displays committed counts
- * (`scope="committed"`) until `Apply` and captures `triggerRef` for post-swap
- * `finalFocus` restoration.
- */
 export function ResponsiveFiltersTrigger({
   variant = "outline",
   size = "lg",
@@ -270,10 +260,6 @@ export function ResponsiveFiltersTrigger({
   )
 }
 
-// ---------------------------------------------------------------------------
-// ResponsiveFiltersContent, Header, Title, Description, Close, List, Item
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveFiltersContentProps extends Omit<
   ComponentProps<"div">,
   "className"
@@ -316,17 +302,6 @@ function selectContentSnapshot(state: ResponsiveFiltersState): ContentSnapshot {
   }
 }
 
-/**
- * Adaptive container for `ResponsiveFilters`:
- * - On `"bar"`: renders facets inline as a toolbar region; when resized from a
- *   dirty mobile Drawer/Sheet, latches staged mode and renders
- *   `ResponsiveFiltersFooter` inline so edits are never lost or silently committed.
- * - On `"drawer"`: renders `ResponsiveDrawerContentShell` (unconditional
- *   `<Drawer.VirtualKeyboardProvider>`) + `ResponsivePickerFrame`.
- * - On `"sheet"`: renders `ResponsiveSheetContentShell` wrapping Tier 1
- *   `ActionSheetDrilldownProvider` (`controlledSectionId` / `onRootSectionChange`)
- *   for zero-backdrop-duplication, zero-`motion/react` drill-down.
- */
 export function ResponsiveFiltersContent({
   showCloseButton = true,
   initialFocus,
@@ -615,11 +590,6 @@ export interface ResponsiveFiltersListProps extends Omit<
   readonly className?: string | undefined
 }
 
-/**
- * Container for facet children inside `ResponsiveFiltersContent`.
- * Renders inline flex wrap on `"bar"` and a Zone 2 `ResponsivePickerScrollBody`
- * facet list on `"drawer"` and `"sheet"`.
- */
 export function ResponsiveFiltersList({
   className,
   ...props
@@ -695,14 +665,6 @@ function selectItemSurfaceSnapshot(
   }
 }
 
-/**
- * Custom facet adapter (`<ResponsiveFiltersItem name title>`) enabling
- * arbitrary filter controls (date ranges, sliders, switches, numeric bounds)
- * paired with `useResponsiveFilterSlice()` (inheriting `name` and `emptyValue`
- * automatically via `ResponsiveFilterSliceItemProvider`) to share the hub's
- * atomic Staged Draft and surface-native mobile drill-down with O(1) slice
- * isolation.
- */
 export function ResponsiveFiltersItem<
   TFilters extends FilterRecord = FilterRecord,
   K extends Extract<keyof TFilters, string> = Extract<keyof TFilters, string>,
@@ -815,20 +777,8 @@ export function ResponsiveFiltersSeparator({
   )
 }
 
-// ---------------------------------------------------------------------------
-// Atomic Hub Footer & Selection Commit Action Primitives
-// ---------------------------------------------------------------------------
-
 export type ResponsiveFiltersFooterProps = SelectionCommitFooterProps
 
-/**
- * Atomic hub footer composing `SelectionCommitFooter`:
- * - Auto-hides on `"bar"` in `"immediate"` mode (`visibility="staged"` default).
- * - Renders inline inside the `"bar"` toolbar when latched to `"staged"` after
- *   a live resize from a dirty Drawer/Sheet (or when `commitMode="staged"`).
- * - Renders sticky Zone 3 footer on Drawer and Sheet with safe-area and
- *   `--drawer-keyboard-inset` clearance.
- */
 export function ResponsiveFiltersFooter({
   visibility = "staged",
   className,

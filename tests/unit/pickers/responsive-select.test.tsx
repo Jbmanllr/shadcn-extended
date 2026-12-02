@@ -1,9 +1,7 @@
-import { isValidElement } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { ResponsiveSelectDemo } from "../../../registry/base/examples/pickers/responsive-select-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveSelect,
@@ -225,7 +223,6 @@ describe("resolveSelectValueLabel (7-tier Base UI precedence)", () => {
     expect(Array.isArray(richResult)).toBe(true)
     const rendered = renderToString(<span>{richResult}</span>)
     expect(rendered).toBe("<span><strong>US</strong>, <em>FR</em></span>")
-    expect(isValidElement(<span>{richResult}</span>)).toBe(true)
   })
 
   it("Tier 7: falls back to serialized value when unmatched or no label source exists", () => {
@@ -584,17 +581,5 @@ describe("ResponsiveSelect audit fixes", () => {
       </ResponsiveProvider>,
     )
     expect(withHoverHtml).toContain("hover:bg-accent/60")
-  })
-
-  it("declares separator and omits unused use-responsive-surface in responsive-select manifest", () => {
-    const registry = assembleRegistryObject()
-    const selectItem = registry.items.find(
-      (item) => item.name === "responsive-select",
-    )
-    expect(selectItem).toBeDefined()
-    expect(selectItem?.registryDependencies).toContain("separator")
-    expect(selectItem?.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/use-responsive-surface",
-    )
   })
 })

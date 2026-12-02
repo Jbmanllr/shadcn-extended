@@ -1,22 +1,8 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it, vi } from "vitest"
 
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-const currentDir = path.dirname(fileURLToPath(import.meta.url))
-const handleModulePath = path.resolve(
-  currentDir,
-  "../../../registry/base/lib/responsive-overlay-handle.ts",
-)
-
 describe("createResponsiveOverlayHandle", () => {
-  it("contains zero static @base-ui/react/* imports", () => {
-    const source = fs.readFileSync(handleModulePath, "utf8")
-    expect(source).not.toMatch(/["']@base-ui\/react(?:\/[^"']*)?["']/)
-  })
-
   it("starts closed with a frozen deterministic initial snapshot and SSR server snapshot", () => {
     const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
     const snapshot = handle.getSnapshot()

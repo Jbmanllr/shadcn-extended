@@ -34,7 +34,6 @@ import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
-  normalizePickerSurface,
   useTouchSafeInitialFocus,
 } from "@/components/ui/responsive-picker-frame"
 import {
@@ -61,7 +60,10 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import {
+  normalizeSurfaceKind,
+  type EdgeDirection,
+} from "@/lib/responsive-engine"
 import {
   type ResponsiveSelectSurface,
   EMPTY_VALUE_SET,
@@ -87,16 +89,9 @@ import {
 
 export {
   type ResponsiveSelectSurface,
-  RESPONSIVE_SELECT_DEFAULT_MODAL,
   type ResponsiveSelectOptionItem,
   type ResponsiveSelectOptionGroup,
   type ResponsiveSelectItems,
-  serializeSelectValue,
-  stringifySelectValue,
-  hasSelectValue,
-  hasNullSelectItemLabel,
-  shouldWarnMissingSelectLabelSource,
-  MISSING_SELECT_LABEL_WARNING,
   type ResolveSelectValueLabelOptions,
   resolveSelectValueLabel,
   type ResponsiveSelectChangeEventDetails,
@@ -374,10 +369,10 @@ export function ResponsiveSelectContent({
             if (typeaheadTimerRef.current !== null) {
               clearTimeout(typeaheadTimerRef.current)
             }
-            typeaheadTimerRef.current = setTimeout(() => {
-              typeaheadBufferRef.current = ""
-              typeaheadTimerRef.current = null
-            }, TYPEAHEAD_RESET_MS)
+            typeaheadTimerRef.current = setTimeout(
+              clearTypeahead,
+              TYPEAHEAD_RESET_MS,
+            )
             focusOption(matchingOption)
             return
           }
@@ -390,7 +385,6 @@ export function ResponsiveSelectContent({
         return
       }
 
-      // 500ms typeahead on option `label` (or textContent fallback)
       if (
         event.key.length === 1 &&
         !event.ctrlKey &&
@@ -408,10 +402,10 @@ export function ResponsiveSelectContent({
         if (typeaheadTimerRef.current !== null) {
           clearTimeout(typeaheadTimerRef.current)
         }
-        typeaheadTimerRef.current = setTimeout(() => {
-          typeaheadBufferRef.current = ""
-          typeaheadTimerRef.current = null
-        }, TYPEAHEAD_RESET_MS)
+        typeaheadTimerRef.current = setTimeout(
+          clearTypeahead,
+          TYPEAHEAD_RESET_MS,
+        )
 
         const startIndex =
           isRepeatedSingleChar && currentIndex !== -1
@@ -534,7 +528,7 @@ export function ResponsiveSelectContent({
           onKeyDown={onKeyDownProp}
           data-surface="select"
           data-mode={select.state.mode}
-          className={cn(className)}
+          className={className}
           {...props}
         >
           {children}
@@ -569,7 +563,7 @@ export function ResponsiveSelectContent({
     <ResponsiveSelectContentSlotsContext value={slotsContextValue}>
       <AdaptedListboxContext value={adaptedListboxContextValue}>
         <ResponsivePickerFrame
-          surface={normalizePickerSurface(select.state.surface)}
+          surface={normalizeSurfaceKind(select.state.surface)}
           edge={select.state.edge}
           data-select-frame=""
         >
@@ -672,7 +666,7 @@ export function ResponsiveSelectGroup({
 
   if (select.state.surface === "select") {
     return (
-      <SelectGroup className={cn(className)} {...props}>
+      <SelectGroup className={className} {...props}>
         {children}
       </SelectGroup>
     )
@@ -719,7 +713,7 @@ export function ResponsiveSelectLabel({
   }, [registerLabel, resolvedId, select.state.surface])
 
   if (select.state.surface === "select") {
-    return <SelectLabel id={idProp} className={cn(className)} {...props} />
+    return <SelectLabel id={idProp} className={className} {...props} />
   }
 
   return (
@@ -787,20 +781,22 @@ function AdaptedSelectItem<Value = unknown>({
     () => false,
   )
 
+  const isActiveRef = useRef(isActive)
   useIsomorphicLayoutEffect(() => {
+    isActiveRef.current = isActive
     if (isActive && isItemDisabled) {
       ensureValidActiveOption?.(optionId)
     }
   }, [ensureValidActiveOption, isActive, isItemDisabled, optionId])
 
-  useIsomorphicLayoutEffect(() => {
-    if (!isActive) {
-      return
-    }
-    return () => {
-      ensureValidActiveOption?.(optionId)
-    }
-  }, [ensureValidActiveOption, isActive, optionId])
+  useIsomorphicLayoutEffect(
+    () => () => {
+      if (isActiveRef.current) {
+        ensureValidActiveOption?.(optionId)
+      }
+    },
+    [ensureValidActiveOption, optionId],
+  )
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onClick?.(event)
@@ -903,7 +899,7 @@ export function ResponsiveSelectItem<Value = unknown>({
         render={render}
         onClick={onClick}
         onFocus={onFocus}
-        className={cn(className)}
+        className={className}
         {...props}
       >
         {children}
@@ -944,7 +940,7 @@ export function ResponsiveSelectSeparator({
   const select = useResponsiveSelect()
 
   if (select.state.surface === "select") {
-    return <SelectSeparator className={cn(className)} {...props} />
+    return <SelectSeparator className={className} {...props} />
   }
 
   return (
@@ -974,7 +970,7 @@ export function ResponsiveSelectScrollUpButton({
   if (select.state.surface !== "select") {
     return null
   }
-  return <SelectScrollUpButton className={cn(className)} {...props} />
+  return <SelectScrollUpButton className={className} {...props} />
 }
 
 export type ResponsiveSelectScrollDownButtonProps = Omit<
@@ -992,7 +988,7 @@ export function ResponsiveSelectScrollDownButton({
   if (select.state.surface !== "select") {
     return null
   }
-  return <SelectScrollDownButton className={cn(className)} {...props} />
+  return <SelectScrollDownButton className={className} {...props} />
 }
 
 export type ResponsiveSelectHeaderProps = ComponentProps<"div">
@@ -1065,7 +1061,7 @@ export function ResponsiveSelectTitle({
         id={resolvedId}
         data-surface="drawer"
         data-edge={select.state.edge ?? "bottom"}
-        className={cn(className)}
+        className={className}
         {...props}
       />
     )
@@ -1076,7 +1072,7 @@ export function ResponsiveSelectTitle({
       id={resolvedId}
       data-surface="sheet"
       data-edge={select.state.edge ?? "right"}
-      className={cn(className)}
+      className={className}
       {...props}
     />
   )
@@ -1104,7 +1100,7 @@ export function ResponsiveSelectDescription({
       <DrawerDescription
         data-surface="drawer"
         data-edge={select.state.edge ?? "bottom"}
-        className={cn(className)}
+        className={className}
         {...props}
       />
     )
@@ -1114,7 +1110,7 @@ export function ResponsiveSelectDescription({
     <SheetDescription
       data-surface="sheet"
       data-edge={select.state.edge ?? "right"}
-      className={cn(className)}
+      className={className}
       {...props}
     />
   )
@@ -1122,7 +1118,6 @@ export function ResponsiveSelectDescription({
 
 export type ResponsiveSelectItemMediaProps = ComponentProps<"span">
 
-/** Leading icon, avatar, or badge container inside `ResponsiveSelectItem`. */
 export function ResponsiveSelectItemMedia({
   className,
   ...props
@@ -1138,7 +1133,6 @@ export function ResponsiveSelectItemMedia({
 
 export type ResponsiveSelectItemContentProps = ComponentProps<"span">
 
-/** Multi-line text container (`whitespace-normal`) for rich `ResponsiveSelectItem` rows. */
 export function ResponsiveSelectItemContent({
   className,
   ...props
@@ -1157,7 +1151,6 @@ export function ResponsiveSelectItemContent({
 
 export type ResponsiveSelectItemTitleProps = ComponentProps<"span">
 
-/** Primary title line inside `ResponsiveSelectItemContent`. */
 export function ResponsiveSelectItemTitle({
   className,
   ...props
@@ -1176,7 +1169,6 @@ export function ResponsiveSelectItemTitle({
 
 export type ResponsiveSelectItemDescriptionProps = ComponentProps<"span">
 
-/** Secondary description line inside `ResponsiveSelectItemContent`. */
 export function ResponsiveSelectItemDescription({
   className,
   ...props
@@ -1216,25 +1208,13 @@ export function ResponsiveSelectFooter({
 }
 
 export type ResponsiveSelectApplyProps = SelectionCommitActionButtonProps
-
-export function ResponsiveSelectApply(props: ResponsiveSelectApplyProps) {
-  return <SelectionCommitApply {...props} />
-}
+export const ResponsiveSelectApply = SelectionCommitApply
 
 export type ResponsiveSelectClearProps = SelectionCommitActionButtonProps
-
-export function ResponsiveSelectClear(props: ResponsiveSelectClearProps) {
-  return <SelectionCommitClear {...props} />
-}
+export const ResponsiveSelectClear = SelectionCommitClear
 
 export type ResponsiveSelectResetProps = SelectionCommitActionButtonProps
-
-export function ResponsiveSelectReset(props: ResponsiveSelectResetProps) {
-  return <SelectionCommitReset {...props} />
-}
+export const ResponsiveSelectReset = SelectionCommitReset
 
 export type ResponsiveSelectCancelProps = SelectionCommitActionButtonProps
-
-export function ResponsiveSelectCancel(props: ResponsiveSelectCancelProps) {
-  return <SelectionCommitCancel {...props} />
-}
+export const ResponsiveSelectCancel = SelectionCommitCancel

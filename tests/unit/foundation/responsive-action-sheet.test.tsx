@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -29,11 +26,6 @@ import {
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
-
-const rootDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-)
 
 function createMockOverlayContext(
   overrides?: Partial<
@@ -351,78 +343,5 @@ describe("responsive-action-sheet unit contract", () => {
     ).toBe(false)
     expect(outsideDetails.isCanceled).toBe(false)
     expect(onOpenChange).toHaveBeenCalledWith(false, outsideDetails)
-  })
-
-  it("declares exact manifest dependencies, wraps stock separator, and upholds capability isolation", () => {
-    const manifestPath = path.join(
-      rootDir,
-      "registry",
-      "base",
-      "ui",
-      "foundation",
-      "responsive-action-sheet.manifest.json",
-    )
-    const sourcePaths = [
-      path.join(
-        rootDir,
-        "registry",
-        "base",
-        "ui",
-        "foundation",
-        "responsive-action-sheet-core.tsx",
-      ),
-      path.join(
-        rootDir,
-        "registry",
-        "base",
-        "ui",
-        "foundation",
-        "responsive-action-sheet-items.tsx",
-      ),
-      path.join(
-        rootDir,
-        "registry",
-        "base",
-        "ui",
-        "foundation",
-        "responsive-action-sheet.tsx",
-      ),
-    ]
-
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      name: string
-      type: string
-      dependencies: string[]
-      registryDependencies: string[]
-    }
-
-    expect(manifest.name).toBe("responsive-action-sheet")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.dependencies).toEqual(
-      expect.arrayContaining(["@base-ui/react", "cn", "lucide-react"]),
-    )
-    expect(manifest.dependencies).not.toContain("motion/react")
-    expect(manifest.dependencies).not.toContain("motion")
-    expect(manifest.registryDependencies).toEqual(
-      expect.arrayContaining([
-        "button",
-        "drawer",
-        "separator",
-        "sheet",
-        "Jbmanllr/shadcn-extended/responsive-overlay",
-      ]),
-    )
-    expect(manifest.registryDependencies).not.toContain("dropdown-menu")
-    expect(manifest.registryDependencies).not.toContain("use-input-capability")
-
-    const source = sourcePaths
-      .map((sourcePath) => fs.readFileSync(sourcePath, "utf8"))
-      .join("\n")
-    expect(source).toMatch(/["']@\/components\/ui\/separator["']/)
-    expect(source).not.toMatch(/["']@base-ui\/react\/separator["']/)
-    expect(source).not.toMatch(/["']@base-ui\/react\/menu["']/)
-    expect(source).not.toMatch(/["']@\/components\/ui\/dropdown-menu["']/)
-    expect(source).not.toMatch(/use-input-capability/)
-    expect(source).not.toMatch(/["']motion(\/react)?["']/)
   })
 })

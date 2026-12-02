@@ -26,12 +26,8 @@ import {
   type ResponsiveBreadcrumbSegment,
 } from "@/components/ui/responsive-breadcrumb"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { runAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
-
-async function runBreadcrumbAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
 
 interface RouterLinkProps extends ComponentProps<"a"> {
   readonly to: string
@@ -228,7 +224,7 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
 
     // 1. Desktop "dropdown" Surface (>= md)
     await page.viewport(1024, 768)
-    expect((await runBreadcrumbAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
     const ellipsisTrigger = page.getByRole("button", {
       name: "Toggle breadcrumb menu",
@@ -249,7 +245,7 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     expect(docsDropdownItem.element().tagName).toBe("A")
     expect(docsDropdownItem.element().getAttribute("href")).toBe("/docs")
     expect(docsDropdownItem.element().hasAttribute("type")).toBe(false)
-    expect((await runBreadcrumbAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
     await docsDropdownItem.click()
     expect(onNavigate).toHaveBeenLastCalledWith("/docs")
@@ -655,7 +651,7 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     await expect
       .element(page.getByRole("menuitem", { name: "التوثيق" }))
       .toBeVisible()
-    expect((await runBreadcrumbAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
     await userEvent.keyboard("{Escape}")
 
     // Bottom Drawer open in RTL (avoids upstream horizontal RTL bug shadcn-ui/ui#12847)
@@ -680,7 +676,7 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
       </main>,
     )
 
-    expect((await runBreadcrumbAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
     // Manual breadcrumb ellipsis opens dropdown at 1200px
     const ellipsisButtons = page.getByRole("button", {

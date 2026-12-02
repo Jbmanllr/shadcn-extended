@@ -69,17 +69,11 @@ function getFalseServerSnapshot(): boolean {
   return false
 }
 
-function noop(): void {}
-
 export function createProgrammaticSearchChangeEventDetails(): AutocompleteRootChangeEventDetails {
   return createOverlayChangeEventDetails({
     reason: "none",
     event: new Event("command-search-reset"),
   })
-}
-
-function extractTextContent(node: ReactNode): string {
-  return extractPlainText(node, " ")
 }
 
 export type ResponsiveCommandSurface =
@@ -289,10 +283,6 @@ interface CommandNavigationController {
   readonly resetUncontrolledForExternalClose: () => void
 }
 
-/**
- * Shared search, nested page-stack, scroll-reset, and input-focus controller
- * reused by both `ResponsiveCommand` and `ResponsiveCommandDialog`.
- */
 export function useCommandNavigation({
   value: valueProp,
   defaultValue = "",
@@ -457,26 +447,29 @@ export function useCommandNavigation({
   }
 }
 
-export interface ResponsiveCommandHostBridge {
-  readonly surface: Exclude<ResponsiveCommandSurface, "embedded">
-  readonly closeDialog: () => void
-  readonly inputRef?: RefObject<HTMLInputElement | null> | undefined
-  readonly listRef?: RefObject<HTMLDivElement | null> | undefined
-  readonly pages?: readonly string[] | undefined
-  readonly pageLabels?: Readonly<Record<string, string>> | undefined
-  readonly onSetSearch?: ((next: string) => void) | undefined
-  readonly onPushPage?: ((page: string, label?: string) => void) | undefined
-  readonly onPopPage?: (() => void) | undefined
-  readonly onGoToPage?: ((index: number) => void) | undefined
-  readonly onResetPages?: (() => void) | undefined
+export interface ResponsiveCommandNavigationSlice {
+  readonly search: string
+  readonly pages: readonly string[]
+  readonly pageLabels: Readonly<Record<string, string>>
+  readonly inputRef: RefObject<HTMLInputElement | null>
+  readonly listRef: RefObject<HTMLDivElement | null>
+  readonly setSearch: (next: string) => void
+  readonly handleSearchChange: (
+    nextValue: string,
+    eventDetails: AutocompleteRootChangeEventDetails,
+  ) => void
+  readonly pushPage: (page: string, label?: string) => void
+  readonly popPage: () => void
+  readonly goToPage: (index: number) => void
+  readonly resetPages: () => void
+  readonly resetScroll: () => void
 }
 
-/**
- * Optional host bridge provided by overlay wrappers (such as
- * `ResponsiveCommandDialog`) so `ResponsiveCommand` core integrates cleanly
- * with 3-way Surfaces and nested sub-pages without rewriting filtering or
- * visibility logic.
- */
+export interface ResponsiveCommandHostBridge extends ResponsiveCommandNavigationSlice {
+  readonly surface: Exclude<ResponsiveCommandSurface, "embedded">
+  readonly closeDialog: () => void
+}
+
 export const ResponsiveCommandHostContext =
   createContext<ResponsiveCommandHostBridge | null>(null)
 
@@ -532,7 +525,7 @@ interface ResponsiveCommandFilterState {
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
 }
 
-export const ResponsiveCommandContext =
+const ResponsiveCommandContext =
   createContext<ResponsiveCommandContextValue | null>(null)
 
 const ResponsiveCommandMetaContext =
@@ -596,22 +589,16 @@ export interface ResponsiveCommandProps extends Omit<
   ComponentProps<"div">,
   "defaultValue" | "onChange"
 > {
-  /** Controlled search query value. */
   readonly value?: string | undefined
-  /** Uncontrolled initial search query value. */
   readonly defaultValue?: string | undefined
-  /** Called whenever the user edits the search query (ignores `item-press`). */
   readonly onValueChange?:
     | ((
         value: string,
         eventDetails: AutocompleteRootChangeEventDetails,
       ) => void)
     | undefined
-  /** Controlled nested sub-page stack. */
   readonly pages?: readonly string[] | undefined
-  /** Uncontrolled initial sub-page stack. */
   readonly defaultPages?: readonly string[] | undefined
-  /** Called whenever the nested sub-page stack changes. */
   readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
   /**
    * Custom filter predicate overriding default accent- and
@@ -647,28 +634,30 @@ export interface ResponsiveCommandProps extends Omit<
    * @default true
    */
   readonly loopFocus?: boolean | undefined
-  /** Locale forwarded to `Autocomplete.useFilter`. */
   readonly locale?: Intl.LocalesArgument | undefined
-  /** Disables interaction across the command palette. */
   readonly disabled?: boolean | undefined
-  /** Forwarded to `@base-ui/react/autocomplete` `Autocomplete.Root`. */
   readonly onItemHighlighted?:
     AutocompleteRootProps<string>["onItemHighlighted"] | undefined
 }
 
-/**
- * Embedded `ResponsiveCommand` core built directly on
- * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
- * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, fixed `"immediate"`
- * Selection Commit (zero `selection-commit` dependency).
- */
-export function ResponsiveCommand({
-  value: valueProp,
-  defaultValue = "",
-  onValueChange,
-  pages: pagesProp,
-  defaultPages,
-  onPagesChange,
+interface ResponsiveCommandBodyProps extends Omit<
+  ResponsiveCommandProps,
+  | "value"
+  | "defaultValue"
+  | "onValueChange"
+  | "pages"
+  | "defaultPages"
+  | "onPagesChange"
+> {
+  readonly nav: ResponsiveCommandNavigationSlice
+  readonly surface: ResponsiveCommandSurface
+  readonly closeDialog: (() => void) | undefined
+}
+
+function ResponsiveCommandBody({
+  nav,
+  surface,
+  closeDialog,
   filter: customFilter,
   shouldFilter = true,
   virtualized = false,
@@ -681,23 +670,11 @@ export function ResponsiveCommand({
   className,
   children,
   ...divProps
-}: ResponsiveCommandProps) {
-  const hostBridge = use(ResponsiveCommandHostContext)
+}: ResponsiveCommandBodyProps) {
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
 
   const [visibilityStore] = useState(createCommandVisibilityStore)
-
-  const nav = useCommandNavigation({
-    value: valueProp,
-    defaultValue,
-    onValueChange,
-    pages: pagesProp,
-    defaultPages,
-    onPagesChange,
-    inputRef: hostBridge?.inputRef,
-    listRef: hostBridge?.listRef,
-  })
 
   const collatorFilter = Autocomplete.useFilter({
     locale,
@@ -705,21 +682,17 @@ export function ResponsiveCommand({
     ignorePunctuation: true,
   })
 
-  const surface: ResponsiveCommandSurface = hostBridge?.surface ?? "embedded"
   const isDialog = surface !== "embedded"
-  const pages = hostBridge?.pages ?? nav.pages
-  const pageLabels = hostBridge?.pageLabels ?? nav.pageLabels
+  const {
+    pages,
+    pageLabels,
+    setSearch,
+    pushPage,
+    popPage,
+    goToPage,
+    resetPages,
+  } = nav
   const activePage = pages.length > 0 ? pages[pages.length - 1] : undefined
-  const setSearch = hostBridge?.onSetSearch ?? nav.setSearch
-  const pushPage =
-    hostBridge?.onPushPage ?? (hostBridge !== null ? noop : nav.pushPage)
-  const popPage =
-    hostBridge?.onPopPage ?? (hostBridge !== null ? noop : nav.popPage)
-  const goToPage =
-    hostBridge?.onGoToPage ?? (hostBridge !== null ? noop : nav.goToPage)
-  const resetPages =
-    hostBridge?.onResetPages ?? (hostBridge !== null ? noop : nav.resetPages)
-  const closeDialog = hostBridge?.closeDialog
 
   useIsomorphicLayoutEffect(() => {
     visibilityStore.markCommitted()
@@ -902,6 +875,64 @@ export function ResponsiveCommand({
       </ResponsiveCommandActionsContext>
     </ResponsiveCommandMetaContext>
   )
+}
+
+function StandaloneResponsiveCommand({
+  value,
+  defaultValue = "",
+  onValueChange,
+  pages,
+  defaultPages,
+  onPagesChange,
+  ...bodyProps
+}: ResponsiveCommandProps) {
+  const nav = useCommandNavigation({
+    value,
+    defaultValue,
+    onValueChange,
+    pages,
+    defaultPages,
+    onPagesChange,
+  })
+
+  return (
+    <ResponsiveCommandBody
+      {...bodyProps}
+      nav={nav}
+      surface="embedded"
+      closeDialog={undefined}
+    />
+  )
+}
+
+/**
+ * Embedded `ResponsiveCommand` core built directly on
+ * `@base-ui/react/autocomplete` (`<Autocomplete.Root inline open autoHighlight>`)
+ * per ADR-0007 — zero `cmdk`, zero `@radix-ui/*`, fixed `"immediate"`
+ * Selection Commit (zero `selection-commit` dependency).
+ */
+export function ResponsiveCommand(props: ResponsiveCommandProps) {
+  const hostBridge = use(ResponsiveCommandHostContext)
+  if (hostBridge !== null) {
+    const {
+      value: _value,
+      defaultValue: _defaultValue,
+      onValueChange: _onValueChange,
+      pages: _pages,
+      defaultPages: _defaultPages,
+      onPagesChange: _onPagesChange,
+      ...bodyProps
+    } = props
+    return (
+      <ResponsiveCommandBody
+        {...bodyProps}
+        nav={hostBridge}
+        surface={hostBridge.surface}
+        closeDialog={hostBridge.closeDialog}
+      />
+    )
+  }
+  return <StandaloneResponsiveCommand {...props} />
 }
 
 export interface ResponsiveCommandInputProps extends Omit<
@@ -1096,16 +1127,10 @@ export function ResponsiveCommandEmpty({
 }
 
 export interface ResponsiveCommandLoadingProps extends ComponentProps<"div"> {
-  /** Optional determinate progress value (0-100). */
   readonly progress?: number | undefined
-  /** Accessible label used when `progress` renders a `progressbar` role. */
   readonly label?: string | undefined
 }
 
-/**
- * Loading state rendered outside `ResponsiveCommandList` (`role="listbox"`).
- * Automatically suppresses `ResponsiveCommandEmpty` while mounted.
- */
 export function ResponsiveCommandLoading({
   progress,
   label,
@@ -1160,17 +1185,11 @@ export interface ResponsiveCommandGroupProps extends Omit<
   ComponentProps<typeof Autocomplete.Group>,
   "className"
 > {
-  /** Optional group heading rendered via `Autocomplete.GroupLabel`. */
   readonly heading?: ReactNode | undefined
-  /** Keeps the group visible even when zero child items match the query. */
   readonly forceMount?: boolean | undefined
   readonly className?: string | undefined
 }
 
-/**
- * Declarative command group backed by the commit-phase visibility store.
- * Automatically hides via the `hidden` attribute when zero child items match.
- */
 export function ResponsiveCommandGroup({
   heading,
   forceMount = false,
@@ -1213,18 +1232,14 @@ export interface ResponsiveCommandItemProps extends Omit<
   ComponentProps<typeof Autocomplete.Item>,
   "className" | "value" | "onSelect"
 > {
-  /** Searchable item value (falls back to extracted text from `children`). */
   readonly value?: string | undefined
-  /** Additional search keywords matched alongside `value`. */
   readonly keywords?: readonly string[] | undefined
-  /** Invoked on pointer click or `Enter` activation when not disabled. */
   readonly onSelect?: ((value: string) => void) | undefined
   /**
    * Whether activating this item closes an enclosing `ResponsiveCommandDialog`.
    * Defaults to `true` when rendered inside a dialog overlay.
    */
   readonly closeOnSelect?: boolean | undefined
-  /** Keeps this item visible regardless of the current search query. */
   readonly forceMount?: boolean | undefined
   readonly className?: string | undefined
 }
@@ -1255,7 +1270,7 @@ export function ResponsiveCommandItem({
   const itemId = useId()
 
   const resolvedValue = useMemo(
-    () => valueProp ?? extractTextContent(children),
+    () => valueProp ?? extractPlainText(children, " "),
     [children, valueProp],
   )
 
@@ -1312,7 +1327,6 @@ export interface ResponsiveCommandSeparatorProps extends Omit<
   ComponentProps<typeof Autocomplete.Separator>,
   "className"
 > {
-  /** Keeps the separator visible even while the list is empty. */
   readonly alwaysRender?: boolean | undefined
   readonly className?: string | undefined
 }
@@ -1355,11 +1369,6 @@ export function ResponsiveCommandSeparator({
 
 export type ResponsiveCommandShortcutProps = ComponentProps<typeof Kbd>
 
-/**
- * Keyboard shortcut hint inside `ResponsiveCommandItem` wrapping host `Kbd`.
- * Hidden via CSS `[@media(any-hover:none)]:hidden` on embedded/dialog/sheet
- * Surfaces and omitted (`null`) on Drawer Surfaces.
- */
 export function ResponsiveCommandShortcut({
   className,
   ...props
@@ -1384,11 +1393,6 @@ export function ResponsiveCommandShortcut({
 
 export type ResponsiveCommandFooterProps = ComponentProps<"div">
 
-/**
- * Optional keyboard hint footer bar for `ResponsiveCommand`.
- * Hidden via CSS `[@media(any-hover:none)]:hidden` on embedded/dialog/sheet
- * Surfaces and omitted (`null`) on Drawer Surfaces.
- */
 export function ResponsiveCommandFooter({
   className,
   ...props
@@ -1423,11 +1427,6 @@ export interface ResponsiveCommandPageProps {
   readonly children?: ReactNode | undefined
 }
 
-/**
- * In-place command sub-page container rendered under the pinned search input.
- * Mounts its children only when `page` matches `state.activePage` (or at root
- * when `page === undefined` and `state.pages.length === 0`).
- */
 export function ResponsiveCommandPage({
   page,
   children,
@@ -1445,17 +1444,10 @@ export interface ResponsiveCommandPageTriggerProps extends Omit<
   ResponsiveCommandItemProps,
   "closeOnSelect"
 > {
-  /** Target sub-page identifier pushed onto the page stack on activation. */
   readonly page: string
-  /** Optional display label shown in `ResponsiveCommandBreadcrumb`. */
   readonly pageLabel?: string | undefined
 }
 
-/**
- * Explicit command item variant that pushes a nested `ResponsiveCommandPage`
- * in place without closing the overlay, clearing search, resetting list scroll,
- * and retaining focus on `ResponsiveCommandInput` inside the event handler.
- */
 export function ResponsiveCommandPageTrigger({
   page,
   pageLabel,
@@ -1486,18 +1478,10 @@ export function ResponsiveCommandPageTrigger({
 }
 
 export interface ResponsiveCommandBreadcrumbProps extends ComponentProps<"nav"> {
-  /** Accessible label for the Back button. Defaults to `"Back"`. */
   readonly backLabel?: string | undefined
-  /** Optional formatter resolving display labels for page identifiers. */
   readonly getPageLabel?: ((page: string) => ReactNode) | undefined
 }
 
-/**
- * Zone 1 breadcrumb bar rendered whenever `state.pages.length > 0`.
- * Provides a `>= 44px` (`min-h-11`) touch-safe Back button and clickable parent
- * segments using stock `Button` for navigating nested sub-pages without closing
- * the overlay.
- */
 export function ResponsiveCommandBreadcrumb({
   backLabel = "Back",
   getPageLabel,

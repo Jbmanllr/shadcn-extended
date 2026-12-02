@@ -23,23 +23,13 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { InputCapability } from "@/lib/input-capability-context"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { runAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../setup/axe"
 import { nextFrames } from "../../setup/browser-helpers"
 
 function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
   })
-}
-
-/**
- * Runs axe-core on document.body when Base UI PreviewCard.Portal portals a
- * non-dialog card directly under `document.body` outside page landmarks
- * (disabling only the document-level `region` best-practice rule while keeping
- * all WCAG/ARIA rules active).
- */
-async function runHoverCardAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
 }
 
 afterEach(async () => {
@@ -214,9 +204,8 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
       .element(page.getByText("Default 600ms hover card"))
       .toBeVisible()
 
-    // Moving pointer away waits closeDelay (300ms) then closes
     await userEvent.hover(page.getByRole("button", { name: "Away target" }))
-    await waitMs(100)
+    await waitMs(50)
     expect(
       document.querySelector('[data-slot="hover-card-content"]'),
     ).not.toBeNull()
@@ -616,7 +605,7 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(hoverCardTitle).not.toBeNull()
     expect(hoverCardTitle.tagName).toBe("DIV")
     expect(hoverCardPopup.querySelector("h1, h2, h3, h4, h5, h6")).toBeNull()
-    expect((await runHoverCardAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
     // Close via ResponsiveHoverCardClose on hover-card (actionsRef.current?.close())
     await page.getByRole("button", { name: "Close profile" }).click()
@@ -964,7 +953,7 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     await expect
       .element(page.getByText("Analytical Engine researcher"))
       .toBeVisible()
-    expect((await runHoverCardAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
     await page.getByRole("button", { name: "Close" }).click()
     await desktopDemo.unmount()
 

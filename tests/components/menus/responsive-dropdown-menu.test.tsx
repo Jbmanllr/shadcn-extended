@@ -31,8 +31,12 @@ import {
 } from "@/components/ui/responsive-dropdown-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-import { runAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import { runAxe, runPortalAxe } from "../../setup/axe"
+import {
+  nextFrames,
+  resetEmulation,
+  waitForSettledOpacity,
+} from "../../setup/browser-helpers"
 
 async function dispatchVerticalSwipeDismiss(
   element: HTMLElement,
@@ -65,15 +69,6 @@ async function dispatchVerticalSwipeDismiss(
     type: "touchEnd",
     touchPoints: [],
   })
-}
-
-/**
- * Runs axe-core on document.body when Base UI Menu.Portal portals `role="menu"`
- * directly under `document.body` outside page landmarks (disabling only the
- * document-level `region` best-practice rule while keeping all WCAG/ARIA rules).
- */
-async function runDropdownAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
 }
 
 afterEach(async () => {
@@ -309,7 +304,7 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       .toHaveAttribute("data-variant", "destructive")
     await expect.element(deleteItem).toHaveAttribute("aria-disabled", "true")
 
-    expect((await runDropdownAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
     // 2. Tablet "sheet" Surface (sm..lg) — side="left" from Content MUST NOT override Sheet's right Edge Direction
     await page.viewport(720, 800)
@@ -1202,26 +1197,26 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       </main>,
     )
 
-    // Desktop "dropdown"
     const trigger = page.getByRole("button", { name: "Actions" })
     await trigger.click()
+    await waitForSettledOpacity('[data-slot="dropdown-menu-content"]')
     expect(
       document
         .querySelector('[data-slot="dropdown-menu-content"]')
         ?.getAttribute("data-surface"),
     ).toBe("dropdown")
-    expect((await runDropdownAxe()).violations).toEqual([])
+    expect((await runPortalAxe()).violations).toEqual([])
 
-    // Tablet "sheet"
     await page.viewport(768, 800)
     const sheetDialog = page.getByRole("dialog", { name: "Document Actions" })
     await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
+    await waitForSettledOpacity('[data-slot="sheet-content"]')
     expect((await runAxe(document.body)).violations).toEqual([])
 
-    // Phone "drawer"
     await page.viewport(390, 844)
     const drawerDialog = page.getByRole("dialog", { name: "Document Actions" })
     await expect.element(drawerDialog).toHaveAttribute("data-surface", "drawer")
+    await waitForSettledOpacity('[data-slot="drawer-popup"]')
     expect((await runAxe(document.body)).violations).toEqual([])
 
     await page.getByRole("button", { name: "Cancel" }).click()

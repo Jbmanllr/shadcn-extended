@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -28,28 +26,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-interface RegistryManifest {
-  readonly name: string
-  readonly type: string
-  readonly dependencies: readonly string[]
-  readonly registryDependencies: readonly string[]
-  readonly files: ReadonlyArray<{
-    readonly path: string
-    readonly type: string
-  }>
-  readonly meta: {
-    readonly base: string
-    readonly tier: number
-  }
-}
-
-function readManifest(relativePath: string): RegistryManifest {
-  return JSON.parse(
-    fs.readFileSync(path.resolve(process.cwd(), relativePath), "utf8"),
-  ) as RegistryManifest
-}
-
-describe("ResponsiveInspector snap-point validator, manifests, SSR, and type contracts", () => {
+describe("ResponsiveInspector snap-point validator, SSR, and type contracts", () => {
   it("validates snap-point units strictly (accepts px, rem, finite positive numbers; rejects dvh, %, non-positive, non-finite)", () => {
     expect(isValidInspectorSnapPoint("148px")).toBe(true)
     expect(isValidInspectorSnapPoint(" 240.5px ")).toBe(true)
@@ -84,64 +61,6 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
     ])
     expect(validation.valid).toEqual(["148px", 0.5, "20rem", 1])
     expect(validation.invalid).toEqual(["50dvh", "75%", 0])
-  })
-
-  it("declares strict capability-isolated manifests for responsive-inspector and responsive-inspector-demo", () => {
-    const uiManifest = readManifest(
-      "registry/base/ui/navigation/responsive-inspector.manifest.json",
-    )
-    expect(uiManifest.name).toBe("responsive-inspector")
-    expect(uiManifest.type).toBe("registry:ui")
-    expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(uiManifest.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(uiManifest.registryDependencies).toEqual([
-      "drawer",
-      "sheet",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-    expect(uiManifest.registryDependencies).not.toContain("slider")
-    expect(uiManifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/use-input-capability",
-    )
-    expect(uiManifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/responsive-action-sheet",
-    )
-    expect(uiManifest.dependencies).not.toContain("motion/react")
-    expect(uiManifest.files).toEqual([
-      {
-        path: "registry/base/ui/navigation/responsive-inspector-root.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-inspector-root.tsx",
-      },
-      {
-        path: "registry/base/ui/navigation/responsive-inspector.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-inspector.tsx",
-      },
-    ])
-
-    const demoManifest = readManifest(
-      "registry/base/examples/navigation/responsive-inspector-demo.manifest.json",
-    )
-    expect(demoManifest.name).toBe("responsive-inspector-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(demoManifest.registryDependencies).toContain("slider")
-    expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/responsive-inspector",
-    )
-    expect(demoManifest.files).toEqual([
-      {
-        path: "registry/base/examples/navigation/responsive-inspector-demo.tsx",
-        type: "registry:component",
-      },
-    ])
   })
 
   it("exports all 9 compound parts and useResponsiveInspector, rendering zero extra root wrapper DOM on SSR panel", () => {

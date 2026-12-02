@@ -11,13 +11,13 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
-import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -66,6 +66,9 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
+  getDrawerPrimitiveHandle,
+  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   resolveOverlayTriggerSurface,
   toBooleanModal,
@@ -79,9 +82,10 @@ import {
   useSyncOverlayPrimitiveHandle,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { Sheet, SheetTrigger } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   ResponsiveModalProp,
@@ -106,10 +110,7 @@ export type ResponsiveDropdownMenuChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
 
-export interface ResponsiveDropdownMenuActions {
-  readonly unmount: () => void
-  readonly close: () => void
-}
+export type ResponsiveDropdownMenuActions = ResponsiveOverlayPrimitiveActions
 
 export type ResponsiveDropdownMenuDrawerProps = ResponsiveDrawerOptions
 
@@ -179,11 +180,6 @@ export interface ResponsiveDropdownMenuProps<
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
-/**
- * 3-way responsive menu adapting across `"dropdown"` Native Surface, Action
- * Sheet Drawer, and Action Sheet Sheet while wrapping unmodified host
- * shadcn/ui Base UI `DropdownMenu`, `Drawer`, and `Sheet` primitives.
- */
 export function ResponsiveDropdownMenu<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -245,16 +241,8 @@ export function ResponsiveDropdownMenu<
           MenuPrimitive.createHandle(),
         )
       : undefined
-  const drawerHandle =
-    handle !== undefined && surface === "drawer"
-      ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle(),
-        )
-      : undefined
-  const sheetHandle =
-    handle !== undefined && surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
+  const drawerHandle = getDrawerPrimitiveHandle(handle, surface === "drawer")
+  const sheetHandle = getSheetPrimitiveHandle(handle, surface === "sheet")
 
   const activePrimitiveHandle =
     menuHandle ?? drawerHandle ?? sheetHandle ?? null
@@ -264,8 +252,6 @@ export function ResponsiveDropdownMenu<
     inlineTriggerIds,
   })
 
-  // Reset open Sheet drill-down levels strictly on live Breakpoint Surface swaps
-  // (never on initial mount, preserving `defaultOpen`/`open={true}` submenus).
   useSafeDrilldownReset(drilldownController, surface)
 
   const {
@@ -341,37 +327,33 @@ export function ResponsiveDropdownMenu<
             >
               {renderedChildren}
             </DropdownMenu>
-          ) : surface === "drawer" ? (
-            <Drawer
-              open={adaptedOpen}
-              modal={controller.modal}
-              swipeDirection={resolved.swipeDirection}
-              showSwipeHandle={drawerProps?.showSwipeHandle}
-              disablePointerDismissal={drawerProps?.disablePointerDismissal}
-              onOpenChange={handleDrawerOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              handle={drawerHandle}
-              triggerId={controller.triggerId}
-              defaultTriggerId={defaultTriggerId}
-              {...controller.snapPointsProps}
-            >
-              {renderedChildren}
-            </Drawer>
           ) : (
-            <Sheet
+            <ResponsiveAdaptedOverlayRoot
+              surface={surface}
               open={adaptedOpen}
               modal={controller.modal}
-              disablePointerDismissal={sheetProps?.disablePointerDismissal}
-              onOpenChange={handleSheetOpenChange}
+              swipeDirection={
+                resolved.surface === "drawer"
+                  ? resolved.swipeDirection
+                  : undefined
+              }
+              showSwipeHandle={drawerProps?.showSwipeHandle}
+              drawerDisablePointerDismissal={
+                drawerProps?.disablePointerDismissal
+              }
+              sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+              onDrawerOpenChange={handleDrawerOpenChange}
+              onSheetOpenChange={handleSheetOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}
-              handle={sheetHandle}
+              drawerHandle={drawerHandle}
+              sheetHandle={sheetHandle}
               triggerId={controller.triggerId}
               defaultTriggerId={defaultTriggerId}
+              snapPointsProps={controller.snapPointsProps}
             >
               {renderedChildren}
-            </Sheet>
+            </ResponsiveAdaptedOverlayRoot>
           )}
         </ResponsiveMenuProvider>
       </ResponsiveOverlayProvider>
@@ -381,10 +363,6 @@ export function ResponsiveDropdownMenu<
 
 export type ResponsiveDropdownMenuPortalProps = MenuPrimitive.Portal.Props
 
-/**
- * Delegates to host `DropdownMenuPortal` on `"dropdown"` and passes children
- * through as a fragment on Drawer and Sheet Surfaces.
- */
 export function ResponsiveDropdownMenuPortal({
   children,
   ...props
@@ -421,11 +399,6 @@ export interface ResponsiveDropdownMenuTriggerProps<Payload = unknown>
     | undefined
 }
 
-/**
- * Trigger button for `ResponsiveDropdownMenu` supporting inline and detached
- * `handle` usage across all three Surfaces. Hover props apply strictly on
- * `"dropdown"` and are stripped on Drawer and Sheet.
- */
 export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   handle: handleProp,
   id: idProp,
@@ -499,18 +472,11 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   }
 
   if (activeSurface === "drawer") {
-    const drawerHandle =
-      handleProp !== undefined
-        ? handleProp.getPrimitiveHandle("drawer", () =>
-            DrawerPrimitive.createHandle(),
-          )
-        : undefined
-
     return (
       <DrawerTrigger
         ref={mergedRef}
         id={effectiveId}
-        handle={drawerHandle}
+        handle={getDrawerPrimitiveHandle(handleProp, true)}
         payload={payload}
         disabled={effectiveDisabled}
         data-surface="drawer"
@@ -520,18 +486,11 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     )
   }
 
-  const sheetHandle =
-    handleProp !== undefined
-      ? handleProp.getPrimitiveHandle("sheet", () =>
-          DialogPrimitive.createHandle(),
-        )
-      : undefined
-
   return (
     <SheetTrigger
       ref={mergedRef}
       id={effectiveId}
-      handle={sheetHandle}
+      handle={getSheetPrimitiveHandle(handleProp, true)}
       payload={payload}
       disabled={effectiveDisabled}
       data-surface="sheet"
@@ -547,6 +506,7 @@ export interface ResponsiveDropdownMenuContentProps
     ResponsiveDropdownMenuPositioningProps {
   readonly ref?: Ref<HTMLDivElement> | undefined
   readonly showCloseButton?: boolean | undefined
+  readonly defaultAriaLabel?: string | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus
   readonly className?: string | undefined
@@ -560,20 +520,13 @@ export interface ResponsiveDropdownMenuContentProps
     | undefined
 }
 
-/**
- * Adaptive content container for `ResponsiveDropdownMenu`:
- * - `"dropdown"`: delegates to host `DropdownMenuContent` with `w-auto`
- *   (compensating upstream `shadcn-ui/ui#12330`) and positioning props.
- * - `"drawer"` & `"sheet"`: delegates to `ActionSheetSurfaceContent` with
- *   portal-backed leading/trailing chrome slots, `useTitleRegistry()` wiring,
- *   and single-portal Sheet drill-down navigation.
- */
 export function ResponsiveDropdownMenuContent({
   align = "start",
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
   showCloseButton = true,
+  defaultAriaLabel,
   initialFocus,
   finalFocus,
   "aria-label": ariaLabel,
@@ -595,6 +548,7 @@ export function ResponsiveDropdownMenuContent({
         : {}),
     }
 
+    // `w-auto` compensates upstream shadcn-ui/ui#12330 anchor-width clamping.
     return (
       <DropdownMenuContent
         ref={ref}
@@ -619,6 +573,7 @@ export function ResponsiveDropdownMenuContent({
     <ActionSheetSurfaceContent
       ref={ref}
       showCloseButton={showCloseButton}
+      defaultAriaLabel={defaultAriaLabel}
       componentName="ResponsiveDropdownMenu"
       innerDataSlot="responsive-dropdown-menu-inner"
       bodyDataSlot="responsive-dropdown-menu-body"

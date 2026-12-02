@@ -71,14 +71,6 @@ function getRangeInitialMonthDate(
   return value?.from ?? value?.to
 }
 
-/**
- * 3-way responsive date-range picker (`DateRange | undefined`) composing Tier 1
- * `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar`
- * (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2,
- * drawer: 1, sheet: 1 }`, `commitMode` to `{ native: "immediate", drawer:
- * "staged", sheet: "staged" }`, and protects incomplete half-ranges across both
- * immediate and staged Selection Commit flows.
- */
 export function ResponsiveDateRangePicker<
   TBreakpoint extends string = Breakpoint,
 >(props: ResponsiveDateRangePickerProps<TBreakpoint>) {
@@ -129,13 +121,6 @@ export type ResponsiveDateRangePickerValueProps = DatePickerValueSharedProps<
   DateRange
 >
 
-/**
- * Displays the committed `DateRange` formatted via `date-picker-base`'s cached
- * `Intl.DateTimeFormat.formatRange` honoring `locale` and IANA `timeZone`, with
- * `format` and `children` overrides and zero hardcoded English strings. Always
- * reads `committedValue` so transient half-ranges and staged edits never cause
- * background trigger flicker.
- */
 export function ResponsiveDateRangePickerValue(
   props: ResponsiveDateRangePickerValueProps,
 ) {
@@ -162,12 +147,7 @@ export function ResponsiveDateRangePickerContent({
 }
 
 export type ResponsiveDateRangePickerHeaderProps = DatePickerHeaderBaseProps
-
-export function ResponsiveDateRangePickerHeader({
-  ...props
-}: ResponsiveDateRangePickerHeaderProps) {
-  return <DatePickerHeaderBase {...props} />
-}
+export const ResponsiveDateRangePickerHeader = DatePickerHeaderBase
 
 export type ResponsiveDateRangePickerTitleProps = Omit<
   DatePickerTitleBaseProps,
@@ -203,12 +183,7 @@ export function ResponsiveDateRangePickerClose({
 }
 
 export type ResponsiveDateRangePickerPresetsProps = DatePickerPresetsBaseProps
-
-export function ResponsiveDateRangePickerPresets({
-  ...props
-}: ResponsiveDateRangePickerPresetsProps) {
-  return <DatePickerPresetsBase {...props} />
-}
+export const ResponsiveDateRangePickerPresets = DatePickerPresetsBase
 
 export type ResponsiveDateRangePickerPresetProps =
   DatePickerPresetBaseProps<DateRange>
@@ -265,41 +240,16 @@ export function ResponsiveDateRangePickerCalendar({
 }
 
 export type ResponsiveDateRangePickerFooterProps = DatePickerFooterBaseProps
-
-export function ResponsiveDateRangePickerFooter({
-  ...props
-}: ResponsiveDateRangePickerFooterProps) {
-  return <DatePickerFooterBase {...props} />
-}
+export const ResponsiveDateRangePickerFooter = DatePickerFooterBase
 
 export type ResponsiveDateRangePickerApplyProps = DatePickerActionBaseProps
-
-export function ResponsiveDateRangePickerApply({
-  ...props
-}: ResponsiveDateRangePickerApplyProps) {
-  return <DatePickerApplyBase {...props} />
-}
+export const ResponsiveDateRangePickerApply = DatePickerApplyBase
 
 export type ResponsiveDateRangePickerClearProps = DatePickerActionBaseProps
-
-export function ResponsiveDateRangePickerClear({
-  ...props
-}: ResponsiveDateRangePickerClearProps) {
-  return <DatePickerClearBase {...props} />
-}
+export const ResponsiveDateRangePickerClear = DatePickerClearBase
 
 export type ResponsiveDateRangePickerResetProps = DatePickerActionBaseProps
-
-export function ResponsiveDateRangePickerReset({
-  ...props
-}: ResponsiveDateRangePickerResetProps) {
-  return <DatePickerResetBase {...props} />
-}
+export const ResponsiveDateRangePickerReset = DatePickerResetBase
 
 export type ResponsiveDateRangePickerCancelProps = DatePickerActionBaseProps
-
-export function ResponsiveDateRangePickerCancel({
-  ...props
-}: ResponsiveDateRangePickerCancelProps) {
-  return <DatePickerCancelBase {...props} />
-}
+export const ResponsiveDateRangePickerCancel = DatePickerCancelBase

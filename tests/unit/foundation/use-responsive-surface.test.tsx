@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -159,48 +157,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     )
 
     expect(html).toContain('data-surface="dialog"')
-    // Structurally identical inline breakpoints preserve the default config reference directly.
     expect(html).toContain('data-same-config="true"')
-  })
-
-  it("declares exact capability-scoped registry dependencies without coupling to use-input-capability or drawer", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/hooks/use-responsive-surface.manifest.json",
-    )
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly files: ReadonlyArray<{
-        readonly path: string
-        readonly type: string
-      }>
-    }
-
-    expect(manifest.name).toBe("use-responsive-surface")
-    expect(manifest.type).toBe("registry:hook")
-    expect(manifest.dependencies).toEqual([])
-    expect(manifest.registryDependencies).toEqual([
-      "Jbmanllr/shadcn-extended/responsive-engine",
-      "Jbmanllr/shadcn-extended/media-query-store",
-      "Jbmanllr/shadcn-extended/input-capability-context",
-    ])
-    expect(manifest.files).toEqual([
-      {
-        path: "registry/base/lib/responsive-config-context.ts",
-        type: "registry:lib",
-      },
-      {
-        path: "registry/base/hooks/use-responsive-surface.ts",
-        type: "registry:hook",
-      },
-      {
-        path: "registry/base/ui/foundation/responsive-provider.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-provider.tsx",
-      },
-    ])
   })
 })

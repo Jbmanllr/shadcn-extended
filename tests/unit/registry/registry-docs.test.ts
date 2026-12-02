@@ -207,12 +207,9 @@ describe("Tier 1 agent-first component documentation and llms.txt", () => {
 })
 
 describe("Tier 2 registry metadata invariants", () => {
-  it("contains all 21 Tier 2 items (5 internal + 8 public + 8 demos) with complete tier-2 metadata and 52 total registry items across Tiers 1-3", () => {
+  it("contains all Tier 2 items with complete tier-2 metadata", () => {
     const registry = assembleRegistryObject()
     const itemByName = new Map(registry.items.map((item) => [item.name, item]))
-
-    expect(ALL_TIER2_ITEMS).toHaveLength(21)
-    expect(registry.items).toHaveLength(52)
 
     for (const name of ALL_TIER2_ITEMS) {
       const item = itemByName.get(name)

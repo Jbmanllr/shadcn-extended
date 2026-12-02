@@ -56,19 +56,22 @@ export type OverlayModalMode = boolean | "trap-focus"
 export type ResponsiveModalProp<S extends string> =
   OverlayModalMode | Partial<Record<S, OverlayModalMode>>
 
-export interface CompiledResponsiveTable<
-  S extends string,
+export interface CompiledBreakpointTable<
+  TValue,
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
 > {
   readonly table: Readonly<
-    Record<
-      "base" | Extract<keyof TBreakpoints, string>,
-      ResolvedSurfaceVariant<S>
-    >
+    Record<"base" | Extract<keyof TBreakpoints, string>, TValue>
   >
   readonly transitions: readonly Extract<keyof TBreakpoints, string>[]
 }
+
+export type CompiledResponsiveTable<
+  S extends string,
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+> = CompiledBreakpointTable<ResolvedSurfaceVariant<S>, TBreakpoints>
 
 const EDGE_TO_SWIPE_DIRECTION: Readonly<
   Record<EdgeDirection, DrawerSwipeDirection>
@@ -81,15 +84,111 @@ const EDGE_TO_SWIPE_DIRECTION: Readonly<
 
 const MAX_CACHE_ENTRIES_PER_CONFIG = 512
 
+export interface BreakpointConfigCache<TResult> {
+  get(
+    config: ResponsiveConfig<Readonly<Record<string, string>>>,
+    key: string,
+  ): TResult | undefined
+  set(
+    config: ResponsiveConfig<Readonly<Record<string, string>>>,
+    key: string,
+    value: TResult,
+  ): void
+}
+
+export function createBreakpointConfigCache<TResult>(
+  maxEntriesPerConfig = MAX_CACHE_ENTRIES_PER_CONFIG,
+): BreakpointConfigCache<TResult> {
+  const byConfig = new WeakMap<
+    ResponsiveConfig<Readonly<Record<string, string>>>,
+    Map<string, TResult>
+  >()
+
+  function getMap(
+    config: ResponsiveConfig<Readonly<Record<string, string>>>,
+  ): Map<string, TResult> {
+    let cache = byConfig.get(config)
+    if (cache === undefined) {
+      cache = new Map()
+      byConfig.set(config, cache)
+    }
+    return cache
+  }
+
+  return {
+    get(config, key) {
+      return getMap(config).get(key)
+    },
+    set(config, key, value) {
+      const cache = getMap(config)
+      if (cache.size >= maxEntriesPerConfig) {
+        const oldestKey = cache.keys().next().value
+        if (oldestKey !== undefined) {
+          cache.delete(oldestKey)
+        }
+      }
+      cache.set(key, value)
+    },
+  }
+}
+
+export interface CompileBreakpointCascadeOptions<TValue> {
+  readonly allTiers: readonly string[]
+  readonly fallbackValue: TValue
+  readonly getExplicitValue: (tier: string) => TValue | undefined
+  readonly getValueKey: (value: TValue) => string
+}
+
+export function compileBreakpointCascade<TValue>({
+  allTiers,
+  fallbackValue,
+  getExplicitValue,
+  getValueKey,
+}: CompileBreakpointCascadeOptions<TValue>): CompiledBreakpointTable<
+  TValue,
+  Readonly<Record<string, string>>
+> {
+  const pool = new Map<string, TValue>([
+    [getValueKey(fallbackValue), fallbackValue],
+  ])
+  const getPooled = (value: TValue): TValue => {
+    const key = getValueKey(value)
+    const existing = pool.get(key)
+    if (existing !== undefined) {
+      return existing
+    }
+    pool.set(key, value)
+    return value
+  }
+
+  let current = fallbackValue
+  const table: Record<string, TValue> = {}
+  const transitions: string[] = []
+
+  for (const tier of allTiers) {
+    const explicit = getExplicitValue(tier)
+    const next = explicit !== undefined ? getPooled(explicit) : current
+
+    if (tier !== "base" && next !== current) {
+      transitions.push(tier)
+    }
+
+    table[tier] = next
+    current = next
+  }
+
+  return Object.freeze({
+    table: Object.freeze(table),
+    transitions: Object.freeze(transitions),
+  })
+}
+
 type AnyCompiledTable = CompiledResponsiveTable<
   string,
   Readonly<Record<string, string>>
 >
 
-const compiledTableCache = new WeakMap<
-  ResponsiveConfig<Readonly<Record<string, string>>>,
-  Map<string, AnyCompiledTable>
->()
+const compiledTableCache = createBreakpointConfigCache<AnyCompiledTable>()
 
 export type SurfaceKind = "native" | "drawer" | "sheet"
 
@@ -189,10 +288,6 @@ export function toDrawerSwipeDirection(
   return EDGE_TO_SWIPE_DIRECTION[edge]
 }
 
-export function toSheetSide(edge: EdgeDirection): EdgeDirection {
-  return edge
-}
-
 interface NormalizedEntry {
   readonly surface: string
   readonly edge: EdgeDirection | undefined
@@ -224,56 +319,28 @@ function normalizeRawEntry(
   return undefined
 }
 
-function createVariantKey(
-  surface: string,
-  edge: EdgeDirection | undefined,
-): string {
-  return edge === undefined ? surface : `${surface}:${edge}`
+function getVariantKey(variant: ResolvedSurfaceVariant<string>): string {
+  return "edge" in variant && isEdgeDirection(variant.edge)
+    ? `${variant.surface}:${variant.edge}`
+    : variant.surface
 }
 
-function createFrozenVariant(
+function resolveFrozenVariant(
   surface: string,
   explicitEdge: EdgeDirection | undefined,
   defaultEdge: ResponsiveConfig["defaultEdge"],
-): { readonly key: string; readonly variant: ResolvedSurfaceVariant<string> } {
+): ResolvedSurfaceVariant<string> {
   if (surface === "drawer") {
-    const edge = explicitEdge ?? defaultEdge.drawer
-    return {
-      key: createVariantKey("drawer", edge),
-      variant: Object.freeze({
-        surface: "drawer",
-        edge,
-        swipeDirection: toDrawerSwipeDirection(edge),
-      }),
-    }
+    return ADAPTED_SURFACE_VARIANTS[
+      `drawer:${explicitEdge ?? defaultEdge.drawer}`
+    ]
   }
   if (surface === "sheet") {
-    const edge = explicitEdge ?? defaultEdge.sheet
-    return {
-      key: createVariantKey("sheet", edge),
-      variant: Object.freeze({
-        surface: "sheet",
-        edge,
-      }),
-    }
+    return ADAPTED_SURFACE_VARIANTS[
+      `sheet:${explicitEdge ?? defaultEdge.sheet}`
+    ]
   }
-  return {
-    key: createVariantKey(surface, undefined),
-    variant: Object.freeze({
-      surface,
-    }),
-  }
-}
-
-function getOrCreateConfigCache(
-  config: ResponsiveConfig<Readonly<Record<string, string>>>,
-): Map<string, AnyCompiledTable> {
-  let cache = compiledTableCache.get(config)
-  if (!cache) {
-    cache = new Map()
-    compiledTableCache.set(config, cache)
-  }
-  return cache
+  return Object.freeze({ surface })
 }
 
 export function compileResponsiveTable<
@@ -302,8 +369,7 @@ export function compileResponsiveTable(
   config: ResponsiveConfig<Readonly<Record<string, string>>> = responsiveConfig,
 ): AnyCompiledTable {
   const effectiveInput = input === undefined ? config.defaultResponsive : input
-  const namedTiers = Object.keys(config.breakpoints)
-  const allTiers = ["base", ...namedTiers]
+  const allTiers = ["base", ...Object.keys(config.breakpoints)]
 
   const normalizedByTier = new Map<string, NormalizedEntry>()
   if (typeof effectiveInput === "string") {
@@ -328,62 +394,25 @@ export function compileResponsiveTable(
     }
   }
 
-  const configCache = getOrCreateConfigCache(config)
-  const cached = configCache.get(cacheKey)
+  const cached = compiledTableCache.get(config, cacheKey)
   if (cached !== undefined) {
     return cached
   }
 
-  const variantPool = new Map<string, ResolvedSurfaceVariant<string>>()
-  const getPooledVariant = (
-    surface: string,
-    explicitEdge: EdgeDirection | undefined,
-  ): ResolvedSurfaceVariant<string> => {
-    const { key, variant } = createFrozenVariant(
-      surface,
-      explicitEdge,
-      config.defaultEdge,
-    )
-    const existing = variantPool.get(key)
-    if (existing !== undefined) {
-      return existing
-    }
-    variantPool.set(key, variant)
-    return variant
-  }
-
-  let current = getPooledVariant("drawer", config.defaultEdge.drawer)
-  const table: Record<string, ResolvedSurfaceVariant<string>> = {}
-  const transitions: string[] = []
-
-  for (const tier of allTiers) {
-    const entry = normalizedByTier.get(tier)
-    const next =
-      entry !== undefined
-        ? getPooledVariant(entry.surface, entry.edge)
-        : current
-
-    if (tier !== "base" && next !== current) {
-      transitions.push(tier)
-    }
-
-    table[tier] = next
-    current = next
-  }
-
-  const compiled: AnyCompiledTable = Object.freeze({
-    table: Object.freeze(table),
-    transitions: Object.freeze(transitions),
+  const compiled = compileBreakpointCascade<ResolvedSurfaceVariant<string>>({
+    allTiers,
+    fallbackValue:
+      ADAPTED_SURFACE_VARIANTS[`drawer:${config.defaultEdge.drawer}`],
+    getExplicitValue: (tier) => {
+      const entry = normalizedByTier.get(tier)
+      return entry !== undefined
+        ? resolveFrozenVariant(entry.surface, entry.edge, config.defaultEdge)
+        : undefined
+    },
+    getValueKey: getVariantKey,
   })
 
-  if (configCache.size >= MAX_CACHE_ENTRIES_PER_CONFIG) {
-    const oldestKey = configCache.keys().next().value
-    if (oldestKey !== undefined) {
-      configCache.delete(oldestKey)
-    }
-  }
-  configCache.set(cacheKey, compiled)
-
+  compiledTableCache.set(config, cacheKey, compiled)
   return compiled
 }
 
@@ -449,26 +478,10 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
   return next
 }
 
-/**
- * Resolves a Breakpoint tier's CSS length from `:root` `--breakpoint-<tier>`
- * custom properties (cached per `:root` inline style and stylesheet set on the
- * client, zero mutable state on the server) with fallback to `fallbackValue`.
- */
 export function resolveBreakpointValue(
   tier: string,
   fallbackValue: string,
-  rootStyle?: CSSStyleDeclaration | null,
 ): string {
-  if (rootStyle !== undefined) {
-    if (rootStyle !== null) {
-      const cssValue = rootStyle.getPropertyValue(`--breakpoint-${tier}`).trim()
-      if (cssValue.length > 0) {
-        return cssValue
-      }
-    }
-    return fallbackValue
-  }
-
   const cacheEntry = getRootBreakpointCacheEntry()
   if (cacheEntry === null) {
     return fallbackValue
@@ -485,10 +498,6 @@ export function resolveBreakpointValue(
   return cached.length > 0 ? cached : fallbackValue
 }
 
-/**
- * Builds `(min-width: <length>)` transition media queries for a compiled
- * Breakpoint transition list using cached `:root` `--breakpoint-*` lookups.
- */
 export function buildTransitionQueries(
   transitions: readonly string[],
   breakpoints: Readonly<Record<string, string>>,

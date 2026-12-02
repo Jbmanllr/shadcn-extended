@@ -19,11 +19,6 @@ const DOCS_ACTION_LINK = (
   />
 )
 
-/**
- * Runnable demo showcasing `HybridTooltip` (`surface="auto"` and
- * `surface="popover"`), `HybridActionTooltip` on an action button and
- * `<a href>` link, and `HybridTooltipProvider` warmup/delay interop.
- */
 export function HybridTooltipDemo() {
   const [archiveCount, setArchiveCount] = useState(0)
 

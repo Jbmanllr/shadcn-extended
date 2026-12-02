@@ -1,10 +1,7 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { ResponsiveMenubarDemo } from "../../../registry/base/examples/menus/responsive-menubar-demo"
-import { extractImportSpecifiers } from "../../../scripts/lib/registry-scan.mjs"
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
@@ -35,70 +32,6 @@ import {
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-
-describe("responsive-menubar manifest & capability isolation", () => {
-  it("declares exact dependencies with zero use-input-capability and zero motion/react", () => {
-    const uiManifest = JSON.parse(
-      fs.readFileSync(
-        path.resolve("registry/base/ui/menus/responsive-menubar.manifest.json"),
-        "utf8",
-      ),
-    ) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly meta: { readonly base: string; readonly tier: number }
-    }
-
-    expect(uiManifest.name).toBe("responsive-menubar")
-    expect(uiManifest.type).toBe("registry:ui")
-    expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(uiManifest.registryDependencies).toEqual([
-      "menubar",
-      "drawer",
-      "sheet",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-action-sheet",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-    expect(uiManifest.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(
-      uiManifest.registryDependencies.some((dep) =>
-        dep.includes("use-input-capability"),
-      ),
-    ).toBe(false)
-    expect(uiManifest.dependencies.some((dep) => dep.includes("motion"))).toBe(
-      false,
-    )
-
-    const demoManifest = JSON.parse(
-      fs.readFileSync(
-        path.resolve(
-          "registry/base/examples/menus/responsive-menubar-demo.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      readonly name: string
-      readonly type: string
-      readonly registryDependencies: readonly string[]
-      readonly meta: { readonly base: string; readonly tier: number }
-    }
-
-    expect(demoManifest.name).toBe("responsive-menubar-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/responsive-menubar",
-    )
-  })
-})
 
 describe("ResponsiveMenubar SSR", () => {
   it("renders deterministically on the server as menubar at default ssrBreakpoint (md) with all 21 parts", () => {
@@ -355,22 +288,5 @@ describe("ResponsiveMenubar SSR", () => {
     expect(adaptedPartsHtml).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
     )
-  })
-
-  it("delegates adapted shells, loopFocus, and drilldown reset to shared Wave A/B primitives with zero use-input-capability", () => {
-    const source = fs.readFileSync(
-      path.resolve("registry/base/ui/menus/responsive-menubar.tsx"),
-      "utf8",
-    )
-    expect(source).toContain("ActionSheetSurfaceContent")
-    expect(source).toContain("useSafeDrilldownReset")
-    expect(source).toContain("useAccessibleDialogNameWarning")
-    expect(source).toContain('cn("w-auto", className)')
-    expect(source).not.toContain("preventBoundaryLoopKeyDown")
-    expect(
-      extractImportSpecifiers(source).some((spec) =>
-        spec.includes("use-input-capability"),
-      ),
-    ).toBe(false)
   })
 })

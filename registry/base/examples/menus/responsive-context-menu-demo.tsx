@@ -39,11 +39,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "context-menu",
 } as const
 
-/**
- * Runnable demo showcasing 2-stage `ResponsiveContextMenu` adaptation on a
- * SaaS invoice row with selectable text, universal right-click, explicit `⋮`
- * `MobileTrigger`, checkbox/radio items, and nested submenus.
- */
 export function ResponsiveContextMenuDemo() {
   const [pinned, setPinned] = useState(true)
   const [priority, setPriority] = useState("normal")

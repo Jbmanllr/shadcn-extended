@@ -9,7 +9,6 @@ import {
   compileResponsiveTable,
   resolveBreakpointValue,
   toDrawerSwipeDirection,
-  toSheetSide,
   type EdgeDirection,
   type OverlayModalMode,
   type ResolvedSurfaceVariant,
@@ -46,19 +45,18 @@ describe("responsive-config defaults", () => {
 })
 
 describe("Edge Direction mappers", () => {
-  it("maps EdgeDirection bijectively to Drawer swipeDirection and Sheet side", () => {
+  it("maps EdgeDirection bijectively to Drawer swipeDirection", () => {
     const cases: ReadonlyArray<
-      readonly [EdgeDirection, "down" | "up" | "left" | "right", EdgeDirection]
+      readonly [EdgeDirection, "down" | "up" | "left" | "right"]
     > = [
-      ["bottom", "down", "bottom"],
-      ["top", "up", "top"],
-      ["left", "left", "left"],
-      ["right", "right", "right"],
+      ["bottom", "down"],
+      ["top", "up"],
+      ["left", "left"],
+      ["right", "right"],
     ]
 
-    for (const [edge, expectedSwipe, expectedSide] of cases) {
+    for (const [edge, expectedSwipe] of cases) {
       expect(toDrawerSwipeDirection(edge)).toBe(expectedSwipe)
-      expect(toSheetSide(edge)).toBe(expectedSide)
     }
   })
 })

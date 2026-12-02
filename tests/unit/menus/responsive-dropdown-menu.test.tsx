@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -343,24 +341,5 @@ describe("ResponsiveDropdownMenu SSR", () => {
 
     expect(getTriggerIdsSpy).not.toHaveBeenCalled()
     getTriggerIdsSpy.mockRestore()
-
-    const manifest = JSON.parse(
-      fs.readFileSync(
-        path.resolve(
-          "registry/base/ui/menus/responsive-dropdown-menu.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as { readonly dependencies: readonly string[] }
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.dependencies).not.toContain("lucide-react")
-
-    const source = fs.readFileSync(
-      path.resolve("registry/base/ui/menus/responsive-dropdown-menu.tsx"),
-      "utf8",
-    )
-    expect(source).toContain('cn("w-auto", className)')
-    expect(source).toContain("ActionSheetSurfaceContent")
-    expect(source).toContain("useSafeDrilldownReset")
   })
 })

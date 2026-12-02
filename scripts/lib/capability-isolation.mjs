@@ -78,7 +78,7 @@ export const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-export function normalizeRegistryDependencyName(dep) {
+function normalizeRegistryDependencyName(dep) {
   if (typeof dep !== "string") {
     return ""
   }

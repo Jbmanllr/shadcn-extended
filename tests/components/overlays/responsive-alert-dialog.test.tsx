@@ -2,7 +2,7 @@ import { createElement, useRef, useState } from "react"
 import { Field } from "@base-ui/react/field"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
 
@@ -20,7 +20,6 @@ import {
   ResponsiveAlertDialogTitle,
   ResponsiveAlertDialogTrigger,
   type ResponsiveAlertDialogChangeEventDetails,
-  type ResponsiveAlertDialogProps,
 } from "@/components/ui/responsive-alert-dialog"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
@@ -113,16 +112,6 @@ afterEach(async () => {
 })
 
 describe("ResponsiveAlertDialog in Playwright Chromium", () => {
-  it("omits dismissal opt-out props from public ResponsiveAlertDialogProps type", () => {
-    type Keys = keyof ResponsiveAlertDialogProps
-    expectTypeOf<"modal">().not.toExtend<Keys>()
-    expectTypeOf<"disablePointerDismissal">().not.toExtend<Keys>()
-    expectTypeOf<"showCloseButton">().not.toExtend<Keys>()
-    expectTypeOf<"drawerProps">().not.toExtend<Keys>()
-    expectTypeOf<"sheetProps">().not.toExtend<Keys>()
-    expectTypeOf<"snapPoints">().not.toExtend<Keys>()
-  })
-
   it("hydrates SSR renderToString markup on the client with zero console errors or warnings", async () => {
     await page.viewport(1024, 768)
     const errorSpy = vi.spyOn(console, "error")

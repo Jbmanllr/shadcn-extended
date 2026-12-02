@@ -17,6 +17,7 @@ import {
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
   ROOT_DIR,
+  SOURCE_EXTENSIONS_RE,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
@@ -199,7 +200,7 @@ export function createFixtureConfig({ style, aliasMode }) {
 export function findUnrewrittenAliasImports(srcDir, forbiddenPrefix = "@/") {
   const violations = []
   for (const filePath of walkFiles(srcDir)) {
-    if (!/\.(ts|tsx|js|jsx|mts|mjs)$/.test(filePath)) {
+    if (!SOURCE_EXTENSIONS_RE.test(filePath)) {
       continue
     }
     const content = fs.readFileSync(filePath, "utf8")
@@ -483,7 +484,7 @@ function writeConsumerSmokeFile({
   fixtureDir,
   componentsJson,
   targets,
-  includeBadgeImport,
+  includePrecustomizedHostImports,
 }) {
   const lines = []
   let idx = 0
@@ -509,7 +510,7 @@ function writeConsumerSmokeFile({
     idx += 1
   }
 
-  if (includeBadgeImport) {
+  if (includePrecustomizedHostImports) {
     lines.push(`import { Badge } from "${componentsJson.aliases.ui}/badge"`)
     lines.push(
       `import { Command as CustomHostCommand } from "${componentsJson.aliases.ui}/command"`,
@@ -526,7 +527,7 @@ function writeConsumerSmokeFile({
     return `Demo${i}`
   })
 
-  if (includeBadgeImport) {
+  if (includePrecustomizedHostImports) {
     refs.push("Badge", "CustomHostCommand")
   }
 
@@ -556,7 +557,6 @@ async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
     npm_config_prefer_offline: "true",
   }
 
-  // Install base consumer dependencies cleanly from pnpm's local store.
   await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
     cwd: fixtureDir,
     env: offlineEnv,
@@ -627,7 +627,7 @@ async function verifyFixture({
       fixtureDir,
       componentsJson,
       targets,
-      includeBadgeImport: precustomizeHostPrimitives,
+      includePrecustomizedHostImports: precustomizeHostPrimitives,
     })
 
     await runCommandOrThrow(tscBin, ["--noEmit"], {
@@ -756,7 +756,7 @@ async function verifyIsolatedCapabilityInstall({
       fixtureDir,
       componentsJson,
       targets: { overlays: [itemName], hooks: [], demos: [] },
-      includeBadgeImport: false,
+      includePrecustomizedHostImports: false,
     })
 
     await runCommandOrThrow(tscBin, ["--noEmit"], {
@@ -773,7 +773,6 @@ async function runCliVerification({ mode, tier }) {
   const shadcnBin = path.join(rootDir, "node_modules", ".bin", "shadcn")
   const tscBin = path.join(rootDir, "node_modules", ".bin", "tsc")
 
-  // 1. Validate full source registry.
   console.log("[verify-cli] Validating source registry.json...")
   await runCommandOrThrow("pnpm", ["registry:validate"], { cwd: rootDir })
 
@@ -785,7 +784,6 @@ async function runCliVerification({ mode, tier }) {
     )
   }
 
-  // 2. Start ephemeral 127.0.0.1 loopback server and build flat artifacts with REGISTRY_DEP_PREFIX.
   const builtDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "shadcn-extended-built-r-"),
   )
@@ -807,7 +805,6 @@ async function runCliVerification({ mode, tier }) {
       },
     )
 
-    // Verify internal GitHub deps were rewritten cleanly in built artifacts.
     for (const fileName of fs.readdirSync(builtDir)) {
       if (!fileName.endsWith(".json")) {
         continue
@@ -820,7 +817,6 @@ async function runCliVerification({ mode, tier }) {
       }
     }
 
-    // Verify strict Tier 2 + Tier 3 capability isolation across built flat dependency graphs.
     const verifiedBuiltCount = verifyBuiltCapabilityIsolation(builtDir)
     console.log(
       `[verify-cli] Built artifact capability isolation passed (${verifiedBuiltCount} built items verified).`,
@@ -869,7 +865,6 @@ async function runCliVerification({ mode, tier }) {
       })
     }
 
-    // Verify real installed filesystem capability isolation for key Tier 3 items in T2 mode.
     if (mode === "t2") {
       const targetOverlaySet = new Set(targets.overlays)
       if (targetOverlaySet.has("hybrid-tooltip")) {
@@ -898,6 +893,14 @@ async function runCliVerification({ mode, tier }) {
       }
 
       if (targetOverlaySet.has("responsive-alert-dialog")) {
+        const authoredBasenames = new Set()
+        for (const item of registryObj.items ?? []) {
+          for (const file of item.files ?? []) {
+            if (typeof file?.path === "string") {
+              authoredBasenames.add(path.basename(file.path))
+            }
+          }
+        }
         await verifyIsolatedCapabilityInstall({
           name: "responsive-alert-dialog",
           itemName: "responsive-alert-dialog",
@@ -915,19 +918,7 @@ async function runCliVerification({ mode, tier }) {
           forbiddenBasenames: ["use-input-capability.ts"],
           forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
           installHostIconLibraryForTypecheck: true,
-          forbidIconImportsInBasenames: [
-            "responsive-alert-dialog.tsx",
-            "responsive-overlay.tsx",
-            "responsive-overlay-helpers.ts",
-            "use-responsive-surface.ts",
-            "responsive-engine.ts",
-            "media-query-store.ts",
-            "input-capability-context.ts",
-            "responsive-provider.tsx",
-            "responsive-config.ts",
-            "responsive-config-context.ts",
-            "responsive-overlay-handle.ts",
-          ],
+          forbidIconImportsInBasenames: [...authoredBasenames],
         })
       }
     }

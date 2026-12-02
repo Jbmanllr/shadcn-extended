@@ -69,7 +69,6 @@ import {
   SelectionCommitReset,
   areSetValuesEqual,
   areValuesEqual,
-  normalizeCommitSurface,
   useSelectionCommit,
   type SelectionCommitActionButtonProps,
   type SelectionCommitContextValue,
@@ -81,9 +80,10 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
-import type {
-  EdgeDirection,
-  ResponsiveOverlayInput,
+import {
+  normalizeSurfaceKind,
+  type EdgeDirection,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
   createFacetItems,
@@ -510,11 +510,7 @@ export function ResponsiveFacetedFilter<
   })
 
   const hubActiveSurface =
-    hubSurface === null
-      ? undefined
-      : hubSurface === "bar"
-        ? ("native" as const)
-        : normalizeCommitSurface(hubSurface)
+    hubSurface === null ? undefined : normalizeSurfaceKind(hubSurface)
 
   const hubSliceOptions = useMemo(
     () => ({
@@ -669,8 +665,8 @@ export function ResponsiveFacetedFilter<
   )
 
   const pickerSurface: PickerSurfaceKind = isHubAdapted
-    ? normalizeCommitSurface(hubSurface)
-    : normalizeCommitSurface(resolvedSurface.surface)
+    ? normalizeSurfaceKind(hubSurface)
+    : normalizeSurfaceKind(resolvedSurface.surface)
 
   const edge: EdgeDirection | undefined = isHubAdapted
     ? hubEdge
@@ -795,16 +791,6 @@ export interface ResponsiveFacetedFilterTriggerProps extends Omit<
   readonly className?: string | undefined
 }
 
-/**
- * Trigger button for `ResponsiveFacetedFilter`.
- * - Reads `committedValue` (never uncommitted Staged Draft values) so page
- *   badges stay stable until `Apply`.
- * - Uses O(1) `Map` label lookups via `createFacetItems`.
- * - Preserves stock `Button` and `Badge` `data-slot` attributes and expands
- *   touch hit area to >= 44px on coarse pointers.
- * - Returns `null` when nested inside a `<ResponsiveFilters>` mobile hub
- *   (`"drawer"` or `"sheet"`) where `HubFacetShell` renders the facet row.
- */
 export function ResponsiveFacetedFilterTrigger({
   variant = "outline",
   size = "sm",
@@ -935,7 +921,7 @@ function FacetedFilterComboboxBody({
       surface={state.pickerSurface}
       edge={state.edge}
       data-slot="responsive-faceted-filter-frame"
-      className={cn(state.pickerSurface === "native" ? "max-h-80" : undefined)}
+      className={state.pickerSurface === "native" ? "max-h-80" : undefined}
     >
       <Combobox.Root<string, true, FacetOption<string>>
         multiple
@@ -969,14 +955,6 @@ function FacetedFilterComboboxBody({
   )
 }
 
-/**
- * Adaptive content container for `ResponsiveFacetedFilter`.
- * - Standalone or Hub `"bar"`: wraps `ResponsivePopoverContent` +
- *   `ResponsivePickerFrame` + inline `@base-ui/react/combobox` with touch-safe
- *   `initialFocus` (falling back to `listRef` / `popupRef` when searchless),
- *   `finalFocus`, and `showCloseButton`.
- * - Hub `"drawer"` / `"sheet"`: delegates directly to `HubFacetShell`.
- */
 export function ResponsiveFacetedFilterContent({
   align = "start",
   side = "bottom",
@@ -1180,7 +1158,7 @@ export function ResponsiveFacetedFilterInput({
               aria-label={clearLabel}
               onClick={actions.clearQuery}
               className={cn(
-                "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
+                "relative any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2.5",
                 state.pickerSurface !== "native" &&
                   "after:absolute after:-inset-2.5",
               )}
@@ -1292,11 +1270,6 @@ export interface ResponsiveFacetedFilterItemProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-/**
- * Individual selectable facet option built on `<Combobox.Item>`.
- * Applies conditional `content-visibility: auto` when `!virtualized` and
- * enforces `>= 44px` (`min-h-11`) touch targets on Drawer and Sheet.
- */
 export function ResponsiveFacetedFilterItem({
   value,
   icon,
@@ -1343,14 +1316,14 @@ export function ResponsiveFacetedFilterItem({
       {icon ? (
         <span
           aria-hidden="true"
-          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
+          className="flex size-4 shrink-0 items-center justify-center text-muted-foreground group-data-highlighted/facet-item:text-accent-foreground"
         >
           {icon}
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate">{children}</span>
       {count !== undefined ? (
-        <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums">
+        <span className="ml-auto font-mono text-xs text-muted-foreground tabular-nums group-data-highlighted/facet-item:text-accent-foreground">
           {count}
         </span>
       ) : null}
@@ -1456,10 +1429,6 @@ export interface ResponsiveFacetedFilterLoadingProps extends Omit<
   readonly className?: string | undefined
 }
 
-/**
- * Inline loading status built on `<Combobox.Status>`, rendered OUTSIDE
- * `role="listbox"`.
- */
 export function ResponsiveFacetedFilterLoading({
   className,
   children = "Loading...",
@@ -1486,10 +1455,6 @@ export interface ResponsiveFacetedFilterStatusProps extends Omit<
   readonly className?: string | undefined
 }
 
-/**
- * Inline live status announcement built on `<Combobox.Status>`, rendered
- * OUTSIDE `role="listbox"`.
- */
 export function ResponsiveFacetedFilterStatus({
   className,
   ...props
@@ -1508,12 +1473,6 @@ export function ResponsiveFacetedFilterStatus({
 
 export type ResponsiveFacetedFilterFooterProps = SelectionCommitFooterProps
 
-/**
- * Sticky Zone 3 footer composing `SelectionCommitFooter`.
- * - Auto-hides in `"immediate"` mode when `visibility="staged"` (default).
- * - Inside a `<ResponsiveFilters>` hub, defers atomic commit to the hub's own
- *   `ResponsiveFiltersFooter` unless `visibility="always"` is explicitly set.
- */
 export function ResponsiveFacetedFilterFooter({
   visibility = "staged",
   className,

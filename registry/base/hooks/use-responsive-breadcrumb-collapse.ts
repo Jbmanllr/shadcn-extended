@@ -1,11 +1,8 @@
 "use client"
 
-import { use, useCallback, useMemo, useSyncExternalStore } from "react"
+import { use, useMemo } from "react"
 
-import {
-  getMediaQuerySnapshot,
-  subscribeMediaQuery,
-} from "@/lib/media-query-store"
+import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
 import {
   responsiveBreakpoints,
   responsiveConfig,
@@ -13,16 +10,17 @@ import {
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
 import { ResponsiveConfigContext } from "@/lib/responsive-config-context"
-import { buildTransitionQueries } from "@/lib/responsive-engine"
+import {
+  compileBreakpointCascade,
+  createBreakpointConfigCache,
+  type CompiledBreakpointTable,
+} from "@/lib/responsive-engine"
 
 export type BreadcrumbCollapseRule =
   | number
   | {
-      /** Collapse when `items.length > maxItems`; `Infinity` disables collapsing at this Breakpoint. */
       readonly maxItems: number
-      /** Head segments kept before ellipsis (default: `maxItems <= 1 ? 0 : 1`). */
       readonly itemsBeforeCollapse?: number | undefined
-      /** Tail segments kept after ellipsis (default: `Math.max(1, maxItems - itemsBeforeCollapse)`). */
       readonly itemsAfterCollapse?: number | undefined
     }
 
@@ -40,14 +38,10 @@ export type ResponsiveBreadcrumbCollapseInput<
 export interface CompiledBreadcrumbCollapseTable<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
+> extends CompiledBreakpointTable<
+  ResolvedBreadcrumbCollapseRule,
+  TBreakpoints
 > {
-  readonly table: Readonly<
-    Record<
-      "base" | Extract<keyof TBreakpoints, string>,
-      ResolvedBreadcrumbCollapseRule
-    >
-  >
-  readonly transitions: readonly Extract<keyof TBreakpoints, string>[]
   readonly minMaxItems: number
 }
 
@@ -62,23 +56,16 @@ type AnyCompiledCollapseTable = CompiledBreadcrumbCollapseTable<
   Readonly<Record<string, string>>
 >
 
-const MAX_CACHE_ENTRIES_PER_CONFIG = 512
-
 const UNCOLLAPSED_RULE: ResolvedBreadcrumbCollapseRule = Object.freeze({
   maxItems: Infinity,
   itemsBeforeCollapse: 0,
   itemsAfterCollapse: 0,
 })
 
-const EMPTY_TRANSITIONS: readonly string[] = Object.freeze([])
 const EMPTY_ITEMS: readonly never[] = Object.freeze([])
 
-const compiledCollapseCache = new WeakMap<
-  ResponsiveConfig<Readonly<Record<string, string>>>,
-  Map<string, AnyCompiledCollapseTable>
->()
-
-function noop(): void {}
+const compiledCollapseCache =
+  createBreakpointConfigCache<AnyCompiledCollapseTable>()
 
 function isBareCollapseRule(input: unknown): input is BreadcrumbCollapseRule {
   if (typeof input === "number") {
@@ -142,23 +129,6 @@ function createRuleKey(rule: ResolvedBreadcrumbCollapseRule): string {
   return `${rule.maxItems}:${rule.itemsBeforeCollapse}:${rule.itemsAfterCollapse}`
 }
 
-function getOrCreateConfigCache(
-  config: ResponsiveConfig<Readonly<Record<string, string>>>,
-): Map<string, AnyCompiledCollapseTable> {
-  let cache = compiledCollapseCache.get(config)
-  if (cache === undefined) {
-    cache = new Map()
-    compiledCollapseCache.set(config, cache)
-  }
-  return cache
-}
-
-/**
- * Compiles a Breadcrumb collapse rule or mobile-first Breakpoint map into a
- * frozen, cached lookup table and minimal transition list in a single ascending
- * `O(K)` pass. Tiers below the lowest configured Breakpoint default to
- * `maxItems: Infinity` (uncollapsed), and bare numbers/rules yield `transitions: []`.
- */
 export function compileBreadcrumbCollapseTable<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
@@ -174,9 +144,7 @@ export function compileBreadcrumbCollapseTable(
   input: ResponsiveBreadcrumbCollapseInput<string> | undefined,
   config: ResponsiveConfig<Readonly<Record<string, string>>> = responsiveConfig,
 ): AnyCompiledCollapseTable {
-  const namedTiers = Object.keys(config.breakpoints)
-  const allTiers = ["base", ...namedTiers]
-
+  const allTiers = ["base", ...Object.keys(config.breakpoints)]
   const normalizedByTier = new Map<string, ResolvedBreadcrumbCollapseRule>()
 
   if (input === undefined) {
@@ -199,69 +167,38 @@ export function compileBreadcrumbCollapseTable(
     }
   }
 
-  const configCache = getOrCreateConfigCache(config)
-  const cached = configCache.get(cacheKey)
+  const cached = compiledCollapseCache.get(config, cacheKey)
   if (cached !== undefined) {
     return cached
   }
 
-  const rulePool = new Map<string, ResolvedBreadcrumbCollapseRule>()
-  rulePool.set(createRuleKey(UNCOLLAPSED_RULE), UNCOLLAPSED_RULE)
+  const baseCompiled = compileBreakpointCascade<ResolvedBreadcrumbCollapseRule>(
+    {
+      allTiers,
+      fallbackValue: UNCOLLAPSED_RULE,
+      getExplicitValue: (tier) => normalizedByTier.get(tier),
+      getValueKey: createRuleKey,
+    },
+  )
 
-  const getPooledRule = (
-    rule: ResolvedBreadcrumbCollapseRule,
-  ): ResolvedBreadcrumbCollapseRule => {
-    const key = createRuleKey(rule)
-    const existing = rulePool.get(key)
-    if (existing !== undefined) {
-      return existing
-    }
-    rulePool.set(key, rule)
-    return rule
-  }
-
-  let current = UNCOLLAPSED_RULE
   let minMaxItems = Infinity
-  const table: Record<string, ResolvedBreadcrumbCollapseRule> = {}
-  const transitions: string[] = []
-
   for (const tier of allTiers) {
-    const explicit = normalizedByTier.get(tier)
-    const next = explicit !== undefined ? getPooledRule(explicit) : current
-
-    if (tier !== "base" && next !== current) {
-      transitions.push(tier)
+    const rule = baseCompiled.table[tier]
+    if (rule !== undefined && rule.maxItems < minMaxItems) {
+      minMaxItems = rule.maxItems
     }
-
-    table[tier] = next
-    if (next.maxItems < minMaxItems) {
-      minMaxItems = next.maxItems
-    }
-    current = next
   }
 
   const compiled: AnyCompiledCollapseTable = Object.freeze({
-    table: Object.freeze(table),
-    transitions: Object.freeze(transitions),
+    table: baseCompiled.table,
+    transitions: baseCompiled.transitions,
     minMaxItems,
   })
 
-  if (configCache.size >= MAX_CACHE_ENTRIES_PER_CONFIG) {
-    const oldestKey = configCache.keys().next().value
-    if (oldestKey !== undefined) {
-      configCache.delete(oldestKey)
-    }
-  }
-  configCache.set(cacheKey, compiled)
-
+  compiledCollapseCache.set(config, cacheKey, compiled)
   return compiled
 }
 
-/**
- * Deterministically slices breadcrumb segments into `{ head, collapsed, tail, isCollapsed }`.
- * Returns uncollapsed whenever `!Number.isFinite(maxItems)`, `items.length <= maxItems`,
- * or `itemsBeforeCollapse + itemsAfterCollapse >= items.length`.
- */
 export function sliceBreadcrumbItems<T>(
   items: readonly T[],
   rule: BreadcrumbCollapseRule | ResolvedBreadcrumbCollapseRule,
@@ -296,10 +233,8 @@ export function sliceBreadcrumbItems<T>(
 }
 
 /**
- * Subscribes to `media-query-store` strictly on `items.length <= minMaxItems ? [] : transitions`,
- * uses `table[ssrBreakpoint]` on the server (or `UNCOLLAPSED_RULE` on both client and server
- * when `items.length <= minMaxItems` to avoid post-hydration double renders), and derives
- * `{ head, collapsed, tail, isCollapsed }` purely during render with zero `useEffect`.
+ * Returns `UNCOLLAPSED_RULE` on both client and server when `items.length <= minMaxItems`
+ * to skip `media-query-store` subscriptions and avoid post-hydration double renders.
  */
 export function useResponsiveBreadcrumbCollapse<
   T,
@@ -309,68 +244,14 @@ export function useResponsiveBreadcrumbCollapse<
   collapse: ResponsiveBreadcrumbCollapseInput<TBreakpoint> | undefined,
 ): CollapsedBreadcrumbResult<T> {
   const config = use(ResponsiveConfigContext)
-
   const compiled = compileBreadcrumbCollapseTable<
     Readonly<Record<string, string>>
   >(collapse, config)
 
-  const isAlwaysUncollapsed = items.length <= compiled.minMaxItems
-  const activeTransitions = isAlwaysUncollapsed
-    ? EMPTY_TRANSITIONS
-    : compiled.transitions
-
-  const transitionQueries = useMemo(
-    () => buildTransitionQueries(activeTransitions, config.breakpoints),
-    [activeTransitions, config.breakpoints],
-  )
-
-  const subscribe = useCallback(
-    (onStoreChange: () => void): (() => void) => {
-      if (transitionQueries.length === 0) {
-        return noop
-      }
-
-      const unsubscribes = transitionQueries.map(({ query }) =>
-        subscribeMediaQuery(query, onStoreChange),
-      )
-
-      return () => {
-        for (const unsubscribe of unsubscribes) {
-          unsubscribe()
-        }
-      }
-    },
-    [transitionQueries],
-  )
-
-  const getSnapshot = useCallback((): ResolvedBreadcrumbCollapseRule => {
-    if (isAlwaysUncollapsed) {
-      return UNCOLLAPSED_RULE
-    }
-    for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
-      const entry = transitionQueries[i]
-      if (entry !== undefined && getMediaQuerySnapshot(entry.query, false)) {
-        const matched = compiled.table[entry.tier]
-        if (matched !== undefined) {
-          return matched
-        }
-      }
-    }
-    return compiled.table.base
-  }, [compiled, isAlwaysUncollapsed, transitionQueries])
-
-  const getServerSnapshot = useCallback((): ResolvedBreadcrumbCollapseRule => {
-    if (isAlwaysUncollapsed) {
-      return UNCOLLAPSED_RULE
-    }
-    return compiled.table[config.ssrBreakpoint] ?? compiled.table.base
-  }, [compiled, config.ssrBreakpoint, isAlwaysUncollapsed])
-
-  const activeRule = useSyncExternalStore(
-    subscribe,
-    getSnapshot,
-    getServerSnapshot,
-  )
+  const activeRule = useCompiledBreakpointValue(compiled, {
+    disabled: items.length <= compiled.minMaxItems,
+    disabledValue: UNCOLLAPSED_RULE,
+  })
 
   return useMemo(
     () => sliceBreadcrumbItems(items, activeRule),

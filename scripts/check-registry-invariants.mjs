@@ -49,7 +49,7 @@ function toPosixPath(filePath) {
 }
 
 function stripTsExtension(specifier) {
-  return specifier.replace(/\.(?:tsx?|jsx?|mjs|cjs)$/, "")
+  return specifier.replace(SOURCE_EXTENSIONS_RE, "")
 }
 
 export function validateImportSpecifier(specifier, relPath) {
@@ -140,8 +140,6 @@ export function validateManifestRegistryDependency(regDep, relManifest) {
 }
 
 const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
-
-export { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 
 export function validateManifestItemMetadata(item, relManifest) {
   const errors = []
@@ -363,18 +361,11 @@ export function validateManifestDependencySync(
 
     const declaredNpmDeps = new Set(
       [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
-        (dep) => {
-          // Strip version specifiers like "react-day-picker@^10.0.0" or "@scope/pkg@1.0.0"
-          if (dep.startsWith("@")) {
-            const atIdx = dep.indexOf("@", 1)
-            return atIdx > 0 ? dep.slice(0, atIdx) : dep
-          }
-          const atIdx = dep.indexOf("@")
-          return atIdx > 0 ? dep.slice(0, atIdx) : dep
-        },
+        getNpmPackageName,
       ),
     )
 
+    const importedInternalDeps = new Set()
     const importedHostDeps = new Set()
 
     for (const file of item.files ?? []) {
@@ -394,15 +385,15 @@ export function validateManifestDependencySync(
       for (const spec of specifiers) {
         if (spec.startsWith("@/")) {
           const normalized = stripTsExtension(spec)
-          if (normalized === "@/lib/utils") {
-            continue
-          }
           const owner = aliasToOwner.get(normalized)
           if (owner) {
-            if (owner !== item.name && !declaredInternalDeps.has(owner)) {
-              errors.push(
-                `Manifest "${item.name}" imports "${spec}" (owned by "${owner}") in ${file.path} without declaring "${INTERNAL_GITHUB_PREFIX}${owner}" in registryDependencies`,
-              )
+            if (owner !== item.name) {
+              importedInternalDeps.add(owner)
+              if (!declaredInternalDeps.has(owner)) {
+                errors.push(
+                  `Manifest "${item.name}" imports "${spec}" (owned by "${owner}") in ${file.path} without declaring "${INTERNAL_GITHUB_PREFIX}${owner}" in registryDependencies`,
+                )
+              }
             }
             continue
           }
@@ -444,6 +435,14 @@ export function validateManifestDependencySync(
       }
     }
 
+    for (const internalDep of declaredInternalDeps) {
+      if (!importedInternalDeps.has(internalDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares unused internal registryDependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+        )
+      }
+    }
+
     for (const hostDep of declaredHostDeps) {
       if (stockUiNames.has(hostDep) && !importedHostDeps.has(hostDep)) {
         errors.push(
@@ -459,7 +458,6 @@ export function validateManifestDependencySync(
 function main() {
   const errors = []
 
-  // 1. Check root package.json for forbidden dependencies.
   const pkg = JSON.parse(fs.readFileSync(packageJsonPath, "utf8"))
   for (const section of [
     "dependencies",
@@ -476,7 +474,6 @@ function main() {
     }
   }
 
-  // 2. Collect stock shadcn/ui primitive basenames for collision & sync checks.
   const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
   const stockUiNames = new Set()
   if (fs.existsSync(stockUiDir)) {
@@ -490,7 +487,6 @@ function main() {
     }
   }
 
-  // Collect foundation UI basenames for layer boundary checks.
   const foundationUiDir = path.join(registryBaseDir, "ui", "foundation")
   const foundationUiNames = new Set()
   if (fs.existsSync(foundationUiDir)) {
@@ -503,7 +499,6 @@ function main() {
     }
   }
 
-  // 3. Scan authored files under registry/base/.
   const registryFiles = walkFiles(registryBaseDir)
   for (const filePath of registryFiles) {
     const relPath = toPosixPath(path.relative(rootDir, filePath))
@@ -538,7 +533,6 @@ function main() {
     }
   }
 
-  // 4. Validate per-item manifests.
   const manifestEntries = discoverManifestPaths()
   if (manifestEntries.length === 0) {
     errors.push("No per-item *.manifest.json files found under registry/base/")
@@ -606,12 +600,10 @@ function main() {
     }
   }
 
-  // 4b. Backward orphan file coverage & nested UI target checks.
   errors.push(
     ...validateManifestFilesCoverage(manifestEntries, registryFiles, rootDir),
   )
 
-  // 5. Verify root registry.json matches deterministic assembly, dependency sync, and capability isolation.
   const assembledRegistry = assembleRegistryObject()
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),

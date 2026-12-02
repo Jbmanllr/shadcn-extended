@@ -72,11 +72,6 @@ const THREE_WAY_RESPONSIVE = {
   md: "navigation-menu",
 } as const
 
-/**
- * Runnable demo showcasing `<ResponsiveNavigationMenu>` (Accordion) and
- * `<ResponsiveNavigationMenuDrilldown>` with top-level links, multi-level
- * nested mega-menus, and opt-in `Panel`/`Header`/`Footer` shells.
- */
 export function ResponsiveNavigationMenuDemo() {
   const [activeRoute, setActiveRoute] = useState("/pricing")
 

@@ -53,11 +53,6 @@ const THREE_WAY_RESPONSIVE = {
   md: "dropdown",
 } as const
 
-/**
- * Runnable demo showcasing manual 3-way `ResponsiveBreadcrumb` ellipsis and
- * inline segment menus alongside declarative Breakpoint-driven
- * `ResponsiveBreadcrumbItems` collapsing with router `<Link>` `render` parity.
- */
 export function ResponsiveBreadcrumbDemo() {
   const [activePath, setActivePath] = useState(
     "/workspace/engineering/frontend/components",

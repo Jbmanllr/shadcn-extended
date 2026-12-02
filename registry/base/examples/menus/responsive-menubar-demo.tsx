@@ -32,12 +32,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "menubar",
 } as const
 
-/**
- * Runnable demo showcasing 3-way `ResponsiveMenubar` adaptation across Action
- * Sheet Drawer (`< sm`), Action Sheet Sheet (`sm` to `< lg`), and `Menubar`
- * Native Surface (`>= lg`) with File/Edit/View application menus, checkboxes,
- * radio groups, nested submenus, CSS-gated shortcuts, and disabled items.
- */
 export function ResponsiveMenubarDemo() {
   const [showBookmarksBar, setShowBookmarksBar] = useState(true)
   const [showFullUrls, setShowFullUrls] = useState(false)

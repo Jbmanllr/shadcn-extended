@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
   useId,
   useRef,
   type ComponentProps,
@@ -12,14 +11,19 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactElement,
   type ReactNode,
+  type Ref,
   type RefObject,
   type SyntheticEvent,
 } from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { mergeProps } from "@base-ui/react/merge-props"
-import type { BaseUIEvent } from "@base-ui/react/types"
+import type {
+  BaseUIEvent,
+  ComponentRenderFn,
+  HTMLProps,
+} from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { XIcon } from "lucide-react"
@@ -37,9 +41,10 @@ import {
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
-  hasAccessibleDialogName,
-  isDevEnvironment,
+  getDrawerPrimitiveHandle,
+  getSheetPrimitiveHandle,
   resolveOverlayTriggerSurface,
+  useAccessibleDialogNameWarning,
   useDetachedOverlayTrigger,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -61,15 +66,6 @@ import {
 } from "@/lib/responsive-overlay-handle"
 import {
   type ResponsiveInspectorSurface,
-  type ResponsiveInspectorTriggerProps,
-  type ResponsiveInspectorContentState,
-  type ResponsiveInspectorContentProps,
-  type ResponsiveInspectorHeaderProps,
-  type ResponsiveInspectorTitleProps,
-  type ResponsiveInspectorDescriptionProps,
-  type ResponsiveInspectorBodyProps,
-  type ResponsiveInspectorFooterProps,
-  type ResponsiveInspectorCloseProps,
   ResponsiveInspectorInternalActionsContext,
   ResponsiveInspectorPanelMetaContext,
   useResponsiveInspectorSurface,
@@ -90,20 +86,64 @@ export {
   type ResponsiveInspectorDrawerProps,
   type ResponsiveInspectorSheetProps,
   type ResponsiveInspectorProps,
-  type ResponsiveInspectorTriggerProps,
-  type ResponsiveInspectorContentState,
-  type ResponsiveInspectorContentProps,
-  type ResponsiveInspectorHeaderProps,
-  type ResponsiveInspectorTitleProps,
-  type ResponsiveInspectorDescriptionProps,
-  type ResponsiveInspectorBodyProps,
-  type ResponsiveInspectorFooterProps,
-  type ResponsiveInspectorCloseProps,
   type InspectorSnapPointValidationResult,
   isValidInspectorSnapPoint,
   validateInspectorSnapPoints,
   useResponsiveInspector,
 } from "@/components/ui/responsive-inspector-root"
+
+export interface ResponsiveInspectorTriggerProps<
+  Payload = unknown,
+> extends Omit<DialogPrimitive.Trigger.Props<Payload>, "handle"> {
+  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
+  readonly ref?: Ref<HTMLButtonElement> | undefined
+}
+
+export type ResponsiveInspectorContentState = Pick<
+  DialogPrimitive.Popup.State,
+  "open" | "transitionStatus"
+>
+
+export interface ResponsiveInspectorContentProps extends Omit<
+  DialogPrimitive.Popup.Props,
+  "className" | "render" | "style" | "ref"
+> {
+  readonly showCloseButton?: boolean | undefined
+  readonly className?: string | undefined
+  readonly style?: CSSProperties | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveInspectorContentState>
+    | undefined
+  readonly ref?: Ref<HTMLElement> | undefined
+}
+
+export type ResponsiveInspectorHeaderProps = ComponentProps<"div">
+
+export interface ResponsiveInspectorTitleProps extends Omit<
+  DialogPrimitive.Title.Props,
+  "className"
+> {
+  readonly className?: string | undefined
+}
+
+export interface ResponsiveInspectorDescriptionProps extends Omit<
+  DialogPrimitive.Description.Props,
+  "className"
+> {
+  readonly className?: string | undefined
+}
+
+export type ResponsiveInspectorBodyProps = ComponentProps<"div">
+
+export type ResponsiveInspectorFooterProps = ComponentProps<"div">
+
+export interface ResponsiveInspectorCloseProps extends Omit<
+  DialogPrimitive.Close.Props,
+  "className"
+> {
+  readonly className?: string | undefined
+}
 
 const CLOSE_ICON = <XIcon aria-hidden="true" />
 
@@ -413,17 +453,11 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
   }
 
   if (surface === "drawer") {
-    const drawerHandle =
-      handle !== undefined
-        ? handle.getPrimitiveHandle("drawer", () =>
-            DrawerPrimitive.createHandle(),
-          )
-        : undefined
     return (
       <DrawerTrigger
         ref={mergedTriggerRef}
         id={resolvedId}
-        handle={drawerHandle}
+        handle={getDrawerPrimitiveHandle(handle, true)}
         payload={payload}
         data-surface="drawer"
         data-edge={edge}
@@ -432,15 +466,11 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
     )
   }
 
-  const sheetHandle =
-    handle !== undefined
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
   return (
     <SheetTrigger
       ref={mergedTriggerRef}
       id={resolvedId}
-      handle={sheetHandle}
+      handle={getSheetPrimitiveHandle(handle, true)}
       payload={payload}
       data-surface="sheet"
       data-edge={edge}
@@ -485,7 +515,6 @@ function ResponsiveInspectorPanelContent({
   const panelMeta = useResponsiveInspectorPanelMeta()
   const { registerPanelId, setFocusInsideContent } =
     useResponsiveInspectorInternalActions()
-  const warnedMissingNameRef = useRef(false)
 
   const {
     side: panelSide = "right",
@@ -510,37 +539,14 @@ function ResponsiveInspectorPanelContent({
     return registerPanelId(contentIdProp)
   }, [contentIdProp, registerPanelId])
 
-  useEffect(() => {
-    if (!isDevEnvironment() || !isOpen || warnedMissingNameRef.current) {
-      return
-    }
-
-    const check = () => {
-      if (warnedMissingNameRef.current) {
-        return
-      }
-      const element = popupElementRef.current
-      if (element === null) {
-        return
-      }
-      if (!hasAccessibleDialogName(element)) {
-        warnedMissingNameRef.current = true
-        console.warn(
-          "[shadcn-extended] ResponsiveInspector: Open panel `<aside>` is missing an accessible name. Render `<ResponsiveInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<ResponsiveInspectorContent>`.",
-        )
-      }
-    }
-
-    if (typeof requestAnimationFrame === "function") {
-      const frameId = requestAnimationFrame(check)
-      return () => {
-        cancelAnimationFrame(frameId)
-      }
-    }
-
-    check()
-    return undefined
-  }, [isOpen, popupElementRef])
+  useAccessibleDialogNameWarning({
+    open: isOpen,
+    popupRef: popupElementRef,
+    componentName: "ResponsiveInspector",
+    requireDialogRole: false,
+    warningMessage:
+      "[shadcn-extended] ResponsiveInspector: Open panel `<aside>` is missing an accessible name. Render `<ResponsiveInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<ResponsiveInspectorContent>`.",
+  })
 
   const combinedPanelRef = useMergedRefs<HTMLElement>(
     mergedContentRef,
@@ -798,7 +804,6 @@ function ResponsiveInspectorContent({
         edge={resolvedEdge}
         modal={overlayState.modal}
         showCloseButton={resolvedShowClose}
-        closeIcon={CLOSE_ICON}
         innerDataSlot="responsive-inspector-inner"
         innerClassName="gap-4"
         initialFocus={effectiveInitialFocus}

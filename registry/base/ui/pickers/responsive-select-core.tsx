@@ -44,7 +44,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import {
   flattenLabeledItems,
-  hasLabelProp as hasRawLabelProp,
+  hasLabelProp,
   hasValueProp,
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
@@ -53,8 +53,7 @@ import {
   IMMEDIATE_COMMIT_DEFAULTS,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitProvider,
-  areSetValuesEqual,
-  areValuesEqual,
+  createSelectionEquality,
   useSelectionCommit,
   type SelectionCommitInput,
   type SelectionCommitMode,
@@ -82,7 +81,7 @@ import type {
 
 export type ResponsiveSelectSurface = "select" | "drawer" | "sheet"
 
-export const RESPONSIVE_SELECT_DEFAULT_MODAL: Readonly<
+const RESPONSIVE_SELECT_DEFAULT_MODAL: Readonly<
   Record<ResponsiveSelectSurface, OverlayModalMode>
 > = Object.freeze({
   select: true,
@@ -124,19 +123,7 @@ export type ResponsiveSelectItems<Value = unknown> =
   | readonly ResponsiveSelectOptionItem<Value>[]
   | readonly ResponsiveSelectOptionGroup<Value>[]
 
-function hasLabelProp(value: unknown): value is { readonly label: ReactNode } {
-  return hasRawLabelProp(value)
-}
-
-function flattenSelectItems<Value>(
-  items:
-    | readonly ResponsiveSelectOptionItem<Value>[]
-    | readonly ResponsiveSelectOptionGroup<Value>[],
-): readonly ResponsiveSelectOptionItem<Value>[] {
-  return flattenLabeledItems(items)
-}
-
-export function serializeSelectValue(value: unknown): string {
+function serializeSelectValue(value: unknown): string {
   if (value == null) {
     return ""
   }
@@ -150,7 +137,7 @@ export function serializeSelectValue(value: unknown): string {
   }
 }
 
-export function stringifySelectValue<Value = unknown>(
+function stringifySelectValue<Value = unknown>(
   item: Value,
   itemToStringValue?: ((itemValue: Value) => string) | undefined,
 ): string {
@@ -187,7 +174,7 @@ function isPrimitiveValue(value: unknown): boolean {
   )
 }
 
-export function hasSelectValue<Value = unknown>(
+function hasSelectValue<Value = unknown>(
   value: Value | readonly Value[] | null | undefined,
   multiple: boolean | undefined,
   itemToStringValue?: ((itemValue: Value) => string) | undefined,
@@ -201,7 +188,7 @@ export function hasSelectValue<Value = unknown>(
   return stringifySelectValue(value as Value, itemToStringValue) !== ""
 }
 
-export function hasNullSelectItemLabel(
+function hasNullSelectItemLabel(
   items: ResponsiveSelectItems | undefined,
   itemsIndex?: ReadonlyMap<unknown, ReactNode> | undefined,
 ): boolean {
@@ -217,7 +204,7 @@ export function hasNullSelectItemLabel(
       (items as Readonly<Record<string, ReactNode>>).null != null
     )
   }
-  const flat = flattenSelectItems(items)
+  const flat = flattenLabeledItems(items)
   for (const item of flat) {
     if (item != null && item.value == null && item.label != null) {
       return true
@@ -238,7 +225,7 @@ export function buildSelectItemsIndex(
     return undefined
   }
   const map = new Map<unknown, ReactNode>()
-  const flat = flattenSelectItems(items)
+  const flat = flattenLabeledItems(items)
   for (const item of flat) {
     if (item != null && item.label != null && !map.has(item.value)) {
       map.set(item.value, item.label)
@@ -247,7 +234,7 @@ export function buildSelectItemsIndex(
   return map
 }
 
-export function shouldWarnMissingSelectLabelSource<Value = unknown>(options: {
+function shouldWarnMissingSelectLabelSource<Value = unknown>(options: {
   readonly value: Value | readonly Value[] | null | undefined
   readonly multiple?: boolean | undefined
   readonly items?: ResponsiveSelectItems | undefined
@@ -267,7 +254,7 @@ export function shouldWarnMissingSelectLabelSource<Value = unknown>(options: {
   return isPrimitiveValue(options.value)
 }
 
-export const MISSING_SELECT_LABEL_WARNING =
+const MISSING_SELECT_LABEL_WARNING =
   "[shadcn-extended] ResponsiveSelectValue: Received a primitive value without `items`, `itemToStringLabel`, or `children`. Pass `items` (Record or `{ value, label }[]`), `itemToStringLabel`, or `children` so closed and SSR triggers render human-readable labels deterministically without DOM registration."
 
 export interface ResolveSelectValueLabelOptions<Value = unknown> {
@@ -322,7 +309,7 @@ function resolveSingleSelectLabel<Value>(
       return effectiveIndex.get(itemValue.value)
     }
     if (isItemEqualToValue !== undefined && Array.isArray(items)) {
-      const flat = flattenSelectItems(items)
+      const flat = flattenLabeledItems(items)
       for (const candidate of flat) {
         if (
           candidate != null &&
@@ -771,24 +758,12 @@ export function ResponsiveSelect<
       ? controller.resolved.swipeDirection
       : undefined
 
-  const isEqual = useCallback(
-    (
-      a: Value | readonly Value[] | null,
-      b: Value | readonly Value[] | null,
-    ): boolean => {
-      if (multiple) {
-        const arrA = Array.isArray(a) ? (a as readonly Value[]) : []
-        const arrB = Array.isArray(b) ? (b as readonly Value[]) : []
-        return areSetValuesEqual(arrA, arrB, isItemEqualToValue)
-      }
-      if (isItemEqualToValue !== undefined) {
-        if (a == null || b == null) {
-          return Object.is(a, b)
-        }
-        return isItemEqualToValue(a as Value, b as Value)
-      }
-      return areValuesEqual(a, b)
-    },
+  const isEqual = useMemo(
+    () =>
+      createSelectionEquality<Value | readonly Value[] | null>(
+        multiple,
+        isItemEqualToValue as ((x: unknown, y: unknown) => boolean) | undefined,
+      ),
     [isItemEqualToValue, multiple],
   )
 
@@ -1237,7 +1212,7 @@ export function ResponsiveSelectTrigger({
             event.preventDefault()
           }
         }}
-        className={cn(className)}
+        className={className}
         {...props}
       >
         {children}
@@ -1424,7 +1399,7 @@ export function ResponsiveSelectValue({
         {...(render !== undefined
           ? { render: render as SelectPrimitive.Value.Props["render"] }
           : {})}
-        className={cn(className)}
+        className={className}
         {...props}
       >
         {resolvedLabel ?? ""}
@@ -1448,25 +1423,17 @@ export interface ResponsiveSelectContentProps extends Omit<
   "className"
 > {
   readonly className?: string | undefined
-  /** Native `"select"` Surface positioning only. */
   readonly side?: SelectPrimitive.Positioner.Props["side"] | undefined
-  /** Native `"select"` Surface positioning only. */
   readonly sideOffset?:
     SelectPrimitive.Positioner.Props["sideOffset"] | undefined
-  /** Native `"select"` Surface positioning only. */
   readonly align?: SelectPrimitive.Positioner.Props["align"] | undefined
-  /** Native `"select"` Surface positioning only. */
   readonly alignOffset?:
     SelectPrimitive.Positioner.Props["alignOffset"] | undefined
-  /** Native `"select"` Surface positioning only. */
   readonly alignItemWithTrigger?:
     SelectPrimitive.Positioner.Props["alignItemWithTrigger"] | undefined
-  /** Sheet Surface only: show the close icon button (default `true`). */
   readonly showCloseButton?: boolean | undefined
-  /** Adapted Drawer/Sheet initial focus override (defaults to `createTouchSafeInitialFocus`). */
   readonly initialFocus?:
     boolean | RefObject<HTMLElement | null> | PickerInitialFocusFn | undefined
-  /** Focus return target override (defaults to trigger restoration). */
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
 }
 

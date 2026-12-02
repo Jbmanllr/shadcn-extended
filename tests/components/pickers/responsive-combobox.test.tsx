@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/responsive-combobox"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
-import { runAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
   nextFrames,
@@ -79,15 +79,6 @@ function visibleComboboxInputs(): NodeListOf<HTMLInputElement> {
 
 function queryComboboxContent(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-combobox-content]")
-}
-
-/**
- * Runs axe-core when Base UI Combobox.Portal portals a non-dialog `role="listbox"`
- * directly under `document.body` outside page landmarks (disabling only the
- * document-level `region` best-practice rule while keeping all WCAG/ARIA rules).
- */
-async function runComboboxPopupAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
 }
 
 async function dispatchTouchSwipeDown(
@@ -361,7 +352,7 @@ describe("ResponsiveCombobox Pattern A single-select", () => {
       })
       .toBe("1")
 
-    const nativeOpenAxe = await runComboboxPopupAxe()
+    const nativeOpenAxe = await runPortalAxe()
     expect(nativeOpenAxe.violations).toEqual([])
 
     await userEvent.click(view.getByRole("option", { name: "Astro" }))

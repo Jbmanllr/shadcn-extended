@@ -14,12 +14,13 @@ import {
   type RefObject,
 } from "react"
 
+import { normalizeSurfaceKind } from "@/lib/responsive-engine"
 import type { PickerInitialFocusTarget } from "@/lib/responsive-picker-focus"
 import {
   areDateRangesEqual,
   areDatesEqual,
   areSetValuesEqual,
-  normalizeCommitSurface,
+  isUpdater,
   type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitMeta,
@@ -158,7 +159,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null
 }
 
-function isDateRangeLike(value: unknown): value is SelectionDateRange {
+export function isDateRangeLike(value: unknown): value is SelectionDateRange {
   if (!isPlainObject(value)) {
     return false
   }
@@ -307,18 +308,6 @@ export function countFilterSlice(value: unknown): number {
   return 1
 }
 
-export function isFilterSliceEmpty(value: unknown): boolean {
-  return countFilterSlice(value) === 0
-}
-
-/**
- * Derives a safe empty value for a single filter slice while preserving
- * container and primitive shapes (`[]` for arrays, `new Set()` for Sets,
- * `""` for strings, `false` for booleans, `{ from: undefined, to: undefined }`
- * for DateRanges, `null` for `null`, and `undefined` for optional numbers,
- * Dates, or unknown shapes). Pass `explicitEmpty` for non-nullable numeric or
- * domain-specific slices (e.g. `0` or `null`).
- */
 export function resolveSliceEmptyValue<T>(current: T, explicitEmpty: T): T
 export function resolveSliceEmptyValue(
   current: unknown,
@@ -381,9 +370,6 @@ export interface CountActiveFiltersOptions {
   readonly mode?: "values" | "facets" | undefined
 }
 
-/**
- * Counts active filters across a filter record in O(k) time.
- */
 export function countActiveFilters<TFilters extends FilterRecord>(
   filters: TFilters,
   options?: CountActiveFiltersOptions,
@@ -488,11 +474,6 @@ export interface ResponsiveFiltersStore<
   readonly setSnapshot: (next: ResponsiveFiltersState<TFilters>) => void
 }
 
-/**
- * Lightweight external store holding `ResponsiveFiltersState` so slice
- * consumers subscribe via `useSyncExternalStore` and skip sibling re-renders
- * when unrelated facets change.
- */
 export function createResponsiveFiltersStore<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(
@@ -582,13 +563,6 @@ export interface ResponsiveFiltersProviderProps<
   readonly children?: ReactNode | undefined
 }
 
-/**
- * Split-context + external-store provider for `ResponsiveFilters`:
- * - Keeps `ResponsiveFiltersContext` populated for full-hub consumers.
- * - Exposes stable `ResponsiveFiltersStoreContext`,
- *   `ResponsiveFiltersActionsContext`, and `ResponsiveFiltersMetaContext` so
- *   toggling Filter A does not re-render Filter B/C/D or action-only controls.
- */
 export function ResponsiveFiltersProvider<
   TFilters extends FilterRecord = Record<string, unknown>,
 >({
@@ -770,10 +744,6 @@ export function ResponsiveFilterSliceItemProvider<
   )
 }
 
-export function useOptionalResponsiveFilterSliceItem(): ResponsiveFilterSliceItemContextValue | null {
-  return use(ResponsiveFilterSliceItemContext)
-}
-
 export interface CreateFilterSliceAdapterOptions<TValue> {
   readonly emptyValue: TValue
   readonly isEqual?: ((a: TValue, b: TValue) => boolean) | undefined
@@ -794,16 +764,34 @@ export interface UseResponsiveFilterSliceOptions<TValue> {
   readonly popupRef?: RefObject<HTMLElement | null> | undefined
 }
 
-function isUpdater<T>(next: T | ((prev: T) => T)): next is (prev: T) => T {
-  return typeof next === "function"
+function buildFilterSliceState<TValue>(
+  rawValue: unknown,
+  rawCommittedValue: unknown,
+  emptyValue: TValue,
+  mode: SelectionCommitMode,
+  hubCanCommit: boolean,
+  isEqual: (a: TValue, b: TValue) => boolean,
+  isEmptyProp: ((value: TValue) => boolean) | undefined,
+  isDraftValid: ((value: TValue) => boolean) | undefined,
+): SelectionCommitState<TValue> {
+  const value = (rawValue === undefined ? emptyValue : rawValue) as TValue
+  const committedValue = (
+    rawCommittedValue === undefined ? emptyValue : rawCommittedValue
+  ) as TValue
+  const isDirty = !isEqual(value, committedValue)
+  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
+  const canCommit = isDraftValid ? isDraftValid(value) : hubCanCommit
+
+  return {
+    value,
+    committedValue,
+    mode,
+    isDirty,
+    isEmpty,
+    canCommit,
+  }
 }
 
-/**
- * Pure adapter binding a single filter key `K` of a `ResponsiveFilters` hub
- * into a standard `SelectionCommitContextValue<TFilters[K]>`, allowing
- * `ResponsiveFacetedFilter` and custom `<ResponsiveFiltersItem>` facets to
- * share the hub's atomic Staged Draft via React 19 context DI.
- */
 export function createFilterSliceAdapter<
   TFilters extends FilterRecord,
   K extends keyof TFilters,
@@ -822,26 +810,17 @@ export function createFilterSliceAdapter<
     popupRef,
   } = options
 
-  const rawValue = hub.state.value[name]
-  const rawCommittedValue = hub.state.committedValue[name]
-
-  const value: TFilters[K] = rawValue === undefined ? emptyValue : rawValue
-  const committedValue: TFilters[K] =
-    rawCommittedValue === undefined ? emptyValue : rawCommittedValue
-
-  const isDirty = !isEqual(value, committedValue)
-  const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
-  const canCommit = isDraftValid ? isDraftValid(value) : hub.state.canCommit
-
   return {
-    state: {
-      value,
-      committedValue,
-      mode: hub.state.mode,
-      isDirty,
-      isEmpty,
-      canCommit,
-    },
+    state: buildFilterSliceState(
+      hub.state.value[name],
+      hub.state.committedValue[name],
+      emptyValue,
+      hub.state.mode,
+      hub.state.canCommit,
+      isEqual,
+      isEmptyProp,
+      isDraftValid,
+    ),
     actions: {
       select(next) {
         hub.actions.setFilter(name, (prevRaw) => {
@@ -863,7 +842,7 @@ export function createFilterSliceAdapter<
       },
     },
     meta: {
-      activeSurface: activeSurface ?? normalizeCommitSurface(hub.state.surface),
+      activeSurface: activeSurface ?? normalizeSurfaceKind(hub.state.surface),
       edge: hub.state.edge,
       hasVirtualKeyboardProvider:
         hub.meta.selectionCommit.meta.hasVirtualKeyboardProvider,
@@ -875,9 +854,6 @@ export function createFilterSliceAdapter<
   }
 }
 
-/**
- * Reads the enclosing `ResponsiveFilters` hub context (throwing when absent).
- */
 export function useResponsiveFilters<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersContextValue<TFilters> {
@@ -890,22 +866,6 @@ export function useResponsiveFilters<
   return hub as unknown as ResponsiveFiltersContextValue<TFilters>
 }
 
-/**
- * Nullable reader for `ResponsiveFiltersContext` used by dual-mode facets such
- * as `ResponsiveFacetedFilter` to detect standalone vs hub composition.
- */
-export function useOptionalResponsiveFilters<
-  TFilters extends FilterRecord = Record<string, unknown>,
->(): ResponsiveFiltersContextValue<TFilters> | null {
-  return use(
-    ResponsiveFiltersContext,
-  ) as unknown as ResponsiveFiltersContextValue<TFilters> | null
-}
-
-/**
- * Reads only the stable `actions` slice of `ResponsiveFilters` (never
- * re-rendering when filter values change inside `<ResponsiveFiltersProvider>`).
- */
 export function useResponsiveFiltersActions<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersActions<TFilters> {
@@ -922,22 +882,6 @@ export function useResponsiveFiltersActions<
   return hub.actions as unknown as ResponsiveFiltersActions<TFilters>
 }
 
-export function useOptionalResponsiveFiltersActions<
-  TFilters extends FilterRecord = Record<string, unknown>,
->(): ResponsiveFiltersActions<TFilters> | null {
-  const actions = use(ResponsiveFiltersActionsContext)
-  if (actions !== null) {
-    return actions as unknown as ResponsiveFiltersActions<TFilters>
-  }
-  const hub = use(ResponsiveFiltersContext)
-  return hub
-    ? (hub.actions as unknown as ResponsiveFiltersActions<TFilters>)
-    : null
-}
-
-/**
- * Reads the `meta` slice of `ResponsiveFilters`.
- */
 export function useResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersMeta<TFilters> {
@@ -1113,11 +1057,6 @@ function useResponsiveFiltersSelectorInternal<
   return selector(hub.state as ResponsiveFiltersState<TFilters>)
 }
 
-/**
- * Subscribes to a derived slice of `ResponsiveFiltersState` with O(1) bailout
- * when inside `<ResponsiveFiltersProvider>` (falling back to
- * `ResponsiveFiltersContext` when rendered without a store provider).
- */
 export function useResponsiveFiltersSelector<
   TFilters extends FilterRecord = Record<string, unknown>,
   TSelected = unknown,
@@ -1200,6 +1139,7 @@ function useFilterSliceInternal<TValue>(
   const store = use(ResponsiveFiltersStoreContext)
   const storeActions = use(ResponsiveFiltersActionsContext)
   const staticMeta = use(ResponsiveFiltersStaticMetaContext)
+  const structural = use(ResponsiveFiltersStructuralContext)
   const itemContext = use(ResponsiveFilterSliceItemContext)
 
   const legacyHub = store === null ? use(ResponsiveFiltersContext) : null
@@ -1270,14 +1210,18 @@ function useFilterSliceInternal<TValue>(
       : (legacyHub?.state.canCommit ?? true)
     : true
   const surface: ResponsiveFiltersSurface = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.surface
-      : (legacyHub?.state.surface ?? "bar")
+    ? structural !== null
+      ? structural.surface
+      : storeSnapshot !== null
+        ? storeSnapshot.surface
+        : (legacyHub?.state.surface ?? "bar")
     : "bar"
   const edge = isAvailable
-    ? storeSnapshot !== null
-      ? storeSnapshot.edge
-      : legacyHub?.state.edge
+    ? structural !== null
+      ? structural.edge
+      : storeSnapshot !== null
+        ? storeSnapshot.edge
+        : legacyHub?.state.edge
     : undefined
 
   const resolvedActions = isAvailable
@@ -1345,26 +1289,16 @@ function useFilterSliceInternal<TValue>(
     if (!isAvailable) {
       return null
     }
-    const value = (
-      rawValue === undefined ? resolvedEmptyValue : rawValue
-    ) as TValue
-    const committedValue = (
-      rawCommittedValue === undefined ? resolvedEmptyValue : rawCommittedValue
-    ) as TValue
-    const isDirty = !isEqual(value, committedValue)
-    const isEmpty = isEmptyProp
-      ? isEmptyProp(value)
-      : isEqual(value, resolvedEmptyValue as TValue)
-    const canCommit = isDraftValid ? isDraftValid(value) : hubCanCommit
-
-    return {
-      value,
-      committedValue,
+    return buildFilterSliceState(
+      rawValue,
+      rawCommittedValue,
+      resolvedEmptyValue as TValue,
       mode,
-      isDirty,
-      isEmpty,
-      canCommit,
-    }
+      hubCanCommit,
+      isEqual,
+      isEmptyProp,
+      isDraftValid,
+    )
   }, [
     hubCanCommit,
     isAvailable,
@@ -1430,7 +1364,7 @@ function useFilterSliceInternal<TValue>(
       return null
     }
     return {
-      activeSurface: activeSurfaceOption ?? normalizeCommitSurface(surface),
+      activeSurface: activeSurfaceOption ?? normalizeSurfaceKind(surface),
       edge,
       hasVirtualKeyboardProvider,
       dismissPolicy,
@@ -1478,6 +1412,12 @@ function useFilterSliceInternal<TValue>(
       )
     }
     return null
+  }
+
+  if (contextValue === null && required) {
+    throw new Error(
+      "useResponsiveFilterSlice could not bind to an active ResponsiveFilters hub.",
+    )
   }
 
   return contextValue

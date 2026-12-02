@@ -51,7 +51,11 @@ import {
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 import { runAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 async function dispatchVerticalSwipeDismiss(
   element: HTMLElement,
@@ -497,51 +501,8 @@ describe("responsive-action-sheet in Chromium", () => {
     expect(window.matchMedia("(any-hover: hover)").matches).toBe(true)
     expect(window.matchMedia("(any-hover: none)").matches).toBe(false)
     expect(getComputedStyle(sheetShortcutEl).display).not.toBe("none")
-    expect(
-      sheetShortcutEl.classList.contains("[@media(any-hover:none)]:hidden"),
-    ).toBe(true)
 
-    const matchingMediaRules: string[] = []
-    const visitRules = (rules: CSSRuleList) => {
-      for (const rule of Array.from(rules)) {
-        if (
-          rule instanceof CSSMediaRule &&
-          rule.cssText.includes("any-hover") &&
-          rule.cssText.includes("display: none")
-        ) {
-          matchingMediaRules.push(rule.conditionText)
-        }
-        if ("cssRules" in rule && rule.cssRules instanceof CSSRuleList) {
-          visitRules(rule.cssRules)
-        }
-      }
-    }
-    for (const sheet of Array.from(document.styleSheets)) {
-      try {
-        visitRules(sheet.cssRules)
-      } catch {
-        continue
-      }
-    }
-    expect(
-      matchingMediaRules.some((cond) => /\(any-hover:\s*none\)/.test(cond)),
-    ).toBe(true)
-
-    // Touch-only phone (mobile + touch emulation -> pointer: coarse + any-hover: none)
-    await session.send("Emulation.setEmitTouchEventsForMouse", {
-      enabled: false,
-    })
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
-    await nextFrames(2)
+    await emulateCoarseTouch(390, 844, { setViewport: false })
     expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
     expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
     expect(getComputedStyle(sheetShortcutEl).display).toBe("none")

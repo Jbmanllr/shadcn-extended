@@ -1,11 +1,7 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { ResponsiveContextMenuDemo } from "../../../registry/base/examples/menus/responsive-context-menu-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
-import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
@@ -472,81 +468,5 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(closeHtml).toMatch(
       /<span[^>]*data-slot="responsive-context-menu-close"[^>]*role="button"[^>]*tabindex="0"[^>]*>Dismiss<\/span>/,
     )
-  })
-
-  it("restores shadow-lg on ContextMenuSubContent, prevents adapted right-click focus theft, and uses shared Wave A/B primitives", () => {
-    const source = fs.readFileSync(
-      path.resolve("registry/base/ui/menus/responsive-context-menu.tsx"),
-      "utf8",
-    )
-    expect(source).toContain('nativeSubContentClassName: "shadow-lg"')
-    expect(source).toContain('"adapted-context-menu"')
-    expect(source).toContain("useResponsiveOverlayController")
-    expect(source).toContain("ActionSheetSurfaceContent")
-    expect(source).toContain("useSafeDrilldownReset")
-    expect(source).toContain("useMergedRefs")
-    expect(source).not.toContain("rightClickArmed")
-  })
-})
-
-describe("ResponsiveContextMenu registry manifest & capability isolation", () => {
-  it("declares exact dependencies with zero dropdown-menu, selection-commit, or motion/react", () => {
-    const registry = assembleRegistryObject()
-    const itemByName = new Map(registry.items.map((item) => [item.name, item]))
-
-    const uiItem = itemByName.get("responsive-context-menu")
-    expect(uiItem).toBeDefined()
-    if (!uiItem) {
-      return
-    }
-
-    expect(uiItem.type).toBe("registry:ui")
-    expect(uiItem.meta).toEqual({ base: "base", tier: 2 })
-    expect(
-      validateManifestItemMetadata(
-        uiItem,
-        "responsive-context-menu.manifest.json",
-      ),
-    ).toEqual([])
-    expect(uiItem.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(uiItem.registryDependencies).toEqual([
-      "context-menu",
-      "drawer",
-      "sheet",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/use-input-capability",
-      "Jbmanllr/shadcn-extended/responsive-action-sheet",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-      "Jbmanllr/shadcn-extended/use-responsive-surface",
-    ])
-    expect(uiItem.registryDependencies).not.toContain("dropdown-menu")
-    expect(uiItem.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/selection-commit",
-    )
-    expect(uiItem.dependencies).not.toContain("motion/react")
-
-    const demoItem = itemByName.get("responsive-context-menu-demo")
-    expect(demoItem).toBeDefined()
-    if (!demoItem) {
-      return
-    }
-
-    expect(demoItem.type).toBe("registry:component")
-    expect(demoItem.meta).toEqual({ base: "base", tier: 2 })
-    expect(
-      validateManifestItemMetadata(
-        demoItem,
-        "responsive-context-menu-demo.manifest.json",
-      ),
-    ).toEqual([])
-    expect(demoItem.registryDependencies).toEqual([
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-context-menu",
-    ])
   })
 })

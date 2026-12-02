@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -177,16 +175,5 @@ describe("ResponsivePopover SSR", () => {
 
     expect(getTriggerIdsSpy).not.toHaveBeenCalled()
     getTriggerIdsSpy.mockRestore()
-  })
-
-  it("uses ResponsiveSheetContentShell for max-h-dvh and bottom safe-area clearance on Sheet", () => {
-    const source = fs.readFileSync(
-      path.resolve(
-        process.cwd(),
-        "registry/base/ui/overlays/responsive-popover.tsx",
-      ),
-      "utf8",
-    )
-    expect(source).toContain("ResponsiveSheetContentShell")
   })
 })

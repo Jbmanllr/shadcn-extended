@@ -1369,25 +1369,22 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
         .element(page.getByRole("complementary", { name: "Panel Inspector" }))
         .toBeVisible()
       await nextFrames(3)
-      const countBeforeClose = completeCalls.length
+      expect(completeCalls).toEqual([true])
 
-      // Veto close via onOpenChange details.cancel() keeps panel open
       vetoClose = true
       actionsRef.current?.close()
       await nextFrames(3)
       await expect
         .element(page.getByRole("complementary", { name: "Panel Inspector" }))
         .toBeVisible()
-      expect(completeCalls.length).toBe(countBeforeClose)
+      expect(completeCalls).toEqual([true])
 
-      // actionsRef.current.close() closes panel and fires onOpenChangeComplete(false)
       vetoClose = false
       actionsRef.current?.close()
       await expect
         .element(page.getByRole("complementary", { name: "Panel Inspector" }))
         .not.toBeInTheDocument()
-      await expect.poll(() => completeCalls.at(-1)).toBe(false)
-      expect(completeCalls.length).toBe(countBeforeClose + 1)
+      await expect.poll(() => completeCalls).toEqual([true, false])
     } finally {
       await view.unmount()
     }

@@ -11,7 +11,6 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
   ResponsiveDialogTrigger,
-  type ResponsiveDialogContentProps,
 } from "@/components/ui/responsive-dialog"
 import {
   ResponsiveOverlayProvider,
@@ -173,12 +172,5 @@ describe("ResponsiveDialog SSR", () => {
     expect(drawerHtml).toContain('data-slot="drawer-trigger"')
     expect(drawerHtml).toContain('data-surface="drawer"')
     expect(drawerHtml).toContain('data-edge="top"')
-  })
-
-  it("exposes innerClassName on ResponsiveDialogContentProps", () => {
-    const contentProps: ResponsiveDialogContentProps = {
-      innerClassName: "gap-0 p-0",
-    }
-    expect(contentProps.innerClassName).toBe("gap-0 p-0")
   })
 })

@@ -1,8 +1,6 @@
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
 
-export { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
-
 export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,
   relManifest: string,

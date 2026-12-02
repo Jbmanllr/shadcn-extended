@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { Fragment, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
@@ -123,6 +121,26 @@ describe("resolveDrawerSnapPoints vertical-only guard", () => {
       onSnapPointChange: undefined,
       snapToSequentialPoints: undefined,
     })
+
+    // Uncontrolled snap points preserve `defaultSnapPoint` across vertical <-> horizontal morphs
+    // so Base UI's `useControlled` does not warn when resizing.
+    const uncontrolledRightResult = resolveDrawerSnapPoints(
+      {
+        snapPoints: [0.4, 1],
+        defaultSnapPoint: 0.4,
+        onSnapPointChange,
+        snapToSequentialPoints: true,
+      },
+      compiled.table.md,
+      compiled,
+    )
+    expect(uncontrolledRightResult.snapPointsProps).toEqual({
+      snapPoints: undefined,
+      snapPoint: undefined,
+      defaultSnapPoint: 0.4,
+      onSnapPointChange: undefined,
+      snapToSequentialPoints: undefined,
+    })
   })
 
   it("strips snapPoints* and flags a warning strictly when NO configured Breakpoint resolves to a vertical Drawer edge", () => {
@@ -232,7 +250,7 @@ describe("useResponsiveOverlayController SSR", () => {
     expect(withHandle).toContain('data-open="false"')
   })
 
-  it("supports transformResolved and resolvedOverride cleanly on SSR", () => {
+  it("supports transformResolved cleanly on SSR", () => {
     function TransformProbe() {
       const controller = useResponsiveOverlayController<
         "hover-card" | "drawer" | "sheet",
@@ -265,28 +283,9 @@ describe("useResponsiveOverlayController SSR", () => {
       )
     }
 
-    function OverrideProbe() {
-      const controller = useResponsiveOverlayController({
-        responsive: "md",
-        nativeSurface: "dialog",
-        resolvedOverride: { surface: "sheet", edge: "left" },
-        defaultModal: true,
-      })
-      return (
-        <output
-          data-surface={controller.resolved.surface}
-          data-edge={controller.contextValue.state.edge ?? "none"}
-        />
-      )
-    }
-
     const transformedHtml = renderToString(<TransformProbe />)
     expect(transformedHtml).toContain('data-surface="popover"')
     expect(transformedHtml).toContain('data-modal="false"')
-
-    const overrideHtml = renderToString(<OverrideProbe />)
-    expect(overrideHtml).toContain('data-surface="sheet"')
-    expect(overrideHtml).toContain('data-edge="left"')
   })
 })
 
@@ -543,20 +542,5 @@ describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygien
     expect(html).toContain('data-has-title="false"')
     expect(html).toContain('data-title-id="none"')
     expect(html).toContain('data-has-adapter="true"')
-  })
-
-  it("documents the shadcn-ui/ui#12665 Drawer close-hang CSS rule in responsive-overlay.manifest.json", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/ui/foundation/responsive-overlay.manifest.json",
-    )
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly docs: string
-    }
-
-    expect(manifest.docs).toContain(
-      '[data-slot="drawer-popup"][data-ending-style]',
-    )
-    expect(manifest.docs).toContain("shadcn-ui/ui#12665")
   })
 })

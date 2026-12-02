@@ -474,6 +474,7 @@ export function createResponsiveMenuParts<
         variant={variant}
         disabled={effectiveDisabled}
         closeOnClick={closeOnClick}
+        data-label={label}
         onClick={onClick}
         className={className}
         style={style}
@@ -540,6 +541,7 @@ export function createResponsiveMenuParts<
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
+        data-label={label}
         onClick={onClick}
         render={render}
         className={className}
@@ -639,6 +641,7 @@ export function createResponsiveMenuParts<
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
+        data-label={label}
         onClick={onClick}
         render={render}
         className={className}
@@ -791,6 +794,7 @@ export function createResponsiveMenuParts<
         ref={elementRef}
         inset={inset}
         disabled={effectiveDisabled}
+        data-label={label}
         onClick={onClick}
         render={render}
         className={className}

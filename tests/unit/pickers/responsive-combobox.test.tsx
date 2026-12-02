@@ -29,7 +29,6 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 
 interface FrameworkOption {
   readonly id: string
@@ -145,41 +144,6 @@ describe("ResponsiveCombobox SSR", () => {
   it("renders ResponsiveComboboxDemo cleanly on the server", () => {
     const html = renderToString(<ResponsiveComboboxDemo />)
     expect(html).toContain("Next.js")
-  })
-})
-
-describe("Ticket #47 registry manifest metadata & dependencies", () => {
-  it("declares exact dependencies and meta for responsive-combobox and responsive-combobox-demo", () => {
-    const registry = assembleRegistryObject()
-    const byName = new Map(registry.items.map((item) => [item.name, item]))
-
-    const comboboxItem = byName.get("responsive-combobox")
-    const demoItem = byName.get("responsive-combobox-demo")
-
-    expect(comboboxItem).toBeDefined()
-    expect(demoItem).toBeDefined()
-
-    expect(comboboxItem?.type).toBe("registry:ui")
-    expect(comboboxItem?.meta).toEqual({ base: "base", tier: 2 })
-    expect(comboboxItem?.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
-    expect(comboboxItem?.registryDependencies).toEqual([
-      "drawer",
-      "sheet",
-      "input-group",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/use-input-capability",
-      "Jbmanllr/shadcn-extended/selection-commit",
-      "Jbmanllr/shadcn-extended/responsive-picker-frame",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-
-    expect(demoItem?.type).toBe("registry:component")
-    expect(demoItem?.meta).toEqual({ base: "base", tier: 2 })
   })
 })
 
@@ -403,33 +367,7 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(chipsHtml).toContain("after:-inset-2")
   })
 
-  it("separates Pattern B clearSearchLabel ('Clear search') from clearLabel ('Clear selection') and styles in-content InputGroup directly", () => {
-    const patternBNativeHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="lg">
-        <ResponsiveCombobox
-          items={FRAMEWORK_ITEMS}
-          defaultValue="vite"
-          inputValue="vi"
-          open
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
-        >
-          <ResponsiveComboboxTrigger>
-            <ResponsiveComboboxValue placeholder="Choose..." />
-          </ResponsiveComboboxTrigger>
-          <ResponsiveComboboxContent>
-            <ResponsiveComboboxInput
-              placeholder="Filter..."
-              showClear
-              clearLabel="Clear selection"
-            />
-          </ResponsiveComboboxContent>
-        </ResponsiveCombobox>
-      </ResponsiveProvider>,
-    )
-
-    expect(patternBNativeHtml).toContain("Vite")
-
-    // Sheet header reserves right clearance for the close button without pb-2 override on SheetHeader.
+  it("reserves right clearance in Sheet header without adding pb-2 override", () => {
     const sheetHeaderHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="sm">
         <ResponsiveCombobox

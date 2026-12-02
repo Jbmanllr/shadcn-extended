@@ -13,8 +13,8 @@ import {
   type RefObject,
 } from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
@@ -32,7 +32,6 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import {
-  Drawer,
   DrawerClose,
   DrawerDescription,
   DrawerFooter,
@@ -41,6 +40,9 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  getDrawerPrimitiveHandle,
+  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
@@ -55,7 +57,6 @@ import {
   useSyncOverlayPrimitiveHandle,
 } from "@/components/ui/responsive-overlay"
 import {
-  Sheet,
   SheetClose,
   SheetDescription,
   SheetFooter,
@@ -245,17 +246,14 @@ function ResponsiveAlertDialog<
         )
       : undefined
 
-  const drawerHandle =
-    handle !== undefined && resolved.surface === "drawer"
-      ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle(),
-        )
-      : undefined
-
-  const sheetHandle =
-    handle !== undefined && resolved.surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
+  const drawerHandle = getDrawerPrimitiveHandle(
+    handle,
+    resolved.surface === "drawer",
+  )
+  const sheetHandle = getSheetPrimitiveHandle(
+    handle,
+    resolved.surface === "sheet",
+  )
 
   const activePrimitiveHandle =
     alertDialogHandle ?? drawerHandle ?? sheetHandle ?? null
@@ -293,36 +291,27 @@ function ResponsiveAlertDialog<
         >
           {renderedChildren}
         </AlertDialog>
-      ) : resolved.surface === "drawer" ? (
-        <Drawer
-          open={controller.open}
-          modal={true}
-          swipeDirection={resolved.swipeDirection}
-          showSwipeHandle={false}
-          disablePointerDismissal={true}
-          onOpenChange={guardedOnOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={controller.actionsRef}
-          handle={drawerHandle}
-          triggerId={controller.triggerId}
-          defaultTriggerId={defaultTriggerId}
-        >
-          {renderedChildren}
-        </Drawer>
       ) : (
-        <Sheet
+        <ResponsiveAdaptedOverlayRoot
+          surface={resolved.surface}
           open={controller.open}
           modal={true}
-          disablePointerDismissal={true}
+          swipeDirection={
+            resolved.surface === "drawer" ? resolved.swipeDirection : undefined
+          }
+          showSwipeHandle={false}
+          drawerDisablePointerDismissal={true}
+          sheetDisablePointerDismissal={true}
           onOpenChange={guardedOnOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
           actionsRef={controller.actionsRef}
-          handle={sheetHandle}
+          drawerHandle={drawerHandle}
+          sheetHandle={sheetHandle}
           triggerId={controller.triggerId}
           defaultTriggerId={defaultTriggerId}
         >
           {renderedChildren}
-        </Sheet>
+        </ResponsiveAdaptedOverlayRoot>
       )}
     </ResponsiveOverlayProvider>
   )
@@ -383,17 +372,11 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
   }
 
   if (surface === "drawer") {
-    const drawerHandle =
-      handle !== undefined
-        ? handle.getPrimitiveHandle("drawer", () =>
-            DrawerPrimitive.createHandle(),
-          )
-        : undefined
     return (
       <DrawerTrigger
         ref={mergedTriggerRef}
         id={resolvedId}
-        handle={drawerHandle}
+        handle={getDrawerPrimitiveHandle(handle, true)}
         payload={payload}
         data-surface="drawer"
         data-edge={edge}
@@ -402,15 +385,11 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
     )
   }
 
-  const sheetHandle =
-    handle !== undefined
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
   return (
     <SheetTrigger
       ref={mergedTriggerRef}
       id={resolvedId}
-      handle={sheetHandle}
+      handle={getSheetPrimitiveHandle(handle, true)}
       payload={payload}
       data-surface="sheet"
       data-edge={edge}
@@ -512,6 +491,7 @@ function ResponsiveAlertDialogContent({
         finalFocus={finalFocus}
         componentName="ResponsiveAlertDialog"
         data-size={size}
+        // Suppress Base UI Drawer swipe gestures; post-spread role enforces alertdialog semantics.
         data-base-ui-swipe-ignore=""
         className={cn("group/alert-dialog-content", className)}
         {...props}
@@ -612,36 +592,22 @@ function ResponsiveAlertDialogMedia({
   ...props
 }: ResponsiveAlertDialogMediaProps) {
   const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
-
-  if (state.surface === "drawer") {
-    return (
-      <AlertDialogMedia
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={cn(
-          "group-data-[swipe-axis=y]/drawer-popup:mx-auto",
-          className,
-        )}
-        {...props}
-      />
-    )
-  }
-
-  if (state.surface === "sheet") {
-    return (
-      <AlertDialogMedia
-        data-surface="sheet"
-        data-edge={state.edge ?? "right"}
-        className={className}
-        {...props}
-      />
-    )
-  }
+  const edge =
+    state.surface === "drawer"
+      ? (state.edge ?? "bottom")
+      : state.surface === "sheet"
+        ? (state.edge ?? "right")
+        : undefined
 
   return (
     <AlertDialogMedia
-      data-surface="alert-dialog"
-      className={className}
+      data-surface={state.surface}
+      data-edge={edge}
+      className={cn(
+        state.surface === "drawer" &&
+          "group-data-[swipe-axis=y]/drawer-popup:mx-auto",
+        className,
+      )}
       {...props}
     />
   )

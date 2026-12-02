@@ -130,10 +130,6 @@ export function resolveMenuSurfaceAttrs(
   }
 }
 
-// ---------------------------------------------------------------------------
-// Sheet Drill-down Escape Interception, Controller Bridge & Lifecycle Hooks
-// ---------------------------------------------------------------------------
-
 export interface ActionSheetEscapeDismissTarget<
   TDetails extends ResponsiveOverlayChangeEventDetails =
     ResponsiveOverlayChangeEventDetails,
@@ -364,10 +360,6 @@ export function useNestedDrawerFinalFocus({
 const ActionSheetDrilldownBridgeContext =
   createContext<ActionSheetDrilldownController | null>(null)
 
-// ---------------------------------------------------------------------------
-// ResponsiveMenuContext (layered over ResponsiveOverlayContext)
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveMenuState<S extends string = string> {
   readonly surface: S
   readonly edge: EdgeDirection | undefined
@@ -386,8 +378,9 @@ export interface ResponsiveMenuContextValue<S extends string = string> {
   readonly actions: ResponsiveMenuActions
 }
 
-export const ResponsiveMenuContext =
-  createContext<ResponsiveMenuContextValue | null>(null)
+const ResponsiveMenuContext = createContext<ResponsiveMenuContextValue | null>(
+  null,
+)
 
 export function useResponsiveMenu<
   S extends string = string,
@@ -505,10 +498,6 @@ export function ResponsiveMenuProvider<S extends string = string>({
   return content
 }
 
-// ---------------------------------------------------------------------------
-// ActionSheetDrilldownProvider (Single-portal Sheet drill-down stack)
-// ---------------------------------------------------------------------------
-
 export interface ActionSheetDrilldownEntry {
   readonly id: string
   readonly title: string
@@ -567,16 +556,6 @@ interface ActionSheetDrilldownStableValue {
 
 export const ActionSheetDrilldownStableContext =
   createContext<ActionSheetDrilldownStableValue | null>(null)
-
-export function useActionSheetDrilldown(): ActionSheetDrilldownContextValue {
-  const context = use(ActionSheetDrilldownContext)
-  if (context === null) {
-    throw new Error(
-      "useActionSheetDrilldown must be used within an ActionSheetDrilldownProvider.",
-    )
-  }
-  return context
-}
 
 export function useOptionalActionSheetDrilldown(): ActionSheetDrilldownContextValue | null {
   return use(ActionSheetDrilldownContext)

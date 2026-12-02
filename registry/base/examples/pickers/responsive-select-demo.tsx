@@ -108,11 +108,6 @@ function renderRegionIcon(group: RegionOption["group"]) {
   return <GlobeIcon />
 }
 
-/**
- * Runnable demo showcasing `ResponsiveSelect` for long-list rich rows
- * (icon + subtitle), single and `multiple` selection (staged on Drawer/Sheet),
- * and native HTML `<form>` submission + reset integration.
- */
 export function ResponsiveSelectDemo() {
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null)
   const id = useId()

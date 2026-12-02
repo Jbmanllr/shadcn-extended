@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite"
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
-const ALIAS_ROOTS: ReadonlyArray<{
+export const ALIAS_ROOTS: ReadonlyArray<{
   prefix: string
   directories: readonly string[]
 }> = [

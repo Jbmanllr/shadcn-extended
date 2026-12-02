@@ -32,7 +32,7 @@ import {
   type ResponsiveContextMenuActions,
 } from "@/components/ui/responsive-context-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { runAxe } from "../../setup/axe"
+import { runPortalAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
   emulateFineDesktop,
@@ -53,10 +53,6 @@ async function rightClickElement(element: Element): Promise<void> {
       clientY,
     }),
   )
-}
-
-async function runContextMenuAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
 }
 
 afterEach(async () => {
@@ -612,7 +608,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
         ?.value,
     ).toBe("edited-before-open")
 
-    const axeHybrid = await runContextMenuAxe()
+    const axeHybrid = await runPortalAxe()
     expect(axeHybrid.violations).toEqual([])
 
     // Dismiss via Escape -> restores finalFocus to MobileTrigger and preserves Trigger child state.
@@ -768,7 +764,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     ).toBe(true)
     expect(window.getComputedStyle(nativeShortcut).display).not.toBe("none")
 
-    const axeNative = await runContextMenuAxe()
+    const axeNative = await runPortalAxe()
     expect(axeNative.violations).toEqual([])
 
     // Checkbox & Radio keep menu open (closeOnClick default false).
@@ -821,7 +817,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       document.querySelectorAll('[data-slot="sheet-overlay"]').length,
     ).toBe(1)
 
-    const axeSheet = await runContextMenuAxe()
+    const axeSheet = await runPortalAxe()
     expect(axeSheet.violations).toEqual([])
 
     // First Escape pops one drill-down level without closing the Sheet.
@@ -873,7 +869,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .element(page.getByRole("menuitemcheckbox", { name: "Starred" }))
       .toHaveAttribute("aria-checked", "false")
 
-    const axeDrawer = await runContextMenuAxe()
+    const axeDrawer = await runPortalAxe()
     expect(axeDrawer.violations).toEqual([])
 
     // Nested Drawer Sub stacking -> clicking nested item invokes closeAll() and closes both Drawers.
@@ -909,7 +905,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .toBeVisible()
 
     await page.getByRole("menuitemcheckbox", { name: "Pin to top" }).click()
-    const axeDesktopDemo = await runContextMenuAxe()
+    const axeDesktopDemo = await runPortalAxe()
     expect(axeDesktopDemo.violations).toEqual([])
     await desktopView.unmount()
 
@@ -923,7 +919,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .element(page.getByRole("dialog", { name: "Invoice #2048 Actions" }))
       .toBeVisible()
 
-    const axeMobileDemo = await runContextMenuAxe()
+    const axeMobileDemo = await runPortalAxe()
     expect(axeMobileDemo.violations).toEqual([])
     await mobileView.unmount()
   })

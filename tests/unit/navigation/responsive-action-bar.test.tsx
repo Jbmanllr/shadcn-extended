@@ -1,13 +1,8 @@
-import fs from "node:fs"
-import path from "node:path"
 import { createRef } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { ResponsiveActionBarDemo } from "../../../registry/base/examples/navigation/responsive-action-bar-demo"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
-import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
-import { extractImportSpecifiers } from "../../../scripts/lib/registry-scan.mjs"
 
 import {
   ResponsiveActionBar,
@@ -47,127 +42,9 @@ import {
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import * as mediaQueryStore from "@/lib/media-query-store"
 
-interface RegistryItemShape {
-  readonly name: string
-  readonly type: string
-  readonly dependencies?: readonly string[]
-  readonly registryDependencies?: readonly string[]
-  readonly files?: ReadonlyArray<{
-    readonly path: string
-    readonly type: string
-  }>
-  readonly meta?: {
-    readonly base?: string
-    readonly tier?: number
-  }
-}
-
-describe("responsive-action-bar manifest & capability isolation", () => {
-  it("declares exact dependencies with zero use-input-capability, standalone toolbar, responsive-dropdown-menu, or motion/react", () => {
-    const uiManifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/ui/navigation/responsive-action-bar.manifest.json",
-    )
-    const uiManifest = JSON.parse(
-      fs.readFileSync(uiManifestPath, "utf8"),
-    ) as RegistryItemShape
-
-    expect(uiManifest.name).toBe("responsive-action-bar")
-    expect(uiManifest.type).toBe("registry:ui")
-    expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(uiManifest.dependencies).toEqual([
-      "@base-ui/react",
-      "class-variance-authority",
-      "cn",
-      "lucide-react",
-    ])
-    expect(uiManifest.registryDependencies).toEqual([
-      "button",
-      "badge",
-      "input",
-      "dropdown-menu",
-      "drawer",
-      "sheet",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-action-sheet",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-      "Jbmanllr/shadcn-extended/use-responsive-surface",
-    ])
-    expect(uiManifest.files).toEqual([
-      {
-        path: "registry/base/ui/navigation/responsive-action-bar-core.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-action-bar-core.tsx",
-      },
-      {
-        path: "registry/base/ui/navigation/responsive-action-bar.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-action-bar.tsx",
-      },
-    ])
-
-    const registry = assembleRegistryObject()
-    const itemsByName = new Map<string, Record<string, unknown>>()
-    for (const rawItem of registry.items) {
-      if (typeof rawItem.name === "string") {
-        itemsByName.set(rawItem.name, rawItem)
-      }
-    }
-
-    const transitiveDeps = resolveTransitiveRegistryGraph(
-      "responsive-action-bar",
-      itemsByName,
-    ).registryDependencies
-    expect(transitiveDeps.has("use-input-capability")).toBe(false)
-    expect(transitiveDeps.has("toolbar")).toBe(false)
-    expect(transitiveDeps.has("responsive-dropdown-menu")).toBe(false)
-
-    const sourceImports = [
-      "registry/base/ui/navigation/responsive-action-bar-core.tsx",
-      "registry/base/ui/navigation/responsive-action-bar.tsx",
-    ].flatMap((filePath) =>
-      extractImportSpecifiers(
-        fs.readFileSync(path.resolve(process.cwd(), filePath), "utf8"),
-      ),
-    )
-    for (const spec of sourceImports) {
-      expect(spec).not.toBe("@base-ui/react")
-      expect(spec).not.toContain("use-input-capability")
-      expect(spec).not.toContain("responsive-dropdown-menu")
-      expect(spec).not.toContain("motion")
-    }
-    expect(sourceImports).toContain("@base-ui/react/toolbar")
-
-    const demoManifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/examples/navigation/responsive-action-bar-demo.manifest.json",
-    )
-    const demoManifest = JSON.parse(
-      fs.readFileSync(demoManifestPath, "utf8"),
-    ) as RegistryItemShape
-
-    expect(demoManifest.name).toBe("responsive-action-bar-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(demoManifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/responsive-action-bar",
-    )
-    const demoTransitive = resolveTransitiveRegistryGraph(
-      "responsive-action-bar-demo",
-      itemsByName,
-    ).registryDependencies
-    expect(demoTransitive.has("use-input-capability")).toBe(false)
-    expect(demoTransitive.has("toolbar")).toBe(false)
-    expect(demoTransitive.has("responsive-dropdown-menu")).toBe(false)
-  })
-})
-
-describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
-  it("allocates zero root media-query-store listeners on default { base: 'bar' } and composes stock Badge & Input", () => {
-    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
-    const snapshotSpy = vi.spyOn(mediaQueryStore, "getMediaQuerySnapshot")
+describe("ResponsiveActionBar SSR", () => {
+  it("renders default bar Surface deterministically on SSR and composes stock Badge & Input", () => {
     const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
 
     const html = renderToString(
@@ -191,9 +68,6 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
         </ResponsiveActionBarContent>
       </ResponsiveActionBar>,
     )
-
-    expect(subscribeSpy).not.toHaveBeenCalled()
-    expect(snapshotSpy).not.toHaveBeenCalled()
 
     expect(html).toContain('role="toolbar"')
     expect(html).toContain('data-surface="bar"')

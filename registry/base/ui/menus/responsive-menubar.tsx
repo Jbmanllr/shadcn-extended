@@ -23,7 +23,7 @@ import { cn } from "cn"
 import { MenuIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -76,6 +76,7 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
+  ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   toBooleanModal,
   useAccessibleDialogNameWarning,
@@ -84,9 +85,10 @@ import {
   useResponsiveOverlayController,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { Sheet, SheetTrigger } from "@/components/ui/sheet"
+import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -100,10 +102,7 @@ export type ResponsiveMenubarChangeEventDetails =
   | DrawerPrimitive.Root.ChangeEventDetails
   | DialogPrimitive.Root.ChangeEventDetails
 
-export interface ResponsiveMenubarActions {
-  readonly unmount: () => void
-  readonly close: () => void
-}
+export type ResponsiveMenubarActions = ResponsiveOverlayPrimitiveActions
 
 export type ResponsiveMenubarDrawerProps = ResponsiveDrawerOptions
 
@@ -157,20 +156,6 @@ export interface ResponsiveMenubarProps<
   readonly children?: ReactNode
 }
 
-/**
- * 3-way responsive menubar adapting across `"menubar"` Native Surface, Action
- * Sheet Drawer, and Action Sheet Sheet while wrapping unmodified host
- * shadcn/ui Base UI `Menubar`, `Drawer`, `Sheet`, and `Button` primitives.
- *
- * - Never mounts `@base-ui/react/menu` or `@base-ui/react/menubar` on Drawer
- *   or Sheet Surfaces.
- * - Delegates both top-level `Menu`/`Trigger`/`Content` (Depth 1) and nested
- *   `Sub`/`SubTrigger`/`SubContent` (Depth 2+) to Tier 1
- *   `responsive-action-sheet`.
- * - Adapts touch row sizing (`pointer-coarse:min-h-11` on `"menubar"`,
- *   `min-h-11` on Drawer/Sheet) and `Shortcut` visibility purely via CSS
- *   (zero `use-input-capability` dependency).
- */
 export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   responsive,
   open: openProp,
@@ -253,8 +238,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     }
   }
 
-  // Reset open Sheet drill-down levels strictly on live Breakpoint Surface swaps
-  // (never on initial mount, preserving `defaultOpen`/`open={true}` menus).
   useSafeDrilldownReset(drilldownController, surface)
 
   const trimmedMenuLabel = menuLabel.trim()
@@ -272,21 +255,15 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     componentName: "ResponsiveMenubar",
   })
 
-  const { handleSheetOpenChange } = useMenuAdaptedOpenChangeHandlers<
-    DrawerPrimitive.Root.ChangeEventDetails,
-    DialogPrimitive.Root.ChangeEventDetails
-  >({
-    disabled,
-    drilldownController,
-    onOpenChange: controllerOnOpenChange,
-  })
-
-  const attachTriggerRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
+  const { handleDrawerOpenChange, handleSheetOpenChange } =
+    useMenuAdaptedOpenChangeHandlers<
+      DrawerPrimitive.Root.ChangeEventDetails,
+      DialogPrimitive.Root.ChangeEventDetails
+    >({
+      disabled,
+      drilldownController,
+      onOpenChange: controllerOnOpenChange,
+    })
 
   const triggerElement = overlayTrigger ?? (
     <Button variant="outline" size="lg" className="min-h-11">
@@ -298,8 +275,8 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   const triggerDisabledProp = disabled ? true : undefined
   const showCloseButton =
     showCloseButtonProp ?? sheetProps?.showCloseButton ?? true
-  const drawerEdge: EdgeDirection = edge ?? "bottom"
-  const sheetEdge: EdgeDirection = edge ?? "right"
+  const adaptedEdge: EdgeDirection =
+    edge ?? (surface === "sheet" ? "right" : "bottom")
 
   const menubarAriaProps = {
     ...(effectiveAriaLabel !== undefined
@@ -314,7 +291,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     <ActionSheetSurfaceContent
       ref={popupRef}
       showCloseButton={showCloseButton}
-      defaultAriaLabel={hasMenuLabel ? trimmedMenuLabel : ""}
+      defaultAriaLabel={hasMenuLabel ? trimmedMenuLabel : undefined}
       loopFocus={loopFocus}
       componentName="ResponsiveMenubar"
       innerDataSlot="responsive-menubar-inner"
@@ -334,13 +311,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       <ResponsiveOverlayProvider value={controller.contextValue}>
         <ResponsiveMenuProvider
           surface={surface}
-          edge={
-            surface === "drawer"
-              ? drawerEdge
-              : surface === "sheet"
-                ? sheetEdge
-                : undefined
-          }
+          edge={surface === "menubar" ? undefined : adaptedEdge}
           open={surface === "menubar" ? false : adaptedOpen}
           loopFocus={loopFocus}
           closeAll={closeOverlay}
@@ -363,65 +334,56 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
             >
               {children}
             </Menubar>
-          ) : surface === "drawer" ? (
-            <Drawer
-              open={adaptedOpen}
-              modal={controller.modal}
-              swipeDirection={resolved.swipeDirection}
-              showSwipeHandle={drawerProps?.showSwipeHandle}
-              disablePointerDismissal={drawerProps?.disablePointerDismissal}
-              onOpenChange={controllerOnOpenChange}
-              onOpenChangeComplete={onOpenChangeComplete}
-              actionsRef={controller.actionsRef}
-              {...controller.snapPointsProps}
-            >
-              <div
-                ref={ref}
-                data-slot="responsive-menubar"
-                data-surface="drawer"
-                data-edge={drawerEdge}
-                data-disabled={disabled ? "" : undefined}
-                className={cn("inline-flex items-center", className)}
-                {...props}
-              >
-                <DrawerTrigger
-                  ref={attachTriggerRef}
-                  disabled={triggerDisabledProp}
-                  data-surface="drawer"
-                  data-edge={drawerEdge}
-                  render={triggerElement}
-                />
-              </div>
-              {actionSheetContent}
-            </Drawer>
           ) : (
-            <Sheet
+            <ResponsiveAdaptedOverlayRoot
+              surface={surface}
               open={adaptedOpen}
               modal={controller.modal}
-              disablePointerDismissal={sheetProps?.disablePointerDismissal}
-              onOpenChange={handleSheetOpenChange}
+              swipeDirection={
+                resolved.surface === "drawer"
+                  ? resolved.swipeDirection
+                  : undefined
+              }
+              showSwipeHandle={drawerProps?.showSwipeHandle}
+              drawerDisablePointerDismissal={
+                drawerProps?.disablePointerDismissal
+              }
+              sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+              onDrawerOpenChange={handleDrawerOpenChange}
+              onSheetOpenChange={handleSheetOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}
+              snapPointsProps={controller.snapPointsProps}
             >
               <div
                 ref={ref}
                 data-slot="responsive-menubar"
-                data-surface="sheet"
-                data-edge={sheetEdge}
+                data-surface={surface}
+                data-edge={adaptedEdge}
                 data-disabled={disabled ? "" : undefined}
                 className={cn("inline-flex items-center", className)}
                 {...props}
               >
-                <SheetTrigger
-                  ref={attachTriggerRef}
-                  disabled={triggerDisabledProp}
-                  data-surface="sheet"
-                  data-edge={sheetEdge}
-                  render={triggerElement}
-                />
+                {surface === "drawer" ? (
+                  <DrawerTrigger
+                    ref={setTriggerElement}
+                    disabled={triggerDisabledProp}
+                    data-surface="drawer"
+                    data-edge={adaptedEdge}
+                    render={triggerElement}
+                  />
+                ) : (
+                  <SheetTrigger
+                    ref={setTriggerElement}
+                    disabled={triggerDisabledProp}
+                    data-surface="sheet"
+                    data-edge={adaptedEdge}
+                    render={triggerElement}
+                  />
+                )}
               </div>
               {actionSheetContent}
-            </Sheet>
+            </ResponsiveAdaptedOverlayRoot>
           )}
         </ResponsiveMenuProvider>
       </ResponsiveOverlayProvider>
@@ -518,10 +480,6 @@ export function ResponsiveMenubarMenu({
 
 export type ResponsiveMenubarPortalProps = MenuPrimitive.Portal.Props
 
-/**
- * Delegates to host `MenubarPortal` on `"menubar"` and passes children through
- * as a Fragment on Drawer and Sheet Surfaces.
- */
 export function ResponsiveMenubarPortal({
   children,
   ...props

@@ -1,6 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -27,11 +24,6 @@ import {
   type SelectionCommitContextValue,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
-
-const rootDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-)
 
 describe("selection-commit resolveCommitMode", () => {
   it("resolves scalar commitMode across all Surfaces", () => {
@@ -324,58 +316,5 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     )
     expect(html).toContain("Dismiss")
     expect(html).toContain("Save")
-  })
-
-  it("contains zero useEffect calls and zero unsafe valueProp casts in selection-commit.tsx", () => {
-    const source = fs.readFileSync(
-      path.join(rootDir, "registry/base/ui/foundation/selection-commit.tsx"),
-      "utf8",
-    )
-    const codeWithoutComments = source
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/\/\/.*$/gm, "")
-    expect(codeWithoutComments).not.toMatch(/\buse(?:Layout)?Effect\b/)
-    expect(codeWithoutComments).not.toContain("valueProp as T")
-  })
-
-  it("enforces strict capability isolation between responsive-picker-frame and selection-commit manifests", () => {
-    const frameManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          rootDir,
-          "registry/base/ui/foundation/responsive-picker-frame.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      dependencies: string[]
-      registryDependencies: string[]
-    }
-    expect(frameManifest.dependencies).toEqual(["cn"])
-    expect(frameManifest.registryDependencies).toEqual([
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-    expect(frameManifest.registryDependencies).not.toContain("button")
-    expect(frameManifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/selection-commit",
-    )
-
-    const commitManifest = JSON.parse(
-      fs.readFileSync(
-        path.join(
-          rootDir,
-          "registry/base/ui/foundation/selection-commit.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      dependencies: string[]
-      registryDependencies: string[]
-    }
-    expect(commitManifest.dependencies).toEqual(["cn"])
-    expect(commitManifest.registryDependencies).toEqual([
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
   })
 })

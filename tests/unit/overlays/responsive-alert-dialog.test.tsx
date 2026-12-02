@@ -1,7 +1,5 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import {
   ResponsiveAlertDialog,
@@ -14,6 +12,7 @@ import {
   ResponsiveAlertDialogMedia,
   ResponsiveAlertDialogTitle,
   ResponsiveAlertDialogTrigger,
+  type ResponsiveAlertDialogProps,
 } from "@/components/ui/responsive-alert-dialog"
 import {
   ResponsiveOverlayProvider,
@@ -178,64 +177,13 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
     expect(html).not.toContain('data-edge="right"')
   })
 
-  it("declares exact capability-isolated dependencies with zero use-input-capability and zero icon library dependency", () => {
-    const manifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/ui/overlays/responsive-alert-dialog.manifest.json",
-    )
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly meta: { readonly base: string; readonly tier: number }
-    }
-
-    expect(manifest.name).toBe("responsive-alert-dialog")
-    expect(manifest.type).toBe("registry:ui")
-    expect(manifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(manifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(manifest.registryDependencies).toEqual([
-      "alert-dialog",
-      "drawer",
-      "sheet",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-    expect(manifest.registryDependencies.join(",")).not.toContain(
-      "use-input-capability",
-    )
-    expect(manifest.dependencies.join(",")).not.toContain("lucide-react")
-
-    const demoManifestPath = path.resolve(
-      process.cwd(),
-      "registry/base/examples/overlays/responsive-alert-dialog-demo.manifest.json",
-    )
-    const demoManifest = JSON.parse(
-      fs.readFileSync(demoManifestPath, "utf8"),
-    ) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly meta: { readonly base: string; readonly tier: number }
-    }
-
-    expect(demoManifest.name).toBe("responsive-alert-dialog-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(demoManifest.dependencies).toEqual(["lucide-react"])
-    expect(demoManifest.registryDependencies).toEqual([
-      "button",
-      "field",
-      "input",
-      "spinner",
-      "Jbmanllr/shadcn-extended/responsive-alert-dialog",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-    ])
-    expect(demoManifest.registryDependencies.join(",")).not.toContain(
-      "use-input-capability",
-    )
+  it("omits dismissal opt-out props from public ResponsiveAlertDialogProps type", () => {
+    type Keys = keyof ResponsiveAlertDialogProps
+    expectTypeOf<"modal">().not.toExtend<Keys>()
+    expectTypeOf<"disablePointerDismissal">().not.toExtend<Keys>()
+    expectTypeOf<"showCloseButton">().not.toExtend<Keys>()
+    expectTypeOf<"drawerProps">().not.toExtend<Keys>()
+    expectTypeOf<"sheetProps">().not.toExtend<Keys>()
+    expectTypeOf<"snapPoints">().not.toExtend<Keys>()
   })
 })

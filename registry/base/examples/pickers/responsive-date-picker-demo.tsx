@@ -25,11 +25,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
-/**
- * Runnable demo showcasing `ResponsiveDatePicker` with composable presets,
- * `captionLayout="dropdown"`, and live Breakpoint adaptation across Drawer
- * (`< sm`), Sheet (`sm` to `< lg`), and Popover Native Surface (`>= lg`).
- */
 export function ResponsiveDatePickerDemo() {
   const [date, setDate] = useState<Date | undefined>(undefined)
 

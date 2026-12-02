@@ -127,10 +127,6 @@ type NavigationLandmarkProps = Omit<
   | "className"
 >
 
-// ---------------------------------------------------------------------------
-// Hoisted Shared Class Tokens
-// ---------------------------------------------------------------------------
-
 const ACCORDION_CONTENT_CLASS =
   "w-full max-w-full overflow-x-clip px-2 pb-2 [&>*]:max-w-full [&_a]:no-underline"
 
@@ -141,10 +137,6 @@ const ADAPTED_LINK_IN_CONTENT_CLASS = `${ADAPTED_LINK_BASE_CLASS} rounded-md p-2
 const ADAPTED_LINK_TOP_LEVEL_CLASS = `${ADAPTED_LINK_BASE_CLASS} rounded-lg px-3 py-2 font-medium`
 
 const EMPTY_NAV_PROPS: NavigationLandmarkProps = Object.freeze({})
-
-// ---------------------------------------------------------------------------
-// Split Contexts (Stable Surface/Actions vs Volatile Open/Value vs Landmark)
-// ---------------------------------------------------------------------------
 
 export interface NavigationDrilldownStrategy {
   readonly controller: ActionSheetDrilldownController
@@ -222,10 +214,6 @@ export function useRequiredContext<T>(
   }
   return value
 }
-
-// ---------------------------------------------------------------------------
-// Pure Helpers & Shared Hooks
-// ---------------------------------------------------------------------------
 
 function normalizeScalarValue(value: unknown): string | null {
   return value === null || value === undefined || value === ""
@@ -380,10 +368,6 @@ function useNavigationSectionValue({
     setValue,
   }
 }
-
-// ---------------------------------------------------------------------------
-// Root Props & Shared Core Root
-// ---------------------------------------------------------------------------
 
 export type ResponsiveNavigationMenuDrawerProps = ResponsiveDrawerOptions
 export type ResponsiveNavigationMenuSheetProps = ResponsiveSheetOptions
@@ -865,12 +849,6 @@ export function NestedNavigationMenuRoot<
   )
 }
 
-/**
- * Default 3-way responsive navigation menu adapting across `"navigation-menu"`,
- * Drawer, and Sheet. Renders unmodified host `Accordion` (`multiple={false}`,
- * `<ul>`/`<li>` inside `<nav>`) on adapted Surfaces and keeps drill-down code
- * tree-shakable for Accordion-only consumers.
- */
 export function ResponsiveNavigationMenu<
   TBreakpoint extends string = Breakpoint,
 >(props: ResponsiveNavigationMenuProps<TBreakpoint>) {
@@ -897,10 +875,6 @@ export function ResponsiveNavigationMenu<
   )
 }
 
-// ---------------------------------------------------------------------------
-// MobileTrigger
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveNavigationMenuMobileTriggerProps extends Omit<
   ComponentProps<"button">,
   "className" | "style" | "ref"
@@ -912,11 +886,6 @@ export interface ResponsiveNavigationMenuMobileTriggerProps extends Omit<
   readonly render?: NavigationRenderProp
 }
 
-/**
- * Trigger control for adapted Drawer and Sheet Surfaces. Renders `null` on the
- * `"navigation-menu"` Native Surface and captures `triggerRef` for `finalFocus`
- * restoration across Surface swaps and `closeAll()`.
- */
 export function ResponsiveNavigationMenuMobileTrigger({
   ref,
   ...props
@@ -954,10 +923,6 @@ export function ResponsiveNavigationMenuMobileTrigger({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// Shared Adapted Overlay Shell & Opt-in Chrome Helpers
-// ---------------------------------------------------------------------------
 
 export interface ResponsiveNavigationMenuPanelProps extends Omit<
   ComponentProps<"div">,
@@ -1096,10 +1061,6 @@ function NavigationOverlayShell({
   )
 }
 
-/**
- * Opt-in explicit overlay shell for adapted Drawer and Sheet Surfaces.
- * Passes children through transparently on `"navigation-menu"`.
- */
 export function ResponsiveNavigationMenuPanel({
   children,
   ...props
@@ -1198,10 +1159,6 @@ const PANEL_LEADING_TYPES = new Set<unknown>([
 ])
 const PANEL_TRAILING_TYPES = new Set<unknown>([ResponsiveNavigationMenuFooter])
 const PANEL_HEADER_TYPES = new Set<unknown>([ResponsiveNavigationMenuHeader])
-
-// ---------------------------------------------------------------------------
-// List, Item, Trigger, Content, Link, Indicator, Positioner
-// ---------------------------------------------------------------------------
 
 export interface ResponsiveNavigationMenuListProps extends Omit<
   ComponentProps<"ul">,
@@ -1677,9 +1634,6 @@ export type ResponsiveNavigationMenuIndicatorProps = ComponentProps<
   typeof NavigationMenuIndicator
 >
 
-/**
- * Native-Surface-only indicator. Returns `null` on Drawer and Sheet Surfaces.
- */
 export function ResponsiveNavigationMenuIndicator(
   props: ResponsiveNavigationMenuIndicatorProps,
 ) {
@@ -1695,9 +1649,6 @@ export function ResponsiveNavigationMenuIndicator(
 export type ResponsiveNavigationMenuPositionerProps =
   NavigationMenuPrimitive.Positioner.Props
 
-/**
- * Native-Surface-only positioner. Returns `null` on Drawer and Sheet Surfaces.
- */
 export function ResponsiveNavigationMenuPositioner(
   props: ResponsiveNavigationMenuPositionerProps,
 ) {

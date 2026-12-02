@@ -10,23 +10,22 @@ import {
   useRef,
   useState,
   type ComponentProps,
-  type CSSProperties,
-  type ReactElement,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
-import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
+import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Drawer } from "@/components/ui/drawer"
 import {
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
+  getDrawerPrimitiveHandle,
+  getSheetPrimitiveHandle,
   hasVerticalDrawerInTable,
   isDevEnvironment,
   isVerticalEdge,
+  resolveForcedNativeNonModal,
   useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
   useNativeOverlayLifecycle,
@@ -98,9 +97,16 @@ export interface ResponsiveInspectorPanelProps extends ComponentProps<"aside"> {
   readonly keepMounted?: boolean | undefined
 }
 
+type DrawerSnapPointOptionKeys =
+  | "snapPoints"
+  | "snapPoint"
+  | "defaultSnapPoint"
+  | "onSnapPointChange"
+  | "snapToSequentialPoints"
+
 export interface ResponsiveInspectorDrawerProps
   extends
-    ResponsiveDrawerOptions,
+    Omit<ResponsiveDrawerOptions, DrawerSnapPointOptionKeys>,
     Omit<
       ComponentProps<typeof Drawer>,
       | "open"
@@ -111,11 +117,7 @@ export interface ResponsiveInspectorDrawerProps
       | "handle"
       | "triggerId"
       | "defaultTriggerId"
-      | "snapPoints"
-      | "snapPoint"
-      | "defaultSnapPoint"
-      | "onSnapPointChange"
-      | "snapToSequentialPoints"
+      | DrawerSnapPointOptionKeys
       | "showSwipeHandle"
       | "disablePointerDismissal"
       | "children"
@@ -180,59 +182,6 @@ export interface ResponsiveInspectorProps<
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
-export interface ResponsiveInspectorTriggerProps<
-  Payload = unknown,
-> extends Omit<DialogPrimitive.Trigger.Props<Payload>, "handle"> {
-  readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
-  readonly ref?: Ref<HTMLButtonElement> | undefined
-}
-
-export type ResponsiveInspectorContentState = Pick<
-  DialogPrimitive.Popup.State,
-  "open" | "transitionStatus"
->
-
-export interface ResponsiveInspectorContentProps extends Omit<
-  DialogPrimitive.Popup.Props,
-  "className" | "render" | "style" | "ref"
-> {
-  readonly showCloseButton?: boolean | undefined
-  readonly className?: string | undefined
-  readonly style?: CSSProperties | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveInspectorContentState>
-    | undefined
-  readonly ref?: Ref<HTMLElement> | undefined
-}
-
-export type ResponsiveInspectorHeaderProps = ComponentProps<"div">
-
-export interface ResponsiveInspectorTitleProps extends Omit<
-  DialogPrimitive.Title.Props,
-  "className"
-> {
-  readonly className?: string | undefined
-}
-
-export interface ResponsiveInspectorDescriptionProps extends Omit<
-  DialogPrimitive.Description.Props,
-  "className"
-> {
-  readonly className?: string | undefined
-}
-
-export type ResponsiveInspectorBodyProps = ComponentProps<"div">
-
-export type ResponsiveInspectorFooterProps = ComponentProps<"div">
-
-export interface ResponsiveInspectorCloseProps extends Omit<
-  DialogPrimitive.Close.Props,
-  "className"
-> {
-  readonly className?: string | undefined
-}
-
 export interface InspectorSnapPointValidationResult {
   readonly valid: readonly InspectorSnapPoint[]
   readonly invalid: readonly InspectorSnapPoint[]
@@ -286,10 +235,6 @@ export function validateInspectorSnapPoints(
   }
   return { valid, invalid }
 }
-
-// ---------------------------------------------------------------------------
-// Split Contexts (surface/actions/meta isolated from volatile snap/open state)
-// ---------------------------------------------------------------------------
 
 interface ResponsiveInspectorSurfaceValue {
   readonly surface: ResponsiveInspectorSurface
@@ -380,26 +325,6 @@ function createSnapPointChangeEventDetails(
     reason,
     event: event ?? new Event("snap-point-change"),
   })
-}
-
-function resolveInspectorModalProp(
-  modal: ResponsiveModalProp<"drawer" | "sheet"> | undefined,
-): ResponsiveModalProp<ResponsiveInspectorSurface> | undefined {
-  if (modal === undefined) {
-    return undefined
-  }
-  if (typeof modal === "boolean" || modal === "trap-focus") {
-    return {
-      panel: false,
-      drawer: modal,
-      sheet: modal,
-    }
-  }
-  return {
-    panel: false,
-    drawer: modal.drawer,
-    sheet: modal.sheet,
-  }
 }
 
 interface InspectorLatestSnapshot<Payload> {
@@ -726,11 +651,6 @@ export function ResponsiveInspector<
     disablePointerDismissal: drawerDisablePointerDismissal,
     onOpenChangeComplete: drawerOnOpenChangeComplete,
     actionsRef: drawerActionsRefProp,
-    snapPoints: _ignoredDrawerSnapPoints,
-    snapPoint: _ignoredDrawerSnapPoint,
-    defaultSnapPoint: _ignoredDrawerDefaultSnapPoint,
-    onSnapPointChange: _ignoredDrawerOnSnapPointChange,
-    snapToSequentialPoints: _ignoredDrawerSnapToSequentialPoints,
     ...restDrawerProps
   } = drawerProps ?? {}
 
@@ -796,7 +716,7 @@ export function ResponsiveInspector<
     open,
     defaultOpen,
     onOpenChange: handleWrappedOpenChange,
-    modal: resolveInspectorModalProp(modal),
+    modal: resolveForcedNativeNonModal(modal, "panel"),
     defaultModal: DEFAULT_INSPECTOR_MODAL,
     handle,
     triggerId,
@@ -894,17 +814,15 @@ export function ResponsiveInspector<
     [],
   )
 
-  const drawerHandle =
-    handle !== undefined && resolved.surface === "drawer"
-      ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle(),
-        )
-      : undefined
+  const drawerHandle = getDrawerPrimitiveHandle(
+    handle,
+    resolved.surface === "drawer",
+  )
 
-  const sheetHandle =
-    handle !== undefined && resolved.surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
-      : undefined
+  const sheetHandle = getSheetPrimitiveHandle(
+    handle,
+    resolved.surface === "sheet",
+  )
 
   const activePrimitiveHandle: OverlayPrimitiveHandleLike<Payload> | null =
     resolved.surface === "panel"
@@ -938,7 +856,23 @@ export function ResponsiveInspector<
       isVerticalSnapActive,
       activeActionsRef,
     }
-  })
+  }, [
+    activeActionsRef,
+    activeSnapPoint,
+    controller.contextValue.meta.triggerRef,
+    controller.onOpenChange,
+    controller.open,
+    dismissBehavior,
+    effectiveSnapPoints,
+    handle,
+    initialSnapPoint,
+    isSnapPointControlled,
+    isVerticalSnapActive,
+    onOpenChange,
+    onSnapPointChangeProp,
+    panelActions,
+    resolved.surface,
+  ])
 
   useNativeOverlayLifecycle({
     isNativeSurface: resolved.surface === "panel",
@@ -1018,9 +952,8 @@ export function ResponsiveInspector<
     Object.is(activeSnapPoint, minSnapPoint)
   const isExpanded =
     activeSnapPoint !== null &&
-    (effectiveSnapPoints.length > 1
-      ? maxSnapPoint !== undefined && Object.is(activeSnapPoint, maxSnapPoint)
-      : activeSnapPoint === 1)
+    maxSnapPoint !== undefined &&
+    Object.is(activeSnapPoint, maxSnapPoint)
 
   const edge: EdgeDirection | undefined =
     "edge" in resolved ? resolved.edge : undefined

@@ -94,19 +94,6 @@ export default tseslint.config(
     },
   },
   {
-    // ActionSheetSurfaceContent forwards `listClassName` and `listProps?.className`
-    // into its split internal sibling `ActionSheetList` primitive.
-    files: ["registry/base/ui/foundation/responsive-action-sheet.tsx"],
-    rules: {
-      "shadcn/require-static-classes": [
-        "error",
-        {
-          ignoreImports: ["@/components/ui/responsive-action-sheet-items"],
-        },
-      ],
-    },
-  },
-  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

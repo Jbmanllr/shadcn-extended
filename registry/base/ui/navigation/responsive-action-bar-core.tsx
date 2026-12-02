@@ -37,6 +37,7 @@ import {
   containsElementOfType,
   createOverlayChangeEventDetails,
   partitionElementChildren,
+  resolveForcedNativeNonModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useNativeOverlayLifecycle,
@@ -86,7 +87,7 @@ const DEFAULT_ACTION_BAR_MODAL: Readonly<
   Record<ResponsiveActionBarSurface, OverlayModalMode>
 > = Object.freeze({ bar: false, drawer: false, sheet: false })
 
-export const CLOSE_ICON = <XIcon aria-hidden="true" />
+const CLOSE_ICON = <XIcon aria-hidden="true" />
 const DEFAULT_INPUT_RENDER = <Input />
 
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
@@ -204,10 +205,6 @@ function resolveFocusTarget(
   return fallbackTarget?.isConnected ? fallbackTarget : null
 }
 
-// ---------------------------------------------------------------------------
-// Split ResponsiveActionBar Contexts (volatile open vs stable config/actions)
-// ---------------------------------------------------------------------------
-
 interface ResponsiveActionBarConfigValue {
   readonly surface: ResponsiveActionBarSurface
   readonly edge: EdgeDirection | undefined
@@ -265,10 +262,6 @@ export function useResponsiveActionBarActions(): ResponsiveActionBarActionsValue
   return actions
 }
 
-// ---------------------------------------------------------------------------
-// ResponsiveActionBar Root
-// ---------------------------------------------------------------------------
-
 export interface ResponsiveActionBarProps<
   TBreakpoint extends string = Breakpoint,
 > {
@@ -322,17 +315,10 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     TBreakpoint
   >
 
-  const effectiveModal = useMemo<
-    ResponsiveModalProp<ResponsiveActionBarSurface> | undefined
-  >(() => {
-    if (modal === undefined) {
-      return undefined
-    }
-    if (typeof modal === "boolean" || modal === "trap-focus") {
-      return { bar: false, drawer: modal, sheet: modal }
-    }
-    return { bar: false, ...modal }
-  }, [modal])
+  const effectiveModal = useMemo(
+    () => resolveForcedNativeNonModal(modal, "bar"),
+    [modal],
+  )
 
   const normalizedDrawerSnapConfig = useMemo(
     () => normalizeActionBarDrawerSnapConfig(drawerProps),
@@ -509,10 +495,6 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
     </ResponsiveActionBarActionsContext>
   )
 }
-
-// ---------------------------------------------------------------------------
-// ResponsiveActionBarContent
-// ---------------------------------------------------------------------------
 
 const ACTION_BAR_LEADING_TYPES: ReadonlyArray<unknown> = [
   ResponsiveActionBarTitle,
@@ -867,7 +849,6 @@ export function ResponsiveActionBarContent({
         edge={adaptedEdge}
         modal={config.modal}
         showCloseButton={showCloseButton}
-        closeIcon={CLOSE_ICON}
         open={isOpen}
         componentName="ResponsiveActionBar"
         warnMissingAccessibleName={false}
@@ -894,10 +875,6 @@ export function ResponsiveActionBarContent({
     </ResponsiveActionBarTitleRegistryContext>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Core Action Bar Parts
-// ---------------------------------------------------------------------------
 
 export type ResponsiveActionBarSelectionProps = ComponentProps<"div">
 

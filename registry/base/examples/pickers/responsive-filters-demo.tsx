@@ -103,12 +103,6 @@ function MinScoreFilterSlice() {
   )
 }
 
-/**
- * Runnable multi-facet SaaS filter toolbar demo composing two
- * `ResponsiveFacetedFilter` facets and a custom `ResponsiveFiltersItem` facet
- * adapting across inline `"bar"`, nested Base UI Drawers, and single-portal
- * Sheet drill-down.
- */
 export function ResponsiveFiltersDemo() {
   const [filters, setFilters] = useState<IssueFilters>({
     status: ["todo", "in-progress"],

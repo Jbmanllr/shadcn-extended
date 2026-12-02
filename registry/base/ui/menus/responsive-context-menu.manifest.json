@@ -6,8 +6,6 @@
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "context-menu",
-    "drawer",
-    "sheet",
     "button",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/use-input-capability",

@@ -5,6 +5,7 @@
   "description": "Decoupled micro-module exporting ResponsiveFiltersContext, createFilterSliceAdapter, useResponsiveFilterSlice, useResponsiveFilters, O(1) Map-indexed createFacetItems, O(k + n) areFilterRecordsEqual, and countActiveFilters so ResponsiveFacetedFilter works identically standalone or inside ResponsiveFilters without circular or hub-only dependencies.",
   "dependencies": [],
   "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/responsive-picker-frame"
   ],

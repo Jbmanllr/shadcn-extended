@@ -1,13 +1,6 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  type ComponentProps,
-  type Ref,
-} from "react"
+import { useCallback, useId, type ComponentProps, type Ref } from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -26,7 +19,8 @@ import {
 import {
   ResponsiveDrawerContentShell,
   ResponsiveNonModalSheetContent,
-  isDevEnvironment,
+  isOpenTriggerKey,
+  useDevPostOpenCheck,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
@@ -62,7 +56,6 @@ import {
   useIsInsideComboboxContent,
   useResponsiveComboboxContext,
   extractAdaptedTriggerProps,
-  isOpenTriggerKey,
   AdaptedComboboxSearchHeader,
   type ResponsiveComboboxInputProps,
 } from "@/components/ui/responsive-combobox-core"
@@ -282,19 +275,8 @@ export function ResponsiveComboboxInput({
         : valueTextId
       : ariaDescribedBy
 
-  const forwardedProps = extractAdaptedTriggerProps(
-    props as Readonly<Record<string, unknown>>,
-  )
-  const userOnClick =
-    typeof forwardedProps.onClick === "function"
-      ? (forwardedProps.onClick as ComponentProps<typeof Button>["onClick"])
-      : undefined
-  const userOnKeyDown =
-    typeof forwardedProps.onKeyDown === "function"
-      ? (forwardedProps.onKeyDown as ComponentProps<typeof Button>["onKeyDown"])
-      : undefined
-  delete forwardedProps.onClick
-  delete forwardedProps.onKeyDown
+  const { forwardedProps, userOnClick, userOnKeyDown } =
+    extractAdaptedTriggerProps(props as Readonly<Record<string, unknown>>)
 
   const adaptedTriggerButton = (
     <Button
@@ -386,13 +368,6 @@ export interface ResponsiveComboboxSearchProps extends Omit<
   readonly ref?: Ref<HTMLInputElement> | undefined
 }
 
-/**
- * Pattern A Zone 1 search input rendered inside `ResponsiveComboboxContent`:
- * - Returns `null` on `"combobox"` (where page `ResponsiveComboboxInput` or
- *   `ResponsiveComboboxChipsInput` owns the single `<Combobox.Input>`).
- * - Mounts the single `<Combobox.Input>` inside `ResponsivePickerHeader` on
- *   Drawer and Sheet.
- */
 export function ResponsiveComboboxSearch({
   placeholder = "Search...",
   clearLabel = "Clear search",
@@ -446,18 +421,6 @@ export interface ResponsiveComboboxContentProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-/**
- * Adaptive overlay surface for `ResponsiveCombobox`:
- * - `"combobox"`: `@base-ui/react/combobox` `Portal` + `Positioner` + `Popup`.
- * - `"drawer"`: Tier 1 `ResponsiveDrawerContentShell` (unconditional
- *   `<Drawer.VirtualKeyboardProvider>` across all 4 Edge Directions) housing
- *   `ResponsivePickerFrame`.
- * - `"sheet"`: Tier 1 `ResponsiveNonModalSheetContent` (`max-h-dvh`) housing
- *   `ResponsivePickerFrame`.
- * - Emits a dev-only warning if opened on Drawer/Sheet with `initialFocusRef.current === null`.
- * - Applies fallback `aria-label="Combobox"` on adapted Surfaces, superseded by
- *   `ResponsiveComboboxTitle`, `aria-label`, or `aria-labelledby`.
- */
 export function ResponsiveComboboxContent({
   side = "bottom",
   sideOffset = 6,
@@ -476,41 +439,23 @@ export function ResponsiveComboboxContent({
 }: ResponsiveComboboxContentProps) {
   const { state, actions, meta } = useResponsiveComboboxContext()
   const overlay = useResponsiveOverlay()
-  const warnedMissingFocusRef = useRef(false)
   const mergedPopupRef = useMergedRefs(actions.registerPopupElement, ref)
 
   const isAdapted = state.surface !== "combobox"
   const checkHasInitialFocusTarget = meta.hasInitialFocusTarget
 
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !isAdapted ||
-      !state.open ||
-      warnedMissingFocusRef.current
-    ) {
-      return
-    }
-    const verify = () => {
-      if (warnedMissingFocusRef.current) {
-        return
+  useDevPostOpenCheck({
+    active: isAdapted && state.open,
+    check: () => {
+      if (checkHasInitialFocusTarget()) {
+        return false
       }
-      if (!checkHasInitialFocusTarget()) {
-        warnedMissingFocusRef.current = true
-        console.warn(
-          "[shadcn-extended] ResponsiveCombobox: Content opened on Drawer/Sheet with `initialFocusRef.current === null`. Render <ResponsiveComboboxSearch /> (Pattern A) or <ResponsiveComboboxInput /> (Pattern B) inside <ResponsiveComboboxContent> so focus and filtering work on adapted Surfaces.",
-        )
-      }
-    }
-    if (typeof requestAnimationFrame === "function") {
-      const frameId = requestAnimationFrame(verify)
-      return () => {
-        cancelAnimationFrame(frameId)
-      }
-    }
-    verify()
-    return undefined
-  }, [checkHasInitialFocusTarget, isAdapted, state.open])
+      console.warn(
+        "[shadcn-extended] ResponsiveCombobox: Content opened on Drawer/Sheet with `initialFocusRef.current === null`. Render <ResponsiveComboboxSearch /> (Pattern A) or <ResponsiveComboboxInput /> (Pattern B) inside <ResponsiveComboboxContent> so focus and filtering work on adapted Surfaces.",
+      )
+      return true
+    },
+  })
 
   if (state.surface === "drawer") {
     const edge: EdgeDirection = state.edge ?? "bottom"
@@ -567,6 +512,7 @@ export function ResponsiveComboboxContent({
       <ResponsiveNonModalSheetContent
         ref={mergedPopupRef}
         side={edge}
+        open={overlay.state.open}
         modal={overlay.state.modal}
         showCloseButton={showCloseButton}
         data-combobox-content=""
@@ -790,13 +736,6 @@ export interface ResponsiveComboboxListProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-/**
- * Zone 2 scrollable listbox container built on `<Combobox.List>`.
- * - Fills Zone 2 height cleanly on Drawer/Sheet with zero `--available-height`
- *   clipping and delegates scroll ownership via `data-responsive-overlay-body`.
- * - Forwards React 19 `ref` directly to the scrollable element for external
- *   virtualizers such as `@tanstack/react-virtual`.
- */
 export function ResponsiveComboboxList({
   className,
   ref,
@@ -831,11 +770,6 @@ export interface ResponsiveComboboxItemProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-/**
- * Selectable option item built on `<Combobox.Item>`.
- * Enforces `min-h-11` touch rows on Drawer/Sheet and applies
- * `[content-visibility:auto]` only when `!virtualized`.
- */
 export function ResponsiveComboboxItem({
   className,
   children,
@@ -884,7 +818,7 @@ export function ResponsiveComboboxGroup({
   return (
     <Combobox.Group
       data-slot="combobox-group"
-      className={cn(className)}
+      className={className}
       {...props}
     />
   )
@@ -1064,11 +998,6 @@ export interface ResponsiveComboboxChipProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-/**
- * Multi-select chip with `any-pointer-coarse:min-h-8` sizing and a sibling
- * `ChipRemove` button (`min-w-7 min-h-7`) supporting closed chip removal without
- * opening the Drawer/Sheet.
- */
 export function ResponsiveComboboxChip({
   className,
   children,
@@ -1122,12 +1051,6 @@ export interface ResponsiveComboboxChipsInputProps extends Omit<
   readonly ref?: Ref<HTMLInputElement> | undefined
 }
 
-/**
- * Pattern A multi-select chips input:
- * - On `"combobox"` (or inside `Content`): mounts `<Combobox.Input>`.
- * - On the page on Drawer/Sheet: omits `<Combobox.Input>` and renders a sibling
- *   `<DrawerTrigger>` / `<SheetTrigger>` wrapping stock `<Button>` (zero `nested-interactive`).
- */
 export function ResponsiveComboboxChipsInput({
   className,
   placeholder,
@@ -1185,19 +1108,8 @@ export function ResponsiveComboboxChipsInput({
   const visibleLabel = state.isCommittedEmpty
     ? triggerText
     : (placeholder ?? "")
-  const forwardedProps = extractAdaptedTriggerProps(
-    props as Readonly<Record<string, unknown>>,
-  )
-  const userOnClick =
-    typeof forwardedProps.onClick === "function"
-      ? (forwardedProps.onClick as ComponentProps<typeof Button>["onClick"])
-      : undefined
-  const userOnKeyDown =
-    typeof forwardedProps.onKeyDown === "function"
-      ? (forwardedProps.onKeyDown as ComponentProps<typeof Button>["onKeyDown"])
-      : undefined
-  delete forwardedProps.onClick
-  delete forwardedProps.onKeyDown
+  const { forwardedProps, userOnClick, userOnKeyDown } =
+    extractAdaptedTriggerProps(props as Readonly<Record<string, unknown>>)
 
   const adaptedButton = (
     <Button

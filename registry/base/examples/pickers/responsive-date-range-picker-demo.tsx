@@ -27,12 +27,6 @@ const THREE_WAY_RESPONSIVE = {
   lg: "popover",
 } as const
 
-/**
- * Runnable demo showcasing `ResponsiveDateRangePicker` with SaaS range presets
- * (Last 7 days, Last 30 days, This month), 2-to-1 month adaptation across
- * Popover (`>= lg`), Sheet (`sm` to `< lg`), and Drawer (`< sm`), and staged
- * Selection Commit on Drawer/Sheet.
- */
 export function ResponsiveDateRangePickerDemo() {
   const [range, setRange] = useState<DateRange | undefined>(undefined)
 

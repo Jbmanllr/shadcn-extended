@@ -8,7 +8,7 @@ import {
   HybridTooltipContent,
   HybridTooltipProvider,
   HybridTooltipTrigger,
-} from "../../../registry/base/ui/overlays/hybrid-tooltip"
+} from "@/components/ui/hybrid-tooltip"
 import {
   ResponsiveActionBar,
   ResponsiveActionBarAction,
@@ -18,7 +18,7 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
-} from "../../../registry/base/ui/navigation/responsive-action-bar"
+} from "@/components/ui/responsive-action-bar"
 import {
   ResponsiveAlertDialog,
   ResponsiveAlertDialogAction,
@@ -29,34 +29,13 @@ import {
   ResponsiveAlertDialogHeader,
   ResponsiveAlertDialogTitle,
   ResponsiveAlertDialogTrigger,
-} from "../../../registry/base/ui/overlays/responsive-alert-dialog"
-import { ResponsiveProvider } from "../../../registry/base/ui/foundation/responsive-provider"
-import { runAxe } from "../../setup/axe"
-
-/**
- * Base UI portals Tooltip positioners directly under `document.body` (outside
- * `<main>`). Disable axe's `region` best-practice rule while a Tooltip portal
- * is open, keeping all WCAG/ARIA rules active (matching `hybrid-tooltip.test.tsx`
- * and `responsive-action-bar.test.tsx`).
- */
-async function runTooltipPortalAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
-
-async function waitForSettledOpacity(selector: string) {
-  await expect
-    .poll(() => {
-      const el = document.querySelector<HTMLElement>(selector)
-      return el ? getComputedStyle(el).opacity : null
-    })
-    .toBe("1")
-}
-
-async function waitForNoEndingOverlays() {
-  await expect
-    .poll(() => document.querySelector("[data-ending-style]"))
-    .toBeNull()
-}
+} from "@/components/ui/responsive-alert-dialog"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { runAxe, runPortalAxe } from "../../setup/axe"
+import {
+  waitForNoEndingOverlays,
+  waitForSettledOpacity,
+} from "../../setup/browser-helpers"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -216,7 +195,7 @@ describe("Tier 3 cross-family composition", () => {
         )
         .toBe("tooltip")
 
-      const tooltipAxe = await runTooltipPortalAxe()
+      const tooltipAxe = await runPortalAxe()
       expect(tooltipAxe.violations).toEqual([])
 
       await userEvent.keyboard("{ArrowRight}")
@@ -277,7 +256,7 @@ describe("Tier 3 cross-family composition", () => {
         await waitForSettledOpacity('[data-slot="tooltip-content"]')
       }
 
-      const coarseAxe = await runTooltipPortalAxe()
+      const coarseAxe = await runPortalAxe()
       expect(coarseAxe.violations).toEqual([])
 
       // Roving focus remains intact on coarse pointers.

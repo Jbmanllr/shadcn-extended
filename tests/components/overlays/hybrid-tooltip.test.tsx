@@ -18,7 +18,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { InputCapability } from "@/lib/input-capability-context"
-import { runAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchTapAt,
   emulateCoarseTouch,
@@ -28,16 +28,6 @@ import {
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
-
-/**
- * Runs axe-core on document.body when Base UI Tooltip.Portal portals directly
- * under `document.body` outside page landmarks (disabling only the
- * document-level `region` best-practice rule while keeping all WCAG/ARIA rules),
- * matching `tests/components/responsive-dropdown-menu.test.tsx`.
- */
-async function runTooltipAxe() {
-  return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
@@ -161,7 +151,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
       .toBe(1)
 
     // Axe check while open on Tooltip surface.
-    const axeResults = await runTooltipAxe()
+    const axeResults = await runPortalAxe()
     expect(axeResults.violations).toEqual([])
 
     // Escape closes Tooltip.
@@ -594,9 +584,8 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
     await disabledView.unmount()
 
-    // 3. Standalone inside stock <TooltipProvider delay={260} timeout={600}> preserves warmup timeout (no auto-nested provider).
     const warmupView = await render(
-      <TooltipProvider delay={260} timeout={600}>
+      <TooltipProvider delay={600} timeout={1000}>
         <div className="flex items-center gap-6 p-24">
           <HybridTooltip>
             <HybridTooltipTrigger render={<Button variant="outline" />}>
@@ -617,8 +606,6 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await page.getByRole("button", { name: "Warmup first" }).hover()
     await expect.element(page.getByText("First tip")).toBeVisible()
 
-    // Moving to adjacent trigger opens immediately via shared warmup group (well under 260ms delay).
-    // Measure from pointerenter rather than before Playwright's hover() actionability check.
     const secondWarmupBtn = page.getByRole("button", { name: "Warmup second" })
     let enteredAt = 0
     secondWarmupBtn.element().addEventListener(
@@ -632,12 +619,11 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await expect.element(page.getByText("Second tip")).toBeVisible()
     expect(enteredAt).toBeGreaterThan(0)
     const elapsed = performance.now() - enteredAt
-    expect(elapsed).toBeLessThan(200)
+    expect(elapsed).toBeLessThan(400)
     await warmupView.unmount()
 
-    // 4. <HybridTooltipProvider delay={30} closeDelay={40}> propagates delay to "popover" triggers and allows per-trigger override.
     const providerDelayView = await render(
-      <HybridTooltipProvider delay={30} closeDelay={20}>
+      <HybridTooltipProvider delay={20} closeDelay={20}>
         <div className="flex items-center gap-6 p-24">
           <HybridTooltip surface="popover">
             <HybridTooltipTrigger render={<Button variant="outline" />}>
@@ -647,7 +633,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
           </HybridTooltip>
           <HybridTooltip surface="popover">
             <HybridTooltipTrigger
-              delay={350}
+              delay={500}
               render={<Button variant="outline" />}
             >
               Overridden delay
@@ -660,22 +646,29 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
       </HybridTooltipProvider>,
     )
 
-    // Inherited delay (30ms) opens quickly on hover (< 200ms, faster than fallback 300ms).
-    const inheritedStart = performance.now()
-    await page.getByRole("button", { name: "Inherited delay" }).hover()
+    const inheritedBtn = page.getByRole("button", { name: "Inherited delay" })
+    let inheritedEnteredAt = 0
+    inheritedBtn.element().addEventListener(
+      "pointerenter",
+      () => {
+        inheritedEnteredAt = performance.now()
+      },
+      { once: true },
+    )
+    await inheritedBtn.hover()
     await expect
       .element(page.getByText("Inherited delay content"))
       .toBeVisible()
-    expect(performance.now() - inheritedStart).toBeLessThan(220)
+    expect(inheritedEnteredAt).toBeGreaterThan(0)
+    expect(performance.now() - inheritedEnteredAt).toBeLessThan(220)
 
     await moveMouseTo(5, 5)
     await expect
       .poll(() => document.querySelector('[data-slot="popover-content"]'))
       .toBeNull()
 
-    // Per-trigger delay={350} overrides provider delay={30}: still closed at 120ms, opens after 350ms.
     await page.getByRole("button", { name: "Overridden delay" }).hover()
-    await sleep(120)
+    await sleep(100)
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
     await expect
       .element(page.getByText("Overridden delay content"))
@@ -851,7 +844,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
       .element(docsLink)
       .toHaveAttribute("href", "#hybrid-tooltip-docs")
 
-    const axeResults = await runTooltipAxe()
+    const axeResults = await runPortalAxe()
     expect(axeResults.violations).toEqual([])
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()

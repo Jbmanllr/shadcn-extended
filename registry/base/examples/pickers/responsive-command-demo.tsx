@@ -41,11 +41,6 @@ const COMMAND_DRAWER_PROPS = {
   showSwipeHandle: true,
 } as const
 
-/**
- * Runnable demo showcasing both embedded `ResponsiveCommand` and 3-way `⌘K`
- * `ResponsiveCommandDialog` with in-place nested sub-pages across Dialog,
- * Sheet, and Drawer Surfaces.
- */
 export function ResponsiveCommandDemo() {
   const [lastCommand, setLastCommand] = useState<string>("None")
 

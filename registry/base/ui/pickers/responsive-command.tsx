@@ -74,14 +74,13 @@ import {
 } from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
-  normalizePickerSurface,
   useTouchSafeInitialFocus,
 } from "@/components/ui/responsive-picker-frame"
 import {
   useCommandShortcut,
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
-import type { Breakpoint } from "@/lib/responsive-engine"
+import { normalizeSurfaceKind, type Breakpoint } from "@/lib/responsive-engine"
 
 const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
@@ -154,6 +153,7 @@ interface ResponsiveCommandDialogActions {
   readonly popPage: () => void
   readonly goToPage: (index: number) => void
   readonly resetPages: () => void
+  readonly resetScroll: () => void
 }
 
 interface ResponsiveCommandDialogMeta extends Omit<
@@ -196,20 +196,11 @@ export interface ResponsiveCommandDialogProps<
    * Defaults to `"Search for a command to run..."`. Pass `null` to omit.
    */
   readonly description?: ReactNode | undefined
-  /** Controlled nested sub-page stack. */
   readonly pages?: readonly string[] | undefined
-  /** Uncontrolled initial sub-page stack. */
   readonly defaultPages?: readonly string[] | undefined
-  /** Called whenever the nested sub-page stack changes. */
   readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
 }
 
-/**
- * 3-way responsive command palette composing Tier 1 `ResponsiveDialog`
- * (`"dialog" | "drawer" | "sheet"`), Tier 2 `ResponsivePickerFrame`, opt-in
- * deduplicated `useCommandShortcut`, and in-place nested sub-page navigation
- * with `onOpenChange` `details.cancel()` Escape / `close-watcher` interception.
- */
 export function ResponsiveCommandDialog<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -411,6 +402,7 @@ export function ResponsiveCommandDialog<
       popPage: nav.popPage,
       goToPage: nav.goToPage,
       resetPages: nav.resetPages,
+      resetScroll: nav.resetScroll,
     }),
     [
       nav.goToPage,
@@ -418,6 +410,7 @@ export function ResponsiveCommandDialog<
       nav.popPage,
       nav.pushPage,
       nav.resetPages,
+      nav.resetScroll,
       nav.setSearch,
     ],
   )
@@ -490,17 +483,7 @@ export function ResponsiveCommandDialog<
 export type ResponsiveCommandTriggerProps<Payload = unknown> =
   ResponsiveDialogTriggerProps<Payload>
 
-/**
- * Optional visible trigger opening `ResponsiveCommandDialog` (supporting Base UI
- * `render`, `nativeButton`, and detached `ResponsiveOverlayHandle`). Touch taps
- * focus the dialog popup via `useTouchSafeInitialFocus` to prevent unwanted
- * software keyboard pop-up.
- */
-export function ResponsiveCommandTrigger<Payload = unknown>(
-  props: ResponsiveCommandTriggerProps<Payload>,
-) {
-  return <ResponsiveDialogTrigger {...props} />
-}
+export const ResponsiveCommandTrigger = ResponsiveDialogTrigger
 
 export interface ResponsiveCommandDialogContentProps extends Omit<
   ResponsiveDialogContentProps,
@@ -516,12 +499,6 @@ export interface ResponsiveCommandDialogContentProps extends Omit<
   readonly description?: ReactNode | undefined
 }
 
-/**
- * 3-way overlay content container for `ResponsiveCommandDialog`.
- * Composes `ResponsiveDialogContent`, `sr-only` accessible header,
- * `ResponsivePickerFrame`, `useTouchSafeInitialFocus(inputRef, popupRef)`, and
- * `ResponsiveCommand` bridged via `ResponsiveCommandHostContext`.
- */
 export function ResponsiveCommandDialogContent({
   ref,
   title: titleProp,
@@ -549,35 +526,37 @@ export function ResponsiveCommandDialogContent({
     popupRef,
   )
 
-  const closeDialog = useCallback(() => {
-    overlay.actions.close()
-  }, [overlay.actions])
-
   const hostBridge = useMemo<ResponsiveCommandHostBridge>(
     () => ({
       surface: overlay.state.surface,
-      closeDialog,
-      inputRef: dialogCtx.meta.inputRef,
-      listRef: dialogCtx.meta.listRef,
+      closeDialog: overlay.actions.close,
+      search: dialogCtx.state.search,
       pages: dialogCtx.state.pages,
       pageLabels: dialogCtx.state.pageLabels,
-      onSetSearch: dialogCtx.actions.setSearch,
-      onPushPage: dialogCtx.actions.pushPage,
-      onPopPage: dialogCtx.actions.popPage,
-      onGoToPage: dialogCtx.actions.goToPage,
-      onResetPages: dialogCtx.actions.resetPages,
+      inputRef: dialogCtx.meta.inputRef,
+      listRef: dialogCtx.meta.listRef,
+      setSearch: dialogCtx.actions.setSearch,
+      handleSearchChange: dialogCtx.actions.handleSearchChange,
+      pushPage: dialogCtx.actions.pushPage,
+      popPage: dialogCtx.actions.popPage,
+      goToPage: dialogCtx.actions.goToPage,
+      resetPages: dialogCtx.actions.resetPages,
+      resetScroll: dialogCtx.actions.resetScroll,
     }),
     [
-      closeDialog,
       dialogCtx.actions.goToPage,
+      dialogCtx.actions.handleSearchChange,
       dialogCtx.actions.popPage,
       dialogCtx.actions.pushPage,
       dialogCtx.actions.resetPages,
+      dialogCtx.actions.resetScroll,
       dialogCtx.actions.setSearch,
       dialogCtx.meta.inputRef,
       dialogCtx.meta.listRef,
       dialogCtx.state.pageLabels,
       dialogCtx.state.pages,
+      dialogCtx.state.search,
+      overlay.actions.close,
       overlay.state.surface,
     ],
   )
@@ -616,13 +595,11 @@ export function ResponsiveCommandDialogContent({
         </ResponsiveDialogHeader>
       ) : null}
       <ResponsivePickerFrame
-        surface={normalizePickerSurface(overlay.state.surface)}
+        surface={normalizeSurfaceKind(overlay.state.surface)}
         edge={overlay.state.edge}
       >
         <ResponsiveCommandHostContext value={hostBridge}>
           <ResponsiveCommand
-            value={dialogCtx.state.search}
-            onValueChange={dialogCtx.actions.handleSearchChange}
             filter={dialogCtx.meta.filter}
             shouldFilter={dialogCtx.meta.shouldFilter}
             virtualized={dialogCtx.meta.virtualized}

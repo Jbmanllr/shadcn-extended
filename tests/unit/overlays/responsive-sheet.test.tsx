@@ -1,5 +1,3 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -19,66 +17,7 @@ import {
 } from "@/components/ui/responsive-sheet"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-interface RegistryManifest {
-  readonly name: string
-  readonly type: string
-  readonly dependencies: readonly string[]
-  readonly registryDependencies: readonly string[]
-  readonly files: ReadonlyArray<{
-    readonly path: string
-    readonly type: string
-  }>
-}
-
-function readManifest(relativePath: string): RegistryManifest {
-  return JSON.parse(
-    fs.readFileSync(path.resolve(process.cwd(), relativePath), "utf8"),
-  ) as RegistryManifest
-}
-
-describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
-  it("declares exact registryDependencies and dependencies for responsive-sheet and responsive-sheet-demo", () => {
-    const sheetManifest = readManifest(
-      "registry/base/ui/overlays/responsive-sheet.manifest.json",
-    )
-    expect(sheetManifest.name).toBe("responsive-sheet")
-    expect(sheetManifest.type).toBe("registry:ui")
-    expect(sheetManifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(sheetManifest.dependencies).not.toContain("lucide-react")
-    expect(sheetManifest.registryDependencies).toEqual([
-      "sheet",
-      "drawer",
-      "button",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-    ])
-    expect(sheetManifest.files).toEqual([
-      {
-        path: "registry/base/ui/overlays/responsive-sheet.tsx",
-        type: "registry:ui",
-        target: "@ui/responsive-sheet.tsx",
-      },
-    ])
-
-    const demoManifest = readManifest(
-      "registry/base/examples/overlays/responsive-sheet-demo.manifest.json",
-    )
-    expect(demoManifest.name).toBe("responsive-sheet-demo")
-    expect(demoManifest.type).toBe("registry:component")
-    expect(demoManifest.registryDependencies).toEqual([
-      "button",
-      "field",
-      "input",
-      "Jbmanllr/shadcn-extended/responsive-sheet",
-    ])
-    expect(demoManifest.files).toEqual([
-      {
-        path: "registry/base/examples/overlays/responsive-sheet-demo.tsx",
-        type: "registry:component",
-      },
-    ])
-  })
-
+describe("ResponsiveSheet SSR and type contracts", () => {
   it("exports all 9 composable parts and resolves default responsive='md' deterministically to right Sheet on SSR", () => {
     const tree = (
       <ResponsiveSheet>
@@ -222,17 +161,5 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
       onOpenChangeComplete: () => {},
     }
     expect(invalidSheetProp).toBeDefined()
-  })
-
-  it("imports zero icon libraries in responsive-sheet.tsx", () => {
-    const source = fs.readFileSync(
-      path.resolve(
-        process.cwd(),
-        "registry/base/ui/overlays/responsive-sheet.tsx",
-      ),
-      "utf8",
-    )
-    expect(source).not.toContain("lucide-react")
-    expect(source).toContain("ResponsiveSheetContentShell")
   })
 })

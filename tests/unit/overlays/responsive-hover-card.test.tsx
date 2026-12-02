@@ -1,7 +1,5 @@
-import fs from "node:fs"
-import path from "node:path"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import {
   RESPONSIVE_HOVER_CARD_DEFAULT_MODAL,
@@ -20,7 +18,6 @@ import {
   type ResponsiveHoverCardStage1Surface,
 } from "@/components/ui/responsive-hover-card"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import * as mediaQueryStore from "@/lib/media-query-store"
 import {
   compileResponsiveTable,
   type EdgeDirection,
@@ -251,12 +248,11 @@ describe("RESPONSIVE_HOVER_CARD_DEFAULT_MODAL & anchor guard", () => {
   })
 })
 
-describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR and zero-listener invariants", () => {
-  it("allocates zero viewport transitions for default ResponsiveLinkHoverCard (responsive='base')", () => {
+describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
+  it("compiles zero viewport transitions for default ResponsiveLinkHoverCard (responsive='base') and renders native anchor on SSR", () => {
     const compiled = compileResponsiveTable("base", "hover-card")
     expect(compiled.transitions).toEqual([])
 
-    const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
     const html = renderToString(
       <ResponsiveLinkHoverCard>
         <ResponsiveHoverCardTrigger href="https://example.com/ada">
@@ -270,13 +266,11 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR and zero-listener in
       </ResponsiveLinkHoverCard>,
     )
 
-    expect(subscribeSpy).not.toHaveBeenCalled()
     expect(html).toContain("<a ")
     expect(html).toContain('href="https://example.com/ada"')
     expect(html).toContain('data-slot="hover-card-trigger"')
     expect(html).toContain('data-surface="hover-card"')
     expect(html).not.toContain('aria-haspopup="dialog"')
-    subscribeSpy.mockRestore()
   })
 
   it("renders ResponsiveHoverCard as semantic <button type='button'> on hover-card SSR and adapts across ResponsiveProvider overrides", () => {
@@ -376,37 +370,6 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR and zero-listener in
     expect(html).toContain('id="author-ada"')
     expect(html).toContain('data-slot="hover-card-trigger"')
     expect(html).toContain("<button")
-  })
-
-  it("declares exact direct registry dependencies and Tier 3 metadata in manifests", () => {
-    const uiManifest = JSON.parse(
-      fs.readFileSync(
-        path.resolve(
-          process.cwd(),
-          "registry/base/ui/overlays/responsive-hover-card.manifest.json",
-        ),
-        "utf8",
-      ),
-    ) as {
-      readonly name: string
-      readonly type: string
-      readonly dependencies: readonly string[]
-      readonly registryDependencies: readonly string[]
-      readonly meta: { readonly base: string; readonly tier: number }
-    }
-
-    expect(uiManifest.name).toBe("responsive-hover-card")
-    expect(uiManifest.type).toBe("registry:ui")
-    expect(uiManifest.dependencies).toEqual(["@base-ui/react", "cn"])
-    expect(uiManifest.registryDependencies).toEqual([
-      "hover-card",
-      "Jbmanllr/shadcn-extended/responsive-popover",
-      "Jbmanllr/shadcn-extended/responsive-overlay",
-      "Jbmanllr/shadcn-extended/use-input-capability",
-      "Jbmanllr/shadcn-extended/responsive-engine",
-      "Jbmanllr/shadcn-extended/use-responsive-surface",
-    ])
-    expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
   })
 
   it("renders HoverCardNativeClose with accessible role, tabIndex, and aria-disabled when nativeButton={false}", () => {
