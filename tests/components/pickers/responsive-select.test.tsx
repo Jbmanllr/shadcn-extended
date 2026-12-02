@@ -1547,4 +1547,93 @@ describe("ResponsiveSelect in real Chromium", () => {
     expect(smallTriggerRadii.drawer).toBe(smallTriggerRadii.select)
     expect(smallTriggerRadii.sheet).toBe(smallTriggerRadii.select)
   })
+
+  it("restores controlled resetValue on Reset in both immediate and staged modes without closing", async () => {
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+
+    function ControlledSelectResetHarness({
+      commitMode,
+    }: {
+      readonly commitMode: "immediate" | "staged"
+    }) {
+      const [selected, setSelected] = useState<string[]>(["us-east", "eu-west"])
+      return (
+        <main className="p-4">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            multiple
+            commitMode={commitMode}
+            items={REGIONS}
+            value={selected}
+            resetValue={["us-east"]}
+            onValueChange={(next) => {
+              setSelected(next)
+              onValueChange(next)
+            }}
+          >
+            <ResponsiveSelectTrigger
+              data-testid={`reset-trigger-${commitMode}`}
+              aria-label="Regions"
+            >
+              <ResponsiveSelectValue placeholder="Pick regions" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((r) => (
+                  <ResponsiveSelectItem key={r.value} value={r.value}>
+                    {r.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+              <ResponsiveSelectFooter visibility="always">
+                <ResponsiveSelectClear />
+                <ResponsiveSelectReset />
+                <ResponsiveSelectApply />
+              </ResponsiveSelectFooter>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>
+      )
+    }
+
+    // Immediate mode: Reset commits resetValue immediately without closing.
+    const immView = await render(
+      <ControlledSelectResetHarness commitMode="immediate" />,
+    )
+    await page.getByTestId("reset-trigger-immediate").click()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    const immReset = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    expect(immReset.disabled).toBe(false)
+    await userEvent.click(immReset)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["us-east"])
+    expect(immReset.disabled).toBe(true)
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    await immView.unmount()
+
+    // Staged mode: Reset updates Staged Draft to resetValue without committing until Apply.
+    const stagedView = await render(
+      <ControlledSelectResetHarness commitMode="staged" />,
+    )
+    await page.getByTestId("reset-trigger-staged").click()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+    const stagedReset = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    expect(stagedReset.disabled).toBe(false)
+    await userEvent.click(stagedReset)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(stagedReset.disabled).toBe(true)
+    await userEvent.click(
+      document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!,
+    )
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(onValueChange).toHaveBeenLastCalledWith(["us-east"])
+    await stagedView.unmount()
+  })
 })

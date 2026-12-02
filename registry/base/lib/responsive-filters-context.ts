@@ -330,15 +330,23 @@ export interface HubFacetShellProps {
 
 export type HubFacetShellComponent = ComponentType<HubFacetShellProps>
 
+export interface FilterSliceConstraint {
+  readonly isValid: (value: unknown) => boolean
+  readonly canClearEmpty: boolean
+}
+
 export interface ResponsiveFiltersState<
   TFilters extends FilterRecord = Record<string, unknown>,
 > {
   readonly value: TFilters
   readonly committedValue: TFilters
+  readonly resetValue: TFilters
   readonly mode: SelectionCommitMode
   readonly isDirty: boolean
   readonly isEmpty: boolean
   readonly canCommit: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
   readonly activeCount: number
   readonly committedActiveCount: number
   readonly surface: ResponsiveFiltersSurface
@@ -359,12 +367,18 @@ export interface ResponsiveFiltersActions<
     emptyValue?: TFilters[K],
   ) => void
   readonly resetFilter: <K extends keyof TFilters>(name: K) => void
+  readonly discardFilter: <K extends keyof TFilters>(name: K) => void
   readonly commit: () => boolean
   readonly clearAll: () => void
   readonly resetAll: () => void
+  readonly discardAll: () => void
   readonly cancel: () => void
   readonly openFacet: (name: string) => void
   readonly closeFacet: () => void
+  readonly registerSliceConstraint: (
+    name: string,
+    constraint: FilterSliceConstraint,
+  ) => () => void
 }
 
 export interface ResponsiveFiltersMeta<
@@ -374,6 +388,7 @@ export interface ResponsiveFiltersMeta<
   readonly selectionCommit: SelectionCommitContextValue<TFilters>
   readonly hasHubState: boolean
   readonly emptyFilters: TFilters
+  readonly resetFilters: TFilters
   readonly dismissPolicy: StagedDismissPolicy
 }
 
@@ -434,6 +449,7 @@ interface ResponsiveFiltersStaticMeta {
   readonly HubFacetShell: HubFacetShellComponent
   readonly hasHubState: boolean
   readonly emptyFilters: FilterRecord
+  readonly resetFilters: FilterRecord
 }
 
 export const ResponsiveFiltersContext = createContext<
@@ -473,11 +489,18 @@ const ResponsiveFiltersStaticMetaContext =
 const ResponsiveFiltersStructuralContext =
   createContext<ResponsiveFiltersStructuralState | null>(null)
 
+const ResponsiveFiltersConstraintsContext = createContext<ReadonlyMap<
+  string,
+  FilterSliceConstraint
+> | null>(null)
+
 export interface ResponsiveFiltersProviderProps<
   TFilters extends FilterRecord = Record<string, unknown>,
 > {
   readonly value: ResponsiveFiltersContextValue<TFilters>
   readonly store?: ResponsiveFiltersStore<TFilters> | undefined
+  readonly sliceConstraints?:
+    ReadonlyMap<string, FilterSliceConstraint> | undefined
   readonly children?: ReactNode | undefined
 }
 
@@ -486,6 +509,7 @@ export function ResponsiveFiltersProvider<
 >({
   value,
   store: storeProp,
+  sliceConstraints,
   children,
 }: ResponsiveFiltersProviderProps<TFilters>) {
   const [internalStore] = useState<ResponsiveFiltersStore<TFilters>>(() =>
@@ -501,12 +525,15 @@ export function ResponsiveFiltersProvider<
     setFilter,
     clearFilter,
     resetFilter,
+    discardFilter,
     commit,
     clearAll,
     resetAll,
+    discardAll,
     cancel,
     openFacet,
     closeFacet,
+    registerSliceConstraint,
   } = value.actions
 
   const stableActions = useMemo<ResponsiveFiltersActions<TFilters>>(
@@ -514,12 +541,15 @@ export function ResponsiveFiltersProvider<
       setFilter,
       clearFilter,
       resetFilter,
+      discardFilter,
       commit,
       clearAll,
       resetAll,
+      discardAll,
       cancel,
       openFacet,
       closeFacet,
+      registerSliceConstraint,
     }),
     [
       cancel,
@@ -527,22 +557,26 @@ export function ResponsiveFiltersProvider<
       clearFilter,
       closeFacet,
       commit,
+      discardAll,
+      discardFilter,
       openFacet,
+      registerSliceConstraint,
       resetAll,
       resetFilter,
       setFilter,
     ],
   )
 
-  const { HubFacetShell, hasHubState, emptyFilters } = value.meta
+  const { HubFacetShell, hasHubState, emptyFilters, resetFilters } = value.meta
 
   const staticMeta = useMemo<ResponsiveFiltersStaticMeta>(
     () => ({
       HubFacetShell,
       hasHubState,
       emptyFilters,
+      resetFilters,
     }),
-    [HubFacetShell, emptyFilters, hasHubState],
+    [HubFacetShell, emptyFilters, hasHubState, resetFilters],
   )
 
   const {
@@ -585,7 +619,11 @@ export function ResponsiveFiltersProvider<
             createElement(
               ResponsiveFiltersStructuralContext,
               { value: structuralState },
-              children,
+              createElement(
+                ResponsiveFiltersConstraintsContext,
+                { value: sliceConstraints ?? null },
+                children,
+              ),
             ),
           ),
         ),
@@ -655,31 +693,76 @@ export interface UseResponsiveFilterSliceOptions<TValue> {
   readonly activeSurface?: SelectionCommitSurfaceKind | undefined
 }
 
-function buildFilterSliceState<TValue>(
-  rawValue: unknown,
-  rawCommittedValue: unknown,
-  emptyValue: TValue,
-  mode: SelectionCommitMode,
-  hubCanCommit: boolean,
-  isEqual: (a: TValue, b: TValue) => boolean,
-  isEmptyProp: ((value: TValue) => boolean) | undefined,
-  isDraftValid: ((value: TValue) => boolean) | undefined,
-): SelectionCommitState<TValue> {
+interface BuildFilterSliceStateInput<TValue> {
+  readonly rawValue: unknown
+  readonly rawCommittedValue: unknown
+  readonly hasResetKey: boolean
+  readonly rawResetValue: unknown
+  readonly emptyValue: TValue
+  readonly mode: SelectionCommitMode
+  readonly hubCanCommit: boolean
+  readonly isEqual: (a: TValue, b: TValue) => boolean
+  readonly isEmptyProp: ((value: TValue) => boolean) | undefined
+  readonly isDraftValid: ((value: TValue) => boolean) | undefined
+  readonly registeredConstraint: FilterSliceConstraint | undefined
+}
+
+function buildFilterSliceState<TValue>({
+  rawValue,
+  rawCommittedValue,
+  hasResetKey,
+  rawResetValue,
+  emptyValue,
+  mode,
+  hubCanCommit,
+  isEqual,
+  isEmptyProp,
+  isDraftValid,
+  registeredConstraint,
+}: BuildFilterSliceStateInput<TValue>): SelectionCommitState<TValue> {
   const value = (rawValue === undefined ? emptyValue : rawValue) as TValue
   const committedValue = (
     rawCommittedValue === undefined ? emptyValue : rawCommittedValue
   ) as TValue
+  const resetValue = (
+    hasResetKey && rawResetValue !== undefined ? rawResetValue : emptyValue
+  ) as TValue
   const isDirty = !isEqual(value, committedValue)
   const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
-  const canCommit = isDraftValid ? isDraftValid(value) : hubCanCommit
+  const isSliceValid = (candidate: TValue): boolean => {
+    if (isDraftValid !== undefined && !isDraftValid(candidate)) {
+      return false
+    }
+    if (
+      registeredConstraint !== undefined &&
+      !registeredConstraint.isValid(candidate)
+    ) {
+      return false
+    }
+    return true
+  }
+  const canCommit =
+    isDraftValid !== undefined
+      ? isSliceValid(value)
+      : registeredConstraint !== undefined
+        ? registeredConstraint.isValid(value) && hubCanCommit
+        : hubCanCommit
+  const canClearEmpty =
+    isSliceValid(emptyValue) &&
+    (registeredConstraint === undefined || registeredConstraint.canClearEmpty)
+  const canClear = !isEmpty && canClearEmpty
+  const canReset = !isEqual(value, resetValue) && isSliceValid(resetValue)
 
   return {
     value,
     committedValue,
+    resetValue,
     mode,
     isDirty,
     isEmpty,
     canCommit,
+    canClear,
+    canReset,
   }
 }
 
@@ -895,6 +978,8 @@ export function useOptionalResponsiveFiltersSelector<
 interface FilterSliceStoreSnapshot {
   readonly rawValue: unknown
   readonly rawCommittedValue: unknown
+  readonly hasResetKey: boolean
+  readonly rawResetValue: unknown
   readonly mode: SelectionCommitMode
   readonly canCommit: boolean
   readonly surface: ResponsiveFiltersSurface
@@ -914,6 +999,8 @@ function areSliceStoreSnapshotsEqual(
   return (
     Object.is(a.rawValue, b.rawValue) &&
     Object.is(a.rawCommittedValue, b.rawCommittedValue) &&
+    a.hasResetKey === b.hasResetKey &&
+    Object.is(a.rawResetValue, b.rawResetValue) &&
     a.mode === b.mode &&
     a.canCommit === b.canCommit &&
     a.surface === b.surface &&
@@ -926,9 +1013,14 @@ function projectSliceStoreSnapshot(
   resolvedName: PropertyKey,
   hasCustomDraftValidator: boolean,
 ): FilterSliceStoreSnapshot {
+  const hasResetKey = Object.hasOwn(state.resetValue, resolvedName)
   return {
     rawValue: readRecordField(state.value, resolvedName),
     rawCommittedValue: readRecordField(state.committedValue, resolvedName),
+    hasResetKey,
+    rawResetValue: hasResetKey
+      ? readRecordField(state.resetValue, resolvedName)
+      : undefined,
     mode: state.mode,
     canCommit: hasCustomDraftValidator ? true : state.canCommit,
     surface: state.surface,
@@ -955,6 +1047,7 @@ function useFilterSliceInternal<TValue>(
   const storeActions = use(ResponsiveFiltersActionsContext)
   const staticMeta = use(ResponsiveFiltersStaticMetaContext)
   const structural = use(ResponsiveFiltersStructuralContext)
+  const sliceConstraints = use(ResponsiveFiltersConstraintsContext)
   const itemContext = use(ResponsiveFilterSliceItemContext)
 
   const resolvedName: PropertyKey | undefined =
@@ -1003,6 +1096,8 @@ function useFilterSliceInternal<TValue>(
   const rawCommittedValue = isAvailable
     ? storeSnapshot.rawCommittedValue
     : undefined
+  const hasResetKey = isAvailable ? storeSnapshot.hasResetKey : false
+  const rawResetValue = isAvailable ? storeSnapshot.rawResetValue : undefined
   const mode: SelectionCommitMode = isAvailable
     ? storeSnapshot.mode
     : "immediate"
@@ -1023,6 +1118,7 @@ function useFilterSliceInternal<TValue>(
   const setFilter = resolvedActions?.setFilter
   const clearFilter = resolvedActions?.clearFilter
   const resetFilter = resolvedActions?.resetFilter
+  const discardFilter = resolvedActions?.discardFilter
   const commit = resolvedActions?.commit
   const cancel = resolvedActions?.cancel
 
@@ -1059,22 +1155,30 @@ function useFilterSliceInternal<TValue>(
   const isEmptyProp = options?.isEmpty
   const isDraftValid = options?.isDraftValid
   const activeSurfaceOption = options?.activeSurface
+  const registeredConstraint =
+    isAvailable && typeof resolvedName === "string"
+      ? sliceConstraints?.get(resolvedName)
+      : undefined
 
   const sliceState = useMemo<SelectionCommitState<TValue> | null>(() => {
     if (!isAvailable) {
       return null
     }
-    return buildFilterSliceState(
+    return buildFilterSliceState({
       rawValue,
       rawCommittedValue,
-      resolvedEmptyValue as TValue,
+      hasResetKey,
+      rawResetValue,
+      emptyValue: resolvedEmptyValue as TValue,
       mode,
       hubCanCommit,
       isEqual,
       isEmptyProp,
       isDraftValid,
-    )
+      registeredConstraint,
+    })
   }, [
+    hasResetKey,
     hubCanCommit,
     isAvailable,
     isDraftValid,
@@ -1082,7 +1186,9 @@ function useFilterSliceInternal<TValue>(
     isEqual,
     mode,
     rawCommittedValue,
+    rawResetValue,
     rawValue,
+    registeredConstraint,
     resolvedEmptyValue,
   ])
 
@@ -1092,6 +1198,7 @@ function useFilterSliceInternal<TValue>(
       setFilter === undefined ||
       clearFilter === undefined ||
       resetFilter === undefined ||
+      discardFilter === undefined ||
       commit === undefined ||
       cancel === undefined
     ) {
@@ -1115,6 +1222,9 @@ function useFilterSliceInternal<TValue>(
       reset() {
         resetFilter(resolvedName)
       },
+      discard() {
+        discardFilter(resolvedName)
+      },
       cancel() {
         cancel()
       },
@@ -1123,6 +1233,7 @@ function useFilterSliceInternal<TValue>(
     cancel,
     clearFilter,
     commit,
+    discardFilter,
     isAvailable,
     resetFilter,
     resolvedEmptyValue,

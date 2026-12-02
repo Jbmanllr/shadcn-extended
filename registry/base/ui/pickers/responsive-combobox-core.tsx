@@ -457,6 +457,7 @@ export type ResponsiveComboboxProps<
     ResponsiveInput<ResponsiveComboboxSurface, TBreakpoint> | undefined
   readonly value?: ComboboxInputValue<Value, Multiple> | undefined
   readonly defaultValue?: ComboboxInputValue<Value, Multiple> | undefined
+  readonly resetValue?: ComboboxInputValue<Value, Multiple> | undefined
   readonly onValueChange?:
     | ((
         value: ComboboxOutputValue<Value, Multiple>,
@@ -517,6 +518,7 @@ export function ResponsiveCombobox<
   multiple,
   value: valueProp,
   defaultValue: defaultValueProp,
+  resetValue: resetValueProp,
   onValueChange: onValueChangeProp,
   commitMode,
   dismissPolicy = "discard",
@@ -723,8 +725,26 @@ export function ResponsiveCombobox<
     [onCancel],
   )
 
+  const normalizedDefaultValue = useMemo(
+    () =>
+      defaultValueProp !== undefined
+        ? normalizeComboboxValue(defaultValueProp, isMultiple)
+        : undefined,
+    [defaultValueProp, isMultiple],
+  )
+
+  const normalizedResetValue = useMemo(
+    () =>
+      resetValueProp !== undefined
+        ? normalizeComboboxValue(resetValueProp, isMultiple)
+        : undefined,
+    [isMultiple, resetValueProp],
+  )
+
   const selectionCommit = useSelectionCommit<unknown>({
     value: committedValue,
+    defaultValue: normalizedDefaultValue,
+    resetValue: normalizedResetValue,
     isControlled: true,
     emptyValue,
     onValueChange: commitCommittedValue,

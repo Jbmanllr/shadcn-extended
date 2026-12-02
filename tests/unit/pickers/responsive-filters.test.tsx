@@ -29,9 +29,11 @@ import {
   createFacetItems as filtersCreateFacetItems,
   groupFacetOptions as filtersGroupFacetOptions,
   useResponsiveFilterSlice,
+  useResponsiveFilters,
   type FacetGroup,
   type FacetItemCollection,
   type FacetOption,
+  type ResponsiveFiltersContextValue,
 } from "@/components/ui/responsive-filters"
 import {
   deriveEmptyFilters,
@@ -312,5 +314,58 @@ describe("ResponsiveFilters SSR", () => {
     > = filtersCreateFacetItems(groups)
     expect(collection.isGrouped).toBe(true)
     expect(collection.getLabel("todo")).toBe("Todo")
+  })
+
+  it("exposes resetValue, canClear, canReset, resetFilters, discardAll, discardFilter, and registerSliceConstraint on ResponsiveFilters context", () => {
+    const resetBaseline: DemoFilters = {
+      status: ["todo"],
+      priority: "high",
+      minScore: null,
+    }
+    const currentValue: DemoFilters = {
+      status: ["done"],
+      priority: "low",
+      minScore: 80,
+    }
+    const captured: {
+      hub: ResponsiveFiltersContextValue<DemoFilters> | null
+    } = { hub: null }
+
+    function HubProbe({
+      onCapture,
+    }: {
+      readonly onCapture: (
+        hub: ResponsiveFiltersContextValue<DemoFilters>,
+      ) => void
+    }) {
+      onCapture(useResponsiveFilters<DemoFilters>())
+      return null
+    }
+
+    renderToString(
+      <ResponsiveFilters<DemoFilters>
+        value={currentValue}
+        resetValue={resetBaseline}
+        emptyValue={{ status: [], priority: null, minScore: null }}
+        onValueChange={() => {}}
+        responsive={{ base: "bar" }}
+      >
+        <HubProbe
+          onCapture={(hub) => {
+            captured.hub = hub
+          }}
+        />
+      </ResponsiveFilters>,
+    )
+
+    expect(captured.hub!.state.resetValue).toEqual(resetBaseline)
+    expect(captured.hub!.state.canClear).toBe(true)
+    expect(captured.hub!.state.canReset).toBe(true)
+    expect(captured.hub!.meta.resetFilters).toEqual(resetBaseline)
+    expect(typeof captured.hub!.actions.discardAll).toBe("function")
+    expect(typeof captured.hub!.actions.discardFilter).toBe("function")
+    expect(typeof captured.hub!.actions.registerSliceConstraint).toBe(
+      "function",
+    )
   })
 })

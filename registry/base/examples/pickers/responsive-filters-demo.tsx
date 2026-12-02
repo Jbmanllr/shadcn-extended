@@ -103,18 +103,21 @@ function MinScoreFilterSlice() {
   )
 }
 
+const INITIAL_ISSUE_FILTERS: IssueFilters = {
+  status: ["todo", "in-progress"],
+  priority: "high",
+  minScore: null,
+}
+
 export function ResponsiveFiltersDemo() {
-  const [filters, setFilters] = useState<IssueFilters>({
-    status: ["todo", "in-progress"],
-    priority: "high",
-    minScore: null,
-  })
+  const [filters, setFilters] = useState<IssueFilters>(INITIAL_ISSUE_FILTERS)
 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <ResponsiveFilters<IssueFilters>
           value={filters}
+          resetValue={INITIAL_ISSUE_FILTERS}
           emptyValue={EMPTY_ISSUE_FILTERS}
           onValueChange={setFilters}
           responsive={THREE_WAY_RESPONSIVE}

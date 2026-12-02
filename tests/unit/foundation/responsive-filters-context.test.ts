@@ -199,6 +199,7 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
   function makeStubHub(overrides?: {
     value?: DemoFilters
     committedValue?: DemoFilters
+    resetValue?: DemoFilters
     mode?: "immediate" | "staged"
     surface?: "bar" | "drawer" | "sheet"
   }) {
@@ -210,31 +211,43 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
       status: ["todo", "in-progress"],
       priority: "high",
     }
+    const resetValue: DemoFilters = overrides?.resetValue ?? {
+      status: ["todo"],
+      priority: null,
+    }
 
     const setFilter = vi.fn()
     const clearFilter = vi.fn()
     const resetFilter = vi.fn()
+    const discardFilter = vi.fn()
     const commit = vi.fn(() => true)
     const clearAll = vi.fn()
     const resetAll = vi.fn()
+    const discardAll = vi.fn()
     const cancel = vi.fn()
     const openFacet = vi.fn()
     const closeFacet = vi.fn()
+    const registerSliceConstraint = vi.fn(() => () => {})
 
+    const isEmpty = countActiveFilters(value) === 0
     const selectionCommit: SelectionCommitContextValue<DemoFilters> = {
       state: {
         value,
         committedValue,
+        resetValue,
         mode: overrides?.mode ?? STAGED_ADAPTED_COMMIT_DEFAULTS.drawer,
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, resetValue),
       },
       actions: {
         select: vi.fn(),
         commit,
         clear: clearAll,
         reset: resetAll,
+        discard: discardAll,
         cancel,
       },
       meta: {
@@ -249,10 +262,13 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
       state: {
         value,
         committedValue,
+        resetValue,
         mode: overrides?.mode ?? "staged",
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, resetValue),
         activeCount: countActiveFilters(value),
         committedActiveCount: countActiveFilters(committedValue),
         surface: overrides?.surface ?? "drawer",
@@ -264,18 +280,22 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
         setFilter,
         clearFilter,
         resetFilter,
+        discardFilter,
         commit,
         clearAll,
         resetAll,
+        discardAll,
         cancel,
         openFacet,
         closeFacet,
+        registerSliceConstraint,
       },
       meta: {
         HubFacetShell: StubShell,
         selectionCommit,
         hasHubState: true,
         emptyFilters: { status: [], priority: null },
+        resetFilters: resetValue,
         dismissPolicy: "discard",
       },
     }
@@ -286,8 +306,11 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
         setFilter,
         clearFilter,
         resetFilter,
+        discardFilter,
         commit,
         cancel,
+        discardAll,
+        registerSliceConstraint,
       },
     }
   }
@@ -320,10 +343,13 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
 
     expect(slice.state.value).toEqual(["todo", "in-progress"])
     expect(slice.state.committedValue).toEqual(["todo"])
+    expect(slice.state.resetValue).toEqual(["todo"])
     expect(slice.state.mode).toBe("staged")
     expect(slice.state.isDirty).toBe(true)
     expect(slice.state.isEmpty).toBe(false)
     expect(slice.state.canCommit).toBe(true)
+    expect(slice.state.canClear).toBe(true)
+    expect(slice.state.canReset).toBe(true)
     expect(Object.keys(slice.meta).sort()).toEqual(["activeSurface", "edge"])
     expect(slice.meta).toEqual({ activeSurface: "drawer", edge: "bottom" })
 
@@ -357,6 +383,9 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
 
     slice.actions.reset()
     expect(spies.resetFilter).toHaveBeenCalledWith("status")
+
+    slice.actions.discard()
+    expect(spies.discardFilter).toHaveBeenCalledWith("status")
 
     expect(slice.actions.commit()).toBe(true)
     expect(spies.commit).toHaveBeenCalledTimes(1)
@@ -503,28 +532,37 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     const setFilter = vi.fn()
     const clearFilter = vi.fn()
     const resetFilter = vi.fn()
+    const discardFilter = vi.fn()
     const commit = vi.fn(() => true)
     const clearAll = vi.fn()
     const resetAll = vi.fn()
+    const discardAll = vi.fn()
     const cancel = vi.fn()
     const openFacet = vi.fn()
     const closeFacet = vi.fn()
+    const registerSliceConstraint = vi.fn(() => () => {})
     const StubShell = (_props: HubFacetShellProps) => null
+    const emptyFilters: HubModel = { status: [], minScore: null }
+    const isEmpty = countActiveFilters(value) === 0
 
     const selectionCommit: SelectionCommitContextValue<HubModel> = {
       state: {
         value,
         committedValue,
+        resetValue: emptyFilters,
         mode: "staged",
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, emptyFilters),
       },
       actions: {
         select: vi.fn(),
         commit,
         clear: clearAll,
         reset: resetAll,
+        discard: discardAll,
         cancel,
       },
       meta: {
@@ -537,10 +575,13 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
       state: {
         value,
         committedValue,
+        resetValue: emptyFilters,
         mode: "staged",
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, emptyFilters),
         activeCount: countActiveFilters(value),
         committedActiveCount: countActiveFilters(committedValue),
         surface: "drawer",
@@ -552,23 +593,30 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
         setFilter,
         clearFilter,
         resetFilter,
+        discardFilter,
         commit,
         clearAll,
         resetAll,
+        discardAll,
         cancel,
         openFacet,
         closeFacet,
+        registerSliceConstraint,
       },
       meta: {
         HubFacetShell: StubShell,
         selectionCommit,
         hasHubState: true,
-        emptyFilters: { status: [], minScore: null },
+        emptyFilters,
+        resetFilters: emptyFilters,
         dismissPolicy: "discard",
       },
     }
 
-    return { hub, spies: { setFilter, clearFilter, resetFilter } }
+    return {
+      hub,
+      spies: { setFilter, clearFilter, resetFilter, discardFilter },
+    }
   }
 
   it("createResponsiveFiltersStore notifies subscribers only when snapshot reference changes", () => {

@@ -10,6 +10,10 @@ import {
   type DatePickerBaseContextValue,
 } from "@/components/ui/date-picker-base"
 import {
+  useSelectionCommitContext,
+  type SelectionCommitState,
+} from "@/components/ui/selection-commit"
+import {
   ResponsiveDatePicker,
   ResponsiveDatePickerApply,
   ResponsiveDatePickerCalendar,
@@ -336,5 +340,37 @@ describe("ResponsiveDatePicker SSR", () => {
 
     expect(customHtml).toContain('aria-label="Custom:15"')
     expect(customHtml).toContain('aria-label="Custom:20:sel"')
+  })
+
+  it("forwards resetValue, aligns canClear with required, and exposes announceReset on DatePickerBaseActions", () => {
+    const selected = new Date(2026, 6, 20)
+    const baseline = new Date(2026, 6, 10)
+    let capturedCommit: SelectionCommitState<Date | undefined> | null = null
+    let capturedBase: DatePickerBaseContextValue<
+      Date | undefined,
+      "single"
+    > | null = null
+
+    function Probe() {
+      capturedCommit = useSelectionCommitContext<Date | undefined>().state
+      capturedBase = useDatePickerBase("single")
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDatePicker
+        value={selected}
+        resetValue={baseline}
+        required
+        onValueChange={() => {}}
+      >
+        <Probe />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(capturedCommit!.resetValue?.getTime()).toBe(baseline.getTime())
+    expect(capturedCommit!.canClear).toBe(false)
+    expect(capturedCommit!.canReset).toBe(true)
+    expect(typeof capturedBase!.actions.announceReset).toBe("function")
   })
 })

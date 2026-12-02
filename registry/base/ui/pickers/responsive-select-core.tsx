@@ -475,9 +475,12 @@ export interface ResponsiveSelectState<Value = unknown> {
   readonly open: boolean
   readonly value: Value | readonly Value[] | null
   readonly committedValue: Value | readonly Value[] | null
+  readonly resetValue: Value | readonly Value[] | null
   readonly mode: SelectionCommitMode
   readonly isDirty: boolean
   readonly isEmpty: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
   readonly multiple: boolean
   readonly disabled: boolean
   readonly readOnly: boolean
@@ -489,6 +492,7 @@ export interface ResponsiveSelectControllerActions<Value = unknown> {
   readonly commit: () => boolean
   readonly clear: () => void
   readonly reset: () => void
+  readonly discard: () => void
   readonly cancel: () => void
   readonly close: () => boolean | void
 }
@@ -600,6 +604,7 @@ export interface ResponsiveSelectProps<
     ResponsiveOverlayInput<"select", TBreakpoint> | undefined
   readonly value?: SelectInputValue<Value, Multiple> | null | undefined
   readonly defaultValue?: SelectInputValue<Value, Multiple> | null | undefined
+  readonly resetValue?: SelectInputValue<Value, Multiple> | null | undefined
   /**
    * Called with the committed selection value. Intentionally omits Base UI's
    * `Select.Root.ChangeEventDetails` second argument (ADR-0005 / ADR-0008),
@@ -674,6 +679,7 @@ export function ResponsiveSelect<
   responsive,
   value: valueProp,
   defaultValue,
+  resetValue: resetValueProp,
   onValueChange,
   multiple: multipleProp,
   items,
@@ -722,6 +728,14 @@ export function ResponsiveSelect<
       ? ((valueProp as readonly Value[] | null | undefined) ??
         EMPTY_MULTI_VALUE)
       : ((valueProp as Value | null | undefined) ?? null)
+  }
+
+  let normalizedResetValue: Value | readonly Value[] | null | undefined
+  if (resetValueProp !== undefined) {
+    normalizedResetValue = multiple
+      ? ((resetValueProp as readonly Value[] | null | undefined) ??
+        EMPTY_MULTI_VALUE)
+      : ((resetValueProp as Value | null | undefined) ?? null)
   }
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
@@ -812,6 +826,7 @@ export function ResponsiveSelect<
   const commit = useSelectionCommit<Value | readonly Value[] | null>({
     value: controlledValue,
     defaultValue: initialDefaultValue,
+    resetValue: normalizedResetValue,
     isControlled,
     emptyValue: multiple ? EMPTY_MULTI_VALUE : null,
     onValueChange: handleCommitValueChange,
@@ -924,19 +939,25 @@ export function ResponsiveSelect<
       open: controller.open,
       value: commit.state.value,
       committedValue: commit.state.committedValue,
+      resetValue: commit.state.resetValue,
       mode: commit.state.mode,
       isDirty: commit.state.isDirty,
       isEmpty: commit.state.isEmpty,
+      canClear: commit.state.canClear,
+      canReset: commit.state.canReset,
       multiple,
       disabled,
       readOnly,
       required,
     }),
     [
+      commit.state.canClear,
+      commit.state.canReset,
       commit.state.committedValue,
       commit.state.isDirty,
       commit.state.isEmpty,
       commit.state.mode,
+      commit.state.resetValue,
       commit.state.value,
       controller.open,
       disabled,
@@ -954,6 +975,7 @@ export function ResponsiveSelect<
       commit: commit.actions.commit,
       clear: commit.actions.clear,
       reset: commit.actions.reset,
+      discard: commit.actions.discard,
       cancel: commit.actions.cancel,
       close: closeOverlay,
     }),
@@ -962,6 +984,7 @@ export function ResponsiveSelect<
       commit.actions.cancel,
       commit.actions.clear,
       commit.actions.commit,
+      commit.actions.discard,
       commit.actions.reset,
       selectOption,
     ],

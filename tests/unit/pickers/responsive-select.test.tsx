@@ -28,7 +28,14 @@ import {
   ResponsiveSelectValue,
   resolveSelectValueLabel,
 } from "@/components/ui/responsive-select"
-import { buildSelectItemsIndex } from "@/components/ui/responsive-select-core"
+import {
+  buildSelectItemsIndex,
+  useResponsiveSelect,
+} from "@/components/ui/responsive-select-core"
+import {
+  useSelectionCommitContext,
+  type SelectionCommitState,
+} from "@/components/ui/selection-commit"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -655,5 +662,39 @@ describe("ResponsiveSelect audit fixes", () => {
 
     expect(html).toContain('data-open-state="false"')
     expect(html).toContain('data-disabled-state="false"')
+  })
+
+  it("forwards normalized resetValue to SelectionCommit and exposes resetValue, canClear, canReset, and discard on select context", () => {
+    let commitState: SelectionCommitState<unknown> | null = null
+    let selectContext: ReturnType<typeof useResponsiveSelect<string>> | null =
+      null
+
+    function Probe() {
+      commitState = useSelectionCommitContext().state
+      selectContext = useResponsiveSelect<string>()
+      return null
+    }
+
+    renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          multiple
+          responsive={{ base: "drawer" }}
+          value={["us-east", "eu-west"]}
+          resetValue={["us-east"]}
+          onValueChange={() => {}}
+        >
+          <Probe />
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(commitState!.resetValue).toEqual(["us-east"])
+    expect(commitState!.canClear).toBe(true)
+    expect(commitState!.canReset).toBe(true)
+    expect(selectContext!.state.resetValue).toEqual(["us-east"])
+    expect(selectContext!.state.canClear).toBe(true)
+    expect(selectContext!.state.canReset).toBe(true)
+    expect(typeof selectContext!.actions.discard).toBe("function")
   })
 })

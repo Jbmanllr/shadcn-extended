@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { startOfMonth } from "date-fns/startOfMonth"
@@ -435,7 +436,7 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
     )!
     expect(applyBtn2.disabled).toBe(false)
 
-    // Reset reverts draft to committed July 5-8 without closing
+    // Reset restores defaultValue baseline (July 5-8) without closing
     const resetBtn = document.querySelector<HTMLButtonElement>(
       '[data-slot="selection-commit-reset"]',
     )!
@@ -945,6 +946,84 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
 
     const sheetAxe = await runAxe()
     expect(sheetAxe.violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("restores controlled resetValue in immediate mode without double announcement while required disables Clear", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+    const baseline: DateRange = {
+      from: new Date(2026, 6, 5),
+      to: new Date(2026, 6, 8),
+    }
+
+    function ControlledRangeResetHarness() {
+      const [range, setRange] = useState<DateRange | undefined>({
+        from: new Date(2026, 6, 14),
+        to: new Date(2026, 6, 19),
+      })
+      return (
+        <ResponsiveDateRangePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          required
+          value={range}
+          resetValue={baseline}
+          defaultMonth={new Date(2026, 6, 1)}
+          onValueChange={(next) => {
+            setRange(next)
+            onValueChange(next)
+          }}
+          getSelectionAnnouncement={(r) =>
+            r?.from && r.to
+              ? `Range:${r.from.getDate()}-${r.to.getDate()}`
+              : "Empty"
+          }
+        >
+          <ResponsiveDateRangePickerTrigger
+            render={<Button variant="outline" />}
+            data-testid="range-reset-trigger"
+          >
+            <ResponsiveDateRangePickerValue />
+          </ResponsiveDateRangePickerTrigger>
+          <ResponsiveDateRangePickerContent>
+            <ResponsiveDateRangePickerCalendar />
+            <ResponsiveDateRangePickerFooter visibility="always">
+              <ResponsiveDateRangePickerClear />
+              <ResponsiveDateRangePickerReset />
+            </ResponsiveDateRangePickerFooter>
+          </ResponsiveDateRangePickerContent>
+        </ResponsiveDateRangePicker>
+      )
+    }
+
+    const view = await render(<ControlledRangeResetHarness />)
+    await page.getByTestId("range-reset-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const clearBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+    const resetBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    const liveRegion = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+
+    expect(clearBtn.disabled).toBe(true)
+    expect(resetBtn.disabled).toBe(false)
+
+    await userEvent.click(resetBtn)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange.mock.calls[0]?.[0]?.from?.getDate()).toBe(5)
+    expect(onValueChange.mock.calls[0]?.[0]?.to?.getDate()).toBe(8)
+    expect(resetBtn.disabled).toBe(true)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(liveRegion.getAttribute("data-announcement-seq")).toBe("1")
+    expect(liveRegion.textContent).toBe("Range:5-8")
 
     await view.unmount()
   })

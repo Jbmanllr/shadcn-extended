@@ -154,10 +154,13 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     state: {
       value: ["alpha"],
       committedValue: [],
+      resetValue: [],
       mode,
       isDirty: true,
       isEmpty: false,
       canCommit: true,
+      canClear: true,
+      canReset: true,
       ...overrides,
     },
     actions: {
@@ -165,6 +168,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       commit: () => true,
       clear: () => {},
       reset: () => {},
+      discard: () => {},
       cancel: () => {},
     },
     meta: {
@@ -341,5 +345,94 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     )
     expect(html).toContain("Dismiss")
     expect(html).toContain("Save")
+  })
+
+  it("derives resetValue (resetValue > defaultValue > emptyValue), canClear, canReset, and discard on SSR", () => {
+    let explicitReset: UseSelectionCommitResult<string | null> | null = null
+    let defaultFallback: UseSelectionCommitResult<string[]> | null = null
+    let controlledNoDefault: UseSelectionCommitResult<string[]> | null = null
+    let minBound: UseSelectionCommitResult<string[]> | null = null
+
+    function Probe() {
+      explicitReset = useSelectionCommit<string | null>({
+        value: "alpha",
+        defaultValue: "beta",
+        resetValue: null,
+        isControlled: true,
+        emptyValue: null,
+        surface: "popover",
+      })
+      defaultFallback = useSelectionCommit<string[]>({
+        value: ["alpha", "beta"],
+        defaultValue: ["alpha"],
+        isControlled: true,
+        emptyValue: [],
+        isEqual: areSetValuesEqual,
+        surface: "popover",
+      })
+      controlledNoDefault = useSelectionCommit<string[]>({
+        value: ["alpha"],
+        isControlled: true,
+        emptyValue: [],
+        isEqual: areSetValuesEqual,
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+      })
+      minBound = useSelectionCommit<string[]>({
+        value: ["alpha", "beta"],
+        resetValue: ["alpha"],
+        isControlled: true,
+        emptyValue: [],
+        isEqual: areSetValuesEqual,
+        isDraftValid: (draft) => draft.length >= 1,
+        surface: "popover",
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    expect(explicitReset!.state.resetValue).toBeNull()
+    expect(explicitReset!.state.canReset).toBe(true)
+    expect(explicitReset!.state.canClear).toBe(true)
+    expect(typeof explicitReset!.actions.discard).toBe("function")
+
+    expect(defaultFallback!.state.resetValue).toEqual(["alpha"])
+    expect(defaultFallback!.state.canReset).toBe(true)
+    expect(defaultFallback!.state.canClear).toBe(true)
+
+    // Controlled picker with no resetValue or defaultValue must fall back to emptyValue, NEVER initial value.
+    expect(controlledNoDefault!.state.resetValue).toEqual([])
+    expect(controlledNoDefault!.state.canReset).toBe(true)
+    expect(controlledNoDefault!.state.canClear).toBe(true)
+
+    // When emptyValue is invalid (e.g. minSelection >= 1), canClear is false while canReset stays true for a valid resetValue.
+    expect(minBound!.state.canClear).toBe(false)
+    expect(minBound!.state.canReset).toBe(true)
+  })
+
+  it("derives SelectionCommitClear and SelectionCommitReset disabled states from canClear and canReset rather than isEmpty/isDirty", () => {
+    const html = renderToString(
+      <SelectionCommitProvider
+        value={createContext("staged", {
+          isEmpty: false,
+          isDirty: false,
+          canClear: false,
+          canReset: true,
+        })}
+      >
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+
+    expect(html).toMatch(
+      /data-slot="selection-commit-clear"[^>]*disabled=""|disabled=""[^>]*data-slot="selection-commit-clear"/,
+    )
+    expect(html).not.toMatch(
+      /data-slot="selection-commit-reset"[^>]*disabled=""|disabled=""[^>]*data-slot="selection-commit-reset"/,
+    )
   })
 })

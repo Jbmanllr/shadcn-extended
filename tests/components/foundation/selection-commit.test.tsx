@@ -81,8 +81,10 @@ interface MultiSelectHarnessProps {
   readonly commitMode?: SelectionCommitInput
   readonly dismissPolicy?: StagedDismissPolicy
   readonly defaultValue?: string[]
+  readonly resetValue?: string[]
   readonly defaultOpen?: boolean
   readonly showAllActions?: boolean
+  readonly footerVisibility?: "staged" | "always"
   readonly isDraftValid?: (value: string[]) => boolean
   readonly onValueChange?: (next: string[]) => void
   readonly onCancel?: (
@@ -103,7 +105,9 @@ function MultiSelectPickerHarness({
   commitMode,
   dismissPolicy,
   defaultValue = [],
+  resetValue,
   showAllActions = true,
+  footerVisibility = "staged",
   isDraftValid,
   onValueChange,
   onCancel,
@@ -117,6 +121,7 @@ function MultiSelectPickerHarness({
 
   const commit = useSelectionCommit<string[]>({
     defaultValue,
+    resetValue,
     emptyValue: [],
     onValueChange,
     surface: resolved.surface,
@@ -146,6 +151,9 @@ function MultiSelectPickerHarness({
         data-dirty={String(commit.state.isDirty)}
         data-empty={String(commit.state.isEmpty)}
         data-can-commit={String(commit.state.canCommit)}
+        data-can-clear={String(commit.state.canClear)}
+        data-can-reset={String(commit.state.canReset)}
+        data-reset-value={commit.state.resetValue.join(",")}
         data-committed={commit.state.committedValue.join(",")}
         data-draft={commit.state.value.join(",")}
         data-open={String(open)}
@@ -202,17 +210,35 @@ function MultiSelectPickerHarness({
                     </button>
                   )
                 })}
+                <button
+                  type="button"
+                  data-testid="discard-draft"
+                  onClick={() => {
+                    commit.actions.discard()
+                  }}
+                >
+                  Discard draft
+                </button>
+                <button
+                  type="button"
+                  data-testid="programmatic-clear"
+                  onClick={() => {
+                    commit.actions.clear()
+                  }}
+                >
+                  Programmatic clear
+                </button>
               </div>
             </ResponsivePickerScrollBody>
             {showAllActions ? (
-              <SelectionCommitFooter>
+              <SelectionCommitFooter visibility={footerVisibility}>
                 <SelectionCommitClear />
                 <SelectionCommitReset />
                 <SelectionCommitCancel />
                 <SelectionCommitApply />
               </SelectionCommitFooter>
             ) : (
-              <SelectionCommitFooter />
+              <SelectionCommitFooter visibility={footerVisibility} />
             )}
           </ResponsivePickerFrame>
         </ResponsivePopoverContent>
@@ -396,10 +422,10 @@ describe("selection-commit in real Chromium", () => {
     expect(resetBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
     expect(cancelBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
 
-    // Reset is disabled when clean.
-    expect(resetBtn.disabled).toBe(true)
+    // Reset is enabled when committed value ("alpha,beta") differs from default baseline ("alpha").
+    expect(resetBtn.disabled).toBe(false)
 
-    // Edit staged draft: does NOT call onValueChange yet, enables Reset.
+    // Edit staged draft: does NOT call onValueChange yet, keeps Reset enabled.
     await page.getByTestId("opt-gamma").click()
     expect(onValueChange).toHaveBeenCalledTimes(1)
     await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
@@ -417,12 +443,20 @@ describe("selection-commit in real Chromium", () => {
     await expect.element(telemetry).toHaveAttribute("data-open", "true")
     expect(onValueChange).toHaveBeenCalledTimes(1)
 
-    // Reset reverts Staged Draft to committedValue without closing and disables Reset.
+    // Reset restores configured default baseline ("alpha") into Staged Draft without closing and disables Reset.
     await userEvent.click(resetBtn)
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha")
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    expect(resetBtn.disabled).toBe(true)
+
+    // Programmatic discard() reverts Staged Draft back to committedValue ("alpha,beta") without closing or firing onCancel.
+    await page.getByTestId("discard-draft").click()
     await expect.element(telemetry).toHaveAttribute("data-dirty", "false")
     await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
     await expect.element(telemetry).toHaveAttribute("data-open", "true")
-    expect(resetBtn.disabled).toBe(true)
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(resetBtn.disabled).toBe(false)
 
     // Edit again and click Apply -> fires onValueChange once and closes.
     await page.getByTestId("opt-gamma").click()
@@ -575,13 +609,14 @@ describe("selection-commit in real Chromium", () => {
       )
       .toBe("false")
 
-    // Now clear to invalid draft (length 0 < 2) and dismiss -> must discard, not commit!
+    // Clear is disabled when emptyValue violates isDraftValid; deselect beta to create invalid draft (length 1 < 2) and dismiss -> must discard, not commit!
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-beta")).toBeVisible()
     const clearBtn = document.querySelector(
       '[data-slot="selection-commit-clear"]',
     ) as HTMLButtonElement
-    await userEvent.click(clearBtn)
+    expect(clearBtn.disabled).toBe(true)
+    await page.getByTestId("opt-beta").click()
     await userEvent.keyboard("{Escape}")
     expect(onValueChangeCommit).toHaveBeenCalledTimes(1)
     expect(onCancelCommit).toHaveBeenCalledTimes(1)
@@ -817,5 +852,54 @@ describe("selection-commit in real Chromium", () => {
         .toHaveAttribute("data-meta-keys", "activeSurface,edge")
       await view.unmount()
     }
+  })
+
+  it("applies Reset in immediate mode without closing and makes Clear a no-op when canClear is false", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <MultiSelectPickerHarness
+        defaultValue={["alpha"]}
+        resetValue={["beta"]}
+        footerVisibility="always"
+        isDraftValid={(draft) => draft.length >= 1}
+        onValueChange={onValueChange}
+      />,
+    )
+
+    const telemetry = page.getByTestId("commit-telemetry")
+    await expect.element(telemetry).toHaveAttribute("data-mode", "immediate")
+    await expect.element(telemetry).toHaveAttribute("data-can-clear", "false")
+    await expect.element(telemetry).toHaveAttribute("data-can-reset", "true")
+    await expect.element(telemetry).toHaveAttribute("data-reset-value", "beta")
+
+    await page.getByTestId("open-picker").click()
+    await expect.element(page.getByTestId("opt-beta")).toBeVisible()
+
+    const clearBtn = document.querySelector(
+      '[data-slot="selection-commit-clear"]',
+    ) as HTMLButtonElement
+    const resetBtn = document.querySelector(
+      '[data-slot="selection-commit-reset"]',
+    ) as HTMLButtonElement
+    expect(clearBtn.disabled).toBe(true)
+    expect(resetBtn.disabled).toBe(false)
+
+    // Programmatic clear() is a no-op when canClear is false.
+    await page.getByTestId("programmatic-clear").click()
+    expect(onValueChange).not.toHaveBeenCalled()
+    await expect.element(telemetry).toHaveAttribute("data-committed", "alpha")
+
+    // Clicking Reset in immediate mode commits resetValue ("beta") immediately without closing.
+    await userEvent.click(resetBtn)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith(["beta"])
+    await expect.element(telemetry).toHaveAttribute("data-committed", "beta")
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    await expect.element(telemetry).toHaveAttribute("data-can-reset", "false")
+    expect(resetBtn.disabled).toBe(true)
+
+    await view.unmount()
   })
 })
