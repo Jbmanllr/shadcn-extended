@@ -11,7 +11,6 @@ import {
   useSyncExternalStore,
   type ComponentType,
   type ReactNode,
-  type RefObject,
 } from "react"
 
 import { normalizeSurfaceKind } from "@/lib/responsive-engine"
@@ -514,8 +513,6 @@ interface ResponsiveFiltersStaticMeta {
   readonly HubFacetShell: HubFacetShellComponent
   readonly hasHubState: boolean
   readonly emptyFilters: FilterRecord
-  readonly dismissPolicy: StagedDismissPolicy
-  readonly selectionCommitMeta: SelectionCommitMeta
 }
 
 export const ResponsiveFiltersContext = createContext<
@@ -616,30 +613,15 @@ export function ResponsiveFiltersProvider<
     ],
   )
 
-  const {
-    HubFacetShell,
-    hasHubState,
-    emptyFilters,
-    dismissPolicy,
-    selectionCommit,
-  } = value.meta
-  const selectionCommitMeta = selectionCommit.meta
+  const { HubFacetShell, hasHubState, emptyFilters } = value.meta
 
   const staticMeta = useMemo<ResponsiveFiltersStaticMeta>(
     () => ({
       HubFacetShell,
       hasHubState,
       emptyFilters,
-      dismissPolicy,
-      selectionCommitMeta,
     }),
-    [
-      HubFacetShell,
-      dismissPolicy,
-      emptyFilters,
-      hasHubState,
-      selectionCommitMeta,
-    ],
+    [HubFacetShell, emptyFilters, hasHubState],
   )
 
   const {
@@ -750,8 +732,6 @@ export interface CreateFilterSliceAdapterOptions<TValue> {
   readonly isEmpty?: ((value: TValue) => boolean) | undefined
   readonly isDraftValid?: ((value: TValue) => boolean) | undefined
   readonly activeSurface?: SelectionCommitSurfaceKind | undefined
-  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined
-  readonly popupRef?: RefObject<HTMLElement | null> | undefined
 }
 
 export interface UseResponsiveFilterSliceOptions<TValue> {
@@ -760,8 +740,6 @@ export interface UseResponsiveFilterSliceOptions<TValue> {
   readonly isEmpty?: ((value: TValue) => boolean) | undefined
   readonly isDraftValid?: ((value: TValue) => boolean) | undefined
   readonly activeSurface?: SelectionCommitSurfaceKind | undefined
-  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined
-  readonly popupRef?: RefObject<HTMLElement | null> | undefined
 }
 
 function buildFilterSliceState<TValue>(
@@ -806,8 +784,6 @@ export function createFilterSliceAdapter<
     isEmpty: isEmptyProp,
     isDraftValid,
     activeSurface,
-    initialFocusRef,
-    popupRef,
   } = options
 
   return {
@@ -844,12 +820,6 @@ export function createFilterSliceAdapter<
     meta: {
       activeSurface: activeSurface ?? normalizeSurfaceKind(hub.state.surface),
       edge: hub.state.edge,
-      hasVirtualKeyboardProvider:
-        hub.meta.selectionCommit.meta.hasVirtualKeyboardProvider,
-      dismissPolicy: hub.meta.dismissPolicy,
-      initialFocusRef:
-        initialFocusRef ?? hub.meta.selectionCommit.meta.initialFocusRef,
-      popupRef: popupRef ?? hub.meta.selectionCommit.meta.popupRef,
     },
   }
 }
@@ -1267,23 +1237,6 @@ function useFilterSliceInternal<TValue>(
   const isEmptyProp = options?.isEmpty
   const isDraftValid = options?.isDraftValid
   const activeSurfaceOption = options?.activeSurface
-  const initialFocusRefOption = options?.initialFocusRef
-  const popupRefOption = options?.popupRef
-
-  const selectionCommitMeta = isAvailable
-    ? staticMeta !== null
-      ? staticMeta.selectionCommitMeta
-      : (legacyHub?.meta.selectionCommit.meta ?? null)
-    : null
-  const dismissPolicy: StagedDismissPolicy = isAvailable
-    ? staticMeta !== null
-      ? staticMeta.dismissPolicy
-      : (legacyHub?.meta.dismissPolicy ?? "discard")
-    : "discard"
-  const hasVirtualKeyboardProvider =
-    selectionCommitMeta?.hasVirtualKeyboardProvider ?? false
-  const hubInitialFocusRef = selectionCommitMeta?.initialFocusRef
-  const hubPopupRef = selectionCommitMeta?.popupRef
 
   const sliceState = useMemo<SelectionCommitState<TValue> | null>(() => {
     if (!isAvailable) {
@@ -1356,33 +1309,14 @@ function useFilterSliceInternal<TValue>(
   ])
 
   const sliceMeta = useMemo<SelectionCommitMeta | null>(() => {
-    if (
-      !isAvailable ||
-      hubInitialFocusRef === undefined ||
-      hubPopupRef === undefined
-    ) {
+    if (!isAvailable) {
       return null
     }
     return {
       activeSurface: activeSurfaceOption ?? normalizeSurfaceKind(surface),
       edge,
-      hasVirtualKeyboardProvider,
-      dismissPolicy,
-      initialFocusRef: initialFocusRefOption ?? hubInitialFocusRef,
-      popupRef: popupRefOption ?? hubPopupRef,
     }
-  }, [
-    activeSurfaceOption,
-    dismissPolicy,
-    edge,
-    hasVirtualKeyboardProvider,
-    hubInitialFocusRef,
-    hubPopupRef,
-    initialFocusRefOption,
-    isAvailable,
-    popupRefOption,
-    surface,
-  ])
+  }, [activeSurfaceOption, edge, isAvailable, surface])
 
   const contextValue =
     useMemo<SelectionCommitContextValue<TValue> | null>(() => {
