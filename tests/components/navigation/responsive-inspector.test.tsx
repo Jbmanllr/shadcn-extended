@@ -21,7 +21,10 @@ import {
   type InspectorDismissBehavior,
   type InspectorSnapPoint,
 } from "@/components/ui/responsive-inspector"
-import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
+import {
+  useResponsiveOverlay,
+  type ResponsiveOverlayPrimitiveActions,
+} from "@/components/ui/responsive-overlay"
 import { Slider } from "@/components/ui/slider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
@@ -1138,7 +1141,7 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
     }
   })
 
-  it("handles tri-state showCloseButton, zero dangling ARIA IDs on panel, panelProps (side=left, keepMounted), hasFooter, and dev warning on unsupported snapPoints units", async () => {
+  it("handles tri-state showCloseButton, zero dangling ARIA IDs on panel, panelProps (side=left, keepMounted), host SheetHeader/SheetFooter delegation, and dev warning on unsupported snapPoints units", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     function AriaAndCloseFixture({
@@ -1158,11 +1161,6 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       readonly surface: "panel" | "drawer" | "sheet"
       readonly snapPoints?: readonly InspectorSnapPoint[]
     }) {
-      function FooterFlag() {
-        const { state } = useResponsiveInspector()
-        return <span data-testid="has-footer">{String(state.hasFooter)}</span>
-      }
-
       return (
         <ResponsiveInspector
           open={open}
@@ -1182,7 +1180,7 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
               ) : null}
             </ResponsiveInspectorHeader>
             <ResponsiveInspectorBody>
-              <FooterFlag />
+              <span>Inspector body</span>
             </ResponsiveInspectorBody>
             {showFooter ? (
               <ResponsiveInspectorFooter>Footer</ResponsiveInspectorFooter>
@@ -1235,9 +1233,13 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(aside.hidden).toBe(false)
       expect(aside.hasAttribute("aria-labelledby")).toBe(false)
       expect(aside.hasAttribute("aria-describedby")).toBe(false)
-      await expect
-        .element(page.getByTestId("has-footer"))
-        .toHaveTextContent("false")
+      // Panel Header delegates to unmodified host SheetHeader with shrink-0 and pe-12 clearance
+      const panelHeader = aside.querySelector(
+        '[data-slot="sheet-header"][data-surface="panel"]',
+      ) as HTMLElement | null
+      expect(panelHeader).not.toBeNull()
+      expect(panelHeader?.className).toContain("shrink-0")
+      expect(panelHeader?.className).toContain("pe-12")
       // Default showCloseButton on panel is true
       await expect
         .element(page.getByRole("button", { name: "Close" }))
@@ -1264,9 +1266,17 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(document.getElementById(describedBy!)?.textContent).toBe(
         "Panel Description",
       )
-      await expect
-        .element(page.getByTestId("has-footer"))
-        .toHaveTextContent("true")
+      // Panel Header omits pe-12 when showCloseButton={false}; Footer delegates to host SheetFooter with shrink-0
+      const updatedPanelHeader = aside.querySelector(
+        '[data-slot="sheet-header"][data-surface="panel"]',
+      ) as HTMLElement | null
+      expect(updatedPanelHeader).not.toBeNull()
+      expect(updatedPanelHeader?.className).not.toContain("pe-12")
+      const panelFooter = aside.querySelector(
+        '[data-slot="sheet-footer"][data-surface="panel"]',
+      ) as HTMLElement | null
+      expect(panelFooter).not.toBeNull()
+      expect(panelFooter?.className).toContain("shrink-0")
       // Explicit showCloseButton={false} hides close button on panel
       expect(
         aside.querySelector('[data-slot="responsive-inspector-close"]'),
@@ -1391,5 +1401,370 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
 
     expect(actionsRef.current).toBeNull()
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it('dismisses Sheet and horizontal Drawer normally on Escape under dismissBehavior="peek-locked" and aligns default disablePointerDismissal with modal === false', async () => {
+    await page.viewport(1024, 768)
+
+    // 1. peek-locked on Sheet -> Escape dismisses normally
+    const peekSheetView = await render(
+      <ResponsiveInspector
+        defaultOpen
+        dismissBehavior="peek-locked"
+        responsive={{ base: { surface: "sheet", edge: "right" } }}
+      >
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>
+              Peek-Locked Sheet
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <Button data-testid="peek-sheet-btn">Sheet focus target</Button>
+          </ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", { name: "Peek-Locked Sheet" })
+      await expect.element(dialog).toBeVisible()
+      ;(page.getByTestId("peek-sheet-btn").element() as HTMLElement).focus()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await peekSheetView.unmount()
+    }
+
+    // 2. peek-locked on horizontal Drawer (edge: "right") -> Escape dismisses normally
+    const peekHorizontalDrawerView = await render(
+      <ResponsiveInspector
+        defaultOpen
+        dismissBehavior="peek-locked"
+        responsive={{ base: { surface: "drawer", edge: "right" } }}
+      >
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>
+              Peek-Locked Horizontal Drawer
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <Button data-testid="peek-hdrawer-btn">Drawer focus target</Button>
+          </ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", {
+        name: "Peek-Locked Horizontal Drawer",
+      })
+      await expect.element(dialog).toBeVisible()
+      ;(page.getByTestId("peek-hdrawer-btn").element() as HTMLElement).focus()
+      await userEvent.keyboard("{Escape}")
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await peekHorizontalDrawerView.unmount()
+    }
+
+    // 3. modal Sheet (default disablePointerDismissal) -> backdrop click dismisses by default
+    const modalSheetView = await render(
+      <ResponsiveInspector
+        defaultOpen
+        modal={{ sheet: true }}
+        responsive={{ base: { surface: "sheet", edge: "right" } }}
+      >
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>
+              Modal Sheet Backdrop
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <p>Modal sheet content</p>
+          </ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", { name: "Modal Sheet Backdrop" })
+      await expect.element(dialog).toBeVisible()
+      await page.getByRole("dialog", { name: "Modal Sheet Backdrop" })
+      // Click on backdrop (left side of 1024px viewport, outside right-anchored sheet)
+      await userEvent.click(document.body, { position: { x: 40, y: 40 } })
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await modalSheetView.unmount()
+    }
+
+    // 4. modal Drawer (default disablePointerDismissal) -> backdrop click dismisses by default
+    await page.viewport(390, 844)
+    const modalDrawerView = await render(
+      <ResponsiveInspector
+        defaultOpen
+        modal={{ drawer: true }}
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+      >
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>
+              Modal Drawer Backdrop
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <p>Modal drawer content</p>
+          </ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", { name: "Modal Drawer Backdrop" })
+      await expect.element(dialog).toBeVisible()
+      const overlay = document.querySelector(
+        '[data-slot="drawer-overlay"]',
+      ) as HTMLElement | null
+      expect(overlay).not.toBeNull()
+      // Click near top of viewport above peeked bottom drawer
+      await userEvent.click(document.body, { position: { x: 195, y: 40 } })
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await modalDrawerView.unmount()
+    }
+
+    // 5. Explicit overrides win: modal Sheet with sheetProps.disablePointerDismissal={true} stays open on backdrop click
+    await page.viewport(1024, 768)
+    const lockedModalSheetView = await render(
+      <ResponsiveInspector
+        defaultOpen
+        modal={{ sheet: true }}
+        sheetProps={{ disablePointerDismissal: true }}
+        responsive={{ base: { surface: "sheet", edge: "right" } }}
+      >
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>
+              Locked Modal Sheet
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <p>Locked modal sheet content</p>
+          </ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", { name: "Locked Modal Sheet" })
+      await expect.element(dialog).toBeVisible()
+      await userEvent.click(document.body, { position: { x: 40, y: 40 } })
+      await nextFrames(4)
+      await expect.element(dialog).toBeVisible()
+    } finally {
+      await lockedModalSheetView.unmount()
+    }
+
+    // 6. Explicit override on non-modal Sheet: disablePointerDismissal={false} dismisses on outside click
+    const outsideDismissNonModalSheetView = await render(
+      <div>
+        <button type="button" data-testid="outside-canvas-btn">
+          Outside canvas
+        </button>
+        <ResponsiveInspector
+          defaultOpen
+          modal={{ sheet: false }}
+          disablePointerDismissal={false}
+          responsive={{ base: { surface: "sheet", edge: "right" } }}
+        >
+          <ResponsiveInspectorContent>
+            <ResponsiveInspectorHeader>
+              <ResponsiveInspectorTitle>
+                Dismissible Non-Modal Sheet
+              </ResponsiveInspectorTitle>
+            </ResponsiveInspectorHeader>
+            <ResponsiveInspectorBody>
+              <p>Dismissible non-modal sheet content</p>
+            </ResponsiveInspectorBody>
+          </ResponsiveInspectorContent>
+        </ResponsiveInspector>
+      </div>,
+    )
+    try {
+      const dialog = page.getByRole("dialog", {
+        name: "Dismissible Non-Modal Sheet",
+      })
+      await expect.element(dialog).toBeVisible()
+      await page.getByTestId("outside-canvas-btn").click()
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await outsideDismissNonModalSheetView.unmount()
+    }
+  })
+
+  it("delegates panel Trigger and Close to Base UI ButtonPrimitive with nativeButton={false}, Enter/Space, disabled, data-popup-open, and single overlay actions chain", async () => {
+    await page.viewport(1024, 768)
+
+    function OverlayCloseButton() {
+      const { actions } = useResponsiveOverlay()
+      return (
+        <Button
+          data-testid="overlay-ctx-close"
+          variant="outline"
+          onClick={() => actions.close()}
+        >
+          Close via overlay actions
+        </Button>
+      )
+    }
+
+    let vetoNextTriggerClick = false
+
+    const view = await render(
+      <div className="flex min-h-80">
+        <ResponsiveInspector responsive={{ base: "panel" }}>
+          <div className="flex flex-1 flex-col items-start gap-2 p-4">
+            <ResponsiveInspectorTrigger
+              data-testid="panel-non-native-trigger"
+              nativeButton={false}
+              onClick={(event) => {
+                if (vetoNextTriggerClick) {
+                  event.preventBaseUIHandler()
+                }
+              }}
+              style={(state) => ({
+                opacity: state.open ? 1 : 0.9,
+              })}
+              render={(props, state) => (
+                <div
+                  {...props}
+                  data-render-open={String(state.open)}
+                  data-render-disabled={String(state.disabled)}
+                />
+              )}
+            >
+              Non-native Panel Trigger
+            </ResponsiveInspectorTrigger>
+            <ResponsiveInspectorTrigger
+              data-testid="panel-disabled-trigger"
+              nativeButton={false}
+              disabled
+              render={<span />}
+            >
+              Disabled Panel Trigger
+            </ResponsiveInspectorTrigger>
+          </div>
+          <ResponsiveInspectorContent>
+            <ResponsiveInspectorHeader>
+              <ResponsiveInspectorTitle>
+                ButtonPrimitive Panel
+              </ResponsiveInspectorTitle>
+            </ResponsiveInspectorHeader>
+            <ResponsiveInspectorBody>
+              <OverlayCloseButton />
+            </ResponsiveInspectorBody>
+            <ResponsiveInspectorFooter>
+              <ResponsiveInspectorClose
+                data-testid="panel-non-native-close"
+                nativeButton={false}
+                render={<span />}
+              >
+                Close via span
+              </ResponsiveInspectorClose>
+              <ResponsiveInspectorClose
+                data-testid="panel-disabled-close"
+                nativeButton={false}
+                disabled
+                render={<span />}
+              >
+                Disabled close
+              </ResponsiveInspectorClose>
+            </ResponsiveInspectorFooter>
+          </ResponsiveInspectorContent>
+        </ResponsiveInspector>
+      </div>,
+    )
+
+    try {
+      const trigger = page.getByTestId("panel-non-native-trigger")
+      const disabledTrigger = page.getByTestId("panel-disabled-trigger")
+      const triggerEl = trigger.element() as HTMLElement
+
+      // Closed state: no data-popup-open, no data-open, no data-closed; render/className state receives { open: false }
+      expect(triggerEl.getAttribute("role")).toBe("button")
+      expect(triggerEl.getAttribute("tabindex")).toBe("0")
+      expect(triggerEl.hasAttribute("data-popup-open")).toBe(false)
+      expect(triggerEl.hasAttribute("data-open")).toBe(false)
+      expect(triggerEl.hasAttribute("data-closed")).toBe(false)
+      expect(triggerEl.getAttribute("data-render-open")).toBe("false")
+      expect(triggerEl.getAttribute("data-render-disabled")).toBe("false")
+      expect(triggerEl.style.opacity).toBe("0.9")
+
+      // Disabled non-native trigger ignores clicks and keyboard activation
+      const disabledTriggerEl = disabledTrigger.element() as HTMLElement
+      expect(disabledTriggerEl.getAttribute("aria-disabled")).toBe("true")
+      expect(disabledTriggerEl.getAttribute("tabindex")).toBe("-1")
+      expect(disabledTriggerEl.hasAttribute("data-disabled")).toBe(true)
+      disabledTriggerEl.click()
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-slot="responsive-inspector-panel"]'),
+      ).toBeNull()
+
+      // preventBaseUIHandler() vetoes panel trigger click
+      vetoNextTriggerClick = true
+      await trigger.click()
+      await nextFrames(2)
+      expect(
+        document.querySelector('[data-slot="responsive-inspector-panel"]'),
+      ).toBeNull()
+      vetoNextTriggerClick = false
+
+      // Activate non-native trigger via Enter key
+      triggerEl.focus()
+      await userEvent.keyboard("{Enter}")
+      const panel = page.getByRole("complementary", {
+        name: "ButtonPrimitive Panel",
+      })
+      await expect.element(panel).toBeVisible()
+      expect(triggerEl.hasAttribute("data-popup-open")).toBe(true)
+      expect(triggerEl.hasAttribute("data-open")).toBe(false)
+      expect(triggerEl.getAttribute("data-render-open")).toBe("true")
+      expect(triggerEl.getAttribute("data-render-disabled")).toBe("false")
+      expect(triggerEl.style.opacity).toBe("1")
+
+      // Disabled non-native close does NOT close the panel
+      const disabledCloseEl = page
+        .getByTestId("panel-disabled-close")
+        .element() as HTMLElement
+      expect(disabledCloseEl.getAttribute("aria-disabled")).toBe("true")
+      expect(disabledCloseEl.getAttribute("tabindex")).toBe("-1")
+      expect(disabledCloseEl.hasAttribute("data-disabled")).toBe(true)
+      disabledCloseEl.click()
+      await nextFrames(2)
+      await expect.element(panel).toBeVisible()
+
+      const axeResults = await runAxe(document.body)
+      expect(axeResults.violations).toEqual([])
+
+      // Activate non-native close via Space key -> closes panel & restores focus to trigger
+      const nonNativeCloseEl = page
+        .getByTestId("panel-non-native-close")
+        .element() as HTMLElement
+      expect(nonNativeCloseEl.getAttribute("role")).toBe("button")
+      expect(nonNativeCloseEl.getAttribute("tabindex")).toBe("0")
+      nonNativeCloseEl.focus()
+      await userEvent.keyboard(" ")
+      await expect.element(panel).not.toBeInTheDocument()
+      expect(triggerEl.hasAttribute("data-popup-open")).toBe(false)
+      await expect.poll(() => document.activeElement === triggerEl).toBe(true)
+
+      // Activate non-native trigger via Space key -> opens panel
+      await userEvent.keyboard(" ")
+      await expect.element(panel).toBeVisible()
+
+      // Single controller.actionsRef chain: useResponsiveOverlay().actions.close() closes panel even without consumer actionsRef prop
+      await page.getByTestId("overlay-ctx-close").click()
+      await expect.element(panel).not.toBeInTheDocument()
+      await expect.poll(() => document.activeElement === triggerEl).toBe(true)
+    } finally {
+      await view.unmount()
+    }
   })
 })
