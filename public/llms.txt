@@ -110,9 +110,9 @@
 
 ### Public Components (`registry:ui`)
 
-- `hybrid-tooltip`: Strict **Input Capability** **Hybrid Component** (`HybridTooltip` + `HybridActionTooltip`), `"tooltip" | "popover"`, zero **Drawer**/**Sheet**/**Breakpoint** engine dependency.
+- `hybrid-tooltip`: Strict **Input Capability** **Hybrid Component** (`HybridTooltip` + `HybridActionTooltip` + `HybridActionTooltipTrigger`), `"tooltip" | "popover"`, zero **Drawer**/**Sheet**/**Breakpoint** engine dependency.
 - `responsive-alert-dialog`: 10-part locked confirmation overlay (`"alert-dialog" | "drawer" | "sheet"`), `data-base-ui-swipe-ignore=""`, `role="alertdialog"`, WAI-ARIA `Cancel` `initialFocus`, zero `use-input-capability`, zero transitive icon library.
-- `responsive-hover-card`: 2-axis **Breakpoint** × **Input Capability** entity card & link preview (`ResponsiveHoverCard` + `ResponsiveLinkHoverCard`), delegating adapted `"popover"`/**Drawer**/**Sheet** **Surfaces** to `ResponsivePopover`.
+- `responsive-hover-card`: 2-axis **Breakpoint** × **Input Capability** entity card & link preview (`ResponsiveHoverCard` + `ResponsiveLinkHoverCard`), coordinating unmodified host `HoverCard`, `Popover`, `Drawer`, and `Sheet` **Surfaces** through a single overlay controller.
 - `responsive-breadcrumb`: Host `Breadcrumb` + `ResponsiveDropdownMenu` composition (`"dropdown" | "drawer" | "sheet"`) co-packaging `useResponsiveBreadcrumbCollapse` and `ResponsiveBreadcrumbItems`, zero `use-input-capability`, zero direct icon library.
 - `responsive-navigation-menu`: 3-way navigation menu (`ResponsiveNavigationMenu` Accordion + `ResponsiveNavigationMenuDrilldown`), zero `NavigationMenu.Viewport` on adapted **Surfaces**, zero `use-input-capability`.
 - `responsive-menubar`: 16-part drop-in `Menubar` + 5 opt-in **Action Sheet** helpers (`"menubar" | "drawer" | "sheet"`), arbitrary-depth drill-down via `responsive-action-sheet`, pure-CSS shortcuts & coarse targets, zero `use-input-capability`.
