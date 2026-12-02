@@ -22,7 +22,6 @@ import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
-import { XIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
 import {
@@ -32,6 +31,7 @@ import {
 } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import {
+  DEFAULT_OVERLAY_CLOSE_ICON,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
@@ -101,7 +101,6 @@ const DEFAULT_ACTION_BAR_MODAL: Readonly<
   Record<ResponsiveActionBarSurface, OverlayModalMode>
 > = Object.freeze({ bar: false, drawer: false, sheet: false })
 
-const CLOSE_ICON = <XIcon aria-hidden="true" />
 const DEFAULT_INPUT_RENDER = <Input />
 
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
@@ -964,7 +963,7 @@ export function ResponsiveActionBarClear({
       onClick={handleClick}
       {...props}
     >
-      {children ?? CLOSE_ICON}
+      {children ?? DEFAULT_OVERLAY_CLOSE_ICON}
     </ToolbarPrimitive.Button>
   )
 }

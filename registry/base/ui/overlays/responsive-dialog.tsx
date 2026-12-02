@@ -486,7 +486,10 @@ function ResponsiveDialogBody({
       <div
         data-slot="responsive-dialog-body"
         data-surface="dialog"
-        className={cn("min-h-0 overflow-y-auto overscroll-contain", className)}
+        className={cn(
+          "-mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1",
+          className,
+        )}
         {...props}
       />
     )
@@ -509,7 +512,10 @@ function ResponsiveDialogBody({
       dataSlot="responsive-dialog-body"
       data-surface="sheet"
       data-edge={state.edge ?? "right"}
-      className={cn("px-4 first:pt-4 last:pb-4", className)}
+      className={cn(
+        "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        className,
+      )}
       {...props}
     />
   )

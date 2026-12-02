@@ -1035,12 +1035,9 @@ export function ResponsiveCombobox<
                 sheetDisablePointerDismissal={
                   sheetProps?.disablePointerDismissal
                 }
-                onDrawerOpenChange={controller.onOpenChange}
-                onSheetOpenChange={controller.onOpenChange}
-                onDrawerOpenChangeComplete={handleOpenChangeComplete}
-                onSheetOpenChangeComplete={handleOpenChangeComplete}
-                drawerActionsRef={controller.actionsRef}
-                sheetActionsRef={controller.actionsRef}
+                onOpenChange={controller.onOpenChange}
+                onOpenChangeComplete={handleOpenChangeComplete}
+                actionsRef={controller.actionsRef}
                 snapPointsProps={controller.snapPointsProps}
               >
                 {children}
@@ -1193,13 +1190,7 @@ export function ResponsiveComboboxTrigger({
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
 
-  const attachTriggerRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
-  const mergedRef = useMergedRefs(attachTriggerRef, ref)
+  const mergedRef = useMergedRefs<HTMLButtonElement>(setTriggerElement, ref)
 
   const handleTriggerClick: NonNullable<
     ResponsiveComboboxTriggerProps["onClick"]

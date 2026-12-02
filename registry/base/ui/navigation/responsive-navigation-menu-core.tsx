@@ -307,12 +307,12 @@ export function getAdaptedSurfaceEdge(
 ): { readonly surface: "drawer" | "sheet"; readonly edge: EdgeDirection } {
   const surface: "drawer" | "sheet" =
     resolved.surface === "sheet" ? "sheet" : "drawer"
-  const edge: EdgeDirection =
-    "edge" in resolved
-      ? resolved.edge
-      : surface === "sheet"
-        ? "right"
-        : "bottom"
+  let edge: EdgeDirection
+  if ("edge" in resolved) {
+    edge = resolved.edge
+  } else {
+    edge = surface === "sheet" ? "right" : "bottom"
+  }
   return { surface, edge }
 }
 
@@ -730,10 +730,8 @@ export function TopLevelNavigationMenuRoot<
         sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
         onDrawerOpenChange={controllerOnOpenChange}
         onSheetOpenChange={handleSheetOpenChange}
-        onDrawerOpenChangeComplete={onOpenChangeComplete}
-        onSheetOpenChangeComplete={onOpenChangeComplete}
-        drawerActionsRef={overlayActionsRef}
-        sheetActionsRef={overlayActionsRef}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={overlayActionsRef}
         snapPointsProps={controller.snapPointsProps}
       >
         {children}
@@ -1073,23 +1071,28 @@ function NavigationOverlayShell({
 
   const hasTitle = hasStaticTitle || titleRegistry.hasMountedTitle
   const resolvedAriaLabelledBy = ariaLabelledBy ?? staticCtx.navAriaLabelledBy
-  const resolvedAriaLabel =
-    ariaLabel !== undefined
-      ? ariaLabel
-      : resolvedAriaLabelledBy === undefined && !hasTitle
-        ? staticCtx.navAriaLabel
-        : undefined
+  let resolvedAriaLabel: string | undefined = ariaLabel
+  if (
+    resolvedAriaLabel === undefined &&
+    resolvedAriaLabelledBy === undefined &&
+    !hasTitle
+  ) {
+    resolvedAriaLabel = staticCtx.navAriaLabel
+  }
 
-  const navLandmarkAriaProps =
-    resolvedAriaLabelledBy !== undefined
-      ? { "aria-labelledby": resolvedAriaLabelledBy }
-      : ariaLabel !== undefined
-        ? { "aria-label": ariaLabel }
-        : staticCtx.explicitNavAriaLabel !== undefined
-          ? { "aria-label": staticCtx.explicitNavAriaLabel }
-          : titleRegistry.titleId !== null
-            ? { "aria-labelledby": titleRegistry.titleId }
-            : { "aria-label": staticCtx.navAriaLabel }
+  let navLandmarkAriaProps:
+    { readonly "aria-labelledby": string } | { readonly "aria-label": string }
+  if (resolvedAriaLabelledBy !== undefined) {
+    navLandmarkAriaProps = { "aria-labelledby": resolvedAriaLabelledBy }
+  } else if (ariaLabel !== undefined) {
+    navLandmarkAriaProps = { "aria-label": ariaLabel }
+  } else if (staticCtx.explicitNavAriaLabel !== undefined) {
+    navLandmarkAriaProps = { "aria-label": staticCtx.explicitNavAriaLabel }
+  } else if (titleRegistry.titleId !== null) {
+    navLandmarkAriaProps = { "aria-labelledby": titleRegistry.titleId }
+  } else {
+    navLandmarkAriaProps = { "aria-label": staticCtx.navAriaLabel }
+  }
 
   const navBody = useRender<ResponsiveNavigationMenuRootState, HTMLElement>({
     defaultTagName: "nav",

@@ -666,11 +666,12 @@ export function ResponsiveFacetedFilter<
     ? normalizeSurfaceKind(hubSurface)
     : normalizeSurfaceKind(resolvedSurface.surface)
 
-  const edge: EdgeDirection | undefined = isHubAdapted
-    ? hubEdge
-    : "edge" in resolvedSurface
-      ? resolvedSurface.edge
-      : undefined
+  let edge: EdgeDirection | undefined
+  if (isHubAdapted) {
+    edge = hubEdge
+  } else if ("edge" in resolvedSurface) {
+    edge = resolvedSurface.edge
+  }
 
   const facetContextValue = useMemo<ResponsiveFacetedFilterContextValue>(
     () => ({
@@ -833,7 +834,10 @@ export function ResponsiveFacetedFilterTrigger({
           <span>{state.title ?? state.name ?? "Filter"}</span>
           {count > 0 ? (
             <>
-              <Separator orientation="vertical" className="mx-1 h-4" />
+              <Separator
+                orientation="vertical"
+                className="mx-1 h-4 data-vertical:self-center"
+              />
               <Badge
                 variant="secondary"
                 data-faceted-filter-part="count-mobile"
@@ -999,13 +1003,17 @@ export function ResponsiveFacetedFilterContent({
     )
   }
 
-  const fallbackAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp !== undefined || state.hasTitle
-      ? undefined
-      : typeof state.title === "string"
+  let fallbackAriaLabel: string | undefined = ariaLabelProp
+  if (
+    fallbackAriaLabel === undefined &&
+    ariaLabelledByProp === undefined &&
+    !state.hasTitle
+  ) {
+    fallbackAriaLabel =
+      typeof state.title === "string"
         ? state.title
-        : (state.name ?? "Filter options"))
+        : (state.name ?? "Filter options")
+  }
   const contentAriaProps = {
     ...(fallbackAriaLabel !== undefined
       ? { "aria-label": fallbackAriaLabel }
@@ -1205,15 +1213,16 @@ export function ResponsiveFacetedFilterList({
   const { state, meta } = useResponsiveFacetedFilterContext()
   const mergedListRef = useMergedRefs(meta.listRef, ref)
 
-  const fallbackAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp !== undefined
-      ? undefined
-      : typeof state.title === "string" && state.title.length > 0
-        ? state.title
-        : state.name !== undefined && state.name.length > 0
-          ? state.name
-          : "Filter options")
+  let fallbackAriaLabel: string | undefined = ariaLabelProp
+  if (fallbackAriaLabel === undefined && ariaLabelledByProp === undefined) {
+    if (typeof state.title === "string" && state.title.length > 0) {
+      fallbackAriaLabel = state.title
+    } else if (state.name !== undefined && state.name.length > 0) {
+      fallbackAriaLabel = state.name
+    } else {
+      fallbackAriaLabel = "Filter options"
+    }
+  }
 
   const handleKeyDown = (event: ComboboxListKeyDownEvent) => {
     onKeyDown?.(event)

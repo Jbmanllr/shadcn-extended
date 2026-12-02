@@ -777,13 +777,38 @@ describe("ResponsiveDialog in Playwright Chromium", () => {
     await expect.element(dialog).toHaveAttribute("data-surface", "dialog")
     expect((await runAxe(document.body)).violations).toEqual([])
 
+    // Verify scrollable body preserves focus-ring clearance (>= 3px for ring-3) on all 3 Surfaces
+    const assertBodyFocusRingClearance = () => {
+      const body = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-dialog-body"]',
+      )!
+      const nameInput = document.querySelector<HTMLInputElement>(
+        '[data-slot="responsive-dialog-body"] input',
+      )!
+      const emailInput = document.querySelectorAll<HTMLInputElement>(
+        '[data-slot="responsive-dialog-body"] input',
+      )[1]!
+      const bodyRect = body.getBoundingClientRect()
+      const firstInputRect = nameInput.getBoundingClientRect()
+      const lastInputRect = emailInput.getBoundingClientRect()
+
+      expect(firstInputRect.left - bodyRect.left).toBeGreaterThanOrEqual(3)
+      expect(bodyRect.right - firstInputRect.right).toBeGreaterThanOrEqual(3)
+      expect(firstInputRect.top - bodyRect.top).toBeGreaterThanOrEqual(3)
+      expect(bodyRect.bottom - lastInputRect.bottom).toBeGreaterThanOrEqual(3)
+    }
+
+    assertBodyFocusRingClearance()
+
     await page.viewport(720, 800)
     await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
     expect((await runAxe(document.body)).violations).toEqual([])
+    assertBodyFocusRingClearance()
 
     await page.viewport(390, 844)
     await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
     expect((await runAxe(document.body)).violations).toEqual([])
+    assertBodyFocusRingClearance()
 
     await page.getByRole("button", { name: "Save changes" }).click()
     await expect.element(dialog).not.toBeInTheDocument()

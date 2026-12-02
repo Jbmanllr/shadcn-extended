@@ -397,6 +397,23 @@ function mergeSegmentRenderHref(
   return render
 }
 
+function resolveCollapsedSegmentRender(
+  segment: ResponsiveBreadcrumbSegment,
+): ResponsiveBreadcrumbMenuItemProps["render"] {
+  if (segment.disabled) {
+    return undefined
+  }
+  if (segment.render !== undefined) {
+    return segment.href !== undefined
+      ? mergeSegmentRenderHref(segment.render, segment.href)
+      : segment.render
+  }
+  if (segment.href !== undefined) {
+    return <a href={segment.href} />
+  }
+  return undefined
+}
+
 function renderCollapsedSegment(
   segment: ResponsiveBreadcrumbSegment,
   originalIndex: number,
@@ -404,16 +421,7 @@ function renderCollapsedSegment(
 ): ReactNode {
   const itemKey = segment.key ?? originalIndex
   const isCurrent = isCurrentSegment(segment, originalIndex, totalLength)
-  const itemRender = segment.disabled ? undefined : segment.render !==
-    undefined ? (
-    segment.href !== undefined ? (
-      mergeSegmentRenderHref(segment.render, segment.href)
-    ) : (
-      segment.render
-    )
-  ) : segment.href !== undefined ? (
-    <a href={segment.href} />
-  ) : undefined
+  const itemRender = resolveCollapsedSegmentRender(segment)
 
   return (
     <ResponsiveBreadcrumbMenuItem

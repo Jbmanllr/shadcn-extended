@@ -1095,4 +1095,46 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
 
     await immediateView.unmount()
   })
+
+  it("vertically centers the vertical Separator inside ResponsiveFacetedFilterTrigger when selections are active", async () => {
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <ResponsiveFacetedFilter
+        items={STATUS_ITEMS}
+        defaultValue={["todo", "in-progress"]}
+        title="Status"
+      >
+        <ResponsiveFacetedFilterTrigger />
+        <ResponsiveFacetedFilterContent>
+          <ResponsiveFacetedFilterList>
+            {(item) => (
+              <ResponsiveFacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </ResponsiveFacetedFilterItem>
+            )}
+          </ResponsiveFacetedFilterList>
+        </ResponsiveFacetedFilterContent>
+      </ResponsiveFacetedFilter>,
+    )
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-faceted-filter-part="trigger"]',
+    )!
+    const separator = trigger.querySelector<HTMLElement>(
+      '[data-slot="separator"]',
+    )!
+
+    expect(separator).toBeTruthy()
+    expect(getComputedStyle(separator).alignSelf).toBe("center")
+
+    const triggerRect = trigger.getBoundingClientRect()
+    const separatorRect = separator.getBoundingClientRect()
+    const triggerCenterY = triggerRect.top + triggerRect.height / 2
+    const separatorCenterY = separatorRect.top + separatorRect.height / 2
+
+    expect(Math.abs(separatorCenterY - triggerCenterY)).toBeLessThanOrEqual(1.5)
+
+    await view.unmount()
+  })
 })

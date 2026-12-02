@@ -74,6 +74,7 @@ import {
   ActionSheetDrilldownProvider,
 } from "@/components/ui/responsive-action-sheet-core"
 import {
+  resolveActionSheetRowTabIndex,
   useActionSheetRovingTabIndex,
   ActionSheetList,
   ActionSheetGroupContext,
@@ -592,18 +593,16 @@ export function ActionSheetSub({
     [drilldownPop, handleDrawerOpenChange, isControlled, resolvedSurface],
   )
 
-  const subOpen =
-    resolvedSurface === "sheet"
-      ? isControlled
-        ? openProp && !disabled && sheetInPath
-        : sheetInPath
-      : drawerOpen && !disabled
-  const subIsActive =
-    resolvedSurface === "sheet"
-      ? isControlled
-        ? openProp && !disabled && sheetIsActive
-        : sheetIsActive
-      : drawerOpen && !disabled
+  let subOpen: boolean
+  let subIsActive: boolean
+  if (resolvedSurface === "sheet") {
+    const allowed = !isControlled || (Boolean(openProp) && !disabled)
+    subOpen = allowed && sheetInPath
+    subIsActive = allowed && sheetIsActive
+  } else {
+    subOpen = drawerOpen && !disabled
+    subIsActive = subOpen
+  }
 
   const stateValue = useMemo<ActionSheetSubStateValue>(
     () => ({
@@ -753,12 +752,11 @@ function ActionSheetSheetSubTrigger({
       "data-action-sheet-item-id": itemId,
       ...surfaceAttrs,
       "data-inset": inset ? "" : undefined,
-      tabIndex:
-        tabIndex !== undefined
-          ? tabIndex
-          : render !== undefined && !disabled
-            ? 0
-            : undefined,
+      tabIndex: resolveActionSheetRowTabIndex(
+        tabIndex,
+        render !== undefined,
+        disabled,
+      ),
       className: cn(ACTION_SHEET_ROW_BASE_CLASS, className),
       style: typeof style === "function" ? style(state) : style,
       ...defaultButtonProps,
@@ -852,13 +850,11 @@ export function ActionSheetSubTrigger({
         aria-expanded={subState.open}
         aria-disabled={isDisabled ? "true" : undefined}
         disabled={isDisabled}
-        tabIndex={
-          tabIndex !== undefined
-            ? tabIndex
-            : render !== undefined && !isDisabled
-              ? 0
-              : undefined
-        }
+        tabIndex={resolveActionSheetRowTabIndex(
+          tabIndex,
+          render !== undefined,
+          isDisabled,
+        )}
         data-slot="action-sheet-sub-trigger"
         data-action-sheet-item-id={itemId}
         {...surfaceAttrs}
@@ -1066,14 +1062,14 @@ export function ActionSheetSubContent({
       ? drilldown.state.path.find((entry) => entry.id === subId)
       : undefined
 
-  const resolvedTitle =
-    titleProp ??
-    subState.title ??
-    (subState.capturedTitle.length > 0
-      ? subState.capturedTitle
-      : stackEntry?.title && stackEntry.title.length > 0
-        ? stackEntry.title
-        : undefined)
+  let resolvedTitle: ReactNode | undefined = titleProp ?? subState.title
+  if (resolvedTitle === undefined) {
+    if (subState.capturedTitle.length > 0) {
+      resolvedTitle = subState.capturedTitle
+    } else if (stackEntry?.title && stackEntry.title.length > 0) {
+      resolvedTitle = stackEntry.title
+    }
+  }
 
   const resolvedLoopFocus =
     loopFocusProp ?? subMeta.loopFocus ?? menuContext?.state.loopFocus
@@ -1294,12 +1290,15 @@ export function ActionSheetSurfaceContent({
     defaultAriaLabel !== undefined && defaultAriaLabel.trim().length > 0
       ? defaultAriaLabel
       : undefined
-  const resolvedPopupAriaLabel =
-    ariaLabel !== undefined
-      ? ariaLabel
-      : ariaLabelledBy === undefined && !titleRegistry.hasMountedTitle
-        ? fallbackAriaLabel
-        : undefined
+
+  let resolvedPopupAriaLabel: string | undefined = ariaLabel
+  if (
+    resolvedPopupAriaLabel === undefined &&
+    ariaLabelledBy === undefined &&
+    !titleRegistry.hasMountedTitle
+  ) {
+    resolvedPopupAriaLabel = fallbackAriaLabel
+  }
   const popupAriaProps = {
     ...(resolvedPopupAriaLabel !== undefined
       ? { "aria-label": resolvedPopupAriaLabel }
@@ -1309,19 +1308,22 @@ export function ActionSheetSurfaceContent({
       : {}),
   }
 
-  const listAriaProps =
-    ariaLabelledBy !== undefined
-      ? {
-          "aria-labelledby": ariaLabelledBy,
-          ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
-        }
-      : ariaLabel !== undefined
-        ? { "aria-label": ariaLabel }
-        : titleRegistry.titleId !== null
-          ? { "aria-labelledby": titleRegistry.titleId }
-          : fallbackAriaLabel !== undefined
-            ? { "aria-label": fallbackAriaLabel }
-            : {}
+  let listAriaProps: {
+    readonly "aria-labelledby"?: string
+    readonly "aria-label"?: string
+  } = {}
+  if (ariaLabelledBy !== undefined) {
+    listAriaProps = {
+      "aria-labelledby": ariaLabelledBy,
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+    }
+  } else if (ariaLabel !== undefined) {
+    listAriaProps = { "aria-label": ariaLabel }
+  } else if (titleRegistry.titleId !== null) {
+    listAriaProps = { "aria-labelledby": titleRegistry.titleId }
+  } else if (fallbackAriaLabel !== undefined) {
+    listAriaProps = { "aria-label": fallbackAriaLabel }
+  }
 
   const leadingSlotNode = (
     <div
@@ -1702,42 +1704,40 @@ function ActionSheetFallbackClose({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     onKeyDown?.(event)
-    if (event.defaultPrevented) {
+    if (
+      event.defaultPrevented ||
+      !isNonNativeButton ||
+      (event.key !== "Enter" && event.key !== " ")
+    ) {
       return
     }
-    if (!isNonNativeButton) {
-      return
-    }
-    if (disabled) {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault()
-      }
-      return
-    }
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault()
+    event.preventDefault()
+    if (!disabled) {
       event.currentTarget.click()
     }
   }
 
-  const buttonAccessibilityProps = isNonNativeButton
-    ? {
-        role: "button" as const,
-        tabIndex: disabled ? -1 : (tabIndex ?? 0),
-        "aria-disabled": disabled ? ("true" as const) : undefined,
-        "data-disabled": disabled ? "" : undefined,
-      }
-    : render === undefined
-      ? {
-          type: type ?? ("button" as const),
-          disabled,
-          ...(tabIndex !== undefined ? { tabIndex } : {}),
-        }
-      : {
-          ...(type !== undefined ? { type } : {}),
-          ...(disabled !== undefined ? { disabled } : {}),
-          ...(tabIndex !== undefined ? { tabIndex } : {}),
-        }
+  let buttonAccessibilityProps: Record<string, unknown>
+  if (isNonNativeButton) {
+    buttonAccessibilityProps = {
+      role: "button" as const,
+      tabIndex: disabled ? -1 : (tabIndex ?? 0),
+      "aria-disabled": disabled ? ("true" as const) : undefined,
+      "data-disabled": disabled ? "" : undefined,
+    }
+  } else if (render === undefined) {
+    buttonAccessibilityProps = {
+      type: type ?? ("button" as const),
+      disabled,
+      ...(tabIndex !== undefined ? { tabIndex } : {}),
+    }
+  } else {
+    buttonAccessibilityProps = {
+      ...(type !== undefined ? { type } : {}),
+      ...(disabled !== undefined ? { disabled } : {}),
+      ...(tabIndex !== undefined ? { tabIndex } : {}),
+    }
+  }
 
   return useRender({
     defaultTagName: "button",

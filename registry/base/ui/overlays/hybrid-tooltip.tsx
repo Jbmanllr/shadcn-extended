@@ -263,12 +263,12 @@ export function HybridTooltip({
   )
   const triggerId = customTriggerId ?? fallbackTriggerId
 
-  const resolvedSurface: HybridTooltipSurface =
-    surface === "auto"
-      ? inputCapability === "coarse"
-        ? "popover"
-        : "tooltip"
-      : surface
+  let resolvedSurface: HybridTooltipSurface
+  if (surface !== "auto") {
+    resolvedSurface = surface
+  } else {
+    resolvedSurface = inputCapability === "coarse" ? "popover" : "tooltip"
+  }
 
   const isControlled = open !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState(

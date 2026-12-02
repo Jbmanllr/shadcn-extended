@@ -292,17 +292,18 @@ export function getCachedDateTimeFormat(
     return cached
   }
 
-  const resolvedOptions: Intl.DateTimeFormatOptions =
-    formatOptions !== undefined
-      ? {
-          ...formatOptions,
-          ...(timeZone !== undefined && formatOptions.timeZone === undefined
-            ? { timeZone }
-            : {}),
-        }
-      : timeZone !== undefined
+  let resolvedOptions: Intl.DateTimeFormatOptions
+  if (formatOptions !== undefined) {
+    resolvedOptions =
+      timeZone !== undefined && formatOptions.timeZone === undefined
+        ? { ...formatOptions, timeZone }
+        : formatOptions
+  } else {
+    resolvedOptions =
+      timeZone !== undefined
         ? { dateStyle: "medium", timeZone }
         : { dateStyle: "medium" }
+  }
 
   const formatter = new Intl.DateTimeFormat(localeCode, resolvedOptions)
 
@@ -766,18 +767,15 @@ export function DatePickerRootBase<
     )
   }, [monthPropTime, timeZone])
 
+  const rawInitialValue = isControlled ? value : defaultValue
+  const initialValue: TValue =
+    rawInitialValue !== undefined ? rawInitialValue : emptyValue
+
   const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(() => {
     if (defaultMonth !== undefined) {
       return startOfMonth(defaultMonth)
     }
-    const seedValue: TValue = isControlled
-      ? value !== undefined
-        ? value
-        : emptyValue
-      : defaultValue !== undefined
-        ? defaultValue
-        : emptyValue
-    const seedDate = getInitialMonthDate(seedValue)
+    const seedDate = getInitialMonthDate(initialValue)
     if (seedDate !== undefined) {
       return startOfMonth(seedDate)
     }
@@ -838,15 +836,7 @@ export function DatePickerRootBase<
     [announce, onValueChange],
   )
 
-  const committedValueRef = useRef<TValue>(
-    isControlled
-      ? value !== undefined
-        ? value
-        : emptyValue
-      : defaultValue !== undefined
-        ? defaultValue
-        : emptyValue,
-  )
+  const committedValueRef = useRef<TValue>(initialValue)
 
   const handleSelectionCancel = useCallback(
     (draft: TValue, details?: SelectionCommitOpenChangeDetails) => {
@@ -1392,9 +1382,16 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
   const isActive = meta.isValueEqual(resolvedPresetValue, commit.state.value)
   const isAdapted = state.surface !== "popover"
 
-  const resolvedVariant =
-    variant ??
-    (isActive ? "secondary" : resolvedLayout === "side" ? "ghost" : "outline")
+  let resolvedVariant = variant
+  if (resolvedVariant === undefined) {
+    if (isActive) {
+      resolvedVariant = "secondary"
+    } else if (resolvedLayout === "side") {
+      resolvedVariant = "ghost"
+    } else {
+      resolvedVariant = "outline"
+    }
+  }
   const resolvedSize = size ?? (isAdapted ? "default" : "sm")
 
   const handleClick = (event: PresetButtonClickEvent) => {
@@ -1668,14 +1665,16 @@ export function DatePickerCalendarAdapter({
     ...props,
   }
 
-  const calendarClassName = cn(
-    isAdapted
-      ? showWeekNumber
-        ? "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-        : "bg-transparent [--cell-size:--spacing(11)]"
-      : "any-pointer-coarse:[--cell-size:--spacing(11)]",
-    className,
-  )
+  let surfaceCalendarClass: string
+  if (!isAdapted) {
+    surfaceCalendarClass = "any-pointer-coarse:[--cell-size:--spacing(11)]"
+  } else if (showWeekNumber) {
+    surfaceCalendarClass =
+      "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
+  } else {
+    surfaceCalendarClass = "bg-transparent [--cell-size:--spacing(11)]"
+  }
+  const calendarClassName = cn(surfaceCalendarClass, className)
 
   const selectionProps = buildCalendarSelectionProps(selection)
 

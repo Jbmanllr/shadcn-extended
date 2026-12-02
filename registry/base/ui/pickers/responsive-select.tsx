@@ -181,21 +181,31 @@ export function ResponsiveSelectContent({
     }
   }, [activeOptionStore, clearTypeahead, select.state.open])
 
-  const getInitialOptionElement = useCallback((): HTMLElement | null => {
-    const options = getEnabledOptionElements(listboxRef.current)
-    if (options.length === 0) {
-      activeOptionStore.setActiveId(null)
-      return null
-    }
-    const selected = options.find(
-      (option) => option.getAttribute("aria-selected") === "true",
-    )
-    const target = selected ?? options[0] ?? null
-    activeOptionStore.setActiveId(
-      target !== null && target.id.length > 0 ? target.id : null,
-    )
-    return target
-  }, [activeOptionStore])
+  const activatePreferredOption = useCallback(
+    (options: readonly HTMLElement[]): HTMLElement | null => {
+      if (options.length === 0) {
+        activeOptionStore.setActiveId(null)
+        return null
+      }
+      const target =
+        options.find(
+          (option) => option.getAttribute("aria-selected") === "true",
+        ) ??
+        options[0] ??
+        null
+      activeOptionStore.setActiveId(
+        target !== null && target.id.length > 0 ? target.id : null,
+      )
+      return target
+    },
+    [activeOptionStore],
+  )
+
+  const getInitialOptionElement = useCallback(
+    (): HTMLElement | null =>
+      activatePreferredOption(getEnabledOptionElements(listboxRef.current)),
+    [activatePreferredOption],
+  )
 
   const ensureValidActiveOption = useCallback(
     (invalidId: string) => {
@@ -205,19 +215,9 @@ export function ResponsiveSelectContent({
       const options = getEnabledOptionElements(listboxRef.current).filter(
         (option) => option.id !== invalidId,
       )
-      if (options.length === 0) {
-        activeOptionStore.setActiveId(null)
-        return
-      }
-      const selected = options.find(
-        (option) => option.getAttribute("aria-selected") === "true",
-      )
-      const fallback = selected ?? options[0]
-      activeOptionStore.setActiveId(
-        fallback !== undefined && fallback.id.length > 0 ? fallback.id : null,
-      )
+      activatePreferredOption(options)
     },
-    [activeOptionStore],
+    [activatePreferredOption, activeOptionStore],
   )
 
   const touchSafeInitialFocus = useTouchSafeInitialFocus(
@@ -409,12 +409,12 @@ export function ResponsiveSelectContent({
           TYPEAHEAD_RESET_MS,
         )
 
-        const startIndex =
-          isRepeatedSingleChar && currentIndex !== -1
+        let startIndex = 0
+        if (currentIndex !== -1) {
+          startIndex = isRepeatedSingleChar
             ? (currentIndex + 1) % options.length
-            : currentIndex !== -1
-              ? currentIndex
-              : 0
+            : currentIndex
+        }
 
         for (let offset = 0; offset < options.length; offset += 1) {
           const idx = (startIndex + offset) % options.length

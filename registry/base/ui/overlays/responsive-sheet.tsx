@@ -444,7 +444,7 @@ export function ResponsiveSheetBody({
       dataSlot="responsive-sheet-body"
       data-surface={state.surface}
       data-edge={edge}
-      className={cn("px-4", className)}
+      className={cn("-my-1 px-4 py-1", className)}
       {...props}
     />
   )

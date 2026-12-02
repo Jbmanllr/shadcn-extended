@@ -660,9 +660,6 @@ function SheetHubFacetShell({
   )
 
   const mergedRowButtonRef = useMergedRefs(rowButtonRef, attachDrilldownTrigger)
-  // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus
-  // instead of `ActionSheetDrilldownProvider` overriding it to Back unconditionally.
-  const mergedBackButtonRef = backButtonRef
 
   useIsomorphicLayoutEffect(() => {
     initialFocusTargetHolderRef.current = initialFocusTargetRef
@@ -706,13 +703,13 @@ function SheetHubFacetShell({
   )
 
   const handleRowPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    const type: PickerInteractionType =
-      event.pointerType === "touch"
-        ? "touch"
-        : event.pointerType === "pen"
-          ? "pen"
-          : "mouse"
-    rowInteractionTypeRef.current = type
+    if (event.pointerType === "touch") {
+      rowInteractionTypeRef.current = "touch"
+    } else if (event.pointerType === "pen") {
+      rowInteractionTypeRef.current = "pen"
+    } else {
+      rowInteractionTypeRef.current = "mouse"
+    }
   }
 
   const handleRowKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
@@ -779,7 +776,8 @@ function SheetHubFacetShell({
                 titleId={headingId}
                 backLabel={internal.backLabel}
                 onBack={handleBack}
-                backButtonRef={mergedBackButtonRef}
+                // Keep `backButtonRef` local so `useTouchSafeInitialFocus` owns initial focus.
+                backButtonRef={backButtonRef}
                 clearSheetCloseButton={contentMeta.showCloseButton}
                 data-filters-part="facet-header"
                 trailingActions={
@@ -1327,10 +1325,8 @@ export function ResponsiveFilters<
                   }
                   onDrawerOpenChange={handleRootOpenChange}
                   onSheetOpenChange={handleSheetOpenChange}
-                  onDrawerOpenChangeComplete={onOpenChangeComplete}
-                  onSheetOpenChangeComplete={onOpenChangeComplete}
-                  drawerActionsRef={controller.actionsRef}
-                  sheetActionsRef={controller.actionsRef}
+                  onOpenChangeComplete={onOpenChangeComplete}
+                  actionsRef={controller.actionsRef}
                   snapPointsProps={controller.snapPointsProps}
                 >
                   {children}

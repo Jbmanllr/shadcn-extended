@@ -102,13 +102,7 @@ export default defineConfig(
       "shadcn/no-arbitrary-values": [
         "error",
         {
-          allow: [
-            "layout",
-            "p*-[*var(--drawer-*)*]",
-            "p*-[*env(safe-area-inset-*)*]",
-            "p*-[env(safe-area-inset-*)]",
-            "rounded-[min(var(--radius-md),10px)]",
-          ],
+          allow: ["layout", "rounded-[min(var(--radius-md),10px)]"],
         },
       ],
     },

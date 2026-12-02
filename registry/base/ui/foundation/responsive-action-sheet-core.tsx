@@ -118,13 +118,14 @@ export function resolveMenuSurfaceAttrs(
     return {}
   }
   const { surface, edge } = menuContext.state
-  const resolvedEdge =
-    edge ??
-    (surface === "drawer"
-      ? "bottom"
-      : surface === "sheet"
-        ? "right"
-        : undefined)
+  let resolvedEdge = edge
+  if (resolvedEdge === undefined) {
+    if (surface === "drawer") {
+      resolvedEdge = "bottom"
+    } else if (surface === "sheet") {
+      resolvedEdge = "right"
+    }
+  }
   return {
     "data-surface": surface,
     ...(resolvedEdge !== undefined ? { "data-edge": resolvedEdge } : {}),

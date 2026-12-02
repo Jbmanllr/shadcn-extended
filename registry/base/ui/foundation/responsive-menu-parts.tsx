@@ -333,6 +333,13 @@ function defaultUseParentDisabled(): boolean {
   return false
 }
 
+function mergeOptionalClassName(
+  base: string | undefined,
+  extra: string | undefined,
+): string | undefined {
+  return base !== undefined ? cn(base, extra) : extra
+}
+
 /**
  * Factory producing the 16 canonical surface-dispatching menu sub-components
  * (`Group`, `Label`, `Item`, `CheckboxItem`, `RadioGroup`, `RadioItem`,
@@ -456,11 +463,7 @@ export function createResponsiveMenuParts<
           label={label}
           nativeButton={nativeButton}
           onClick={onClick}
-          className={
-            nativeItemClassName !== undefined
-              ? cn(nativeItemClassName, className)
-              : className
-          }
+          className={mergeOptionalClassName(nativeItemClassName, className)}
           render={render}
           {...props}
         />
@@ -531,11 +534,7 @@ export function createResponsiveMenuParts<
           nativeButton={nativeButton}
           onClick={onClick}
           render={render}
-          className={
-            nativeItemClassName !== undefined
-              ? cn(nativeItemClassName, className)
-              : className
-          }
+          className={mergeOptionalClassName(nativeItemClassName, className)}
           {...props}
         >
           {children}
@@ -670,11 +669,7 @@ export function createResponsiveMenuParts<
           nativeButton={nativeButton}
           onClick={onClick}
           render={render}
-          className={
-            nativeItemClassName !== undefined
-              ? cn(nativeItemClassName, className)
-              : className
-          }
+          className={mergeOptionalClassName(nativeItemClassName, className)}
           {...props}
         >
           {children}
@@ -847,11 +842,7 @@ export function createResponsiveMenuParts<
           closeDelay={closeDelay}
           onClick={onClick}
           render={render}
-          className={
-            nativeItemClassName !== undefined
-              ? cn(nativeItemClassName, className)
-              : className
-          }
+          className={mergeOptionalClassName(nativeItemClassName, className)}
           {...props}
         >
           {children}
@@ -914,11 +905,10 @@ export function createResponsiveMenuParts<
           sideOffset={sideOffset}
           finalFocus={finalFocus}
           render={render}
-          className={
-            nativeSubContentClassName !== undefined
-              ? cn(nativeSubContentClassName, className)
-              : className
-          }
+          className={mergeOptionalClassName(
+            nativeSubContentClassName,
+            className,
+          )}
           {...props}
         >
           {children}

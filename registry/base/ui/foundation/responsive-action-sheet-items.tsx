@@ -107,6 +107,17 @@ const ActionSheetRovingContext = createContext<ActionSheetRovingStore | null>(
   null,
 )
 
+export function resolveActionSheetRowTabIndex(
+  tabIndex: number | undefined,
+  hasCustomRender: boolean,
+  disabled: boolean,
+): number | undefined {
+  if (tabIndex !== undefined) {
+    return tabIndex
+  }
+  return hasCustomRender && !disabled ? 0 : undefined
+}
+
 export function useActionSheetRovingTabIndex(
   disabled: boolean,
   explicitTabIndex: number | undefined,
@@ -133,15 +144,14 @@ export function useActionSheetRovingTabIndex(
     }
   }, [disabled, itemId, store])
 
-  const resolvedTabIndex = disabled
-    ? -1
-    : explicitTabIndex !== undefined
-      ? explicitTabIndex
-      : store === null
-        ? undefined
-        : isActive
-          ? 0
-          : -1
+  let resolvedTabIndex: number | undefined
+  if (disabled) {
+    resolvedTabIndex = -1
+  } else if (explicitTabIndex !== undefined) {
+    resolvedTabIndex = explicitTabIndex
+  } else if (store !== null) {
+    resolvedTabIndex = isActive ? 0 : -1
+  }
 
   return {
     itemId,
@@ -265,17 +275,12 @@ export function ActionSheetList({
     }
 
     const target = event.target
+    if (!(target instanceof Node) || !event.currentTarget.contains(target)) {
+      return
+    }
     const targetElement =
-      target instanceof Element
-        ? target
-        : target instanceof Node
-          ? target.parentElement
-          : null
-    if (
-      !(target instanceof Node) ||
-      !event.currentTarget.contains(target) ||
-      targetElement?.closest('[role="menu"]') !== event.currentTarget
-    ) {
+      target instanceof Element ? target : target.parentElement
+    if (targetElement?.closest('[role="menu"]') !== event.currentTarget) {
       return
     }
 
@@ -304,23 +309,27 @@ export function ActionSheetList({
     }
     if (event.key === "ArrowDown") {
       event.preventDefault()
-      const nextIndex =
-        currentIndex === -1
-          ? 0
-          : resolvedLoopFocus
-            ? (currentIndex + 1) % items.length
-            : Math.min(currentIndex + 1, items.length - 1)
+      let nextIndex: number
+      if (currentIndex === -1) {
+        nextIndex = 0
+      } else if (resolvedLoopFocus) {
+        nextIndex = (currentIndex + 1) % items.length
+      } else {
+        nextIndex = Math.min(currentIndex + 1, items.length - 1)
+      }
       focusMenuItem(items[nextIndex])
       return
     }
     if (event.key === "ArrowUp") {
       event.preventDefault()
-      const prevIndex =
-        currentIndex === -1
-          ? items.length - 1
-          : resolvedLoopFocus
-            ? (currentIndex - 1 + items.length) % items.length
-            : Math.max(currentIndex - 1, 0)
+      let prevIndex: number
+      if (currentIndex === -1) {
+        prevIndex = items.length - 1
+      } else if (resolvedLoopFocus) {
+        prevIndex = (currentIndex - 1 + items.length) % items.length
+      } else {
+        prevIndex = Math.max(currentIndex - 1, 0)
+      }
       focusMenuItem(items[prevIndex])
       return
     }
@@ -634,12 +643,11 @@ export function ActionSheetItem({
       "data-action-sheet-item-id": itemId,
       ...surfaceAttrs,
       "aria-disabled": disabled ? "true" : undefined,
-      tabIndex:
-        tabIndex !== undefined
-          ? tabIndex
-          : render !== undefined && !disabled
-            ? 0
-            : undefined,
+      tabIndex: resolveActionSheetRowTabIndex(
+        tabIndex,
+        render !== undefined,
+        disabled,
+      ),
       className: cn(
         ACTION_SHEET_ROW_BASE_CLASS,
         ACTION_SHEET_DESTRUCTIVE_CLASS,
@@ -761,12 +769,11 @@ function ActionSheetSelectableRow({
       "data-slot": dataSlot,
       "data-action-sheet-item-id": itemId,
       ...surfaceAttrs,
-      tabIndex:
-        tabIndex !== undefined
-          ? tabIndex
-          : render !== undefined && !disabled
-            ? 0
-            : undefined,
+      tabIndex: resolveActionSheetRowTabIndex(
+        tabIndex,
+        render !== undefined,
+        disabled,
+      ),
       className: cn(ACTION_SHEET_ROW_BASE_CLASS, "pr-10", className),
       style: resolveActionSheetStyle(style, state),
       ...defaultButtonProps,

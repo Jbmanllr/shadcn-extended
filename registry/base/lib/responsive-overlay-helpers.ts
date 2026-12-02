@@ -18,6 +18,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 
 import {
+  isDevEnvironment,
   isEdgeDirection,
   type CompiledResponsiveTable,
   type DrawerSwipeDirection,
@@ -27,21 +28,10 @@ import {
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
+export { isDevEnvironment }
 
 export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
-// requiring a global `process` polyfill.
-export function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
 
 export interface UseAnchoredNativeTriggerGuardOptions {
   readonly handle:
@@ -957,12 +947,14 @@ export function containsElementOfType(
   targetTypes: unknown | ReadonlySet<unknown> | ReadonlyArray<unknown>,
   descendIntoTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>,
 ): boolean {
-  const targetSet =
-    targetTypes instanceof Set
-      ? targetTypes
-      : Array.isArray(targetTypes)
-        ? new Set(targetTypes)
-        : new Set([targetTypes])
+  let targetSet: ReadonlySet<unknown>
+  if (targetTypes instanceof Set) {
+    targetSet = targetTypes
+  } else if (Array.isArray(targetTypes)) {
+    targetSet = new Set(targetTypes)
+  } else {
+    targetSet = new Set([targetTypes])
+  }
   const descendSet = toTypeSet(descendIntoTypes)
 
   const visit = (current: ReactNode): boolean => {

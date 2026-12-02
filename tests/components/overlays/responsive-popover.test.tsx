@@ -482,9 +482,19 @@ describe("ResponsivePopover in Playwright Chromium", () => {
     const popoverBody = document.querySelector(
       '[data-slot="responsive-popover-body"]',
     ) as HTMLElement
+    const bodyItem = popoverBody.querySelector("p") as HTMLElement
+    const bodyStyle = getComputedStyle(popoverBody)
+    const bodyRect = popoverBody.getBoundingClientRect()
+    const itemRect = bodyItem.getBoundingClientRect()
     expect(getComputedStyle(popoverContent).paddingLeft).toBe("10px")
-    expect(getComputedStyle(popoverBody).paddingLeft).toBe("0px")
-    expect(getComputedStyle(popoverBody).paddingTop).toBe("0px")
+    // Negative-margin + padding scrollport expands into PopoverContent's p-2.5
+    // so ring-3 focus rings never clip while net child alignment adds 0px double-padding.
+    expect(bodyStyle.marginLeft).toBe("-10px")
+    expect(bodyStyle.paddingLeft).toBe("10px")
+    expect(bodyStyle.marginTop).toBe("-4px")
+    expect(bodyStyle.paddingTop).toBe("4px")
+    expect(itemRect.left - bodyRect.left).toBeGreaterThanOrEqual(3)
+    expect(itemRect.top - bodyRect.top).toBeGreaterThanOrEqual(3)
     await popoverView.unmount()
 
     // 2. Bottom Drawer structured Body + virtual keyboard clearance

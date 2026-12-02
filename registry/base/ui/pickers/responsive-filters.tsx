@@ -209,13 +209,10 @@ export function ResponsiveFiltersTrigger({
   const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
   const { setTriggerElement } = overlayContext.actions
 
-  const attachTriggerRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
+  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
+    setTriggerElement,
+    ref,
   )
-  const mergedTriggerRef = useMergedRefs(attachTriggerRef, ref)
 
   if (surface === "bar") {
     return null

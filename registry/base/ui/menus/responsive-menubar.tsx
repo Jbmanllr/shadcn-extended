@@ -145,15 +145,15 @@ export function ResponsiveMenubarMobileTrigger({
   const adaptedEdge: EdgeDirection =
     state.edge ?? (state.surface === "sheet" ? "right" : "bottom")
   const resolvedRender = render ?? DEFAULT_MOBILE_TRIGGER_BUTTON
-  const resolvedChildren =
-    children !== undefined ? (
-      children
-    ) : render === undefined ? (
+  let resolvedChildren = children
+  if (resolvedChildren === undefined && render === undefined) {
+    resolvedChildren = (
       <>
         {MENU_ICON}
         <span>{menuLabel}</span>
       </>
-    ) : undefined
+    )
+  }
   const childrenProps =
     resolvedChildren !== undefined ? { children: resolvedChildren } : {}
 
@@ -579,13 +579,11 @@ export function ResponsiveMenubarTrigger({
   const { state } = useResponsiveOverlay<ResponsiveMenubarSurface>()
   const parentDisabled = use(ResponsiveMenubarDisabledContext)
   const effectiveDisabled = parentDisabled || Boolean(disabled)
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
 
   if (state.surface === "menubar") {
     return (
       <MenubarTrigger
-        ref={elementRef}
+        ref={ref}
         data-surface="menubar"
         disabled={effectiveDisabled}
         nativeButton={nativeButton}
@@ -606,7 +604,7 @@ export function ResponsiveMenubarTrigger({
 
   return (
     <ActionSheetSubTrigger
-      ref={elementRef as ActionSheetSubTriggerProps["ref"]}
+      ref={ref as ActionSheetSubTriggerProps["ref"]}
       inset={inset}
       disabled={effectiveDisabled}
       type={type}

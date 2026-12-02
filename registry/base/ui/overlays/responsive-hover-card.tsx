@@ -554,59 +554,66 @@ function ResponsiveHoverCardRoot<
   const anchoredTriggerId =
     handle !== undefined ? resolvedAnchorTriggerId : controllerTriggerId
 
+  let overlayTree: ReactNode
+  if (isHoverCardSurface) {
+    overlayTree = (
+      <HoverCard
+        open={anchoredOpen}
+        onOpenChange={handleHoverCardOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controllerActionsRef}
+        handle={previewCardHandle}
+        triggerId={anchoredTriggerId}
+        defaultTriggerId={defaultTriggerId}
+      >
+        {renderedChildren}
+      </HoverCard>
+    )
+  } else if (isPopoverSurface) {
+    overlayTree = (
+      <Popover
+        open={anchoredOpen}
+        modal={controllerModal}
+        onOpenChange={controllerOnOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controllerActionsRef}
+        handle={popoverHandle}
+        triggerId={anchoredTriggerId}
+        defaultTriggerId={defaultTriggerId}
+      >
+        {renderedChildren}
+      </Popover>
+    )
+  } else {
+    overlayTree = (
+      <ResponsiveAdaptedOverlayRoot
+        surface={surface}
+        open={controllerOpen}
+        modal={controllerModal}
+        swipeDirection={
+          resolved.surface === "drawer" ? resolved.swipeDirection : undefined
+        }
+        showSwipeHandle={drawerProps?.showSwipeHandle}
+        drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
+        sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
+        onOpenChange={controllerOnOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controllerActionsRef}
+        drawerHandle={drawerHandle}
+        sheetHandle={sheetHandle}
+        triggerId={controllerTriggerId}
+        defaultTriggerId={defaultTriggerId}
+        snapPointsProps={snapPointsProps}
+      >
+        {renderedChildren}
+      </ResponsiveAdaptedOverlayRoot>
+    )
+  }
+
   return (
     <ResponsiveHoverCardContext value={hoverCardContextValue}>
       <ResponsiveOverlayProvider value={controllerContextValue}>
-        {isHoverCardSurface ? (
-          <HoverCard
-            open={anchoredOpen}
-            onOpenChange={handleHoverCardOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={controllerActionsRef}
-            handle={previewCardHandle}
-            triggerId={anchoredTriggerId}
-            defaultTriggerId={defaultTriggerId}
-          >
-            {renderedChildren}
-          </HoverCard>
-        ) : isPopoverSurface ? (
-          <Popover
-            open={anchoredOpen}
-            modal={controllerModal}
-            onOpenChange={controllerOnOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={controllerActionsRef}
-            handle={popoverHandle}
-            triggerId={anchoredTriggerId}
-            defaultTriggerId={defaultTriggerId}
-          >
-            {renderedChildren}
-          </Popover>
-        ) : (
-          <ResponsiveAdaptedOverlayRoot
-            surface={surface}
-            open={controllerOpen}
-            modal={controllerModal}
-            swipeDirection={
-              resolved.surface === "drawer"
-                ? resolved.swipeDirection
-                : undefined
-            }
-            showSwipeHandle={drawerProps?.showSwipeHandle}
-            drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
-            sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-            onOpenChange={controllerOnOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={controllerActionsRef}
-            drawerHandle={drawerHandle}
-            sheetHandle={sheetHandle}
-            triggerId={controllerTriggerId}
-            defaultTriggerId={defaultTriggerId}
-            snapPointsProps={snapPointsProps}
-          >
-            {renderedChildren}
-          </ResponsiveAdaptedOverlayRoot>
-        )}
+        {overlayTree}
       </ResponsiveOverlayProvider>
     </ResponsiveHoverCardContext>
   )
@@ -696,6 +703,20 @@ const ANCHOR_ATTR_KEYS: ReadonlyArray<keyof AnchorOnlyAttributes> = [
   "target",
 ]
 
+function pickDefinedAnchorAttributes(
+  source: AnchorOnlyAttributes,
+): AnchorOnlyAttributes | undefined {
+  let result: Partial<Record<keyof AnchorOnlyAttributes, unknown>> | undefined
+  for (const key of ANCHOR_ATTR_KEYS) {
+    const value = source[key]
+    if (value !== undefined) {
+      result ??= {}
+      result[key] = value
+    }
+  }
+  return result as AnchorOnlyAttributes | undefined
+}
+
 function mergeElementAnchorAttributes(
   element: ReactElement<AnchorOnlyAttributes>,
   anchorAttrs: AnchorOnlyAttributes,
@@ -779,14 +800,12 @@ function HoverCardNativeTrigger<Payload>({
         )
       : undefined
 
-  const resolvedRender =
-    render !== undefined
-      ? render
-      : rootKind === "entity"
-        ? disabled
-          ? DEFAULT_DISABLED_ENTITY_TRIGGER_ELEMENT
-          : DEFAULT_ENTITY_TRIGGER_ELEMENT
-        : undefined
+  let resolvedRender = render
+  if (resolvedRender === undefined && rootKind === "entity") {
+    resolvedRender = disabled
+      ? DEFAULT_DISABLED_ENTITY_TRIGGER_ELEMENT
+      : DEFAULT_ENTITY_TRIGGER_ELEMENT
+  }
 
   const shouldForwardHref = rootKind === "link" || render !== undefined
   const isNativeAnchor =
@@ -872,26 +891,16 @@ function HoverCardAdaptedTrigger<Payload>({
   )
 
   const shouldForwardHref = rootKind === "link" || render !== undefined
-  const hasAnchorAttrs =
-    shouldForwardHref &&
-    (href !== undefined ||
-      target !== undefined ||
-      rel !== undefined ||
-      download !== undefined ||
-      hrefLang !== undefined ||
-      ping !== undefined ||
-      referrerPolicy !== undefined)
-
-  const anchorAttrs: AnchorOnlyAttributes | undefined = hasAnchorAttrs
-    ? {
-        ...(href !== undefined ? { href } : {}),
-        ...(target !== undefined ? { target } : {}),
-        ...(rel !== undefined ? { rel } : {}),
-        ...(download !== undefined ? { download } : {}),
-        ...(hrefLang !== undefined ? { hrefLang } : {}),
-        ...(ping !== undefined ? { ping } : {}),
-        ...(referrerPolicy !== undefined ? { referrerPolicy } : {}),
-      }
+  const anchorAttrs = shouldForwardHref
+    ? pickDefinedAnchorAttributes({
+        href,
+        target,
+        rel,
+        download,
+        hrefLang,
+        ping,
+        referrerPolicy,
+      })
     : undefined
 
   let resolvedRender = render
@@ -1430,7 +1439,7 @@ export function ResponsiveHoverCardBody({
         data-slot="responsive-hover-card-body"
         data-surface={surface}
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+          "-mx-2.5 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-1",
           className,
         )}
         {...props}

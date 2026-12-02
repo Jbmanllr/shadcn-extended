@@ -832,8 +832,7 @@
       "description": "9-part persistent companion workspace and useResponsiveInspector() hook adapting across inline docked aside panel (Native Surface), non-modal snap-point Drawer, and zero-backdrop non-modal or modal Sheet, with dismissible vs peek-locked dismissal, lifted snap-point persistence, direct Drawer.Popup dynamic snap-point padding, and detached handle support.",
       "dependencies": [
         "@base-ui/react",
-        "cn",
-        "lucide-react"
+        "cn"
       ],
       "registryDependencies": [
         "drawer",

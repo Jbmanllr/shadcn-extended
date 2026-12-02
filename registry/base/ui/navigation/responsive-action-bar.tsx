@@ -144,9 +144,13 @@ export type ResponsiveActionBarOverflowPositioningProps = Pick<
 >
 
 const MORE_HORIZONTAL_ICON = <MoreHorizontalIcon aria-hidden="true" />
-const DROPDOWN_TRIGGER_RENDER = <DropdownMenuTrigger />
-const DRAWER_TRIGGER_RENDER = <DrawerTrigger />
-const SHEET_TRIGGER_RENDER = <SheetTrigger />
+const OVERFLOW_TRIGGER_RENDERS: Readonly<
+  Record<ResponsiveActionBarOverflowSurface, ReactElement>
+> = Object.freeze({
+  dropdown: <DropdownMenuTrigger />,
+  drawer: <DrawerTrigger />,
+  sheet: <SheetTrigger />,
+})
 
 const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[bar-surface=drawer]:after:absolute data-[bar-surface=drawer]:after:-inset-2 data-[bar-surface=sheet]:after:absolute data-[bar-surface=sheet]:after:-inset-2"
@@ -468,13 +472,7 @@ export function ResponsiveActionBarOverflowTrigger({
         "data-disabled:opacity-50",
         className,
       )}
-      render={
-        state.surface === "dropdown"
-          ? DROPDOWN_TRIGGER_RENDER
-          : state.surface === "drawer"
-            ? DRAWER_TRIGGER_RENDER
-            : SHEET_TRIGGER_RENDER
-      }
+      render={OVERFLOW_TRIGGER_RENDERS[state.surface]}
       {...props}
     >
       {children ?? MORE_HORIZONTAL_ICON}
@@ -527,13 +525,6 @@ export function ResponsiveActionBarOverflowContent({
     useResponsiveMenu<ResponsiveActionBarOverflowSurface>()
 
   if (state.surface === "dropdown") {
-    const dropdownAriaProps =
-      ariaLabelledBy !== undefined
-        ? { "aria-labelledby": ariaLabelledBy }
-        : ariaLabel !== undefined
-          ? { "aria-label": ariaLabel }
-          : {}
-
     return (
       <DropdownMenuContent
         ref={ref}
@@ -546,7 +537,8 @@ export function ResponsiveActionBarOverflowContent({
         className={cn("w-auto", className)}
         style={style}
         render={render}
-        {...dropdownAriaProps}
+        aria-labelledby={ariaLabelledBy}
+        aria-label={ariaLabelledBy === undefined ? ariaLabel : undefined}
         {...props}
       >
         {children}

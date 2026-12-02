@@ -273,32 +273,42 @@ export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
     [],
   )
 
-  const stableAdapter = useMemo<ResponsiveOverlayHandleRootBridge<Payload>>(
-    () => ({
+  const stableAdapter = useMemo<
+    ResponsiveOverlayHandleRootBridge<Payload>
+  >(() => {
+    const openAnchored = (
+      activeHandle: OverlayPrimitiveHandleLike<Payload>,
+      requestedTriggerId: string | null,
+      inlineTriggerIds: readonly string[],
+    ): boolean => {
+      const currentHandle = handleRef.current
+      if (currentHandle === undefined) {
+        return false
+      }
+      const anchorId = resolveAnchoredTriggerId(
+        requestedTriggerId,
+        currentHandle.getTriggerIds(),
+        inlineTriggerIds,
+      )
+      if (anchorId === null) {
+        return false
+      }
+      try {
+        activeHandle.open(anchorId)
+        return true
+      } catch {
+        return false
+      }
+    }
+
+    return {
       open(nextTriggerId) {
         const { activeHandle, anchored, inlineTriggerIds } = stateRef.current
         if (activeHandle === null) {
           return false
         }
         if (anchored) {
-          const currentHandle = handleRef.current
-          if (currentHandle === undefined) {
-            return false
-          }
-          const anchorId = resolveAnchoredTriggerId(
-            nextTriggerId,
-            currentHandle.getTriggerIds(),
-            inlineTriggerIds,
-          )
-          if (anchorId === null) {
-            return false
-          }
-          try {
-            activeHandle.open(anchorId)
-            return true
-          } catch {
-            return false
-          }
+          return openAnchored(activeHandle, nextTriggerId, inlineTriggerIds)
         }
         activeHandle.open(nextTriggerId)
         return true
@@ -309,24 +319,7 @@ export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
           return false
         }
         if (anchored) {
-          const currentHandle = handleRef.current
-          if (currentHandle === undefined) {
-            return false
-          }
-          const anchorId = resolveAnchoredTriggerId(
-            null,
-            currentHandle.getTriggerIds(),
-            inlineTriggerIds,
-          )
-          if (anchorId === null) {
-            return false
-          }
-          try {
-            activeHandle.open(anchorId)
-            return true
-          } catch {
-            return false
-          }
+          return openAnchored(activeHandle, null, inlineTriggerIds)
         }
         if (typeof activeHandle.openWithPayload === "function") {
           activeHandle.openWithPayload(nextPayload)
@@ -342,9 +335,8 @@ export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
         activeHandle.close()
         return true
       },
-    }),
-    [],
-  )
+    }
+  }, [])
 
   return {
     adapter: handle !== undefined ? stableAdapter : undefined,
@@ -768,23 +760,26 @@ export function useResponsiveOverlayController({
     () => defaultOpen ?? false,
   )
 
-  const effectiveOpen = isControlled
-    ? openProp
-    : handle !== undefined
-      ? handleSnapshot.open
-      : uncontrolledOpen
+  let effectiveOpen: boolean
+  if (isControlled) {
+    effectiveOpen = openProp
+  } else if (handle !== undefined) {
+    effectiveOpen = handleSnapshot.open
+  } else {
+    effectiveOpen = uncontrolledOpen
+  }
 
   const effectivePayload =
     handle !== undefined ? handleSnapshot.payload : undefined
 
-  const effectiveTriggerId =
-    triggerIdProp !== undefined
-      ? triggerIdProp
-      : handle !== undefined
-        ? handleSnapshot.openedWithoutTrigger
-          ? null
-          : handleSnapshot.activeTriggerId
-        : undefined
+  let effectiveTriggerId: string | null | undefined
+  if (triggerIdProp !== undefined) {
+    effectiveTriggerId = triggerIdProp
+  } else if (handle !== undefined) {
+    effectiveTriggerId = handleSnapshot.openedWithoutTrigger
+      ? null
+      : handleSnapshot.activeTriggerId
+  }
 
   const triggerRef = useRef<HTMLElement | null>(null)
   const lastOpenTriggerRef = useRef<HTMLElement | null>(null)
@@ -892,34 +887,24 @@ export function useResponsiveOverlayController({
       return
     }
 
+    const dispatchToAdapter = (
+      invoke: (adapter: ResponsiveOverlayHandleRootBridge<unknown>) => boolean,
+    ): boolean => {
+      const adapter = primitiveHandleAdapterRef.current
+      if (!adapter) {
+        return false
+      }
+      openChangeDispatchedRef.current = false
+      const handled = invoke(adapter)
+      return handled && openChangeDispatchedRef.current
+    }
+
     const bridge: ResponsiveOverlayHandleRootBridge<unknown> = {
-      open(nextTriggerId) {
-        const adapter = primitiveHandleAdapterRef.current
-        if (!adapter) {
-          return false
-        }
-        openChangeDispatchedRef.current = false
-        const handled = adapter.open(nextTriggerId)
-        return handled && openChangeDispatchedRef.current
-      },
-      openWithPayload(nextPayload) {
-        const adapter = primitiveHandleAdapterRef.current
-        if (!adapter) {
-          return false
-        }
-        openChangeDispatchedRef.current = false
-        const handled = adapter.openWithPayload(nextPayload)
-        return handled && openChangeDispatchedRef.current
-      },
-      close() {
-        const adapter = primitiveHandleAdapterRef.current
-        if (!adapter) {
-          return false
-        }
-        openChangeDispatchedRef.current = false
-        const handled = adapter.close()
-        return handled && openChangeDispatchedRef.current
-      },
+      open: (nextTriggerId) =>
+        dispatchToAdapter((adapter) => adapter.open(nextTriggerId)),
+      openWithPayload: (nextPayload) =>
+        dispatchToAdapter((adapter) => adapter.openWithPayload(nextPayload)),
+      close: () => dispatchToAdapter((adapter) => adapter.close()),
     }
 
     return handle.attachRoot(bridge)

@@ -260,7 +260,7 @@ function NavigationDrilldownItem({
       edge,
       disabled,
       isOpen,
-      isInPath: surface === "sheet" ? sheetInPath : isDrawerOpen,
+      isInPath: isOpen,
       isActive: surface === "sheet" ? sheetIsActive : isDrawerOpen,
       capturedTitle,
       fallbackTitle,
@@ -273,7 +273,6 @@ function NavigationDrilldownItem({
       isDrawerOpen,
       isOpen,
       itemId,
-      sheetInPath,
       sheetIsActive,
       surface,
     ],
@@ -569,15 +568,16 @@ function NavigationDrilldownContent({
       ? drilldown.state.path.find((entry) => entry.id === itemState.itemId)
       : undefined
 
-  const resolvedTitle =
-    titleProp ??
-    (itemState.capturedTitle.length > 0
-      ? itemState.capturedTitle
-      : stackEntry?.title && stackEntry.title.length > 0
-        ? stackEntry.title
-        : itemState.fallbackTitle.length > 0
-          ? itemState.fallbackTitle
-          : undefined)
+  let resolvedTitle: ReactNode | undefined = titleProp
+  if (resolvedTitle === undefined) {
+    if (itemState.capturedTitle.length > 0) {
+      resolvedTitle = itemState.capturedTitle
+    } else if (stackEntry?.title && stackEntry.title.length > 0) {
+      resolvedTitle = stackEntry.title
+    } else if (itemState.fallbackTitle.length > 0) {
+      resolvedTitle = itemState.fallbackTitle
+    }
+  }
 
   const resolvedFinalFocus = useNestedDrawerFinalFocus({
     parentOpen: stateCtx.open,

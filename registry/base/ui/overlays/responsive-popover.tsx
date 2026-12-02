@@ -636,7 +636,7 @@ export function ResponsivePopoverBody({
         data-slot="responsive-popover-body"
         data-surface="popover"
         className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain",
+          "-mx-2.5 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-1",
           className,
         )}
         {...props}

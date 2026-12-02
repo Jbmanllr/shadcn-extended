@@ -21,7 +21,6 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import { XIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   DrawerClose,
@@ -32,6 +31,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  DEFAULT_OVERLAY_CLOSE_ICON,
   RESPONSIVE_OVERLAY_INNER_CLASS,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
@@ -140,8 +140,6 @@ export interface ResponsiveInspectorCloseProps extends Omit<
 > {
   readonly className?: string | undefined
 }
-
-const CLOSE_ICON = <XIcon aria-hidden="true" />
 
 const PANEL_CLOSE_BUTTON_RENDER = (
   <Button
@@ -503,7 +501,7 @@ function ResponsiveInspectorPanelContent({
         </div>
         {resolvedShowClose ? (
           <ResponsiveInspectorClose render={PANEL_CLOSE_BUTTON_RENDER}>
-            {CLOSE_ICON}
+            {DEFAULT_OVERLAY_CLOSE_ICON}
             <span className="sr-only">Close</span>
           </ResponsiveInspectorClose>
         ) : null}
@@ -646,7 +644,7 @@ function ResponsiveInspectorContent({
           {children}
           {resolvedShowClose ? (
             <DrawerClose render={DRAWER_CLOSE_BUTTON_RENDER}>
-              {CLOSE_ICON}
+              {DEFAULT_OVERLAY_CLOSE_ICON}
               <span className="sr-only">Close</span>
             </DrawerClose>
           ) : null}
@@ -862,7 +860,10 @@ function ResponsiveInspectorBody({
       <ResponsiveOverlayBody
         dataSlot="responsive-inspector-body"
         data-surface="panel"
-        className={cn("px-4 first:pt-4 last:pb-4", className)}
+        className={cn(
+          "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+          className,
+        )}
         {...props}
       />
     )
@@ -885,7 +886,10 @@ function ResponsiveInspectorBody({
       dataSlot="responsive-inspector-body"
       data-surface="sheet"
       data-edge={edge ?? "right"}
-      className={cn("px-4 first:pt-4 last:pb-4", className)}
+      className={cn(
+        "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        className,
+      )}
       {...props}
     />
   )

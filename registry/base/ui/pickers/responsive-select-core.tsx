@@ -716,13 +716,13 @@ export function ResponsiveSelect<
     initialDefaultValue,
   )
 
-  const controlledValue: Value | readonly Value[] | null | undefined =
-    isControlled
-      ? multiple
-        ? ((valueProp as readonly Value[] | null | undefined) ??
-          EMPTY_MULTI_VALUE)
-        : ((valueProp as Value | null | undefined) ?? null)
-      : undefined
+  let controlledValue: Value | readonly Value[] | null | undefined
+  if (isControlled) {
+    controlledValue = multiple
+      ? ((valueProp as readonly Value[] | null | undefined) ??
+        EMPTY_MULTI_VALUE)
+      : ((valueProp as Value | null | undefined) ?? null)
+  }
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
 
@@ -1125,12 +1125,9 @@ export function ResponsiveSelect<
         showSwipeHandle={drawerProps?.showSwipeHandle}
         drawerDisablePointerDismissal={drawerProps?.disablePointerDismissal}
         sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
-        onDrawerOpenChange={controller.onOpenChange}
-        onSheetOpenChange={controller.onOpenChange}
-        onDrawerOpenChangeComplete={onOpenChangeComplete}
-        onSheetOpenChangeComplete={onOpenChangeComplete}
-        drawerActionsRef={controller.actionsRef}
-        sheetActionsRef={controller.actionsRef}
+        onOpenChange={controller.onOpenChange}
+        onOpenChangeComplete={onOpenChangeComplete}
+        actionsRef={controller.actionsRef}
         snapPointsProps={controller.snapPointsProps}
       >
         {children}
@@ -1216,14 +1213,8 @@ export function ResponsiveSelectTrigger({
     select.meta.itemToStringValue,
   )
 
-  const handleSetTriggerRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
-    handleSetTriggerRef,
+    setTriggerElement,
     ref,
   )
 

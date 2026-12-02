@@ -469,28 +469,17 @@ export function useCommandShortcut(
 ): void {
   const handleTrigger = useEffectEvent(onTrigger)
 
-  const key =
-    typeof shortcut === "string"
-      ? shortcut
-      : typeof shortcut === "object"
-        ? shortcut.key
-        : ""
+  const shortcutObj = typeof shortcut === "object" ? shortcut : undefined
+  const key = typeof shortcut === "string" ? shortcut : (shortcutObj?.key ?? "")
   const enabled =
     shortcut !== false &&
     shortcut !== undefined &&
-    (typeof shortcut === "object" ? (shortcut.enabled ?? true) : true) &&
+    (shortcutObj?.enabled ?? true) &&
     (options?.enabled ?? true)
   const preventDefault =
-    (typeof shortcut === "object" ? shortcut.preventDefault : undefined) ??
-    options?.preventDefault ??
-    true
-  const ignoreEditable =
-    (typeof shortcut === "object" ? shortcut.ignoreEditable : undefined) ??
-    options?.ignoreEditable
-  const allowRepeat =
-    (typeof shortcut === "object" ? shortcut.allowRepeat : undefined) ??
-    options?.allowRepeat ??
-    false
+    shortcutObj?.preventDefault ?? options?.preventDefault ?? true
+  const ignoreEditable = shortcutObj?.ignoreEditable ?? options?.ignoreEditable
+  const allowRepeat = shortcutObj?.allowRepeat ?? options?.allowRepeat ?? false
 
   useEffect(() => {
     if (!enabled || key.trim().length === 0) {

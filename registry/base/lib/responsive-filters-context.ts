@@ -1089,11 +1089,10 @@ function useFilterSliceInternal<TValue>(
   const surface: ResponsiveFiltersSurface = isAvailable
     ? (structural?.surface ?? storeSnapshot.surface)
     : "bar"
-  const edge = isAvailable
-    ? structural !== null
-      ? structural.edge
-      : storeSnapshot.edge
-    : undefined
+  let edge: SelectionCommitMeta["edge"]
+  if (isAvailable) {
+    edge = structural !== null ? structural.edge : storeSnapshot.edge
+  }
 
   const resolvedActions = isAvailable
     ? (storeActions as unknown as ResponsiveFiltersActions<
@@ -1117,18 +1116,23 @@ function useFilterSliceInternal<TValue>(
     matchesItemContext &&
     (itemContext.hasEmptyValue ?? itemContext.emptyValue !== undefined)
 
-  const resolvedEmptyValue: unknown = !isAvailable
-    ? undefined
-    : hasExplicitOptionEmpty
-      ? options.emptyValue
-      : itemHasEmptyValue
-        ? itemContext.emptyValue
-        : emptyFiltersSource !== null &&
-            Object.hasOwn(emptyFiltersSource, resolvedName)
-          ? readRecordField(emptyFiltersSource, resolvedName)
-          : resolveSliceEmptyValue(
-              rawCommittedValue !== undefined ? rawCommittedValue : rawValue,
-            )
+  let resolvedEmptyValue: unknown
+  if (isAvailable) {
+    if (hasExplicitOptionEmpty) {
+      resolvedEmptyValue = options.emptyValue
+    } else if (itemHasEmptyValue) {
+      resolvedEmptyValue = itemContext.emptyValue
+    } else if (
+      emptyFiltersSource !== null &&
+      Object.hasOwn(emptyFiltersSource, resolvedName)
+    ) {
+      resolvedEmptyValue = readRecordField(emptyFiltersSource, resolvedName)
+    } else {
+      resolvedEmptyValue = resolveSliceEmptyValue(
+        rawCommittedValue !== undefined ? rawCommittedValue : rawValue,
+      )
+    }
+  }
 
   const isEqual = options?.isEqual ?? areFilterSliceValuesEqual
   const isEmptyProp = options?.isEmpty

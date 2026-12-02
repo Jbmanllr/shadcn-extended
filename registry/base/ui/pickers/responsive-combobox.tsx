@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useId, type ComponentProps, type Ref } from "react"
+import { useId, type ComponentProps, type Ref } from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
@@ -117,13 +117,6 @@ export function ResponsiveComboboxInput({
   const showTrigger = showTriggerProp ?? !isInsideContent
 
   const mergedInputRef = useMergedRefs(registerInputElement, ref)
-
-  const attachAdaptedTriggerRef = useCallback(
-    (node: HTMLElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
 
   if (state.surface === "combobox") {
     const showPatternBClear =
@@ -244,33 +237,35 @@ export function ResponsiveComboboxInput({
     ? (placeholder ?? "")
     : state.committedLabel
 
-  const adaptedTriggerAriaLabel =
-    ariaLabel !== undefined
-      ? displayText.length > 0 &&
-        !ariaLabel.toLowerCase().includes(displayText.toLowerCase())
-        ? `${ariaLabel}: ${displayText}`
-        : ariaLabel
-      : undefined
+  let adaptedTriggerAriaLabel: string | undefined = ariaLabel
+  if (
+    ariaLabel !== undefined &&
+    displayText.length > 0 &&
+    !ariaLabel.toLowerCase().includes(displayText.toLowerCase())
+  ) {
+    adaptedTriggerAriaLabel = `${ariaLabel}: ${displayText}`
+  }
 
   const shouldExposeSelectedValue =
     !state.isCommittedEmpty && displayText.length > 0
 
-  const resolvedAriaLabelledBy =
-    ariaLabelledBy !== undefined
-      ? shouldExposeSelectedValue
-        ? `${ariaLabelledBy} ${valueTextId}`
-        : ariaLabelledBy
-      : undefined
+  let resolvedAriaLabelledBy: string | undefined = ariaLabelledBy
+  if (ariaLabelledBy !== undefined && shouldExposeSelectedValue) {
+    resolvedAriaLabelledBy = `${ariaLabelledBy} ${valueTextId}`
+  }
 
-  const resolvedAriaDescribedBy =
+  let resolvedAriaDescribedBy: string | undefined = ariaDescribedBy
+  if (
     adaptedTriggerAriaLabel === undefined &&
     ariaLabelledBy === undefined &&
     resolvedId !== undefined &&
     shouldExposeSelectedValue
-      ? ariaDescribedBy !== undefined
+  ) {
+    resolvedAriaDescribedBy =
+      ariaDescribedBy !== undefined
         ? `${valueTextId} ${ariaDescribedBy}`
         : valueTextId
-      : ariaDescribedBy
+  }
 
   const { forwardedProps, userOnClick, userOnKeyDown } =
     extractAdaptedTriggerProps(props as Readonly<Record<string, unknown>>)
@@ -322,14 +317,14 @@ export function ResponsiveComboboxInput({
     >
       {state.surface === "drawer" ? (
         <DrawerTrigger
-          ref={attachAdaptedTriggerRef}
+          ref={setTriggerElement}
           nativeButton
           disabled={resolvedDisabled}
           render={adaptedTriggerButton}
         />
       ) : (
         <SheetTrigger
-          ref={attachAdaptedTriggerRef}
+          ref={setTriggerElement}
           nativeButton
           disabled={resolvedDisabled}
           render={adaptedTriggerButton}
@@ -1067,13 +1062,6 @@ export function ResponsiveComboboxChipsInput({
 
   const mergedChipsInputRef = useMergedRefs(registerInputElement, ref)
 
-  const attachChipsTriggerRef = useCallback(
-    (node: HTMLElement | null) => {
-      setTriggerElement(node)
-    },
-    [setTriggerElement],
-  )
-
   if (state.surface === "combobox" || isInsideContent) {
     return (
       <Combobox.Input
@@ -1100,6 +1088,15 @@ export function ResponsiveComboboxChipsInput({
   const { forwardedProps, userOnClick, userOnKeyDown } =
     extractAdaptedTriggerProps(props as Readonly<Record<string, unknown>>)
 
+  let resolvedChipsAriaLabel: string | undefined = ariaLabel
+  if (
+    resolvedChipsAriaLabel === undefined &&
+    visibleLabel.length === 0 &&
+    ariaLabelledBy === undefined
+  ) {
+    resolvedChipsAriaLabel = triggerText
+  }
+
   const adaptedButton = (
     <Button
       type="button"
@@ -1109,11 +1106,9 @@ export function ResponsiveComboboxChipsInput({
       disabled={resolvedDisabled}
       data-slot="combobox-chip-trigger"
       data-readonly={isReadOnly ? "" : undefined}
-      {...(ariaLabel !== undefined
-        ? { "aria-label": ariaLabel }
-        : visibleLabel.length === 0 && ariaLabelledBy === undefined
-          ? { "aria-label": triggerText }
-          : {})}
+      {...(resolvedChipsAriaLabel !== undefined
+        ? { "aria-label": resolvedChipsAriaLabel }
+        : {})}
       {...(ariaLabelledBy !== undefined
         ? { "aria-labelledby": ariaLabelledBy }
         : {})}
@@ -1142,7 +1137,7 @@ export function ResponsiveComboboxChipsInput({
   if (state.surface === "drawer") {
     return (
       <DrawerTrigger
-        ref={attachChipsTriggerRef}
+        ref={setTriggerElement}
         nativeButton
         disabled={resolvedDisabled}
         render={adaptedButton}
@@ -1152,7 +1147,7 @@ export function ResponsiveComboboxChipsInput({
 
   return (
     <SheetTrigger
-      ref={attachChipsTriggerRef}
+      ref={setTriggerElement}
       nativeButton
       disabled={resolvedDisabled}
       render={adaptedButton}
