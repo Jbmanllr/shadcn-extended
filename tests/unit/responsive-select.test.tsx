@@ -1,8 +1,9 @@
 import { isValidElement } from "react"
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { ResponsiveSelectDemo } from "../../registry/base/examples/responsive-select-demo"
+import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveSelect,
@@ -429,5 +430,171 @@ describe("ResponsiveSelect SSR", () => {
     expect(html).toContain("US East (N. Virginia), Asia Pacific (Tokyo)")
     expect(html).toContain('name="primary_region"')
     expect(html).toContain('name="replica_regions"')
+  })
+})
+
+describe("ResponsiveSelect audit fixes", () => {
+  it("infers numeric Value generic from parameterized ResponsiveSelectItems<Value>", () => {
+    const numericItems = [
+      { value: 1, label: "One" },
+      { value: 2, label: "Two" },
+    ]
+    const handleNumericChange = (next: number | null) => {
+      expectTypeOf(next).toEqualTypeOf<number | null>()
+    }
+
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          items={numericItems}
+          defaultValue={1}
+          onValueChange={(next) => {
+            expectTypeOf(next).toEqualTypeOf<number | null>()
+            handleNumericChange(next)
+          }}
+        >
+          <ResponsiveSelectTrigger aria-label="Numeric select">
+            <ResponsiveSelectValue placeholder="Choose number" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectItem value={1}>One</ResponsiveSelectItem>
+              <ResponsiveSelectItem value={2}>Two</ResponsiveSelectItem>
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain("One")
+  })
+
+  it("populates sr-only validation proxy input with the actual serialized value on adapted surfaces", () => {
+    const singleHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          items={[
+            { value: "eu-west", label: "EU West" },
+            { value: "us-east", label: "US East" },
+          ]}
+          defaultValue="eu-west"
+          required
+        >
+          <ResponsiveSelectTrigger aria-label="Region">
+            <ResponsiveSelectValue />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(singleHtml).toMatch(
+      /<input[^>]*class="sr-only"[^>]*value="eu-west"|<input[^>]*value="eu-west"[^>]*class="sr-only"/,
+    )
+    expect(singleHtml).not.toContain('value="1"')
+
+    const emptyHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "sheet" }}
+          items={[{ value: "eu-west", label: "EU West" }]}
+          required
+        >
+          <ResponsiveSelectTrigger aria-label="Region">
+            <ResponsiveSelectValue placeholder="Pick" />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(emptyHtml).toMatch(
+      /<input[^>]*class="sr-only"[^>]*value=""|<input[^>]*value=""[^>]*class="sr-only"/,
+    )
+
+    const multiHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          multiple
+          items={[
+            { value: "us-east", label: "US East" },
+            { value: "ap-northeast", label: "Tokyo" },
+          ]}
+          defaultValue={["us-east", "ap-northeast"]}
+        >
+          <ResponsiveSelectTrigger aria-label="Regions">
+            <ResponsiveSelectValue />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(multiHtml).toMatch(
+      /<input[^>]*value="us-east,ap-northeast"[^>]*class="sr-only"|<input[^>]*class="sr-only"[^>]*value="us-east,ap-northeast"/,
+    )
+  })
+
+  it("wraps stock Separator on adapted surfaces and assigns unique per-label IDs inside one group", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect responsive={{ base: "drawer" }}>
+          <ResponsiveSelectGroup>
+            <ResponsiveSelectLabel>Primary</ResponsiveSelectLabel>
+            <ResponsiveSelectLabel>Secondary</ResponsiveSelectLabel>
+          </ResponsiveSelectGroup>
+          <ResponsiveSelectSeparator />
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('data-slot="select-separator"')
+    expect(html).toContain('role="separator"')
+    expect(html).toContain('data-orientation="horizontal"')
+
+    const labelIds = Array.from(
+      html.matchAll(/id="([^"]+)"[^>]*data-slot="select-label"/g),
+      (match) => match[1],
+    )
+    expect(labelIds).toHaveLength(2)
+    expect(labelIds[0]).not.toBe(labelIds[1])
+  })
+
+  it("honors highlightItemOnHover on adapted ResponsiveSelectItem rows", () => {
+    const withoutHoverHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          highlightItemOnHover={false}
+        >
+          <ResponsiveSelectItem value="a">Alpha</ResponsiveSelectItem>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+    expect(withoutHoverHtml).not.toContain("hover:bg-accent/60")
+
+    const withHoverHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          highlightItemOnHover={true}
+        >
+          <ResponsiveSelectItem value="a">Alpha</ResponsiveSelectItem>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+    expect(withHoverHtml).toContain("hover:bg-accent/60")
+  })
+
+  it("declares separator and omits unused use-responsive-surface in responsive-select manifest", () => {
+    const registry = assembleRegistryObject()
+    const selectItem = registry.items.find(
+      (item) => item.name === "responsive-select",
+    )
+    expect(selectItem).toBeDefined()
+    expect(selectItem?.registryDependencies).toContain("separator")
+    expect(selectItem?.registryDependencies).not.toContain(
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
+    )
   })
 })

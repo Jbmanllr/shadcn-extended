@@ -27,14 +27,27 @@ import {
   ResponsiveFiltersTrigger,
   useResponsiveFilterSlice,
 } from "@/components/ui/responsive-filters"
+import {
+  ResponsiveFiltersProvider,
+  createResponsiveFiltersStore,
+  deriveEmptyFilters,
+  resolveSliceEmptyValue,
+  type ResponsiveFiltersContextValue,
+} from "@/lib/responsive-filters-context"
 
 import { ResponsiveFiltersDemo } from "../../registry/base/examples/responsive-filters-demo"
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
 
-interface DemoFilters extends Record<string, unknown> {
+interface DemoFilters {
   readonly status: string[]
   readonly priority: string | null
   readonly minScore: number | null
+}
+
+interface PrimitiveFilters {
+  readonly query: string
+  readonly inStock: boolean
+  readonly tags: string[]
 }
 
 const STATUS_ITEMS = createFacetItems([
@@ -60,6 +73,15 @@ function MinScoreFacetBody() {
         80+
       </button>
     </div>
+  )
+}
+
+function InheritedMinScoreFacetBody() {
+  // Zero-arg `useResponsiveFilterSlice()` inherits `name` and `emptyValue`
+  // from enclosing `<ResponsiveFiltersItem>`.
+  const { state } = useResponsiveFilterSlice<number | null>()
+  return (
+    <span data-inherited-score="">{`Inherited: ${state.value ?? "Any"}`}</span>
   )
 }
 
@@ -152,14 +174,23 @@ describe("ResponsiveFilters SSR", () => {
     expect(barHtml).toContain("High")
     expect(barHtml).toContain("Score: 80")
 
-    // On mobile fallback ("drawer"), trigger displays committed active count (2 + 1 + 1 = 4).
+    // On mobile fallback ("drawer"), trigger displays committed active count (2 + 1 + 1 = 4)
+    // with sr-only accessible unit, stock Badge data-slot, and data-icon="inline-start".
     const drawerHtml = renderToString(
       <ResponsiveFilters<DemoFilters>
         defaultValue={initial}
         responsive={{ base: "drawer", lg: "bar" }}
       >
         <ResponsiveFiltersTrigger />
-        <ResponsiveFiltersContent>
+        <ResponsiveFiltersContent initialFocus={false} showCloseButton={false}>
+          <ResponsiveFiltersHeader>
+            <ResponsiveFiltersTitle render={<h3 />}>
+              Filters
+            </ResponsiveFiltersTitle>
+            <ResponsiveFiltersDescription render={<div />}>
+              Narrow results
+            </ResponsiveFiltersDescription>
+          </ResponsiveFiltersHeader>
           <ResponsiveFiltersList>
             <ResponsiveFacetedFilter
               name="status"
@@ -188,6 +219,70 @@ describe("ResponsiveFilters SSR", () => {
 
     expect(drawerHtml).toContain("Filters")
     expect(drawerHtml).toContain(">4<")
+    expect(drawerHtml).toContain('<span class="sr-only"> active filters</span>')
+    expect(drawerHtml).toContain('data-slot="badge"')
+    expect(drawerHtml).toContain('data-filters-part="count"')
+    expect(drawerHtml).toContain('data-icon="inline-start"')
+    expect(drawerHtml).not.toContain("px-1.5")
+    expect(drawerHtml).not.toContain("min-h-10")
+  })
+
+  it("supports ResponsiveFiltersItem zero-arg useResponsiveFilterSlice() inheritance and plain interface primitive filter models", () => {
+    const inheritedHtml = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: [], priority: null, minScore: 95 }}
+        responsive={{ base: "bar" }}
+      >
+        <ResponsiveFiltersContent>
+          <ResponsiveFiltersList>
+            <ResponsiveFiltersItem<DemoFilters, "minScore">
+              name="minScore"
+              title="Min Score"
+              emptyValue={null}
+            >
+              <InheritedMinScoreFacetBody />
+            </ResponsiveFiltersItem>
+          </ResponsiveFiltersList>
+        </ResponsiveFiltersContent>
+      </ResponsiveFilters>,
+    )
+    expect(inheritedHtml).toContain("Inherited: 95")
+
+    // Verify primitive filter shapes preserve string/boolean defaults (never undefined).
+    const initialPrimitives: PrimitiveFilters = {
+      query: "bug",
+      inStock: true,
+      tags: ["urgent"],
+    }
+    const derived = deriveEmptyFilters(initialPrimitives)
+    expect(derived).toEqual({
+      query: "",
+      inStock: false,
+      tags: [],
+    })
+    expect(resolveSliceEmptyValue("bug")).toBe("")
+    expect(resolveSliceEmptyValue(true)).toBe(false)
+
+    const primitiveHtml = renderToString(
+      <ResponsiveFilters<PrimitiveFilters>
+        defaultValue={initialPrimitives}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger />
+        <ResponsiveFiltersContent>
+          <ResponsiveFiltersList>
+            <ResponsiveFiltersItem<PrimitiveFilters, "query">
+              name="query"
+              title="Search"
+            >
+              <span>Search body</span>
+            </ResponsiveFiltersItem>
+          </ResponsiveFiltersList>
+        </ResponsiveFiltersContent>
+      </ResponsiveFilters>,
+    )
+    // 1 (query) + 1 (inStock) + 1 (tags) = 3 active filters.
+    expect(primitiveHtml).toContain(">3<")
   })
 
   it("renders ResponsiveFiltersDemo cleanly on the server", () => {
@@ -196,6 +291,47 @@ describe("ResponsiveFilters SSR", () => {
     expect(html).toContain("Committed:")
     expect(html).toContain("Status: Todo, In Progress")
     expect(html).toContain("Priority: High")
+  })
+
+  it("isolates sibling filter slices via createResponsiveFiltersStore without changing unrelated slice snapshots", () => {
+    const initialState: ResponsiveFiltersContextValue<DemoFilters>["state"] = {
+      value: { status: ["todo"], priority: "high", minScore: 80 },
+      committedValue: { status: ["todo"], priority: "high", minScore: 80 },
+      mode: "staged",
+      isDirty: false,
+      isEmpty: false,
+      canCommit: true,
+      activeCount: 3,
+      committedActiveCount: 3,
+      surface: "drawer",
+      edge: "bottom",
+      open: true,
+      activeFacet: "status",
+    }
+
+    const store = createResponsiveFiltersStore(initialState)
+    const beforePriority = store.getSnapshot().value.priority
+    const beforeMinScore = store.getSnapshot().value.minScore
+
+    // Updating only the `status` slice preserves referential identity of sibling slices.
+    store.setSnapshot({
+      ...initialState,
+      value: {
+        ...initialState.value,
+        status: ["todo", "done"],
+      },
+      isDirty: true,
+      activeCount: 4,
+    })
+
+    expect(store.getSnapshot().value.status).toEqual(["todo", "done"])
+    expect(Object.is(store.getSnapshot().value.priority, beforePriority)).toBe(
+      true,
+    )
+    expect(Object.is(store.getSnapshot().value.minScore, beforeMinScore)).toBe(
+      true,
+    )
+    expect(ResponsiveFiltersProvider).toBeDefined()
   })
 })
 

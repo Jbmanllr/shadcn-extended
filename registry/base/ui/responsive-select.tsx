@@ -6,10 +6,12 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type FocusEvent,
   type KeyboardEvent,
@@ -40,13 +42,16 @@ import {
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayProvider,
   isDevEnvironment,
-  mergeRefs,
+  toBooleanModal,
   useIsomorphicLayoutEffect,
+  useMergedRefs,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  type DrawerSnapPointsConfig,
+  useTitleRegistry,
+  type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
@@ -87,6 +92,7 @@ import {
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
+import { Separator } from "@/components/ui/separator"
 import {
   Sheet,
   SheetDescription,
@@ -123,48 +129,76 @@ export const RESPONSIVE_SELECT_DEFAULT_MODAL: Readonly<
 })
 
 const EMPTY_MULTI_VALUE: readonly never[] = Object.freeze([])
+const EMPTY_VALUE_SET: ReadonlySet<unknown> = new Set()
+const NOOP = () => {}
 const TYPEAHEAD_RESET_MS = 500
 const LISTBOX_PAGE_STEP = 10
 const FALLBACK_ADAPTED_LABEL = "Select an option"
 
-export interface ResponsiveSelectOptionItem {
+const TRIGGER_CHEVRON_ICON = (
+  <ChevronDownIcon
+    aria-hidden="true"
+    className="pointer-events-none text-muted-foreground"
+  />
+)
+
+const ITEM_CHECK_ICON = (
+  <CheckIcon aria-hidden="true" className="pointer-events-none" />
+)
+
+export interface ResponsiveSelectOptionItem<Value = unknown> {
   readonly label: ReactNode
-  readonly value: unknown
+  readonly value: Value | null
 }
 
-export interface ResponsiveSelectOptionGroup {
+export interface ResponsiveSelectOptionGroup<Value = unknown> {
   readonly value?: unknown
   readonly label?: ReactNode | undefined
-  readonly items: readonly ResponsiveSelectOptionItem[]
+  readonly items: readonly ResponsiveSelectOptionItem<Value>[]
 }
 
-export type ResponsiveSelectItems =
+export type ResponsiveSelectItems<Value = unknown> =
   | Readonly<Record<string, ReactNode>>
-  | readonly ResponsiveSelectOptionItem[]
-  | readonly ResponsiveSelectOptionGroup[]
+  | readonly ResponsiveSelectOptionItem<Value>[]
+  | readonly ResponsiveSelectOptionGroup<Value>[]
 
-function isOptionGroup(entry: unknown): entry is ResponsiveSelectOptionGroup {
+function hasLabelProp(value: unknown): value is { readonly label: ReactNode } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "label" in value &&
+    value.label != null
+  )
+}
+
+function hasValueProp(value: unknown): value is { readonly value: unknown } {
+  return typeof value === "object" && value !== null && "value" in value
+}
+
+function isOptionGroup<Value>(
+  entry: unknown,
+): entry is ResponsiveSelectOptionGroup<Value> {
   return (
     typeof entry === "object" &&
     entry !== null &&
     "items" in entry &&
-    Array.isArray((entry as { readonly items?: unknown }).items)
+    Array.isArray(entry.items)
   )
 }
 
-function isGroupedItems(
+function isGroupedItems<Value>(
   items: readonly unknown[],
-): items is readonly ResponsiveSelectOptionGroup[] {
+): items is readonly ResponsiveSelectOptionGroup<Value>[] {
   return items.length > 0 && isOptionGroup(items[0])
 }
 
-function flattenSelectItems(
+function flattenSelectItems<Value>(
   items:
-    | readonly ResponsiveSelectOptionItem[]
-    | readonly ResponsiveSelectOptionGroup[],
-): readonly ResponsiveSelectOptionItem[] {
-  if (isGroupedItems(items)) {
-    const result: ResponsiveSelectOptionItem[] = []
+    | readonly ResponsiveSelectOptionItem<Value>[]
+    | readonly ResponsiveSelectOptionGroup<Value>[],
+): readonly ResponsiveSelectOptionItem<Value>[] {
+  if (isGroupedItems<Value>(items)) {
+    const result: ResponsiveSelectOptionItem<Value>[] = []
     for (const group of items) {
       for (const item of group.items) {
         result.push(item)
@@ -196,13 +230,8 @@ export function stringifySelectValue<Value = unknown>(
   if (itemToStringValue !== undefined && item != null) {
     return itemToStringValue(item) ?? ""
   }
-  if (
-    typeof item === "object" &&
-    item !== null &&
-    "value" in item &&
-    "label" in item
-  ) {
-    return serializeSelectValue((item as { readonly value: unknown }).value)
+  if (hasValueProp(item) && hasLabelProp(item)) {
+    return serializeSelectValue(item.value)
   }
   return serializeSelectValue(item)
 }
@@ -214,16 +243,11 @@ function stringifySelectLabel<Value = unknown>(
   if (itemToStringLabel !== undefined && item != null) {
     return itemToStringLabel(item) ?? ""
   }
-  if (typeof item === "object" && item !== null) {
-    if (
-      "label" in item &&
-      (item as { readonly label?: unknown }).label != null
-    ) {
-      return String((item as { readonly label: unknown }).label)
-    }
-    if ("value" in item) {
-      return String((item as { readonly value: unknown }).value)
-    }
+  if (hasLabelProp(item)) {
+    return String(item.label)
+  }
+  if (hasValueProp(item)) {
+    return String(item.value)
   }
   return serializeSelectValue(item)
 }
@@ -346,13 +370,8 @@ function resolveSingleSelectLabel<Value>(
   }
 
   // Tier 5: explicit object `value.label`
-  if (
-    typeof itemValue === "object" &&
-    itemValue !== null &&
-    "label" in itemValue &&
-    (itemValue as { readonly label?: unknown }).label != null
-  ) {
-    return (itemValue as { readonly label: ReactNode }).label
+  if (hasLabelProp(itemValue)) {
+    return itemValue.label
   }
 
   // Tier 6: items lookup (`Object.hasOwn` Record or `O(1)` Map-indexed array)
@@ -372,15 +391,8 @@ function resolveSingleSelectLabel<Value>(
     if (effectiveIndex.has(itemValue)) {
       return effectiveIndex.get(itemValue)
     }
-    if (
-      typeof itemValue === "object" &&
-      itemValue !== null &&
-      "value" in itemValue
-    ) {
-      const innerValue = (itemValue as { readonly value: unknown }).value
-      if (effectiveIndex.has(innerValue)) {
-        return effectiveIndex.get(innerValue)
-      }
+    if (hasValueProp(itemValue) && effectiveIndex.has(itemValue.value)) {
+      return effectiveIndex.get(itemValue.value)
     }
     if (isItemEqualToValue !== undefined && Array.isArray(items)) {
       const flat = flattenSelectItems(items)
@@ -521,14 +533,9 @@ export interface ResponsiveSelectActions {
   readonly close: () => void
 }
 
-export interface ResponsiveSelectDrawerProps extends DrawerSnapPointsConfig {
-  readonly showSwipeHandle?: boolean | undefined
-  readonly disablePointerDismissal?: boolean | undefined
-}
+export type ResponsiveSelectDrawerProps = ResponsiveDrawerOptions
 
-export interface ResponsiveSelectSheetProps {
-  readonly disablePointerDismissal?: boolean | undefined
-}
+export type ResponsiveSelectSheetProps = ResponsiveSheetOptions
 
 type SelectInputValue<
   Value,
@@ -601,17 +608,50 @@ export function useResponsiveSelect<
 interface ResponsiveSelectContentSlotsContextValue {
   readonly headerSlot: HTMLDivElement | null
   readonly footerSlot: HTMLDivElement | null
-  readonly registerTitle: (id: string) => () => void
+  readonly registerTitle: (id?: string) => () => void
 }
 
 const ResponsiveSelectContentSlotsContext =
   createContext<ResponsiveSelectContentSlotsContextValue | null>(null)
 
+interface ActiveOptionStore {
+  readonly getActiveId: () => string | null
+  readonly setActiveId: (id: string | null) => void
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+function createActiveOptionStore(): ActiveOptionStore {
+  let activeId: string | null = null
+  const listeners = new Set<() => void>()
+
+  return {
+    getActiveId() {
+      return activeId
+    },
+    setActiveId(nextId) {
+      if (Object.is(activeId, nextId)) {
+        return
+      }
+      activeId = nextId
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
 interface AdaptedListboxContextValue {
-  readonly activeOptionId: string | null
-  readonly setActiveOptionId: (id: string) => void
+  readonly activeOptionStore: ActiveOptionStore
+  readonly ensureValidActiveOption: (invalidId: string) => void
   readonly selectOption: (itemValue: unknown) => void
   readonly isSelected: (itemValue: unknown) => boolean
+  readonly highlightItemOnHover: boolean
 }
 
 const AdaptedListboxContext = createContext<AdaptedListboxContextValue | null>(
@@ -619,8 +659,7 @@ const AdaptedListboxContext = createContext<AdaptedListboxContextValue | null>(
 )
 
 interface AdaptedGroupContextValue {
-  readonly labelId: string
-  readonly registerLabel: () => () => void
+  readonly registerLabel: (id?: string) => () => void
 }
 
 const AdaptedGroupContext = createContext<AdaptedGroupContextValue | null>(null)
@@ -642,7 +681,7 @@ export interface ResponsiveSelectProps<
   readonly onValueChange?:
     ((value: SelectOutputValue<Value, Multiple>) => void) | undefined
   readonly multiple?: Multiple | undefined
-  readonly items?: ResponsiveSelectItems | undefined
+  readonly items?: ResponsiveSelectItems<Value> | undefined
   readonly itemToStringLabel?: ((itemValue: Value) => string) | undefined
   readonly itemToStringValue?: ((itemValue: Value) => string) | undefined
   readonly isItemEqualToValue?:
@@ -744,26 +783,25 @@ export function ResponsiveSelect<
   const initialDefaultValue: Value | readonly Value[] | null = multiple
     ? ((defaultValue as readonly Value[] | undefined) ?? EMPTY_MULTI_VALUE)
     : ((defaultValue as Value | null | undefined) ?? null)
-  const [uncontrolledValue, setUncontrolledValue] = useState<
-    Value | readonly Value[] | null
-  >(() => initialDefaultValue)
   const initialDefaultValueRef = useRef<Value | readonly Value[] | null>(
     initialDefaultValue,
   )
 
-  const committedValue: Value | readonly Value[] | null = isControlled
-    ? multiple
-      ? ((valueProp as readonly Value[] | null | undefined) ??
-        EMPTY_MULTI_VALUE)
-      : ((valueProp as Value | null | undefined) ?? null)
-    : uncontrolledValue
+  const controlledValue: Value | readonly Value[] | null | undefined =
+    isControlled
+      ? multiple
+        ? ((valueProp as readonly Value[] | null | undefined) ??
+          EMPTY_MULTI_VALUE)
+        : ((valueProp as Value | null | undefined) ?? null)
+      : undefined
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
 
-  const commitOpenChangeRef = useRef<
-    (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => void
-  >(() => {})
-  const requestCloseRef = useRef<() => void>(() => {})
+  const commitOpenChangeRef =
+    useRef<
+      (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => void
+    >(NOOP)
+  const requestCloseRef = useRef<() => void>(NOOP)
 
   const handleGuardedOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveSelectChangeEventDetails) => {
@@ -835,12 +873,19 @@ export function ResponsiveSelect<
 
   const handleCommitValueChange = useCallback(
     (nextValue: Value | readonly Value[] | null) => {
-      if (!isControlled) {
-        setUncontrolledValue(nextValue)
-      }
       onValueChange?.(nextValue as SelectOutputValue<Value, Multiple>)
     },
-    [isControlled, onValueChange],
+    [onValueChange],
+  )
+
+  const handleCommitCancel = useCallback(
+    (
+      draft: Value | readonly Value[] | null,
+      details?: SelectionCommitOpenChangeDetails,
+    ) => {
+      onCancel?.(draft as SelectOutputValue<Value, Multiple>, details)
+    },
+    [onCancel],
   )
 
   const handleRequestClose = useCallback(() => {
@@ -848,8 +893,9 @@ export function ResponsiveSelect<
   }, [])
 
   const commit = useSelectionCommit<Value | readonly Value[] | null>({
-    value: committedValue,
-    isControlled: true,
+    value: controlledValue,
+    defaultValue: initialDefaultValue,
+    isControlled,
     emptyValue: multiple ? EMPTY_MULTI_VALUE : null,
     onValueChange: handleCommitValueChange,
     surface,
@@ -864,20 +910,18 @@ export function ResponsiveSelect<
     closeOnCommit: true,
     closeOnImmediateSelect: !multiple,
     requestClose: handleRequestClose,
-    onCancel: onCancel
-      ? (draft, details) => {
-          onCancel(draft as SelectOutputValue<Value, Multiple>, details)
-        }
-      : undefined,
+    onCancel: onCancel !== undefined ? handleCommitCancel : undefined,
     onDirtyDismissAttempt,
   })
+
+  const closeOverlay = controller.contextValue.actions.close
 
   useIsomorphicLayoutEffect(() => {
     commitOpenChangeRef.current = commit.handleOpenChange
     requestCloseRef.current = () => {
-      controller.contextValue.actions.close()
+      closeOverlay()
     }
-  }, [commit.handleOpenChange, controller.contextValue.actions])
+  }, [closeOverlay, commit.handleOpenChange])
 
   const selectOption = useCallback(
     (itemValue: Value) => {
@@ -907,21 +951,11 @@ export function ResponsiveSelect<
   // Passive native HTML <form> reset handling across all 3 Surfaces (also fixes
   // Base UI `uncontrolled-form-reset` by restoring initial defaultValue).
   const formProxyInputRef = useRef<HTMLInputElement | null>(null)
-  const formResetRef = useRef(() => {
-    commit.actions.reset()
-    if (!isControlled) {
-      setUncontrolledValue(initialDefaultValueRef.current)
-    }
-  })
+  const mergedProxyInputRef = useMergedRefs(formProxyInputRef, inputRef)
 
-  useIsomorphicLayoutEffect(() => {
-    formResetRef.current = () => {
-      commit.actions.reset()
-      if (!isControlled) {
-        setUncontrolledValue(initialDefaultValueRef.current)
-      }
-    }
-  }, [commit.actions, isControlled])
+  const handleNativeFormReset = useEffectEvent(() => {
+    commit.setCommittedValue(initialDefaultValueRef.current)
+  })
 
   useEffect(() => {
     const proxyInput = formProxyInputRef.current
@@ -940,7 +974,7 @@ export function ResponsiveSelect<
       return
     }
     const handleReset = () => {
-      formResetRef.current()
+      handleNativeFormReset()
     }
     targetForm.addEventListener("reset", handleReset, { passive: true })
     return () => {
@@ -948,56 +982,69 @@ export function ResponsiveSelect<
     }
   }, [controller.contextValue.meta.triggerRef, form, surface])
 
-  const selectContextValue = useMemo<ResponsiveSelectContextValue<Value>>(
+  const selectState = useMemo<ResponsiveSelectState<Value>>(
     () => ({
-      state: {
-        surface,
-        edge,
-        open: controller.open,
-        value: commit.state.value,
-        committedValue: commit.state.committedValue,
-        mode: commit.state.mode,
-        isDirty: commit.state.isDirty,
-        isEmpty: commit.state.isEmpty,
-        multiple,
-        disabled,
-        readOnly,
-        required,
-      },
-      actions: {
-        selectOption,
-        commit: commit.actions.commit,
-        clear: commit.actions.clear,
-        reset: commit.actions.reset,
-        cancel: commit.actions.cancel,
-        close: controller.contextValue.actions.close,
-      },
-      meta: {
-        rootId: id,
-        rootAriaInvalid,
-        listboxId,
-        items,
-        itemsIndex,
-        itemToStringLabel,
-        itemToStringValue,
-        isItemEqualToValue,
-        highlightItemOnHover,
-      },
+      surface,
+      edge,
+      open: controller.open,
+      value: commit.state.value,
+      committedValue: commit.state.committedValue,
+      mode: commit.state.mode,
+      isDirty: commit.state.isDirty,
+      isEmpty: commit.state.isEmpty,
+      multiple,
+      disabled,
+      readOnly,
+      required,
     }),
     [
-      commit.actions.cancel,
-      commit.actions.clear,
-      commit.actions.commit,
-      commit.actions.reset,
       commit.state.committedValue,
       commit.state.isDirty,
       commit.state.isEmpty,
       commit.state.mode,
       commit.state.value,
-      controller.contextValue.actions.close,
       controller.open,
       disabled,
       edge,
+      multiple,
+      readOnly,
+      required,
+      surface,
+    ],
+  )
+
+  const selectActions = useMemo<ResponsiveSelectControllerActions<Value>>(
+    () => ({
+      selectOption,
+      commit: commit.actions.commit,
+      clear: commit.actions.clear,
+      reset: commit.actions.reset,
+      cancel: commit.actions.cancel,
+      close: closeOverlay,
+    }),
+    [
+      closeOverlay,
+      commit.actions.cancel,
+      commit.actions.clear,
+      commit.actions.commit,
+      commit.actions.reset,
+      selectOption,
+    ],
+  )
+
+  const selectMeta = useMemo<ResponsiveSelectMeta<Value>>(
+    () => ({
+      rootId: id,
+      rootAriaInvalid,
+      listboxId,
+      items,
+      itemsIndex,
+      itemToStringLabel,
+      itemToStringValue,
+      isItemEqualToValue,
+      highlightItemOnHover,
+    }),
+    [
       highlightItemOnHover,
       id,
       isItemEqualToValue,
@@ -1006,35 +1053,62 @@ export function ResponsiveSelect<
       items,
       itemsIndex,
       listboxId,
-      multiple,
-      readOnly,
-      required,
       rootAriaInvalid,
-      selectOption,
-      surface,
     ],
+  )
+
+  const selectContextValue = useMemo<ResponsiveSelectContextValue<Value>>(
+    () => ({
+      state: selectState,
+      actions: selectActions,
+      meta: selectMeta,
+    }),
+    [selectActions, selectMeta, selectState],
   )
 
   const handleAdaptedValidationFocus = () => {
     controller.contextValue.meta.triggerRef.current?.focus()
   }
 
-  const hasCommittedSelectedValue = hasSelectValue(
-    commit.state.committedValue,
-    multiple,
-    itemToStringValue,
+  const proxyInputValue = useMemo(() => {
+    if (!multiple) {
+      return stringifySelectValue(
+        commit.state.committedValue as Value,
+        itemToStringValue,
+      )
+    }
+    if (
+      !Array.isArray(commit.state.committedValue) ||
+      commit.state.committedValue.length === 0
+    ) {
+      return ""
+    }
+    const joined = (commit.state.committedValue as readonly Value[])
+      .map((entry) => stringifySelectValue(entry, itemToStringValue))
+      .join(",")
+    return joined.length > 0 ? joined : "1"
+  }, [commit.state.committedValue, itemToStringValue, multiple])
+
+  const handleNativeValueChange = useCallback(
+    (nextValue: unknown) => {
+      if (disabled || readOnly) {
+        return
+      }
+      commit.actions.select(nextValue as Value | readonly Value[] | null)
+    },
+    [commit.actions, disabled, readOnly],
   )
 
   const adaptedFormInputs =
     surface !== "select" ? (
       <>
         <input
-          ref={mergeRefs(formProxyInputRef, inputRef)}
+          ref={mergedProxyInputRef}
           type="text"
           form={form}
           autoComplete={autoComplete}
-          value={hasCommittedSelectedValue ? "1" : ""}
-          onChange={() => {}}
+          value={proxyInputValue}
+          onChange={NOOP}
           required={required}
           disabled={disabled}
           readOnly={readOnly}
@@ -1079,7 +1153,6 @@ export function ResponsiveSelect<
 
   let surfaceRoot: ReactNode
   if (surface === "select") {
-    const selectModal = controller.modal !== false
     surfaceRoot = (
       <Select
         id={id}
@@ -1091,23 +1164,16 @@ export function ResponsiveSelect<
         readOnly={readOnly}
         disabled={disabled}
         multiple={multiple}
-        modal={selectModal}
+        modal={toBooleanModal(controller.modal)}
         highlightItemOnHover={highlightItemOnHover}
         items={items as SelectPrimitive.Root.Props<Value, boolean>["items"]}
         itemToStringLabel={itemToStringLabel}
         itemToStringValue={itemToStringValue}
         isItemEqualToValue={isItemEqualToValue}
         value={commit.state.value as never}
-        onValueChange={(nextValue) => {
-          if (disabled || readOnly) {
-            return
-          }
-          commit.actions.select(nextValue as Value | readonly Value[] | null)
-        }}
+        onValueChange={handleNativeValueChange}
         open={controller.open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          controller.onOpenChange(nextOpen, eventDetails)
-        }}
+        onOpenChange={controller.onOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={controller.actionsRef}
       >
@@ -1118,9 +1184,7 @@ export function ResponsiveSelect<
     surfaceRoot = (
       <Drawer
         open={controller.open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          controller.onOpenChange(nextOpen, eventDetails)
-        }}
+        onOpenChange={controller.onOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={controller.actionsRef}
         modal={controller.modal}
@@ -1143,9 +1207,7 @@ export function ResponsiveSelect<
     surfaceRoot = (
       <Sheet
         open={controller.open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          controller.onOpenChange(nextOpen, eventDetails)
-        }}
+        onOpenChange={controller.onOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={controller.actionsRef}
         modal={controller.modal}
@@ -1204,6 +1266,7 @@ export function ResponsiveSelectTrigger({
 }: ResponsiveSelectTriggerProps) {
   const overlay = useResponsiveOverlay<ResponsiveSelectSurface>()
   const select = useResponsiveSelect()
+  const { setTriggerElement } = overlay.actions
 
   const isDisabled = select.state.disabled || disabledProp
   const isReadOnly = select.state.readOnly
@@ -1221,15 +1284,19 @@ export function ResponsiveSelectTrigger({
 
   const handleSetTriggerRef = useCallback(
     (node: HTMLButtonElement | null) => {
-      overlay.actions.setTriggerElement(node)
+      setTriggerElement(node)
     },
-    [overlay.actions],
+    [setTriggerElement],
+  )
+  const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
+    handleSetTriggerRef,
+    ref,
   )
 
   if (select.state.surface === "select") {
     return (
       <SelectTrigger
-        ref={mergeRefs<HTMLButtonElement>(handleSetTriggerRef, ref)}
+        ref={mergedTriggerRef}
         id={resolvedId}
         size={size}
         disabled={isDisabled}
@@ -1272,8 +1339,10 @@ export function ResponsiveSelectTrigger({
     )
   }
 
-  const handleAdaptedKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    onKeyDown?.(event as never)
+  const handleAdaptedKeyDown: NonNullable<
+    ResponsiveSelectTriggerProps["onKeyDown"]
+  > = (event) => {
+    onKeyDown?.(event)
     if (event.defaultPrevented) {
       return
     }
@@ -1297,11 +1366,22 @@ export function ResponsiveSelectTrigger({
     }
   }
 
-  const handleAdaptedClick = (event: MouseEvent<HTMLButtonElement>) => {
-    onClick?.(event as never)
+  const handleAdaptedClick: NonNullable<
+    ResponsiveSelectTriggerProps["onClick"]
+  > = (event) => {
+    onClick?.(event)
     if (isBlocked) {
       event.preventDefault()
       event.stopPropagation()
+    }
+  }
+
+  const handleAdaptedMouseDown: NonNullable<
+    ResponsiveSelectTriggerProps["onMouseDown"]
+  > = (event) => {
+    onMouseDown?.(event)
+    if (isBlocked) {
+      event.preventDefault()
     }
   }
 
@@ -1310,7 +1390,7 @@ export function ResponsiveSelectTrigger({
 
   return (
     <TriggerPrimitive
-      ref={mergeRefs<HTMLButtonElement>(handleSetTriggerRef, ref)}
+      ref={mergedTriggerRef}
       id={resolvedId}
       disabled={isDisabled}
       nativeButton={nativeButton}
@@ -1330,17 +1410,14 @@ export function ResponsiveSelectTrigger({
       data-placeholder={isCommittedEmpty ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       data-invalid={isInvalid ? "" : undefined}
-      onMouseDown={onMouseDown as never}
+      onMouseDown={handleAdaptedMouseDown}
       onClick={handleAdaptedClick}
       onKeyDown={handleAdaptedKeyDown}
       className={cn(ADAPTED_TRIGGER_CLASS, className)}
       {...(props as Record<string, unknown>)}
     >
       {children}
-      <ChevronDownIcon
-        aria-hidden="true"
-        className="pointer-events-none size-4 text-muted-foreground"
-      />
+      {TRIGGER_CHEVRON_ICON}
     </TriggerPrimitive>
   )
 }
@@ -1511,6 +1588,57 @@ function getOptionTypeaheadLabel(element: HTMLElement): string {
   return (element.textContent ?? "").trim().toLowerCase()
 }
 
+interface AdaptedListboxProps {
+  readonly activeOptionStore: ActiveOptionStore
+  readonly listboxRef: Ref<HTMLDivElement>
+  readonly id: string
+  readonly multiple: boolean
+  readonly readOnly: boolean
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly onFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  readonly children: ReactNode
+}
+
+function AdaptedListbox({
+  activeOptionStore,
+  listboxRef,
+  id,
+  multiple,
+  readOnly,
+  ariaLabel,
+  ariaLabelledBy,
+  onFocus,
+  onKeyDown,
+  children,
+}: AdaptedListboxProps) {
+  const isListboxTabStop = useSyncExternalStore(
+    activeOptionStore.subscribe,
+    () => activeOptionStore.getActiveId() === null,
+    () => true,
+  )
+
+  return (
+    <div
+      ref={listboxRef}
+      id={id}
+      role="listbox"
+      aria-multiselectable={multiple || undefined}
+      aria-readonly={readOnly || undefined}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      tabIndex={isListboxTabStop ? 0 : -1}
+      onFocus={onFocus}
+      onKeyDown={onKeyDown}
+      data-slot="select-list"
+      className="flex flex-col p-2 outline-none"
+    >
+      {children}
+    </div>
+  )
+}
+
 /**
  * 3-way overlay content container for `ResponsiveSelect`:
  * - On `"select"` (Native Surface), delegates to unmodified host `SelectContent`
@@ -1531,6 +1659,7 @@ export function ResponsiveSelectContent({
   finalFocus: finalFocusProp,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
+  onKeyDown: onKeyDownProp,
   ref,
   children,
   ...props
@@ -1547,40 +1676,74 @@ export function ResponsiveSelectContent({
   const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
   const [nativePopupElement, setNativePopupElement] =
     useState<HTMLDivElement | null>(null)
-  const [titleIds, setTitleIds] = useState<readonly string[]>(() => [])
-  const [activeOptionId, setActiveOptionId] = useState<string | null>(null)
+  const { titleId: activeTitleId, registerTitle } = useTitleRegistry()
+  const activeOptionStore = useMemo(() => createActiveOptionStore(), [])
 
-  const registerTitle = useCallback((id: string) => {
-    setTitleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
-    return () => {
-      setTitleIds((prev) => prev.filter((entry) => entry !== id))
+  const clearTypeahead = useCallback(() => {
+    if (typeaheadTimerRef.current !== null) {
+      clearTimeout(typeaheadTimerRef.current)
+      typeaheadTimerRef.current = null
     }
+    typeaheadBufferRef.current = ""
   }, [])
-  const activeTitleId = titleIds[0] ?? null
 
-  useEffect(() => {
-    return () => {
-      if (typeaheadTimerRef.current !== null) {
-        clearTimeout(typeaheadTimerRef.current)
-        typeaheadTimerRef.current = null
+  const attachListboxRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      listboxRef.current = node
+      return () => {
+        listboxRef.current = null
+        clearTypeahead()
+        activeOptionStore.setActiveId(null)
       }
+    },
+    [activeOptionStore, clearTypeahead],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (!select.state.open) {
+      clearTypeahead()
+      activeOptionStore.setActiveId(null)
     }
-  }, [])
+  }, [activeOptionStore, clearTypeahead, select.state.open])
 
   const getInitialOptionElement = useCallback((): HTMLElement | null => {
     const options = getEnabledOptionElements(listboxRef.current)
     if (options.length === 0) {
+      activeOptionStore.setActiveId(null)
       return null
     }
     const selected = options.find(
       (option) => option.getAttribute("aria-selected") === "true",
     )
     const target = selected ?? options[0] ?? null
-    if (target !== null && target.id.length > 0) {
-      setActiveOptionId(target.id)
-    }
+    activeOptionStore.setActiveId(
+      target !== null && target.id.length > 0 ? target.id : null,
+    )
     return target
-  }, [])
+  }, [activeOptionStore])
+
+  const ensureValidActiveOption = useCallback(
+    (invalidId: string) => {
+      if (activeOptionStore.getActiveId() !== invalidId) {
+        return
+      }
+      const options = getEnabledOptionElements(listboxRef.current).filter(
+        (option) => option.id !== invalidId,
+      )
+      if (options.length === 0) {
+        activeOptionStore.setActiveId(null)
+        return
+      }
+      const selected = options.find(
+        (option) => option.getAttribute("aria-selected") === "true",
+      )
+      const fallback = selected ?? options[0]
+      activeOptionStore.setActiveId(
+        fallback !== undefined && fallback.id.length > 0 ? fallback.id : null,
+      )
+    },
+    [activeOptionStore],
+  )
 
   const touchSafeInitialFocus = useTouchSafeInitialFocus(
     getInitialOptionElement,
@@ -1590,18 +1753,21 @@ export function ResponsiveSelectContent({
   const resolvedInitialFocus = initialFocusProp ?? touchSafeInitialFocus
   const resolvedFinalFocus = overlay.meta.resolveFinalFocus(finalFocusProp)
 
-  const focusOption = useCallback((option: HTMLElement | undefined) => {
-    if (option === undefined) {
-      return
-    }
-    if (option.id.length > 0) {
-      setActiveOptionId(option.id)
-    }
-    option.focus()
-    if (typeof option.scrollIntoView === "function") {
-      option.scrollIntoView({ block: "nearest" })
-    }
-  }, [])
+  const focusOption = useCallback(
+    (option: HTMLElement | undefined) => {
+      if (option === undefined) {
+        return
+      }
+      if (option.id.length > 0) {
+        activeOptionStore.setActiveId(option.id)
+      }
+      option.focus()
+      if (typeof option.scrollIntoView === "function") {
+        option.scrollIntoView({ block: "nearest" })
+      }
+    },
+    [activeOptionStore],
+  )
 
   const handleListboxFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
@@ -1614,6 +1780,39 @@ export function ResponsiveSelectContent({
       }
     },
     [focusOption, getInitialOptionElement],
+  )
+
+  const handlePopupKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      onKeyDownProp?.(event)
+      if (event.defaultPrevented || event.target !== popupRef.current) {
+        return
+      }
+      if (
+        event.key !== "ArrowDown" &&
+        event.key !== "ArrowUp" &&
+        event.key !== "Home" &&
+        event.key !== "End"
+      ) {
+        return
+      }
+      const options = getEnabledOptionElements(listboxRef.current)
+      if (options.length === 0) {
+        return
+      }
+      event.preventDefault()
+      if (event.key === "ArrowUp" || event.key === "End") {
+        focusOption(options[options.length - 1])
+        return
+      }
+      if (event.key === "Home") {
+        focusOption(options[0])
+        return
+      }
+      const target = getInitialOptionElement() ?? options[0]
+      focusOption(target)
+    },
+    [focusOption, getInitialOptionElement, onKeyDownProp],
   )
 
   const handleListboxKeyDown = useCallback(
@@ -1687,16 +1886,24 @@ export function ResponsiveSelectContent({
 
       if (event.key === " ") {
         if (typeaheadBufferRef.current.length > 0) {
-          event.preventDefault()
-          typeaheadBufferRef.current += " "
-          if (typeaheadTimerRef.current !== null) {
-            clearTimeout(typeaheadTimerRef.current)
+          const candidateQuery = `${typeaheadBufferRef.current} `
+          const matchingOption = options.find((option) =>
+            getOptionTypeaheadLabel(option).startsWith(candidateQuery),
+          )
+          if (matchingOption !== undefined) {
+            event.preventDefault()
+            typeaheadBufferRef.current = candidateQuery
+            if (typeaheadTimerRef.current !== null) {
+              clearTimeout(typeaheadTimerRef.current)
+            }
+            typeaheadTimerRef.current = setTimeout(() => {
+              typeaheadBufferRef.current = ""
+              typeaheadTimerRef.current = null
+            }, TYPEAHEAD_RESET_MS)
+            focusOption(matchingOption)
+            return
           }
-          typeaheadTimerRef.current = setTimeout(() => {
-            typeaheadBufferRef.current = ""
-            typeaheadTimerRef.current = null
-          }, TYPEAHEAD_RESET_MS)
-          return
+          clearTypeahead()
         }
         if (currentIndex !== -1) {
           event.preventDefault()
@@ -1748,11 +1955,30 @@ export function ResponsiveSelectContent({
         }
       }
     },
-    [focusOption],
+    [clearTypeahead, focusOption],
   )
+
+  const selectedValueSet = useMemo<ReadonlySet<unknown> | null>(() => {
+    if (
+      !select.state.multiple ||
+      select.meta.isItemEqualToValue !== undefined
+    ) {
+      return null
+    }
+    return Array.isArray(select.state.value)
+      ? new Set<unknown>(select.state.value)
+      : EMPTY_VALUE_SET
+  }, [
+    select.meta.isItemEqualToValue,
+    select.state.multiple,
+    select.state.value,
+  ])
 
   const isSelected = useCallback(
     (itemValue: unknown): boolean => {
+      if (selectedValueSet !== null) {
+        return selectedValueSet.has(itemValue)
+      }
       const current = select.state.value
       if (select.state.multiple) {
         return (
@@ -1764,17 +1990,29 @@ export function ResponsiveSelectContent({
       }
       return itemsMatch(current, itemValue, select.meta.isItemEqualToValue)
     },
-    [select.meta.isItemEqualToValue, select.state.multiple, select.state.value],
+    [
+      select.meta.isItemEqualToValue,
+      select.state.multiple,
+      select.state.value,
+      selectedValueSet,
+    ],
   )
 
   const adaptedListboxContextValue = useMemo<AdaptedListboxContextValue>(
     () => ({
-      activeOptionId,
-      setActiveOptionId,
+      activeOptionStore,
+      ensureValidActiveOption,
       selectOption: select.actions.selectOption,
       isSelected,
+      highlightItemOnHover: select.meta.highlightItemOnHover,
     }),
-    [activeOptionId, isSelected, select.actions.selectOption],
+    [
+      activeOptionStore,
+      ensureValidActiveOption,
+      isSelected,
+      select.actions.selectOption,
+      select.meta.highlightItemOnHover,
+    ],
   )
 
   const slotsContextValue = useMemo<ResponsiveSelectContentSlotsContextValue>(
@@ -1798,17 +2036,24 @@ export function ResponsiveSelectContent({
     setNativePopupElement(node)
   }, [])
 
+  const mergedNativePopupRef = useMergedRefs<HTMLDivElement>(
+    handleNativePopupRef,
+    ref,
+  )
+  const mergedAdaptedPopupRef = useMergedRefs<HTMLDivElement>(popupRef, ref)
+
   if (select.state.surface === "select") {
     return (
       <ResponsiveSelectContentSlotsContext value={slotsContextValue}>
         <SelectContent
-          ref={mergeRefs<HTMLDivElement>(handleNativePopupRef, ref)}
+          ref={mergedNativePopupRef}
           side={side}
           sideOffset={sideOffset}
           align={align}
           alignOffset={alignOffset}
           alignItemWithTrigger={alignItemWithTrigger}
           finalFocus={resolvedFinalFocus}
+          onKeyDown={onKeyDownProp}
           data-surface="select"
           data-mode={select.state.mode}
           className={cn(className)}
@@ -1855,22 +2100,19 @@ export function ResponsiveSelectContent({
             className="empty:hidden"
           />
           <ResponsivePickerScrollBody>
-            <div
-              ref={listboxRef}
+            <AdaptedListbox
+              activeOptionStore={activeOptionStore}
+              listboxRef={attachListboxRef}
               id={select.meta.listboxId}
-              role="listbox"
-              aria-multiselectable={select.state.multiple || undefined}
-              aria-readonly={select.state.readOnly || undefined}
-              aria-label={listboxAriaLabel}
-              aria-labelledby={listboxAriaLabelledBy}
-              tabIndex={activeOptionId === null ? 0 : -1}
+              multiple={select.state.multiple}
+              readOnly={select.state.readOnly}
+              ariaLabel={listboxAriaLabel}
+              ariaLabelledBy={listboxAriaLabelledBy}
               onFocus={handleListboxFocus}
               onKeyDown={handleListboxKeyDown}
-              data-slot="select-list"
-              className="flex flex-col p-2 outline-none"
             >
               {children}
-            </div>
+            </AdaptedListbox>
           </ResponsivePickerScrollBody>
           <div ref={setFooterSlot} className="contents" />
         </ResponsivePickerFrame>
@@ -1882,7 +2124,7 @@ export function ResponsiveSelectContent({
     const edge: EdgeDirection = select.state.edge ?? "bottom"
     return (
       <ResponsiveDrawerContentShell
-        ref={mergeRefs<HTMLDivElement>(popupRef, ref)}
+        ref={mergedAdaptedPopupRef}
         edge={edge}
         open={select.state.open}
         initialFocus={resolvedInitialFocus}
@@ -1891,6 +2133,7 @@ export function ResponsiveSelectContent({
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-select-inner"
         innerClassName="data-[edge=bottom]:pb-0"
+        onKeyDown={handlePopupKeyDown}
         {...adaptedAriaProps}
         data-select-content=""
         data-mode={select.state.mode}
@@ -1905,7 +2148,7 @@ export function ResponsiveSelectContent({
   const edge: EdgeDirection = select.state.edge ?? "right"
   return (
     <ResponsiveNonModalSheetContent
-      ref={mergeRefs<HTMLDivElement>(popupRef, ref)}
+      ref={mergedAdaptedPopupRef}
       side={edge}
       modal={overlay.state.modal}
       showCloseButton={showCloseButton}
@@ -1914,6 +2157,7 @@ export function ResponsiveSelectContent({
       finalFocus={resolvedFinalFocus}
       componentName="ResponsiveSelect"
       warnMissingAccessibleName={false}
+      onKeyDown={handlePopupKeyDown}
       {...adaptedAriaProps}
       data-select-content=""
       data-surface="sheet"
@@ -1940,19 +2184,12 @@ export function ResponsiveSelectGroup({
   ...props
 }: ResponsiveSelectGroupProps) {
   const select = useResponsiveSelect()
-  const labelId = useId()
-  const [labelCount, setLabelCount] = useState(0)
-
-  const registerLabel = useCallback(() => {
-    setLabelCount((count) => count + 1)
-    return () => {
-      setLabelCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
+  const { titleIds: labelIds, registerTitle: registerLabel } =
+    useTitleRegistry()
 
   const groupContextValue = useMemo<AdaptedGroupContextValue>(
-    () => ({ labelId, registerLabel }),
-    [labelId, registerLabel],
+    () => ({ registerLabel }),
+    [registerLabel],
   )
 
   if (select.state.surface === "select") {
@@ -1967,7 +2204,7 @@ export function ResponsiveSelectGroup({
     <AdaptedGroupContext value={groupContextValue}>
       <div
         role="group"
-        aria-labelledby={labelCount > 0 ? labelId : undefined}
+        aria-labelledby={labelIds.length > 0 ? labelIds.join(" ") : undefined}
         data-slot="select-group"
         className={cn("flex flex-col gap-0.5 py-1", className)}
         {...(props as ComponentProps<"div">)}
@@ -1986,26 +2223,30 @@ export interface ResponsiveSelectLabelProps extends Omit<
 }
 
 export function ResponsiveSelectLabel({
+  id: idProp,
   className,
   ...props
 }: ResponsiveSelectLabelProps) {
   const select = useResponsiveSelect()
   const group = use(AdaptedGroupContext)
+  const generatedId = useId()
+  const resolvedId = idProp ?? generatedId
+  const registerLabel = group?.registerLabel
 
   useIsomorphicLayoutEffect(() => {
-    if (select.state.surface === "select" || group === null) {
+    if (select.state.surface === "select" || registerLabel === undefined) {
       return
     }
-    return group.registerLabel()
-  }, [group, select.state.surface])
+    return registerLabel(resolvedId)
+  }, [registerLabel, resolvedId, select.state.surface])
 
   if (select.state.surface === "select") {
-    return <SelectLabel className={cn(className)} {...props} />
+    return <SelectLabel id={idProp} className={cn(className)} {...props} />
   }
 
   return (
     <div
-      id={group?.labelId}
+      id={resolvedId}
       role="presentation"
       data-slot="select-label"
       className={cn(
@@ -2026,6 +2267,7 @@ interface AdaptedSelectItemProps<Value = unknown> extends Omit<
   readonly disabled: boolean
   readonly surface: ResponsiveSelectSurface
   readonly readOnly: boolean
+  readonly highlightItemOnHover: boolean
   readonly className?: string | undefined
   readonly render?: useRender.RenderProp | undefined
 }
@@ -2036,6 +2278,7 @@ function AdaptedSelectItem<Value = unknown>({
   disabled: isItemDisabled,
   surface,
   readOnly,
+  highlightItemOnHover,
   className,
   onClick,
   onFocus,
@@ -2046,21 +2289,54 @@ function AdaptedSelectItem<Value = unknown>({
   const listbox = use(AdaptedListboxContext)
   const optionId = useId()
   const isSelected = listbox?.isSelected(value) ?? false
-  const isActive = listbox?.activeOptionId === optionId
+
+  const activeOptionStore = listbox?.activeOptionStore
+  const ensureValidActiveOption = listbox?.ensureValidActiveOption
+
+  const subscribeActive = useCallback(
+    (listener: () => void) =>
+      activeOptionStore ? activeOptionStore.subscribe(listener) : NOOP,
+    [activeOptionStore],
+  )
+  const getIsActiveSnapshot = useCallback(
+    () =>
+      activeOptionStore ? activeOptionStore.getActiveId() === optionId : false,
+    [activeOptionStore, optionId],
+  )
+  const isActive = useSyncExternalStore(
+    subscribeActive,
+    getIsActiveSnapshot,
+    () => false,
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (isActive && isItemDisabled) {
+      ensureValidActiveOption?.(optionId)
+    }
+  }, [ensureValidActiveOption, isActive, isItemDisabled, optionId])
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isActive) {
+      return
+    }
+    return () => {
+      ensureValidActiveOption?.(optionId)
+    }
+  }, [ensureValidActiveOption, isActive, optionId])
 
   const handleClick = (event: MouseEvent<HTMLDivElement>) => {
     onClick?.(event)
     if (event.defaultPrevented || isItemDisabled || readOnly) {
       return
     }
-    listbox?.setActiveOptionId(optionId)
+    activeOptionStore?.setActiveId(optionId)
     listbox?.selectOption(value)
   }
 
   const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event)
     if (!isItemDisabled) {
-      listbox?.setActiveOptionId(optionId)
+      activeOptionStore?.setActiveId(optionId)
     }
   }
 
@@ -2073,7 +2349,7 @@ function AdaptedSelectItem<Value = unknown>({
           data-slot="select-item-indicator"
           className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-foreground"
         >
-          <CheckIcon className="pointer-events-none size-4" />
+          {ITEM_CHECK_ICON}
         </span>
       )}
     </>
@@ -2092,7 +2368,8 @@ function AdaptedSelectItem<Value = unknown>({
         onClick: handleClick,
         onFocus: handleFocus,
         className: cn(
-          "relative flex min-h-12 w-full cursor-default items-center gap-2 rounded-md py-2 pr-9 pl-3 text-sm outline-hidden select-none [contain-intrinsic-size:auto_3rem] [content-visibility:auto] hover:bg-accent/60 focus-visible:bg-accent focus-visible:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+          "relative flex min-h-12 w-full cursor-default items-center gap-2 rounded-md py-2 pr-9 pl-3 text-sm outline-hidden select-none [contain-intrinsic-size:auto_3rem] [content-visibility:auto] focus-visible:bg-accent focus-visible:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+          highlightItemOnHover && "hover:bg-accent/60",
           className,
         ),
         children: optionContent,
@@ -2163,6 +2440,7 @@ export function ResponsiveSelectItem<Value = unknown>({
       disabled={select.state.disabled || disabledProp}
       surface={select.state.surface}
       readOnly={select.state.readOnly}
+      highlightItemOnHover={select.meta.highlightItemOnHover}
       className={className}
       onClick={onClick as ComponentProps<"div">["onClick"]}
       onFocus={onFocus as ComponentProps<"div">["onFocus"]}
@@ -2192,12 +2470,13 @@ export function ResponsiveSelectSeparator({
   }
 
   return (
-    <div
-      role="separator"
-      aria-orientation="horizontal"
+    <Separator
       data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-      {...(props as ComponentProps<"div">)}
+      className={cn(
+        "pointer-events-none -mx-1 my-1 data-horizontal:w-auto",
+        className,
+      )}
+      {...(props as ComponentProps<typeof Separator>)}
     />
   )
 }
@@ -2260,12 +2539,14 @@ export function ResponsiveSelectHeader({
         {...props}
       />
     ) : (
-      <SheetHeader
-        data-surface="sheet"
-        data-edge={select.state.edge ?? "right"}
-        className={cn("pb-2", className)}
-        {...props}
-      />
+      <div className="shrink-0 pr-8">
+        <SheetHeader
+          data-surface="sheet"
+          data-edge={select.state.edge ?? "right"}
+          className={className}
+          {...props}
+        />
+      </div>
     )
 
   return createPortal(header, slots.headerSlot)
@@ -2287,13 +2568,14 @@ export function ResponsiveSelectTitle({
   const slots = use(ResponsiveSelectContentSlotsContext)
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
+  const registerTitle = slots?.registerTitle
 
   useIsomorphicLayoutEffect(() => {
-    if (select.state.surface === "select" || slots === null) {
+    if (select.state.surface === "select" || registerTitle === undefined) {
       return
     }
-    return slots.registerTitle(resolvedId)
-  }, [resolvedId, select.state.surface, slots])
+    return registerTitle(resolvedId)
+  }, [registerTitle, resolvedId, select.state.surface])
 
   if (select.state.surface === "select") {
     return null

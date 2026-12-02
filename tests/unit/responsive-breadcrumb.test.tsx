@@ -1,7 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
+import type { ReactNode } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ResponsiveBreadcrumbDemo } from "../../registry/base/examples/responsive-breadcrumb-demo"
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
@@ -42,6 +43,12 @@ import {
   responsiveConfig,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
+
+afterEach(() => {
+  vi.resetModules()
+  vi.doUnmock("react")
+  vi.doUnmock("@/components/ui/responsive-dropdown-menu")
+})
 
 describe("compileBreadcrumbCollapseTable", () => {
   it("applies mobile-first Resolution Cascade with lower unconfigured tiers defaulting to Infinity", () => {
@@ -351,8 +358,6 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
   })
 
   it("renders ResponsiveBreadcrumbItems deterministically across ssrBreakpoint and enforces aria-current='page' on final segment even with href", () => {
-    // Default collapse = { base: 2, sm: 3, lg: Infinity }
-    // Default ssrBreakpoint = "md" -> inherits sm: 3 -> head=[Home], collapsed=[Workspace, Engineering], tail=[Frontend, Components]
     const mdHtml = renderToString(
       <ResponsiveBreadcrumb>
         <ResponsiveBreadcrumbList>
@@ -364,13 +369,11 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(mdHtml).toContain('href="#home"')
     expect(mdHtml).toContain('aria-label="Toggle breadcrumb menu"')
     expect(mdHtml).toContain('href="#frontend"')
-    // Final segment must be rendered as BreadcrumbPage (aria-current="page") rather than a link even though href="#components" was supplied
     expect(mdHtml).toContain('data-slot="breadcrumb-page"')
     expect(mdHtml).toContain('aria-current="page"')
     expect(mdHtml).not.toContain('href="#components"')
     expect(mdHtml).not.toContain('href="#workspace"')
 
-    // At ssrBreakpoint="lg" -> Infinity -> all 5 items expanded, zero ellipsis
     const lgHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="lg">
         <ResponsiveBreadcrumb>
@@ -385,7 +388,6 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(lgHtml).toContain('href="#engineering"')
     expect(lgHtml).not.toContain('aria-label="Toggle breadcrumb menu"')
 
-    // Opting out of final current page with current: false renders a link
     const optedOutHtml = renderToString(
       <ResponsiveBreadcrumb>
         <ResponsiveBreadcrumbList>
@@ -409,11 +411,32 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(optedOutHtml).not.toContain('aria-current="page"')
   })
 
+  it("renders onClick-only visible segments as keyboard-focusable <button type='button'> elements", () => {
+    const onClick = vi.fn()
+    const html = renderToString(
+      <ResponsiveBreadcrumb>
+        <ResponsiveBreadcrumbList>
+          <ResponsiveBreadcrumbItems
+            collapse={Infinity}
+            items={[
+              { key: "action", label: "Jump Back", onClick },
+              { key: "current", label: "Current Page" },
+            ]}
+          />
+        </ResponsiveBreadcrumbList>
+      </ResponsiveBreadcrumb>,
+    )
+
+    expect(html).toMatch(
+      /<button[^>]*type="button"[^>]*data-slot="breadcrumb-link"[^>]*>Jump Back<\/button>/,
+    )
+    expect(html).not.toMatch(/<a[^>]*>Jump Back<\/a>/)
+  })
+
   it("allocates zero media-query-store listeners for manual, static, and short (items.length <= minMaxItems) breadcrumbs", () => {
     const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
     const snapshotSpy = vi.spyOn(mediaQueryStore, "getMediaQuerySnapshot")
 
-    // 1. Manual breadcrumb with zero menus
     renderToString(
       <ResponsiveBreadcrumb>
         <ResponsiveBreadcrumbList>
@@ -430,7 +453,6 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
       </ResponsiveBreadcrumb>,
     )
 
-    // 2. Short path (items.length <= minMaxItems)
     const shortHtml = renderToString(
       <CollapseProbe
         items={["Home", "Docs"]}
@@ -439,7 +461,6 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     )
     expect(shortHtml).toContain('data-collapsed="false"')
 
-    // 3. Static collapse rule (bare number)
     const staticHtml = renderToString(
       <CollapseProbe items={["A", "B", "C", "D"]} collapse={3} />,
     )
@@ -448,6 +469,188 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
 
     expect(subscribeSpy).not.toHaveBeenCalled()
     expect(snapshotSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe("ResponsiveBreadcrumb menu content & hook audit contracts", () => {
+  it("passes w-auto on dropdown surface, suppresses render on disabled collapsed segments, and preserves aria-current='page' when itemsAfterCollapse is 0", async () => {
+    vi.resetModules()
+
+    const capturedContentProps: Array<{
+      readonly className?: string | undefined
+      readonly ariaLabel?: string | undefined
+    }> = []
+    const capturedItems: Array<{
+      readonly disabled?: boolean | undefined
+      readonly render?: unknown
+      readonly ariaCurrent?: string | undefined
+      readonly children?: ReactNode
+    }> = []
+
+    const actualDropdown = await vi.importActual<
+      typeof import("@/components/ui/responsive-dropdown-menu")
+    >("@/components/ui/responsive-dropdown-menu")
+
+    vi.doMock("@/components/ui/responsive-dropdown-menu", () => ({
+      ...actualDropdown,
+      ResponsiveDropdownMenuContent: ({
+        className,
+        "aria-label": ariaLabel,
+        children,
+      }: {
+        readonly className?: string
+        readonly "aria-label"?: string
+        readonly children?: ReactNode
+      }) => {
+        capturedContentProps.push({ className, ariaLabel })
+        return <div data-mock-menu-content="">{children}</div>
+      },
+      ResponsiveDropdownMenuGroup: ({
+        children,
+      }: {
+        readonly children?: ReactNode
+      }) => <div>{children}</div>,
+      ResponsiveDropdownMenuItem: ({
+        disabled,
+        render,
+        "aria-current": ariaCurrent,
+        children,
+      }: {
+        readonly disabled?: boolean
+        readonly render?: unknown
+        readonly "aria-current"?: string
+        readonly children?: ReactNode
+      }) => {
+        capturedItems.push({ disabled, render, ariaCurrent, children })
+        return <div data-mock-menu-item="">{children}</div>
+      },
+    }))
+
+    const breadcrumbMod = await import("@/components/ui/responsive-breadcrumb")
+    const providerMod = await import("@/components/ui/responsive-provider")
+
+    renderToString(
+      <providerMod.ResponsiveProvider ssrBreakpoint="md">
+        <breadcrumbMod.ResponsiveBreadcrumb responsive="md">
+          <breadcrumbMod.ResponsiveBreadcrumbList>
+            <breadcrumbMod.ResponsiveBreadcrumbItems
+              collapse={{
+                base: {
+                  maxItems: 1,
+                  itemsBeforeCollapse: 1,
+                  itemsAfterCollapse: 0,
+                },
+              }}
+              items={[
+                { key: "home", label: "Home", href: "#home" },
+                {
+                  key: "locked",
+                  label: "Locked",
+                  disabled: true,
+                  render: <a href="/should-not-mount" />,
+                },
+                {
+                  key: "active",
+                  label: "Active Route",
+                  href: "#active",
+                },
+              ]}
+            />
+          </breadcrumbMod.ResponsiveBreadcrumbList>
+        </breadcrumbMod.ResponsiveBreadcrumb>
+      </providerMod.ResponsiveProvider>,
+    )
+
+    // Desktop dropdown applies w-auto (overriding stock w-(--anchor-width))
+    expect(capturedContentProps[0]?.className).toContain("w-auto")
+
+    // Disabled collapsed segment suppresses segment.render so router <Link> is never mounted
+    const lockedItem = capturedItems.find((item) => item.children === "Locked")
+    expect(lockedItem?.disabled).toBe(true)
+    expect(lockedItem?.render).toBeUndefined()
+
+    // Current-page segment moved into collapsed preserves aria-current="page"
+    const activeItem = capturedItems.find(
+      (item) => item.children === "Active Route",
+    )
+    expect(activeItem?.ariaCurrent).toBe("page")
+  })
+
+  it("returns identical UNCOLLAPSED_RULE from getSnapshot and getServerSnapshot for short breadcrumbs and memoizes sliceBreadcrumbItems", async () => {
+    vi.resetModules()
+
+    let capturedGetSnapshot: (() => unknown) | undefined
+    let capturedGetServerSnapshot: (() => unknown) | undefined
+    const memoDepsList: Array<readonly unknown[]> = []
+    const memoResults: Array<unknown> = []
+
+    const actualReact = await vi.importActual<typeof import("react")>("react")
+
+    vi.doMock("react", () => ({
+      ...actualReact,
+      useSyncExternalStore: <T,>(
+        subscribe: (onStoreChange: () => void) => () => void,
+        getSnapshot: () => T,
+        getServerSnapshot?: () => T,
+      ): T => {
+        capturedGetSnapshot = getSnapshot
+        capturedGetServerSnapshot = getServerSnapshot
+        return actualReact.useSyncExternalStore(
+          subscribe,
+          getSnapshot,
+          getServerSnapshot,
+        )
+      },
+      useMemo: <T,>(factory: () => T, deps: readonly unknown[]): T => {
+        const result = actualReact.useMemo(factory, deps)
+        memoDepsList.push(deps)
+        memoResults.push(result)
+        return result
+      },
+    }))
+
+    const hookMod = await import("@/hooks/use-responsive-breadcrumb-collapse")
+    const providerMod = await import("@/components/ui/responsive-provider")
+
+    const shortItems = ["Home", "Docs"] as const
+    const collapse = { base: 2, sm: 3, lg: Infinity } as const
+
+    function Probe() {
+      const sliced = hookMod.useResponsiveBreadcrumbCollapse(
+        shortItems,
+        collapse,
+      )
+      return <output data-collapsed={String(sliced.isCollapsed)} />
+    }
+
+    renderToString(
+      <providerMod.ResponsiveProvider ssrBreakpoint="md">
+        <Probe />
+      </providerMod.ResponsiveProvider>,
+    )
+
+    expect(capturedGetSnapshot).toBeDefined()
+    expect(capturedGetServerSnapshot).toBeDefined()
+
+    // Both client getSnapshot and server getServerSnapshot return the exact same frozen UNCOLLAPSED_RULE
+    const clientRule = capturedGetSnapshot?.()
+    const serverRule = capturedGetServerSnapshot?.()
+    expect(Object.is(clientRule, serverRule)).toBe(true)
+    expect(clientRule).toEqual({
+      maxItems: Infinity,
+      itemsBeforeCollapse: 0,
+      itemsAfterCollapse: 0,
+    })
+
+    // sliceBreadcrumbItems is wrapped in useMemo keyed on [activeRule, items]
+    const lastDeps = memoDepsList[memoDepsList.length - 1]
+    expect(lastDeps).toEqual([serverRule, shortItems])
+    expect(memoResults[memoResults.length - 1]).toEqual({
+      head: shortItems,
+      collapsed: [],
+      tail: [],
+      isCollapsed: false,
+    })
   })
 })
 

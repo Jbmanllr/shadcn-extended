@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +26,12 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import {
+  isDevEnvironment,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useTitleRegistry,
+} from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
@@ -82,44 +87,22 @@ import type {
 } from "@/lib/responsive-engine"
 import {
   createFacetItems,
-  createFilterSliceAdapter,
   isFacetItemCollection,
-  useOptionalResponsiveFilters,
+  useOptionalResponsiveFilterSlice,
+  useOptionalResponsiveFiltersMeta,
+  useOptionalResponsiveFiltersSelector,
   type FacetItemCollection,
   type FacetOption,
-  type ResponsiveFiltersContextValue,
+  type HubFacetShellComponent,
+  type ResponsiveFiltersState,
+  type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
 
 export { createFacetItems, type FacetItemCollection, type FacetOption }
 
-declare const process: { readonly env: { readonly NODE_ENV?: string } }
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-function isDevEnvironment(): boolean {
-  try {
-    return process.env.NODE_ENV !== "production"
-  } catch {
-    return false
-  }
-}
-
-function mergeRefs<T>(
-  ...refs: ReadonlyArray<Ref<T> | undefined>
-): (instance: T | null) => void {
-  return (instance) => {
-    for (const ref of refs) {
-      if (typeof ref === "function") {
-        ref(instance)
-      } else if (ref != null) {
-        ;(ref as RefObject<T | null>).current = instance
-      }
-    }
-  }
-}
-
 export type ResponsiveFacetedFilterSelectionMode = "multiple" | "single"
+
+export type ResponsiveFacetedFilterActions = ResponsivePopoverActions
 
 type FacetValue = readonly string[] | string | null
 
@@ -127,6 +110,31 @@ const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
 
 const LOCKED_POPOVER_RESPONSIVE: ResponsiveOverlayInput<"popover"> =
   Object.freeze({ base: "popover" })
+
+const PLUS_CIRCLE_ICON = (
+  <PlusCircleIcon aria-hidden="true" data-icon="inline-start" />
+)
+const SEARCH_ICON = <SearchIcon aria-hidden="true" />
+const CLEAR_SEARCH_ICON = <XIcon aria-hidden="true" />
+const MULTIPLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-3" />
+const SINGLE_CHECK_ICON = <CheckIcon aria-hidden="true" className="size-4" />
+
+interface FacetHubShellSnapshot {
+  readonly surface: ResponsiveFiltersSurface
+  readonly edge: EdgeDirection | undefined
+  readonly isFacetActive: boolean
+}
+
+function areFacetHubShellSnapshotsEqual(
+  a: FacetHubShellSnapshot,
+  b: FacetHubShellSnapshot,
+): boolean {
+  return (
+    a.surface === b.surface &&
+    a.edge === b.edge &&
+    a.isFacetActive === b.isFacetActive
+  )
+}
 
 function toValuesArray(value: unknown): readonly string[] {
   if (Array.isArray(value)) {
@@ -138,18 +146,18 @@ function toValuesArray(value: unknown): readonly string[] {
   return EMPTY_STRING_VALUES
 }
 
-function areFacetValuesEqual(a: FacetValue, b: FacetValue): boolean {
+function areUnknownFacetValuesEqual(a: unknown, b: unknown): boolean {
   if (Array.isArray(a) && Array.isArray(b)) {
     return areSetValuesEqual(a, b)
   }
   return areValuesEqual(a, b)
 }
 
-function isFacetValueEmpty(value: FacetValue): boolean {
+function isUnknownFacetValueEmpty(value: unknown): boolean {
   if (Array.isArray(value)) {
     return value.length === 0
   }
-  return value === null || value === ""
+  return value === null || value === undefined || value === ""
 }
 
 interface ResponsiveFacetedFilterContextValue {
@@ -168,15 +176,16 @@ interface ResponsiveFacetedFilterContextValue {
     readonly disabled: boolean
     readonly draftValues: readonly string[]
     readonly committedValues: readonly string[]
-    readonly selectedSet: ReadonlySet<string>
     readonly inputValue: string
     readonly hasTitle: boolean
+    readonly hasInput: boolean
   }
   readonly actions: {
     readonly handleComboboxValueChange: (nextValues: string[]) => void
     readonly handleInputValueChange: (nextQuery: string) => void
     readonly clearQuery: () => void
-    readonly registerTitle: (id: string) => () => void
+    readonly registerTitle: (id?: string) => () => void
+    readonly registerInput: () => () => void
   }
   readonly meta: {
     readonly collection: FacetItemCollection<FacetOption<string>, string> | null
@@ -191,7 +200,7 @@ interface ResponsiveFacetedFilterContextValue {
     readonly popupRef: RefObject<HTMLDivElement | null>
     readonly initialFocus: PickerInitialFocusFn
     readonly resolveInitialFocusTarget: () => HTMLElement | null
-    readonly hub: ResponsiveFiltersContextValue | null
+    readonly HubFacetShell: HubFacetShellComponent | null
     readonly commitContext: SelectionCommitContextValue<FacetValue>
   }
 }
@@ -236,6 +245,8 @@ export interface ResponsiveFacetedFilterBaseProps<
       ) => void)
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly actionsRef?:
+    RefObject<ResponsiveFacetedFilterActions | null> | undefined
   readonly modal?: ResponsivePopoverProps["modal"]
   readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
   readonly sheetProps?: ResponsivePopoverSheetProps | undefined
@@ -285,9 +296,10 @@ export type ResponsiveFacetedFilterProps<
  * - Standalone (`ResponsiveFiltersContext === null`): owns `useSelectionCommit`
  *   and composes `ResponsivePopover` (`"popover" | "drawer" | "sheet"`),
  *   defaulting to `"immediate"` on `"popover"` and `"staged"` on Drawer/Sheet.
- * - Inside `<ResponsiveFilters>`: binds a slice adapter into
- *   `SelectionCommitContext`, locking to `"popover"` on `"bar"` and delegating
- *   to `hub.meta.HubFacetShell` on Drawer/Sheet.
+ * - Inside `<ResponsiveFilters>`: subscribes to its own slice via
+ *   `useOptionalResponsiveFilterSlice` / `useOptionalResponsiveFiltersSelector`
+ *   (zero O(N) sibling re-renders), locks `responsive` to `"popover"` (zero
+ *   `matchMedia` listeners), and delegates to `HubFacetShell` on Drawer/Sheet.
  */
 export function ResponsiveFacetedFilter<
   TItem extends FacetOption<string> = FacetOption<string>,
@@ -304,6 +316,7 @@ export function ResponsiveFacetedFilter<
     defaultOpen = false,
     onOpenChange,
     onOpenChangeComplete,
+    actionsRef,
     modal,
     drawerProps,
     sheetProps,
@@ -322,31 +335,58 @@ export function ResponsiveFacetedFilter<
   const selectionMode: ResponsiveFacetedFilterSelectionMode =
     props.selectionMode ?? "multiple"
 
-  const hub = useOptionalResponsiveFilters()
-  const isHubMode = hub !== null
-  const isHubAdapted =
-    hub !== null &&
-    (hub.state.surface === "drawer" || hub.state.surface === "sheet")
+  const selectHubShellSnapshot = useCallback(
+    (state: ResponsiveFiltersState): FacetHubShellSnapshot => ({
+      surface: state.surface,
+      edge: state.edge,
+      isFacetActive:
+        (state.surface === "drawer" || state.surface === "sheet") &&
+        state.open &&
+        name !== undefined &&
+        state.activeFacet === name,
+    }),
+    [name],
+  )
+
+  const hubSnapshot = useOptionalResponsiveFiltersSelector(
+    selectHubShellSnapshot,
+    areFacetHubShellSnapshotsEqual,
+  )
+  const hubMeta = useOptionalResponsiveFiltersMeta()
+
+  const isHubMode = hubSnapshot !== null
+  const hubSurface = hubSnapshot?.surface ?? null
+  const isHubAdapted = hubSurface === "drawer" || hubSurface === "sheet"
+  const isHubFacetActive = hubSnapshot?.isFacetActive ?? false
+  const hubEdge = hubSnapshot?.edge
+  const HubFacetShell: HubFacetShellComponent | null = isHubAdapted
+    ? (hubMeta?.HubFacetShell ?? null)
+    : null
 
   const warnedHubConflictRef = useRef(false)
   const warnedMissingNameRef = useRef(false)
 
+  const hasPerFacetState =
+    props.value !== undefined ||
+    props.defaultValue !== undefined ||
+    props.onValueChange !== undefined
+  const hasHubState = hubMeta?.hasHubState ?? false
+  const facetTitleString = typeof title === "string" ? title : undefined
+
   useEffect(() => {
-    if (!isDevEnvironment() || hub === null) {
+    if (!isDevEnvironment() || !isHubMode) {
       return
     }
-    const hasPerFacetState =
-      props.value !== undefined || props.onValueChange !== undefined
     if (hasPerFacetState && !warnedHubConflictRef.current) {
       warnedHubConflictRef.current = true
-      const facetLabel = name ?? (typeof title === "string" ? title : "unnamed")
-      if (!hub.meta.hasHubState) {
+      const facetLabel = name ?? facetTitleString ?? "unnamed"
+      if (!hasHubState) {
         console.warn(
-          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub without hub-level state. Lift filter state to <ResponsiveFilters value={...} onValueChange={...}> instead; per-facet state props are ignored inside a hub.`,
+          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub without hub-level state. Lift filter state to <ResponsiveFilters value={...} onValueChange={...}> instead; per-facet state props are ignored inside a hub.`,
         )
       } else {
         console.warn(
-          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub. Per-facet state props are ignored because the enclosing hub owns filter state.`,
+          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub. Per-facet state props are ignored because the enclosing hub owns filter state.`,
         )
       }
     }
@@ -356,12 +396,10 @@ export function ResponsiveFacetedFilter<
         "[shadcn-extended] ResponsiveFacetedFilter: Missing `name` prop while nested inside a ResponsiveFilters hub. Pass `name` matching a key of the hub filter record to bind slice state.",
       )
     }
-  }, [hub, name, props.onValueChange, props.value, title])
+  }, [facetTitleString, hasHubState, hasPerFacetState, isHubMode, name])
 
   const effectiveResponsive: ResponsiveOverlayInput<"popover"> | undefined =
-    hub !== null && hub.state.surface === "bar"
-      ? LOCKED_POPOVER_RESPONSIVE
-      : responsive
+    isHubMode ? LOCKED_POPOVER_RESPONSIVE : responsive
 
   const resolvedSurface = useResponsiveSurface(effectiveResponsive, "popover")
   const inputCapability = useInputCapability()
@@ -374,9 +412,30 @@ export function ResponsiveFacetedFilter<
   const isInputControlled = inputValueProp !== undefined
   const [uncontrolledInputValue, setUncontrolledInputValue] =
     useState(defaultInputValue)
+
+  // Reset uncontrolled search query synchronously when the mobile hub facet
+  // transitions out of active (`activeFacet !== name` or hub closes) so stale
+  // queries never persist across reopen.
+  const [prevHubFacetActive, setPrevHubFacetActive] =
+    useState<boolean>(isHubFacetActive)
+  if (prevHubFacetActive !== isHubFacetActive) {
+    setPrevHubFacetActive(isHubFacetActive)
+    if (
+      prevHubFacetActive &&
+      !isHubFacetActive &&
+      !isInputControlled &&
+      uncontrolledInputValue !== ""
+    ) {
+      setUncontrolledInputValue("")
+    }
+  }
+
   const inputValue = isInputControlled ? inputValueProp : uncontrolledInputValue
 
-  const popoverActionsRef = useRef<ResponsivePopoverActions | null>(null)
+  const internalPopoverActionsRef = useRef<ResponsivePopoverActions | null>(
+    null,
+  )
+  const effectivePopoverActionsRef = actionsRef ?? internalPopoverActionsRef
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
   const popupRef = useRef<HTMLDivElement | null>(null)
@@ -403,31 +462,29 @@ export function ResponsiveFacetedFilter<
     resetUncontrolledQuery()
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
-      return
     }
-    popoverActionsRef.current?.close()
-  }, [isOpenControlled, resetUncontrolledQuery])
+    effectivePopoverActionsRef.current?.close()
+  }, [effectivePopoverActionsRef, isOpenControlled, resetUncontrolledQuery])
 
   const valueProp = props.value
   const defaultValueProp = props.defaultValue
-  const onValueChangeProp = props.onValueChange
+  const singleOnValueChange =
+    props.selectionMode === "single" ? props.onValueChange : undefined
+  const multipleOnValueChange =
+    props.selectionMode === "single" ? undefined : props.onValueChange
 
   const handleStandaloneValueChange = useCallback(
     (next: FacetValue) => {
       if (selectionMode === "single") {
         const normalized =
           typeof next === "string" && next.length > 0 ? next : null
-        ;(onValueChangeProp as ((value: string | null) => void) | undefined)?.(
-          normalized,
-        )
+        singleOnValueChange?.(normalized)
       } else {
         const normalized = Array.isArray(next) ? [...next] : []
-        ;(onValueChangeProp as ((value: string[]) => void) | undefined)?.(
-          normalized,
-        )
+        multipleOnValueChange?.(normalized)
       }
     },
-    [onValueChangeProp, selectionMode],
+    [multipleOnValueChange, selectionMode, singleOnValueChange],
   )
 
   const standaloneCommit = useSelectionCommit<FacetValue>({
@@ -441,8 +498,8 @@ export function ResponsiveFacetedFilter<
     commitMode,
     defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
     dismissPolicy,
-    isEqual: areFacetValuesEqual,
-    isEmpty: isFacetValueEmpty,
+    isEqual: areUnknownFacetValuesEqual,
+    isEmpty: isUnknownFacetValueEmpty,
     closeOnCommit: true,
     closeOnImmediateSelect: selectionMode === "single",
     requestClose,
@@ -452,22 +509,27 @@ export function ResponsiveFacetedFilter<
     popupRef,
   })
 
-  const hubSliceCommit =
-    useMemo<SelectionCommitContextValue<FacetValue> | null>(() => {
-      if (hub === null || name === undefined) {
-        return null
-      }
-      return createFilterSliceAdapter(hub, name, {
-        emptyValue,
-        isEqual: (a, b) =>
-          areFacetValuesEqual(a as FacetValue, b as FacetValue),
-        isEmpty: (val) => isFacetValueEmpty(val as FacetValue),
-        activeSurface:
-          hub.state.surface === "bar"
-            ? "native"
-            : normalizeCommitSurface(hub.state.surface),
-      }) as SelectionCommitContextValue<FacetValue>
-    }, [emptyValue, hub, name])
+  const hubActiveSurface =
+    hubSurface === null
+      ? undefined
+      : hubSurface === "bar"
+        ? ("native" as const)
+        : normalizeCommitSurface(hubSurface)
+
+  const hubSliceOptions = useMemo(
+    () => ({
+      emptyValue,
+      isEqual: areUnknownFacetValuesEqual,
+      isEmpty: isUnknownFacetValueEmpty,
+      activeSurface: hubActiveSurface,
+    }),
+    [emptyValue, hubActiveSurface],
+  )
+
+  const hubSliceCommit = useOptionalResponsiveFilterSlice<
+    Record<string, FacetValue>,
+    string
+  >(name, hubSliceOptions)
 
   const commitContext = hubSliceCommit ?? standaloneCommit.contextValue
 
@@ -479,23 +541,22 @@ export function ResponsiveFacetedFilter<
     () => toValuesArray(commitContext.state.committedValue),
     [commitContext.state.committedValue],
   )
-  const selectedSet = useMemo(() => new Set(draftValues), [draftValues])
 
-  const collection = useMemo<FacetItemCollection<
-    FacetOption<string>,
+  const typedCollection = useMemo<FacetItemCollection<
+    TItem,
     string
   > | null>(() => {
     if (items === undefined) {
       return null
     }
-    if (isFacetItemCollection(items)) {
-      return items as unknown as FacetItemCollection<
-        FacetOption<string>,
-        string
-      >
+    if (isFacetItemCollection<TItem, string>(items)) {
+      return items
     }
-    return createFacetItems(items as readonly FacetOption<string>[])
+    return createFacetItems<TItem, string>(items)
   }, [items])
+
+  const collection: FacetItemCollection<FacetOption<string>, string> | null =
+    typedCollection
 
   const comboboxItems = useMemo(() => {
     if (collection === null) {
@@ -507,6 +568,25 @@ export function ResponsiveFacetedFilter<
     })
   }, [collection])
 
+  const normalizedFilter = useMemo<
+    null | ((item: FacetOption<string>, query: string) => boolean) | undefined
+  >(() => {
+    if (filterProp === null || filterProp === undefined) {
+      return filterProp
+    }
+    return (item, query) => {
+      const typedItem = typedCollection?.getItem(item.value)
+      if (typedItem === undefined) {
+        return false
+      }
+      return filterProp(typedItem, query)
+    }
+  }, [filterProp, typedCollection])
+
+  const selectCommitValue = commitContext.actions.select
+  const commitModeState = commitContext.state.mode
+  const isHubBar = hubSurface === "bar"
+
   const handleComboboxValueChange = useCallback(
     (nextValues: string[]) => {
       if (disabled) {
@@ -517,24 +597,20 @@ export function ResponsiveFacetedFilter<
           nextValues.length === 0
             ? null
             : (nextValues[nextValues.length - 1] ?? null)
-        commitContext.actions.select(latest)
-        if (
-          hub !== null &&
-          hub.state.surface === "bar" &&
-          commitContext.state.mode === "immediate"
-        ) {
+        selectCommitValue(latest)
+        if (isHubBar && commitModeState === "immediate") {
           requestClose()
         }
         return
       }
-      commitContext.actions.select(nextValues)
+      selectCommitValue(nextValues)
     },
     [
-      commitContext.actions,
-      commitContext.state.mode,
+      commitModeState,
       disabled,
-      hub,
+      isHubBar,
       requestClose,
+      selectCommitValue,
       selectionMode,
     ],
   )
@@ -554,21 +630,23 @@ export function ResponsiveFacetedFilter<
     inputRef.current?.focus()
   }, [handleInputValueChange])
 
-  const [titleIds, setTitleIds] = useState<readonly string[]>(() => [])
+  const { hasMountedTitle: hasTitle, registerTitle } = useTitleRegistry()
 
-  const registerTitle = useCallback((id: string) => {
-    setTitleIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  const [mountedInputCount, setMountedInputCount] = useState(0)
+  const registerInput = useCallback(() => {
+    setMountedInputCount((count) => count + 1)
     return () => {
-      setTitleIds((prev) => prev.filter((entry) => entry !== id))
+      setMountedInputCount((count) => Math.max(0, count - 1))
     }
   }, [])
+  const hasInput = mountedInputCount > 0
 
-  const hasTitle = titleIds.length > 0
+  const { handleOpenChange: handleStandaloneOpenChange } = standaloneCommit
 
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      if (hub === null) {
-        standaloneCommit.handleOpenChange(nextOpen, details)
+      if (!isHubMode) {
+        handleStandaloneOpenChange(nextOpen, details)
       }
       onOpenChange?.(nextOpen, details)
       if (details.isCanceled) {
@@ -582,20 +660,20 @@ export function ResponsiveFacetedFilter<
       }
     },
     [
-      hub,
+      handleStandaloneOpenChange,
+      isHubMode,
       isOpenControlled,
       onOpenChange,
       resetUncontrolledQuery,
-      standaloneCommit,
     ],
   )
 
   const pickerSurface: PickerSurfaceKind = isHubAdapted
-    ? normalizeCommitSurface(hub.state.surface)
+    ? normalizeCommitSurface(hubSurface)
     : normalizeCommitSurface(resolvedSurface.surface)
 
   const edge: EdgeDirection | undefined = isHubAdapted
-    ? hub.state.edge
+    ? hubEdge
     : "edge" in resolvedSurface
       ? resolvedSurface.edge
       : undefined
@@ -617,34 +695,33 @@ export function ResponsiveFacetedFilter<
         disabled,
         draftValues,
         committedValues,
-        selectedSet,
         inputValue,
         hasTitle,
+        hasInput,
       },
       actions: {
         handleComboboxValueChange,
         handleInputValueChange,
         clearQuery,
         registerTitle,
+        registerInput,
       },
       meta: {
         collection,
         comboboxItems,
-        filter: filterProp as
-          | null
-          | ((item: FacetOption<string>, query: string) => boolean)
-          | undefined,
+        filter: normalizedFilter,
         locale,
         inputRef,
         listRef,
         popupRef,
         initialFocus,
         resolveInitialFocusTarget,
-        hub,
+        HubFacetShell,
         commitContext,
       },
     }),
     [
+      HubFacetShell,
       clearQuery,
       collection,
       comboboxItems,
@@ -653,11 +730,10 @@ export function ResponsiveFacetedFilter<
       disabled,
       draftValues,
       edge,
-      filterProp,
       handleComboboxValueChange,
       handleInputValueChange,
+      hasInput,
       hasTitle,
-      hub,
       icon,
       initialFocus,
       inputValue,
@@ -666,11 +742,12 @@ export function ResponsiveFacetedFilter<
       isHubMode,
       locale,
       name,
+      normalizedFilter,
       pickerSurface,
+      registerInput,
       registerTitle,
       resolveInitialFocusTarget,
       resolvedSurface.surface,
-      selectedSet,
       selectionMode,
       title,
       virtualized,
@@ -695,7 +772,7 @@ export function ResponsiveFacetedFilter<
           open={isOpen}
           onOpenChange={handlePopoverOpenChange}
           onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={popoverActionsRef}
+          actionsRef={effectivePopoverActionsRef}
           modal={modal}
           drawerProps={drawerProps}
           sheetProps={sheetProps}
@@ -723,6 +800,8 @@ export interface ResponsiveFacetedFilterTriggerProps extends Omit<
  * - Reads `committedValue` (never uncommitted Staged Draft values) so page
  *   badges stay stable until `Apply`.
  * - Uses O(1) `Map` label lookups via `createFacetItems`.
+ * - Preserves stock `Button` and `Badge` `data-slot` attributes and expands
+ *   touch hit area to >= 44px on coarse pointers.
  * - Returns `null` when nested inside a `<ResponsiveFilters>` mobile hub
  *   (`"drawer"` or `"sheet"`) where `HubFacetShell` renders the facet row.
  */
@@ -751,29 +830,33 @@ export function ResponsiveFacetedFilterTrigger({
       disabled={resolvedDisabled}
       render={
         <Button
-          data-slot="responsive-faceted-filter-trigger"
+          data-faceted-filter-part="trigger"
           data-active={count > 0 ? "" : undefined}
           variant={variant}
           size={size}
           disabled={resolvedDisabled}
-          className={cn("border-dashed", className)}
+          className={cn(
+            "relative border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-2 any-pointer-coarse:after:inset-x-0",
+            className,
+          )}
           {...props}
         />
       }
     >
       {children ?? (
         <>
-          {state.icon ?? <PlusCircleIcon className="size-3.5" />}
+          {state.icon ?? PLUS_CIRCLE_ICON}
           <span>{state.title ?? state.name ?? "Filter"}</span>
           {count > 0 ? (
             <>
               <Separator orientation="vertical" className="mx-1 h-4" />
               <Badge
                 variant="secondary"
-                data-slot="responsive-faceted-filter-count-mobile"
-                className="rounded-sm font-normal lg:hidden"
+                data-faceted-filter-part="count-mobile"
+                className="rounded-sm font-normal tabular-nums lg:hidden"
               >
                 {count}
+                <span className="sr-only"> selected</span>
               </Badge>
               <span
                 data-slot="responsive-faceted-filter-badges"
@@ -805,9 +888,11 @@ export function ResponsiveFacetedFilterTrigger({
 
 export interface ResponsiveFacetedFilterContentProps extends Omit<
   ResponsivePopoverContentProps,
-  "initialFocus"
+  "initialFocus" | "finalFocus" | "showCloseButton"
 > {
+  readonly showCloseButton?: boolean | undefined
   readonly initialFocus?: ResponsivePopoverContentProps["initialFocus"]
+  readonly finalFocus?: ResponsivePopoverContentProps["finalFocus"]
 }
 
 function FacetedFilterComboboxBody({
@@ -888,8 +973,9 @@ function FacetedFilterComboboxBody({
  * Adaptive content container for `ResponsiveFacetedFilter`.
  * - Standalone or Hub `"bar"`: wraps `ResponsivePopoverContent` +
  *   `ResponsivePickerFrame` + inline `@base-ui/react/combobox` with touch-safe
- *   `initialFocus` (falling back to `listRef` / `popupRef` when searchless).
- * - Hub `"drawer"` / `"sheet"`: delegates directly to `hub.meta.HubFacetShell`.
+ *   `initialFocus` (falling back to `listRef` / `popupRef` when searchless),
+ *   `finalFocus`, and `showCloseButton`.
+ * - Hub `"drawer"` / `"sheet"`: delegates directly to `HubFacetShell`.
  */
 export function ResponsiveFacetedFilterContent({
   align = "start",
@@ -897,6 +983,7 @@ export function ResponsiveFacetedFilterContent({
   sideOffset = 4,
   showCloseButton = true,
   initialFocus: initialFocusProp,
+  finalFocus,
   className,
   ref,
   children,
@@ -905,9 +992,10 @@ export function ResponsiveFacetedFilterContent({
   ...props
 }: ResponsiveFacetedFilterContentProps) {
   const { state, meta } = useResponsiveFacetedFilterContext()
+  const mergedPopupRef = useMergedRefs(meta.popupRef, ref)
 
-  if (state.isHubAdapted && meta.hub !== null) {
-    const HubFacetShell = meta.hub.meta.HubFacetShell
+  if (state.isHubAdapted && meta.HubFacetShell !== null) {
+    const HubFacetShell = meta.HubFacetShell
     const activeCount = state.draftValues.length
     const summary =
       activeCount > 0 && activeCount <= 2
@@ -952,12 +1040,13 @@ export function ResponsiveFacetedFilterContent({
 
   return (
     <ResponsivePopoverContent
-      ref={mergeRefs(meta.popupRef, ref)}
+      ref={mergedPopupRef}
       align={align}
       side={side}
       sideOffset={sideOffset}
       showCloseButton={showCloseButton}
       initialFocus={initialFocusProp ?? meta.initialFocus}
+      finalFocus={finalFocus}
       {...contentAriaProps}
       data-slot="responsive-faceted-filter-content"
       className={cn(
@@ -981,7 +1070,7 @@ export function ResponsiveFacetedFilterHeader({
   }
   return (
     <ResponsivePopoverHeader
-      data-slot="responsive-faceted-filter-header"
+      data-faceted-filter-part="header"
       className={cn("shrink-0 px-3 pt-3 pb-1", className)}
       {...props}
     />
@@ -994,23 +1083,25 @@ export function ResponsiveFacetedFilterTitle({
   ...props
 }: ResponsivePopoverTitleProps) {
   const { state, actions } = useResponsiveFacetedFilterContext()
+  const { registerTitle } = actions
+  const { isHubAdapted } = state
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
 
   useIsomorphicLayoutEffect(() => {
-    if (state.isHubAdapted) {
+    if (isHubAdapted) {
       return
     }
-    return actions.registerTitle(resolvedId)
-  }, [actions, resolvedId, state.isHubAdapted])
+    return registerTitle(resolvedId)
+  }, [isHubAdapted, registerTitle, resolvedId])
 
-  if (state.isHubAdapted) {
+  if (isHubAdapted) {
     return null
   }
   return (
     <ResponsivePopoverTitle
       id={resolvedId}
-      data-slot="responsive-faceted-filter-title"
+      data-faceted-filter-part="title"
       className={className}
       {...props}
     />
@@ -1027,7 +1118,7 @@ export function ResponsiveFacetedFilterDescription({
   }
   return (
     <ResponsivePopoverDescription
-      data-slot="responsive-faceted-filter-description"
+      data-faceted-filter-part="description"
       className={className}
       {...props}
     />
@@ -1045,8 +1136,10 @@ export interface ResponsiveFacetedFilterInputProps extends Omit<
 
 /**
  * Optional Zone 1 pinned search input built on `InputGroup` + `<Combobox.Input>`.
- * Cleanly omitted on 3–5 option searchless facets, in which case
- * `useTouchSafeInitialFocus` automatically falls back to `listRef` / `popupRef`.
+ * Preserves stock `data-slot="input-group-control"` on `<InputGroupInput>` so
+ * `InputGroup` keyboard focus rings remain intact, and registers itself so
+ * `ResponsiveFacetedFilterList` knows whether to expose `tabIndex={0}` for
+ * searchless keyboard navigation.
  */
 export function ResponsiveFacetedFilterInput({
   placeholder = "Search...",
@@ -1056,6 +1149,10 @@ export function ResponsiveFacetedFilterInput({
   ...props
 }: ResponsiveFacetedFilterInputProps) {
   const { state, actions, meta } = useResponsiveFacetedFilterContext()
+  const { registerInput } = actions
+  const mergedInputRef = useMergedRefs(meta.inputRef, ref)
+
+  useIsomorphicLayoutEffect(() => registerInput(), [registerInput])
 
   return (
     <ResponsivePickerHeader
@@ -1063,16 +1160,14 @@ export function ResponsiveFacetedFilterInput({
       className="border-b border-border p-2"
     >
       <InputGroup data-base-ui-swipe-ignore="">
-        <InputGroupAddon align="inline-start">
-          <SearchIcon />
-        </InputGroupAddon>
+        <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
         <Combobox.Input
-          ref={mergeRefs(meta.inputRef, ref)}
+          ref={mergedInputRef}
           placeholder={placeholder}
           render={
             <InputGroupInput
-              data-slot="responsive-faceted-filter-input"
-              className={cn("any-pointer-coarse:text-base", className)}
+              data-faceted-filter-part="input"
+              className={className}
             />
           }
           {...props}
@@ -1081,10 +1176,16 @@ export function ResponsiveFacetedFilterInput({
           <InputGroupAddon align="inline-end">
             <InputGroupButton
               size="icon-xs"
+              disabled={state.disabled}
               aria-label={clearLabel}
               onClick={actions.clearQuery}
+              className={cn(
+                "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
+                state.pickerSurface !== "native" &&
+                  "after:absolute after:-inset-2.5",
+              )}
             >
-              <XIcon />
+              {CLEAR_SEARCH_ICON}
             </InputGroupButton>
           </InputGroupAddon>
         ) : null}
@@ -1109,12 +1210,14 @@ type ComboboxListKeyDownEvent = Parameters<
 
 /**
  * Zone 2 scrollable listbox container built on `ResponsivePickerScrollBody` +
- * `<Combobox.List>`. Registers `listRef` for searchless `initialFocus` fallback
- * and preserves keyboard navigation (`ArrowDown`/`ArrowUp`/`Home`/`End`/`Enter`/`Space`).
+ * `<Combobox.List>`. Registers `listRef` for searchless `initialFocus` fallback,
+ * sets `tabIndex={0}` when no search input is mounted so searchless facets are
+ * reachable via Tab/Shift+Tab, and preserves keyboard navigation.
  */
 export function ResponsiveFacetedFilterList({
   className,
   ref,
+  tabIndex,
   onKeyDown,
   children,
   "aria-label": ariaLabelProp,
@@ -1122,6 +1225,7 @@ export function ResponsiveFacetedFilterList({
   ...props
 }: ResponsiveFacetedFilterListProps) {
   const { state, meta } = useResponsiveFacetedFilterContext()
+  const mergedListRef = useMergedRefs(meta.listRef, ref)
 
   const fallbackAriaLabel =
     ariaLabelProp ??
@@ -1156,8 +1260,9 @@ export function ResponsiveFacetedFilterList({
       className="has-[[data-slot=responsive-faceted-filter-list][data-empty]]:flex-none"
     >
       <Combobox.List
-        ref={mergeRefs(meta.listRef, ref)}
+        ref={mergedListRef}
         data-slot="responsive-faceted-filter-list"
+        tabIndex={tabIndex ?? (state.hasInput ? -1 : 0)}
         aria-label={fallbackAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         aria-multiselectable={
@@ -1202,7 +1307,6 @@ export function ResponsiveFacetedFilterItem({
   ...props
 }: ResponsiveFacetedFilterItemProps) {
   const { state } = useResponsiveFacetedFilterContext()
-  const isSelected = state.selectedSet.has(value)
 
   return (
     <Combobox.Item
@@ -1210,7 +1314,6 @@ export function ResponsiveFacetedFilterItem({
       value={value}
       data-slot="responsive-faceted-filter-item"
       data-surface={state.pickerSurface}
-      data-selected-value={isSelected ? "" : undefined}
       className={cn(
         "group/facet-item relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none transition-colors",
         "data-highlighted:bg-accent data-highlighted:text-accent-foreground",
@@ -1227,18 +1330,14 @@ export function ResponsiveFacetedFilterItem({
           aria-hidden="true"
           className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-primary text-primary-foreground transition-colors group-data-selected/facet-item:bg-primary group-not-data-selected/facet-item:bg-transparent"
         >
-          <Combobox.ItemIndicator>
-            <CheckIcon className="size-3" />
-          </Combobox.ItemIndicator>
+          <Combobox.ItemIndicator>{MULTIPLE_CHECK_ICON}</Combobox.ItemIndicator>
         </span>
       ) : (
         <span
           aria-hidden="true"
           className="flex size-4 shrink-0 items-center justify-center text-primary"
         >
-          <Combobox.ItemIndicator>
-            <CheckIcon className="size-4" />
-          </Combobox.ItemIndicator>
+          <Combobox.ItemIndicator>{SINGLE_CHECK_ICON}</Combobox.ItemIndicator>
         </span>
       )}
       {icon ? (
@@ -1315,7 +1414,7 @@ export function ResponsiveFacetedFilterSeparator({
 }: ResponsiveFacetedFilterSeparatorProps) {
   return (
     <Separator
-      data-slot="responsive-faceted-filter-separator"
+      data-faceted-filter-part="separator"
       className={cn("my-1", className)}
       {...props}
     />

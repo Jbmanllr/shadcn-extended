@@ -4,7 +4,9 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import { ResponsiveMenubarDemo } from "../../registry/base/examples/responsive-menubar-demo"
+import { extractImportSpecifiers } from "../../scripts/lib/registry-scan.mjs"
 import { Button } from "@/components/ui/button"
+import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveMenubar,
   ResponsiveMenubarCheckboxItem,
@@ -29,6 +31,10 @@ import {
   ResponsiveMenubarTrigger,
   resolveMenubarModal,
 } from "@/components/ui/responsive-menubar"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
 describe("resolveMenubarModal", () => {
@@ -243,5 +249,132 @@ describe("ResponsiveMenubar SSR", () => {
     expect(desktopHtml).toContain("File")
     expect(desktopHtml).toContain("Edit")
     expect(desktopHtml).toContain("View")
+  })
+
+  it("uses size='lg' + min-h-11 on default trigger, omits aria-label when aria-labelledby is set, and propagates disabled/loopFocus/render", () => {
+    function LoopFocusProbe() {
+      const { state } = useResponsiveMenu()
+      return <output data-loop-focus={String(state.loopFocus)} />
+    }
+
+    const mobileHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          disabled
+          loopFocus={false}
+          showCloseButton={false}
+          menuLabel="App Menu"
+        >
+          <LoopFocusProbe />
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(mobileHtml).toContain("h-9")
+    expect(mobileHtml).toContain("min-h-11")
+    expect(mobileHtml).not.toContain("h-7")
+    expect(mobileHtml).toContain('disabled=""')
+
+    const labelledByHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveMenubar
+          aria-label="Fallback Label"
+          aria-labelledby="menubar-heading"
+          loopFocus={false}
+        >
+          <LoopFocusProbe />
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+
+    expect(labelledByHtml).toContain('aria-labelledby="menubar-heading"')
+    expect(labelledByHtml).not.toContain('aria-label="Fallback Label"')
+    expect(labelledByHtml).toContain('data-loop-focus="false"')
+
+    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        edge: "right",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const adaptedPartsHtml = renderToString(
+      <ResponsiveOverlayProvider value={sheetContext}>
+        <ResponsiveMenubarMenu disabled loopFocus={false}>
+          <ResponsiveMenubarTrigger render={<div />}>
+            Disabled Menu
+          </ResponsiveMenubarTrigger>
+        </ResponsiveMenubarMenu>
+        <ResponsiveMenubarCheckboxItem render={<div />} defaultChecked>
+          Custom Checkbox
+        </ResponsiveMenubarCheckboxItem>
+        <ResponsiveMenubarRadioGroup defaultValue="compact">
+          <ResponsiveMenubarRadioItem render={<div />} value="compact">
+            Custom Radio
+          </ResponsiveMenubarRadioItem>
+        </ResponsiveMenubarRadioGroup>
+        <ResponsiveMenubarSub disabled loopFocus={false}>
+          <ResponsiveMenubarSubTrigger render={<div />}>
+            Disabled Sub
+          </ResponsiveMenubarSubTrigger>
+          <ResponsiveMenubarSubContent>
+            <ResponsiveMenubarItem>Nested</ResponsiveMenubarItem>
+          </ResponsiveMenubarSubContent>
+        </ResponsiveMenubarSub>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemcheckbox"/)
+    expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
+    expect(adaptedPartsHtml).toMatch(
+      /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+    )
+  })
+
+  it("delegates adapted shells, loopFocus, and drilldown reset to shared Wave A/B primitives with zero use-input-capability", () => {
+    const source = fs.readFileSync(
+      path.resolve("registry/base/ui/responsive-menubar.tsx"),
+      "utf8",
+    )
+    expect(source).toContain("ActionSheetSurfaceContent")
+    expect(source).toContain("useSafeDrilldownReset")
+    expect(source).toContain("useAccessibleDialogNameWarning")
+    expect(source).toContain('cn("w-auto", className)')
+    expect(source).not.toContain("preventBoundaryLoopKeyDown")
+    expect(
+      extractImportSpecifiers(source).some((spec) =>
+        spec.includes("use-input-capability"),
+      ),
+    ).toBe(false)
   })
 })

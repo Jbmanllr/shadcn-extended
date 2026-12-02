@@ -263,12 +263,14 @@
       "description": "Bulk-selection floating or sticky action bar encapsulating @base-ui/react/toolbar across bar Native Surface (hoisted zero-listener default), non-modal Drawer, and zero-backdrop non-modal Sheet with a responsive Overflow menu (DropdownMenu, Drawer Action Sheet, or Sheet Action Sheet).",
       "dependencies": [
         "@base-ui/react",
+        "class-variance-authority",
         "cn",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
         "badge",
+        "input",
         "dropdown-menu",
         "drawer",
         "sheet",
@@ -287,7 +289,7 @@
         "toolbar",
         "action-bar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners), adapts Overflow (`\"dropdown\" | \"drawer\" | \"sheet\"`) via `responsive-action-sheet` with strict portal `CompositeList` isolation, reuses `ResponsiveNonModalSheetContent` when non-modal on Sheet, and tracks `visualViewport` via passive DOM-ref writes on fixed bottom `bar`. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners), adapts Overflow (`\"dropdown\" | \"drawer\" | \"sheet\"`) via `responsive-action-sheet` with strict portal `CompositeList` isolation, reuses `ResponsiveSheetContentShell` when non-modal on Sheet, and tracks `visualViewport` via passive DOM-ref writes on fixed bottom `bar`. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -609,8 +611,7 @@
       "description": "3-way responsive dropdown menu adapting across DropdownMenu Native Surface, Action Sheet Drawer, and Action Sheet Sheet with full 15-part drop-in parity, opt-in Action Sheet Header/Title/Description/Footer/Close helpers, native nested Drawer stacking, single-portal Sheet drill-down navigation, CSS-gated shortcuts, and detached handle support.",
       "dependencies": [
         "@base-ui/react",
-        "cn",
-        "lucide-react"
+        "cn"
       ],
       "registryDependencies": [
         "dropdown-menu",
@@ -652,6 +653,7 @@
         "button",
         "input-group",
         "separator",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
@@ -962,7 +964,7 @@
         "select",
         "drawer",
         "sheet",
-        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "separator",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame"

@@ -9,6 +9,7 @@
     "button",
     "input-group",
     "separator",
+    "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-popover",
     "Jbmanllr/shadcn-extended/use-input-capability",
     "Jbmanllr/shadcn-extended/selection-commit",

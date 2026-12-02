@@ -18,9 +18,14 @@ import {
   useResponsiveInspector,
   validateInspectorSnapPoints,
   type InspectorDismissBehavior,
+  type ResponsiveInspectorContentProps,
   type ResponsiveInspectorProps,
   type ResponsiveInspectorSurface,
 } from "@/components/ui/responsive-inspector"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
 interface RegistryManifest {
@@ -173,9 +178,103 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
     expect(first).toContain('data-surface="panel"')
     expect(first).toContain("Node Details")
     expect(first).toContain("panel:true:148px")
+    // Header gets right-padding clearance when close button is visible and decorative icon has aria-hidden
+    expect(first).toContain("pe-12")
+    expect(first).toContain('aria-hidden="true"')
+    expect(first).toContain("pointer-coarse:after:-inset-2")
     // Zero dangling aria-labelledby/aria-describedby on SSR before layout registration
     expect(first).not.toContain("aria-labelledby=")
     expect(first).not.toContain("aria-describedby=")
+  })
+
+  it("supports nativeButton={false} on panel Trigger and Close, custom render on panel Content, aria-controls linking, and filtered valid snapPoints", () => {
+    function SnapProbe() {
+      const { state } = useResponsiveInspector()
+      return (
+        <output data-snap-points={JSON.stringify(state.snapPoints)}>
+          {String(state.activeSnapPoint)}
+        </output>
+      )
+    }
+
+    const openPanelHtml = renderToString(
+      <ResponsiveInspector
+        defaultOpen
+        snapPoints={["50dvh", "148px", "50%", 0.5]}
+        panelProps={{ id: "custom-inspector-aside" }}
+      >
+        <ResponsiveInspectorTrigger nativeButton={false} render={<div />}>
+          Open inspector
+        </ResponsiveInspectorTrigger>
+        <ResponsiveInspectorTrigger
+          nativeButton={false}
+          disabled
+          render={<span />}
+        >
+          Disabled trigger
+        </ResponsiveInspectorTrigger>
+        <ResponsiveInspectorContent
+          showCloseButton={false}
+          render={<section data-custom-panel="true" />}
+        >
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle>Custom Panel</ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>
+            <SnapProbe />
+          </ResponsiveInspectorBody>
+          <ResponsiveInspectorFooter>
+            <ResponsiveInspectorClose nativeButton={false} render={<span />}>
+              Close span
+            </ResponsiveInspectorClose>
+            <ResponsiveInspectorClose
+              nativeButton={false}
+              disabled
+              render={<div />}
+            >
+              Disabled close
+            </ResponsiveInspectorClose>
+          </ResponsiveInspectorFooter>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+
+    // Panel Trigger nativeButton={false} sets role="button", tabIndex=0, aria-controls pointing to panel id, and no HTML button type/disabled
+    expect(openPanelHtml).toContain(
+      '<div data-slot="responsive-inspector-trigger"',
+    )
+    expect(openPanelHtml).toContain('role="button"')
+    expect(openPanelHtml).toContain('tabindex="0"')
+    expect(openPanelHtml).toContain('aria-controls="custom-inspector-aside"')
+    expect(openPanelHtml).toContain('tabindex="-1"')
+    expect(openPanelHtml).toContain('aria-disabled="true"')
+    expect(openPanelHtml).toContain('data-disabled=""')
+    // Panel Close nativeButton={false} renders accessible non-native close controls
+    expect(openPanelHtml).toContain(
+      '<span data-slot="responsive-inspector-close"',
+    )
+    // Custom render on panel Content renders <section> while preserving id and data-slot
+    expect(openPanelHtml).toContain(
+      '<section data-custom-panel="true" data-slot="responsive-inspector-panel"',
+    )
+    expect(openPanelHtml).toContain('id="custom-inspector-aside"')
+    // Header omits pe-12 clearance when showCloseButton={false}
+    expect(openPanelHtml).not.toContain("pe-12")
+    // Invalid snapPoints ("50dvh", "50%") are filtered out, keeping valid ["148px", 0.5]
+    expect(openPanelHtml).toContain(
+      'data-snap-points="[&quot;148px&quot;,0.5]"',
+    )
+
+    // Closed unmounted panel omits aria-controls (zero dangling IDREF)
+    const closedPanelHtml = renderToString(
+      <ResponsiveInspector open={false} panelProps={{ id: "closed-aside" }}>
+        <ResponsiveInspectorTrigger>Toggle</ResponsiveInspectorTrigger>
+        <ResponsiveInspectorContent>
+          <ResponsiveInspectorTitle>Hidden</ResponsiveInspectorTitle>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    expect(closedPanelHtml).not.toContain("aria-controls=")
   })
 
   it("renders Drawer and Sheet Surfaces deterministically on SSR when responsive resolves to them", () => {
@@ -222,7 +321,7 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
     expect(sheetHtml).toContain('data-edge="right"')
   })
 
-  it("renders deterministically on SSR with a detached createResponsiveOverlayHandle", () => {
+  it("renders deterministically on SSR with a detached createResponsiveOverlayHandle and isolates detached triggers from parent overlay contexts", () => {
     const handle = createResponsiveOverlayHandle<{ readonly name: string }>()
 
     const html = renderToString(
@@ -251,6 +350,46 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
     expect(html).toContain('id="node-1"')
     expect(html).toContain('data-surface="panel"')
     expect(html).toContain("Gateway")
+
+    // Detached trigger inside a parent sheet overlay resolves its own handle surface ("panel")
+    const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "left" },
+        surface: "sheet",
+        edge: "left",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const nestedDetachedHtml = renderToString(
+      <ResponsiveOverlayProvider value={parentSheetContext}>
+        <ResponsiveInspectorTrigger
+          handle={handle}
+          id="nested-detached"
+          payload={{ name: "Nested" }}
+        >
+          Nested detached
+        </ResponsiveInspectorTrigger>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(nestedDetachedHtml).toContain('data-surface="panel"')
+    expect(nestedDetachedHtml).not.toContain('data-slot="sheet-trigger"')
   })
 
   it("renders ResponsiveInspectorDemo deterministically on SSR", () => {
@@ -260,14 +399,26 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
     expect(first).toContain('data-surface="panel"')
   })
 
-  it("enforces modal exclusion of panel and discriminated dismissBehavior types", () => {
+  it("enforces modal exclusion of panel, discriminated dismissBehavior types, and Content initialFocus/finalFocus symmetry", () => {
     const validSurface: ResponsiveInspectorSurface = "panel"
     const validDismiss: InspectorDismissBehavior = "peek-locked"
     const validModal: ResponsiveInspectorProps["modal"] = {
       drawer: false,
       sheet: true,
     }
-    expect([validSurface, validDismiss, validModal]).toBeDefined()
+    const validContentFocusProps: Pick<
+      ResponsiveInspectorContentProps,
+      "initialFocus" | "finalFocus"
+    > = {
+      initialFocus: false,
+      finalFocus: true,
+    }
+    expect([
+      validSurface,
+      validDismiss,
+      validModal,
+      validContentFocusProps,
+    ]).toBeDefined()
 
     const invalidModal: ResponsiveInspectorProps["modal"] = {
       // @ts-expect-error "panel" is excluded from ResponsiveInspector modal map

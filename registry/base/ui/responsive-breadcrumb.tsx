@@ -3,12 +3,14 @@
 import {
   Fragment,
   createContext,
-  isValidElement,
   use,
+  useId,
   useMemo,
   type ComponentProps,
+  type HTMLAttributes,
   type Key,
   type MouseEventHandler,
+  type ReactElement,
   type ReactNode,
 } from "react"
 import { cn } from "cn"
@@ -52,13 +54,19 @@ import {
   type ResponsiveDropdownMenuTitleProps,
   type ResponsiveDropdownMenuTriggerProps,
 } from "@/components/ui/responsive-dropdown-menu"
-import { useOptionalResponsiveOverlay } from "@/components/ui/responsive-overlay"
+import {
+  containsElementOfType,
+  useIsomorphicLayoutEffect,
+  useOptionalResponsiveOverlay,
+  useTitleRegistry,
+} from "@/components/ui/responsive-overlay"
 import {
   useResponsiveBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
 import type {
   Breakpoint,
+  EdgeDirection,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
@@ -66,6 +74,7 @@ export type ResponsiveBreadcrumbSurface = ResponsiveDropdownMenuSurface
 
 const DEFAULT_ELLIPSIS_LABEL = "Toggle breadcrumb menu"
 const DEFAULT_MENU_LABEL = "Navigate to"
+const DEFAULT_ELLIPSIS_ICON = <BreadcrumbEllipsis />
 
 const DEFAULT_BREADCRUMB_COLLAPSE: ResponsiveBreadcrumbCollapseInput =
   Object.freeze({
@@ -84,6 +93,74 @@ const DEFAULT_BREADCRUMB_CONTEXT: ResponsiveBreadcrumbContextValue =
 const ResponsiveBreadcrumbContext =
   createContext<ResponsiveBreadcrumbContextValue>(DEFAULT_BREADCRUMB_CONTEXT)
 
+const BreadcrumbTitleRegistryContext = createContext<
+  ((id?: string) => () => void) | null
+>(null)
+
+const MAX_RESPONSIVE_CACHE_SIZE = 128
+const stableResponsiveCache = new Map<
+  string,
+  ResponsiveOverlayInput<"dropdown", string>
+>()
+
+function isEdgeDirection(value: unknown): value is EdgeDirection {
+  return (
+    value === "bottom" ||
+    value === "top" ||
+    value === "left" ||
+    value === "right"
+  )
+}
+
+function getStableResponsiveInput<TBreakpoint extends string>(
+  input: ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined,
+): ResponsiveOverlayInput<"dropdown", string> | undefined {
+  if (input === undefined || typeof input === "string") {
+    return input
+  }
+  const entries = Object.entries(input).sort(([a], [b]) => a.localeCompare(b))
+  let key = ""
+  const normalized: Record<
+    string,
+    | "dropdown"
+    | "drawer"
+    | "sheet"
+    | { readonly surface: "drawer" | "sheet"; readonly edge?: EdgeDirection }
+  > = {}
+  for (const [tier, raw] of entries) {
+    if (raw === "dropdown" || raw === "drawer" || raw === "sheet") {
+      key += `|${tier}=${raw}`
+      normalized[tier] = raw
+    } else if (
+      typeof raw === "object" &&
+      raw !== null &&
+      "surface" in raw &&
+      (raw.surface === "drawer" || raw.surface === "sheet")
+    ) {
+      const edge =
+        "edge" in raw && isEdgeDirection(raw.edge) ? raw.edge : undefined
+      key += `|${tier}=${raw.surface}:${edge ?? ""}`
+      normalized[tier] =
+        edge !== undefined
+          ? { surface: raw.surface, edge }
+          : { surface: raw.surface }
+    }
+  }
+  const cached = stableResponsiveCache.get(key)
+  if (cached !== undefined) {
+    return cached
+  }
+  if (stableResponsiveCache.size >= MAX_RESPONSIVE_CACHE_SIZE) {
+    const oldest = stableResponsiveCache.keys().next().value
+    if (oldest !== undefined) {
+      stableResponsiveCache.delete(oldest)
+    }
+  }
+  const frozen = Object.freeze(normalized)
+  stableResponsiveCache.set(key, frozen)
+  return frozen
+}
+
 export interface ResponsiveBreadcrumbProps<
   TBreakpoint extends string = Breakpoint,
 > extends ComponentProps<typeof Breadcrumb> {
@@ -93,26 +170,22 @@ export interface ResponsiveBreadcrumbProps<
 
 /**
  * Root navigation container wrapping unmodified host `Breadcrumb` and providing
- * a subtree default `responsive` policy (`"dropdown" | "drawer" | "sheet"`) to
- * descendant `ResponsiveBreadcrumbMenu` and `ResponsiveBreadcrumbItems` without
- * allocating media-query listeners when no menus are rendered.
+ * a stable subtree default `responsive` policy (`"dropdown" | "drawer" | "sheet"`)
+ * to descendant `ResponsiveBreadcrumbMenu` and `ResponsiveBreadcrumbItems`
+ * without allocating media-query listeners when no menus are rendered.
  */
 export function ResponsiveBreadcrumb<TBreakpoint extends string = Breakpoint>({
   responsive,
   children,
   ...props
 }: ResponsiveBreadcrumbProps<TBreakpoint>) {
+  const stableResponsive = getStableResponsiveInput(responsive)
   const contextValue = useMemo<ResponsiveBreadcrumbContextValue>(
     () =>
-      responsive === undefined
+      stableResponsive === undefined
         ? DEFAULT_BREADCRUMB_CONTEXT
-        : {
-            responsive: responsive as ResponsiveOverlayInput<
-              "dropdown",
-              string
-            >,
-          },
-    [responsive],
+        : Object.freeze({ responsive: stableResponsive }),
+    [stableResponsive],
   )
 
   return (
@@ -125,54 +198,32 @@ export function ResponsiveBreadcrumb<TBreakpoint extends string = Breakpoint>({
 export type ResponsiveBreadcrumbListProps = ComponentProps<
   typeof BreadcrumbList
 >
-
-export function ResponsiveBreadcrumbList(props: ResponsiveBreadcrumbListProps) {
-  return <BreadcrumbList {...props} />
-}
+export const ResponsiveBreadcrumbList = BreadcrumbList
 
 export type ResponsiveBreadcrumbItemProps = ComponentProps<
   typeof BreadcrumbItem
 >
-
-export function ResponsiveBreadcrumbItem(props: ResponsiveBreadcrumbItemProps) {
-  return <BreadcrumbItem {...props} />
-}
+export const ResponsiveBreadcrumbItem = BreadcrumbItem
 
 export type ResponsiveBreadcrumbLinkProps = ComponentProps<
   typeof BreadcrumbLink
 >
-
-export function ResponsiveBreadcrumbLink(props: ResponsiveBreadcrumbLinkProps) {
-  return <BreadcrumbLink {...props} />
-}
+export const ResponsiveBreadcrumbLink = BreadcrumbLink
 
 export type ResponsiveBreadcrumbPageProps = ComponentProps<
   typeof BreadcrumbPage
 >
-
-export function ResponsiveBreadcrumbPage(props: ResponsiveBreadcrumbPageProps) {
-  return <BreadcrumbPage {...props} />
-}
+export const ResponsiveBreadcrumbPage = BreadcrumbPage
 
 export type ResponsiveBreadcrumbSeparatorProps = ComponentProps<
   typeof BreadcrumbSeparator
 >
-
-export function ResponsiveBreadcrumbSeparator(
-  props: ResponsiveBreadcrumbSeparatorProps,
-) {
-  return <BreadcrumbSeparator {...props} />
-}
+export const ResponsiveBreadcrumbSeparator = BreadcrumbSeparator
 
 export type ResponsiveBreadcrumbEllipsisProps = ComponentProps<
   typeof BreadcrumbEllipsis
 >
-
-export function ResponsiveBreadcrumbEllipsis(
-  props: ResponsiveBreadcrumbEllipsisProps,
-) {
-  return <BreadcrumbEllipsis {...props} />
-}
+export const ResponsiveBreadcrumbEllipsis = BreadcrumbEllipsis
 
 // ---------------------------------------------------------------------------
 // 3-Way Breadcrumb Menu Composition (delegating to ResponsiveDropdownMenu)
@@ -197,11 +248,20 @@ export function ResponsiveBreadcrumbMenu<
   ...props
 }: ResponsiveBreadcrumbMenuProps<Payload, TBreakpoint>) {
   const breadcrumbContext = use(ResponsiveBreadcrumbContext)
-  const effectiveResponsive = (responsive ?? breadcrumbContext.responsive) as
-    ResponsiveOverlayInput<"dropdown", TBreakpoint> | undefined
+
+  if (responsive !== undefined) {
+    return (
+      <ResponsiveDropdownMenu responsive={responsive} {...props}>
+        {children}
+      </ResponsiveDropdownMenu>
+    )
+  }
 
   return (
-    <ResponsiveDropdownMenu responsive={effectiveResponsive} {...props}>
+    <ResponsiveDropdownMenu<Payload, string>
+      responsive={breadcrumbContext.responsive}
+      {...props}
+    >
       {children}
     </ResponsiveDropdownMenu>
   )
@@ -209,12 +269,7 @@ export function ResponsiveBreadcrumbMenu<
 
 export type ResponsiveBreadcrumbMenuTriggerProps<Payload = unknown> =
   ResponsiveDropdownMenuTriggerProps<Payload>
-
-export function ResponsiveBreadcrumbMenuTrigger<Payload = unknown>(
-  props: ResponsiveBreadcrumbMenuTriggerProps<Payload>,
-) {
-  return <ResponsiveDropdownMenuTrigger {...props} />
-}
+export const ResponsiveBreadcrumbMenuTrigger = ResponsiveDropdownMenuTrigger
 
 export interface ResponsiveBreadcrumbEllipsisTriggerProps<
   Payload = unknown,
@@ -251,7 +306,7 @@ export function ResponsiveBreadcrumbEllipsisTrigger<Payload = unknown>({
       }
       {...props}
     >
-      {children ?? <BreadcrumbEllipsis />}
+      {children ?? DEFAULT_ELLIPSIS_ICON}
     </ResponsiveDropdownMenuTrigger>
   )
 }
@@ -262,7 +317,24 @@ export const ResponsiveBreadcrumbMenuHeader = ResponsiveDropdownMenuHeader
 
 export type ResponsiveBreadcrumbMenuTitleProps =
   ResponsiveDropdownMenuTitleProps
-export const ResponsiveBreadcrumbMenuTitle = ResponsiveDropdownMenuTitle
+
+export function ResponsiveBreadcrumbMenuTitle({
+  id,
+  ...props
+}: ResponsiveBreadcrumbMenuTitleProps) {
+  const registerTitle = use(BreadcrumbTitleRegistryContext)
+  const generatedId = useId()
+  const resolvedId = id ?? generatedId
+
+  useIsomorphicLayoutEffect(() => {
+    if (registerTitle === null) {
+      return
+    }
+    return registerTitle(resolvedId)
+  }, [registerTitle, resolvedId])
+
+  return <ResponsiveDropdownMenuTitle id={resolvedId} {...props} />
+}
 
 export type ResponsiveBreadcrumbMenuDescriptionProps =
   ResponsiveDropdownMenuDescriptionProps
@@ -277,113 +349,94 @@ export type ResponsiveBreadcrumbMenuCloseProps =
   ResponsiveDropdownMenuCloseProps
 export const ResponsiveBreadcrumbMenuClose = ResponsiveDropdownMenuClose
 
-function containsBreadcrumbMenuTitle(node: ReactNode): boolean {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return false
-  }
-  if (Array.isArray(node)) {
-    return node.some((item) => containsBreadcrumbMenuTitle(item))
-  }
-  if (isValidElement(node)) {
-    if (node.type === ResponsiveBreadcrumbMenuTitle) {
-      return true
-    }
-    if (
-      node.type === Fragment ||
-      node.type === ResponsiveBreadcrumbMenuHeader
-    ) {
-      return containsBreadcrumbMenuTitle(
-        (node.props as { readonly children?: ReactNode }).children,
-      )
-    }
-  }
-  return false
-}
+const BREADCRUMB_TITLE_TYPES = new Set<unknown>([
+  ResponsiveBreadcrumbMenuTitle,
+  ResponsiveDropdownMenuTitle,
+])
+
+const BREADCRUMB_HEADER_TYPES = new Set<unknown>([
+  ResponsiveBreadcrumbMenuHeader,
+  ResponsiveDropdownMenuHeader,
+])
 
 export type ResponsiveBreadcrumbMenuContentProps =
   ResponsiveDropdownMenuContentProps
 
 /**
- * Adaptive menu content defaulting `align="start"` on `"dropdown"` (stripped on
- * Drawer/Sheet) and supplying fallback `aria-label="Navigate to"` on Drawer/Sheet
- * whenever neither `aria-label`, `aria-labelledby`, nor `ResponsiveBreadcrumbMenuTitle`
- * is provided.
+ * Adaptive menu content defaulting `align="start"` and `w-auto` on `"dropdown"`
+ * (preventing narrow 28px ellipsis triggers from clamping menu width via
+ * `w-(--anchor-width)`), and supplying fallback `aria-label="Navigate to"` on
+ * Drawer/Sheet whenever neither `aria-label`, `aria-labelledby`, nor a mounted
+ * `ResponsiveBreadcrumbMenuTitle` (even inside custom wrappers) is present.
  */
 export function ResponsiveBreadcrumbMenuContent({
   align = "start",
+  className,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   children,
   ...props
 }: ResponsiveBreadcrumbMenuContentProps) {
   const surface = useOptionalResponsiveOverlay()?.state.surface
+  const titleRegistry = useTitleRegistry()
   const isAdaptedSurface = surface === "drawer" || surface === "sheet"
+  const hasTitle =
+    titleRegistry.hasMountedTitle ||
+    containsElementOfType(
+      children,
+      BREADCRUMB_TITLE_TYPES,
+      BREADCRUMB_HEADER_TYPES,
+    )
   const resolvedAriaLabel =
     ariaLabel !== undefined
       ? ariaLabel
-      : isAdaptedSurface &&
-          ariaLabelledBy === undefined &&
-          !containsBreadcrumbMenuTitle(children)
+      : isAdaptedSurface && ariaLabelledBy === undefined && !hasTitle
         ? DEFAULT_MENU_LABEL
         : undefined
 
   return (
-    <ResponsiveDropdownMenuContent
-      align={align}
-      aria-label={resolvedAriaLabel}
-      aria-labelledby={ariaLabelledBy}
-      {...props}
-    >
-      {children}
-    </ResponsiveDropdownMenuContent>
+    <BreadcrumbTitleRegistryContext value={titleRegistry.registerTitle}>
+      <ResponsiveDropdownMenuContent
+        align={align}
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={ariaLabelledBy}
+        className={cn(surface === "dropdown" && "w-auto", className)}
+        {...props}
+      >
+        {children}
+      </ResponsiveDropdownMenuContent>
+    </BreadcrumbTitleRegistryContext>
   )
 }
 
 export type ResponsiveBreadcrumbMenuGroupProps =
   ResponsiveDropdownMenuGroupProps
-
-export function ResponsiveBreadcrumbMenuGroup(
-  props: ResponsiveBreadcrumbMenuGroupProps,
-) {
-  return <ResponsiveDropdownMenuGroup {...props} />
-}
+export const ResponsiveBreadcrumbMenuGroup = ResponsiveDropdownMenuGroup
 
 export type ResponsiveBreadcrumbMenuItemProps = ResponsiveDropdownMenuItemProps
-
-export function ResponsiveBreadcrumbMenuItem(
-  props: ResponsiveBreadcrumbMenuItemProps,
-) {
-  return <ResponsiveDropdownMenuItem {...props} />
-}
+export const ResponsiveBreadcrumbMenuItem = ResponsiveDropdownMenuItem
 
 export type ResponsiveBreadcrumbMenuLabelProps =
   ResponsiveDropdownMenuLabelProps
-
-export function ResponsiveBreadcrumbMenuLabel(
-  props: ResponsiveBreadcrumbMenuLabelProps,
-) {
-  return <ResponsiveDropdownMenuLabel {...props} />
-}
+export const ResponsiveBreadcrumbMenuLabel = ResponsiveDropdownMenuLabel
 
 export type ResponsiveBreadcrumbMenuSeparatorProps =
   ResponsiveDropdownMenuSeparatorProps
-
-export function ResponsiveBreadcrumbMenuSeparator(
-  props: ResponsiveBreadcrumbMenuSeparatorProps,
-) {
-  return <ResponsiveDropdownMenuSeparator {...props} />
-}
+export const ResponsiveBreadcrumbMenuSeparator = ResponsiveDropdownMenuSeparator
 
 // ---------------------------------------------------------------------------
 // Opt-In Declarative Breakpoint-Driven Collapsing List Primitive
 // ---------------------------------------------------------------------------
+
+export type ResponsiveBreadcrumbSegmentRender =
+  ReactElement | ((props: HTMLAttributes<HTMLElement>) => ReactElement)
 
 export interface ResponsiveBreadcrumbSegment {
   readonly key?: Key | undefined
   readonly label: ReactNode
   readonly href?: string | undefined
   /** Forwarded to `BreadcrumbLink` (when visible) and `ResponsiveBreadcrumbMenuItem` (when collapsed). */
-  readonly render?: ComponentProps<typeof BreadcrumbLink>["render"]
+  readonly render?: ResponsiveBreadcrumbSegmentRender | undefined
   readonly onClick?: MouseEventHandler<HTMLElement> | undefined
   readonly disabled?: boolean | undefined
   /** Defaults to `true` for the final segment unless explicitly set to `false`. */
@@ -404,16 +457,23 @@ export interface ResponsiveBreadcrumbItemsProps<
   readonly sheetProps?: ResponsiveDropdownMenuSheetProps | undefined
 }
 
+function isCurrentSegment(
+  segment: ResponsiveBreadcrumbSegment,
+  index: number,
+  totalLength: number,
+): boolean {
+  return (
+    segment.current === true ||
+    (index === totalLength - 1 && segment.current !== false)
+  )
+}
+
 function renderVisibleSegment(
   segment: ResponsiveBreadcrumbSegment,
   index: number,
   totalLength: number,
 ): ReactNode {
-  const isCurrent =
-    segment.current === true ||
-    (index === totalLength - 1 && segment.current !== false)
-
-  if (isCurrent) {
+  if (isCurrentSegment(segment, index, totalLength)) {
     return <ResponsiveBreadcrumbPage>{segment.label}</ResponsiveBreadcrumbPage>
   }
 
@@ -430,17 +490,27 @@ function renderVisibleSegment(
     )
   }
 
+  const isButtonOnlySegment =
+    segment.render === undefined &&
+    segment.href === undefined &&
+    segment.onClick !== undefined
+
+  if (isButtonOnlySegment) {
+    return (
+      <ResponsiveBreadcrumbLink
+        render={<button type="button" className="cursor-pointer" />}
+        onClick={segment.onClick}
+      >
+        {segment.label}
+      </ResponsiveBreadcrumbLink>
+    )
+  }
+
   return (
     <ResponsiveBreadcrumbLink
       {...(segment.href !== undefined ? { href: segment.href } : {})}
       {...(segment.render !== undefined ? { render: segment.render } : {})}
-      {...(segment.onClick !== undefined
-        ? {
-            onClick: segment.onClick as ComponentProps<
-              typeof BreadcrumbLink
-            >["onClick"],
-          }
-        : {})}
+      {...(segment.onClick !== undefined ? { onClick: segment.onClick } : {})}
     >
       {segment.label}
     </ResponsiveBreadcrumbLink>
@@ -449,20 +519,23 @@ function renderVisibleSegment(
 
 function renderCollapsedSegment(
   segment: ResponsiveBreadcrumbSegment,
-  index: number,
+  originalIndex: number,
+  totalLength: number,
 ): ReactNode {
-  const itemKey = segment.key ?? index
-  const itemRender =
-    segment.render !== undefined ? (
-      (segment.render as ResponsiveBreadcrumbMenuItemProps["render"])
-    ) : segment.href !== undefined && !segment.disabled ? (
-      <a href={segment.href} />
-    ) : undefined
+  const itemKey = segment.key ?? originalIndex
+  const isCurrent = isCurrentSegment(segment, originalIndex, totalLength)
+  const itemRender = segment.disabled ? undefined : segment.render !==
+    undefined ? (
+    segment.render
+  ) : segment.href !== undefined ? (
+    <a href={segment.href} />
+  ) : undefined
 
   return (
     <ResponsiveBreadcrumbMenuItem
       key={itemKey}
       disabled={segment.disabled}
+      aria-current={isCurrent ? "page" : undefined}
       {...(itemRender !== undefined ? { render: itemRender } : {})}
       {...(segment.onClick !== undefined ? { onClick: segment.onClick } : {})}
     >
@@ -489,10 +562,11 @@ export function ResponsiveBreadcrumbItems<
   drawerProps,
   sheetProps,
 }: ResponsiveBreadcrumbItemsProps<TBreakpoint>) {
-  const effectiveCollapse = (collapse ??
-    DEFAULT_BREADCRUMB_COLLAPSE) as ResponsiveBreadcrumbCollapseInput<TBreakpoint>
   const { head, collapsed, tail, isCollapsed } =
-    useResponsiveBreadcrumbCollapse(items, effectiveCollapse)
+    useResponsiveBreadcrumbCollapse<ResponsiveBreadcrumbSegment, string>(
+      items,
+      collapse ?? DEFAULT_BREADCRUMB_COLLAPSE,
+    )
 
   if (items.length === 0) {
     return null
@@ -541,6 +615,7 @@ export function ResponsiveBreadcrumbItems<
                     renderCollapsedSegment(
                       segment,
                       head.length + collapsedIndex,
+                      items.length,
                     ),
                   )}
                 </ResponsiveBreadcrumbMenuGroup>

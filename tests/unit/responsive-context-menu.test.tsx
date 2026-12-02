@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -5,6 +7,7 @@ import { ResponsiveContextMenuDemo } from "../../registry/base/examples/responsi
 import { assembleRegistryObject } from "../../scripts/build-registry.mjs"
 import { validateManifestItemMetadata } from "../../scripts/check-registry-invariants.mjs"
 import { Button } from "@/components/ui/button"
+import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveContextMenu,
   ResponsiveContextMenuCheckboxItem,
@@ -31,6 +34,10 @@ import {
   resolveContextMenuModal,
   resolveContextMenuSurface,
 } from "@/components/ui/responsive-context-menu"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { responsiveConfig } from "@/lib/responsive-config"
 
@@ -243,7 +250,8 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(html).toContain('data-slot="context-menu-trigger"')
     expect(html).toContain('data-surface="context-menu"')
     expect(html).toContain("select-auto")
-    expect(html).toContain('data-slot="responsive-context-menu-mobile-trigger"')
+    expect(html).toContain('data-slot="button"')
+    expect(html).toContain('data-context-menu-part="mobile-trigger"')
     expect(html).toContain('aria-label="Open menu"')
     expect(html).toContain("size-11")
     expect(html).toContain("hidden")
@@ -322,8 +330,171 @@ describe("ResponsiveContextMenu SSR", () => {
 
     expect(html).toContain('data-slot="context-menu-trigger"')
     expect(html).toContain("select-auto")
-    expect(html).toContain('data-slot="responsive-context-menu-mobile-trigger"')
+    expect(html).toContain('data-slot="button"')
+    expect(html).toContain('data-context-menu-part="mobile-trigger"')
     expect(html).toContain("Invoice #2048")
+  })
+
+  it("returns referentially stable frozen singletons from surface resolvers", () => {
+    const defaultEdge = responsiveConfig.defaultEdge
+    const stage1 = { surface: "context-menu" } as const
+
+    expect(
+      resolveContextMenuSurface(stage1, "coarse", "drawer", defaultEdge),
+    ).toBe(resolveContextMenuSurface(stage1, "coarse", "drawer", defaultEdge))
+    expect(
+      resolveContextMenuSurface(
+        stage1,
+        "coarse",
+        { surface: "sheet", edge: "left" },
+        defaultEdge,
+      ),
+    ).toBe(
+      resolveContextMenuSurface(
+        stage1,
+        "coarse",
+        { surface: "sheet", edge: "left" },
+        defaultEdge,
+      ),
+    )
+    expect(resolveContextMenuFallbackSurface(undefined, defaultEdge)).toBe(
+      resolveContextMenuFallbackSurface("context-menu", defaultEdge),
+    )
+  })
+
+  it("sizes MobileTrigger cleanly for text children vs icon-only, reflects aria-expanded, and propagates disabled/loopFocus/render", () => {
+    function LoopFocusProbe() {
+      const { state } = useResponsiveMenu()
+      return <output data-loop-focus={String(state.loopFocus)} />
+    }
+
+    const textTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveContextMenu open loopFocus={false}>
+          <LoopFocusProbe />
+          <ResponsiveContextMenuTrigger onTouchStart={() => {}}>
+            <ResponsiveContextMenuMobileTrigger>
+              Row actions
+            </ResponsiveContextMenuMobileTrigger>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Edit</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(textTriggerHtml).toContain('data-slot="button"')
+    expect(textTriggerHtml).toContain('data-context-menu-part="mobile-trigger"')
+    expect(textTriggerHtml).toContain("min-h-11 min-w-11")
+    expect(textTriggerHtml).not.toContain("size-11")
+    expect(textTriggerHtml).toContain('aria-expanded="true"')
+    expect(textTriggerHtml).not.toContain('aria-label="Open menu"')
+    expect(textTriggerHtml).toContain('data-loop-focus="false"')
+
+    const disabledDrawerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveContextMenu disabled open>
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger />
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Edit</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(disabledDrawerHtml).toContain('disabled=""')
+    expect(disabledDrawerHtml).toContain('aria-expanded="false"')
+
+    const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
+      state: {
+        resolved: { surface: "sheet", edge: "right" },
+        surface: "sheet",
+        edge: "right",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: () => {},
+        close: () => true,
+        onOpenChange: () => {},
+        setTriggerElement: () => {},
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => true,
+      },
+    }
+
+    const adaptedPartsHtml = renderToString(
+      <ResponsiveOverlayProvider value={sheetContext}>
+        <ResponsiveContextMenuCheckboxItem render={<div />} defaultChecked>
+          Custom Checkbox
+        </ResponsiveContextMenuCheckboxItem>
+        <ResponsiveContextMenuRadioGroup defaultValue="usd">
+          <ResponsiveContextMenuRadioItem render={<div />} value="usd">
+            Custom Radio
+          </ResponsiveContextMenuRadioItem>
+        </ResponsiveContextMenuRadioGroup>
+        <ResponsiveContextMenuSub disabled loopFocus={false}>
+          <ResponsiveContextMenuSubTrigger render={<div />}>
+            Disabled Sub
+          </ResponsiveContextMenuSubTrigger>
+          <ResponsiveContextMenuSubContent>
+            <ResponsiveContextMenuItem>Nested</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuSubContent>
+        </ResponsiveContextMenuSub>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemcheckbox"/)
+    expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
+    expect(adaptedPartsHtml).toMatch(
+      /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+    )
+
+    const nativeContext: ResponsiveOverlayContextValue<"context-menu"> = {
+      ...sheetContext,
+      state: {
+        ...sheetContext.state,
+        resolved: { surface: "context-menu" },
+        surface: "context-menu",
+        edge: undefined,
+      },
+    }
+
+    const closeHtml = renderToString(
+      <ResponsiveOverlayProvider value={nativeContext}>
+        <ResponsiveContextMenuClose nativeButton={false} render={<span />}>
+          Dismiss
+        </ResponsiveContextMenuClose>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(closeHtml).toMatch(
+      /<span[^>]*data-slot="responsive-context-menu-close"[^>]*role="button"[^>]*tabindex="0"[^>]*>Dismiss<\/span>/,
+    )
+  })
+
+  it("restores shadow-lg on ContextMenuSubContent, prevents adapted right-click focus theft, and uses shared Wave A/B primitives", () => {
+    const source = fs.readFileSync(
+      path.resolve("registry/base/ui/responsive-context-menu.tsx"),
+      "utf8",
+    )
+    expect(source).toContain('cn("shadow-lg", className)')
+    expect(source).toContain('"adapted-context-menu"')
+    expect(source).toContain("useResponsiveOverlayController")
+    expect(source).toContain("ActionSheetSurfaceContent")
+    expect(source).toContain("useSafeDrilldownReset")
+    expect(source).toContain("useMergedRefs")
+    expect(source).not.toContain("rightClickArmed")
   })
 })
 

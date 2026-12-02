@@ -1,5 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
+import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
@@ -19,8 +20,12 @@ import {
   ResponsiveActionBarLink,
   ResponsiveActionBarOverflow,
   ResponsiveActionBarOverflowCheckboxItem,
+  ResponsiveActionBarOverflowClose,
   ResponsiveActionBarOverflowContent,
+  ResponsiveActionBarOverflowDescription,
+  ResponsiveActionBarOverflowFooter,
   ResponsiveActionBarOverflowGroup,
+  ResponsiveActionBarOverflowHeader,
   ResponsiveActionBarOverflowItem,
   ResponsiveActionBarOverflowLabel,
   ResponsiveActionBarOverflowRadioGroup,
@@ -35,7 +40,11 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
+  computeActionBarKeyboardInset,
+  type ResponsiveActionBarSheetProps,
 } from "@/components/ui/responsive-action-bar"
+import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
+import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import * as mediaQueryStore from "@/lib/media-query-store"
 
@@ -98,12 +107,14 @@ describe("responsive-action-bar manifest & capability isolation", () => {
     expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
     expect(uiManifest.dependencies).toEqual([
       "@base-ui/react",
+      "class-variance-authority",
       "cn",
       "lucide-react",
     ])
     expect(uiManifest.registryDependencies).toEqual([
       "button",
       "badge",
+      "input",
       "dropdown-menu",
       "drawer",
       "sheet",
@@ -178,12 +189,13 @@ describe("responsive-action-bar manifest & capability isolation", () => {
 })
 
 describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
-  it("allocates zero root media-query-store listeners on default { base: 'bar' }", () => {
+  it("allocates zero root media-query-store listeners on default { base: 'bar' } and composes stock Badge & Input", () => {
     const subscribeSpy = vi.spyOn(mediaQueryStore, "subscribeMediaQuery")
     const snapshotSpy = vi.spyOn(mediaQueryStore, "getMediaQuerySnapshot")
+    const actionsRef = createRef<ResponsiveOverlayPrimitiveActions | null>()
 
     const html = renderToString(
-      <ResponsiveActionBar open>
+      <ResponsiveActionBar open actionsRef={actionsRef}>
         <ResponsiveActionBarContent>
           <ResponsiveActionBarSelection>
             <ResponsiveActionBarCount>3 selected</ResponsiveActionBarCount>
@@ -209,11 +221,23 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
 
     expect(html).toContain('role="toolbar"')
     expect(html).toContain('data-surface="bar"')
+    expect(html).toContain('data-slot="responsive-action-bar-live-region"')
+    expect(html).toContain('data-slot="responsive-action-bar-count"')
+    // Wraps stock Badge (group/badge + data-variant="secondary")
+    expect(html).toContain("group/badge")
+    expect(html).toContain('data-variant="secondary"')
     expect(html).toContain('role="status"')
     expect(html).toContain("3 selected")
     expect(html).toContain('aria-label="Clear selection"')
     expect(html).toContain("Archive")
     expect(html).toContain('href="#export"')
+    // ResponsiveActionBarLink includes disabled opacity styling and symmetrical hit-target expansion
+    expect(html).toContain("data-disabled:opacity-50")
+    expect(html).toContain("pointer-coarse:after:-inset-2")
+    // ResponsiveActionBarInput composes stock Input (text-base md:text-sm prevents iOS Safari zoom)
+    expect(html).toContain('data-slot="responsive-action-bar-input"')
+    expect(html).toContain("text-base")
+    expect(html).toContain("md:text-sm")
     expect(html).toContain('value="urgent"')
   })
 
@@ -235,9 +259,14 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
             <ResponsiveActionBarOverflow>
               <ResponsiveActionBarOverflowTrigger />
               <ResponsiveActionBarOverflowContent>
-                <ResponsiveActionBarOverflowTitle>
-                  More Actions
-                </ResponsiveActionBarOverflowTitle>
+                <ResponsiveActionBarOverflowHeader>
+                  <ResponsiveActionBarOverflowTitle>
+                    More Actions
+                  </ResponsiveActionBarOverflowTitle>
+                  <ResponsiveActionBarOverflowDescription>
+                    Secondary operations
+                  </ResponsiveActionBarOverflowDescription>
+                </ResponsiveActionBarOverflowHeader>
                 <ResponsiveActionBarOverflowGroup>
                   <ResponsiveActionBarOverflowLabel>
                     Status
@@ -268,6 +297,11 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
                     </ResponsiveActionBarOverflowItem>
                   </ResponsiveActionBarOverflowSubContent>
                 </ResponsiveActionBarOverflowSub>
+                <ResponsiveActionBarOverflowFooter>
+                  <ResponsiveActionBarOverflowClose>
+                    Done
+                  </ResponsiveActionBarOverflowClose>
+                </ResponsiveActionBarOverflowFooter>
               </ResponsiveActionBarOverflowContent>
             </ResponsiveActionBarOverflow>
           </ResponsiveActionBarGroup>
@@ -280,8 +314,11 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
     // Title / Description return null on "bar"
     expect(barWithOverflowHtml).not.toContain("Bulk Actions")
     expect(barWithOverflowHtml).not.toContain("Apply changes to selected rows.")
-    // Default Overflow resolves to "dropdown" at default ssrBreakpoint="md"
-    expect(barWithOverflowHtml).toContain('data-slot="dropdown-menu-trigger"')
+    // OverflowTrigger stamps canonical data-slot and resolves "dropdown" at default ssrBreakpoint="md"
+    expect(barWithOverflowHtml).toContain(
+      'data-slot="responsive-action-bar-overflow-trigger"',
+    )
+    expect(barWithOverflowHtml).toContain('data-surface="dropdown"')
 
     const mobileOverflowHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
@@ -299,10 +336,12 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
         </ResponsiveActionBar>
       </ResponsiveProvider>,
     )
-    expect(mobileOverflowHtml).toContain('data-slot="drawer-trigger"')
+    expect(mobileOverflowHtml).toContain(
+      'data-slot="responsive-action-bar-overflow-trigger"',
+    )
     expect(mobileOverflowHtml).toContain('data-surface="drawer"')
 
-    // Closed bar renders no toolbar DOM on "bar"
+    // Closed bar renders no toolbar DOM on "bar", while keeping the persistent live region mounted
     const closedBarHtml = renderToString(
       <ResponsiveActionBar open={false}>
         <ResponsiveActionBarContent>
@@ -312,9 +351,113 @@ describe("ResponsiveActionBar SSR & zero-listener invariants", () => {
     )
     expect(closedBarHtml).not.toContain('role="toolbar"')
     expect(closedBarHtml).not.toContain("Hidden")
+    expect(closedBarHtml).toContain(
+      'data-slot="responsive-action-bar-live-region"',
+    )
+    expect(closedBarHtml).toContain('role="status"')
+    expect(closedBarHtml).toContain('aria-live="polite"')
+    expect(closedBarHtml).toContain('aria-atomic="true"')
 
     // Demo renders cleanly on SSR
     const demoHtml = renderToString(<ResponsiveActionBarDemo />)
     expect(demoHtml).toContain("Selected")
+  })
+
+  it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and guards pinch-zoom in computeActionBarKeyboardInset", () => {
+    function OverflowMenuProbe() {
+      const { state } = useResponsiveMenu()
+      return (
+        <output
+          data-probe-surface={state.surface}
+          data-probe-loop={String(state.loopFocus)}
+        />
+      )
+    }
+
+    const drawerOverflowHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent aria-labelledby="custom-bar-heading">
+            <ResponsiveActionBarOverflow disabled loopFocus={false}>
+              <OverflowMenuProbe />
+              <ResponsiveActionBarOverflowTrigger />
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </ResponsiveProvider>,
+    )
+    expect(drawerOverflowHtml).toContain('aria-labelledby="custom-bar-heading"')
+    expect(drawerOverflowHtml).not.toContain('aria-label="Selection actions"')
+    expect(drawerOverflowHtml).toContain(
+      'data-probe-surface="drawer" data-probe-loop="false"',
+    )
+    expect(drawerOverflowHtml).toContain('aria-disabled="true"')
+
+    const sheetOverflowHtml = renderToString(
+      <ResponsiveActionBar open>
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarOverflow
+            responsive={{ base: { surface: "sheet", edge: "right" } }}
+            disabled
+            loopFocus={false}
+          >
+            <OverflowMenuProbe />
+            <ResponsiveActionBarOverflowTrigger />
+          </ResponsiveActionBarOverflow>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    expect(sheetOverflowHtml).toContain(
+      'data-probe-surface="sheet" data-probe-loop="false"',
+    )
+    expect(sheetOverflowHtml).toContain('aria-disabled="true"')
+
+    // Pure visualViewport keyboard inset guard: tracks keyboard when scale <= 1.01, bails out on pinch-zoom (scale > 1.01)
+    expect(
+      computeActionBarKeyboardInset(844, {
+        height: 544,
+        offsetTop: 0,
+        scale: 1,
+      }),
+    ).toBe(300)
+    expect(
+      computeActionBarKeyboardInset(844, {
+        height: 500,
+        offsetTop: 44,
+        scale: 1.01,
+      }),
+    ).toBe(300)
+    expect(
+      computeActionBarKeyboardInset(844, {
+        height: 422,
+        offsetTop: 0,
+        scale: 2,
+      }),
+    ).toBe(0)
+    expect(
+      computeActionBarKeyboardInset(844, {
+        height: 544,
+        offsetTop: 0,
+        scale: 1.02,
+      }),
+    ).toBe(0)
+    expect(
+      computeActionBarKeyboardInset(844, {
+        height: 900,
+        offsetTop: 0,
+        scale: 1,
+      }),
+    ).toBe(0)
+    expect(computeActionBarKeyboardInset(844, null)).toBe(0)
+
+    // Sheet options no longer carry duplicate showCloseButton (owned solely by Content)
+    const validSheetProps: ResponsiveActionBarSheetProps = {
+      disablePointerDismissal: true,
+    }
+    const invalidSheetProps: ResponsiveActionBarSheetProps = {
+      // @ts-expect-error showCloseButton belongs on Content, not sheetProps
+      showCloseButton: true,
+    }
+    expect([validSheetProps, invalidSheetProps]).toBeDefined()
   })
 })

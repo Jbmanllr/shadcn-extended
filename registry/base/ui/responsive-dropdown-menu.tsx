@@ -1,14 +1,11 @@
 "use client"
 
 import {
-  Fragment,
   createContext,
-  isValidElement,
   use,
   useCallback,
+  useEffect,
   useMemo,
-  useRef,
-  useState,
   type ComponentProps,
   type CSSProperties,
   type HTMLAttributes,
@@ -21,18 +18,10 @@ import {
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import { useRender } from "@base-ui/react/use-render"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
-import {
-  Drawer,
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
+import { Drawer, DrawerTrigger } from "@/components/ui/drawer"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -52,11 +41,13 @@ import {
 } from "@/components/ui/dropdown-menu"
 import {
   ActionSheetCheckboxItem,
-  ActionSheetDrilldownProvider,
+  ActionSheetClose,
+  ActionSheetDescription,
+  ActionSheetFooter,
   ActionSheetGroup,
+  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
-  ActionSheetList,
   ActionSheetRadioGroup,
   ActionSheetRadioItem,
   ActionSheetSeparator,
@@ -64,40 +55,39 @@ import {
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
+  ActionSheetSurfaceContent,
+  ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
-  useOptionalResponsiveMenu,
-  type ActionSheetItemState,
+  useSafeDrilldownReset,
+  type ActionSheetCloseProps,
+  type ActionSheetDescriptionProps,
+  type ActionSheetFooterProps,
+  type ActionSheetHeaderProps,
+  type ActionSheetPopupState,
+  type ActionSheetTitleProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
-  RESPONSIVE_OVERLAY_INNER_CLASS,
-  ResponsiveDrawerContentShell,
-  ResponsiveNonModalSheetContent,
-  ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   isDevEnvironment,
   resolveAnchoredTriggerId,
+  resolveOverlayTriggerSurface,
+  toBooleanModal,
   useDetachedOverlayTrigger,
   useInlineTriggerRegistry,
-  useIsomorphicLayoutEffect,
+  useMergedRefs,
   useOptionalResponsiveOverlay,
+  useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  type DrawerSnapPointsConfig,
+  useSyncOverlayPrimitiveHandle,
+  type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import {
-  Sheet,
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+import { Sheet, SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
-  EdgeDirection,
   OverlayModalMode,
   ResponsiveModalProp,
   ResponsiveOverlayInput,
@@ -105,7 +95,6 @@ import type {
 import {
   useResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayHandle,
-  type ResponsiveOverlayHandleRootBridge,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
@@ -127,22 +116,14 @@ export interface ResponsiveDropdownMenuActions {
   readonly close: () => void
 }
 
-export interface ResponsiveDropdownMenuDrawerProps extends DrawerSnapPointsConfig {
-  readonly showSwipeHandle?: boolean | undefined
-  readonly disablePointerDismissal?: boolean | undefined
-}
+export type ResponsiveDropdownMenuDrawerProps = ResponsiveDrawerOptions
 
-export interface ResponsiveDropdownMenuSheetProps {
-  readonly disablePointerDismissal?: boolean | undefined
-}
+export type ResponsiveDropdownMenuSheetProps = ResponsiveSheetOptions
 
 export type ResponsiveDropdownMenuTransitionStatus =
   MenuPrimitive.Popup.State["transitionStatus"]
 
-export interface ResponsiveDropdownMenuPopupState {
-  readonly open: boolean
-  readonly transitionStatus: ResponsiveDropdownMenuTransitionStatus
-}
+export type ResponsiveDropdownMenuPopupState = ActionSheetPopupState
 
 export interface ResponsiveDropdownMenuTriggerState {
   readonly disabled: boolean
@@ -164,7 +145,7 @@ export type ResponsiveDropdownMenuHoverProps = Pick<
  * Native Surface, where `"trap-focus"` maps to `true`.
  */
 export function resolveDropdownMenuModal(modal: OverlayModalMode): boolean {
-  return modal !== false
+  return toBooleanModal(modal)
 }
 
 /**
@@ -189,15 +170,12 @@ export function resolveDropdownMenuAnchorTriggerId(
 
 interface ResponsiveDropdownMenuInternalContextValue {
   readonly hasHandle: boolean
+  readonly disabled: boolean
   readonly registerInlineTrigger: (triggerId: string) => () => void
 }
 
 const ResponsiveDropdownMenuInternalContext =
   createContext<ResponsiveDropdownMenuInternalContextValue | null>(null)
-
-const ResponsiveDropdownMenuTitleRegistryContext = createContext<
-  (() => () => void) | null
->(null)
 
 export interface ResponsiveDropdownMenuProps<
   Payload = unknown,
@@ -256,136 +234,17 @@ export function ResponsiveDropdownMenu<
   loopFocus,
   highlightItemOnHover,
   orientation,
-  disabled,
+  disabled = false,
   closeParentOnEsc,
   onItemHighlighted,
   drawerProps,
   sheetProps,
   children,
 }: ResponsiveDropdownMenuProps<Payload, TBreakpoint>) {
-  const { inlineTriggerIds, inlineTriggerIdsRef, registerInlineTrigger } =
-    useInlineTriggerRegistry()
-
+  const { inlineTriggerIds, registerInlineTrigger } = useInlineTriggerRegistry()
+  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
   const drilldownController = useActionSheetDrilldownController()
-
-  const activeSurfaceRef = useRef<ResponsiveDropdownMenuSurface>("dropdown")
-  const activeMenuHandleRef = useRef<MenuPrimitive.Handle<Payload> | null>(null)
-  const activeDrawerHandleRef = useRef<DrawerPrimitive.Handle<Payload> | null>(
-    null,
-  )
-  const activeSheetHandleRef = useRef<DialogPrimitive.Handle<Payload> | null>(
-    null,
-  )
-  const handleRef = useRef(handle)
-
-  const primitiveHandleAdapter = useMemo<
-    ResponsiveOverlayHandleRootBridge<Payload>
-  >(
-    () => ({
-      open(nextTriggerId) {
-        const surface = activeSurfaceRef.current
-        if (surface === "dropdown") {
-          const menuHandle = activeMenuHandleRef.current
-          const currentHandle = handleRef.current
-          if (!menuHandle || !currentHandle) {
-            return false
-          }
-          const anchorId = resolveDropdownMenuAnchorTriggerId(
-            nextTriggerId,
-            currentHandle.getTriggerIds(),
-            inlineTriggerIdsRef.current,
-          )
-          if (anchorId === null) {
-            return false
-          }
-          try {
-            menuHandle.open(anchorId)
-            return true
-          } catch {
-            return false
-          }
-        }
-        if (surface === "drawer") {
-          const drawerHandle = activeDrawerHandleRef.current
-          if (!drawerHandle) {
-            return false
-          }
-          drawerHandle.open(nextTriggerId)
-          return true
-        }
-        const sheetHandle = activeSheetHandleRef.current
-        if (!sheetHandle) {
-          return false
-        }
-        sheetHandle.open(nextTriggerId)
-        return true
-      },
-      openWithPayload(nextPayload) {
-        const surface = activeSurfaceRef.current
-        if (surface === "dropdown") {
-          const menuHandle = activeMenuHandleRef.current
-          const currentHandle = handleRef.current
-          if (!menuHandle || !currentHandle) {
-            return false
-          }
-          const anchorId = resolveDropdownMenuAnchorTriggerId(
-            null,
-            currentHandle.getTriggerIds(),
-            inlineTriggerIdsRef.current,
-          )
-          if (anchorId === null) {
-            return false
-          }
-          try {
-            menuHandle.open(anchorId)
-            return true
-          } catch {
-            return false
-          }
-        }
-        if (surface === "drawer") {
-          const drawerHandle = activeDrawerHandleRef.current
-          if (!drawerHandle) {
-            return false
-          }
-          drawerHandle.openWithPayload(nextPayload)
-          return true
-        }
-        const sheetHandle = activeSheetHandleRef.current
-        if (!sheetHandle) {
-          return false
-        }
-        sheetHandle.openWithPayload(nextPayload)
-        return true
-      },
-      close() {
-        const surface = activeSurfaceRef.current
-        if (surface === "dropdown") {
-          const menuHandle = activeMenuHandleRef.current
-          if (!menuHandle) {
-            return false
-          }
-          menuHandle.close()
-          return true
-        }
-        if (surface === "drawer") {
-          const drawerHandle = activeDrawerHandleRef.current
-          if (!drawerHandle) {
-            return false
-          }
-          drawerHandle.close()
-          return true
-        }
-        const sheetHandle = activeSheetHandleRef.current
-        if (!sheetHandle) {
-          return false
-        }
-        sheetHandle.close()
-        return true
-      },
-    }),
-    [inlineTriggerIdsRef],
-  )
 
   const controller = useResponsiveOverlayController<
     ResponsiveDropdownMenuSurface,
@@ -405,52 +264,48 @@ export function ResponsiveDropdownMenu<
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDropdownMenu",
     actionsRef,
-    primitiveHandleAdapter: handle ? primitiveHandleAdapter : undefined,
+    primitiveHandleAdapter: primitiveHandleBridge.adapter,
   })
 
-  const { resolved } = controller
+  const { resolved, onOpenChange: controllerOnOpenChange } = controller
   const surface = resolved.surface
   const edge = "edge" in resolved ? resolved.edge : undefined
+  const closeOverlay = controller.contextValue.actions.close
 
   const menuHandle =
-    handle && surface === "dropdown"
+    handle !== undefined && surface === "dropdown"
       ? handle.getPrimitiveHandle("dropdown", () =>
-          MenuPrimitive.createHandle<Payload>(),
+          MenuPrimitive.createHandle(),
         )
       : undefined
   const drawerHandle =
-    handle && surface === "drawer"
+    handle !== undefined && surface === "drawer"
       ? handle.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle<Payload>(),
+          DrawerPrimitive.createHandle(),
         )
       : undefined
   const sheetHandle =
-    handle && surface === "sheet"
-      ? handle.getPrimitiveHandle("sheet", () =>
-          DialogPrimitive.createHandle<Payload>(),
-        )
+    handle !== undefined && surface === "sheet"
+      ? handle.getPrimitiveHandle("sheet", () => DialogPrimitive.createHandle())
       : undefined
 
-  useIsomorphicLayoutEffect(() => {
-    handleRef.current = handle
-    activeSurfaceRef.current = surface
-    activeMenuHandleRef.current = menuHandle ?? null
-    activeDrawerHandleRef.current = drawerHandle ?? null
-    activeSheetHandleRef.current = sheetHandle ?? null
-  }, [drawerHandle, handle, menuHandle, sheetHandle, surface])
+  const activePrimitiveHandle =
+    menuHandle ?? drawerHandle ?? sheetHandle ?? null
 
-  // Reset open Sheet drill-down levels on any live Breakpoint Surface swap
-  // while preserving root overlay open state (ADR-0006 Invariant 3).
-  useIsomorphicLayoutEffect(() => {
-    drilldownController.reset()
-  }, [drilldownController, surface])
+  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle, {
+    anchored: surface === "dropdown",
+    inlineTriggerIds,
+  })
 
-  const detachedTriggerIds = handle ? handle.getTriggerIds() : []
+  // Reset open Sheet drill-down levels strictly on live Breakpoint Surface swaps
+  // (never on initial mount, preserving `defaultOpen`/`open={true}` submenus).
+  useSafeDrilldownReset(drilldownController, surface)
+
   const resolvedDropdownAnchorId =
     handle !== undefined && surface === "dropdown"
       ? resolveDropdownMenuAnchorTriggerId(
           controller.triggerId,
-          detachedTriggerIds,
+          handle.getTriggerIds(),
           inlineTriggerIds,
         )
       : controller.triggerId
@@ -461,15 +316,16 @@ export function ResponsiveDropdownMenu<
     resolvedDropdownAnchorId !== null
 
   // Guard unanchored or missing-trigger opens on anchored "dropdown" Surface
-  // (including live Drawer/Sheet -> Dropdown resizes) so Base UI never throws.
-  useIsomorphicLayoutEffect(() => {
+  // (including live Drawer/Sheet -> Dropdown resizes) post-commit so sibling
+  // detached triggers register before checking and Base UI never throws.
+  useEffect(() => {
     if (handle === undefined || surface !== "dropdown" || !controller.open) {
       return
     }
     const anchorId = resolveDropdownMenuAnchorTriggerId(
       controller.triggerId,
       handle.getTriggerIds(),
-      inlineTriggerIdsRef.current,
+      inlineTriggerIds,
     )
     if (anchorId !== null) {
       return
@@ -479,19 +335,29 @@ export function ResponsiveDropdownMenu<
         '[shadcn-extended] ResponsiveDropdownMenu: Cannot open anchored "dropdown" Surface without a mounted trigger. Pass a mounted trigger id to `handle.open(triggerId)` or mount a single trigger as fallback; closing gracefully.',
       )
     }
-    controller.contextValue.actions.close()
+    closeOverlay()
   }, [
-    controller.contextValue.actions,
+    closeOverlay,
     controller.open,
     controller.triggerId,
     handle,
+    handleSnapshot.triggerCount,
     inlineTriggerIds,
     surface,
   ])
 
-  const closeAll = useCallback(
-    () => controller.contextValue.actions.close(),
-    [controller.contextValue.actions],
+  const handleDrawerOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
+    ) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      controllerOnOpenChange(nextOpen, eventDetails)
+    },
+    [controllerOnOpenChange, disabled],
   )
 
   const handleSheetOpenChange = useCallback(
@@ -499,28 +365,34 @@ export function ResponsiveDropdownMenu<
       nextOpen: boolean,
       eventDetails: DialogPrimitive.Root.ChangeEventDetails,
     ) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
       drilldownController.handleSheetOpenChange(
         nextOpen,
         eventDetails,
-        controller.onOpenChange,
+        controllerOnOpenChange,
       )
     },
-    [controller.onOpenChange, drilldownController],
+    [controllerOnOpenChange, disabled, drilldownController],
   )
 
   const internalContextValue =
     useMemo<ResponsiveDropdownMenuInternalContextValue>(
       () => ({
         hasHandle: handle !== undefined,
+        disabled,
         registerInlineTrigger,
       }),
-      [handle, registerInlineTrigger],
+      [disabled, handle, registerInlineTrigger],
     )
 
   const renderedChildren = controller.renderPayloadChildren(children)
 
   const dropdownOpen =
     surface === "dropdown" && !canAnchorDropdown ? false : controller.open
+  const adaptedOpen = disabled ? false : controller.open
   const dropdownTriggerId =
     handle !== undefined ? resolvedDropdownAnchorId : controller.triggerId
 
@@ -530,8 +402,9 @@ export function ResponsiveDropdownMenu<
         <ResponsiveMenuProvider
           surface={surface}
           edge={edge}
-          open={surface === "dropdown" ? dropdownOpen : controller.open}
-          closeAll={closeAll}
+          open={surface === "dropdown" ? dropdownOpen : adaptedOpen}
+          loopFocus={loopFocus}
+          closeAll={closeOverlay}
           drilldownController={drilldownController}
         >
           {surface === "dropdown" ? (
@@ -541,7 +414,7 @@ export function ResponsiveDropdownMenu<
               onOpenChange={controller.onOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}
-              handle={menuHandle as MenuPrimitive.Handle<unknown> | undefined}
+              handle={menuHandle}
               triggerId={dropdownTriggerId}
               defaultTriggerId={defaultTriggerId}
               loopFocus={loopFocus}
@@ -555,17 +428,15 @@ export function ResponsiveDropdownMenu<
             </DropdownMenu>
           ) : surface === "drawer" ? (
             <Drawer
-              open={controller.open}
+              open={adaptedOpen}
               modal={controller.modal}
               swipeDirection={resolved.swipeDirection}
               showSwipeHandle={drawerProps?.showSwipeHandle}
               disablePointerDismissal={drawerProps?.disablePointerDismissal}
-              onOpenChange={controller.onOpenChange}
+              onOpenChange={handleDrawerOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}
-              handle={
-                drawerHandle as DrawerPrimitive.Handle<unknown> | undefined
-              }
+              handle={drawerHandle}
               triggerId={controller.triggerId}
               defaultTriggerId={defaultTriggerId}
               {...controller.snapPointsProps}
@@ -574,15 +445,13 @@ export function ResponsiveDropdownMenu<
             </Drawer>
           ) : (
             <Sheet
-              open={controller.open}
+              open={adaptedOpen}
               modal={controller.modal}
               disablePointerDismissal={sheetProps?.disablePointerDismissal}
               onOpenChange={handleSheetOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}
-              handle={
-                sheetHandle as DialogPrimitive.Handle<unknown> | undefined
-              }
+              handle={sheetHandle}
               triggerId={controller.triggerId}
               defaultTriggerId={defaultTriggerId}
             >
@@ -622,7 +491,7 @@ export interface ResponsiveDropdownMenuTriggerProps<Payload = unknown>
     >,
     ResponsiveDropdownMenuHoverProps {
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
-  readonly ref?: Ref<HTMLElement> | undefined
+  readonly ref?: Ref<HTMLButtonElement> | undefined
   readonly className?:
     | string
     | ((state: ResponsiveDropdownMenuTriggerState) => string | undefined)
@@ -633,10 +502,7 @@ export interface ResponsiveDropdownMenuTriggerProps<Payload = unknown>
     | undefined
   readonly render?:
     | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLElement>,
-        state: ResponsiveDropdownMenuTriggerState,
-      ) => ReactElement)
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuTriggerState>
     | undefined
 }
 
@@ -649,6 +515,7 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   handle: handleProp,
   id: idProp,
   payload,
+  disabled: disabledProp,
   openOnHover,
   delay,
   closeDelay,
@@ -662,7 +529,7 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     triggerId: effectiveId,
     triggerRef: mergedRef,
     isDetached,
-  } = useDetachedOverlayTrigger<Payload, HTMLElement>({
+  } = useDetachedOverlayTrigger<Payload, HTMLButtonElement>({
     handle: handleProp,
     id: idProp,
     payload,
@@ -679,171 +546,84 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     )
   }
 
-  const activeSurface: ResponsiveDropdownMenuSurface =
-    !isDetached &&
-    overlayContext !== null &&
-    isResponsiveDropdownMenuSurface(overlayContext.state.surface)
-      ? overlayContext.state.surface
-      : isResponsiveDropdownMenuSurface(detachedSnapshot.activeSurface)
-        ? detachedSnapshot.activeSurface
-        : "dropdown"
-  const activeEdge: EdgeDirection | undefined =
-    !isDetached && overlayContext !== null
-      ? overlayContext.state.edge
-      : undefined
+  const { surface: activeSurface, edge: activeEdge } =
+    resolveOverlayTriggerSurface({
+      isDetached,
+      overlayContext,
+      handleSnapshot: detachedSnapshot,
+      isSurface: isResponsiveDropdownMenuSurface,
+      fallbackSurface: "dropdown",
+    })
+
+  const effectiveDisabled = Boolean(
+    disabledProp || (!isDetached && internalContext?.disabled),
+  )
 
   if (activeSurface === "dropdown") {
-    const menuHandle = handleProp
-      ? handleProp.getPrimitiveHandle("dropdown", () =>
-          MenuPrimitive.createHandle<Payload>(),
-        )
-      : undefined
+    const menuHandle =
+      handleProp !== undefined
+        ? handleProp.getPrimitiveHandle("dropdown", () =>
+            MenuPrimitive.createHandle(),
+          )
+        : undefined
 
     return (
       <DropdownMenuTrigger
         ref={mergedRef}
         id={effectiveId}
-        handle={menuHandle as MenuPrimitive.Handle<unknown> | undefined}
+        handle={menuHandle}
         payload={payload}
+        disabled={effectiveDisabled}
         openOnHover={openOnHover}
         delay={delay}
         closeDelay={closeDelay}
         data-surface="dropdown"
-        {...(props as Omit<
-          MenuPrimitive.Trigger.Props,
-          | "ref"
-          | "id"
-          | "handle"
-          | "payload"
-          | "openOnHover"
-          | "delay"
-          | "closeDelay"
-        >)}
+        {...props}
       />
     )
   }
 
   if (activeSurface === "drawer") {
-    const drawerHandle = handleProp
-      ? handleProp.getPrimitiveHandle("drawer", () =>
-          DrawerPrimitive.createHandle<Payload>(),
-        )
-      : undefined
+    const drawerHandle =
+      handleProp !== undefined
+        ? handleProp.getPrimitiveHandle("drawer", () =>
+            DrawerPrimitive.createHandle(),
+          )
+        : undefined
 
     return (
       <DrawerTrigger
         ref={mergedRef}
         id={effectiveId}
-        handle={drawerHandle as DrawerPrimitive.Handle<unknown> | undefined}
+        handle={drawerHandle}
         payload={payload}
+        disabled={effectiveDisabled}
         data-surface="drawer"
         data-edge={activeEdge}
-        {...(props as Omit<
-          DrawerPrimitive.Trigger.Props,
-          "ref" | "id" | "handle" | "payload"
-        >)}
+        {...props}
       />
     )
   }
 
-  const sheetHandle = handleProp
-    ? handleProp.getPrimitiveHandle("sheet", () =>
-        DialogPrimitive.createHandle<Payload>(),
-      )
-    : undefined
+  const sheetHandle =
+    handleProp !== undefined
+      ? handleProp.getPrimitiveHandle("sheet", () =>
+          DialogPrimitive.createHandle(),
+        )
+      : undefined
 
   return (
     <SheetTrigger
       ref={mergedRef}
       id={effectiveId}
-      handle={sheetHandle as DialogPrimitive.Handle<unknown> | undefined}
+      handle={sheetHandle}
       payload={payload}
+      disabled={effectiveDisabled}
       data-surface="sheet"
       data-edge={activeEdge}
-      {...(props as Omit<
-        DialogPrimitive.Trigger.Props,
-        "ref" | "id" | "handle" | "payload"
-      >)}
+      {...props}
     />
   )
-}
-
-interface PartitionedActionSheetChildren {
-  readonly leading: ReactNode[]
-  readonly body: ReactNode[]
-  readonly trailing: ReactNode[]
-}
-
-function collectPartitionedChildren(
-  node: ReactNode,
-  buckets: PartitionedActionSheetChildren,
-): void {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      collectPartitionedChildren(item, buckets)
-    }
-    return
-  }
-  if (isValidElement(node)) {
-    if (node.type === Fragment) {
-      collectPartitionedChildren(
-        (node.props as { readonly children?: ReactNode }).children,
-        buckets,
-      )
-      return
-    }
-    if (
-      node.type === ResponsiveDropdownMenuHeader ||
-      node.type === ResponsiveDropdownMenuTitle ||
-      node.type === ResponsiveDropdownMenuDescription
-    ) {
-      buckets.leading.push(node)
-      return
-    }
-    if (
-      node.type === ResponsiveDropdownMenuFooter ||
-      node.type === ResponsiveDropdownMenuClose
-    ) {
-      buckets.trailing.push(node)
-      return
-    }
-  }
-  buckets.body.push(node)
-}
-
-function partitionActionSheetContentChildren(
-  children: ReactNode,
-): PartitionedActionSheetChildren {
-  const buckets: PartitionedActionSheetChildren = {
-    leading: [],
-    body: [],
-    trailing: [],
-  }
-  collectPartitionedChildren(children, buckets)
-  return buckets
-}
-
-function containsDropdownMenuTitle(node: ReactNode): boolean {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return false
-  }
-  if (Array.isArray(node)) {
-    return node.some((item) => containsDropdownMenuTitle(item))
-  }
-  if (isValidElement(node)) {
-    if (node.type === ResponsiveDropdownMenuTitle) {
-      return true
-    }
-    if (node.type === Fragment || node.type === ResponsiveDropdownMenuHeader) {
-      return containsDropdownMenuTitle(
-        (node.props as { readonly children?: ReactNode }).children,
-      )
-    }
-  }
-  return false
 }
 
 export interface ResponsiveDropdownMenuContentProps
@@ -861,23 +641,17 @@ export interface ResponsiveDropdownMenuContentProps
     | undefined
   readonly render?:
     | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLDivElement>,
-        state: ResponsiveDropdownMenuPopupState,
-      ) => ReactElement)
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuPopupState>
     | undefined
 }
 
 /**
  * Adaptive content container for `ResponsiveDropdownMenu`:
- * - `"dropdown"`: delegates to host `DropdownMenuContent` with positioning
- *   props (`align`, `alignOffset`, `side`, `sideOffset`).
- * - `"drawer"`: wraps host `DrawerContent` in `ResponsiveDrawerContentShell`
- *   with `ActionSheetList` and default `aria-label="Menu"` (superseded by
- *   WAI-ARIA AccName when `ResponsiveDropdownMenuTitle` mounts).
- * - `"sheet"`: renders `ResponsiveNonModalSheetContent` + single-portal
- *   `ActionSheetDrilldownProvider` + `ActionSheetList` with default
- *   `aria-label="Menu"`.
+ * - `"dropdown"`: delegates to host `DropdownMenuContent` with `w-auto`
+ *   (compensating upstream `shadcn-ui/ui#12330`) and positioning props.
+ * - `"drawer"` & `"sheet"`: delegates to `ActionSheetSurfaceContent` with
+ *   portal-backed leading/trailing chrome slots, `useTitleRegistry()` wiring,
+ *   and single-portal Sheet drill-down navigation.
  */
 export function ResponsiveDropdownMenuContent({
   align = "start",
@@ -897,14 +671,6 @@ export function ResponsiveDropdownMenuContent({
   ...props
 }: ResponsiveDropdownMenuContentProps) {
   const { state, meta } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const [mountedTitleCount, setMountedTitleCount] = useState(0)
-
-  const registerTitle = useCallback(() => {
-    setMountedTitleCount((count) => count + 1)
-    return () => {
-      setMountedTitleCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
 
   if (state.surface === "dropdown") {
     const dropdownAriaProps = {
@@ -923,9 +689,9 @@ export function ResponsiveDropdownMenuContent({
         sideOffset={sideOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={className}
-        style={style as MenuPrimitive.Popup.Props["style"]}
-        render={render as MenuPrimitive.Popup.Props["render"]}
+        className={cn("w-auto", className)}
+        style={style}
+        render={render}
         {...dropdownAriaProps}
         {...props}
       >
@@ -934,109 +700,24 @@ export function ResponsiveDropdownMenuContent({
     )
   }
 
-  const { leading, body, trailing } =
-    partitionActionSheetContentChildren(children)
-  const hasTitle = mountedTitleCount > 0 || containsDropdownMenuTitle(leading)
-  const resolvedAriaLabel =
-    ariaLabel !== undefined
-      ? ariaLabel
-      : ariaLabelledBy === undefined && !hasTitle
-        ? "Menu"
-        : undefined
-  const popupAriaProps = {
-    ...(resolvedAriaLabel !== undefined
-      ? { "aria-label": resolvedAriaLabel }
-      : {}),
-    ...(ariaLabelledBy !== undefined
-      ? { "aria-labelledby": ariaLabelledBy }
-      : {}),
-  }
-  const listAriaProps = {
-    ...(ariaLabelledBy !== undefined
-      ? { "aria-labelledby": ariaLabelledBy }
-      : { "aria-label": ariaLabel ?? "Menu" }),
-    ...(ariaLabel !== undefined && ariaLabelledBy !== undefined
-      ? { "aria-label": ariaLabel }
-      : {}),
-  }
-
-  if (state.surface === "drawer") {
-    const edge: EdgeDirection = state.edge ?? "bottom"
-    return (
-      <ResponsiveDropdownMenuTitleRegistryContext value={registerTitle}>
-        <ResponsiveDrawerContentShell
-          ref={ref}
-          edge={edge}
-          open={state.open}
-          componentName="ResponsiveDropdownMenu"
-          warnMissingAccessibleName={false}
-          innerDataSlot="responsive-dropdown-menu-inner"
-          initialFocus={initialFocus}
-          finalFocus={finalFocus}
-          className={className}
-          style={style as DrawerPrimitive.Popup.Props["style"]}
-          render={render as DrawerPrimitive.Popup.Props["render"]}
-          {...popupAriaProps}
-          {...props}
-        >
-          {leading}
-          <ResponsiveOverlayBody dataSlot="responsive-dropdown-menu-body">
-            <ActionSheetList className="p-2" {...listAriaProps}>
-              {body}
-            </ActionSheetList>
-          </ResponsiveOverlayBody>
-          {trailing}
-        </ResponsiveDrawerContentShell>
-      </ResponsiveDropdownMenuTitleRegistryContext>
-    )
-  }
-
-  const edge: EdgeDirection = state.edge ?? "right"
-  const needsSheetCloseClearance = leading.length === 0 && showCloseButton
-
   return (
-    <ResponsiveDropdownMenuTitleRegistryContext value={registerTitle}>
-      <ResponsiveNonModalSheetContent
-        ref={ref}
-        side={edge}
-        modal={state.modal}
-        showCloseButton={showCloseButton}
-        open={state.open}
-        componentName="ResponsiveDropdownMenu"
-        warnMissingAccessibleName={false}
-        data-surface="sheet"
-        data-edge={edge}
-        initialFocus={initialFocus}
-        finalFocus={finalFocus}
-        className={className}
-        style={style as DialogPrimitive.Popup.Props["style"]}
-        render={render as DialogPrimitive.Popup.Props["render"]}
-        {...popupAriaProps}
-        {...props}
-      >
-        <div
-          data-slot="responsive-dropdown-menu-inner"
-          data-edge={edge}
-          className={cn(
-            RESPONSIVE_OVERLAY_INNER_CLASS,
-            "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
-          )}
-        >
-          {leading}
-          <ActionSheetDrilldownProvider>
-            <ResponsiveOverlayBody dataSlot="responsive-dropdown-menu-body">
-              <ActionSheetList
-                className={cn("p-2", needsSheetCloseClearance && "pt-12")}
-                {...listAriaProps}
-              >
-                {body}
-              </ActionSheetList>
-            </ResponsiveOverlayBody>
-          </ActionSheetDrilldownProvider>
-          {trailing}
-        </div>
-      </ResponsiveNonModalSheetContent>
-    </ResponsiveDropdownMenuTitleRegistryContext>
+    <ActionSheetSurfaceContent
+      ref={ref}
+      showCloseButton={showCloseButton}
+      componentName="ResponsiveDropdownMenu"
+      innerDataSlot="responsive-dropdown-menu-inner"
+      bodyDataSlot="responsive-dropdown-menu-body"
+      initialFocus={initialFocus}
+      finalFocus={finalFocus}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      style={style}
+      render={render}
+      {...props}
+    >
+      {children}
+    </ActionSheetSurfaceContent>
   )
 }
 
@@ -1058,17 +739,7 @@ export function ResponsiveDropdownMenuGroup({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
-  return (
-    <ActionSheetGroup
-      data-surface={state.surface}
-      data-edge={edge}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetGroup className={className} {...props} />
 }
 
 export interface ResponsiveDropdownMenuLabelProps extends ComponentProps<"div"> {
@@ -1093,27 +764,26 @@ export function ResponsiveDropdownMenuLabel({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
-  return (
-    <ActionSheetLabel
-      data-surface={state.surface}
-      data-edge={edge}
-      inset={inset}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetLabel inset={inset} className={className} {...props} />
 }
 
 export interface ResponsiveDropdownMenuItemState {
   readonly disabled: boolean
 }
 
+export interface ResponsiveDropdownMenuSelectableItemState {
+  readonly checked: boolean
+  readonly disabled: boolean
+}
+
+export interface ResponsiveDropdownMenuSubTriggerState {
+  readonly open: boolean
+  readonly disabled: boolean
+}
+
 export interface ResponsiveDropdownMenuItemProps extends Omit<
-  ComponentProps<"div">,
-  "className" | "style" | "onClick" | "ref"
+  HTMLAttributes<HTMLElement>,
+  "className" | "style" | "onClick"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
   readonly inset?: boolean | undefined
@@ -1127,10 +797,7 @@ export interface ResponsiveDropdownMenuItemProps extends Omit<
   readonly style?: CSSProperties | undefined
   readonly render?:
     | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLElement>,
-        state: ResponsiveDropdownMenuItemState,
-      ) => ReactElement)
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuItemState>
     | undefined
 }
 
@@ -1149,11 +816,13 @@ export function ResponsiveDropdownMenuItem({
   ...props
 }: ResponsiveDropdownMenuItemProps) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const mergedRef = useMergedRefs(ref)
+  const elementRef = ref !== undefined ? mergedRef : undefined
 
   if (state.surface === "dropdown") {
     return (
       <DropdownMenuItem
-        ref={ref as Ref<HTMLDivElement> | undefined}
+        ref={elementRef}
         data-surface="dropdown"
         inset={inset}
         variant={variant}
@@ -1161,52 +830,34 @@ export function ResponsiveDropdownMenuItem({
         closeOnClick={closeOnClick}
         label={label}
         nativeButton={nativeButton}
-        onClick={onClick as MenuPrimitive.Item.Props["onClick"]}
+        onClick={onClick}
         className={className}
         style={style}
-        render={render as MenuPrimitive.Item.Props["render"]}
+        render={render}
         {...props}
       />
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetItem
-      ref={ref as Ref<HTMLButtonElement> | undefined}
-      data-surface={state.surface}
-      data-edge={edge}
+      ref={elementRef}
       inset={inset}
       variant={variant}
       disabled={disabled}
       closeOnClick={closeOnClick}
-      onClick={
-        onClick as ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-      }
+      onClick={onClick}
       className={className}
       style={style}
-      render={
-        render as
-          | ReactElement
-          | ((
-              props: HTMLAttributes<HTMLElement>,
-              state: ActionSheetItemState,
-            ) => ReactElement)
-          | undefined
-      }
-      {...(props as Omit<
-        ComponentProps<"button">,
-        "className" | "style" | "disabled" | "onClick" | "ref"
-      >)}
+      render={render}
+      {...props}
     />
   )
 }
 
 export interface ResponsiveDropdownMenuCheckboxItemProps extends Omit<
-  ComponentProps<"div">,
-  "onClick" | "ref"
+  HTMLAttributes<HTMLElement>,
+  "onClick"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
   readonly checked?: boolean | undefined
@@ -1225,6 +876,10 @@ export interface ResponsiveDropdownMenuCheckboxItemProps extends Omit<
   readonly label?: string | undefined
   readonly nativeButton?: boolean | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSelectableItemState>
+    | undefined
 }
 
 export function ResponsiveDropdownMenuCheckboxItem({
@@ -1239,27 +894,29 @@ export function ResponsiveDropdownMenuCheckboxItem({
   label,
   nativeButton,
   onClick,
+  render,
   ref,
   ...props
 }: ResponsiveDropdownMenuCheckboxItemProps) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const mergedRef = useMergedRefs(ref)
+  const elementRef = ref !== undefined ? mergedRef : undefined
 
   if (state.surface === "dropdown") {
     return (
       <DropdownMenuCheckboxItem
-        ref={ref as Ref<HTMLDivElement> | undefined}
+        ref={elementRef}
         data-surface="dropdown"
         checked={checked}
         defaultChecked={defaultChecked}
-        onCheckedChange={
-          onCheckedChange as MenuPrimitive.CheckboxItem.Props["onCheckedChange"]
-        }
+        onCheckedChange={onCheckedChange}
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={disabled}
         label={label}
         nativeButton={nativeButton}
-        onClick={onClick as MenuPrimitive.CheckboxItem.Props["onClick"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...props}
       >
@@ -1268,28 +925,19 @@ export function ResponsiveDropdownMenuCheckboxItem({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetCheckboxItem
-      ref={ref as Ref<HTMLButtonElement> | undefined}
-      data-surface={state.surface}
-      data-edge={edge}
+      ref={elementRef}
       checked={checked}
       defaultChecked={defaultChecked}
       onCheckedChange={onCheckedChange}
       closeOnClick={closeOnClick}
       inset={inset}
       disabled={disabled}
-      onClick={
-        onClick as ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-      }
+      onClick={onClick}
+      render={render}
       className={className}
-      {...(props as Omit<
-        ComponentProps<"button">,
-        "type" | "disabled" | "onClick" | "ref"
-      >)}
+      {...props}
     >
       {children}
     </ActionSheetCheckboxItem>
@@ -1326,9 +974,7 @@ export function ResponsiveDropdownMenuRadioGroup({
         data-surface="dropdown"
         value={value}
         defaultValue={defaultValue}
-        onValueChange={
-          onValueChange as MenuPrimitive.RadioGroup.Props["onValueChange"]
-        }
+        onValueChange={onValueChange}
         disabled={disabled}
         className={className}
         {...props}
@@ -1336,13 +982,8 @@ export function ResponsiveDropdownMenuRadioGroup({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetRadioGroup
-      data-surface={state.surface}
-      data-edge={edge}
       value={value}
       defaultValue={defaultValue}
       onValueChange={onValueChange}
@@ -1354,8 +995,8 @@ export function ResponsiveDropdownMenuRadioGroup({
 }
 
 export interface ResponsiveDropdownMenuRadioItemProps extends Omit<
-  ComponentProps<"div">,
-  "onClick" | "ref"
+  HTMLAttributes<HTMLElement>,
+  "onClick"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
   readonly value: string
@@ -1365,6 +1006,10 @@ export interface ResponsiveDropdownMenuRadioItemProps extends Omit<
   readonly label?: string | undefined
   readonly nativeButton?: boolean | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSelectableItemState>
+    | undefined
 }
 
 export function ResponsiveDropdownMenuRadioItem({
@@ -1377,15 +1022,18 @@ export function ResponsiveDropdownMenuRadioItem({
   label,
   nativeButton,
   onClick,
+  render,
   ref,
   ...props
 }: ResponsiveDropdownMenuRadioItemProps) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const mergedRef = useMergedRefs(ref)
+  const elementRef = ref !== undefined ? mergedRef : undefined
 
   if (state.surface === "dropdown") {
     return (
       <DropdownMenuRadioItem
-        ref={ref as Ref<HTMLDivElement> | undefined}
+        ref={elementRef}
         data-surface="dropdown"
         value={value}
         closeOnClick={closeOnClick}
@@ -1393,7 +1041,8 @@ export function ResponsiveDropdownMenuRadioItem({
         disabled={disabled}
         label={label}
         nativeButton={nativeButton}
-        onClick={onClick as MenuPrimitive.RadioItem.Props["onClick"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...props}
       >
@@ -1402,26 +1051,17 @@ export function ResponsiveDropdownMenuRadioItem({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetRadioItem
-      ref={ref as Ref<HTMLButtonElement> | undefined}
-      data-surface={state.surface}
-      data-edge={edge}
+      ref={elementRef}
       value={value}
       closeOnClick={closeOnClick}
       inset={inset}
       disabled={disabled}
-      onClick={
-        onClick as ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-      }
+      onClick={onClick}
+      render={render}
       className={className}
-      {...(props as Omit<
-        ComponentProps<"button">,
-        "type" | "value" | "disabled" | "onClick" | "ref"
-      >)}
+      {...props}
     >
       {children}
     </ActionSheetRadioItem>
@@ -1446,17 +1086,7 @@ export function ResponsiveDropdownMenuSeparator({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
-  return (
-    <ActionSheetSeparator
-      data-surface={state.surface}
-      data-edge={edge}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetSeparator className={className} {...props} />
 }
 
 export type ResponsiveDropdownMenuShortcutProps = ComponentProps<"span">
@@ -1484,18 +1114,7 @@ export function ResponsiveDropdownMenuShortcut({
     )
   }
 
-  if (state.surface === "drawer") {
-    return null
-  }
-
-  return (
-    <ActionSheetShortcut
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetShortcut className={className} {...props} />
 }
 
 export interface ResponsiveDropdownMenuSubProps extends Omit<
@@ -1535,9 +1154,7 @@ export function ResponsiveDropdownMenuSub({
       <DropdownMenuSub
         open={open}
         defaultOpen={defaultOpen}
-        onOpenChange={
-          onOpenChange as MenuPrimitive.SubmenuRoot.Props["onOpenChange"]
-        }
+        onOpenChange={onOpenChange}
         closeParentOnEsc={closeParentOnEsc}
         loopFocus={loopFocus}
         highlightItemOnHover={highlightItemOnHover}
@@ -1558,6 +1175,8 @@ export function ResponsiveDropdownMenuSub({
       title={title}
       open={open}
       defaultOpen={defaultOpen}
+      disabled={disabled}
+      loopFocus={loopFocus}
       onOpenChange={onOpenChange}
     >
       {children}
@@ -1566,8 +1185,8 @@ export function ResponsiveDropdownMenuSub({
 }
 
 export interface ResponsiveDropdownMenuSubTriggerProps extends Omit<
-  ComponentProps<"div">,
-  "onClick" | "ref"
+  HTMLAttributes<HTMLElement>,
+  "onClick"
 > {
   readonly ref?: Ref<HTMLElement> | undefined
   readonly inset?: boolean | undefined
@@ -1578,6 +1197,10 @@ export interface ResponsiveDropdownMenuSubTriggerProps extends Omit<
   readonly delay?: number | undefined
   readonly closeDelay?: number | undefined
   readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSubTriggerState>
+    | undefined
 }
 
 export function ResponsiveDropdownMenuSubTrigger({
@@ -1591,15 +1214,18 @@ export function ResponsiveDropdownMenuSubTrigger({
   delay,
   closeDelay,
   onClick,
+  render,
   ref,
   ...props
 }: ResponsiveDropdownMenuSubTriggerProps) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const mergedRef = useMergedRefs(ref)
+  const elementRef = ref !== undefined ? mergedRef : undefined
 
   if (state.surface === "dropdown") {
     return (
       <DropdownMenuSubTrigger
-        ref={ref as Ref<HTMLDivElement> | undefined}
+        ref={elementRef}
         data-surface="dropdown"
         inset={inset}
         disabled={disabled}
@@ -1608,7 +1234,8 @@ export function ResponsiveDropdownMenuSubTrigger({
         openOnHover={openOnHover}
         delay={delay}
         closeDelay={closeDelay}
-        onClick={onClick as MenuPrimitive.SubmenuTrigger.Props["onClick"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...props}
       >
@@ -1617,24 +1244,15 @@ export function ResponsiveDropdownMenuSubTrigger({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetSubTrigger
-      ref={ref as Ref<HTMLButtonElement> | undefined}
-      data-surface={state.surface}
-      data-edge={edge}
+      ref={elementRef}
       inset={inset}
       disabled={disabled}
-      onClick={
-        onClick as ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-      }
+      onClick={onClick}
+      render={render}
       className={className}
-      {...(props as Omit<
-        ComponentProps<"button">,
-        "type" | "disabled" | "onClick" | "ref"
-      >)}
+      {...props}
     >
       {children}
     </ActionSheetSubTrigger>
@@ -1684,14 +1302,9 @@ export function ResponsiveDropdownMenuSubContent({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
-
   return (
     <ActionSheetSubContent
       ref={ref}
-      data-surface={state.surface}
-      data-edge={edge}
       title={title}
       backLabel={backLabel}
       finalFocus={finalFocus}
@@ -1707,262 +1320,91 @@ export function ResponsiveDropdownMenuSubContent({
 // Opt-in Action Sheet Composition Helpers
 // ---------------------------------------------------------------------------
 
-export type ResponsiveDropdownMenuHeaderProps = ComponentProps<"div">
+export type ResponsiveDropdownMenuHeaderProps = Omit<
+  ActionSheetHeaderProps,
+  "surface" | "edge"
+>
 
-export function ResponsiveDropdownMenuHeader({
-  className,
-  ...props
-}: ResponsiveDropdownMenuHeaderProps) {
+export function ResponsiveDropdownMenuHeader(
+  props: ResponsiveDropdownMenuHeaderProps,
+) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
   if (state.surface === "dropdown") {
     return null
   }
-
-  if (state.surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetHeader {...props} />
 }
 
-export type ResponsiveDropdownMenuTitleProps = DrawerPrimitive.Title.Props
+export type ResponsiveDropdownMenuTitleProps = Omit<
+  ActionSheetTitleProps,
+  "surface" | "edge"
+>
 
-export function ResponsiveDropdownMenuTitle({
-  className,
-  ...props
-}: ResponsiveDropdownMenuTitleProps) {
+export function ResponsiveDropdownMenuTitle(
+  props: ResponsiveDropdownMenuTitleProps,
+) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const registerTitle = use(ResponsiveDropdownMenuTitleRegistryContext)
-
-  useIsomorphicLayoutEffect(() => {
-    if (state.surface === "dropdown" || registerTitle === null) {
-      return
-    }
-    return registerTitle()
-  }, [registerTitle, state.surface])
-
   if (state.surface === "dropdown") {
     return null
   }
-
-  if (state.surface === "drawer") {
-    return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <SheetTitle
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={className}
-      {...(props as DialogPrimitive.Title.Props)}
-    />
-  )
+  return <ActionSheetTitle {...props} />
 }
 
-export type ResponsiveDropdownMenuDescriptionProps =
-  DrawerPrimitive.Description.Props
+export type ResponsiveDropdownMenuDescriptionProps = Omit<
+  ActionSheetDescriptionProps,
+  "surface" | "edge"
+>
 
-export function ResponsiveDropdownMenuDescription({
-  className,
-  ...props
-}: ResponsiveDropdownMenuDescriptionProps) {
+export function ResponsiveDropdownMenuDescription(
+  props: ResponsiveDropdownMenuDescriptionProps,
+) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
   if (state.surface === "dropdown") {
     return null
   }
-
-  if (state.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={className}
-      {...(props as DialogPrimitive.Description.Props)}
-    />
-  )
+  return <ActionSheetDescription {...props} />
 }
 
-export type ResponsiveDropdownMenuFooterProps = ComponentProps<"div">
+export type ResponsiveDropdownMenuFooterProps = Omit<
+  ActionSheetFooterProps,
+  "surface" | "edge"
+>
 
-export function ResponsiveDropdownMenuFooter({
-  className,
-  ...props
-}: ResponsiveDropdownMenuFooterProps) {
+export function ResponsiveDropdownMenuFooter(
+  props: ResponsiveDropdownMenuFooterProps,
+) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
   if (state.surface === "dropdown") {
     return null
   }
-
-  if (state.surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={className}
-      {...props}
-    />
-  )
+  return <ActionSheetFooter {...props} />
 }
 
 export type ResponsiveDropdownMenuCloseProps = Omit<
-  DrawerPrimitive.Close.Props,
-  "onClick"
-> & {
-  readonly ref?: Ref<HTMLButtonElement> | undefined
-  readonly onClick?:
-    ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
-}
-
-function DropdownMenuCloseButton({
-  disabled,
-  onClick,
-  render,
-  type,
-  ref,
-  ...props
-}: Omit<ResponsiveDropdownMenuCloseProps, "nativeButton">) {
-  const menuContext = useOptionalResponsiveMenu()
-
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
-    if (disabled) {
-      event.preventDefault()
-      return
-    }
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      menuContext?.actions.closeAll()
-    }
-  }
-
-  const defaultButtonProps =
-    render === undefined
-      ? {
-          type: type ?? "button",
-          disabled,
-        }
-      : {
-          ...(type !== undefined ? { type } : {}),
-          ...(disabled !== undefined ? { disabled } : {}),
-        }
-
-  return useRender({
-    defaultTagName: "button",
-    render: render as useRender.ComponentProps<"button">["render"],
-    ref,
-    props: {
-      "data-slot": "responsive-dropdown-menu-close",
-      "data-surface": "dropdown",
-      ...defaultButtonProps,
-      ...(props as Omit<
-        ComponentProps<"button">,
-        "type" | "disabled" | "onClick" | "ref"
-      >),
-      onClick: handleClick,
-    },
-  })
-}
+  ActionSheetCloseProps,
+  "surface" | "edge"
+>
 
 /**
  * Dismiss button for `ResponsiveDropdownMenu`:
- * - `"dropdown"`: invokes `closeAll()` from `ResponsiveMenuContext`.
+ * - `"dropdown"`: delegates to `ActionSheetClose` (`closeAll()`, `nativeButton={false}` support).
  * - `"drawer"`: delegates to host `DrawerClose`.
  * - `"sheet"`: delegates to host `SheetClose`.
  */
-export function ResponsiveDropdownMenuClose({
-  disabled,
-  onClick,
-  render,
-  nativeButton,
-  type,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuCloseProps) {
+export function ResponsiveDropdownMenuClose(
+  props: ResponsiveDropdownMenuCloseProps,
+) {
   const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
 
   if (state.surface === "dropdown") {
     return (
-      <DropdownMenuCloseButton
-        ref={ref}
-        disabled={disabled}
-        onClick={onClick}
-        render={render}
-        type={type}
+      <ActionSheetClose
+        surface="dropdown"
+        data-slot="responsive-dropdown-menu-close"
         {...props}
       />
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerClose
-        ref={ref}
-        disabled={disabled}
-        onClick={onClick}
-        render={render}
-        nativeButton={nativeButton}
-        type={type}
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <SheetClose
-      ref={ref}
-      disabled={disabled}
-      onClick={onClick}
-      render={render}
-      nativeButton={nativeButton}
-      type={type}
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      {...(props as DialogPrimitive.Close.Props)}
-    />
-  )
+  return <ActionSheetClose {...props} />
 }

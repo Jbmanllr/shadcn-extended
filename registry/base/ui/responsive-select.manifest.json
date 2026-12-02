@@ -8,7 +8,7 @@
     "select",
     "drawer",
     "sheet",
-    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "separator",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/responsive-picker-frame"
