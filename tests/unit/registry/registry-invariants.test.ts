@@ -251,6 +251,75 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         `Expected capability isolation error for "${forbidden}"`,
       ).toBe(true)
     }
+
+    const asyncHookGraph = resolveTransitiveRegistryGraph(
+      "use-async-facet-items",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(asyncHookGraph.found).toBe(true)
+    expect(Array.from(asyncHookGraph.registryDependencies)).toEqual([
+      "facet-items",
+    ])
+    expect(asyncHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
+      false,
+    )
+    expect(asyncHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+      false,
+    )
+
+    const poisonedAsyncHook = [
+      {
+        name: "use-async-facet-items",
+        type: "registry:hook",
+        dependencies: ["@tanstack/react-query", "swr"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+          "Jbmanllr/shadcn-extended/faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/custom-ui-widget",
+        ],
+        files: [
+          {
+            path: "registry/base/hooks/use-async-facet-items.ts",
+            content: [
+              'import { Combobox } from "@base-ui/react/combobox"',
+              'import { Search } from "lucide-react"',
+              "export { Combobox, Search }",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "custom-ui-widget",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+
+    const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
+    for (const forbidden of [
+      "faceted-filter",
+      "responsive-faceted-filter",
+      "use-virtual-facet-list",
+      "responsive-overlay",
+      "custom-ui-widget",
+      "@base-ui/react/combobox",
+      "lucide-react",
+      "@tanstack/react-query",
+      "swr",
+    ]) {
+      expect(
+        asyncHookErrors.some(
+          (e) => e.includes("use-async-facet-items") && e.includes(forbidden),
+        ),
+        `Expected capability isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
   })
 
   it("extracts import specifiers via TypeScript AST without false positives in comments or strings", () => {
@@ -307,6 +376,20 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     expect(
       validateLayerImport(
         "registry/base/hooks/use-virtual-facet-list.ts",
+        "@/lib/facet-items",
+      ),
+    ).toBeNull()
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-async-facet-items.ts",
+        "@/components/ui/faceted-filter",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-async-facet-items.ts",
         "@/lib/facet-items",
       ),
     ).toBeNull()
