@@ -104,10 +104,12 @@ export {
   type ResponsiveSelectContextValue,
   type ResponsiveSelectProps,
   ResponsiveSelect,
+  type ResponsiveSelectTriggerState,
   type ResponsiveSelectTriggerProps,
   ResponsiveSelectTrigger,
   type ResponsiveSelectValueProps,
   ResponsiveSelectValue,
+  type ResponsiveSelectContentState,
   type ResponsiveSelectContentProps,
 } from "@/components/ui/responsive-select-core"
 
@@ -121,6 +123,7 @@ export {
  */
 export function ResponsiveSelectContent({
   className,
+  render,
   side = "bottom",
   sideOffset = 4,
   align = "center",
@@ -518,6 +521,7 @@ export function ResponsiveSelectContent({
       <ResponsiveSelectContentSlotsContext value={slotsContextValue}>
         <SelectContent
           ref={mergedNativePopupRef}
+          render={render}
           side={side}
           sideOffset={sideOffset}
           align={align}
@@ -596,6 +600,7 @@ export function ResponsiveSelectContent({
     return (
       <ResponsiveDrawerContentShell
         ref={mergedAdaptedPopupRef}
+        render={render}
         edge={edge}
         open={select.state.open}
         initialFocus={resolvedInitialFocus}
@@ -620,6 +625,7 @@ export function ResponsiveSelectContent({
   return (
     <ResponsiveNonModalSheetContent
       ref={mergedAdaptedPopupRef}
+      render={render}
       side={edge}
       modal={overlay.state.modal}
       showCloseButton={showCloseButton}
