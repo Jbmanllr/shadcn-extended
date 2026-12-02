@@ -9,7 +9,14 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Boundaries
 
 - Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- Build responsive components by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
+- Author registry code under `registry/base/` by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
+- Treat `src/components/ui/` as read-only stock `shadcn/ui` CLI output; never edit files there directly.
+
+## Verification
+
+- After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
+- Quick gate: `pnpm check:t1` (Prettier, ESLint with `@shadcn/lint`, `pnpm deslop`, `tsc`, `registry:validate`, `registry:check`, unit tests). Ready gate: `pnpm check:t2` (adds Playwright/axe `test:browser`, `registry:build`, `verify:cli`, `build`). Multi-style gate: `pnpm check:t3`.
+- Fix `deslop-please` findings from first principles along the unidirectional layers (`lib/` <- `hooks/` <- `ui/` <- `examples/`, `dev/` -> `registry/` -> `src/`); keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
 
 ## Agent skills
 
@@ -38,12 +45,3 @@ Before exploring the codebase, naming domain concepts, or proposing architectura
 ## shadcn/ui
 
 - Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](/Users/jb/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](/Users/jb/.agents/skills/shadcn-guardrails/SKILL.md).
-- After making UI changes, run `pnpm lint` (includes `@shadcn/lint`) and fix all errors.
-
-## Architecture & Code Structure
-
-- Run `pnpm deslop` ([`deslop-please`](https://github.com/deterministic-machines/deslop-please)) to check for sloppy module structure (`module-cycle`, `tangle`, `field-leak`, `shallow-module`, `wide-directory`, `long-file`).
-- Fix errors flagged by `deslop-please` from first principles rather than hiding them with mechanical moves or expanding `.deslop-please.allow`:
-  - `module-cycle` & `tangle`: clarify the intended layer of abstraction (`lib/` <- `hooks/` <- `ui/` <- `examples/`, `dev/` -> `registry/` -> `src/`).
-  - `field-leak` & `shallow-module`: hide internal details behind narrow interfaces rather than patching leaks one by one.
-  - `long-file` & `wide-directory`: split along cohesive domain boundaries; keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
