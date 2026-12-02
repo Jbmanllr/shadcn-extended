@@ -12,85 +12,26 @@ import {
   subscribeMediaQuery,
 } from "@/lib/media-query-store"
 import {
+  buildTransitionQueries,
   compileResponsiveTable,
   type Breakpoint,
+  type CompiledResponsiveTable,
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
 } from "@/lib/responsive-engine"
 
 export { ResponsiveProvider, type ResponsiveProviderProps }
 
-interface TransitionQuery {
-  readonly tier: string
-  readonly query: string
-}
-
-const EMPTY_TRANSITION_QUERIES: readonly TransitionQuery[] = Object.freeze([])
-
 function noop(): void {}
 
-function resolveBreakpointValue(
-  tier: string,
-  fallbackValue: string,
-  rootStyle: CSSStyleDeclaration | null,
-): string {
-  if (rootStyle !== null) {
-    const cssValue = rootStyle.getPropertyValue(`--breakpoint-${tier}`).trim()
-    if (cssValue.length > 0) {
-      return cssValue
-    }
-  }
-  return fallbackValue
-}
-
-function buildTransitionQueries(
-  transitions: readonly string[],
-  breakpoints: Readonly<Record<string, string>>,
-): readonly TransitionQuery[] {
-  if (transitions.length === 0) {
-    return EMPTY_TRANSITION_QUERIES
-  }
-
-  const rootStyle =
-    typeof window !== "undefined" &&
-    typeof document !== "undefined" &&
-    typeof window.getComputedStyle === "function"
-      ? window.getComputedStyle(document.documentElement)
-      : null
-
-  return transitions.map((tier) => {
-    const fallbackValue = breakpoints[tier] ?? "0px"
-    const minWidth = resolveBreakpointValue(tier, fallbackValue, rootStyle)
-    return {
-      tier,
-      query: `(min-width: ${minWidth})`,
-    }
-  })
-}
-
 /**
- * Resolves the active Surface and Edge Direction for the current viewport via a
- * single `useSyncExternalStore` subscription covering only `compiled.transitions`.
- *
- * Reads Tailwind CSS v4 `--breakpoint-*` custom properties lazily from `:root`
- * with fallback to configured `rem` defaults, returns referentially stable frozen
- * `ResolvedSurfaceVariant` snapshots on the client, and returns deterministic
- * `ssrBreakpoint` snapshots on the server.
+ * Subscribes to a pre-compiled `CompiledResponsiveTable` via a single
+ * `useSyncExternalStore` call covering only `compiled.transitions`.
  */
-export function useResponsiveSurface<
-  S extends string,
-  TBreakpoint extends string = Breakpoint,
->(
-  input: ResponsiveInput<S, TBreakpoint> | undefined,
-  nativeSurface: S,
-): ResolvedSurfaceVariant<S | "drawer"> {
+export function useCompiledResponsiveSurface<S extends string>(
+  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+): ResolvedSurfaceVariant<S> {
   const config = use(ResponsiveConfigContext)
-
-  const compiled = compileResponsiveTable<S, Readonly<Record<string, string>>>(
-    input,
-    nativeSurface,
-    config,
-  )
 
   const transitionQueries = useMemo(
     () => buildTransitionQueries(compiled.transitions, config.breakpoints),
@@ -116,7 +57,7 @@ export function useResponsiveSurface<
     [transitionQueries],
   )
 
-  const getSnapshot = useCallback((): ResolvedSurfaceVariant<S | "drawer"> => {
+  const getSnapshot = useCallback((): ResolvedSurfaceVariant<S> => {
     for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
       const entry = transitionQueries[i]
       if (entry !== undefined && getMediaQuerySnapshot(entry.query, false)) {
@@ -130,10 +71,51 @@ export function useResponsiveSurface<
   }, [compiled, transitionQueries])
 
   const getServerSnapshot = useCallback(
-    (): ResolvedSurfaceVariant<S | "drawer"> =>
+    (): ResolvedSurfaceVariant<S> =>
       compiled.table[config.ssrBreakpoint] ?? compiled.table.base,
     [compiled, config.ssrBreakpoint],
   )
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
+/**
+ * Resolves the active Surface and Edge Direction for the current viewport via a
+ * single `useSyncExternalStore` subscription covering only `compiled.transitions`.
+ *
+ * Reads Tailwind CSS v4 `--breakpoint-*` custom properties lazily from `:root`
+ * with fallback to configured `rem` defaults, returns referentially stable frozen
+ * `ResolvedSurfaceVariant` snapshots on the client, and returns deterministic
+ * `ssrBreakpoint` snapshots on the server.
+ */
+export function useResponsiveSurface<
+  S extends string,
+  TBreakpoint extends string = Breakpoint,
+>(
+  input: ResponsiveInput<S, TBreakpoint>,
+  nativeSurface: S,
+): ResolvedSurfaceVariant<S | "drawer">
+export function useResponsiveSurface<
+  S extends string,
+  TBreakpoint extends string = Breakpoint,
+>(
+  input: ResponsiveInput<S, TBreakpoint> | undefined,
+  nativeSurface: S,
+): ResolvedSurfaceVariant<S | "drawer" | "sheet">
+export function useResponsiveSurface<
+  S extends string,
+  TBreakpoint extends string = Breakpoint,
+>(
+  input: ResponsiveInput<S, TBreakpoint> | undefined,
+  nativeSurface: S,
+): ResolvedSurfaceVariant<S | "drawer" | "sheet"> {
+  const config = use(ResponsiveConfigContext)
+
+  const compiled = compileResponsiveTable<S, Readonly<Record<string, string>>>(
+    input,
+    nativeSurface,
+    config,
+  )
+
+  return useCompiledResponsiveSurface(compiled)
 }

@@ -1,11 +1,13 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   responsiveBreakpoints,
   responsiveConfig,
 } from "@/lib/responsive-config"
 import {
+  buildTransitionQueries,
   compileResponsiveTable,
+  resolveBreakpointValue,
   toDrawerSwipeDirection,
   toSheetSide,
   type EdgeDirection,
@@ -16,6 +18,10 @@ import {
   type ResponsiveModalProp,
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe("responsive-config defaults", () => {
   it("exports canonical Tailwind v4 breakpoints and zero-Provider defaults", () => {
@@ -441,5 +447,59 @@ describe("discriminated TypeScript contract", () => {
     expect(invalidDialogEdge).toBeDefined()
     expect(invalidPopoverEdge).toBeDefined()
     expect(invalidDropdownEdge).toBeDefined()
+  })
+
+  it("includes 'sheet' in compileResponsiveTable return type when input can be undefined", () => {
+    const customConfig: ResponsiveConfig = {
+      ...responsiveConfig,
+      defaultResponsive: { base: "drawer", sm: "sheet", md: "native" },
+    }
+    const maybeInput: ResponsiveInput<"dialog"> | undefined = undefined
+    const compiled = compileResponsiveTable(maybeInput, "dialog", customConfig)
+    const variant: ResolvedSurfaceVariant<"dialog" | "drawer" | "sheet"> =
+      compiled.table.sm
+
+    expect(variant).toEqual({ surface: "sheet", edge: "right" })
+  })
+})
+
+describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
+  it("caches :root --breakpoint-* CSS reads and invalidates when :root inline style changes", () => {
+    const cssVars: Record<string, string> = { "--breakpoint-md": "500px" }
+    const rootStyleObj = { cssText: "--breakpoint-md: 500px;" }
+    const fakeRoot = { style: rootStyleObj } as unknown as HTMLElement
+
+    const getPropertyValue = vi.fn((prop: string) => cssVars[prop] ?? "")
+    const getComputedStyle = vi.fn(
+      () => ({ getPropertyValue }) as unknown as CSSStyleDeclaration,
+    )
+
+    vi.stubGlobal("window", { getComputedStyle })
+    vi.stubGlobal("document", {
+      documentElement: fakeRoot,
+      styleSheets: { length: 1 },
+    })
+
+    const first = buildTransitionQueries(["md", "lg"], responsiveBreakpoints)
+    expect(first).toEqual([
+      { tier: "md", query: "(min-width: 500px)" },
+      { tier: "lg", query: "(min-width: 64rem)" },
+    ])
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+    expect(getPropertyValue).toHaveBeenCalledTimes(2)
+
+    // Repeated call reuses cached :root values with zero additional getComputedStyle / getPropertyValue calls.
+    const second = buildTransitionQueries(["md", "lg"], responsiveBreakpoints)
+    expect(second).toEqual(first)
+    expect(getComputedStyle).toHaveBeenCalledTimes(1)
+    expect(getPropertyValue).toHaveBeenCalledTimes(2)
+    expect(resolveBreakpointValue("md", "48rem")).toBe("500px")
+    expect(getPropertyValue).toHaveBeenCalledTimes(2)
+
+    // Updating :root inline style invalidates the cache immediately.
+    cssVars["--breakpoint-md"] = "600px"
+    rootStyleObj.cssText = "--breakpoint-md: 600px;"
+    expect(resolveBreakpointValue("md", "48rem")).toBe("600px")
+    expect(getComputedStyle).toHaveBeenCalledTimes(2)
   })
 })

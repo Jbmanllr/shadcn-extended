@@ -198,4 +198,32 @@ describe("media-query-store", () => {
     unsubB()
     expect(fake.getInstances(queryB)[0]!.removeCalls).toBe(1)
   })
+
+  it("isolates duplicate registrations of the same listener callback so unsubscribing one keeps the other active", () => {
+    const query = "(min-width: 48rem)"
+    const fake = createFakeMatchMedia({ [query]: false })
+    vi.stubGlobal("window", { matchMedia: fake.matchMedia })
+
+    const sharedListener = vi.fn()
+    const unsubFirst = subscribeMediaQuery(query, sharedListener)
+    const unsubSecond = subscribeMediaQuery(query, sharedListener)
+
+    const mql = fake.getInstances(query)[0]!
+    expect(mql.activeListenerCount).toBe(1)
+
+    mql.dispatchChange(true)
+    expect(sharedListener).toHaveBeenCalledTimes(2)
+
+    // Unsubscribing only the first registration must NOT drop the second.
+    unsubFirst()
+    expect(mql.removeCalls).toBe(0)
+    expect(mql.activeListenerCount).toBe(1)
+
+    mql.dispatchChange(false)
+    expect(sharedListener).toHaveBeenCalledTimes(3)
+
+    unsubSecond()
+    expect(mql.removeCalls).toBe(1)
+    expect(mql.activeListenerCount).toBe(0)
+  })
 })

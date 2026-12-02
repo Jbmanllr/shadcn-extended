@@ -35,33 +35,38 @@ function subscribeAnyHover(onStoreChange: () => void): () => void {
   return subscribeMediaQuery(ANY_HOVER_QUERY, onStoreChange)
 }
 
+function useBooleanMediaQuery(
+  query: string,
+  subscribeQuery: (onStoreChange: () => void) => () => void,
+  matchCapability: InputCapability,
+): boolean {
+  const { inputCapability, ssrInputCapability } = use(InputCapabilityContext)
+
+  const subscribe =
+    inputCapability !== undefined ? subscribeNoop : subscribeQuery
+
+  const getSnapshot = (): boolean => {
+    if (inputCapability !== undefined) {
+      return inputCapability === matchCapability
+    }
+    return getMediaQuerySnapshot(query, ssrInputCapability === matchCapability)
+  }
+
+  const getServerSnapshot = (): boolean =>
+    (inputCapability ?? ssrInputCapability) === matchCapability
+
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+}
+
 /**
  * Observes the primary pointing device's Input Capability (`"fine"` vs `"coarse"`)
  * via `(hover: hover) and (pointer: fine)`.
  * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
  */
 export function useInputCapability(): InputCapability {
-  const { inputCapability, ssrInputCapability } = use(InputCapabilityContext)
-
-  const subscribe =
-    inputCapability !== undefined ? subscribeNoop : subscribeFinePointer
-
-  const getSnapshot = (): InputCapability => {
-    if (inputCapability !== undefined) {
-      return inputCapability
-    }
-    return getMediaQuerySnapshot(
-      FINE_POINTER_QUERY,
-      ssrInputCapability === "fine",
-    )
-      ? "fine"
-      : "coarse"
-  }
-
-  const getServerSnapshot = (): InputCapability =>
-    inputCapability ?? ssrInputCapability
-
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return useBooleanMediaQuery(FINE_POINTER_QUERY, subscribeFinePointer, "fine")
+    ? "fine"
+    : "coarse"
 }
 
 /**
@@ -69,25 +74,11 @@ export function useInputCapability(): InputCapability {
  * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
  */
 export function useHasCoarsePointer(): boolean {
-  const { inputCapability, ssrInputCapability } = use(InputCapabilityContext)
-
-  const subscribe =
-    inputCapability !== undefined ? subscribeNoop : subscribeAnyCoarsePointer
-
-  const getSnapshot = (): boolean => {
-    if (inputCapability !== undefined) {
-      return inputCapability === "coarse"
-    }
-    return getMediaQuerySnapshot(
-      ANY_COARSE_POINTER_QUERY,
-      ssrInputCapability === "coarse",
-    )
-  }
-
-  const getServerSnapshot = (): boolean =>
-    (inputCapability ?? ssrInputCapability) === "coarse"
-
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return useBooleanMediaQuery(
+    ANY_COARSE_POINTER_QUERY,
+    subscribeAnyCoarsePointer,
+    "coarse",
+  )
 }
 
 /**
@@ -95,20 +86,5 @@ export function useHasCoarsePointer(): boolean {
  * Honors `ResponsiveProvider` `inputCapability` overrides and `ssrInputCapability` during SSR.
  */
 export function useHasAnyHover(): boolean {
-  const { inputCapability, ssrInputCapability } = use(InputCapabilityContext)
-
-  const subscribe =
-    inputCapability !== undefined ? subscribeNoop : subscribeAnyHover
-
-  const getSnapshot = (): boolean => {
-    if (inputCapability !== undefined) {
-      return inputCapability === "fine"
-    }
-    return getMediaQuerySnapshot(ANY_HOVER_QUERY, ssrInputCapability === "fine")
-  }
-
-  const getServerSnapshot = (): boolean =>
-    (inputCapability ?? ssrInputCapability) === "fine"
-
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+  return useBooleanMediaQuery(ANY_HOVER_QUERY, subscribeAnyHover, "fine")
 }

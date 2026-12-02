@@ -2,6 +2,8 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import {
+  PICKER_FOOTER_CLASS,
+  PICKER_SCROLL_BODY_CLASS,
   ResponsivePickerFooter,
   ResponsivePickerFrame,
   ResponsivePickerHeader,
@@ -98,5 +100,36 @@ describe("responsive-picker-frame pure logic and SSR", () => {
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain('data-edge="right"')
     expect(sheetHtml).toContain("max-h-dvh")
+  })
+
+  it("exports shared PICKER_SCROLL_BODY_CLASS and PICKER_FOOTER_CLASS zone constants applied by body and footer", () => {
+    expect(PICKER_SCROLL_BODY_CLASS).toContain("min-h-0")
+    expect(PICKER_SCROLL_BODY_CLASS).toContain("overflow-y-auto")
+    expect(PICKER_SCROLL_BODY_CLASS).toContain("overscroll-contain")
+    expect(PICKER_SCROLL_BODY_CLASS).toContain(
+      ":not(:has([data-picker-zone=footer]))",
+    )
+    expect(PICKER_SCROLL_BODY_CLASS).toContain("--drawer-keyboard-inset")
+    expect(PICKER_SCROLL_BODY_CLASS).toContain(
+      "env(safe-area-inset-bottom,0px)",
+    )
+
+    expect(PICKER_FOOTER_CLASS).toContain("shrink-0")
+    expect(PICKER_FOOTER_CLASS).toContain("--drawer-keyboard-inset")
+    expect(PICKER_FOOTER_CLASS).toContain("env(safe-area-inset-bottom,0px)")
+
+    const html = renderToString(
+      <ResponsivePickerFrame surface="drawer" edge="bottom">
+        <ResponsivePickerScrollBody>
+          <div>Body</div>
+        </ResponsivePickerScrollBody>
+        <ResponsivePickerFooter>
+          <div>Footer</div>
+        </ResponsivePickerFooter>
+      </ResponsivePickerFrame>,
+    )
+
+    expect(html).toContain(PICKER_SCROLL_BODY_CLASS)
+    expect(html).toContain(PICKER_FOOTER_CLASS)
   })
 })

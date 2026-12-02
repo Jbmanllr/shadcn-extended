@@ -1,12 +1,32 @@
+import { createElement } from "react"
+import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
+  ResponsiveFilterSliceItemContext,
+  ResponsiveFilterSliceItemProvider,
+  ResponsiveFiltersActionsContext,
+  ResponsiveFiltersContext,
+  ResponsiveFiltersMetaContext,
+  ResponsiveFiltersProvider,
+  ResponsiveFiltersStoreContext,
   areFilterRecordsEqual,
+  areFilterSliceValuesEqual,
   countActiveFilters,
+  countFilterSlice,
   createFacetItems,
   createFilterSliceAdapter,
+  createResponsiveFiltersStore,
+  deriveEmptyFilters,
   isFacetItemCollection,
+  resolveSliceEmptyValue,
+  useOptionalResponsiveFilterSlice,
+  useResponsiveFilterSlice,
+  useResponsiveFiltersActions,
+  useResponsiveFiltersMeta,
+  useResponsiveFiltersSelector,
   type FacetOption,
+  type FilterRecord,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
 } from "@/lib/responsive-filters-context"
@@ -311,5 +331,312 @@ describe("createFilterSliceAdapter", () => {
     expect(statusSlice.state.isEmpty).toBe(false)
     expect(prioritySlice.state.isDirty).toBe(true)
     expect(prioritySlice.state.isEmpty).toBe(false)
+  })
+})
+
+describe("FilterRecord interface compatibility, isDateRangeLike, and empty value derivation", () => {
+  interface PlainInterfaceFilters {
+    readonly status: readonly string[]
+    readonly query: string
+    readonly inStock: boolean
+    readonly minPrice: number | null
+    readonly range: { readonly from?: Date; readonly to?: Date }
+  }
+
+  it("accepts plain TypeScript interface filter models without Record<string, unknown> index signatures", () => {
+    const a: PlainInterfaceFilters = {
+      status: ["todo", "done"],
+      query: "bug",
+      inStock: true,
+      minPrice: 50,
+      range: { from: new Date("2026-06-01T00:00:00.000Z"), to: undefined },
+    }
+    const b: PlainInterfaceFilters = {
+      status: ["done", "todo"],
+      query: "bug",
+      inStock: true,
+      minPrice: 50,
+      range: { from: new Date("2026-06-01T00:00:00.000Z"), to: undefined },
+    }
+
+    expect(areFilterRecordsEqual(a, b)).toBe(true)
+    expect(countActiveFilters(a)).toBe(6)
+    expect(countActiveFilters(a, { mode: "facets" })).toBe(5)
+  })
+
+  it("does not misclassify plain objects with extra keys alongside from/to as DateRange", () => {
+    const filterA = { from: undefined, minPrice: 100 }
+    const filterB = { from: undefined, minPrice: 200 }
+
+    expect(countFilterSlice(filterA)).toBe(1)
+    expect(areFilterSliceValuesEqual(filterA, filterB)).toBe(false)
+    expect(
+      areFilterRecordsEqual({ custom: filterA }, { custom: filterB }),
+    ).toBe(false)
+  })
+
+  it("resolveSliceEmptyValue and deriveEmptyFilters preserve primitive and container types safely", () => {
+    expect(resolveSliceEmptyValue("search")).toBe("")
+    expect(resolveSliceEmptyValue(true)).toBe(false)
+    expect(resolveSliceEmptyValue(["a", "b"])).toEqual([])
+    const emptySet = resolveSliceEmptyValue(new Set(["a"]))
+    expect(emptySet).toBeInstanceOf(Set)
+    expect((emptySet as Set<unknown>).size).toBe(0)
+    expect(
+      resolveSliceEmptyValue({
+        from: new Date("2026-06-01T00:00:00.000Z"),
+        to: undefined,
+      }),
+    ).toEqual({ from: undefined, to: undefined })
+    expect(resolveSliceEmptyValue(null)).toBeNull()
+    expect(resolveSliceEmptyValue(undefined)).toBeUndefined()
+    expect(resolveSliceEmptyValue(42)).toBeUndefined()
+    expect(resolveSliceEmptyValue(42, 0)).toBe(0)
+    expect(resolveSliceEmptyValue(42, null)).toBeNull()
+    expect(
+      resolveSliceEmptyValue(new Date("2026-06-01T00:00:00.000Z")),
+    ).toBeUndefined()
+
+    expect(deriveEmptyFilters(undefined)).toEqual({})
+
+    const derived = deriveEmptyFilters({
+      status: ["todo"],
+      tags: new Set(["p1"]),
+      query: "urgent",
+      onlyMine: true,
+      minPrice: 100,
+      assignee: null,
+      dateRange: {
+        from: new Date("2026-06-01T00:00:00.000Z"),
+        to: new Date("2026-06-10T00:00:00.000Z"),
+      },
+    })
+
+    expect(derived.status).toEqual([])
+    expect(derived.tags).toBeInstanceOf(Set)
+    expect((derived.tags as Set<unknown>).size).toBe(0)
+    expect(derived.query).toBe("")
+    expect(derived.onlyMine).toBe(false)
+    expect(derived.minPrice).toBeUndefined()
+    expect(derived.assignee).toBeNull()
+    expect(derived.dateRange).toEqual({ from: undefined, to: undefined })
+    expect(countActiveFilters(derived)).toBe(0)
+  })
+})
+
+describe("ResponsiveFiltersProvider, split contexts, store selectors, and ResponsiveFilterSliceItemContext", () => {
+  interface HubModel {
+    readonly status: readonly string[]
+    readonly minScore: number | null
+  }
+
+  function makeHub(value: HubModel, committedValue: HubModel) {
+    const setFilter = vi.fn()
+    const clearFilter = vi.fn()
+    const resetFilter = vi.fn()
+    const commit = vi.fn(() => true)
+    const clearAll = vi.fn()
+    const resetAll = vi.fn()
+    const cancel = vi.fn()
+    const openFacet = vi.fn()
+    const closeFacet = vi.fn()
+    const StubShell = (_props: HubFacetShellProps) => null
+
+    const selectionCommit: SelectionCommitContextValue<HubModel> = {
+      state: {
+        value,
+        committedValue,
+        mode: "staged",
+        isDirty: !areFilterRecordsEqual(value, committedValue),
+        isEmpty: countActiveFilters(value) === 0,
+        canCommit: true,
+      },
+      actions: {
+        select: vi.fn(),
+        commit,
+        clear: clearAll,
+        reset: resetAll,
+        cancel,
+      },
+      meta: {
+        activeSurface: "drawer",
+        edge: "bottom",
+        hasVirtualKeyboardProvider: true,
+        dismissPolicy: "discard",
+        initialFocusRef: { current: null },
+        popupRef: { current: null },
+      },
+    }
+
+    const hub: ResponsiveFiltersContextValue<HubModel> = {
+      state: {
+        value,
+        committedValue,
+        mode: "staged",
+        isDirty: !areFilterRecordsEqual(value, committedValue),
+        isEmpty: countActiveFilters(value) === 0,
+        canCommit: true,
+        activeCount: countActiveFilters(value),
+        committedActiveCount: countActiveFilters(committedValue),
+        surface: "drawer",
+        edge: "bottom",
+        open: true,
+        activeFacet: "minScore",
+      },
+      actions: {
+        setFilter,
+        clearFilter,
+        resetFilter,
+        commit,
+        clearAll,
+        resetAll,
+        cancel,
+        openFacet,
+        closeFacet,
+      },
+      meta: {
+        HubFacetShell: StubShell,
+        selectionCommit,
+        hasHubState: true,
+        emptyFilters: { status: [], minScore: null },
+        dismissPolicy: "discard",
+      },
+    }
+
+    return { hub, spies: { setFilter, clearFilter, resetFilter } }
+  }
+
+  it("createResponsiveFiltersStore notifies subscribers only when snapshot reference changes", () => {
+    const { hub } = makeHub(
+      { status: ["todo"], minScore: 80 },
+      { status: ["todo"], minScore: null },
+    )
+    const store = createResponsiveFiltersStore(hub.state)
+    const listener = vi.fn()
+    const unsubscribe = store.subscribe(listener)
+
+    expect(store.getSnapshot()).toBe(hub.state)
+    expect(store.getServerSnapshot()).toBe(hub.state)
+
+    store.setSnapshot(hub.state)
+    expect(listener).not.toHaveBeenCalled()
+
+    const nextState = { ...hub.state, activeCount: 5 }
+    store.setSnapshot(nextState)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(store.getSnapshot()).toBe(nextState)
+
+    unsubscribe()
+    store.setSnapshot({ ...hub.state, activeCount: 6 })
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it("supports inheriting name & emptyValue via ResponsiveFilterSliceItemProvider and exposes split contexts", () => {
+    const { hub, spies } = makeHub(
+      { status: ["todo"], minScore: 80 },
+      { status: ["todo"], minScore: null },
+    )
+
+    let inheritedValue: number | null = null
+    let inheritedIsDirty = false
+    let selectedSurface = ""
+    let actionsMatched = false
+    let metaMatched = false
+    let optionalOutside: unknown = "unset"
+
+    function StandaloneProbe() {
+      optionalOutside = useOptionalResponsiveFilterSlice("status")
+      return null
+    }
+
+    function InheritedSliceProbe() {
+      const slice = useResponsiveFilterSlice<number | null>()
+      const surface = useResponsiveFiltersSelector<HubModel, string>(
+        (state) => state.surface,
+      )
+      const actions = useResponsiveFiltersActions<HubModel>()
+      const meta = useResponsiveFiltersMeta<HubModel>()
+
+      inheritedValue = slice.state.value
+      inheritedIsDirty = slice.state.isDirty
+      selectedSurface = surface
+      actionsMatched = actions.clearFilter === hub.actions.clearFilter
+      metaMatched = meta.dismissPolicy === hub.meta.dismissPolicy
+
+      slice.actions.clear()
+      return createElement("span", null, String(slice.state.value))
+    }
+
+    renderToString(createElement(StandaloneProbe))
+    expect(optionalOutside).toBeNull()
+
+    const html = renderToString(
+      createElement(
+        ResponsiveFiltersProvider<HubModel>,
+        { value: hub },
+        createElement(
+          ResponsiveFilterSliceItemProvider<number | null>,
+          { name: "minScore", emptyValue: null },
+          createElement(InheritedSliceProbe),
+        ),
+      ),
+    )
+
+    expect(html).toContain("80")
+    expect(inheritedValue).toBe(80)
+    expect(inheritedIsDirty).toBe(true)
+    expect(selectedSurface).toBe("drawer")
+    expect(actionsMatched).toBe(true)
+    expect(metaMatched).toBe(true)
+    expect(spies.clearFilter).toHaveBeenCalledWith("minScore", null)
+    expect(ResponsiveFilterSliceItemContext).toBeDefined()
+    expect(ResponsiveFiltersActionsContext).toBeDefined()
+    expect(ResponsiveFiltersMetaContext).toBeDefined()
+    expect(ResponsiveFiltersStoreContext).toBeDefined()
+  })
+
+  it("supports legacy raw ResponsiveFiltersContext fallback and throws clear errors when slice identity is missing", () => {
+    const { hub, spies } = makeHub(
+      { status: ["todo", "done"], minScore: null },
+      { status: ["todo"], minScore: null },
+    )
+
+    let statusCount = 0
+
+    function LegacySliceProbe() {
+      const slice = useResponsiveFilterSlice<HubModel, "status">("status")
+      statusCount = slice.state.value.length
+      slice.actions.clear()
+      return createElement("span", null, slice.state.value.join(","))
+    }
+
+    const html = renderToString(
+      createElement(
+        ResponsiveFiltersContext,
+        {
+          value: hub as unknown as ResponsiveFiltersContextValue<FilterRecord>,
+        },
+        createElement(LegacySliceProbe),
+      ),
+    )
+
+    expect(html).toContain("todo,done")
+    expect(statusCount).toBe(2)
+    expect(spies.clearFilter).toHaveBeenCalledWith("status", [])
+
+    function MissingItemContextProbe() {
+      useResponsiveFilterSlice<number | null>()
+      return null
+    }
+
+    expect(() =>
+      renderToString(
+        createElement(
+          ResponsiveFiltersProvider<HubModel>,
+          { value: hub },
+          createElement(MissingItemContextProbe),
+        ),
+      ),
+    ).toThrow(/ResponsiveFiltersItem/)
   })
 })

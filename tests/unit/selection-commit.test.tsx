@@ -7,10 +7,13 @@ import { describe, expect, it } from "vitest"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
+  SelectionCommitActionsContext,
   SelectionCommitApply,
   SelectionCommitCancel,
   SelectionCommitClear,
+  SelectionCommitContext,
   SelectionCommitFooter,
+  SelectionCommitMetaContext,
   SelectionCommitProvider,
   SelectionCommitReset,
   areDateRangesEqual,
@@ -18,7 +21,11 @@ import {
   areSetValuesEqual,
   areValuesEqual,
   resolveCommitMode,
+  useSelectionCommit,
+  useSelectionCommitActions,
+  useSelectionCommitMeta,
   type SelectionCommitContextValue,
+  type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 
 const rootDir = path.resolve(
@@ -226,7 +233,100 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(html).toContain("Appliquer")
   })
 
-  it("contains zero useEffect calls in selection-commit.tsx", () => {
+  it("applies 44px coarse-pointer touch targets across all four action buttons even on native surfaces", () => {
+    const base = createContext("staged")
+    const nativeCtx: SelectionCommitContextValue<string[]> = {
+      ...base,
+      meta: {
+        ...base.meta,
+        activeSurface: "native",
+        edge: undefined,
+        hasVirtualKeyboardProvider: false,
+      },
+    }
+
+    const html = renderToString(
+      <SelectionCommitProvider value={nativeCtx}>
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+
+    const coarseMinHeightMatches = html.match(/any-pointer-coarse:min-h-11/g)
+    expect(coarseMinHeightMatches).toHaveLength(4)
+  })
+
+  it("safely falls back to emptyValue when isControlled is true and value is undefined, and exposes setCommittedValue + split contexts", () => {
+    let captured: UseSelectionCommitResult<string[]> | null = null
+    let splitActionsMatches = false
+    let splitMetaMatches = false
+
+    function Probe() {
+      const commit = useSelectionCommit<string[]>({
+        value: undefined,
+        isControlled: true,
+        emptyValue: [],
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+      })
+      captured = commit
+      return (
+        <SelectionCommitProvider value={commit.contextValue}>
+          <SplitConsumer
+            expectedActions={commit.actions}
+            expectedMeta={commit.meta}
+          />
+        </SelectionCommitProvider>
+      )
+    }
+
+    function SplitConsumer({
+      expectedActions,
+      expectedMeta,
+    }: {
+      readonly expectedActions: SelectionCommitContextValue<string[]>["actions"]
+      readonly expectedMeta: SelectionCommitContextValue<string[]>["meta"]
+    }) {
+      const actions = useSelectionCommitActions<string[]>()
+      const meta = useSelectionCommitMeta()
+      splitActionsMatches = actions === expectedActions
+      splitMetaMatches = meta === expectedMeta
+      return <SelectionCommitCancel />
+    }
+
+    const html = renderToString(<Probe />)
+    expect(html).toContain('data-slot="selection-commit-cancel"')
+    expect(captured).not.toBeNull()
+    expect(captured!.state.committedValue).toEqual([])
+    expect(captured!.state.value).toEqual([])
+    expect(captured!.state.isEmpty).toBe(true)
+    expect(typeof captured!.setCommittedValue).toBe("function")
+    expect(splitActionsMatches).toBe(true)
+    expect(splitMetaMatches).toBe(true)
+    expect(SelectionCommitActionsContext).toBeDefined()
+    expect(SelectionCommitMetaContext).toBeDefined()
+  })
+
+  it("falls back cleanly to raw SelectionCommitContext when split contexts are not mounted", () => {
+    const html = renderToString(
+      <SelectionCommitContext
+        value={createContext("staged") as SelectionCommitContextValue}
+      >
+        <SelectionCommitFooter>
+          <SelectionCommitCancel>Dismiss</SelectionCommitCancel>
+          <SelectionCommitApply>Save</SelectionCommitApply>
+        </SelectionCommitFooter>
+      </SelectionCommitContext>,
+    )
+    expect(html).toContain("Dismiss")
+    expect(html).toContain("Save")
+  })
+
+  it("contains zero useEffect calls and zero unsafe valueProp casts in selection-commit.tsx", () => {
     const source = fs.readFileSync(
       path.join(rootDir, "registry/base/ui/selection-commit.tsx"),
       "utf8",
@@ -235,6 +335,7 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\/\/.*$/gm, "")
     expect(codeWithoutComments).not.toMatch(/\buse(?:Layout)?Effect\b/)
+    expect(codeWithoutComments).not.toContain("valueProp as T")
   })
 
   it("enforces strict capability isolation between responsive-picker-frame and selection-commit manifests", () => {

@@ -21,7 +21,7 @@
     }
   ],
   "categories": ["responsive", "overlay"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared overlay runtime wrapping unmodified host `Drawer`, `Sheet`, and `Button` primitives with zero icon-library dependency and zero menu code. Add `[data-slot=\"drawer-popup\"][data-ending-style] { transition-property: transform, opacity, filter; }` to your global stylesheet so Drawer close animations and `onOpenChangeComplete` never hang (upstream shadcn-ui/ui#12665).",
   "meta": {
     "base": "base",
     "tier": 1

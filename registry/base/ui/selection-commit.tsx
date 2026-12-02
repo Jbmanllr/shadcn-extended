@@ -173,9 +173,13 @@ export function areSetValuesEqual<T>(
     return true
   }
   if (a.length === 1) {
-    const firstA = a[0] as T
-    const firstB = b[0] as T
-    return isItemEqual ? isItemEqual(firstA, firstB) : Object.is(firstA, firstB)
+    for (const firstA of a) {
+      for (const firstB of b) {
+        return isItemEqual
+          ? isItemEqual(firstA, firstB)
+          : Object.is(firstA, firstB)
+      }
+    }
   }
 
   if (isItemEqual === undefined) {
@@ -193,15 +197,16 @@ export function areSetValuesEqual<T>(
   }
 
   const matched = new Uint8Array(b.length)
-  for (let i = 0; i < a.length; i += 1) {
-    const itemA = a[i] as T
+  for (const itemA of a) {
     let found = false
-    for (let j = 0; j < b.length; j += 1) {
-      if (matched[j] === 0 && isItemEqual(itemA, b[j] as T)) {
+    let j = 0
+    for (const itemB of b) {
+      if (matched[j] === 0 && isItemEqual(itemA, itemB)) {
         matched[j] = 1
         found = true
         break
       }
+      j += 1
     }
     if (!found) {
       return false
@@ -278,6 +283,28 @@ export interface UseSelectionCommitResult<
     nextOpen: boolean,
     details: SelectionCommitOpenChangeDetails,
   ) => void
+  /**
+   * Synchronizes the internal uncontrolled committed value and clears any
+   * active Staged Draft without invoking `onValueChange` (e.g. for native
+   * HTML `<form>` reset or external host picker synchronization).
+   */
+  readonly setCommittedValue: (next: T | ((prev: T) => T)) => void
+}
+
+function deriveCommitSnapshot<T>(
+  draft: DraftBuffer<T>,
+  committed: T,
+  resolvedMode: SelectionCommitMode,
+  isEqual: (a: T, b: T) => boolean,
+  isDraftValid: ((value: T) => boolean) | undefined,
+) {
+  const value: T = draft.active ? draft.value : committed
+  const isDirty = draft.active && !isEqual(draft.value, committed)
+  const canCommit = isDraftValid ? isDraftValid(value) : true
+  const mode: SelectionCommitMode =
+    draft.active && draft.staged && isDirty ? "staged" : resolvedMode
+
+  return { value, isDirty, canCommit, mode }
 }
 
 /**
@@ -287,6 +314,10 @@ export interface UseSelectionCommitResult<
  *   synchronously during render with zero effects.
  * - Transient immediate drafts (such as half-ranges) carry `staged: false` so
  *   they never trigger the latch or flash `SelectionCommitFooter`.
+ * - Tracks private draft/uncontrolled mirrors strictly inside event handlers so
+ *   `actions` and `handleOpenChange` stay referentially stable across Staged
+ *   Draft edits (preventing action-only consumers like `SelectionCommitCancel`
+ *   from re-rendering on every selection click).
  * - Handles `dismissPolicy` (`"discard"`, `"commit"`, `"prevent"`) and staged
  *   `item-press` cancellation inside `handleOpenChange`.
  */
@@ -313,14 +344,18 @@ export function useSelectionCommit<T>({
   popupRef: popupRefProp,
 }: UseSelectionCommitOptions<T>): UseSelectionCommitResult<T> {
   const isControlled = isControlledProp ?? valueProp !== undefined
+  const initialUncontrolledValue: T =
+    defaultValue !== undefined ? defaultValue : emptyValue
 
-  const [uncontrolledValue, setUncontrolledValue] = useState<T>(() =>
-    defaultValue !== undefined ? defaultValue : emptyValue,
+  const [uncontrolledValue, setUncontrolledValue] = useState<T>(
+    () => initialUncontrolledValue,
   )
   const [draftBuffer, setDraftBuffer] = useState<DraftBuffer<T>>(
     () => INACTIVE_DRAFT,
   )
 
+  const uncontrolledValueRef = useRef<T>(initialUncontrolledValue)
+  const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
   const internalInitialFocusRef = useRef<HTMLElement | null>(null)
   const internalPopupRef = useRef<HTMLElement | null>(null)
   const explicitCloseRef = useRef(false)
@@ -328,7 +363,11 @@ export function useSelectionCommit<T>({
   const initialFocusRef = initialFocusRefProp ?? internalInitialFocusRef
   const popupRef = popupRefProp ?? internalPopupRef
 
-  const committedValue: T = isControlled ? (valueProp as T) : uncontrolledValue
+  const controlledCommittedValue: T =
+    isControlled && valueProp !== undefined ? valueProp : emptyValue
+  const committedValue: T = isControlled
+    ? controlledCommittedValue
+    : uncontrolledValue
 
   const activeSurface = normalizeCommitSurface(surface)
   const resolvedMode = resolveCommitMode(
@@ -337,15 +376,24 @@ export function useSelectionCommit<T>({
     defaultCommitMode,
   )
 
-  const value: T = draftBuffer.active ? draftBuffer.value : committedValue
-  const isDirty =
-    draftBuffer.active && !isEqual(draftBuffer.value, committedValue)
+  const { value, isDirty, canCommit, mode } = deriveCommitSnapshot(
+    draftBuffer,
+    committedValue,
+    resolvedMode,
+    isEqual,
+    isDraftValid,
+  )
   const isEmpty = isEmptyProp ? isEmptyProp(value) : isEqual(value, emptyValue)
-  const canCommit = isDraftValid ? isDraftValid(value) : true
-  const mode: SelectionCommitMode =
-    draftBuffer.active && draftBuffer.staged && isDirty
-      ? "staged"
-      : resolvedMode
+
+  const updateDraftBuffer = useCallback((next: DraftBuffer<T>) => {
+    draftBufferRef.current = next
+    setDraftBuffer(next)
+  }, [])
+
+  const updateUncontrolledValue = useCallback((next: T) => {
+    uncontrolledValueRef.current = next
+    setUncontrolledValue(next)
+  }, [])
 
   const closeExplicitly = useCallback(() => {
     if (requestClose === undefined) {
@@ -359,33 +407,53 @@ export function useSelectionCommit<T>({
     }
   }, [requestClose])
 
+  const setCommittedValue = useCallback(
+    (next: T | ((prev: T) => T)) => {
+      updateDraftBuffer(INACTIVE_DRAFT)
+      if (!isControlled) {
+        const nextValue = isUpdater(next)
+          ? next(uncontrolledValueRef.current)
+          : next
+        updateUncontrolledValue(nextValue)
+      }
+    },
+    [isControlled, updateDraftBuffer, updateUncontrolledValue],
+  )
+
   const select = useCallback(
     (next: T | ((prev: T) => T)) => {
-      if (mode === "staged") {
-        setDraftBuffer((prevBuffer) => {
-          const baseValue = prevBuffer.active
-            ? prevBuffer.value
-            : committedValue
-          const nextValue = isUpdater(next) ? next(baseValue) : next
-          if (isEqual(nextValue, committedValue)) {
-            return INACTIVE_DRAFT
-          }
-          return {
-            active: true,
-            value: nextValue,
-            staged: true,
-          }
-        })
+      const currentDraft = draftBufferRef.current
+      const currentCommitted = isControlled
+        ? controlledCommittedValue
+        : uncontrolledValueRef.current
+      const snapshot = deriveCommitSnapshot(
+        currentDraft,
+        currentCommitted,
+        resolvedMode,
+        isEqual,
+        isDraftValid,
+      )
+
+      if (snapshot.mode === "staged") {
+        const nextValue = isUpdater(next) ? next(snapshot.value) : next
+        updateDraftBuffer(
+          isEqual(nextValue, currentCommitted)
+            ? INACTIVE_DRAFT
+            : {
+                active: true,
+                value: nextValue,
+                staged: true,
+              },
+        )
         return
       }
 
-      const baseValue = draftBuffer.active ? draftBuffer.value : committedValue
-      const nextValue = isUpdater(next) ? next(baseValue) : next
+      const nextValue = isUpdater(next) ? next(snapshot.value) : next
       const nextValid = isDraftValid ? isDraftValid(nextValue) : true
 
       if (!nextValid) {
-        setDraftBuffer(
-          isEqual(nextValue, committedValue)
+        updateDraftBuffer(
+          isEqual(nextValue, currentCommitted)
             ? INACTIVE_DRAFT
             : {
                 active: true,
@@ -396,10 +464,10 @@ export function useSelectionCommit<T>({
         return
       }
 
-      setDraftBuffer(INACTIVE_DRAFT)
-      if (!isEqual(nextValue, committedValue)) {
+      updateDraftBuffer(INACTIVE_DRAFT)
+      if (!isEqual(nextValue, currentCommitted)) {
         if (!isControlled) {
-          setUncontrolledValue(nextValue)
+          updateUncontrolledValue(nextValue)
         }
         onValueChange?.(nextValue)
       }
@@ -410,60 +478,87 @@ export function useSelectionCommit<T>({
     [
       closeExplicitly,
       closeOnImmediateSelect,
-      committedValue,
-      draftBuffer,
+      controlledCommittedValue,
       isControlled,
       isDraftValid,
       isEqual,
-      mode,
       onValueChange,
+      resolvedMode,
+      updateDraftBuffer,
+      updateUncontrolledValue,
     ],
   )
 
   const commit = useCallback((): boolean => {
-    if (!canCommit) {
+    const currentDraft = draftBufferRef.current
+    const currentCommitted = isControlled
+      ? controlledCommittedValue
+      : uncontrolledValueRef.current
+    const snapshot = deriveCommitSnapshot(
+      currentDraft,
+      currentCommitted,
+      resolvedMode,
+      isEqual,
+      isDraftValid,
+    )
+
+    if (!snapshot.canCommit) {
       return false
     }
-    if (isDirty) {
+    if (snapshot.isDirty) {
       if (!isControlled) {
-        setUncontrolledValue(value)
+        updateUncontrolledValue(snapshot.value)
       }
-      onValueChange?.(value)
+      onValueChange?.(snapshot.value)
     }
-    setDraftBuffer(INACTIVE_DRAFT)
+    updateDraftBuffer(INACTIVE_DRAFT)
     if (closeOnCommit) {
       closeExplicitly()
     }
     return true
   }, [
-    canCommit,
     closeExplicitly,
     closeOnCommit,
+    controlledCommittedValue,
     isControlled,
-    isDirty,
+    isDraftValid,
+    isEqual,
     onValueChange,
-    value,
+    resolvedMode,
+    updateDraftBuffer,
+    updateUncontrolledValue,
   ])
 
   const clear = useCallback(() => {
-    if (mode === "staged") {
-      setDraftBuffer(() => {
-        if (isEqual(emptyValue, committedValue)) {
-          return INACTIVE_DRAFT
-        }
-        return {
-          active: true,
-          value: emptyValue,
-          staged: true,
-        }
-      })
+    const currentDraft = draftBufferRef.current
+    const currentCommitted = isControlled
+      ? controlledCommittedValue
+      : uncontrolledValueRef.current
+    const snapshot = deriveCommitSnapshot(
+      currentDraft,
+      currentCommitted,
+      resolvedMode,
+      isEqual,
+      isDraftValid,
+    )
+
+    if (snapshot.mode === "staged") {
+      updateDraftBuffer(
+        isEqual(emptyValue, currentCommitted)
+          ? INACTIVE_DRAFT
+          : {
+              active: true,
+              value: emptyValue,
+              staged: true,
+            },
+      )
       return
     }
 
     const emptyValid = isDraftValid ? isDraftValid(emptyValue) : true
     if (!emptyValid) {
-      setDraftBuffer(
-        isEqual(emptyValue, committedValue)
+      updateDraftBuffer(
+        isEqual(emptyValue, currentCommitted)
           ? INACTIVE_DRAFT
           : {
               active: true,
@@ -474,34 +569,57 @@ export function useSelectionCommit<T>({
       return
     }
 
-    setDraftBuffer(INACTIVE_DRAFT)
-    if (!isEqual(emptyValue, committedValue)) {
+    updateDraftBuffer(INACTIVE_DRAFT)
+    if (!isEqual(emptyValue, currentCommitted)) {
       if (!isControlled) {
-        setUncontrolledValue(emptyValue)
+        updateUncontrolledValue(emptyValue)
       }
       onValueChange?.(emptyValue)
     }
   }, [
-    committedValue,
+    controlledCommittedValue,
     emptyValue,
     isControlled,
     isDraftValid,
     isEqual,
-    mode,
     onValueChange,
+    resolvedMode,
+    updateDraftBuffer,
+    updateUncontrolledValue,
   ])
 
   const reset = useCallback(() => {
-    setDraftBuffer(INACTIVE_DRAFT)
-  }, [])
+    updateDraftBuffer(INACTIVE_DRAFT)
+  }, [updateDraftBuffer])
 
   const cancel = useCallback(() => {
-    if (isDirty) {
-      onCancel?.(value)
+    const currentDraft = draftBufferRef.current
+    const currentCommitted = isControlled
+      ? controlledCommittedValue
+      : uncontrolledValueRef.current
+    const snapshot = deriveCommitSnapshot(
+      currentDraft,
+      currentCommitted,
+      resolvedMode,
+      isEqual,
+      isDraftValid,
+    )
+
+    if (snapshot.isDirty) {
+      onCancel?.(snapshot.value)
     }
-    setDraftBuffer(INACTIVE_DRAFT)
+    updateDraftBuffer(INACTIVE_DRAFT)
     closeExplicitly()
-  }, [closeExplicitly, isDirty, onCancel, value])
+  }, [
+    closeExplicitly,
+    controlledCommittedValue,
+    isControlled,
+    isDraftValid,
+    isEqual,
+    onCancel,
+    resolvedMode,
+    updateDraftBuffer,
+  ])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => {
@@ -512,60 +630,76 @@ export function useSelectionCommit<T>({
         return
       }
 
-      if (mode === "staged" && details.reason === "item-press") {
+      const currentDraft = draftBufferRef.current
+      const currentCommitted = isControlled
+        ? controlledCommittedValue
+        : uncontrolledValueRef.current
+      const snapshot = deriveCommitSnapshot(
+        currentDraft,
+        currentCommitted,
+        resolvedMode,
+        isEqual,
+        isDraftValid,
+      )
+
+      if (snapshot.mode === "staged" && details.reason === "item-press") {
         details.cancel()
         return
       }
 
-      if (mode === "immediate") {
-        if (draftBuffer.active) {
-          setDraftBuffer(INACTIVE_DRAFT)
+      if (snapshot.mode === "immediate") {
+        if (currentDraft.active) {
+          updateDraftBuffer(INACTIVE_DRAFT)
         }
         return
       }
 
       if (dismissPolicy === "prevent") {
-        if (isDirty && PREVENTABLE_DISMISS_REASONS.has(details.reason)) {
+        if (
+          snapshot.isDirty &&
+          PREVENTABLE_DISMISS_REASONS.has(details.reason)
+        ) {
           details.cancel()
           onDirtyDismissAttempt?.(details)
           return
         }
-        if (isDirty) {
-          onCancel?.(value, details)
+        if (snapshot.isDirty) {
+          onCancel?.(snapshot.value, details)
         }
-        setDraftBuffer(INACTIVE_DRAFT)
+        updateDraftBuffer(INACTIVE_DRAFT)
         return
       }
 
       if (dismissPolicy === "commit") {
-        if (isDirty && canCommit) {
+        if (snapshot.isDirty && snapshot.canCommit) {
           if (!isControlled) {
-            setUncontrolledValue(value)
+            updateUncontrolledValue(snapshot.value)
           }
-          onValueChange?.(value)
-        } else if (isDirty) {
-          onCancel?.(value, details)
+          onValueChange?.(snapshot.value)
+        } else if (snapshot.isDirty) {
+          onCancel?.(snapshot.value, details)
         }
-        setDraftBuffer(INACTIVE_DRAFT)
+        updateDraftBuffer(INACTIVE_DRAFT)
         return
       }
 
-      if (isDirty) {
-        onCancel?.(value, details)
+      if (snapshot.isDirty) {
+        onCancel?.(snapshot.value, details)
       }
-      setDraftBuffer(INACTIVE_DRAFT)
+      updateDraftBuffer(INACTIVE_DRAFT)
     },
     [
-      canCommit,
+      controlledCommittedValue,
       dismissPolicy,
-      draftBuffer.active,
       isControlled,
-      isDirty,
-      mode,
+      isDraftValid,
+      isEqual,
       onCancel,
       onDirtyDismissAttempt,
       onValueChange,
-      value,
+      resolvedMode,
+      updateDraftBuffer,
+      updateUncontrolledValue,
     ],
   )
 
@@ -619,11 +753,22 @@ export function useSelectionCommit<T>({
     meta,
     contextValue,
     handleOpenChange,
+    setCommittedValue,
   }
 }
 
 export const SelectionCommitContext =
   createContext<SelectionCommitContextValue | null>(null)
+
+export const SelectionCommitActionsContext =
+  createContext<SelectionCommitActions | null>(null)
+
+export const SelectionCommitMetaContext =
+  createContext<SelectionCommitMeta | null>(null)
+
+const SelectionCommitModeContext = createContext<SelectionCommitMode | null>(
+  null,
+)
 
 export interface SelectionCommitProviderProps<T = unknown> {
   readonly value: SelectionCommitContextValue<T>
@@ -636,7 +781,15 @@ export function SelectionCommitProvider<T = unknown>({
 }: SelectionCommitProviderProps<T>) {
   return (
     <SelectionCommitContext value={value as SelectionCommitContextValue}>
-      {children}
+      <SelectionCommitActionsContext
+        value={value.actions as SelectionCommitActions}
+      >
+        <SelectionCommitMetaContext value={value.meta}>
+          <SelectionCommitModeContext value={value.state.mode}>
+            {children}
+          </SelectionCommitModeContext>
+        </SelectionCommitMetaContext>
+      </SelectionCommitActionsContext>
     </SelectionCommitContext>
   )
 }
@@ -659,6 +812,59 @@ export function useOptionalSelectionCommitContext<
   return use(SelectionCommitContext) as SelectionCommitContextValue<T> | null
 }
 
+/**
+ * Reads only the stable `actions` slice of `SelectionCommitContext`, avoiding
+ * re-renders on Staged Draft value changes for action-only consumers (such as
+ * `SelectionCommitCancel`).
+ */
+export function useSelectionCommitActions<
+  T = unknown,
+>(): SelectionCommitActions<T> {
+  const actions = use(SelectionCommitActionsContext)
+  if (actions !== null) {
+    return actions as SelectionCommitActions<T>
+  }
+  const context = use(SelectionCommitContext)
+  if (context === null) {
+    throw new Error(
+      "useSelectionCommitActions must be used within a SelectionCommitProvider.",
+    )
+  }
+  return context.actions as SelectionCommitActions<T>
+}
+
+/**
+ * Reads only the `meta` slice of `SelectionCommitContext`, avoiding re-renders
+ * on Staged Draft value changes.
+ */
+export function useSelectionCommitMeta(): SelectionCommitMeta {
+  const meta = use(SelectionCommitMetaContext)
+  if (meta !== null) {
+    return meta
+  }
+  const context = use(SelectionCommitContext)
+  if (context === null) {
+    throw new Error(
+      "useSelectionCommitMeta must be used within a SelectionCommitProvider.",
+    )
+  }
+  return context.meta
+}
+
+function useSelectionCommitMode(): SelectionCommitMode {
+  const mode = use(SelectionCommitModeContext)
+  if (mode !== null) {
+    return mode
+  }
+  const context = use(SelectionCommitContext)
+  if (context === null) {
+    throw new Error(
+      "SelectionCommitFooter must be used within a SelectionCommitProvider.",
+    )
+  }
+  return context.state.mode
+}
+
 export interface SelectionCommitFooterProps extends ComponentProps<"div"> {
   readonly visibility?: "staged" | "always" | undefined
 }
@@ -676,9 +882,10 @@ export function SelectionCommitFooter({
   children,
   ...props
 }: SelectionCommitFooterProps) {
-  const { state, meta } = useSelectionCommitContext()
+  const mode = useSelectionCommitMode()
+  const meta = useSelectionCommitMeta()
 
-  if (visibility === "staged" && state.mode === "immediate") {
+  if (visibility === "staged" && mode === "immediate") {
     return null
   }
 
@@ -688,7 +895,7 @@ export function SelectionCommitFooter({
       data-picker-zone="footer"
       data-surface={meta.activeSurface}
       data-edge={meta.edge}
-      data-mode={state.mode}
+      data-mode={mode}
       className={cn(
         "flex shrink-0 items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
         "data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]",
@@ -718,150 +925,128 @@ export interface SelectionCommitActionButtonProps extends Omit<
   readonly className?: string | undefined
 }
 
-export function SelectionCommitApply({
-  variant = "default",
+const SELECTION_COMMIT_ACTION_BUTTON_CLASS =
+  "any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4"
+
+interface InternalSelectionCommitActionButtonProps extends SelectionCommitActionButtonProps {
+  readonly slot: string
+  readonly surface: SelectionCommitSurfaceKind
+  readonly onAction: () => void
+}
+
+function SelectionCommitActionButton({
+  slot,
+  surface,
+  onAction,
   type = "button",
-  disabled: disabledProp,
   onClick,
   className,
+  ...props
+}: InternalSelectionCommitActionButtonProps) {
+  const handleClick = (event: ActionButtonClickEvent) => {
+    onClick?.(event)
+    if (!event.defaultPrevented) {
+      onAction()
+    }
+  }
+
+  return (
+    <Button
+      data-slot={slot}
+      data-surface={surface}
+      type={type}
+      onClick={handleClick}
+      className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}
+      {...props}
+    />
+  )
+}
+
+export function SelectionCommitApply({
+  variant = "default",
+  disabled: disabledProp,
   children = "Apply",
   ...props
 }: SelectionCommitActionButtonProps) {
   const { state, actions, meta } = useSelectionCommitContext()
 
-  const handleClick = (event: ActionButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.commit()
-    }
-  }
-
   return (
-    <Button
-      data-slot="selection-commit-apply"
-      data-surface={meta.activeSurface}
+    <SelectionCommitActionButton
+      slot="selection-commit-apply"
+      surface={meta.activeSurface}
       variant={variant}
-      type={type}
       disabled={disabledProp ?? !state.canCommit}
-      onClick={handleClick}
-      className={cn(
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+      onAction={actions.commit}
       {...props}
     >
       {children}
-    </Button>
+    </SelectionCommitActionButton>
   )
 }
 
 export function SelectionCommitClear({
   variant = "ghost",
-  type = "button",
   disabled: disabledProp,
-  onClick,
-  className,
   children = "Clear",
   ...props
 }: SelectionCommitActionButtonProps) {
   const { state, actions, meta } = useSelectionCommitContext()
 
-  const handleClick = (event: ActionButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.clear()
-    }
-  }
-
   return (
-    <Button
-      data-slot="selection-commit-clear"
-      data-surface={meta.activeSurface}
+    <SelectionCommitActionButton
+      slot="selection-commit-clear"
+      surface={meta.activeSurface}
       variant={variant}
-      type={type}
       disabled={disabledProp ?? state.isEmpty}
-      onClick={handleClick}
-      className={cn(
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+      onAction={actions.clear}
       {...props}
     >
       {children}
-    </Button>
+    </SelectionCommitActionButton>
   )
 }
 
 export function SelectionCommitReset({
   variant = "ghost",
-  type = "button",
   disabled: disabledProp,
-  onClick,
-  className,
   children = "Reset",
   ...props
 }: SelectionCommitActionButtonProps) {
   const { state, actions, meta } = useSelectionCommitContext()
 
-  const handleClick = (event: ActionButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.reset()
-    }
-  }
-
   return (
-    <Button
-      data-slot="selection-commit-reset"
-      data-surface={meta.activeSurface}
+    <SelectionCommitActionButton
+      slot="selection-commit-reset"
+      surface={meta.activeSurface}
       variant={variant}
-      type={type}
       disabled={disabledProp ?? !state.isDirty}
-      onClick={handleClick}
-      className={cn(
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+      onAction={actions.reset}
       {...props}
     >
       {children}
-    </Button>
+    </SelectionCommitActionButton>
   )
 }
 
 export function SelectionCommitCancel({
   variant = "outline",
-  type = "button",
-  disabled: disabledProp,
-  onClick,
-  className,
+  disabled = false,
   children = "Cancel",
   ...props
 }: SelectionCommitActionButtonProps) {
-  const { actions, meta } = useSelectionCommitContext()
-
-  const handleClick = (event: ActionButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.cancel()
-    }
-  }
+  const actions = useSelectionCommitActions()
+  const meta = useSelectionCommitMeta()
 
   return (
-    <Button
-      data-slot="selection-commit-cancel"
-      data-surface={meta.activeSurface}
+    <SelectionCommitActionButton
+      slot="selection-commit-cancel"
+      surface={meta.activeSurface}
       variant={variant}
-      type={type}
-      disabled={disabledProp ?? false}
-      onClick={handleClick}
-      className={cn(
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+      disabled={disabled}
+      onAction={actions.cancel}
       {...props}
     >
       {children}
-    </Button>
+    </SelectionCommitActionButton>
   )
 }

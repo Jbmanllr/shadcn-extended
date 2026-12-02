@@ -120,8 +120,8 @@ function normalizeRawEntry(
     }
   }
   if (typeof raw === "object" && raw !== null && "surface" in raw) {
-    const surfaceValue = (raw as { readonly surface: unknown }).surface
-    const edgeValue = (raw as { readonly edge?: unknown }).edge
+    const surfaceValue = raw.surface
+    const edgeValue = "edge" in raw ? raw.edge : undefined
     if (typeof surfaceValue === "string") {
       return {
         surface: surfaceValue === "native" ? nativeSurface : surfaceValue,
@@ -195,12 +195,21 @@ export function compileResponsiveTable<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
 >(
+  input: ResponsiveInput<S, "base" | Extract<keyof TBreakpoints, string>>,
+  nativeSurface: S,
+  config?: ResponsiveConfig<TBreakpoints>,
+): CompiledResponsiveTable<S | "drawer", TBreakpoints>
+export function compileResponsiveTable<
+  S extends string,
+  TBreakpoints extends Readonly<Record<string, string>> =
+    typeof responsiveBreakpoints,
+>(
   input:
     | ResponsiveInput<S, "base" | Extract<keyof TBreakpoints, string>>
     | undefined,
   nativeSurface: S,
   config?: ResponsiveConfig<TBreakpoints>,
-): CompiledResponsiveTable<S | "drawer", TBreakpoints>
+): CompiledResponsiveTable<S | "drawer" | "sheet", TBreakpoints>
 export function compileResponsiveTable(
   input: ResponsiveInput<string, string> | undefined,
   nativeSurface: string,
@@ -217,9 +226,8 @@ export function compileResponsiveTable(
       edge: undefined,
     })
   } else {
-    const rawMap = effectiveInput as Readonly<Record<string, unknown>>
     for (const tier of allTiers) {
-      const normalized = normalizeRawEntry(rawMap[tier], nativeSurface)
+      const normalized = normalizeRawEntry(effectiveInput[tier], nativeSurface)
       if (normalized !== undefined) {
         normalizedByTier.set(tier, normalized)
       }
@@ -291,4 +299,124 @@ export function compileResponsiveTable(
   configCache.set(cacheKey, compiled)
 
   return compiled
+}
+
+export interface TransitionQuery {
+  readonly tier: string
+  readonly query: string
+}
+
+const EMPTY_TRANSITION_QUERIES: readonly TransitionQuery[] = Object.freeze([])
+
+interface RootBreakpointCacheEntry {
+  readonly getComputedStyleFn: typeof window.getComputedStyle
+  readonly inlineCssText: string
+  readonly styleSheetCount: number
+  readonly rootStyle: CSSStyleDeclaration
+  readonly values: Map<string, string>
+}
+
+let rootBreakpointCache: WeakMap<Element, RootBreakpointCacheEntry> | null =
+  null
+
+function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
+  if (
+    typeof window === "undefined" ||
+    typeof document === "undefined" ||
+    typeof window.getComputedStyle !== "function"
+  ) {
+    return null
+  }
+  const rootEl = document.documentElement
+  if (rootEl == null) {
+    return null
+  }
+  const inlineCssText =
+    typeof rootEl.style?.cssText === "string" ? rootEl.style.cssText : ""
+  const styleSheetCount =
+    typeof document.styleSheets?.length === "number"
+      ? document.styleSheets.length
+      : 0
+
+  if (rootBreakpointCache === null) {
+    rootBreakpointCache = new WeakMap()
+  }
+
+  const existing = rootBreakpointCache.get(rootEl)
+  if (
+    existing !== undefined &&
+    existing.getComputedStyleFn === window.getComputedStyle &&
+    existing.inlineCssText === inlineCssText &&
+    existing.styleSheetCount === styleSheetCount
+  ) {
+    return existing
+  }
+
+  const next: RootBreakpointCacheEntry = {
+    getComputedStyleFn: window.getComputedStyle,
+    inlineCssText,
+    styleSheetCount,
+    rootStyle: window.getComputedStyle(rootEl),
+    values: new Map(),
+  }
+  rootBreakpointCache.set(rootEl, next)
+  return next
+}
+
+/**
+ * Resolves a Breakpoint tier's CSS length from `:root` `--breakpoint-<tier>`
+ * custom properties (cached per `:root` inline style and stylesheet set on the
+ * client, zero mutable state on the server) with fallback to `fallbackValue`.
+ */
+export function resolveBreakpointValue(
+  tier: string,
+  fallbackValue: string,
+  rootStyle?: CSSStyleDeclaration | null,
+): string {
+  if (rootStyle !== undefined) {
+    if (rootStyle !== null) {
+      const cssValue = rootStyle.getPropertyValue(`--breakpoint-${tier}`).trim()
+      if (cssValue.length > 0) {
+        return cssValue
+      }
+    }
+    return fallbackValue
+  }
+
+  const cacheEntry = getRootBreakpointCacheEntry()
+  if (cacheEntry === null) {
+    return fallbackValue
+  }
+
+  let cached = cacheEntry.values.get(tier)
+  if (cached === undefined) {
+    cached = cacheEntry.rootStyle
+      .getPropertyValue(`--breakpoint-${tier}`)
+      .trim()
+    cacheEntry.values.set(tier, cached)
+  }
+
+  return cached.length > 0 ? cached : fallbackValue
+}
+
+/**
+ * Builds `(min-width: <length>)` transition media queries for a compiled
+ * Breakpoint transition list using cached `:root` `--breakpoint-*` lookups.
+ */
+export function buildTransitionQueries(
+  transitions: readonly string[],
+  breakpoints: Readonly<Record<string, string>>,
+): readonly TransitionQuery[] {
+  if (transitions.length === 0) {
+    return EMPTY_TRANSITION_QUERIES
+  }
+
+  return transitions.map((tier) => {
+    const fallbackValue = breakpoints[tier] ?? "0px"
+    const minWidth = resolveBreakpointValue(tier, fallbackValue)
+    return {
+      tier,
+      query: `(min-width: ${minWidth})`,
+    }
+  })
 }

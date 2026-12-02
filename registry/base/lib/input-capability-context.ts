@@ -4,6 +4,12 @@ import { createContext } from "react"
 
 export type InputCapability = "fine" | "coarse"
 
+/**
+ * Single source of truth for the deterministic SSR Input Capability default
+ * (`"fine"` | `"coarse"`), shared by `defaultInputCapabilityContext` and
+ * `responsiveConfig.ssrInputCapability` so edits apply with or without
+ * `<ResponsiveProvider>` while keeping this module a zero-dependency leaf.
+ */
 export const ssrInputCapability: InputCapability = "fine"
 
 export interface InputCapabilityContextValue {

@@ -1,6 +1,10 @@
+interface ListenerRegistration {
+  readonly callback: () => void
+}
+
 interface MediaQueryStoreEntry {
   readonly mql: MediaQueryList
-  readonly listeners: Set<() => void>
+  readonly listeners: Set<ListenerRegistration>
   readonly handleChange: () => void
 }
 
@@ -39,11 +43,11 @@ export function subscribeMediaQuery(
 
   if (entry === undefined) {
     const mql = window.matchMedia(query)
-    const listeners = new Set<() => void>()
+    const listeners = new Set<ListenerRegistration>()
     const handleChange = () => {
-      for (const callback of [...listeners]) {
-        if (listeners.has(callback)) {
-          callback()
+      for (const registration of [...listeners]) {
+        if (listeners.has(registration)) {
+          registration.callback()
         }
       }
     }
@@ -52,7 +56,8 @@ export function subscribeMediaQuery(
     stores.set(query, entry)
   }
 
-  entry.listeners.add(listener)
+  const registration: ListenerRegistration = { callback: listener }
+  entry.listeners.add(registration)
   let unsubscribed = false
   const activeEntry = entry
 
@@ -61,7 +66,7 @@ export function subscribeMediaQuery(
       return
     }
     unsubscribed = true
-    activeEntry.listeners.delete(listener)
+    activeEntry.listeners.delete(registration)
 
     if (activeEntry.listeners.size === 0) {
       activeEntry.mql.removeEventListener("change", activeEntry.handleChange)

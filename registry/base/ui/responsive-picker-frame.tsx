@@ -32,6 +32,39 @@ export function normalizePickerSurface(surface: string): PickerSurfaceKind {
 }
 
 /**
+ * Shared Tailwind class string for Zone 2 scrollable picker bodies inside
+ * `ResponsivePickerFrame` (including CSS-gated bottom safe-area and
+ * `--drawer-keyboard-inset` clearance when no Zone 3 footer mounts).
+ * Reused by `ResponsivePickerScrollBody`, `ResponsiveComboboxList`, and
+ * `ResponsiveCommandList` to avoid duplicating `:has([data-picker-zone=footer])`
+ * rules.
+ */
+export const PICKER_SCROLL_BODY_CLASS =
+  "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
+
+/**
+ * Shared Tailwind class string for Zone 3 sticky picker footers inside
+ * `ResponsivePickerFrame` (clearing `max(env(safe-area-inset-bottom, 0px),
+ * var(--drawer-keyboard-inset, 0px))` on bottom Drawers and
+ * `env(safe-area-inset-bottom, 0px)` on Sheets).
+ */
+export const PICKER_FOOTER_CLASS =
+  "shrink-0 group-[[data-surface=drawer][data-edge=bottom]]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-data-[surface=sheet]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
+
+function resolveTouchSafeInitialFocus(
+  targetRef: PickerInitialFocusTarget,
+  popupRef: RefObject<HTMLElement | null>,
+  interactionType: PickerInteractionType,
+): HTMLElement | null {
+  if (interactionType === "touch") {
+    return popupRef.current
+  }
+  const target =
+    typeof targetRef === "function" ? targetRef() : targetRef.current
+  return target ?? popupRef.current
+}
+
+/**
  * Unified touch-safe `initialFocus` factory for Base UI overlay popups:
  * - On `interactionType === "touch"`, focuses `popupRef` so mobile browsers do
  *   not automatically open the software keyboard before the user scans options.
@@ -42,14 +75,8 @@ export function createTouchSafeInitialFocus(
   targetRef: PickerInitialFocusTarget,
   popupRef: RefObject<HTMLElement | null>,
 ): PickerInitialFocusFn {
-  return (interactionType) => {
-    if (interactionType === "touch") {
-      return popupRef.current
-    }
-    const target =
-      typeof targetRef === "function" ? targetRef() : targetRef.current
-    return target ?? popupRef.current
-  }
+  return (interactionType) =>
+    resolveTouchSafeInitialFocus(targetRef, popupRef, interactionType)
 }
 
 /**
@@ -62,7 +89,7 @@ export function useTouchSafeInitialFocus(
 ): PickerInitialFocusFn {
   return useCallback(
     (interactionType: PickerInteractionType) =>
-      createTouchSafeInitialFocus(targetRef, popupRef)(interactionType),
+      resolveTouchSafeInitialFocus(targetRef, popupRef, interactionType),
     [popupRef, targetRef],
   )
 }
@@ -150,12 +177,7 @@ export function ResponsivePickerScrollBody({
       data-slot="responsive-picker-scroll-body"
       data-picker-zone="body"
       data-responsive-overlay-body=""
-      className={cn(
-        "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain",
-        "group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
-        "group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
-        className,
-      )}
+      className={cn(PICKER_SCROLL_BODY_CLASS, className)}
       {...props}
     />
   )
@@ -176,12 +198,7 @@ export function ResponsivePickerFooter({
     <div
       data-slot="responsive-picker-footer"
       data-picker-zone="footer"
-      className={cn(
-        "shrink-0",
-        "group-[[data-surface=drawer][data-edge=bottom]]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
-        "group-data-[surface=sheet]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
-        className,
-      )}
+      className={cn(PICKER_FOOTER_CLASS, className)}
       {...props}
     />
   )

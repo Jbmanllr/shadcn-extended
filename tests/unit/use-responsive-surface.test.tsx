@@ -3,7 +3,10 @@ import path from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  ResponsiveProvider,
+  useResponsiveConfig,
+} from "@/components/ui/responsive-provider"
 import {
   useHasAnyHover,
   useHasCoarsePointer,
@@ -136,6 +139,33 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(html).toContain('data-surface="drawer"')
     expect(html).toContain('data-edge="left"')
     expect(html).toContain('data-swipe="left"')
+  })
+
+  it("includes 'sheet' in useResponsiveSurface return type when input can be undefined and preserves parent config for structurally equal inline props", () => {
+    function ConfigAndSheetProbe() {
+      const config = useResponsiveConfig()
+      const maybeInput: ResponsiveInput<"dialog"> | undefined = undefined
+      const resolved = useResponsiveSurface(maybeInput, "dialog")
+      return (
+        <output
+          data-surface={resolved.surface}
+          data-same-config={String(config === responsiveConfig)}
+        />
+      )
+    }
+
+    const html = renderToString(
+      <ResponsiveProvider
+        breakpoints={{ ...responsiveConfig.breakpoints }}
+        defaultResponsive="md"
+      >
+        <ConfigAndSheetProbe />
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('data-surface="dialog"')
+    // Structurally identical inline breakpoints preserve the default config reference directly.
+    expect(html).toContain('data-same-config="true"')
   })
 
   it("declares exact capability-scoped registry dependencies without coupling to use-input-capability or drawer", () => {

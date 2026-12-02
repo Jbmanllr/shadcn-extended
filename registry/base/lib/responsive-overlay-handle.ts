@@ -1,11 +1,15 @@
 import { useSyncExternalStore, type ReactNode } from "react"
 
+import type { EdgeDirection } from "@/lib/responsive-engine"
+
 export interface ResponsiveOverlayHandleSnapshot<Payload = unknown> {
   readonly open: boolean
   readonly payload: Payload | undefined
   readonly activeTriggerId: string | null
   readonly openedWithoutTrigger: boolean
   readonly activeSurface: string | null
+  readonly activeEdge: EdgeDirection | null
+  readonly triggerCount: number
 }
 
 export interface ResponsiveOverlayTriggerEntry<Payload = unknown> {
@@ -65,15 +69,19 @@ export interface ResponsiveOverlayHandle<Payload = unknown> {
    */
   getPrimitiveHandle<THandle>(key: string, factory: () => THandle): THandle
   /**
-   * Records the currently mounted Surface key so detached triggers stay in sync.
+   * Records the currently mounted Surface key (and optional Edge Direction)
+   * so detached triggers stay in sync.
    */
-  setActiveSurface(surface: string | null): void
+  setActiveSurface(surface: string | null, edge?: EdgeDirection | null): void
   /**
    * Synchronizes state transitions initiated by the mounted overlay root.
    */
   syncState(
     next: Partial<
-      Omit<ResponsiveOverlayHandleSnapshot<Payload>, "activeSurface">
+      Omit<
+        ResponsiveOverlayHandleSnapshot<Payload>,
+        "activeSurface" | "activeEdge" | "triggerCount"
+      >
     >,
   ): void
   /**
@@ -119,6 +127,8 @@ const EMPTY_HANDLE_SNAPSHOT: ResponsiveOverlayHandleSnapshot<never> =
     activeTriggerId: null,
     openedWithoutTrigger: false,
     activeSurface: null,
+    activeEdge: null,
+    triggerCount: 0,
   })
 
 function noop(): void {}
@@ -128,7 +138,7 @@ function noopSubscribe(): () => void {
 }
 
 function getEmptySnapshot<Payload>(): ResponsiveOverlayHandleSnapshot<Payload> {
-  return EMPTY_HANDLE_SNAPSHOT as ResponsiveOverlayHandleSnapshot<Payload>
+  return EMPTY_HANDLE_SNAPSHOT
 }
 
 function snapshotsEqual<Payload>(
@@ -140,7 +150,9 @@ function snapshotsEqual<Payload>(
     Object.is(a.payload, b.payload) &&
     a.activeTriggerId === b.activeTriggerId &&
     a.openedWithoutTrigger === b.openedWithoutTrigger &&
-    a.activeSurface === b.activeSurface
+    a.activeSurface === b.activeSurface &&
+    a.activeEdge === b.activeEdge &&
+    a.triggerCount === b.triggerCount
   )
 }
 
@@ -159,6 +171,8 @@ export function createResponsiveOverlayHandle<
       activeTriggerId: null,
       openedWithoutTrigger: false,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 0,
     })
 
   let snapshot: ResponsiveOverlayHandleSnapshot<Payload> = serverSnapshot
@@ -186,6 +200,12 @@ export function createResponsiveOverlayHandle<
         patch.activeSurface !== undefined
           ? patch.activeSurface
           : snapshot.activeSurface,
+      activeEdge:
+        patch.activeEdge !== undefined ? patch.activeEdge : snapshot.activeEdge,
+      triggerCount:
+        patch.triggerCount !== undefined
+          ? patch.triggerCount
+          : snapshot.triggerCount,
     })
 
     if (snapshotsEqual(snapshot, next)) {
@@ -193,8 +213,10 @@ export function createResponsiveOverlayHandle<
     }
 
     snapshot = next
-    for (const listener of listeners) {
-      listener()
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
     }
   }
 
@@ -301,13 +323,22 @@ export function createResponsiveOverlayHandle<
       return created
     },
 
-    setActiveSurface(surface: string | null): void {
-      commit({ activeSurface: surface })
+    setActiveSurface(
+      surface: string | null,
+      edge: EdgeDirection | null = null,
+    ): void {
+      commit({
+        activeSurface: surface,
+        activeEdge: surface === null ? null : edge,
+      })
     },
 
     syncState(
       next: Partial<
-        Omit<ResponsiveOverlayHandleSnapshot<Payload>, "activeSurface">
+        Omit<
+          ResponsiveOverlayHandleSnapshot<Payload>,
+          "activeSurface" | "activeEdge" | "triggerCount"
+        >
       >,
     ): void {
       commit(next)
@@ -326,10 +357,16 @@ export function createResponsiveOverlayHandle<
             : (previous?.element ?? null),
       }
       triggers.set(triggerId, record)
+      if (triggers.size !== snapshot.triggerCount) {
+        commit({ triggerCount: triggers.size })
+      }
 
       return () => {
         if (triggers.get(triggerId) === record) {
           triggers.delete(triggerId)
+          if (triggers.size !== snapshot.triggerCount) {
+            commit({ triggerCount: triggers.size })
+          }
         }
       }
     },

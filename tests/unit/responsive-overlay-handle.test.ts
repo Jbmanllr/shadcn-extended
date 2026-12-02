@@ -29,6 +29,8 @@ describe("createResponsiveOverlayHandle", () => {
       activeTriggerId: null,
       openedWithoutTrigger: false,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 0,
     })
     expect(Object.isFrozen(snapshot)).toBe(true)
     expect(serverSnapshot).toEqual(snapshot)
@@ -47,6 +49,8 @@ describe("createResponsiveOverlayHandle", () => {
     const cleanupRow2 = handle.registerTrigger("row-2", {
       payload: { rowId: "r2" },
     })
+    expect(handle.getSnapshot().triggerCount).toBe(2)
+    expect(listener).toHaveBeenCalledTimes(2)
 
     // Open by trigger id -> reads registered payload, marks trigger-associated
     handle.open("row-1")
@@ -57,8 +61,10 @@ describe("createResponsiveOverlayHandle", () => {
       activeTriggerId: "row-1",
       openedWithoutTrigger: false,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 2,
     })
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(3)
 
     // Switch trigger while open -> updates activeTriggerId and payload
     handle.open("row-2")
@@ -68,8 +74,10 @@ describe("createResponsiveOverlayHandle", () => {
       activeTriggerId: "row-2",
       openedWithoutTrigger: false,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 2,
     })
-    expect(listener).toHaveBeenCalledTimes(2)
+    expect(listener).toHaveBeenCalledTimes(4)
 
     // Open with explicit payload without trigger
     handle.openWithPayload({ rowId: "imperative" })
@@ -79,8 +87,10 @@ describe("createResponsiveOverlayHandle", () => {
       activeTriggerId: null,
       openedWithoutTrigger: true,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 2,
     })
-    expect(listener).toHaveBeenCalledTimes(3)
+    expect(listener).toHaveBeenCalledTimes(5)
 
     // Open with null trigger -> clears trigger association and payload
     handle.open(null)
@@ -90,28 +100,32 @@ describe("createResponsiveOverlayHandle", () => {
       activeTriggerId: null,
       openedWithoutTrigger: true,
       activeSurface: null,
+      activeEdge: null,
+      triggerCount: 2,
     })
-    expect(listener).toHaveBeenCalledTimes(4)
+    expect(listener).toHaveBeenCalledTimes(6)
 
     // Close -> marks closed and stays deterministic on repeated close()
     handle.close()
     expect(handle.isOpen).toBe(false)
     expect(handle.getSnapshot().open).toBe(false)
-    expect(listener).toHaveBeenCalledTimes(5)
+    expect(listener).toHaveBeenCalledTimes(7)
 
     handle.close()
-    expect(listener).toHaveBeenCalledTimes(5)
+    expect(listener).toHaveBeenCalledTimes(7)
 
     // Server snapshot stays closed even while client store is open
     handle.openWithPayload({ rowId: "still-closed-on-server" })
     expect(handle.getServerSnapshot().open).toBe(false)
     expect(handle.getServerSnapshot().payload).toBeUndefined()
+    expect(handle.getServerSnapshot().triggerCount).toBe(0)
 
     unsubscribe()
     cleanupRow1()
     cleanupRow2()
     expect(handle.getTrigger("row-1")).toBeUndefined()
     expect(handle.getTrigger("row-2")).toBeUndefined()
+    expect(handle.getSnapshot().triggerCount).toBe(0)
   })
 
   it("allocates private per-Surface primitive handles lazily and caches them by Surface key", () => {
@@ -182,5 +196,36 @@ describe("createResponsiveOverlayHandle", () => {
     handle.close()
     expect(handle.isOpen).toBe(false)
     detachFallback()
+  })
+
+  it("tracks activeEdge alongside activeSurface and snapshots listeners safely during notification", () => {
+    const handle = createResponsiveOverlayHandle<string>()
+    const calls: string[] = []
+    const secondRef: { unsub?: () => void } = {}
+
+    const unsubFirst = handle.subscribe(() => {
+      calls.push("first")
+      // Unsubscribing a sibling listener during notification must not throw or notify removed sibling.
+      secondRef.unsub?.()
+    })
+    secondRef.unsub = handle.subscribe(() => {
+      calls.push("second")
+    })
+    const unsubThird = handle.subscribe(() => {
+      calls.push("third")
+    })
+
+    handle.setActiveSurface("drawer", "bottom")
+    expect(handle.getSnapshot().activeSurface).toBe("drawer")
+    expect(handle.getSnapshot().activeEdge).toBe("bottom")
+    expect(calls).toEqual(["first", "third"])
+
+    // Switching to non-edge surface clears activeEdge to null.
+    handle.setActiveSurface("dialog")
+    expect(handle.getSnapshot().activeSurface).toBe("dialog")
+    expect(handle.getSnapshot().activeEdge).toBeNull()
+
+    unsubFirst()
+    unsubThird()
   })
 })

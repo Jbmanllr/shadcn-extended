@@ -4,7 +4,7 @@
   "title": "Responsive Engine",
   "description": "Zero-dependency pure TypeScript Breakpoint Resolution Cascade engine, bijective Edge Direction mappers, and editable responsive configuration for shadcn-extended Base UI components.",
   "dependencies": [],
-  "registryDependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/input-capability-context"],
   "files": [
     {
       "path": "registry/base/lib/responsive-config.ts",

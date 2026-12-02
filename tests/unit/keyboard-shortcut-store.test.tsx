@@ -58,10 +58,12 @@ function createFakeWindow() {
 
   function dispatchKeyDown(init: {
     key: string
+    code?: string
     metaKey?: boolean
     ctrlKey?: boolean
     altKey?: boolean
     shiftKey?: boolean
+    repeat?: boolean
     isComposing?: boolean
     keyCode?: number
     defaultPrevented?: boolean
@@ -75,10 +77,12 @@ function createFakeWindow() {
     const event = {
       type: "keydown",
       key: init.key,
+      code: init.code ?? "",
       metaKey: init.metaKey ?? false,
       ctrlKey: init.ctrlKey ?? false,
       altKey: init.altKey ?? false,
       shiftKey: init.shiftKey ?? false,
+      repeat: init.repeat ?? false,
       isComposing: init.isComposing ?? false,
       keyCode: init.keyCode ?? 0,
       target: init.target ?? createFakeElement({ tagName: "BODY" }),
@@ -345,5 +349,132 @@ describe("keyboard-shortcut-store", () => {
     fake.dispatchKeyDown({ key: "k", metaKey: true, target: editableDiv })
     expect(noneHandler).toHaveBeenCalledTimes(1)
     unsubNone()
+  })
+
+  it("ignores repeated keydown events by default and allows opt-in allowRepeat", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const defaultHandler = vi.fn()
+    const unsubDefault = subscribeCommandShortcut("mod+k", defaultHandler)
+
+    fake.dispatchKeyDown({ key: "k", metaKey: true, repeat: false })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, repeat: true })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, repeat: true })
+    expect(defaultHandler).toHaveBeenCalledTimes(1)
+    unsubDefault()
+
+    const repeatHandler = vi.fn()
+    const unsubRepeat = subscribeCommandShortcut("mod+k", repeatHandler, {
+      allowRepeat: true,
+    })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, repeat: false })
+    fake.dispatchKeyDown({ key: "k", metaKey: true, repeat: true })
+    expect(repeatHandler).toHaveBeenCalledTimes(2)
+    unsubRepeat()
+  })
+
+  it("defaults ignoreEditable to 'all' for non-modifier shortcuts while keeping 'contenteditable' for modified shortcuts", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const inputEl = createFakeElement({ tagName: "INPUT" })
+    const textareaEl = createFakeElement({ tagName: "TEXTAREA" })
+    const buttonEl = createFakeElement({ tagName: "BUTTON" })
+
+    const slashHandler = vi.fn()
+    const unsubSlash = subscribeCommandShortcut("/", slashHandler)
+
+    fake.dispatchKeyDown({ key: "/", code: "Slash", target: inputEl })
+    fake.dispatchKeyDown({ key: "/", code: "Slash", target: textareaEl })
+    expect(slashHandler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({ key: "/", code: "Slash", target: buttonEl })
+    expect(slashHandler).toHaveBeenCalledTimes(1)
+    unsubSlash()
+
+    // Shift-only shortcuts also default to ignoreEditable: "all" so typing "?" in an input is not hijacked.
+    const shiftSlashHandler = vi.fn()
+    const unsubShiftSlash = subscribeCommandShortcut(
+      "shift+/",
+      shiftSlashHandler,
+    )
+    fake.dispatchKeyDown({
+      key: "?",
+      code: "Slash",
+      shiftKey: true,
+      target: inputEl,
+    })
+    expect(shiftSlashHandler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({
+      key: "?",
+      code: "Slash",
+      shiftKey: true,
+      target: buttonEl,
+    })
+    expect(shiftSlashHandler).toHaveBeenCalledTimes(1)
+    unsubShiftSlash()
+  })
+
+  it("matches shifted punctuation (shift+/ and ?) and macOS Alt/Option keys cleanly", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    // Shifted punctuation: normalizeKeyboardEvent resolves shift+/ via event.code
+    expect(
+      normalizeKeyboardEvent({
+        key: "?",
+        code: "Slash",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: true,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+shift+/")
+
+    // macOS Option+P produces key "π" with code "KeyP"
+    expect(
+      normalizeKeyboardEvent({
+        key: "π",
+        code: "KeyP",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: true,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+alt+p")
+
+    // macOS Option+E produces key "Dead" with code "KeyE"
+    expect(
+      normalizeKeyboardEvent({
+        key: "Dead",
+        code: "KeyE",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: true,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("alt+e")
+
+    const questionHandler = vi.fn()
+    const unsubQuestion = subscribeCommandShortcut("?", questionHandler)
+    fake.dispatchKeyDown({ key: "?", code: "Slash", shiftKey: true })
+    expect(questionHandler).toHaveBeenCalledTimes(1)
+    unsubQuestion()
+
+    const optPHandler = vi.fn()
+    const unsubOptP = subscribeCommandShortcut("Cmd+Option+P", optPHandler)
+    fake.dispatchKeyDown({
+      key: "π",
+      code: "KeyP",
+      metaKey: true,
+      altKey: true,
+    })
+    expect(optPHandler).toHaveBeenCalledTimes(1)
+    unsubOptP()
   })
 })

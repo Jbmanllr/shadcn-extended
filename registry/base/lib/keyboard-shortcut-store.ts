@@ -1,14 +1,20 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent } from "react"
 
 export type IgnoreEditablePolicy = "contenteditable" | "all" | "none"
 
 export interface ShortcutSubscriptionOptions {
   /** Prevents browser default behavior before invoking the handler. Defaults to `true`. */
   readonly preventDefault?: boolean | undefined
-  /** Controls which editable elements suppress shortcut dispatch. Defaults to `"contenteditable"`. */
+  /**
+   * Controls which editable elements suppress shortcut dispatch.
+   * Defaults to `"contenteditable"` for modified shortcuts (`ctrl`/`meta`/`alt`)
+   * and `"all"` for non-modifier shortcuts (e.g. `"/"`, `"shift+/"`, `"?"`).
+   */
   readonly ignoreEditable?: IgnoreEditablePolicy | undefined
+  /** Whether repeated `keydown` events while holding the key trigger the handler. Defaults to `false`. */
+  readonly allowRepeat?: boolean | undefined
 }
 
 export interface CommandShortcutOptions extends ShortcutSubscriptionOptions {
@@ -19,10 +25,10 @@ export interface CommandShortcutOptions extends ShortcutSubscriptionOptions {
 }
 
 interface HandlerEntry {
-  readonly id: symbol
   readonly handler: (event: KeyboardEvent) => void
   readonly preventDefault: boolean
   readonly ignoreEditable: IgnoreEditablePolicy
+  readonly allowRepeat: boolean
 }
 
 interface ClientShortcutStore {
@@ -40,6 +46,62 @@ const KEY_ALIASES: Readonly<Record<string, string>> = {
   space: " ",
   spacebar: " ",
   plus: "+",
+}
+
+const CODE_TO_PUNCTUATION_KEY: Readonly<Record<string, string>> = {
+  Slash: "/",
+  Backslash: "\\",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Semicolon: ";",
+  Quote: "'",
+  Comma: ",",
+  Period: ".",
+  Minus: "-",
+  Equal: "=",
+  Backquote: "`",
+  Space: " ",
+}
+
+const PRINTABLE_ASCII_RE = /^[\x20-\x7E]$/
+
+function codeToBaseKey(code: string | undefined): string | null {
+  if (typeof code !== "string" || code.length === 0) {
+    return null
+  }
+  if (code.startsWith("Key") && code.length === 4) {
+    return code[3]!.toLowerCase()
+  }
+  if (code.startsWith("Digit") && code.length === 6) {
+    return code[5]!
+  }
+  return CODE_TO_PUNCTUATION_KEY[code] ?? null
+}
+
+function hasCommandModifier(normalizedShortcut: string): boolean {
+  return (
+    normalizedShortcut.startsWith("ctrl+") ||
+    normalizedShortcut.startsWith("meta+") ||
+    normalizedShortcut.startsWith("alt+") ||
+    normalizedShortcut.includes("+meta+") ||
+    normalizedShortcut.includes("+alt+")
+  )
+}
+
+function formatNormalizedShortcut(
+  ctrl: boolean,
+  meta: boolean,
+  alt: boolean,
+  shift: boolean,
+  key: string,
+): string {
+  const parts: string[] = []
+  if (ctrl) parts.push("ctrl")
+  if (meta) parts.push("meta")
+  if (alt) parts.push("alt")
+  if (shift) parts.push("shift")
+  parts.push(key)
+  return parts.join("+")
 }
 
 function noop(): void {}
@@ -137,20 +199,85 @@ export function normalizeShortcutKey(
 
 /**
  * Normalizes a DOM `KeyboardEvent` into the same canonical key format as
- * `normalizeShortcutKey`.
+ * `normalizeShortcutKey`, resolving macOS Option/Alt dead/accented characters
+ * and shifted punctuation keys via `event.code` when available.
  */
 export function normalizeKeyboardEvent(event: KeyboardEvent): string {
   if (typeof event.key !== "string" || event.key.length === 0) {
     return ""
   }
-  const key = event.key.toLowerCase()
-  const parts: string[] = []
-  if (event.ctrlKey) parts.push("ctrl")
-  if (event.metaKey) parts.push("meta")
-  if (event.altKey) parts.push("alt")
-  if (event.shiftKey) parts.push("shift")
-  parts.push(key)
-  return parts.join("+")
+  const lowerKey = event.key.toLowerCase()
+  const baseKey = codeToBaseKey(event.code)
+
+  let resolvedKey = lowerKey
+  if (
+    event.altKey &&
+    baseKey !== null &&
+    (lowerKey === "dead" ||
+      (event.key.length === 1 && !PRINTABLE_ASCII_RE.test(event.key)))
+  ) {
+    // macOS Option+key produces accented/symbol/Dead characters (e.g. Option+P -> "π",
+    // Option+E -> "Dead"); recover the underlying physical key from `event.code`.
+    resolvedKey = baseKey
+  } else if (
+    event.shiftKey &&
+    baseKey !== null &&
+    lowerKey !== baseKey &&
+    !/^[a-z]$/.test(baseKey)
+  ) {
+    // Shifted punctuation (e.g. Shift+/ -> key "?", code "Slash") normalizes to
+    // the base key ("shift+/") so `"shift+/"` and `"mod+shift+/"` match cleanly.
+    resolvedKey = baseKey
+  }
+
+  return formatNormalizedShortcut(
+    event.ctrlKey,
+    event.metaKey,
+    event.altKey,
+    event.shiftKey,
+    resolvedKey,
+  )
+}
+
+function getKeyboardEventCandidates(event: KeyboardEvent): readonly string[] {
+  const primary = normalizeKeyboardEvent(event)
+  if (primary.length === 0) {
+    return []
+  }
+
+  const candidates = [primary]
+  const lowerKey = event.key.toLowerCase()
+  const rawNormalized = formatNormalizedShortcut(
+    event.ctrlKey,
+    event.metaKey,
+    event.altKey,
+    event.shiftKey,
+    lowerKey,
+  )
+  if (rawNormalized !== primary) {
+    candidates.push(rawNormalized)
+  }
+
+  // Allow shortcuts registered by their shifted character directly (e.g. `"?"` or
+  // `"mod+?"`) when Shift produced a non-alphanumeric symbol character.
+  if (
+    event.shiftKey &&
+    event.key.length === 1 &&
+    !/^[a-z0-9]$/.test(lowerKey)
+  ) {
+    const unshiftedSymbol = formatNormalizedShortcut(
+      event.ctrlKey,
+      event.metaKey,
+      event.altKey,
+      false,
+      lowerKey,
+    )
+    if (!candidates.includes(unshiftedSymbol)) {
+      candidates.push(unshiftedSymbol)
+    }
+  }
+
+  return candidates
 }
 
 interface ElementLike {
@@ -216,31 +343,36 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
     return
   }
 
-  const normalized = normalizeKeyboardEvent(event)
-  if (normalized.length === 0) {
+  const candidates = getKeyboardEventCandidates(event)
+  if (candidates.length === 0) {
     return
   }
 
-  const entries = store.registry.get(normalized)
-  if (entries === undefined || entries.length === 0) {
-    return
-  }
+  for (const normalized of candidates) {
+    const entries = store.registry.get(normalized)
+    if (entries === undefined || entries.length === 0) {
+      continue
+    }
 
-  // LIFO dispatch: the most recently subscribed eligible handler wins.
-  const snapshot = [...entries]
-  for (let i = snapshot.length - 1; i >= 0; i -= 1) {
-    const entry = snapshot[i]
-    if (entry === undefined || !entries.includes(entry)) {
-      continue
+    // LIFO dispatch: the most recently subscribed eligible handler wins.
+    const snapshot = [...entries]
+    for (let i = snapshot.length - 1; i >= 0; i -= 1) {
+      const entry = snapshot[i]
+      if (entry === undefined || !entries.includes(entry)) {
+        continue
+      }
+      if (event.repeat && !entry.allowRepeat) {
+        continue
+      }
+      if (shouldIgnoreEditableTarget(event.target, entry.ignoreEditable)) {
+        continue
+      }
+      if (entry.preventDefault) {
+        event.preventDefault()
+      }
+      entry.handler(event)
+      return
     }
-    if (shouldIgnoreEditableTarget(event.target, entry.ignoreEditable)) {
-      continue
-    }
-    if (entry.preventDefault) {
-      event.preventDefault()
-    }
-    entry.handler(event)
-    break
   }
 }
 
@@ -272,11 +404,16 @@ export function subscribeCommandShortcut(
   }
 
   const activeStore = clientStore
+  const defaultIgnoreEditable: IgnoreEditablePolicy = hasCommandModifier(
+    normalizedKey,
+  )
+    ? "contenteditable"
+    : "all"
   const entry: HandlerEntry = {
-    id: Symbol("command-shortcut"),
     handler,
     preventDefault: options?.preventDefault ?? true,
-    ignoreEditable: options?.ignoreEditable ?? "contenteditable",
+    ignoreEditable: options?.ignoreEditable ?? defaultIgnoreEditable,
+    allowRepeat: options?.allowRepeat ?? false,
   }
 
   let list = activeStore.registry.get(normalizedKey)
@@ -336,11 +473,7 @@ export function useCommandShortcut(
   onTrigger: (event: KeyboardEvent) => void,
   options?: Omit<CommandShortcutOptions, "key">,
 ): void {
-  const handlerRef = useRef(onTrigger)
-
-  useEffect(() => {
-    handlerRef.current = onTrigger
-  })
+  const handleTrigger = useEffectEvent(onTrigger)
 
   const key =
     typeof shortcut === "string"
@@ -359,8 +492,11 @@ export function useCommandShortcut(
     true
   const ignoreEditable =
     (typeof shortcut === "object" ? shortcut.ignoreEditable : undefined) ??
-    options?.ignoreEditable ??
-    "contenteditable"
+    options?.ignoreEditable
+  const allowRepeat =
+    (typeof shortcut === "object" ? shortcut.allowRepeat : undefined) ??
+    options?.allowRepeat ??
+    false
 
   useEffect(() => {
     if (!enabled || key.trim().length === 0) {
@@ -369,9 +505,9 @@ export function useCommandShortcut(
     return subscribeCommandShortcut(
       key,
       (event) => {
-        handlerRef.current(event)
+        handleTrigger(event)
       },
-      { preventDefault, ignoreEditable },
+      { preventDefault, ignoreEditable, allowRepeat },
     )
-  }, [enabled, key, preventDefault, ignoreEditable])
+  }, [allowRepeat, enabled, ignoreEditable, key, preventDefault])
 }

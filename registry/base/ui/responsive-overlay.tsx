@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  Fragment,
   createContext,
+  isValidElement,
   use,
   useCallback,
   useEffect,
@@ -23,7 +25,7 @@ import { Button } from "@/components/ui/button"
 import { DrawerContent } from "@/components/ui/drawer"
 import { useResponsiveConfig } from "@/components/ui/responsive-provider"
 import { SheetContent } from "@/components/ui/sheet"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
+import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
   compileResponsiveTable,
   type Breakpoint,
@@ -39,6 +41,7 @@ import {
   useResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayHandleRootBridge,
+  type ResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
@@ -105,24 +108,20 @@ export function useInlineTriggerRegistry(): InlineTriggerRegistry {
   )
   const inlineTriggerIdsRef = useRef<readonly string[]>(inlineTriggerIds)
 
+  useIsomorphicLayoutEffect(() => {
+    inlineTriggerIdsRef.current = inlineTriggerIds
+  }, [inlineTriggerIds])
+
   const registerInlineTrigger = useCallback((inlineId: string) => {
-    setInlineTriggerIds((previous) => {
-      if (previous.includes(inlineId)) {
-        return previous
-      }
-      const next = [...previous, inlineId]
-      inlineTriggerIdsRef.current = next
-      return next
-    })
+    setInlineTriggerIds((previous) =>
+      previous.includes(inlineId) ? previous : [...previous, inlineId],
+    )
     return () => {
-      setInlineTriggerIds((previous) => {
-        if (!previous.includes(inlineId)) {
-          return previous
-        }
-        const next = previous.filter((id) => id !== inlineId)
-        inlineTriggerIdsRef.current = next
-        return next
-      })
+      setInlineTriggerIds((previous) =>
+        previous.includes(inlineId)
+          ? previous.filter((id) => id !== inlineId)
+          : previous,
+      )
     }
   }, [])
 
@@ -161,6 +160,23 @@ export interface DrawerSnapPointsConfig {
   readonly snapToSequentialPoints?: boolean | undefined
 }
 
+export interface ResponsiveDrawerOptions extends DrawerSnapPointsConfig {
+  readonly showSwipeHandle?: boolean | undefined
+  readonly disablePointerDismissal?: boolean | undefined
+}
+
+export interface ResponsiveSheetOptions {
+  readonly disablePointerDismissal?: boolean | undefined
+}
+
+/**
+ * Coerces a 3-state `OverlayModalMode` (`boolean | "trap-focus"`) into the
+ * strict boolean `modal` prop expected by Base UI Menu / Select roots.
+ */
+export function toBooleanModal(mode: OverlayModalMode): boolean {
+  return mode !== false
+}
+
 export interface ResolvedDrawerSnapPointsResult {
   readonly snapPointsProps: DrawerSnapPointsConfig
   readonly hasVerticalDrawerBreakpoint: boolean
@@ -174,6 +190,21 @@ const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
   onSnapPointChange: undefined,
   snapToSequentialPoints: undefined,
 })
+
+function isEdgeDirection(value: unknown): value is EdgeDirection {
+  return (
+    value === "bottom" ||
+    value === "top" ||
+    value === "left" ||
+    value === "right"
+  )
+}
+
+function isDrawerSwipeDirection(value: unknown): value is DrawerSwipeDirection {
+  return (
+    value === "down" || value === "up" || value === "left" || value === "right"
+  )
+}
 
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
@@ -410,23 +441,61 @@ export function useAccessibleDialogNameWarning({
 }
 
 /**
- * Merges multiple React 19 callback or object refs into a single callback ref.
+ * Merges multiple React 19 callback or object refs into a single callback ref
+ * that preserves React 19 callback ref cleanup return values (falling back to
+ * calling `ref(null)` when a callback ref returns no cleanup function).
  */
 export function mergeRefs<T>(
   ...refs: ReadonlyArray<Ref<T> | undefined>
-): (value: T | null) => void {
+): (value: T | null) => () => void {
   return (value: T | null) => {
+    const cleanups: Array<() => void> = []
+
     for (const ref of refs) {
       if (ref == null) {
         continue
       }
       if (typeof ref === "function") {
-        ref(value)
+        const cleanup = ref(value)
+        if (typeof cleanup === "function") {
+          cleanups.push(cleanup)
+        } else if (value !== null) {
+          cleanups.push(() => {
+            ref(null)
+          })
+        }
       } else {
         ref.current = value
+        if (value !== null) {
+          cleanups.push(() => {
+            ref.current = null
+          })
+        }
+      }
+    }
+
+    return () => {
+      for (const cleanup of cleanups) {
+        cleanup()
       }
     }
   }
+}
+
+/**
+ * Memoized React 19 ref merger so JSX call sites avoid detaching and
+ * re-attaching refs on every render while preserving callback ref cleanups.
+ */
+export function useMergedRefs<T>(
+  refA: Ref<T> | undefined,
+  refB?: Ref<T> | undefined,
+  refC?: Ref<T> | undefined,
+  refD?: Ref<T> | undefined,
+): (value: T | null) => () => void {
+  return useMemo(
+    () => mergeRefs(refA, refB, refC, refD),
+    [refA, refB, refC, refD],
+  )
 }
 
 export interface ResponsiveOverlayPrimitiveActions {
@@ -434,16 +503,48 @@ export interface ResponsiveOverlayPrimitiveActions {
   readonly close: () => void
 }
 
-function createImperativeCloseEventDetails<
-  TEventDetails extends ResponsiveOverlayChangeEventDetails,
->(): TEventDetails {
+export interface SyntheticOverlayChangeEventDetails<
+  TReason extends string = string,
+  TEvent extends Event = Event,
+> extends ResponsiveOverlayChangeEventDetails {
+  readonly reason: TReason
+  readonly event: TEvent
+  readonly preventUnmountOnClose: () => void
+  readonly trigger: Element | undefined
+}
+
+export interface CreateOverlayChangeEventDetailsOptions<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+> {
+  readonly reason?: TReason | undefined
+  readonly event?: TEvent | undefined
+  readonly trigger?: Element | undefined
+}
+
+/**
+ * Canonical synthetic Base UI `ChangeEventDetails` factory shared across
+ * imperative close, keyboard shortcuts, and custom-surface dismiss paths.
+ */
+export function createOverlayChangeEventDetails<
+  TReason extends string = "none",
+  TEvent extends Event = Event,
+>(
+  options?: CreateOverlayChangeEventDetailsOptions<TReason, TEvent>,
+): SyntheticOverlayChangeEventDetails<TReason, TEvent>
+export function createOverlayChangeEventDetails(
+  options?: CreateOverlayChangeEventDetailsOptions<string, Event>,
+): SyntheticOverlayChangeEventDetails<string, Event> {
   let canceled = false
   let propagationAllowed = false
-  const details: ResponsiveOverlayChangeEventDetails & {
-    preventUnmountOnClose: () => void
-  } = {
-    reason: "imperative-action",
-    event: new Event("close"),
+  const reason = options?.reason ?? "none"
+  const event = options?.event ?? new Event("close")
+  const trigger = options?.trigger
+
+  return {
+    reason,
+    event,
+    trigger,
     cancel() {
       canceled = true
     },
@@ -458,7 +559,418 @@ function createImperativeCloseEventDetails<
       return propagationAllowed
     },
   }
-  return details as unknown as TEventDetails
+}
+
+export interface TitleRegistryResult {
+  /** Ordered list of registered explicit title element IDs. */
+  readonly titleIds: readonly string[]
+  /** Primary (first) registered explicit title ID, or `null` when none is registered. */
+  readonly titleId: string | null
+  /** Whether at least one title (with or without an explicit ID) is currently mounted. */
+  readonly hasMountedTitle: boolean
+  /**
+   * Stable callback (identity never churns when titles register or unregister).
+   * Pass an element `id` for `aria-labelledby` wiring, or omit it to track
+   * mounted-title presence only. Returns an idempotent cleanup function.
+   */
+  readonly registerTitle: (id?: string) => () => void
+}
+
+interface TitleRegistrationEntry {
+  readonly id: string | undefined
+}
+
+/**
+ * Tracks mounted overlay titles and explicit title IDs with a referentially
+ * stable `registerTitle` callback that never churns child effects.
+ */
+export function useTitleRegistry(): TitleRegistryResult {
+  const [entries, setEntries] = useState<readonly TitleRegistrationEntry[]>(
+    () => [],
+  )
+
+  const registerTitle = useCallback((id?: string) => {
+    const entry: TitleRegistrationEntry = { id }
+    setEntries((previous) => {
+      if (id !== undefined && previous.some((item) => item.id === id)) {
+        return previous
+      }
+      return [...previous, entry]
+    })
+
+    let unregistered = false
+    return () => {
+      if (unregistered) {
+        return
+      }
+      unregistered = true
+      setEntries((previous) => {
+        const next =
+          id !== undefined
+            ? previous.filter((item) => item.id !== id)
+            : previous.filter((item) => item !== entry)
+        return next.length === previous.length ? previous : next
+      })
+    }
+  }, [])
+
+  const titleIds = useMemo<readonly string[]>(() => {
+    const ids: string[] = []
+    for (const entry of entries) {
+      if (entry.id !== undefined) {
+        ids.push(entry.id)
+      }
+    }
+    return ids
+  }, [entries])
+
+  return {
+    titleIds,
+    titleId: titleIds[0] ?? null,
+    hasMountedTitle: entries.length > 0,
+    registerTitle,
+  }
+}
+
+export interface PartitionedElementChildren {
+  readonly leading: readonly ReactNode[]
+  readonly body: readonly ReactNode[]
+  readonly trailing: readonly ReactNode[]
+}
+
+export interface PartitionElementChildrenOptions {
+  readonly leadingTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>
+  readonly trailingTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>
+}
+
+function toTypeSet(
+  types: ReadonlySet<unknown> | ReadonlyArray<unknown> | undefined,
+): ReadonlySet<unknown> | null {
+  if (types === undefined) {
+    return null
+  }
+  return types instanceof Set ? types : new Set(types)
+}
+
+function collectPartitionedChildren(
+  node: ReactNode,
+  leadingSet: ReadonlySet<unknown> | null,
+  trailingSet: ReadonlySet<unknown> | null,
+  leading: ReactNode[],
+  body: ReactNode[],
+  trailing: ReactNode[],
+): void {
+  if (node === null || node === undefined || typeof node === "boolean") {
+    return
+  }
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      collectPartitionedChildren(
+        child,
+        leadingSet,
+        trailingSet,
+        leading,
+        body,
+        trailing,
+      )
+    }
+    return
+  }
+  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
+    if (node.type === Fragment) {
+      collectPartitionedChildren(
+        node.props.children,
+        leadingSet,
+        trailingSet,
+        leading,
+        body,
+        trailing,
+      )
+      return
+    }
+    if (leadingSet !== null && leadingSet.has(node.type)) {
+      leading.push(node)
+      return
+    }
+    if (trailingSet !== null && trailingSet.has(node.type)) {
+      trailing.push(node)
+      return
+    }
+  }
+  body.push(node)
+}
+
+/**
+ * Flattens arrays and `React.Fragment` wrappers and partitions elements into
+ * `{ leading, body, trailing }` slots with zero type assertions.
+ */
+export function partitionElementChildren(
+  children: ReactNode,
+  options: PartitionElementChildrenOptions,
+): PartitionedElementChildren {
+  const leading: ReactNode[] = []
+  const body: ReactNode[] = []
+  const trailing: ReactNode[] = []
+  collectPartitionedChildren(
+    children,
+    toTypeSet(options.leadingTypes),
+    toTypeSet(options.trailingTypes),
+    leading,
+    body,
+    trailing,
+  )
+  return { leading, body, trailing }
+}
+
+/**
+ * Recursively checks whether `node` contains a React element whose `type`
+ * matches `targetTypes`, flattening arrays, `React.Fragment`, and optional
+ * `descendIntoTypes` wrapper components with zero type assertions.
+ */
+export function containsElementOfType(
+  node: ReactNode,
+  targetTypes: unknown | ReadonlySet<unknown> | ReadonlyArray<unknown>,
+  descendIntoTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>,
+): boolean {
+  const targetSet =
+    targetTypes instanceof Set
+      ? targetTypes
+      : Array.isArray(targetTypes)
+        ? new Set(targetTypes)
+        : new Set([targetTypes])
+  const descendSet = toTypeSet(descendIntoTypes)
+
+  const visit = (current: ReactNode): boolean => {
+    if (
+      current === null ||
+      current === undefined ||
+      typeof current === "boolean"
+    ) {
+      return false
+    }
+    if (Array.isArray(current)) {
+      return current.some(visit)
+    }
+    if (isValidElement<{ readonly children?: ReactNode }>(current)) {
+      if (targetSet.has(current.type)) {
+        return true
+      }
+      if (
+        current.type === Fragment ||
+        (descendSet !== null && descendSet.has(current.type))
+      ) {
+        return visit(current.props.children)
+      }
+    }
+    return false
+  }
+
+  return visit(node)
+}
+
+export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
+  readonly isDetached: boolean
+  readonly overlayContext: ResponsiveOverlayContextValue | null
+  readonly handleSnapshot: ResponsiveOverlayHandleSnapshot<unknown>
+  readonly isSurface: (value: string | null | undefined) => value is S
+  readonly fallbackSurface: S
+}
+
+export interface ResolvedOverlayTriggerSurface<S extends string> {
+  readonly surface: S
+  readonly edge: EdgeDirection | undefined
+}
+
+/**
+ * Resolves the active Surface and Edge Direction for an inline or detached
+ * overlay trigger. Always checks `!isDetached && overlayContext !== null`
+ * first so detached triggers rendered inside a nested parent overlay never
+ * inherit the parent overlay's Surface or Edge Direction.
+ */
+export function resolveOverlayTriggerSurface<S extends string>({
+  isDetached,
+  overlayContext,
+  handleSnapshot,
+  isSurface,
+  fallbackSurface,
+}: ResolveOverlayTriggerSurfaceOptions<S>): ResolvedOverlayTriggerSurface<S> {
+  if (
+    !isDetached &&
+    overlayContext !== null &&
+    isSurface(overlayContext.state.surface)
+  ) {
+    const surface = overlayContext.state.surface
+    return {
+      surface,
+      edge:
+        surface === "drawer" || surface === "sheet"
+          ? overlayContext.state.edge
+          : undefined,
+    }
+  }
+
+  const surface = isSurface(handleSnapshot.activeSurface)
+    ? handleSnapshot.activeSurface
+    : fallbackSurface
+  const edge =
+    surface === "drawer" || surface === "sheet"
+      ? (handleSnapshot.activeEdge ?? undefined)
+      : undefined
+
+  return { surface, edge }
+}
+
+export interface OverlayPrimitiveHandleLike<Payload = unknown> {
+  open(triggerId: string | null): void
+  openWithPayload?(payload: Payload): void
+  close(): void
+}
+
+interface OverlayPrimitiveHandleBridgeState<Payload = unknown> {
+  activeHandle: OverlayPrimitiveHandleLike<Payload> | null
+  anchored: boolean
+  inlineTriggerIds: readonly string[]
+}
+
+export interface OverlayPrimitiveHandleBridge<Payload = unknown> {
+  /** Pass to `useResponsiveOverlayController({ primitiveHandleAdapter })`. */
+  readonly adapter: ResponsiveOverlayHandleRootBridge<Payload> | undefined
+  /** Internal state updater invoked by `useSyncOverlayPrimitiveHandle`. */
+  readonly syncState: (next: OverlayPrimitiveHandleBridgeState<Payload>) => void
+}
+
+const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = Object.freeze([])
+
+/**
+ * Creates a reusable `ResponsiveOverlayHandleRootBridge` for Tier 1–3 overlays
+ * so roots do not repeat per-Surface `primitiveHandleAdapter` boilerplate.
+ * Pair with `useSyncOverlayPrimitiveHandle` after resolving the active Surface.
+ */
+export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+): OverlayPrimitiveHandleBridge<Payload> {
+  const handleRef = useRef(handle)
+  const stateRef = useRef<OverlayPrimitiveHandleBridgeState<Payload>>({
+    activeHandle: null,
+    anchored: false,
+    inlineTriggerIds: EMPTY_INLINE_TRIGGER_IDS,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    handleRef.current = handle
+  }, [handle])
+
+  const syncState = useCallback(
+    (next: OverlayPrimitiveHandleBridgeState<Payload>) => {
+      stateRef.current = next
+    },
+    [],
+  )
+
+  const stableAdapter = useMemo<ResponsiveOverlayHandleRootBridge<Payload>>(
+    () => ({
+      open(nextTriggerId) {
+        const { activeHandle, anchored, inlineTriggerIds } = stateRef.current
+        if (activeHandle === null) {
+          return false
+        }
+        if (anchored) {
+          const currentHandle = handleRef.current
+          if (currentHandle === undefined) {
+            return false
+          }
+          const anchorId = resolveAnchoredTriggerId(
+            nextTriggerId,
+            currentHandle.getTriggerIds(),
+            inlineTriggerIds,
+          )
+          if (anchorId === null) {
+            return false
+          }
+          try {
+            activeHandle.open(anchorId)
+            return true
+          } catch {
+            return false
+          }
+        }
+        activeHandle.open(nextTriggerId)
+        return true
+      },
+      openWithPayload(nextPayload) {
+        const { activeHandle, anchored, inlineTriggerIds } = stateRef.current
+        if (activeHandle === null) {
+          return false
+        }
+        if (anchored) {
+          const currentHandle = handleRef.current
+          if (currentHandle === undefined) {
+            return false
+          }
+          const anchorId = resolveAnchoredTriggerId(
+            null,
+            currentHandle.getTriggerIds(),
+            inlineTriggerIds,
+          )
+          if (anchorId === null) {
+            return false
+          }
+          try {
+            activeHandle.open(anchorId)
+            return true
+          } catch {
+            return false
+          }
+        }
+        if (typeof activeHandle.openWithPayload === "function") {
+          activeHandle.openWithPayload(nextPayload)
+          return true
+        }
+        return false
+      },
+      close() {
+        const { activeHandle } = stateRef.current
+        if (activeHandle === null) {
+          return false
+        }
+        activeHandle.close()
+        return true
+      },
+    }),
+    [],
+  )
+
+  return {
+    adapter: handle !== undefined ? stableAdapter : undefined,
+    syncState,
+  }
+}
+
+export interface SyncOverlayPrimitiveHandleOptions {
+  readonly anchored?: boolean | undefined
+  readonly inlineTriggerIds?: readonly string[] | undefined
+}
+
+/**
+ * Synchronizes the currently mounted Surface's Base UI primitive handle into an
+ * `OverlayPrimitiveHandleBridge` inside a layout effect.
+ */
+export function useSyncOverlayPrimitiveHandle<Payload = unknown>(
+  bridge: OverlayPrimitiveHandleBridge<Payload>,
+  activeHandle: OverlayPrimitiveHandleLike<Payload> | null,
+  options?: SyncOverlayPrimitiveHandleOptions,
+): void {
+  const anchored = options?.anchored ?? false
+  const inlineTriggerIds = options?.inlineTriggerIds ?? EMPTY_INLINE_TRIGGER_IDS
+  const { syncState } = bridge
+
+  useIsomorphicLayoutEffect(() => {
+    syncState({
+      activeHandle,
+      anchored,
+      inlineTriggerIds,
+    })
+  }, [activeHandle, anchored, inlineTriggerIds, syncState])
 }
 
 export interface UseDetachedOverlayTriggerOptions<
@@ -478,7 +990,7 @@ export interface UseDetachedOverlayTriggerResult<
   TElement extends HTMLElement = HTMLElement,
 > {
   readonly triggerId: string | undefined
-  readonly triggerRef: (node: TElement | null) => void
+  readonly triggerRef: (node: TElement | null) => () => void
   readonly isDetached: boolean
 }
 
@@ -488,7 +1000,9 @@ export interface UseDetachedOverlayTriggerResult<
  *   prop changes, surface swaps, StrictMode double-invocations, and unmounts
  *   so `handle.getTriggerIds()` never retains stale IDs or leaked DOM nodes.
  * - Registers inline trigger IDs when an anchored overlay also uses a handle.
- * - Captures inline trigger DOM elements for post-swap `finalFocus`.
+ * - Captures inline trigger DOM elements for post-swap `finalFocus` using the
+ *   stable `setTriggerElement` callback without detaching refs on state updates.
+ * - Avoids double unregister/register churn on mount and inline `payload` updates.
  */
 export function useDetachedOverlayTrigger<
   Payload = unknown,
@@ -506,28 +1020,55 @@ export function useDetachedOverlayTrigger<
 >): UseDetachedOverlayTriggerResult<TElement> {
   const generatedId = useId()
   const elementRef = useRef<TElement | null>(null)
+  const payloadRef = useRef<Payload | undefined>(payload)
   const activeUnregisterRef = useRef<(() => void) | null>(null)
+  const setTriggerElement = overlayContext?.actions.setTriggerElement
 
   const isDetached = handle !== undefined
   const needsStableInlineId = !isDetached && registerInlineTrigger !== undefined
   const resolvedId =
     id ?? (isDetached || needsStableInlineId ? generatedId : undefined)
 
+  // Lifecycle registration keyed strictly by (handle, isDetached, resolvedId)
+  // so inline payload changes never unregister/re-register or churn triggerCount.
   useIsomorphicLayoutEffect(() => {
     if (!isDetached || handle === undefined || resolvedId === undefined) {
       activeUnregisterRef.current?.()
       activeUnregisterRef.current = null
       return
     }
-    activeUnregisterRef.current?.()
-    activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
-      payload,
-      element: elementRef.current,
-    })
+    const existing = handle.getTrigger(resolvedId)
+    if (
+      activeUnregisterRef.current === null ||
+      existing === undefined ||
+      !Object.is(existing.payload, payloadRef.current) ||
+      existing.element !== elementRef.current
+    ) {
+      activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+        payload: payloadRef.current,
+        element: elementRef.current,
+      })
+    }
     return () => {
       activeUnregisterRef.current?.()
       activeUnregisterRef.current = null
     }
+  }, [handle, isDetached, resolvedId])
+
+  // Sync payload updates in-place without unregistering first.
+  useIsomorphicLayoutEffect(() => {
+    payloadRef.current = payload
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      return
+    }
+    const existing = handle.getTrigger(resolvedId)
+    if (existing !== undefined && Object.is(existing.payload, payload)) {
+      return
+    }
+    activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+      payload,
+      element: elementRef.current,
+    })
   }, [handle, isDetached, payload, resolvedId])
 
   useIsomorphicLayoutEffect(() => {
@@ -544,29 +1085,25 @@ export function useDetachedOverlayTrigger<
   const attachElementRef = useCallback(
     (node: TElement | null) => {
       elementRef.current = node
-      if (!isDetached && overlayContext !== null) {
-        overlayContext.actions.setTriggerElement(node)
+      if (!isDetached && setTriggerElement !== undefined) {
+        setTriggerElement(node)
       }
       if (isDetached && handle !== undefined && resolvedId !== undefined) {
-        activeUnregisterRef.current?.()
-        activeUnregisterRef.current =
-          node !== null
-            ? handle.registerTrigger(resolvedId, {
-                payload,
-                element: node,
-              })
-            : null
+        if (node !== null) {
+          activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+            payload: payloadRef.current,
+            element: node,
+          })
+        } else {
+          activeUnregisterRef.current?.()
+          activeUnregisterRef.current = null
+        }
       }
     },
-    [handle, isDetached, overlayContext, payload, resolvedId],
+    [handle, isDetached, resolvedId, setTriggerElement],
   )
 
-  const triggerRef = useCallback(
-    (node: TElement | null) => {
-      mergeRefs<TElement>(attachElementRef, userRef)(node)
-    },
-    [attachElementRef, userRef],
-  )
+  const triggerRef = useMergedRefs<TElement>(attachElementRef, userRef)
 
   return {
     triggerId: resolvedId,
@@ -658,22 +1195,46 @@ export function ResponsiveOverlayProvider<
   )
 }
 
+type OverlayOpenChangeCallback<
+  TEventDetails extends ResponsiveOverlayChangeEventDetails =
+    ResponsiveOverlayChangeEventDetails,
+> = {
+  bivarianceHack(open: boolean, eventDetails: TEventDetails): void
+}["bivarianceHack"]
+
 export interface UseResponsiveOverlayControllerOptions<
   S extends string,
   TEventDetails extends ResponsiveOverlayChangeEventDetails =
     ResponsiveOverlayChangeEventDetails,
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
+  TResolvedSurface extends string = S | "drawer" | "sheet",
 > {
   readonly responsive?: ResponsiveInput<S, TBreakpoint> | undefined
   readonly nativeSurface: S
+  /**
+   * Optional Stage 2 transform (e.g. Input Capability arbitration in
+   * `ResponsiveHoverCard` / `ResponsiveContextMenu`) mapping the Breakpoint-resolved
+   * variant to the effective rendered Surface variant.
+   */
+  readonly transformResolved?:
+    | ((
+        stage1: ResolvedSurfaceVariant<S | "drawer" | "sheet">,
+      ) => ResolvedSurfaceVariant<TResolvedSurface>)
+    | undefined
+  /**
+   * Optional pre-resolved Surface variant overriding Stage 1 resolution directly.
+   * When both `resolvedOverride` and `transformResolved` are provided,
+   * `resolvedOverride` takes precedence.
+   */
+  readonly resolvedOverride?:
+    ResolvedSurfaceVariant<TResolvedSurface> | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
-  readonly onOpenChange?:
-    ((open: boolean, eventDetails: TEventDetails) => void) | undefined
-  readonly modal?: ResponsiveModalProp<S | "drawer"> | undefined
+  readonly onOpenChange?: OverlayOpenChangeCallback<TEventDetails> | undefined
+  readonly modal?: ResponsiveModalProp<TResolvedSurface> | undefined
   readonly defaultModal:
-    OverlayModalMode | Readonly<Record<S | "drawer", OverlayModalMode>>
+    OverlayModalMode | Readonly<Record<TResolvedSurface, OverlayModalMode>>
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
   readonly drawerSnapPoints?: DrawerSnapPointsConfig | undefined
@@ -690,10 +1251,11 @@ export interface ResponsiveOverlayControllerResult<
   TEventDetails extends ResponsiveOverlayChangeEventDetails =
     ResponsiveOverlayChangeEventDetails,
   Payload = unknown,
+  TResolvedSurface extends string = S | "drawer" | "sheet",
 > {
-  readonly resolved: ResolvedSurfaceVariant<S | "drawer">
+  readonly resolved: ResolvedSurfaceVariant<TResolvedSurface>
   readonly compiled: CompiledResponsiveTable<
-    S | "drawer",
+    S | "drawer" | "sheet",
     Readonly<Record<string, string>>
   >
   readonly open: boolean
@@ -703,7 +1265,10 @@ export interface ResponsiveOverlayControllerResult<
   readonly payload: Payload | undefined
   readonly actionsRef: RefObject<ResponsiveOverlayPrimitiveActions | null>
   readonly onOpenChange: (open: boolean, eventDetails: TEventDetails) => void
-  readonly contextValue: ResponsiveOverlayContextValue<S | "drawer", Payload>
+  readonly contextValue: ResponsiveOverlayContextValue<
+    TResolvedSurface,
+    Payload
+  >
   readonly renderPayloadChildren: (
     children: ReactNode | ResponsiveOverlayPayloadRenderFn<Payload>,
   ) => ReactNode
@@ -722,9 +1287,26 @@ export function useResponsiveOverlayController<
     ResponsiveOverlayChangeEventDetails,
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
->({
+  TResolvedSurface extends string = S | "drawer" | "sheet",
+>(
+  options: UseResponsiveOverlayControllerOptions<
+    S,
+    TEventDetails,
+    Payload,
+    TBreakpoint,
+    TResolvedSurface
+  >,
+): ResponsiveOverlayControllerResult<
+  S,
+  TEventDetails,
+  Payload,
+  TResolvedSurface
+>
+export function useResponsiveOverlayController({
   responsive,
   nativeSurface,
+  transformResolved,
+  resolvedOverride,
   open: openProp,
   defaultOpen,
   onOpenChange: onOpenChangeProp,
@@ -738,24 +1320,42 @@ export function useResponsiveOverlayController<
   closePrimitive,
   primitiveHandleAdapter,
 }: UseResponsiveOverlayControllerOptions<
-  S,
-  TEventDetails,
-  Payload,
-  TBreakpoint
->): ResponsiveOverlayControllerResult<S, TEventDetails, Payload> {
+  string,
+  ResponsiveOverlayChangeEventDetails,
+  unknown,
+  string,
+  string
+>): ResponsiveOverlayControllerResult<
+  string,
+  ResponsiveOverlayChangeEventDetails,
+  unknown,
+  string
+> {
   const config = useResponsiveConfig()
-  const compiled = compileResponsiveTable<S, Readonly<Record<string, string>>>(
-    responsive,
-    nativeSurface,
-    config,
-  )
-  const resolved = useResponsiveSurface<S, TBreakpoint>(
-    responsive,
-    nativeSurface,
-  )
+  const compiled = compileResponsiveTable<
+    string,
+    Readonly<Record<string, string>>
+  >(responsive, nativeSurface, config)
+  const stage1Resolved = useCompiledResponsiveSurface(compiled)
+  const resolved =
+    resolvedOverride !== undefined
+      ? resolvedOverride
+      : transformResolved !== undefined
+        ? transformResolved(stage1Resolved)
+        : stage1Resolved
 
-  const resolvedSurface = resolved.surface as S | "drawer"
-  const resolvedModal = resolveSurfaceModal<S | "drawer">(
+  const resolvedSurface = resolved.surface
+  const edge =
+    "edge" in resolved && isEdgeDirection(resolved.edge)
+      ? resolved.edge
+      : undefined
+  const swipeDirection =
+    "swipeDirection" in resolved &&
+    isDrawerSwipeDirection(resolved.swipeDirection)
+      ? resolved.swipeDirection
+      : undefined
+
+  const resolvedModal = resolveSurfaceModal<string>(
     modalProp,
     resolvedSurface,
     defaultModal,
@@ -793,11 +1393,15 @@ export function useResponsiveOverlayController<
 
   const triggerRef = useRef<HTMLElement | null>(null)
   const lastOpenTriggerRef = useRef<HTMLElement | null>(null)
-  const prevSurfaceRef = useRef<string>(resolved.surface)
+  const prevSurfaceRef = useRef<string>(resolvedSurface)
+  const prevOpenRef = useRef<boolean>(effectiveOpen)
+  const openedViaEventRef = useRef<boolean>(false)
   const swappedWhileOpenRef = useRef<boolean>(false)
   const openChangeDispatchedRef = useRef<boolean>(false)
   const lastCloseCanceledRef = useRef<boolean>(false)
-  const initializedHandleDefaultOpenRef = useRef<boolean>(false)
+  const initializedHandleRef = useRef<
+    ResponsiveOverlayHandle<unknown> | undefined
+  >(undefined)
 
   const internalActionsRef = useRef<ResponsiveOverlayPrimitiveActions | null>(
     null,
@@ -825,25 +1429,40 @@ export function useResponsiveOverlayController<
   ])
 
   useIsomorphicLayoutEffect(() => {
-    if (prevSurfaceRef.current !== resolved.surface) {
-      if (effectiveOpen) {
+    const surfaceChanged = prevSurfaceRef.current !== resolvedSurface
+    const openedNow = !prevOpenRef.current && effectiveOpen
+
+    if (openedNow) {
+      swappedWhileOpenRef.current = false
+      if (!openedViaEventRef.current) {
+        lastOpenTriggerRef.current = null
+      }
+      openedViaEventRef.current = false
+    } else if (!effectiveOpen && surfaceChanged) {
+      swappedWhileOpenRef.current = false
+      lastOpenTriggerRef.current = null
+    }
+
+    if (surfaceChanged) {
+      if (effectiveOpen && prevOpenRef.current) {
         swappedWhileOpenRef.current = true
       }
-      prevSurfaceRef.current = resolved.surface
+      prevSurfaceRef.current = resolvedSurface
     }
-  }, [effectiveOpen, resolved.surface])
+
+    prevOpenRef.current = effectiveOpen
+  }, [effectiveOpen, resolvedSurface])
 
   useIsomorphicLayoutEffect(() => {
     if (handle === undefined) {
+      initializedHandleRef.current = undefined
       return
     }
-    if (
-      !initializedHandleDefaultOpenRef.current &&
-      !isControlled &&
-      defaultOpen === true &&
-      !handle.isOpen
-    ) {
-      initializedHandleDefaultOpenRef.current = true
+    if (initializedHandleRef.current === handle) {
+      return
+    }
+    initializedHandleRef.current = handle
+    if (!isControlled && defaultOpen === true && !handle.isOpen) {
       handle.syncState({ open: true })
     }
   }, [defaultOpen, handle, isControlled])
@@ -852,13 +1471,18 @@ export function useResponsiveOverlayController<
     if (handle === undefined) {
       return
     }
-    handle.setActiveSurface(resolved.surface)
+    const nextEdge = edge ?? null
+    handle.setActiveSurface(resolvedSurface, nextEdge)
     return () => {
-      if (handle.getSnapshot().activeSurface === resolved.surface) {
-        handle.setActiveSurface(null)
+      const current = handle.getSnapshot()
+      if (
+        current.activeSurface === resolvedSurface &&
+        current.activeEdge === nextEdge
+      ) {
+        handle.setActiveSurface(null, null)
       }
     }
-  }, [handle, resolved.surface])
+  }, [edge, handle, resolvedSurface])
 
   useIsomorphicLayoutEffect(() => {
     if (handle === undefined || !isControlled) {
@@ -872,7 +1496,7 @@ export function useResponsiveOverlayController<
       return
     }
 
-    const bridge: ResponsiveOverlayHandleRootBridge<Payload> = {
+    const bridge: ResponsiveOverlayHandleRootBridge<unknown> = {
       open(nextTriggerId) {
         const adapter = primitiveHandleAdapterRef.current
         if (!adapter) {
@@ -906,7 +1530,7 @@ export function useResponsiveOverlayController<
   }, [handle])
 
   const handleOpenChange = useCallback(
-    (nextOpen: boolean, eventDetails: TEventDetails) => {
+    (nextOpen: boolean, eventDetails: ResponsiveOverlayChangeEventDetails) => {
       openChangeDispatchedRef.current = true
       onOpenChangeRef.current?.(nextOpen, eventDetails)
 
@@ -919,9 +1543,11 @@ export function useResponsiveOverlayController<
 
       if (nextOpen) {
         swappedWhileOpenRef.current = false
-        if (eventDetails.trigger instanceof HTMLElement) {
-          lastOpenTriggerRef.current = eventDetails.trigger
-        }
+        openedViaEventRef.current = true
+        lastOpenTriggerRef.current =
+          eventDetails.trigger instanceof HTMLElement
+            ? eventDetails.trigger
+            : null
       }
 
       if (handle !== undefined) {
@@ -983,7 +1609,7 @@ export function useResponsiveOverlayController<
       if (!openChangeDispatchedRef.current) {
         handleOpenChange(
           false,
-          createImperativeCloseEventDetails<TEventDetails>(),
+          createOverlayChangeEventDetails({ reason: "imperative-action" }),
         )
       }
       return !lastCloseCanceledRef.current
@@ -1001,7 +1627,10 @@ export function useResponsiveOverlayController<
       return !lastCloseCanceledRef.current
     }
 
-    handleOpenChange(false, createImperativeCloseEventDetails<TEventDetails>())
+    handleOpenChange(
+      false,
+      createOverlayChangeEventDetails({ reason: "imperative-action" }),
+    )
     return !lastCloseCanceledRef.current
   }, [handle, handleOpenChange])
 
@@ -1033,37 +1662,49 @@ export function useResponsiveOverlayController<
     >
   >(() => {
     if (!swappedWhileOpenRef.current) {
+      if (!effectiveOpenRef.current) {
+        lastOpenTriggerRef.current = null
+      }
       return true
     }
+
+    let target: HTMLElement | true = true
 
     if (handle !== undefined) {
       const snap = handle.getSnapshot()
       if (snap.openedWithoutTrigger) {
-        return true
-      }
-      if (snap.activeTriggerId !== null) {
+        target = true
+      } else if (snap.activeTriggerId !== null) {
         const triggerEl = handle.getTrigger(snap.activeTriggerId)?.element
         if (
           triggerEl !== null &&
           triggerEl !== undefined &&
           triggerEl.isConnected
         ) {
-          return triggerEl
+          target = triggerEl
         }
       }
     }
 
-    if (triggerRef.current !== null && triggerRef.current.isConnected) {
-      return triggerRef.current
-    }
-    if (
-      lastOpenTriggerRef.current !== null &&
-      lastOpenTriggerRef.current.isConnected
-    ) {
-      return lastOpenTriggerRef.current
+    if (target === true) {
+      if (triggerRef.current !== null && triggerRef.current.isConnected) {
+        target = triggerRef.current
+      } else if (
+        lastOpenTriggerRef.current !== null &&
+        lastOpenTriggerRef.current.isConnected
+      ) {
+        target = lastOpenTriggerRef.current
+      }
     }
 
-    return true
+    // Consume swap/trigger state once the overlay is actually closing so
+    // subsequent controlled or triggerless sessions never hijack finalFocus.
+    if (!effectiveOpenRef.current) {
+      swappedWhileOpenRef.current = false
+      lastOpenTriggerRef.current = null
+    }
+
+    return target
   }, [handle])
 
   const resolveFinalFocus = useCallback(
@@ -1078,13 +1719,7 @@ export function useResponsiveOverlayController<
     [fallbackFinalFocus],
   )
 
-  const edge = "edge" in resolved ? resolved.edge : undefined
-  const swipeDirection =
-    "swipeDirection" in resolved ? resolved.swipeDirection : undefined
-
-  const contextValue = useMemo<
-    ResponsiveOverlayContextValue<S | "drawer", Payload>
-  >(
+  const contextValue = useMemo<ResponsiveOverlayContextValue<string, unknown>>(
     () => ({
       state: {
         resolved,
@@ -1102,8 +1737,7 @@ export function useResponsiveOverlayController<
       actions: {
         setOpen: setOpenImperative,
         close: closeImperative,
-        onOpenChange:
-          handleOpenChange as ResponsiveOverlayActions["onOpenChange"],
+        onOpenChange: handleOpenChange,
         setTriggerElement,
       },
       meta: {
@@ -1132,7 +1766,7 @@ export function useResponsiveOverlayController<
   )
 
   const renderPayloadChildren = useCallback(
-    (children: ReactNode | ResponsiveOverlayPayloadRenderFn<Payload>) => {
+    (children: ReactNode | ResponsiveOverlayPayloadRenderFn<unknown>) => {
       if (typeof children === "function") {
         return children({ payload: effectivePayload })
       }
@@ -1225,6 +1859,7 @@ export function ResponsiveDrawerContentShell({
 }: ResponsiveDrawerContentShellProps) {
   const overlayContext = useOptionalResponsiveOverlay()
   const popupRef = useRef<HTMLDivElement | null>(null)
+  const mergedRef = useMergedRefs(popupRef, ref)
   const resolvedOpen = openProp ?? overlayContext?.state.open ?? true
   const resolvedFinalFocus = overlayContext
     ? overlayContext.meta.resolveFinalFocus(finalFocusProp)
@@ -1240,7 +1875,7 @@ export function ResponsiveDrawerContentShell({
   return (
     <DrawerPrimitive.VirtualKeyboardProvider>
       <DrawerContent
-        ref={mergeRefs(popupRef, ref)}
+        ref={mergedRef}
         data-surface="drawer"
         data-edge={edge}
         finalFocus={resolvedFinalFocus}
@@ -1267,6 +1902,21 @@ export function ResponsiveDrawerContentShell({
   )
 }
 
+const DEFAULT_CLOSE_ICON = (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+  >
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
+
 export interface ResponsiveNonModalSheetContentProps extends Omit<
   DialogPrimitive.Popup.Props,
   "className"
@@ -1285,7 +1935,9 @@ export interface ResponsiveNonModalSheetContentProps extends Omit<
 /**
  * Approved ADR-0002 exception for DRY non-modal Sheet reuse (`ResponsiveActionBar`,
  * `ResponsiveInspector`, and non-modal Sheet overlays):
- * - When `modal !== false`, delegates directly to unmodified host `SheetContent`.
+ * - Defaults `modal` from `overlayContext?.state.modal ?? true`.
+ * - When `modal !== false`, delegates directly to unmodified host `SheetContent`
+ *   (honoring custom `closeIcon`/`closeLabel` via an explicit close button when provided).
  * - When `modal === false`, renders `DialogPrimitive.Portal` + `DialogPrimitive.Popup`
  *   with semantic tokens, a host `Button` close control (accepting optional `closeIcon`
  *   for zero icon-library dependency), `data-slot="sheet-content"`, `data-side={side}`,
@@ -1293,10 +1945,10 @@ export interface ResponsiveNonModalSheetContentProps extends Omit<
  */
 export function ResponsiveNonModalSheetContent({
   side = "right",
-  modal = true,
+  modal: modalProp,
   showCloseButton = true,
   closeIcon,
-  closeLabel = "Close",
+  closeLabel,
   open: openProp,
   warnMissingAccessibleName = true,
   componentName = "ResponsiveOverlay",
@@ -1308,10 +1960,15 @@ export function ResponsiveNonModalSheetContent({
 }: ResponsiveNonModalSheetContentProps) {
   const overlayContext = useOptionalResponsiveOverlay()
   const popupRef = useRef<HTMLDivElement | null>(null)
+  const mergedRef = useMergedRefs(popupRef, ref)
+  const resolvedModal = modalProp ?? overlayContext?.state.modal ?? true
   const resolvedOpen = openProp ?? overlayContext?.state.open ?? true
   const resolvedFinalFocus = overlayContext
     ? overlayContext.meta.resolveFinalFocus(finalFocusProp)
     : finalFocusProp
+  const hasCustomCloseControl =
+    closeIcon !== undefined || closeLabel !== undefined
+  const resolvedCloseLabel = closeLabel ?? "Close"
 
   useAccessibleDialogNameWarning({
     open: resolvedOpen,
@@ -1320,17 +1977,34 @@ export function ResponsiveNonModalSheetContent({
     componentName,
   })
 
-  if (modal !== false) {
+  const customCloseButton = showCloseButton ? (
+    <DialogPrimitive.Close
+      data-slot="sheet-close"
+      render={
+        <Button
+          variant="ghost"
+          className="absolute top-3 right-3"
+          size="icon-sm"
+        />
+      }
+    >
+      {closeIcon ?? DEFAULT_CLOSE_ICON}
+      <span className="sr-only">{resolvedCloseLabel}</span>
+    </DialogPrimitive.Close>
+  ) : null
+
+  if (resolvedModal !== false) {
     return (
       <SheetContent
-        ref={mergeRefs(popupRef, ref)}
+        ref={mergedRef}
         side={side}
-        showCloseButton={showCloseButton}
+        showCloseButton={hasCustomCloseControl ? false : showCloseButton}
         finalFocus={resolvedFinalFocus}
         className={className}
         {...props}
       >
         {children}
+        {hasCustomCloseControl ? customCloseButton : null}
       </SheetContent>
     )
   }
@@ -1338,7 +2012,7 @@ export function ResponsiveNonModalSheetContent({
   return (
     <DialogPrimitive.Portal data-slot="sheet-portal">
       <DialogPrimitive.Popup
-        ref={mergeRefs(popupRef, ref)}
+        ref={mergedRef}
         data-slot="sheet-content"
         data-side={side}
         finalFocus={resolvedFinalFocus}
@@ -1349,35 +2023,75 @@ export function ResponsiveNonModalSheetContent({
         {...props}
       >
         {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="sheet-close"
-            render={
-              <Button
-                variant="ghost"
-                className="absolute top-3 right-3"
-                size="icon-sm"
-              />
-            }
-          >
-            {closeIcon ?? (
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M18 6 6 18" />
-                <path d="m6 6 12 12" />
-              </svg>
-            )}
-            <span className="sr-only">{closeLabel}</span>
-          </DialogPrimitive.Close>
-        )}
+        {customCloseButton}
       </DialogPrimitive.Popup>
     </DialogPrimitive.Portal>
+  )
+}
+
+export interface ResponsiveSheetContentShellProps extends Omit<
+  ResponsiveNonModalSheetContentProps,
+  "side"
+> {
+  readonly edge: EdgeDirection
+  readonly innerClassName?: string | undefined
+  readonly innerDataSlot?: string | undefined
+}
+
+/**
+ * Shared Sheet shell mirroring `ResponsiveDrawerContentShell`:
+ * - Wraps `ResponsiveNonModalSheetContent` (delegating to unmodified host `SheetContent`
+ *   when modal, and rendering zero-backdrop Sheet when non-modal).
+ * - Applies `max-h-dvh`, stamps `data-surface="sheet"` and `data-edge={edge}`,
+ *   and coordinates structured `*Body` vs unstructured scrolling with CSS-gated
+ *   bottom safe-area clearance (`edge === "bottom"`).
+ */
+export function ResponsiveSheetContentShell({
+  edge,
+  className,
+  innerClassName,
+  innerDataSlot = "responsive-overlay-inner",
+  modal,
+  showCloseButton = true,
+  closeIcon,
+  closeLabel,
+  open,
+  warnMissingAccessibleName = true,
+  componentName = "ResponsiveOverlay",
+  finalFocus,
+  ref,
+  children,
+  ...props
+}: ResponsiveSheetContentShellProps) {
+  return (
+    <ResponsiveNonModalSheetContent
+      ref={ref}
+      side={edge}
+      modal={modal}
+      showCloseButton={showCloseButton}
+      closeIcon={closeIcon}
+      closeLabel={closeLabel}
+      open={open}
+      warnMissingAccessibleName={warnMissingAccessibleName}
+      componentName={componentName}
+      finalFocus={finalFocus}
+      data-surface="sheet"
+      data-edge={edge}
+      className={cn("max-h-dvh", className)}
+      {...props}
+    >
+      <div
+        data-slot={innerDataSlot}
+        data-surface="sheet"
+        data-edge={edge}
+        className={cn(
+          RESPONSIVE_OVERLAY_INNER_CLASS,
+          "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
+          innerClassName,
+        )}
+      >
+        {children}
+      </div>
+    </ResponsiveNonModalSheetContent>
   )
 }

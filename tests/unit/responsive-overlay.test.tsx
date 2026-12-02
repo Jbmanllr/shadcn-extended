@@ -1,14 +1,27 @@
+import fs from "node:fs"
+import path from "node:path"
+import { Fragment, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
   ResponsiveOverlayProvider,
+  containsElementOfType,
+  createOverlayChangeEventDetails,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
+  mergeRefs,
+  partitionElementChildren,
   resolveDrawerSnapPoints,
+  resolveOverlayTriggerSurface,
   resolveSurfaceModal,
+  toBooleanModal,
+  useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
   useResponsiveOverlayController,
+  useSyncOverlayPrimitiveHandle,
+  useTitleRegistry,
+  type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
@@ -216,5 +229,301 @@ describe("useResponsiveOverlayController SSR", () => {
     const withHandle = renderToString(<SsrOverlayProbe useHandle />)
     expect(withHandle).toContain('data-surface="dialog"')
     expect(withHandle).toContain('data-open="false"')
+  })
+
+  it("supports transformResolved and resolvedOverride cleanly on SSR", () => {
+    function TransformProbe() {
+      const controller = useResponsiveOverlayController<
+        "hover-card" | "drawer" | "sheet",
+        Parameters<
+          typeof useResponsiveOverlayController
+        >[0]["onOpenChange"] extends
+          ((open: boolean, details: infer D) => void) | undefined
+          ? D
+          : never,
+        unknown,
+        "base" | "sm" | "md" | "lg" | "xl" | "2xl",
+        "hover-card" | "popover" | "drawer" | "sheet"
+      >({
+        responsive: "md",
+        nativeSurface: "hover-card",
+        transformResolved: (stage1) =>
+          stage1.surface === "hover-card" ? { surface: "popover" } : stage1,
+        defaultModal: {
+          "hover-card": false,
+          popover: false,
+          drawer: true,
+          sheet: true,
+        },
+      })
+      return (
+        <output
+          data-surface={controller.resolved.surface}
+          data-modal={String(controller.modal)}
+        />
+      )
+    }
+
+    function OverrideProbe() {
+      const controller = useResponsiveOverlayController({
+        responsive: "md",
+        nativeSurface: "dialog",
+        resolvedOverride: { surface: "sheet", edge: "left" },
+        defaultModal: true,
+      })
+      return (
+        <output
+          data-surface={controller.resolved.surface}
+          data-edge={controller.contextValue.state.edge ?? "none"}
+        />
+      )
+    }
+
+    const transformedHtml = renderToString(<TransformProbe />)
+    expect(transformedHtml).toContain('data-surface="popover"')
+    expect(transformedHtml).toContain('data-modal="false"')
+
+    const overrideHtml = renderToString(<OverrideProbe />)
+    expect(overrideHtml).toContain('data-surface="sheet"')
+    expect(overrideHtml).toContain('data-edge="left"')
+  })
+})
+
+describe("mergeRefs React 19 cleanup support", () => {
+  it("invokes React 19 cleanup functions directly without calling ref(null), and falls back to ref(null) for void refs", () => {
+    const cleanupSpy = vi.fn()
+    const react19CallbackRef = vi.fn(() => cleanupSpy)
+    const legacyCallbackRef = vi.fn()
+    const objectRef: { current: string | null } = { current: null }
+
+    const merged = mergeRefs<string>(
+      react19CallbackRef,
+      legacyCallbackRef,
+      objectRef,
+      undefined,
+    )
+
+    const cleanup = merged("node-1")
+    expect(react19CallbackRef).toHaveBeenCalledTimes(1)
+    expect(react19CallbackRef).toHaveBeenCalledWith("node-1")
+    expect(legacyCallbackRef).toHaveBeenCalledTimes(1)
+    expect(legacyCallbackRef).toHaveBeenCalledWith("node-1")
+    expect(objectRef.current).toBe("node-1")
+
+    cleanup()
+    expect(cleanupSpy).toHaveBeenCalledTimes(1)
+    // React 19 ref returned a cleanup -> must NOT be called with null
+    expect(react19CallbackRef).toHaveBeenCalledTimes(1)
+    // Legacy void callback ref -> must fall back to ref(null)
+    expect(legacyCallbackRef).toHaveBeenCalledTimes(2)
+    expect(legacyCallbackRef).toHaveBeenLastCalledWith(null)
+    expect(objectRef.current).toBeNull()
+  })
+})
+
+describe("toBooleanModal and createOverlayChangeEventDetails", () => {
+  it("maps OverlayModalMode to strict boolean", () => {
+    expect(toBooleanModal(true)).toBe(true)
+    expect(toBooleanModal("trap-focus")).toBe(true)
+    expect(toBooleanModal(false)).toBe(false)
+  })
+
+  it("creates canonical synthetic change event details with cancel and propagation tracking", () => {
+    const customEvent = new Event("shortcut")
+    const details = createOverlayChangeEventDetails({
+      reason: "imperative-action",
+      event: customEvent,
+    })
+
+    expect(details.reason).toBe("imperative-action")
+    expect(details.event).toBe(customEvent)
+    expect(details.isCanceled).toBe(false)
+    expect(details.isPropagationAllowed).toBe(false)
+
+    details.cancel()
+    details.allowPropagation()
+    details.preventUnmountOnClose()
+
+    expect(details.isCanceled).toBe(true)
+    expect(details.isPropagationAllowed).toBe(true)
+
+    const defaultDetails = createOverlayChangeEventDetails()
+    expect(defaultDetails.reason).toBe("none")
+    expect(defaultDetails.event).toBeInstanceOf(Event)
+  })
+})
+
+describe("partitionElementChildren and containsElementOfType", () => {
+  function MockHeader({ children }: { readonly children?: ReactNode }) {
+    return <div>{children}</div>
+  }
+  function MockTitle({ children }: { readonly children?: ReactNode }) {
+    return <h2>{children}</h2>
+  }
+  function MockFooter({ children }: { readonly children?: ReactNode }) {
+    return <div>{children}</div>
+  }
+  function MockItem({ children }: { readonly children?: ReactNode }) {
+    return <div>{children}</div>
+  }
+
+  it("flattens nested Fragments and arrays into leading, body, and trailing slots", () => {
+    const tree = (
+      <Fragment>
+        <MockHeader>
+          <MockTitle>Title</MockTitle>
+        </MockHeader>
+        <Fragment>
+          <MockItem>One</MockItem>
+          {[<MockItem key="2">Two</MockItem>, false, null]}
+        </Fragment>
+        <MockFooter>Done</MockFooter>
+      </Fragment>
+    )
+
+    const partitioned = partitionElementChildren(tree, {
+      leadingTypes: [MockHeader, MockTitle],
+      trailingTypes: [MockFooter],
+    })
+
+    expect(partitioned.leading).toHaveLength(1)
+    expect(partitioned.body).toHaveLength(2)
+    expect(partitioned.trailing).toHaveLength(1)
+  })
+
+  it("detects nested element types across Fragments and descendIntoTypes wrappers", () => {
+    const withTitleInHeader = (
+      <Fragment>
+        <MockHeader>
+          <MockTitle>Heading</MockTitle>
+        </MockHeader>
+        <MockItem>Body</MockItem>
+      </Fragment>
+    )
+
+    expect(
+      containsElementOfType(withTitleInHeader, MockTitle, [MockHeader]),
+    ).toBe(true)
+    expect(containsElementOfType(withTitleInHeader, MockTitle)).toBe(false)
+    expect(containsElementOfType(<MockItem>Body</MockItem>, MockTitle)).toBe(
+      false,
+    )
+  })
+})
+
+describe("resolveOverlayTriggerSurface", () => {
+  type DialogSurface = "dialog" | "drawer" | "sheet"
+  const isDialogSurface = (
+    value: string | null | undefined,
+  ): value is DialogSurface =>
+    value === "dialog" || value === "drawer" || value === "sheet"
+
+  function createParentSheetContext(): ResponsiveOverlayContextValue {
+    const resolved: { readonly surface: "sheet"; readonly edge: "right" } = {
+      surface: "sheet",
+      edge: "right",
+    }
+    return {
+      state: {
+        resolved,
+        surface: "sheet",
+        edge: "right",
+        swipeDirection: undefined,
+        open: true,
+        modal: true,
+        payload: undefined,
+        activeTriggerId: null,
+        openedWithoutTrigger: false,
+      },
+      actions: {
+        setOpen: vi.fn(),
+        close: vi.fn(),
+        onOpenChange: vi.fn(),
+        setTriggerElement: vi.fn(),
+      },
+      meta: {
+        triggerRef: { current: null },
+        handle: undefined,
+        resolveFinalFocus: () => undefined,
+      },
+    }
+  }
+
+  it("ignores parent overlayContext when isDetached is true and reads handleSnapshot activeSurface/activeEdge", () => {
+    const parentSheetContext = createParentSheetContext()
+    const handle = createResponsiveOverlayHandle<string>()
+    handle.setActiveSurface("drawer", "bottom")
+
+    // Detached trigger inside a nested ResponsiveSheet must read its OWN handle, never the parent Sheet.
+    expect(
+      resolveOverlayTriggerSurface({
+        isDetached: true,
+        overlayContext: parentSheetContext,
+        handleSnapshot: handle.getSnapshot(),
+        isSurface: isDialogSurface,
+        fallbackSurface: "dialog",
+      }),
+    ).toEqual({ surface: "drawer", edge: "bottom" })
+
+    // Inline trigger (isDetached: false) reads overlayContext surface and edge.
+    expect(
+      resolveOverlayTriggerSurface({
+        isDetached: false,
+        overlayContext: parentSheetContext,
+        handleSnapshot: handle.getSnapshot(),
+        isSurface: isDialogSurface,
+        fallbackSurface: "dialog",
+      }),
+    ).toEqual({ surface: "sheet", edge: "right" })
+
+    // Detached trigger before root mounts falls back cleanly.
+    const unmountedHandle = createResponsiveOverlayHandle<string>()
+    expect(
+      resolveOverlayTriggerSurface({
+        isDetached: true,
+        overlayContext: parentSheetContext,
+        handleSnapshot: unmountedHandle.getSnapshot(),
+        isSurface: isDialogSurface,
+        fallbackSurface: "dialog",
+      }),
+    ).toEqual({ surface: "dialog", edge: undefined })
+  })
+})
+
+describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygiene", () => {
+  it("initializes useTitleRegistry and useOverlayPrimitiveHandleBridge cleanly during SSR", () => {
+    function HelpersSsrProbe() {
+      const registry = useTitleRegistry()
+      const handle = createResponsiveOverlayHandle<string>()
+      const bridge = useOverlayPrimitiveHandleBridge(handle)
+      useSyncOverlayPrimitiveHandle(bridge, null)
+      return (
+        <output
+          data-has-title={String(registry.hasMountedTitle)}
+          data-title-id={registry.titleId ?? "none"}
+          data-has-adapter={String(bridge.adapter !== undefined)}
+        />
+      )
+    }
+
+    const html = renderToString(<HelpersSsrProbe />)
+    expect(html).toContain('data-has-title="false"')
+    expect(html).toContain('data-title-id="none"')
+    expect(html).toContain('data-has-adapter="true"')
+  })
+
+  it("documents the shadcn-ui/ui#12665 Drawer close-hang CSS rule in responsive-overlay.manifest.json", () => {
+    const manifestPath = path.resolve(
+      process.cwd(),
+      "registry/base/ui/responsive-overlay.manifest.json",
+    )
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as {
+      readonly docs: string
+    }
+
+    expect(manifest.docs).toContain(
+      '[data-slot="drawer-popup"][data-ending-style]',
+    )
+    expect(manifest.docs).toContain("shadcn-ui/ui#12665")
   })
 })
