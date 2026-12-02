@@ -188,7 +188,7 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(loadingStart).toBeGreaterThan(emptyStart)
   })
 
-  it("renders ResponsiveCommandBreadcrumb with stock Button controls and supports controlled pages on embedded ResponsiveCommand", () => {
+  it("renders ResponsiveCommandBreadcrumb with host Breadcrumb primitives and stock Button controls and supports controlled pages on embedded ResponsiveCommand", () => {
     const html = renderToString(
       <ResponsiveCommand pages={["theme", "accent"]}>
         <ResponsiveCommandInput placeholder="Search..." />
@@ -213,13 +213,26 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     // Controlled pages renders the active sub-page and omits root items.
     expect(html).toContain("Slate")
     expect(html).not.toContain("Root Item")
-    // Both Back and parent segment buttons use stock shadcn Button (`group/button` + `data-icon="inline-start"`).
+    // Preserves responsive-command-breadcrumb* data-slot hooks and host Breadcrumb structure.
+    expect(html).toContain('data-slot="responsive-command-breadcrumb"')
     expect(html).toContain('data-slot="responsive-command-breadcrumb-back"')
     expect(html).toContain('data-slot="responsive-command-breadcrumb-segment"')
     expect(html).toContain('data-slot="responsive-command-breadcrumb-current"')
+    expect(html).toContain('data-slot="breadcrumb-list"')
+    expect(html).toContain('data-slot="breadcrumb-item"')
+    expect(html).toContain('data-slot="breadcrumb-separator"')
+    // Separator is a sibling presentation <li> before each breadcrumb item (never nested inside <li>).
+    expect(html).toMatch(
+      /<li[^>]*data-slot="breadcrumb-separator"[^>]*role="presentation"[^>]*aria-hidden="true"[^>]*>[\s\S]*?<\/li><li[^>]*data-slot="breadcrumb-item"/,
+    )
+    // Current segment composes host BreadcrumbPage (`role="link"`, `aria-disabled="true"`, `aria-current="page"`).
+    expect(html).toMatch(
+      /<span[^>]*data-slot="responsive-command-breadcrumb-current"[^>]*role="link"[^>]*aria-disabled="true"[^>]*aria-current="page"/,
+    )
+    // Both Back and parent segment buttons use stock shadcn Button (`group/button` + `min-h-11` touch target).
     expect(html).toContain("group/button")
     expect(html).toContain('data-icon="inline-start"')
-    expect(html).toContain('aria-current="page"')
+    expect(html).toContain("min-h-11")
   })
 
   it("refocuses inputRef and resets list scroll on popPage and goToPage", () => {
