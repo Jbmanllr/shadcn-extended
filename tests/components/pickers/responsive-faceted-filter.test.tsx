@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   ResponsiveFacetedFilter,
@@ -40,6 +40,11 @@ import type {
 } from "@/components/ui/selection-commit"
 import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
 import { runAxe } from "../../setup/axe"
+import {
+  dispatchTouchTap,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
   { value: "backlog", label: "Backlog", count: 14 },
@@ -60,49 +65,6 @@ const PRIORITY_ITEMS = createFacetItems<FacetOption<string>>([
   { value: "high", label: "High" },
   { value: "urgent", label: "Urgent" },
 ])
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function dispatchTouchTap(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
-  const session = cdp()
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y, id: 1 }],
-  })
-  await nextFrames(1)
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()

@@ -22,21 +22,7 @@ import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
+import { nextFrames } from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

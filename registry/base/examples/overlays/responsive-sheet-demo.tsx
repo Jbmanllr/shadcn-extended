@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -20,6 +20,7 @@ import {
 export function ResponsiveSheetDemo() {
   const [name, setName] = useState("Alex Morgan")
   const [username, setUsername] = useState("@alexm")
+  const id = useId()
 
   return (
     <ResponsiveSheet>
@@ -37,17 +38,17 @@ export function ResponsiveSheetDemo() {
         <ResponsiveSheetBody>
           <FieldGroup>
             <Field>
-              <FieldLabel htmlFor="sheet-demo-name">Name</FieldLabel>
+              <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
               <Input
-                id="sheet-demo-name"
+                id={`${id}-name`}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
             </Field>
             <Field>
-              <FieldLabel htmlFor="sheet-demo-username">Username</FieldLabel>
+              <FieldLabel htmlFor={`${id}-username`}>Username</FieldLabel>
               <Input
-                id="sheet-demo-username"
+                id={`${id}-username`}
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
               />

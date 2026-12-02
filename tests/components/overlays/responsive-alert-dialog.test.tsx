@@ -26,29 +26,12 @@ import type { EdgeDirection } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
+import {
+  dispatchTouchDrag,
+  dispatchTouchTap,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 function getSwipeVector(edge: EdgeDirection): {
   readonly dx: number
@@ -73,43 +56,6 @@ function parseCssPxOrNumber(raw: string): number {
   }
   const parsed = Number.parseFloat(trimmed)
   return Number.isFinite(parsed) ? parsed : 0
-}
-
-async function dispatchTouchDrag(
-  element: HTMLElement,
-  dx: number,
-  dy: number,
-  onMidDrag?: () => void,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + rect.height / 2)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x, y, id: 1 }],
-    })
-    await nextFrames(1)
-    if (i === 4) {
-      onMidDrag?.()
-    }
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-  await nextFrames(3)
 }
 
 async function dispatchPointerDrag(
@@ -158,25 +104,6 @@ async function dispatchPointerDrag(
     clickCount: 1,
   })
   await nextFrames(3)
-}
-
-async function dispatchTouchTap(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
-
-  const session = cdp()
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: true })
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y, id: 1 }],
-  })
-  await nextFrames(1)
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-  await nextFrames(4)
 }
 
 afterEach(async () => {
@@ -491,7 +418,9 @@ describe("ResponsiveAlertDialog in Playwright Chromium", () => {
       }
 
       // 1. Touch drag along dismiss direction
-      await dispatchTouchDrag(titleEl, dx, dy, assertZeroDragPhysics)
+      await dispatchTouchDrag(titleEl, dx, dy, {
+        onMidDrag: assertZeroDragPhysics,
+      })
       assertZeroDragPhysics()
 
       // 2. Pointer (mouse) drag along dismiss direction
@@ -865,7 +794,7 @@ describe("ResponsiveAlertDialog in Playwright Chromium", () => {
       const triggerEl = page
         .getByRole("button", { name: `Tap ${vp.name}` })
         .element() as HTMLElement
-      await dispatchTouchTap(triggerEl)
+      await dispatchTouchTap(triggerEl, { settleFrames: 4 })
 
       const dialog = page.getByRole("alertdialog", {
         name: `Touch focus (${vp.name})`,

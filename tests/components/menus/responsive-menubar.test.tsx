@@ -32,29 +32,11 @@ import {
 } from "@/components/ui/responsive-menubar"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
+import {
+  isScrollUnlocked,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 /**
  * Runs axe-core on document.body while disabling only the document-level
@@ -63,12 +45,6 @@ async function resetEmulation(): Promise<void> {
  */
 async function runMenubarAxe() {
   return runAxe(document.body, { rules: { region: { enabled: false } } })
-}
-
-function isScrollUnlocked(): boolean {
-  const bodyOverflow = getComputedStyle(document.body).overflow
-  const htmlOverflow = getComputedStyle(document.documentElement).overflow
-  return bodyOverflow !== "hidden" && htmlOverflow !== "hidden"
 }
 
 afterEach(async () => {

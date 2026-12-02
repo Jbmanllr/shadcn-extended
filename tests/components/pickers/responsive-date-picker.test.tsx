@@ -27,55 +27,11 @@ import {
 } from "@/components/ui/responsive-date-picker"
 import { ResponsiveDatePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-picker-demo"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function dispatchTouchTap(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
-  const session = cdp()
-  await session.send("Emulation.setDeviceMetricsOverride", {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-  })
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y, id: 1 }],
-  })
-  await nextFrames(1)
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
+import {
+  dispatchTouchTap,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -682,7 +638,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     const touchTrigger = document.querySelector(
       '[data-testid="touch-trigger"]',
     ) as HTMLButtonElement
-    await dispatchTouchTap(touchTrigger)
+    await dispatchTouchTap(touchTrigger, { mobileMetrics: true })
 
     await expect
       .poll(() => document.querySelector('[data-slot="drawer-popup"]'))

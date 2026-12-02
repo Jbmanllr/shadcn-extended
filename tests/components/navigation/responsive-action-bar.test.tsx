@@ -55,68 +55,12 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function dispatchTouchDrag(
-  element: HTMLElement,
-  dx: number,
-  dy: number,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + Math.min(rect.height / 2, 32))
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-  await nextFrames(3)
-}
-
-function isScrollUnlocked(): boolean {
-  const bodyOverflow = getComputedStyle(document.body).overflow
-  const htmlOverflow = getComputedStyle(document.documentElement).overflow
-  return bodyOverflow !== "hidden" && htmlOverflow !== "hidden"
-}
+import {
+  dispatchTouchDrag,
+  isScrollUnlocked,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 /**
  * Runs axe-core on document.body while disabling only the document-level
@@ -609,7 +553,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       '[data-slot="drawer-popup"]',
     )
     expect(drawerPopup).not.toBeNull()
-    await dispatchTouchDrag(drawerPopup!, 0, 260)
+    await dispatchTouchDrag(drawerPopup!, 0, 260, { maxStartYOffset: 32 })
     await expect.poll(() => reasons.includes("swipe")).toBe(true)
     await expect
       .poll(() => document.querySelector('[data-slot="drawer-popup"]'))

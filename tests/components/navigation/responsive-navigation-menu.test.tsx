@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/responsive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe } from "../../setup/axe"
+import { nextFrames } from "../../setup/browser-helpers"
 
 const THREE_WAY = {
   base: "drawer",
@@ -42,21 +43,6 @@ async function waitForSettled(element: HTMLElement): Promise<void> {
       )
     })
     .toBe(true)
-}
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
 }
 
 async function dispatchVerticalSwipeDismiss(

@@ -19,6 +19,12 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import type { InputCapability } from "@/lib/input-capability-context"
 import { runAxe } from "../../setup/axe"
+import {
+  dispatchTouchTapAt,
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
@@ -33,58 +39,8 @@ async function runTooltipAxe() {
   return runAxe(document.body, { rules: { region: { enabled: false } } })
 }
 
-function nextFrames(count = 2): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms))
-}
-
-async function enableCoarseTouchEmulation() {
-  const session = cdp()
-  await session.send("Emulation.setDeviceMetricsOverride", {
-    width: 390,
-    height: 844,
-    deviceScaleFactor: 2,
-    mobile: true,
-  })
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-}
-
-async function resetEmulation() {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function dispatchTouchTap(x: number, y: number): Promise<void> {
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: Math.round(x), y: Math.round(y), id: 1 }],
-  })
-  await nextFrames(1)
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
 }
 
 async function tapElement(element: Element): Promise<void> {
@@ -92,7 +48,7 @@ async function tapElement(element: Element): Promise<void> {
   const frameRect = window.frameElement?.getBoundingClientRect()
   const offsetX = frameRect?.left ?? 0
   const offsetY = frameRect?.top ?? 0
-  await dispatchTouchTap(
+  await dispatchTouchTapAt(
     offsetX + rect.left + rect.width / 2,
     offsetY + rect.top + rect.height / 2,
   )
@@ -244,7 +200,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await refView.unmount()
 
     // Emulate coarse touch device via CDP.
-    await enableCoarseTouchEmulation()
+    await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
 
     const view = await render(
       <main className="flex flex-col items-center gap-6 p-24">
@@ -457,7 +413,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await fineView.unmount()
 
     // Now test under coarse touch emulation.
-    await enableCoarseTouchEmulation()
+    await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
     const coarseView = await render(
       <div className="flex flex-col items-center gap-6 p-24">
         <HybridTooltip surface="popover">
@@ -481,7 +437,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
   })
 
   it("fires HybridActionTooltip primary onClick and <a href> navigation on first coarse touch tap with zero interception, zero dialog ARIA, zero matchMedia listeners, and native Tooltip.Handle support", async () => {
-    await enableCoarseTouchEmulation()
+    await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
     const matchMediaSpy = vi.spyOn(window, "matchMedia")
     const onActionClick = vi.fn()
     const detachedHandle = TooltipPrimitive.createHandle<{
@@ -842,7 +798,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     expect(ssrHtml).toContain('data-slot="tooltip-trigger"')
     expect(ssrHtml).toContain('data-surface="tooltip"')
 
-    await enableCoarseTouchEmulation()
+    await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
 
     const container = document.createElement("div")
     container.innerHTML = ssrHtml

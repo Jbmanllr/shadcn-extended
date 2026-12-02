@@ -57,7 +57,7 @@ export function ResponsiveDialogDemo() {
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody>
-          <form id="responsive-dialog-demo-form" onSubmit={handleSubmit}>
+          <form id={`${id}-form`} onSubmit={handleSubmit}>
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor={`${id}-name`}>Display name</FieldLabel>
@@ -83,7 +83,7 @@ export function ResponsiveDialogDemo() {
           <ResponsiveDialogClose render={<Button variant="outline" />}>
             Cancel
           </ResponsiveDialogClose>
-          <Button type="submit" form="responsive-dialog-demo-form">
+          <Button type="submit" form={`${id}-form`}>
             Save changes
           </Button>
         </ResponsiveDialogFooter>

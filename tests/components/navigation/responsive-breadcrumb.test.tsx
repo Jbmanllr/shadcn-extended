@@ -27,29 +27,7 @@ import {
 } from "@/components/ui/responsive-breadcrumb"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
+import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 
 async function runBreadcrumbAxe() {
   return runAxe(document.body, { rules: { region: { enabled: false } } })

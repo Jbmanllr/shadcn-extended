@@ -24,21 +24,7 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { InputCapability } from "@/lib/input-capability-context"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
+import { nextFrames } from "../../setup/browser-helpers"
 
 function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => {

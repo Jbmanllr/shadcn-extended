@@ -5,7 +5,7 @@ import { subDays } from "date-fns/subDays"
 import type { DateRange } from "react-day-picker"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -26,29 +26,7 @@ import {
 } from "@/components/ui/responsive-date-range-picker"
 import { ResponsiveDateRangePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
+import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 
 function getMonthCaptions(): string[] {
   return Array.from(document.querySelectorAll(".rdp-caption_label")).map(

@@ -1,0 +1,205 @@
+import { cdp, page } from "vitest/browser"
+
+/**
+ * Waits for `count` consecutive `requestAnimationFrame` ticks.
+ */
+export function nextFrames(count = 3): Promise<void> {
+  return new Promise((resolve) => {
+    let remaining = count
+    const step = () => {
+      remaining -= 1
+      if (remaining <= 0) {
+        resolve()
+      } else {
+        requestAnimationFrame(step)
+      }
+    }
+    requestAnimationFrame(step)
+  })
+}
+
+/**
+ * Resets all Chromium DevTools Protocol touch, device-metrics, and media
+ * emulation overrides back to desktop defaults.
+ */
+export async function resetEmulation(): Promise<void> {
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.clearDeviceMetricsOverride")
+  await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+export interface EmulateCoarseTouchOptions {
+  /** Also call `page.viewport(width, height)` before applying CDP metrics. Defaults to `true`. */
+  readonly setViewport?: boolean
+  /** Number of animation frames to wait after enabling emulation. Defaults to `2`. */
+  readonly settleFrames?: number
+}
+
+/**
+ * Emulates a mobile coarse-pointer touch device via CDP metrics + touch emulation.
+ */
+export async function emulateCoarseTouch(
+  width = 390,
+  height = 844,
+  options: EmulateCoarseTouchOptions = {},
+): Promise<void> {
+  const { setViewport = true, settleFrames = 2 } = options
+  if (setViewport) {
+    await page.viewport(width, height)
+  }
+  const session = cdp()
+  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+  await session.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height,
+    deviceScaleFactor: 2,
+    mobile: true,
+  })
+  await session.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
+  })
+  if (settleFrames > 0) {
+    await nextFrames(settleFrames)
+  }
+}
+
+/**
+ * Resets emulation to a fine-pointer desktop viewport.
+ */
+export async function emulateFineDesktop(
+  width = 1280,
+  height = 800,
+): Promise<void> {
+  await resetEmulation()
+  await page.viewport(width, height)
+  await nextFrames(2)
+}
+
+/**
+ * Dispatches a single CDP `touchStart` + `touchEnd` tap at viewport coordinates.
+ */
+export async function dispatchTouchTapAt(x: number, y: number): Promise<void> {
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: Math.round(x), y: Math.round(y), id: 1 }],
+  })
+  await nextFrames(1)
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+export interface DispatchTouchTapOptions {
+  /** Enable CDP touch emulation before tapping. Defaults to `true`. */
+  readonly enableTouch?: boolean
+  /** Override mobile 390x844 device metrics before tapping. Defaults to `false`. */
+  readonly mobileMetrics?: boolean
+  /** Extra animation frames to wait after `touchEnd`. Defaults to `0`. */
+  readonly settleFrames?: number
+}
+
+/**
+ * Dispatches a CDP touch tap on the center of `element`.
+ */
+export async function dispatchTouchTap(
+  element: Element,
+  options: DispatchTouchTapOptions = {},
+): Promise<void> {
+  const {
+    enableTouch = true,
+    mobileMetrics = false,
+    settleFrames = 0,
+  } = options
+  const rect = element.getBoundingClientRect()
+  const x = Math.round(rect.left + rect.width / 2)
+  const y = Math.round(rect.top + rect.height / 2)
+  const session = cdp()
+  if (mobileMetrics) {
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    })
+  }
+  if (enableTouch) {
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+  }
+  await dispatchTouchTapAt(x, y)
+  if (settleFrames > 0) {
+    await nextFrames(settleFrames)
+  }
+}
+
+export interface DispatchTouchDragOptions {
+  /** Number of intermediate `touchMove` steps. Defaults to `8`. */
+  readonly steps?: number
+  /** Clamp the starting Y offset from the top of the element (e.g. `32` for top-edge drag handles). */
+  readonly maxStartYOffset?: number
+  /** Optional callback invoked halfway through the drag (`step === Math.floor(steps / 2)`). */
+  readonly onMidDrag?: () => void
+}
+
+/**
+ * Dispatches a multi-step CDP touch drag starting inside `element` by `(dx, dy)`.
+ */
+export async function dispatchTouchDrag(
+  element: HTMLElement,
+  dx: number,
+  dy: number,
+  options: DispatchTouchDragOptions = {},
+): Promise<void> {
+  const { steps = 8, maxStartYOffset, onMidDrag } = options
+  const rect = element.getBoundingClientRect()
+  const startX = Math.round(rect.left + rect.width / 2)
+  const startY = Math.round(
+    rect.top +
+      (maxStartYOffset !== undefined
+        ? Math.min(rect.height / 2, maxStartYOffset)
+        : rect.height / 2),
+  )
+
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: startX, y: startY, id: 1 }],
+  })
+
+  const midStep = Math.floor(steps / 2)
+  for (let i = 1; i <= steps; i += 1) {
+    const x = Math.round(startX + (dx * i) / steps)
+    const y = Math.round(startY + (dy * i) / steps)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x, y, id: 1 }],
+    })
+    await nextFrames(1)
+    if (i === midStep) {
+      onMidDrag?.()
+    }
+  }
+
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+  await nextFrames(3)
+}
+
+/**
+ * Checks that neither `document.body` nor `document.documentElement` has
+ * scroll-locking `overflow: hidden`.
+ */
+export function isScrollUnlocked(): boolean {
+  const bodyOverflow = getComputedStyle(document.body).overflow
+  const htmlOverflow = getComputedStyle(document.documentElement).overflow
+  return bodyOverflow !== "hidden" && htmlOverflow !== "hidden"
+}

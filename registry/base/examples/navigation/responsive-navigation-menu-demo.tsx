@@ -1,6 +1,11 @@
 "use client"
 
-import { useState, type ComponentProps, type MouseEvent } from "react"
+import {
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+} from "react"
 import { MenuIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -36,6 +41,29 @@ function DemoNavLink({ to, onNavigate, onClick, ...props }: DemoNavLinkProps) {
   }
 
   return <a href={to} onClick={handleClick} {...props} />
+}
+
+interface DemoMenuRouteLinkProps {
+  readonly to: string
+  readonly activeRoute: string
+  readonly onNavigate: (destination: string) => void
+  readonly children: ReactNode
+}
+
+function DemoMenuRouteLink({
+  to,
+  activeRoute,
+  onNavigate,
+  children,
+}: DemoMenuRouteLinkProps) {
+  return (
+    <ResponsiveNavigationMenuLink
+      active={activeRoute === to}
+      render={<DemoNavLink to={to} onNavigate={onNavigate} />}
+    >
+      {children}
+    </ResponsiveNavigationMenuLink>
+  )
 }
 
 const THREE_WAY_RESPONSIVE = {
@@ -84,14 +112,10 @@ export function ResponsiveNavigationMenuDemo() {
                 </ResponsiveNavigationMenuTrigger>
                 <ResponsiveNavigationMenuContent>
                   <div className="grid w-80 gap-2 p-2">
-                    <ResponsiveNavigationMenuLink
-                      active={activeRoute === "/products/analytics"}
-                      render={
-                        <DemoNavLink
-                          to="/products/analytics"
-                          onNavigate={setActiveRoute}
-                        />
-                      }
+                    <DemoMenuRouteLink
+                      to="/products/analytics"
+                      activeRoute={activeRoute}
+                      onNavigate={setActiveRoute}
                     >
                       <span className="flex flex-col gap-0.5">
                         <span className="font-medium">Analytics</span>
@@ -99,7 +123,7 @@ export function ResponsiveNavigationMenuDemo() {
                           Real-time funnels and cohort metrics
                         </span>
                       </span>
-                    </ResponsiveNavigationMenuLink>
+                    </DemoMenuRouteLink>
                     <ResponsiveNavigationMenu aria-label="Platform tools">
                       <ResponsiveNavigationMenuList>
                         <ResponsiveNavigationMenuItem value="sdk">
@@ -108,28 +132,20 @@ export function ResponsiveNavigationMenuDemo() {
                           </ResponsiveNavigationMenuTrigger>
                           <ResponsiveNavigationMenuContent>
                             <div className="flex flex-col gap-1 p-1">
-                              <ResponsiveNavigationMenuLink
-                                active={activeRoute === "/products/sdk/react"}
-                                render={
-                                  <DemoNavLink
-                                    to="/products/sdk/react"
-                                    onNavigate={setActiveRoute}
-                                  />
-                                }
+                              <DemoMenuRouteLink
+                                to="/products/sdk/react"
+                                activeRoute={activeRoute}
+                                onNavigate={setActiveRoute}
                               >
                                 React SDK
-                              </ResponsiveNavigationMenuLink>
-                              <ResponsiveNavigationMenuLink
-                                active={activeRoute === "/products/sdk/cli"}
-                                render={
-                                  <DemoNavLink
-                                    to="/products/sdk/cli"
-                                    onNavigate={setActiveRoute}
-                                  />
-                                }
+                              </DemoMenuRouteLink>
+                              <DemoMenuRouteLink
+                                to="/products/sdk/cli"
+                                activeRoute={activeRoute}
+                                onNavigate={setActiveRoute}
                               >
                                 CLI Tools
-                              </ResponsiveNavigationMenuLink>
+                              </DemoMenuRouteLink>
                             </div>
                           </ResponsiveNavigationMenuContent>
                         </ResponsiveNavigationMenuItem>
@@ -139,14 +155,13 @@ export function ResponsiveNavigationMenuDemo() {
                 </ResponsiveNavigationMenuContent>
               </ResponsiveNavigationMenuItem>
               <ResponsiveNavigationMenuItem>
-                <ResponsiveNavigationMenuLink
-                  active={activeRoute === "/pricing"}
-                  render={
-                    <DemoNavLink to="/pricing" onNavigate={setActiveRoute} />
-                  }
+                <DemoMenuRouteLink
+                  to="/pricing"
+                  activeRoute={activeRoute}
+                  onNavigate={setActiveRoute}
                 >
                   Pricing
-                </ResponsiveNavigationMenuLink>
+                </DemoMenuRouteLink>
               </ResponsiveNavigationMenuItem>
             </ResponsiveNavigationMenuList>
             <ResponsiveNavigationMenuFooter>
@@ -189,14 +204,13 @@ export function ResponsiveNavigationMenuDemo() {
                 </ResponsiveNavigationMenuTrigger>
                 <ResponsiveNavigationMenuContent>
                   <div className="flex w-80 flex-col gap-2 p-2">
-                    <ResponsiveNavigationMenuLink
-                      active={activeRoute === "/docs"}
-                      render={
-                        <DemoNavLink to="/docs" onNavigate={setActiveRoute} />
-                      }
+                    <DemoMenuRouteLink
+                      to="/docs"
+                      activeRoute={activeRoute}
+                      onNavigate={setActiveRoute}
                     >
                       Documentation
-                    </ResponsiveNavigationMenuLink>
+                    </DemoMenuRouteLink>
                     <ResponsiveNavigationMenuDrilldown aria-label="Component guides">
                       <ResponsiveNavigationMenuList>
                         <ResponsiveNavigationMenuItem value="components">
@@ -205,32 +219,20 @@ export function ResponsiveNavigationMenuDemo() {
                           </ResponsiveNavigationMenuTrigger>
                           <ResponsiveNavigationMenuContent>
                             <div className="flex flex-col gap-1 p-1">
-                              <ResponsiveNavigationMenuLink
-                                active={
-                                  activeRoute === "/docs/components/overlays"
-                                }
-                                render={
-                                  <DemoNavLink
-                                    to="/docs/components/overlays"
-                                    onNavigate={setActiveRoute}
-                                  />
-                                }
+                              <DemoMenuRouteLink
+                                to="/docs/components/overlays"
+                                activeRoute={activeRoute}
+                                onNavigate={setActiveRoute}
                               >
                                 Overlays
-                              </ResponsiveNavigationMenuLink>
-                              <ResponsiveNavigationMenuLink
-                                active={
-                                  activeRoute === "/docs/components/navigation"
-                                }
-                                render={
-                                  <DemoNavLink
-                                    to="/docs/components/navigation"
-                                    onNavigate={setActiveRoute}
-                                  />
-                                }
+                              </DemoMenuRouteLink>
+                              <DemoMenuRouteLink
+                                to="/docs/components/navigation"
+                                activeRoute={activeRoute}
+                                onNavigate={setActiveRoute}
                               >
                                 Navigation
-                              </ResponsiveNavigationMenuLink>
+                              </DemoMenuRouteLink>
                             </div>
                           </ResponsiveNavigationMenuContent>
                         </ResponsiveNavigationMenuItem>
@@ -240,14 +242,13 @@ export function ResponsiveNavigationMenuDemo() {
                 </ResponsiveNavigationMenuContent>
               </ResponsiveNavigationMenuItem>
               <ResponsiveNavigationMenuItem>
-                <ResponsiveNavigationMenuLink
-                  active={activeRoute === "/changelog"}
-                  render={
-                    <DemoNavLink to="/changelog" onNavigate={setActiveRoute} />
-                  }
+                <DemoMenuRouteLink
+                  to="/changelog"
+                  activeRoute={activeRoute}
+                  onNavigate={setActiveRoute}
                 >
                   Changelog
-                </ResponsiveNavigationMenuLink>
+                </DemoMenuRouteLink>
               </ResponsiveNavigationMenuItem>
             </ResponsiveNavigationMenuList>
             <ResponsiveNavigationMenuFooter>

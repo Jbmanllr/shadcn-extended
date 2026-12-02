@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
@@ -80,6 +80,7 @@ export function ResponsiveComboboxDemo() {
   const [region, setRegion] = useState<string | null>("eu-central")
   const [regionQuery, setRegionQuery] = useState("")
   const chipsAnchor = useComboboxAnchor()
+  const id = useId()
 
   const { filteredRegions, regionItems } = useMemo(() => {
     const normalizedQuery = regionQuery.trim().toLowerCase()
@@ -99,7 +100,7 @@ export function ResponsiveComboboxDemo() {
   return (
     <FieldGroup className="w-full max-w-md">
       <Field>
-        <FieldLabel htmlFor="primary-framework-input">
+        <FieldLabel htmlFor={`${id}-primary-framework`}>
           Primary framework (Pattern A · single)
         </FieldLabel>
         <ResponsiveCombobox
@@ -109,7 +110,7 @@ export function ResponsiveComboboxDemo() {
           responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveComboboxInput
-            id="primary-framework-input"
+            id={`${id}-primary-framework`}
             placeholder="Select a framework..."
             showClear
           />
@@ -138,7 +139,7 @@ export function ResponsiveComboboxDemo() {
       </Field>
 
       <Field>
-        <FieldLabel htmlFor="supported-runtimes-input">
+        <FieldLabel htmlFor={`${id}-supported-runtimes`}>
           Supported runtimes (Pattern A · multi-select staged)
         </FieldLabel>
         <ResponsiveCombobox
@@ -158,7 +159,7 @@ export function ResponsiveComboboxDemo() {
                     </ResponsiveComboboxChip>
                   ))}
                   <ResponsiveComboboxChipsInput
-                    id="supported-runtimes-input"
+                    id={`${id}-supported-runtimes`}
                     placeholder="Add runtimes..."
                   />
                 </>
@@ -203,7 +204,7 @@ export function ResponsiveComboboxDemo() {
       </Field>
 
       <Field>
-        <FieldLabel htmlFor="deployment-region-trigger">
+        <FieldLabel htmlFor={`${id}-deployment-region`}>
           Deployment region (Pattern B · async ergonomics)
         </FieldLabel>
         <ResponsiveCombobox
@@ -216,7 +217,7 @@ export function ResponsiveComboboxDemo() {
           responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveComboboxTrigger
-            id="deployment-region-trigger"
+            id={`${id}-deployment-region`}
             render={<Button variant="outline" className="w-full" />}
           >
             <ResponsiveComboboxValue placeholder="Choose region..." />

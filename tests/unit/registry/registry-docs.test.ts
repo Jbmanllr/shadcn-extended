@@ -541,3 +541,43 @@ describe("Tier 3 agent-first component documentation and llms.txt", () => {
     }
   })
 })
+
+describe("Dynamic registry documentation coverage (all public registry:ui items)", () => {
+  it("verifies every public registry:ui manifest has docs/components/<name>.md and is indexed in public/llms.txt and README.md", () => {
+    const registry = assembleRegistryObject()
+    const internalItems = new Set<string>([
+      ...TIER1_INTERNAL_ITEMS,
+      ...TIER2_INTERNAL_ITEMS,
+    ])
+    const llmsContent = fs.readFileSync(
+      path.join(rootDir, "public", "llms.txt"),
+      "utf8",
+    )
+    const readmeContent = fs.readFileSync(
+      path.join(rootDir, "README.md"),
+      "utf8",
+    )
+
+    const publicUiItems = registry.items.filter(
+      (item) =>
+        item.type === "registry:ui" &&
+        typeof item.name === "string" &&
+        !internalItems.has(item.name),
+    )
+
+    expect(publicUiItems.length).toBeGreaterThanOrEqual(20)
+
+    for (const item of publicUiItems) {
+      const name = String(item.name)
+      const docRelPath = `docs/components/${name}.md`
+      const docAbsPath = path.join(rootDir, docRelPath)
+      expect(fs.existsSync(docAbsPath), `Missing doc: ${docRelPath}`).toBe(true)
+      expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toContain(
+        docRelPath,
+      )
+      expect(readmeContent, `README.md missing ${docRelPath}`).toContain(
+        docRelPath,
+      )
+    }
+  })
+})

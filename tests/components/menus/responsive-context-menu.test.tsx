@@ -33,58 +33,12 @@ import {
 } from "@/components/ui/responsive-context-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function emulateCoarseTouchDevice(
-  width: number,
-  height: number,
-): Promise<void> {
-  await page.viewport(width, height)
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setDeviceMetricsOverride", {
-    width,
-    height,
-    deviceScaleFactor: 2,
-    mobile: true,
-  })
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-  await nextFrames(2)
-}
-
-async function emulateFineDesktop(
-  width: number,
-  height: number,
-): Promise<void> {
-  await resetEmulation()
-  await page.viewport(width, height)
-  await nextFrames(2)
-}
+import {
+  emulateCoarseTouch,
+  emulateFineDesktop,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 async function rightClickElement(element: Element): Promise<void> {
   const rect = element.getBoundingClientRect()
@@ -163,7 +117,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     desktopRoot.unmount()
     desktopContainer.remove()
 
-    await emulateCoarseTouchDevice(390, 844)
+    await emulateCoarseTouch(390, 844)
 
     const mobileElement = (
       <ResponsiveProvider ssrBreakpoint="base">
@@ -202,7 +156,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
   })
 
   it("enforces 2-stage Breakpoint x Input Capability arbitration without downgrading Stage 1 Drawer/Sheet", async () => {
-    await emulateCoarseTouchDevice(1200, 800)
+    await emulateCoarseTouch(1200, 800)
     expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
 
     // Stage 1 resolves "context-menu" at 1200px, Stage 2 escalates to default "drawer" on coarse tablet.
@@ -276,7 +230,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     await sheetCoarseView.unmount()
 
     // Stage 1 Drawer or Sheet is NEVER downgraded even if coarseSurface="context-menu".
-    await emulateCoarseTouchDevice(390, 844)
+    await emulateCoarseTouch(390, 844)
     const noDowngradeView = await render(
       <ResponsiveContextMenu
         responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
@@ -300,7 +254,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
         ?.getAttribute("data-surface"),
     ).toBe("drawer")
 
-    await emulateCoarseTouchDevice(700, 800)
+    await emulateCoarseTouch(700, 800)
     await expect
       .poll(() =>
         document
@@ -506,7 +460,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
 
     // Hybrid touch hardware (any-pointer: coarse in Chromium CSS while staying on "context-menu"):
     // auto & coarse become visible via CSS any-pointer-coarse:inline-flex.
-    await emulateCoarseTouchDevice(1200, 800)
+    await emulateCoarseTouch(1200, 800)
     expect(window.matchMedia("(any-pointer: coarse)").matches).toBe(true)
     expect(autoBtn.getAttribute("data-surface")).toBe("context-menu")
     expect(window.getComputedStyle(autoBtn).display).toBe("inline-flex")
@@ -540,7 +494,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
   })
 
   it("opens non-remounting fallback Action Sheet portal on MobileTrigger or programmatic open while on context-menu, never anchoring at (0, 0), and restores finalFocus", async () => {
-    await emulateCoarseTouchDevice(1200, 800)
+    await emulateCoarseTouch(1200, 800)
     expect(window.matchMedia("(any-pointer: coarse)").matches).toBe(true)
 
     const mountSpy = vi.fn()
@@ -853,7 +807,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     )!
     expect(sheetShortcut).not.toBeNull()
     expect(window.getComputedStyle(sheetShortcut).display).not.toBe("none")
-    await emulateCoarseTouchDevice(700, 800)
+    await emulateCoarseTouch(700, 800)
     expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
     expect(window.getComputedStyle(sheetShortcut).display).toBe("none")
     await emulateFineDesktop(700, 800)
@@ -959,7 +913,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     expect(axeDesktopDemo.violations).toEqual([])
     await desktopView.unmount()
 
-    await emulateCoarseTouchDevice(390, 844)
+    await emulateCoarseTouch(390, 844)
 
     const mobileView = await render(<ResponsiveContextMenuDemo />)
     const mobileBtn = page.getByRole("button", { name: "Open menu" })

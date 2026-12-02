@@ -16,6 +16,7 @@ import * as mediaQueryStore from "@/lib/media-query-store"
 
 import { HybridTooltipDemo } from "../../../registry/base/examples/overlays/hybrid-tooltip-demo"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
 
 interface RegistryItemShape {
   readonly name: string
@@ -26,35 +27,6 @@ interface RegistryItemShape {
     readonly base?: string
     readonly tier?: number
   }
-}
-
-function collectTransitiveRegistryDeps(
-  startName: string,
-  itemsByName: ReadonlyMap<string, RegistryItemShape>,
-): Set<string> {
-  const visited = new Set<string>()
-  const queue: string[] = [startName]
-
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (!current || visited.has(current)) {
-      continue
-    }
-    visited.add(current)
-
-    const item = itemsByName.get(current)
-    for (const dep of item?.registryDependencies ?? []) {
-      const normalized = dep.startsWith("Jbmanllr/shadcn-extended/")
-        ? dep.slice("Jbmanllr/shadcn-extended/".length)
-        : dep
-      if (!visited.has(normalized)) {
-        queue.push(normalized)
-      }
-    }
-  }
-
-  visited.delete(startName)
-  return visited
 }
 
 describe("hybrid-tooltip manifest & capability isolation", () => {
@@ -78,19 +50,16 @@ describe("hybrid-tooltip manifest & capability isolation", () => {
     ])
 
     const registry = assembleRegistryObject()
-    const itemsByName = new Map<string, RegistryItemShape>()
+    const itemsByName = new Map<string, Record<string, unknown>>()
     for (const rawItem of registry.items) {
-      if (
-        typeof rawItem.name === "string" &&
-        typeof rawItem.type === "string"
-      ) {
-        itemsByName.set(rawItem.name, rawItem as unknown as RegistryItemShape)
+      if (typeof rawItem.name === "string") {
+        itemsByName.set(rawItem.name, rawItem)
       }
     }
-    const transitiveDeps = collectTransitiveRegistryDeps(
+    const transitiveDeps = resolveTransitiveRegistryGraph(
       "hybrid-tooltip",
       itemsByName,
-    )
+    ).registryDependencies
 
     expect(transitiveDeps).toEqual(
       new Set([

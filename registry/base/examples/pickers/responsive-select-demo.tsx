@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useState } from "react"
+import { Fragment, useId, useState } from "react"
 import {
   CloudIcon,
   GlobeIcon,
@@ -115,6 +115,7 @@ function renderRegionIcon(group: RegionOption["group"]) {
  */
 export function ResponsiveSelectDemo() {
   const [submittedSummary, setSubmittedSummary] = useState<string | null>(null)
+  const id = useId()
 
   return (
     <form
@@ -139,11 +140,11 @@ export function ResponsiveSelectDemo() {
     >
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="demo-primary-region">
+          <FieldLabel htmlFor={`${id}-primary-region`}>
             Primary deployment region
           </FieldLabel>
           <ResponsiveSelect
-            id="demo-primary-region"
+            id={`${id}-primary-region`}
             name="primary_region"
             required
             responsive={THREE_WAY_RESPONSIVE}
@@ -194,11 +195,11 @@ export function ResponsiveSelectDemo() {
         </Field>
 
         <Field>
-          <FieldLabel htmlFor="demo-replica-regions">
+          <FieldLabel htmlFor={`${id}-replica-regions`}>
             Read replica regions
           </FieldLabel>
           <ResponsiveSelect
-            id="demo-replica-regions"
+            id={`${id}-replica-regions`}
             name="replica_regions"
             multiple
             responsive={THREE_WAY_RESPONSIVE}

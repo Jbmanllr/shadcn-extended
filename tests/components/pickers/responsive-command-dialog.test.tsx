@@ -26,46 +26,11 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation(): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-  await session.send("Emulation.setEmulatedMedia", { features: [] })
-}
-
-async function dispatchTouchTap(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y, id: 1 }],
-  })
-  await nextFrames(1)
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
+import {
+  dispatchTouchTap,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 async function dispatchVerticalSwipeDown(element: HTMLElement): Promise<void> {
   const rect = element.getBoundingClientRect()
@@ -450,7 +415,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
       maxTouchPoints: 5,
     })
 
-    await dispatchTouchTap(triggerEl)
+    await dispatchTouchTap(triggerEl, { enableTouch: false })
     await expect
       .poll(
         () =>

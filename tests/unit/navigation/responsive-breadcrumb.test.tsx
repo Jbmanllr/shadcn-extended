@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { ResponsiveBreadcrumbDemo } from "../../../registry/base/examples/navigation/responsive-breadcrumb-demo"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
 import { extractImportSpecifiers } from "../../../scripts/lib/registry-scan.mjs"
 
 import {
@@ -669,35 +670,6 @@ interface RegistryItemShape {
   }
 }
 
-function collectTransitiveRegistryDeps(
-  startName: string,
-  itemsByName: ReadonlyMap<string, RegistryItemShape>,
-): Set<string> {
-  const visited = new Set<string>()
-  const queue: string[] = [startName]
-
-  while (queue.length > 0) {
-    const current = queue.shift()
-    if (!current || visited.has(current)) {
-      continue
-    }
-    visited.add(current)
-
-    const item = itemsByName.get(current)
-    for (const dep of item?.registryDependencies ?? []) {
-      const normalized = dep.startsWith("Jbmanllr/shadcn-extended/")
-        ? dep.slice("Jbmanllr/shadcn-extended/".length)
-        : dep
-      if (!visited.has(normalized)) {
-        queue.push(normalized)
-      }
-    }
-  }
-
-  visited.delete(startName)
-  return visited
-}
-
 describe("responsive-breadcrumb manifest, capability isolation & demo SSR", () => {
   it("declares exact dependencies, co-packages use-responsive-breadcrumb-collapse, and excludes use-input-capability and direct icon libraries", () => {
     const manifestPath = path.resolve(
@@ -734,20 +706,17 @@ describe("responsive-breadcrumb manifest, capability isolation & demo SSR", () =
     ])
 
     const registry = assembleRegistryObject()
-    const itemsByName = new Map<string, RegistryItemShape>()
+    const itemsByName = new Map<string, Record<string, unknown>>()
     for (const rawItem of registry.items) {
-      if (
-        typeof rawItem.name === "string" &&
-        typeof rawItem.type === "string"
-      ) {
-        itemsByName.set(rawItem.name, rawItem as unknown as RegistryItemShape)
+      if (typeof rawItem.name === "string") {
+        itemsByName.set(rawItem.name, rawItem)
       }
     }
 
-    const transitiveDeps = collectTransitiveRegistryDeps(
+    const transitiveDeps = resolveTransitiveRegistryGraph(
       "responsive-breadcrumb",
       itemsByName,
-    )
+    ).registryDependencies
     expect(transitiveDeps.has("use-input-capability")).toBe(false)
     expect(manifest.dependencies?.join(",")).not.toContain("lucide-react")
 

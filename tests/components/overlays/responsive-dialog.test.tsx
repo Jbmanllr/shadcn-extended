@@ -21,21 +21,7 @@ import {
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveDialogDemo } from "../../../registry/base/examples/overlays/responsive-dialog-demo"
 import { runAxe } from "../../setup/axe"
-
-function nextFrames(count = 3): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
+import { nextFrames } from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

@@ -16,30 +16,10 @@ import type {
   ResolvedSurfaceVariant,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
+import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
-
-function nextFrames(count = 2): Promise<void> {
-  return new Promise((resolve) => {
-    let remaining = count
-    const step = () => {
-      remaining -= 1
-      if (remaining <= 0) {
-        resolve()
-      } else {
-        requestAnimationFrame(step)
-      }
-    }
-    requestAnimationFrame(step)
-  })
-}
-
-async function resetEmulation() {
-  const session = cdp()
-  await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
-  await session.send("Emulation.clearDeviceMetricsOverride")
-}
 
 afterEach(async () => {
   document.documentElement.style.removeProperty("--breakpoint-md")
