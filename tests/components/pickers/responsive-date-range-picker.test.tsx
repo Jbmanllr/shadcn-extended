@@ -832,4 +832,120 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
 
     await mobileDemo.unmount()
   })
+
+  it("honors consumer onOpenChange veto, preserves explicit labels, and applies bottom clearance once via ResponsivePickerFrame on Drawer and Sheet", async () => {
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+    const onCancel = vi.fn()
+
+    const view = await render(
+      <ResponsiveDateRangePicker
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          md: { surface: "sheet", edge: "bottom" },
+          lg: "popover",
+        }}
+        defaultOpen
+        defaultValue={{
+          from: new Date(2026, 6, 5),
+          to: new Date(2026, 6, 8),
+        }}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={new Date(2026, 6, 15)}
+        onValueChange={onValueChange}
+        onCancel={onCancel}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) {
+            details.cancel()
+          }
+        }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Range clearance
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar
+            labels={{
+              labelDayButton: (date, modifiers) =>
+                `Day ${date.getDate()}${modifiers.selected ? " chosen" : ""}`,
+            }}
+          />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+      .not.toBeNull()
+    await waitForPopupOpacity('[data-slot="drawer-popup"]')
+
+    // Explicit consumer labels.labelDayButton is honored and passes axe-core
+    expect(findDayButton("5", 0)?.getAttribute("aria-label")).toBe(
+      "Day 5 chosen",
+    )
+    expect(findDayButton("15", 0)?.getAttribute("aria-label")).toBe("Day 15")
+
+    // Single bottom clearance under --drawer-keyboard-inset: 160px
+    const drawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-popup"]',
+    )!
+    const drawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    const drawerFooter = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+    expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+
+    // Modify staged draft and press Escape while consumer vetoes close:
+    // Drawer stays open and dirty draft is neither discarded nor committed
+    await userEvent.click(findDayButton("12", 0)!)
+    await userEvent.click(findDayButton("19", 0)!)
+    await expect
+      .poll(() => findDayButton("19", 0)?.getAttribute("data-range-end"))
+      .toBe("true")
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(findDayButton("12", 0)?.getAttribute("data-range-start")).toBe(
+      "true",
+    )
+    expect(findDayButton("19", 0)?.getAttribute("data-range-end")).toBe("true")
+
+    const drawerAxe = await runAxe()
+    expect(drawerAxe.violations).toEqual([])
+
+    // Resize to bottom Sheet: outer popover-inner neutralizes bottom padding
+    await page.viewport(800, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await waitForPopupOpacity('[data-slot="sheet-content"]')
+    const sheetInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
+    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
+    expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
+
+    const sheetAxe = await runAxe()
+    expect(sheetAxe.violations).toEqual([])
+
+    await view.unmount()
+  })
 })
