@@ -243,6 +243,73 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         `Expected faceted-filter isolation error for "${forbidden}"`,
       ).toBe(true)
     }
+
+    const virtualHookGraph = resolveTransitiveRegistryGraph(
+      "use-virtual-facet-list",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(virtualHookGraph.found).toBe(true)
+    expect(Array.from(virtualHookGraph.registryDependencies)).toEqual([
+      "facet-items",
+    ])
+    expect(virtualHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
+      false,
+    )
+    expect(virtualHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+      false,
+    )
+
+    const poisonedVirtualHook = [
+      {
+        name: "use-virtual-facet-list",
+        type: "registry:hook",
+        dependencies: ["@tanstack/react-virtual", "swr"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/facet-items",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/faceted-filter",
+          "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+          "Jbmanllr/shadcn-extended/custom-ui-widget",
+        ],
+        files: [
+          {
+            path: "registry/base/hooks/use-virtual-facet-list.ts",
+            content: [
+              'import { Combobox } from "@base-ui/react/combobox"',
+              'import { Check } from "lucide-react"',
+              "export { Combobox, Check }",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "custom-ui-widget",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+
+    const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
+    for (const forbidden of [
+      "faceted-filter",
+      "responsive-faceted-filter",
+      "use-async-facet-items",
+      "custom-ui-widget",
+      "@base-ui/react/combobox",
+      "lucide-react",
+      "@tanstack/react-virtual",
+      "swr",
+    ]) {
+      expect(
+        virtualHookErrors.some(
+          (e) => e.includes("use-virtual-facet-list") && e.includes(forbidden),
+        ),
+        `Expected capability isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
   })
 
   it("extracts import specifiers via TypeScript AST without false positives in comments or strings", () => {
@@ -288,6 +355,20 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         "@/components/ui/responsive-overlay",
       ),
     ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-virtual-facet-list.ts",
+        "@/components/ui/faceted-filter",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-virtual-facet-list.ts",
+        "@/lib/facet-items",
+      ),
+    ).toBeNull()
 
     expect(
       validateLayerImport(

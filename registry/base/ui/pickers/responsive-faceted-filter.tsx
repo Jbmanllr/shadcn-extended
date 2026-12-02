@@ -273,6 +273,7 @@ export interface ResponsiveFacetedFilterMultipleProps<
   readonly selectionMode?: "multiple" | undefined
   readonly value?: readonly string[] | undefined
   readonly defaultValue?: readonly string[] | undefined
+  readonly resetValue?: readonly string[] | undefined
   readonly onValueChange?: ((value: string[]) => void) | undefined
 }
 
@@ -282,6 +283,7 @@ export interface ResponsiveFacetedFilterSingleProps<
   readonly selectionMode: "single"
   readonly value?: string | null | undefined
   readonly defaultValue?: string | null | undefined
+  readonly resetValue?: string | null | undefined
   readonly onValueChange?: ((value: string | null) => void) | undefined
 }
 
@@ -468,6 +470,7 @@ export function ResponsiveFacetedFilter<
 
   const valueProp = props.value
   const defaultValueProp = props.defaultValue
+  const resetValueProp = props.resetValue
   const singleOnValueChange =
     props.selectionMode === "single" ? props.onValueChange : undefined
   const multipleOnValueChange =
@@ -490,6 +493,7 @@ export function ResponsiveFacetedFilter<
   const standaloneCommit = useSelectionCommit<FacetValue>({
     value: valueProp,
     defaultValue: defaultValueProp,
+    resetValue: resetValueProp,
     isControlled: valueProp !== undefined,
     emptyValue,
     onValueChange: handleStandaloneValueChange,
@@ -994,7 +998,7 @@ export function ResponsiveFacetedFilterContent({
         icon={state.icon}
         activeCount={activeCount}
         summary={summary}
-        canClear={!meta.commitContext.state.isEmpty}
+        canClear={meta.commitContext.state.canClear}
         onClear={meta.commitContext.actions.clear}
         initialFocusTargetRef={meta.resolveInitialFocusTarget}
       >

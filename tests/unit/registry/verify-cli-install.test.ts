@@ -62,6 +62,7 @@ describe("verify-cli-install helpers", () => {
     expect(targets.hooks).toEqual([
       "use-input-capability",
       "use-responsive-surface",
+      "use-virtual-facet-list",
     ])
     expect(targets.demos).toEqual(
       [...targets.demos].sort((a, b) => a.localeCompare(b, "en")),
@@ -97,7 +98,7 @@ describe("verify-cli-install helpers", () => {
       ...targets.hooks,
       ...targets.demos,
     ])
-    expect(targets.allTargetNames).toHaveLength(43)
+    expect(targets.allTargetNames).toHaveLength(44)
   })
 
   it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {

@@ -218,6 +218,32 @@
       }
     },
     {
+      "name": "use-virtual-facet-list",
+      "type": "registry:hook",
+      "title": "useVirtualFacetList Hook",
+      "description": "Zero-dependency opt-in virtualization hook for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, ResizeObserver, passive scroll listeners, and @tanstack/react-virtual-compatible ergonomics.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/facet-items"
+      ],
+      "files": [
+        {
+          "path": "registry/base/hooks/use-virtual-facet-list.ts",
+          "type": "registry:hook"
+        }
+      ],
+      "categories": [
+        "filters",
+        "picker",
+        "hooks"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency opt-in virtualization hook depending only on `facet-items` with zero UI, overlay, `@base-ui/react`, icon library, `@tanstack/*`, or `swr` dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "date-picker-base",
       "type": "registry:ui",
       "title": "Date Picker Base",

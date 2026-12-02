@@ -6,7 +6,6 @@ import {
   useEffect,
   useRef,
   type ComponentProps,
-  type MouseEvent,
   type ReactNode,
   type Ref,
 } from "react"
@@ -810,7 +809,7 @@ export function FacetedFilterRetry({
 }
 
 export interface FacetedFilterSelectAllProps extends Omit<
-  ComponentProps<"button">,
+  ComponentProps<typeof Button>,
   "className" | "role" | "aria-checked" | "type"
 > {
   readonly selectAllLabel?: ReactNode | undefined
@@ -848,6 +847,8 @@ function flattenFilteredOptions(
  * intercepts `Cmd/Ctrl+A`.
  */
 export function FacetedFilterSelectAll({
+  variant = "ghost",
+  size = "sm",
   selectAllLabel = "Select all",
   deselectAllLabel = "Deselect all",
   disabled: disabledProp,
@@ -916,7 +917,7 @@ export function FacetedFilterSelectAll({
     wouldViolateMax ||
     wouldViolateMin
 
-  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+  const handleClick = (event: ButtonClickEvent) => {
     onClick?.(event)
     if (event.defaultPrevented || resolvedDisabled) {
       return
@@ -929,8 +930,10 @@ export function FacetedFilterSelectAll({
       data-slot="faceted-filter-select-all-wrapper"
       className="shrink-0 border-b border-border p-1"
     >
-      <button
+      <Button
         type="button"
+        variant={variant}
+        size={size}
         role="checkbox"
         aria-checked={ariaChecked}
         disabled={resolvedDisabled}
@@ -938,7 +941,7 @@ export function FacetedFilterSelectAll({
         data-state={ariaChecked}
         onClick={handleClick}
         className={cn(
-          "flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium outline-none select-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50",
+          "w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium",
           state.pickerSurface !== "native" && "min-h-11 px-3",
           className,
         )}
@@ -962,7 +965,7 @@ export function FacetedFilterSelectAll({
         <span className="min-w-0 flex-1 truncate">
           {children ?? (allSelected ? deselectAllLabel : selectAllLabel)}
         </span>
-      </button>
+      </Button>
     </div>
   )
 }

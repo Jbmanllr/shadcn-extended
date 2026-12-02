@@ -74,6 +74,7 @@ afterEach(async () => {
 
 function StandaloneFacetHarness({
   initialValue = ["todo"],
+  resetValue,
   dismissPolicy = "discard",
   showAllFooterActions = false,
   showLoadingAndStatus = false,
@@ -82,6 +83,7 @@ function StandaloneFacetHarness({
   onDirtyDismissAttempt,
 }: {
   readonly initialValue?: string[]
+  readonly resetValue?: string[]
   readonly dismissPolicy?: StagedDismissPolicy
   readonly showAllFooterActions?: boolean
   readonly showLoadingAndStatus?: boolean
@@ -97,6 +99,7 @@ function StandaloneFacetHarness({
         title="Status"
         items={STATUS_ITEMS}
         value={value}
+        resetValue={resetValue ?? initialValue}
         onValueChange={(next) => {
           setValue(next)
           onValueChange?.(next)
@@ -293,7 +296,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
       document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
     ).not.toBeNull()
 
-    // Reset restores committed draft ("todo") without closing Drawer.
+    // Reset restores configured resetValue ("todo") without closing Drawer.
     await userEvent.click(view.getByRole("button", { name: "Reset" }))
     expect(onValueChange).not.toHaveBeenCalled()
     expect(
@@ -672,22 +675,28 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
       </section>
     )
 
+    const emptyFilters: Record<string, unknown> = { status: [] }
+    const isEmpty = countActiveFilters(value) === 0
     const selectionCommit: SelectionCommitContextValue<
       Record<string, unknown>
     > = {
       state: {
         value,
         committedValue,
+        resetValue: emptyFilters,
         mode: options.surface === "bar" ? "immediate" : "staged",
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, emptyFilters),
       },
       actions: {
         select: vi.fn(),
         commit: vi.fn(() => true),
         clear: vi.fn(),
         reset: vi.fn(),
+        discard: vi.fn(),
         cancel: vi.fn(),
       },
       meta: {
@@ -700,10 +709,13 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
       state: {
         value,
         committedValue,
+        resetValue: emptyFilters,
         mode: options.surface === "bar" ? "immediate" : "staged",
         isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty: countActiveFilters(value) === 0,
+        isEmpty,
         canCommit: true,
+        canClear: !isEmpty,
+        canReset: !areFilterRecordsEqual(value, emptyFilters),
         activeCount: countActiveFilters(value),
         committedActiveCount: countActiveFilters(committedValue),
         surface: options.surface,
@@ -724,18 +736,22 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
           options.onClearFilter?.(String(name), emptyValue)
         },
         resetFilter: vi.fn(),
+        discardFilter: vi.fn(),
         commit: vi.fn(() => true),
         clearAll: vi.fn(),
         resetAll: vi.fn(),
+        discardAll: vi.fn(),
         cancel: vi.fn(),
         openFacet: vi.fn(),
         closeFacet: vi.fn(),
+        registerSliceConstraint: vi.fn(() => () => {}),
       },
       meta: {
         HubFacetShell: StubHubFacetShell,
         selectionCommit,
         hasHubState: options.hasHubState,
-        emptyFilters: { status: [] },
+        emptyFilters,
+        resetFilters: emptyFilters,
         dismissPolicy: "discard",
       },
     }

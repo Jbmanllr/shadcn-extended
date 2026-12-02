@@ -80,6 +80,7 @@ import {
   useResponsiveFiltersSelector,
   type CountActiveFiltersOptions,
   type FilterRecord,
+  type FilterSliceConstraint,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersMeta,
@@ -812,6 +813,7 @@ export interface ResponsiveFiltersProps<
 > {
   readonly value?: TFilters | undefined
   readonly defaultValue?: TFilters | undefined
+  readonly resetValue?: TFilters | undefined
   readonly emptyValue?: TFilters | undefined
   readonly onValueChange?: ((value: TFilters) => void) | undefined
   readonly responsive?: ResponsiveOverlayInput<"bar", TBreakpoint> | undefined
@@ -861,6 +863,7 @@ export function ResponsiveFilters<
 >({
   value: valueProp,
   defaultValue: defaultValueProp,
+  resetValue: resetValueProp,
   emptyValue: emptyValueProp,
   onValueChange,
   responsive,
@@ -1003,9 +1006,71 @@ export function ResponsiveFilters<
     closeOverlay()
   }, [closeOverlay, drilldownController, onActiveFacetChange])
 
+  const [sliceConstraints, setSliceConstraints] = useState<
+    ReadonlyMap<string, FilterSliceConstraint>
+  >(() => new Map())
+  const sliceConstraintsRef = useRef<Map<string, FilterSliceConstraint>>(
+    new Map(),
+  )
+
+  const registerSliceConstraint = useCallback(
+    (name: string, constraint: FilterSliceConstraint): (() => void) => {
+      sliceConstraintsRef.current.set(name, constraint)
+      setSliceConstraints((prev) => {
+        if (prev.get(name) === constraint) {
+          return prev
+        }
+        const next = new Map(prev)
+        next.set(name, constraint)
+        return next
+      })
+      return () => {
+        if (sliceConstraintsRef.current.get(name) === constraint) {
+          sliceConstraintsRef.current.delete(name)
+        }
+        setSliceConstraints((prev) => {
+          if (prev.get(name) !== constraint) {
+            return prev
+          }
+          const next = new Map(prev)
+          next.delete(name)
+          return next
+        })
+      }
+    },
+    [],
+  )
+
+  const combinedIsDraftValid = useMemo(() => {
+    if (isDraftValid === undefined && sliceConstraints.size === 0) {
+      return undefined
+    }
+    return (draft: TFilters): boolean => {
+      if (isDraftValid !== undefined && !isDraftValid(draft)) {
+        return false
+      }
+      for (const [sliceName, constraint] of sliceConstraints) {
+        if (!constraint.isValid(Reflect.get(draft, sliceName))) {
+          return false
+        }
+      }
+      return true
+    }
+  }, [isDraftValid, sliceConstraints])
+
+  const allSlicesCanClearEmpty = useMemo(() => {
+    for (const constraint of sliceConstraints.values()) {
+      if (!constraint.canClearEmpty) {
+        return false
+      }
+    }
+    return true
+  }, [sliceConstraints])
+
   const selectionCommit = useSelectionCommit<TFilters>({
     value: valueProp,
     defaultValue: defaultValueProp,
+    resetValue: resetValueProp,
     isControlled: valueProp !== undefined,
     emptyValue: resolvedEmptyValue,
     onValueChange,
@@ -1016,7 +1081,8 @@ export function ResponsiveFilters<
     dismissPolicy,
     isEqual: areFilterRecordsEqual,
     isEmpty: isFiltersEmpty,
-    isDraftValid,
+    isDraftValid: combinedIsDraftValid,
+    canClear: allSlicesCanClearEmpty,
     closeOnCommit: true,
     closeOnImmediateSelect: false,
     requestClose,
@@ -1085,13 +1151,17 @@ export function ResponsiveFilters<
   const commitFilters = selectionCommit.actions.commit
   const clearAllFilters = selectionCommit.actions.clear
   const resetAllFilters = selectionCommit.actions.reset
+  const discardAllFilters = selectionCommit.actions.discard
   const cancelFilters = selectionCommit.actions.cancel
   const committedFilters = selectionCommit.state.committedValue
+  const resolvedResetFilters = selectionCommit.state.resetValue
 
   const committedFiltersRef = useRef<TFilters>(committedFilters)
+  const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
   useIsomorphicLayoutEffect(() => {
     committedFiltersRef.current = committedFilters
-  }, [committedFilters])
+    resolvedResetFiltersRef.current = resolvedResetFilters
+  }, [committedFilters, resolvedResetFilters])
 
   const setFilter = useCallback(
     <K extends keyof TFilters>(
@@ -1127,6 +1197,13 @@ export function ResponsiveFilters<
           sliceEmpty !== undefined
             ? sliceEmpty
             : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+        const constraint = sliceConstraintsRef.current.get(String(name))
+        if (
+          constraint !== undefined &&
+          (!constraint.canClearEmpty || !constraint.isValid(nextSlice))
+        ) {
+          return prev
+        }
         if (Object.is(currentSlice, nextSlice)) {
           return prev
         }
@@ -1140,6 +1217,35 @@ export function ResponsiveFilters<
   )
 
   const resetFilter = useCallback(
+    <K extends keyof TFilters>(name: K) => {
+      selectFilters((prev) => {
+        const currentSlice = prev[name]
+        const explicitHubEmpty = Object.hasOwn(
+          resolvedEmptyValueRef.current,
+          name,
+        )
+          ? Reflect.get(resolvedEmptyValueRef.current, name)
+          : undefined
+        const nextSlice = Object.hasOwn(resolvedResetFiltersRef.current, name)
+          ? Reflect.get(resolvedResetFiltersRef.current, name)
+          : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+        const constraint = sliceConstraintsRef.current.get(String(name))
+        if (constraint !== undefined && !constraint.isValid(nextSlice)) {
+          return prev
+        }
+        if (Object.is(currentSlice, nextSlice)) {
+          return prev
+        }
+        return {
+          ...prev,
+          [name]: nextSlice,
+        }
+      })
+    },
+    [selectFilters],
+  )
+
+  const discardFilter = useCallback(
     <K extends keyof TFilters>(name: K) => {
       selectFilters((prev) => {
         const committedSlice = committedFiltersRef.current[name]
@@ -1179,10 +1285,13 @@ export function ResponsiveFilters<
     () => ({
       value: selectionCommit.state.value,
       committedValue: selectionCommit.state.committedValue,
+      resetValue: selectionCommit.state.resetValue,
       mode: selectionCommit.state.mode,
       isDirty: selectionCommit.state.isDirty,
       isEmpty: selectionCommit.state.isEmpty,
       canCommit: selectionCommit.state.canCommit,
+      canClear: selectionCommit.state.canClear,
+      canReset: selectionCommit.state.canReset,
       activeCount,
       committedActiveCount,
       surface,
@@ -1196,11 +1305,14 @@ export function ResponsiveFilters<
       committedActiveCount,
       controllerOpen,
       edge,
+      selectionCommit.state.canClear,
       selectionCommit.state.canCommit,
+      selectionCommit.state.canReset,
       selectionCommit.state.committedValue,
       selectionCommit.state.isDirty,
       selectionCommit.state.isEmpty,
       selectionCommit.state.mode,
+      selectionCommit.state.resetValue,
       selectionCommit.state.value,
       surface,
     ],
@@ -1215,12 +1327,15 @@ export function ResponsiveFilters<
       setFilter,
       clearFilter,
       resetFilter,
+      discardFilter,
       commit: commitFilters,
       clearAll: clearAllFilters,
       resetAll: resetAllFilters,
+      discardAll: discardAllFilters,
       cancel: cancelFilters,
       openFacet,
       closeFacet,
+      registerSliceConstraint,
     }),
     [
       cancelFilters,
@@ -1228,7 +1343,10 @@ export function ResponsiveFilters<
       clearFilter,
       closeFacet,
       commitFilters,
+      discardAllFilters,
+      discardFilter,
       openFacet,
+      registerSliceConstraint,
       resetAllFilters,
       resetFilter,
       setFilter,
@@ -1254,6 +1372,7 @@ export function ResponsiveFilters<
       selectionCommit: stableSelectionCommit,
       hasHubState,
       emptyFilters: resolvedEmptyValue,
+      resetFilters: resolvedResetFilters,
       dismissPolicy,
     }
   }, [
@@ -1262,6 +1381,7 @@ export function ResponsiveFilters<
     filtersStore,
     hasHubState,
     resolvedEmptyValue,
+    resolvedResetFilters,
     selectionCommitActions,
     selectionCommitMeta,
   ])
@@ -1301,7 +1421,11 @@ export function ResponsiveFilters<
   return (
     <ResponsiveOverlayProvider value={controller.contextValue}>
       <SelectionCommitProvider value={selectionCommit.contextValue}>
-        <ResponsiveFiltersProvider value={hubContextValue} store={filtersStore}>
+        <ResponsiveFiltersProvider
+          value={hubContextValue}
+          store={filtersStore}
+          sliceConstraints={sliceConstraints}
+        >
           <ResponsiveFiltersInternalContext value={internalContextValue}>
             <ResponsiveFiltersTitlePresenceContext value={hasTitle}>
               {resolved.surface === "bar" ? (

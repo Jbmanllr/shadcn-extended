@@ -64,11 +64,12 @@ const ASYNC_CATALOG: readonly FrameworkOption[] = [
   { id: "ap-northeast", name: "AP Northeast (Tokyo)", category: "Asia" },
 ]
 
+const DEFAULT_SELECTED_FRAMEWORKS = ["next", "vite"] as const
+
 export function ResponsiveComboboxDemo() {
   const [singleFramework, setSingleFramework] = useState<string | null>("next")
   const [selectedFrameworks, setSelectedFrameworks] = useState<string[]>([
-    "next",
-    "vite",
+    ...DEFAULT_SELECTED_FRAMEWORKS,
   ])
   const [region, setRegion] = useState<string | null>("eu-central")
   const [regionQuery, setRegionQuery] = useState("")
@@ -139,6 +140,7 @@ export function ResponsiveComboboxDemo() {
           multiple
           items={FRAMEWORK_ITEMS}
           value={selectedFrameworks}
+          resetValue={DEFAULT_SELECTED_FRAMEWORKS}
           onValueChange={setSelectedFrameworks}
           responsive={THREE_WAY_RESPONSIVE}
         >

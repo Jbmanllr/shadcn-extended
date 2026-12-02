@@ -64,12 +64,11 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (23 Items)
+## Tier 2 Registry Catalog (24 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
 - `faceted-filter`: Standalone non-responsive faceted filter (`FacetedFilter` Popover + `FacetedFilterInline` embedded panel) built on `@base-ui/react/combobox` and `facet-items` with zero responsive/Drawer/Sheet/`SelectionCommit` dependencies.
-
 - `responsive-combobox`: Single & `multiple` responsive combobox (`"combobox" | "drawer" | "sheet"`) with Pattern A/B single-input invariant, non-nested triggers, and **Staged Draft** commits.
 - `responsive-command`: Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` (ADR-0007, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`).
 - `responsive-date-picker`: Single-date picker (`"popover" | "drawer" | "sheet"`) wrapping unmodified host `Calendar` (`react-day-picker` v10) with adaptive presets and cached `Intl.DateTimeFormat`.
@@ -78,6 +77,10 @@
 - `responsive-context-menu`: 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and `responsive-action-sheet` reuse (zero `dropdown-menu`).
 - `responsive-faceted-filter`: State-agnostic standalone or hub-aggregated faceted filter (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()` and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`).
 - `responsive-filters`: State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`) with atomic **Staged Draft**, nested Base UI Drawers, single-portal Sheet drill-down, `ResponsiveFiltersItem`, and optional embedded `ResponsiveCommand` composition.
+
+### Public Hooks (`registry:hook`)
+
+- `use-virtual-facet-list`: Opt-in, zero-dependency virtualization hook (`useVirtualFacetList`) for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, `ResizeObserver`, passive scroll listeners, and `@tanstack/react-virtual`-compatible ergonomics (depends only on `facet-items`).
 
 ### Runnable Demos (`registry:component`)
 
