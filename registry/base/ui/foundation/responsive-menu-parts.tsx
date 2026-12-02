@@ -183,7 +183,6 @@ export interface CreateResponsiveMenuPartsOptions<
 > {
   readonly nativeSurface: TNativeSurface
   readonly primitives: TPrimitives
-  readonly useIsNativeSurface?: (() => boolean) | undefined
   readonly useParentDisabled?: (() => boolean) | undefined
   readonly DisabledProvider?:
     | ComponentType<{
@@ -313,7 +312,6 @@ export function createResponsiveMenuParts<
 >({
   nativeSurface,
   primitives,
-  useIsNativeSurface,
   useParentDisabled = defaultUseParentDisabled,
   DisabledProvider,
   nativeItemClassName,
@@ -335,12 +333,10 @@ export function createResponsiveMenuParts<
   const NativeSubTrigger = primitives.SubTrigger as RuntimePrimitiveComponent
   const NativeSubContent = primitives.SubContent as RuntimePrimitiveComponent
 
-  function useOverlayIsNative(): boolean {
+  function useIsNative(): boolean {
     const { state } = useResponsiveOverlay()
     return state.surface === nativeSurface
   }
-
-  const useIsNative = useIsNativeSurface ?? useOverlayIsNative
 
   function Group({
     className,

@@ -26,6 +26,11 @@ import {
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
+import {
+  createResponsiveMenuParts,
+  type CreateResponsiveMenuPartsOptions,
+  type ResponsiveMenuPrimitivesMap,
+} from "@/components/ui/responsive-menu-parts"
 
 function createMockOverlayContext(
   overrides?: Partial<
@@ -398,5 +403,82 @@ describe("responsive-action-sheet unit contract", () => {
     ).toBe(false)
     expect(outsideDetails.isCanceled).toBe(false)
     expect(onOpenChange).toHaveBeenCalledWith(false, outsideDetails)
+  })
+
+  it("derives native Surface directly from useResponsiveOverlay() in createResponsiveMenuParts without useIsNativeSurface", () => {
+    function StubPrimitive({
+      children,
+      "data-surface": dataSurface,
+    }: Record<string, unknown> & {
+      readonly children?: React.ReactNode
+      readonly "data-surface"?: string
+    }) {
+      return (
+        <div data-stub-native="" data-surface={dataSurface}>
+          {children}
+        </div>
+      )
+    }
+
+    const primitives = {
+      Group: StubPrimitive,
+      Label: StubPrimitive,
+      Item: StubPrimitive,
+      CheckboxItem: StubPrimitive,
+      RadioGroup: StubPrimitive,
+      RadioItem: StubPrimitive,
+      Separator: StubPrimitive,
+      Shortcut: StubPrimitive,
+      Sub: StubPrimitive,
+      SubTrigger: StubPrimitive,
+      SubContent: StubPrimitive,
+    } satisfies ResponsiveMenuPrimitivesMap
+
+    const invalidOptions: CreateResponsiveMenuPartsOptions<
+      "dropdown",
+      typeof primitives
+    > = {
+      nativeSurface: "dropdown",
+      primitives,
+      // @ts-expect-error useIsNativeSurface was removed in favor of useResponsiveOverlay()
+      useIsNativeSurface: () => true,
+    }
+    expect(invalidOptions.nativeSurface).toBe("dropdown")
+
+    const parts = createResponsiveMenuParts({
+      nativeSurface: "dropdown",
+      primitives,
+    })
+
+    const nativeOverlayCtx = createMockOverlayContext({
+      resolved: {
+        surface: "dropdown",
+      } as unknown as ResponsiveOverlayContextValue<
+        "drawer" | "sheet"
+      >["state"]["resolved"],
+      surface: "dropdown" as unknown as "drawer",
+      edge: undefined,
+    })
+    const nativeHtml = renderToString(
+      <ResponsiveOverlayProvider value={nativeOverlayCtx}>
+        <parts.Item>Native item</parts.Item>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(nativeHtml).toContain('data-stub-native=""')
+    expect(nativeHtml).toContain('data-surface="dropdown"')
+
+    const drawerOverlayCtx = createMockOverlayContext({
+      surface: "drawer",
+      edge: "bottom",
+    })
+    const adaptedHtml = renderToString(
+      <ResponsiveOverlayProvider value={drawerOverlayCtx}>
+        <ResponsiveMenuProvider surface="drawer" edge="bottom">
+          <parts.Item>Adapted item</parts.Item>
+        </ResponsiveMenuProvider>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(adaptedHtml).toContain('data-slot="action-sheet-item"')
+    expect(adaptedHtml).toContain('data-surface="drawer"')
   })
 })
