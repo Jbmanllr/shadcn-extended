@@ -197,6 +197,62 @@ export async function dispatchTouchDrag(
 }
 
 /**
+ * Waits for an enclosing `[data-slot="drawer-popup"]` (if any) to finish its
+ * opening transition, then dispatches a vertical CDP swipe-down gesture whose
+ * travel exceeds Base UI's 50% popup-height dismiss threshold even on slow CI
+ * runners where frame velocity is low.
+ */
+export async function dispatchVerticalSwipeDismiss(
+  element: HTMLElement,
+): Promise<void> {
+  const popup = element.closest<HTMLElement>('[data-slot="drawer-popup"]')
+  if (popup) {
+    await expect
+      .poll(() => {
+        if (
+          !popup.isConnected ||
+          popup.hasAttribute("data-starting-style") ||
+          popup.hasAttribute("data-ending-style")
+        ) {
+          return false
+        }
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(popup).transform)
+        return Math.abs(matrix.e) < 1 && Math.abs(matrix.f) < 1
+      })
+      .toBe(true)
+    await nextFrames(1)
+  }
+
+  const rect = element.getBoundingClientRect()
+  const popupHeight = popup ? popup.offsetHeight : rect.height
+  const startX = Math.round(rect.left + rect.width / 2)
+  const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
+  const distance = Math.max(260, Math.round(popupHeight * 0.65))
+  const endY = startY + distance
+
+  const session = cdp()
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: startX, y: startY, id: 1 }],
+  })
+
+  const steps = 6
+  for (let i = 1; i <= steps; i += 1) {
+    const y = Math.round(startY + ((endY - startY) * i) / steps)
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: startX, y, id: 1 }],
+    })
+    await nextFrames(1)
+  }
+
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  })
+}
+
+/**
  * Checks that neither `document.body` nor `document.documentElement` has
  * scroll-locking `overflow: hidden`.
  */
