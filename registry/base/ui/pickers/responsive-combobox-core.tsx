@@ -744,8 +744,6 @@ export function ResponsiveCombobox<
     requestClose,
     onCancel: handleSelectionCancel,
     onDirtyDismissAttempt,
-    initialFocusRef: inputRef,
-    popupRef,
   })
 
   useIsomorphicLayoutEffect(() => {

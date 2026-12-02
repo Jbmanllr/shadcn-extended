@@ -505,8 +505,6 @@ export function ResponsiveFacetedFilter<
     requestClose,
     onCancel,
     onDirtyDismissAttempt,
-    initialFocusRef: inputRef,
-    popupRef,
   })
 
   const hubActiveSurface =

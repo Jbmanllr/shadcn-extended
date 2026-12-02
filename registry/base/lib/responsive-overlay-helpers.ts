@@ -159,7 +159,6 @@ export function resolveAnchoredTriggerId(
 
 export interface InlineTriggerRegistry {
   readonly inlineTriggerIds: readonly string[]
-  readonly inlineTriggerIdsRef: RefObject<readonly string[]>
   readonly registerInlineTrigger: (inlineId: string) => () => void
 }
 
@@ -171,11 +170,6 @@ export function useInlineTriggerRegistry(): InlineTriggerRegistry {
   const [inlineTriggerIds, setInlineTriggerIds] = useState<readonly string[]>(
     () => [],
   )
-  const inlineTriggerIdsRef = useRef<readonly string[]>(inlineTriggerIds)
-
-  useIsomorphicLayoutEffect(() => {
-    inlineTriggerIdsRef.current = inlineTriggerIds
-  }, [inlineTriggerIds])
 
   const registerInlineTrigger = useCallback((inlineId: string) => {
     setInlineTriggerIds((previous) =>
@@ -192,7 +186,6 @@ export function useInlineTriggerRegistry(): InlineTriggerRegistry {
 
   return {
     inlineTriggerIds,
-    inlineTriggerIdsRef,
     registerInlineTrigger,
   }
 }
@@ -213,6 +206,84 @@ export interface ResponsiveOverlayChangeEventDetails {
 
 export type ResponsiveOverlayFinalFocus =
   DialogPrimitive.Popup.Props["finalFocus"]
+
+export type ResponsiveOverlayFinalFocusInteractionType = Parameters<
+  Extract<ResponsiveOverlayFinalFocus, (...args: never[]) => unknown>
+>[0]
+
+export type ResolvedFinalFocusTarget = HTMLElement | boolean
+
+export interface ResolveAndFocusTargetOptions {
+  readonly interactionType?:
+    ResponsiveOverlayFinalFocusInteractionType | undefined
+  readonly preventScroll?: boolean | undefined
+}
+
+function resolveConnectedElement(
+  element: HTMLElement | null | undefined,
+): HTMLElement | null {
+  if (element !== null && element !== undefined && element.isConnected) {
+    return element
+  }
+  return null
+}
+
+/**
+ * Pure resolver for Base UI `finalFocus` values (`boolean`, `RefObject`, or
+ * callback). Preserves explicit `false` (suppress focus) vs `true` (default
+ * Base UI focus restoration) semantics while filtering disconnected elements.
+ */
+export function resolveFinalFocusTarget(
+  finalFocus: ResponsiveOverlayFinalFocus,
+  fallbackElement: HTMLElement | null = null,
+  interactionType: ResponsiveOverlayFinalFocusInteractionType = "",
+): ResolvedFinalFocusTarget {
+  const connectedFallback = resolveConnectedElement(fallbackElement)
+
+  if (finalFocus === false) {
+    return false
+  }
+  if (finalFocus === true || finalFocus === undefined) {
+    return connectedFallback ?? true
+  }
+  if (typeof finalFocus === "function") {
+    const result = finalFocus(interactionType)
+    if (result === false || result === undefined) {
+      return false
+    }
+    if (result === true || result === null) {
+      return connectedFallback ?? true
+    }
+    return resolveConnectedElement(result) ?? false
+  }
+  return resolveConnectedElement(finalFocus.current) ?? false
+}
+
+/**
+ * Resolves a Base UI `finalFocus` target and calls `.focus(...)` when it
+ * resolves to a connected `HTMLElement`. Returns the focused element, or
+ * `null` when focus was suppressed, disconnected, or deferred to Base UI.
+ */
+export function resolveAndFocusTarget(
+  finalFocus: ResponsiveOverlayFinalFocus,
+  fallbackElement: HTMLElement | null = null,
+  options?: ResolveAndFocusTargetOptions,
+): HTMLElement | null {
+  const target = resolveFinalFocusTarget(
+    finalFocus,
+    fallbackElement,
+    options?.interactionType ?? "",
+  )
+  if (typeof target === "boolean" || !target.isConnected) {
+    return null
+  }
+  if (options?.preventScroll !== undefined) {
+    target.focus({ preventScroll: options.preventScroll })
+  } else {
+    target.focus()
+  }
+  return target
+}
 
 export type DrawerSnapPoint = number | string
 

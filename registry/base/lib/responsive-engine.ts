@@ -83,6 +83,97 @@ const EDGE_TO_SWIPE_DIRECTION: Readonly<
 }
 
 const MAX_CACHE_ENTRIES_PER_CONFIG = 512
+const MAX_WARNED_UNKNOWN_BREAKPOINTS = 256
+
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
+// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
+export function isDevEnvironment(): boolean {
+  try {
+    return process.env.NODE_ENV !== "production"
+  } catch {
+    return false
+  }
+}
+
+const warnedUnknownBreakpoints = new Set<string>()
+
+function isKnownBreakpoint(
+  tier: string,
+  breakpoints: Readonly<Record<string, string>>,
+): boolean {
+  return tier === "base" || Object.hasOwn(breakpoints, tier)
+}
+
+function emitUnknownBreakpointWarning(
+  field: "responsive" | "defaultResponsive" | "ssrBreakpoint",
+  tier: string,
+  allTiers: readonly string[],
+): void {
+  const dedupeKey = `${field}:${tier}:${allTiers.join(",")}`
+  if (warnedUnknownBreakpoints.has(dedupeKey)) {
+    return
+  }
+  if (warnedUnknownBreakpoints.size >= MAX_WARNED_UNKNOWN_BREAKPOINTS) {
+    const oldestKey = warnedUnknownBreakpoints.keys().next().value
+    if (oldestKey !== undefined) {
+      warnedUnknownBreakpoints.delete(oldestKey)
+    }
+  }
+  warnedUnknownBreakpoints.add(dedupeKey)
+  const availableTiers = allTiers.map((t) => `"${t}"`).join(", ")
+  console.warn(
+    `[shadcn-extended] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
+  )
+}
+
+function warnUnknownBreakpointsInInput(
+  input: ResponsiveInput<string, string> | DefaultResponsiveInput<string>,
+  breakpoints: Readonly<Record<string, string>>,
+  allTiers: readonly string[],
+  field: "responsive" | "defaultResponsive",
+): void {
+  if (typeof input === "string") {
+    if (!isKnownBreakpoint(input, breakpoints)) {
+      emitUnknownBreakpointWarning(field, input, allTiers)
+    }
+    return
+  }
+  for (const tier of Object.keys(input)) {
+    if (input[tier] !== undefined && !isKnownBreakpoint(tier, breakpoints)) {
+      emitUnknownBreakpointWarning(field, tier, allTiers)
+    }
+  }
+}
+
+/**
+ * Emits deduplicated dev-only warnings when `defaultResponsive` or
+ * `ssrBreakpoint` references a Breakpoint tier absent from `config.breakpoints`
+ * (excluding `"base"`).
+ */
+export function warnUnknownResponsiveConfig(
+  config: ResponsiveConfig<Readonly<Record<string, string>>>,
+): void {
+  if (!isDevEnvironment()) {
+    return
+  }
+  const allTiers = ["base", ...Object.keys(config.breakpoints)]
+  warnUnknownBreakpointsInInput(
+    config.defaultResponsive,
+    config.breakpoints,
+    allTiers,
+    "defaultResponsive",
+  )
+  if (!isKnownBreakpoint(config.ssrBreakpoint, config.breakpoints)) {
+    emitUnknownBreakpointWarning(
+      "ssrBreakpoint",
+      config.ssrBreakpoint,
+      allTiers,
+    )
+  }
+}
 
 export interface BreakpointConfigCache<TResult> {
   get(
@@ -370,6 +461,18 @@ export function compileResponsiveTable(
 ): AnyCompiledTable {
   const effectiveInput = input === undefined ? config.defaultResponsive : input
   const allTiers = ["base", ...Object.keys(config.breakpoints)]
+
+  if (isDevEnvironment()) {
+    warnUnknownResponsiveConfig(config)
+    if (input !== undefined) {
+      warnUnknownBreakpointsInInput(
+        input,
+        config.breakpoints,
+        allTiers,
+        "responsive",
+      )
+    }
+  }
 
   const normalizedByTier = new Map<string, NormalizedEntry>()
   if (typeof effectiveInput === "string") {

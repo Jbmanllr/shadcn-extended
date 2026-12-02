@@ -651,7 +651,6 @@ export function ResponsiveInspector<
     disablePointerDismissal: drawerDisablePointerDismissal,
     onOpenChangeComplete: drawerOnOpenChangeComplete,
     actionsRef: drawerActionsRefProp,
-    ...restDrawerProps
   } = drawerProps ?? {}
 
   const {
@@ -660,7 +659,6 @@ export function ResponsiveInspector<
     disablePointerDismissal: sheetDisablePointerDismissal,
     onOpenChangeComplete: sheetOnOpenChangeComplete,
     actionsRef: sheetActionsRefProp,
-    ...restSheetProps
   } = sheetProps ?? {}
 
   const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
@@ -1108,8 +1106,6 @@ export function ResponsiveInspector<
                     ...guardedSnapPointsProps,
                     snapPoint: drawerControlledSnapPoint,
                   }}
-                  drawerRestProps={restDrawerProps}
-                  sheetRestProps={restSheetProps}
                 >
                   {renderedChildren}
                 </ResponsiveAdaptedOverlayRoot>

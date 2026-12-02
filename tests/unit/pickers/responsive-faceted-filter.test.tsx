@@ -82,10 +82,6 @@ function createMockHub(options?: {
     meta: {
       activeSurface: surface === "bar" ? "native" : surface,
       edge: surface === "bar" ? undefined : "bottom",
-      hasVirtualKeyboardProvider: surface === "drawer",
-      dismissPolicy: "discard",
-      initialFocusRef: { current: null },
-      popupRef: { current: null },
     },
   }
 
