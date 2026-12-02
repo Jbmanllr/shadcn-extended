@@ -95,7 +95,6 @@ export {
   stringifySelectValue,
   hasSelectValue,
   hasNullSelectItemLabel,
-  buildSelectItemsIndex,
   shouldWarnMissingSelectLabelSource,
   MISSING_SELECT_LABEL_WARNING,
   type ResolveSelectValueLabelOptions,

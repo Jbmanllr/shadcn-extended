@@ -15,7 +15,6 @@ import {
   ResponsivePopoverHeader,
   ResponsivePopoverTitle,
   ResponsivePopoverTrigger,
-  resolvePopoverAnchorTriggerId,
 } from "@/components/ui/responsive-popover"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
@@ -27,40 +26,6 @@ describe("RESPONSIVE_POPOVER_DEFAULT_MODAL", () => {
       drawer: true,
       sheet: true,
     })
-  })
-})
-
-describe("resolvePopoverAnchorTriggerId", () => {
-  it("returns requestedTriggerId only when mounted as detached or inline trigger", () => {
-    expect(resolvePopoverAnchorTriggerId("row-1", ["row-1", "row-2"], [])).toBe(
-      "row-1",
-    )
-    expect(resolvePopoverAnchorTriggerId("inline-1", [], ["inline-1"])).toBe(
-      "inline-1",
-    )
-    expect(resolvePopoverAnchorTriggerId("missing", ["row-1"], [])).toBeNull()
-  })
-
-  it("falls back to a lone mounted inline or detached trigger when unanchored", () => {
-    expect(resolvePopoverAnchorTriggerId(null, [], ["inline-only"])).toBe(
-      "inline-only",
-    )
-    expect(resolvePopoverAnchorTriggerId(undefined, ["row-only"], [])).toBe(
-      "row-only",
-    )
-    expect(
-      resolvePopoverAnchorTriggerId(null, ["row-1", "row-2"], ["inline-only"]),
-    ).toBe("inline-only")
-  })
-
-  it("returns null when unanchored with zero or ambiguous triggers", () => {
-    expect(resolvePopoverAnchorTriggerId(null, [], [])).toBeNull()
-    expect(
-      resolvePopoverAnchorTriggerId(null, ["row-1", "row-2"], []),
-    ).toBeNull()
-    expect(
-      resolvePopoverAnchorTriggerId(null, [], ["inline-1", "inline-2"]),
-    ).toBeNull()
   })
 })
 

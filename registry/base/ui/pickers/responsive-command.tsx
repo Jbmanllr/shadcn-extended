@@ -14,12 +14,10 @@ import type { AutocompleteRootChangeEventDetails } from "@base-ui/react/autocomp
 import { cn } from "cn"
 
 import {
-  createCommandVisibilityStore,
   createProgrammaticSearchChangeEventDetails,
   EMPTY_PAGES,
   ResponsiveCommand,
   ResponsiveCommandBreadcrumb,
-  ResponsiveCommandContext,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
@@ -34,7 +32,6 @@ import {
   ResponsiveCommandShortcut,
   useCommandNavigation,
   useResponsiveCommand,
-  type CommandVisibilityStore,
   type ResponsiveCommandActions,
   type ResponsiveCommandBreadcrumbProps,
   type ResponsiveCommandContextValue,
@@ -90,14 +87,11 @@ const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
 
 export {
-  createCommandVisibilityStore,
   ResponsiveCommand,
   ResponsiveCommandBreadcrumb,
-  ResponsiveCommandContext,
   ResponsiveCommandEmpty,
   ResponsiveCommandFooter,
   ResponsiveCommandGroup,
-  ResponsiveCommandHostContext,
   ResponsiveCommandInput,
   ResponsiveCommandItem,
   ResponsiveCommandList,
@@ -107,7 +101,6 @@ export {
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
   useResponsiveCommand,
-  type CommandVisibilityStore,
   type ResponsiveCommandActions,
   type ResponsiveCommandBreadcrumbProps,
   type ResponsiveCommandContextValue,
@@ -115,7 +108,6 @@ export {
   type ResponsiveCommandFilter,
   type ResponsiveCommandFooterProps,
   type ResponsiveCommandGroupProps,
-  type ResponsiveCommandHostBridge,
   type ResponsiveCommandInputProps,
   type ResponsiveCommandItemProps,
   type ResponsiveCommandListProps,

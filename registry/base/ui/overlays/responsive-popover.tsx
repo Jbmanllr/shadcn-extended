@@ -41,7 +41,6 @@ import {
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
   isDevEnvironment,
-  resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
   useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
@@ -132,26 +131,6 @@ const POPOVER_DRAWER_INNER_CLASS =
 
 const POPOVER_SHEET_INNER_CLASS =
   "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:data-[edge=bottom]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
-
-/**
- * Pure anchor resolver for detached `ResponsiveOverlayHandle` usage on the
- * anchored `"popover"` Native Surface:
- * - When `requestedTriggerId` is provided, requires it to be mounted.
- * - When unanchored (`null` / `undefined`), falls back to a lone mounted inline
- *   trigger or lone mounted detached trigger; returns `null` when absent or
- *   ambiguous so the popover closes gracefully instead of letting Base UI throw.
- */
-export function resolvePopoverAnchorTriggerId(
-  requestedTriggerId: string | null | undefined,
-  detachedTriggerIds: readonly string[],
-  inlineTriggerIds: readonly string[],
-): string | null {
-  return resolveAnchoredTriggerId(
-    requestedTriggerId,
-    detachedTriggerIds,
-    inlineTriggerIds,
-  )
-}
 
 interface ResponsivePopoverInternalContextValue {
   readonly hasHandle: boolean

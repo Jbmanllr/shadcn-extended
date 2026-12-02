@@ -150,14 +150,6 @@ export type ResponsiveContextMenuPositioningProps = Pick<
 const MORE_VERTICAL_ICON = <MoreVerticalIcon aria-hidden="true" />
 
 /**
- * Narrows `OverlayModalMode` for `@base-ui/react/context-menu` on the
- * `"context-menu"` Native Surface, where `"trap-focus"` maps to `true`.
- */
-export function resolveContextMenuModal(modal: OverlayModalMode): boolean {
-  return toBooleanModal(modal)
-}
-
-/**
  * Stage 2 Breakpoint × Input Capability arbitration for `ResponsiveContextMenu`
  * (ADR-0003):
  * - Never downgrades a Stage 1 Drawer or Sheet.
@@ -416,7 +408,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const resolvedModal: OverlayModalMode =
     surface === "context-menu"
-      ? resolveContextMenuModal(rawResolvedModal)
+      ? toBooleanModal(rawResolvedModal)
       : rawResolvedModal
   const fallbackModal = resolveSurfaceModal<ResponsiveContextMenuSurface>(
     modalProp,

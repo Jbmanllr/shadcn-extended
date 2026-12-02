@@ -29,21 +29,12 @@ import {
   ResponsiveMenubarSubTrigger,
   ResponsiveMenubarTitle,
   ResponsiveMenubarTrigger,
-  resolveMenubarModal,
 } from "@/components/ui/responsive-menubar"
 import {
   ResponsiveOverlayProvider,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-
-describe("resolveMenubarModal", () => {
-  it('narrows "trap-focus" to true on the "menubar" Native Surface and preserves booleans', () => {
-    expect(resolveMenubarModal(true)).toBe(true)
-    expect(resolveMenubarModal("trap-focus")).toBe(true)
-    expect(resolveMenubarModal(false)).toBe(false)
-  })
-})
 
 describe("responsive-menubar manifest & capability isolation", () => {
   it("declares exact dependencies with zero use-input-capability and zero motion/react", () => {

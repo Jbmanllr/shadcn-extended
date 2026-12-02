@@ -67,7 +67,6 @@ import {
 } from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveOverlayProvider,
-  resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
   toBooleanModal,
   useAnchoredNativeTriggerGuard,
@@ -85,7 +84,6 @@ import {
 import { Sheet, SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
-  OverlayModalMode,
   ResponsiveModalProp,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
@@ -136,34 +134,6 @@ export type ResponsiveDropdownMenuHoverProps = Pick<
   MenuPrimitive.Trigger.Props,
   "openOnHover" | "delay" | "closeDelay"
 >
-
-/**
- * Narrows `OverlayModalMode` for `@base-ui/react/menu` on the `"dropdown"`
- * Native Surface, where `"trap-focus"` maps to `true`.
- */
-export function resolveDropdownMenuModal(modal: OverlayModalMode): boolean {
-  return toBooleanModal(modal)
-}
-
-/**
- * Pure anchor resolver for detached `ResponsiveOverlayHandle` usage on the
- * anchored `"dropdown"` Native Surface:
- * - When `requestedTriggerId` is provided, requires it to be mounted.
- * - When unanchored (`null` / `undefined`), falls back to a lone mounted inline
- *   trigger or lone mounted detached trigger; returns `null` when absent or
- *   ambiguous so the menu closes gracefully instead of letting Base UI throw.
- */
-export function resolveDropdownMenuAnchorTriggerId(
-  requestedTriggerId: string | null | undefined,
-  detachedTriggerIds: readonly string[],
-  inlineTriggerIds: readonly string[],
-): string | null {
-  return resolveAnchoredTriggerId(
-    requestedTriggerId,
-    detachedTriggerIds,
-    inlineTriggerIds,
-  )
-}
 
 interface ResponsiveDropdownMenuInternalContextValue {
   readonly hasHandle: boolean
@@ -355,7 +325,7 @@ export function ResponsiveDropdownMenu<
           {surface === "dropdown" ? (
             <DropdownMenu
               open={dropdownOpen}
-              modal={resolveDropdownMenuModal(controller.modal)}
+              modal={toBooleanModal(controller.modal)}
               onOpenChange={controller.onOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
               actionsRef={controller.actionsRef}

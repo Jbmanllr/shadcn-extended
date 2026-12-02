@@ -15,7 +15,6 @@ import {
   ResponsiveHoverCardTitle,
   ResponsiveHoverCardTrigger,
   ResponsiveLinkHoverCard,
-  resolveHoverCardAnchorTriggerId,
   resolveHoverCardSurface,
   type ResponsiveHoverCardCoarseSurface,
   type ResponsiveHoverCardStage1Surface,
@@ -249,18 +248,6 @@ describe("RESPONSIVE_HOVER_CARD_DEFAULT_MODAL & anchor guard", () => {
       drawer: true,
       sheet: true,
     })
-  })
-
-  it("resolves anchored trigger ids cleanly for detached and lone inline triggers", () => {
-    expect(
-      resolveHoverCardAnchorTriggerId("author-1", ["author-1", "author-2"], []),
-    ).toBe("author-1")
-    expect(resolveHoverCardAnchorTriggerId(null, [], ["lone-inline"])).toBe(
-      "lone-inline",
-    )
-    expect(
-      resolveHoverCardAnchorTriggerId(null, ["author-1", "author-2"], []),
-    ).toBeNull()
   })
 })
 

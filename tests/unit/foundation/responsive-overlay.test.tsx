@@ -12,6 +12,7 @@ import {
   hasVerticalDrawerInTable,
   mergeRefs,
   partitionElementChildren,
+  resolveAnchoredTriggerId,
   resolveDrawerSnapPoints,
   resolveOverlayTriggerSurface,
   resolveSurfaceModal,
@@ -318,6 +319,38 @@ describe("mergeRefs React 19 cleanup support", () => {
     expect(legacyCallbackRef).toHaveBeenCalledTimes(2)
     expect(legacyCallbackRef).toHaveBeenLastCalledWith(null)
     expect(objectRef.current).toBeNull()
+  })
+})
+
+describe("resolveAnchoredTriggerId", () => {
+  it("returns requestedTriggerId only when mounted as detached or inline trigger", () => {
+    expect(resolveAnchoredTriggerId("row-1", ["row-1", "row-2"], [])).toBe(
+      "row-1",
+    )
+    expect(resolveAnchoredTriggerId("inline-1", [], ["inline-1"])).toBe(
+      "inline-1",
+    )
+    expect(resolveAnchoredTriggerId("missing", ["row-1"], [])).toBeNull()
+  })
+
+  it("falls back to a lone mounted inline or detached trigger when unanchored", () => {
+    expect(resolveAnchoredTriggerId(null, [], ["inline-only"])).toBe(
+      "inline-only",
+    )
+    expect(resolveAnchoredTriggerId(undefined, ["row-only"], [])).toBe(
+      "row-only",
+    )
+    expect(
+      resolveAnchoredTriggerId(null, ["row-1", "row-2"], ["inline-only"]),
+    ).toBe("inline-only")
+  })
+
+  it("returns null when unanchored with zero or ambiguous triggers", () => {
+    expect(resolveAnchoredTriggerId(null, [], [])).toBeNull()
+    expect(resolveAnchoredTriggerId(null, ["row-1", "row-2"], [])).toBeNull()
+    expect(
+      resolveAnchoredTriggerId(null, [], ["inline-1", "inline-2"]),
+    ).toBeNull()
   })
 })
 

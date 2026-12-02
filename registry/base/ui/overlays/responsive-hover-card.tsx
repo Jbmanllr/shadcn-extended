@@ -37,7 +37,6 @@ import {
   ResponsiveOverlayProvider,
   isDevEnvironment,
   isVerticalEdge,
-  resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
   useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
@@ -189,23 +188,6 @@ export function resolveHoverCardSurface(
     return RESOLVED_POPOVER_VARIANT
   }
   return resolveAdaptedSurfaceVariant(coarseSurface, defaultEdge)
-}
-
-/**
- * Pure anchor resolver for detached `ResponsiveOverlayHandle` usage on the
- * anchored `"hover-card"` Native Surface, delegating to Tier 1's shared
- * `resolveAnchoredTriggerId` contract.
- */
-export function resolveHoverCardAnchorTriggerId(
-  requestedTriggerId: string | null | undefined,
-  detachedTriggerIds: readonly string[],
-  inlineTriggerIds: readonly string[],
-): string | null {
-  return resolveAnchoredTriggerId(
-    requestedTriggerId,
-    detachedTriggerIds,
-    inlineTriggerIds,
-  )
 }
 
 function isAnchorRenderElement(render: unknown): boolean {

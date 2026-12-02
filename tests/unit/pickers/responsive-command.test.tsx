@@ -21,10 +21,10 @@ import {
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
   ResponsiveCommandTrigger,
-  createCommandVisibilityStore,
   useResponsiveCommand,
   type ResponsiveCommandContextValue,
 } from "@/components/ui/responsive-command"
+import { createCommandVisibilityStore } from "@/components/ui/responsive-command-core"
 import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 
 const rootDir = path.resolve(

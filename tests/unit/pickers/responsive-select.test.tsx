@@ -28,9 +28,9 @@ import {
   ResponsiveSelectTitle,
   ResponsiveSelectTrigger,
   ResponsiveSelectValue,
-  buildSelectItemsIndex,
   resolveSelectValueLabel,
 } from "@/components/ui/responsive-select"
+import { buildSelectItemsIndex } from "@/components/ui/responsive-select-core"
 
 afterEach(() => {
   vi.restoreAllMocks()

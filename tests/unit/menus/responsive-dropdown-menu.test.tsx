@@ -26,8 +26,6 @@ import {
   ResponsiveDropdownMenuSubTrigger,
   ResponsiveDropdownMenuTitle,
   ResponsiveDropdownMenuTrigger,
-  resolveDropdownMenuAnchorTriggerId,
-  resolveDropdownMenuModal,
 } from "@/components/ui/responsive-dropdown-menu"
 import {
   ResponsiveOverlayProvider,
@@ -35,54 +33,6 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
-
-describe("resolveDropdownMenuModal", () => {
-  it('narrows "trap-focus" to true on the "dropdown" Native Surface and preserves booleans', () => {
-    expect(resolveDropdownMenuModal(true)).toBe(true)
-    expect(resolveDropdownMenuModal("trap-focus")).toBe(true)
-    expect(resolveDropdownMenuModal(false)).toBe(false)
-  })
-})
-
-describe("resolveDropdownMenuAnchorTriggerId", () => {
-  it("returns requestedTriggerId only when mounted as detached or inline trigger", () => {
-    expect(
-      resolveDropdownMenuAnchorTriggerId("row-1", ["row-1", "row-2"], []),
-    ).toBe("row-1")
-    expect(
-      resolveDropdownMenuAnchorTriggerId("inline-1", [], ["inline-1"]),
-    ).toBe("inline-1")
-    expect(
-      resolveDropdownMenuAnchorTriggerId("missing", ["row-1"], []),
-    ).toBeNull()
-  })
-
-  it("falls back to a lone mounted inline or detached trigger when unanchored", () => {
-    expect(resolveDropdownMenuAnchorTriggerId(null, [], ["inline-only"])).toBe(
-      "inline-only",
-    )
-    expect(
-      resolveDropdownMenuAnchorTriggerId(undefined, ["row-only"], []),
-    ).toBe("row-only")
-    expect(
-      resolveDropdownMenuAnchorTriggerId(
-        null,
-        ["row-1", "row-2"],
-        ["inline-only"],
-      ),
-    ).toBe("inline-only")
-  })
-
-  it("returns null when unanchored with zero or ambiguous triggers", () => {
-    expect(resolveDropdownMenuAnchorTriggerId(null, [], [])).toBeNull()
-    expect(
-      resolveDropdownMenuAnchorTriggerId(null, ["row-1", "row-2"], []),
-    ).toBeNull()
-    expect(
-      resolveDropdownMenuAnchorTriggerId(null, [], ["inline-1", "inline-2"]),
-    ).toBeNull()
-  })
-})
 
 describe("ResponsiveDropdownMenu SSR", () => {
   it("renders deterministically on the server as dropdown at default ssrBreakpoint (md) with all 20 parts", () => {

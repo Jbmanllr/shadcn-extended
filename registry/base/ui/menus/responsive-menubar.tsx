@@ -90,7 +90,6 @@ import { Sheet, SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
-  OverlayModalMode,
   ResponsiveInput,
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
@@ -123,14 +122,6 @@ export type ResponsiveMenubarHoverProps = Pick<
 >
 
 const MENU_ICON = <MenuIcon aria-hidden="true" data-icon="inline-start" />
-
-/**
- * Narrows `OverlayModalMode` for `@base-ui/react/menubar` on the `"menubar"`
- * Native Surface, where `"trap-focus"` maps to `true`.
- */
-export function resolveMenubarModal(modal: OverlayModalMode): boolean {
-  return toBooleanModal(modal)
-}
 
 const ResponsiveMenubarDisabledContext = createContext<boolean>(false)
 
@@ -358,7 +349,7 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
           {surface === "menubar" ? (
             <Menubar
               ref={ref}
-              modal={resolveMenubarModal(controller.modal)}
+              modal={toBooleanModal(controller.modal)}
               disabled={disabled}
               loopFocus={loopFocus}
               orientation={orientation}

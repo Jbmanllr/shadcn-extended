@@ -31,7 +31,6 @@ import {
   ResponsiveContextMenuTitle,
   ResponsiveContextMenuTrigger,
   resolveContextMenuFallbackSurface,
-  resolveContextMenuModal,
   resolveContextMenuSurface,
 } from "@/components/ui/responsive-context-menu"
 import {
@@ -40,14 +39,6 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { responsiveConfig } from "@/lib/responsive-config"
-
-describe("resolveContextMenuModal", () => {
-  it('narrows "trap-focus" to true on the "context-menu" Native Surface and preserves booleans', () => {
-    expect(resolveContextMenuModal(true)).toBe(true)
-    expect(resolveContextMenuModal("trap-focus")).toBe(true)
-    expect(resolveContextMenuModal(false)).toBe(false)
-  })
-})
 
 describe("resolveContextMenuSurface (Stage 1 x Stage 2 arbitration)", () => {
   const defaultEdge = responsiveConfig.defaultEdge
