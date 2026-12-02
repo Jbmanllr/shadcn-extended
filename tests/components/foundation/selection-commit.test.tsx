@@ -131,7 +131,6 @@ function MultiSelectPickerHarness({
     },
     onCancel,
     onDirtyDismissAttempt,
-    popupRef,
   })
 
   exposeHandleOpenChange?.(commit.handleOpenChange)
@@ -142,7 +141,7 @@ function MultiSelectPickerHarness({
         data-testid="commit-telemetry"
         data-surface={commit.meta.activeSurface}
         data-edge={commit.meta.edge ?? "none"}
-        data-has-vkp={String(commit.meta.hasVirtualKeyboardProvider)}
+        data-meta-keys={Object.keys(commit.meta).sort().join(",")}
         data-mode={commit.state.mode}
         data-dirty={String(commit.state.isDirty)}
         data-empty={String(commit.state.isEmpty)}
@@ -349,7 +348,9 @@ describe("selection-commit in real Chromium", () => {
     const telemetry = page.getByTestId("commit-telemetry")
     await expect.element(telemetry).toHaveAttribute("data-surface", "native")
     await expect.element(telemetry).toHaveAttribute("data-mode", "immediate")
-    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "false")
+    await expect
+      .element(telemetry)
+      .toHaveAttribute("data-meta-keys", "activeSurface,edge")
 
     // Desktop Native Surface ("popover"): immediate commit, no footer rendered.
     await page.getByTestId("open-picker").click()
@@ -368,7 +369,9 @@ describe("selection-commit in real Chromium", () => {
     await page.viewport(390, 844)
     await expect.element(telemetry).toHaveAttribute("data-surface", "drawer")
     await expect.element(telemetry).toHaveAttribute("data-edge", "bottom")
-    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "true")
+    await expect
+      .element(telemetry)
+      .toHaveAttribute("data-meta-keys", "activeSurface,edge")
     await expect.element(telemetry).toHaveAttribute("data-mode", "staged")
 
     await page.getByTestId("open-picker").click()
@@ -449,7 +452,9 @@ describe("selection-commit in real Chromium", () => {
     // Switch to Sheet (800x800): verify Cancel discards + calls onCancel + closes + 44px targets.
     await page.viewport(800, 800)
     await expect.element(telemetry).toHaveAttribute("data-surface", "sheet")
-    await expect.element(telemetry).toHaveAttribute("data-has-vkp", "false")
+    await expect
+      .element(telemetry)
+      .toHaveAttribute("data-meta-keys", "activeSurface,edge")
     await page.getByTestId("open-picker").click()
     await expect.element(page.getByTestId("opt-alpha")).toBeVisible()
 
@@ -795,7 +800,7 @@ describe("selection-commit in real Chromium", () => {
     await rangeView.unmount()
   })
 
-  it("exposes hasVirtualKeyboardProvider=true across all four Drawer Edge Directions", async () => {
+  it("exposes minimal SelectionCommitMeta ({ activeSurface, edge }) across all four Drawer Edge Directions", async () => {
     await page.viewport(390, 844)
 
     for (const edge of ["bottom", "top", "left", "right"] as const) {
@@ -807,7 +812,9 @@ describe("selection-commit in real Chromium", () => {
       const telemetry = page.getByTestId("commit-telemetry")
       await expect.element(telemetry).toHaveAttribute("data-surface", "drawer")
       await expect.element(telemetry).toHaveAttribute("data-edge", edge)
-      await expect.element(telemetry).toHaveAttribute("data-has-vkp", "true")
+      await expect
+        .element(telemetry)
+        .toHaveAttribute("data-meta-keys", "activeSurface,edge")
       await view.unmount()
     }
   })

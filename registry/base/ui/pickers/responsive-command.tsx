@@ -4,6 +4,8 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -14,8 +16,6 @@ import type { AutocompleteRootChangeEventDetails } from "@base-ui/react/autocomp
 import { cn } from "cn"
 
 import {
-  createProgrammaticSearchChangeEventDetails,
-  EMPTY_PAGES,
   ResponsiveCommand,
   ResponsiveCommandBreadcrumb,
   ResponsiveCommandEmpty,
@@ -68,7 +68,6 @@ import {
 } from "@/components/ui/responsive-dialog"
 import {
   createOverlayChangeEventDetails,
-  useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
 } from "@/components/ui/responsive-overlay"
@@ -253,56 +252,28 @@ export function ResponsiveCommandDialog<
     onPagesChange,
   })
 
-  const isOpenRef = useRef<boolean>(isOpen)
-  const prevCommittedOpenRef = useRef<boolean>(isOpen)
-  const prevCommittedPagesLenRef = useRef<number>(nav.pages.length)
-  const prevCommittedSearchRef = useRef<string>(nav.search)
+  const prevOpenRef = useRef<boolean>(isOpen)
   const handledCloseResetRef = useRef<boolean>(false)
 
-  // Reset uncontrolled pages/search if a controlled parent closes the overlay externally.
-  const [prevOpen, setPrevOpen] = useState<boolean>(isOpen)
-  if (prevOpen !== isOpen) {
-    setPrevOpen(isOpen)
-    if (!isOpen) {
-      nav.resetUncontrolledForExternalClose()
+  const handleExternalClose = useEffectEvent(() => {
+    const alreadyResetInHandler = handledCloseResetRef.current
+    handledCloseResetRef.current = false
+    if (!alreadyResetInHandler) {
+      nav.resetPages()
+      nav.setSearch(defaultValue)
     }
-  }
+  })
 
-  useIsomorphicLayoutEffect(() => {
-    isOpenRef.current = isOpen
-    const wasOpen = prevCommittedOpenRef.current
-    const prevPagesLen = prevCommittedPagesLenRef.current
-    const prevSearch = prevCommittedSearchRef.current
-
-    prevCommittedOpenRef.current = isOpen
-    prevCommittedPagesLenRef.current = nav.pages.length
-    prevCommittedSearchRef.current = nav.search
+  useEffect(() => {
+    const wasOpen = prevOpenRef.current
+    prevOpenRef.current = isOpen
 
     if (wasOpen && !isOpen) {
-      const alreadyResetInHandler = handledCloseResetRef.current
-      handledCloseResetRef.current = false
-      if (!alreadyResetInHandler) {
-        if (prevPagesLen > 0) {
-          onPagesChange?.(EMPTY_PAGES)
-        }
-        if (prevSearch !== defaultValue) {
-          onValueChange?.(
-            defaultValue,
-            createProgrammaticSearchChangeEventDetails(),
-          )
-        }
-      }
+      handleExternalClose()
     } else if (isOpen) {
       handledCloseResetRef.current = false
     }
-  }, [
-    defaultValue,
-    isOpen,
-    nav.pages.length,
-    nav.search,
-    onPagesChange,
-    onValueChange,
-  ])
+  }, [isOpen])
 
   const {
     pagesRef: navPagesRef,
@@ -363,7 +334,7 @@ export function ResponsiveCommandDialog<
       return
     }
 
-    const nextOpen = !isOpenRef.current
+    const nextOpen = !isOpen
     const details: ResponsiveDialogChangeEventDetails =
       createOverlayChangeEventDetails({
         reason: "none",

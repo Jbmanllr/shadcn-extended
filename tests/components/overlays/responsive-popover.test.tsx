@@ -897,4 +897,65 @@ describe("ResponsivePopover in Playwright Chromium", () => {
 
     await controlledView.unmount()
   })
+
+  it("forwards innerClassName strictly to Drawer and Sheet inner shells without leaking onto host PopoverContent", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <ResponsivePopover
+        defaultOpen
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          sm: { surface: "sheet", edge: "bottom" },
+          lg: "popover",
+        }}
+      >
+        <ResponsivePopoverTrigger render={<Button variant="outline" />}>
+          Open inner class test
+        </ResponsivePopoverTrigger>
+        <ResponsivePopoverContent
+          aria-label="Inner class popover"
+          innerClassName="px-6 data-[edge=bottom]:pb-0"
+        >
+          <ResponsivePopoverBody>
+            <p>Body content</p>
+          </ResponsivePopoverBody>
+        </ResponsivePopoverContent>
+      </ResponsivePopover>,
+    )
+
+    // 1. Native "popover" Surface: innerClassName never leaks onto host PopoverContent
+    const dialog = page.getByRole("dialog", { name: "Inner class popover" })
+    await expect.element(dialog).toHaveAttribute("data-surface", "popover")
+    const popoverEl = dialog.element() as HTMLElement
+    expect(popoverEl.hasAttribute("innerclassname")).toBe(false)
+    expect(popoverEl.classList.contains("px-6")).toBe(false)
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    // 2. Sheet Surface: innerClassName merges onto inner shell
+    await page.viewport(720, 800)
+    await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
+    const sheetInner = document.querySelector(
+      '[data-slot="responsive-popover-inner"]',
+    ) as HTMLElement
+    expect(sheetInner).not.toBeNull()
+    expect(sheetInner.classList.contains("px-6")).toBe(true)
+    expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
+
+    // 3. Drawer Surface: innerClassName merges onto inner shell and can override bottom keyboard clearance
+    await page.viewport(390, 844)
+    await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
+    const drawerInner = document.querySelector(
+      '[data-slot="responsive-popover-inner"]',
+    ) as HTMLElement
+    expect(drawerInner).not.toBeNull()
+    expect(drawerInner.classList.contains("px-6")).toBe(true)
+    drawerInner.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+    expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
 })

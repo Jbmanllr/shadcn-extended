@@ -411,6 +411,7 @@ export interface ResponsivePopoverContentProps
     ResponsivePopoverPositioningProps {
   readonly showCloseButton?: boolean | undefined
   readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsivePopoverPopupState) => CSSProperties | undefined)
@@ -430,6 +431,7 @@ export function ResponsivePopoverContent({
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   style,
   render,
   ref,
@@ -486,7 +488,7 @@ export function ResponsivePopoverContent({
         edge={edge}
         componentName="ResponsivePopover"
         innerDataSlot="responsive-popover-inner"
-        innerClassName={POPOVER_DRAWER_INNER_CLASS}
+        innerClassName={cn(POPOVER_DRAWER_INNER_CLASS, innerClassName)}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         className={className}
@@ -508,7 +510,7 @@ export function ResponsivePopoverContent({
       showCloseButton={showCloseButton}
       componentName="ResponsivePopover"
       innerDataSlot="responsive-popover-inner"
-      innerClassName={POPOVER_SHEET_INNER_CLASS}
+      innerClassName={cn(POPOVER_SHEET_INNER_CLASS, innerClassName)}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
       className={className}
