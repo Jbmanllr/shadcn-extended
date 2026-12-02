@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Skip check:t1 when pushing only remote branch/tag deletions (zero local OID).
+if [ ! -t 0 ]; then
+  has_push_ref=false
+  saw_any_ref=false
+  while read -r _local_ref local_oid _remote_ref _remote_oid; do
+    if [ -z "${local_oid:-}" ]; then
+      continue
+    fi
+    saw_any_ref=true
+    if [[ ! "$local_oid" =~ ^0+$ ]]; then
+      has_push_ref=true
+      break
+    fi
+  done
+
+  if [ "$saw_any_ref" = true ] && [ "$has_push_ref" = false ]; then
+    echo "[pre-push] Remote ref deletion only; skipping pnpm check:t1."
+    exit 0
+  fi
+fi
+
+echo "[pre-push] Running fast local gate (pnpm check:t1)..."
+exec pnpm check:t1

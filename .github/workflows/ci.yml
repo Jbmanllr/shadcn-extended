@@ -1,0 +1,326 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PNPM_VERSION: "12.23.0"
+  DESLOP_PLEASE_REPO: https://github.com/deterministic-machines/deslop-please
+  DESLOP_PLEASE_REV: 827930d9ea027e07f0f7d42a66455ec053dd44c7
+
+jobs:
+  changes:
+    name: Classify changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      registry_or_scripts: ${{ steps.classify.outputs.registry_or_scripts }}
+      reason: ${{ steps.classify.outputs.reason }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed paths
+        id: classify
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+
+          write_outputs() {
+            local docs_only="$1"
+            local registry_or_scripts="$2"
+            local reason="$3"
+            {
+              echo "docs_only=${docs_only}"
+              echo "registry_or_scripts=${registry_or_scripts}"
+              echo "reason=${reason}"
+            } >> "$GITHUB_OUTPUT"
+            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} (${reason})"
+          }
+
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            write_outputs "false" "true" "non-PR event (${EVENT_NAME}): full pipeline"
+            exit 0
+          fi
+
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            write_outputs "false" "true" "PR base commit unavailable: failing open"
+            exit 0
+          fi
+
+          if ! MERGE_BASE="$(git merge-base "$BASE_SHA" HEAD 2>/dev/null)" || [ -z "$MERGE_BASE" ]; then
+            write_outputs "false" "true" "git merge-base failed: failing open"
+            exit 0
+          fi
+
+          CHANGED_FILES="$(git diff --name-only "${MERGE_BASE}..HEAD")"
+          if [ -z "$CHANGED_FILES" ]; then
+            write_outputs "false" "true" "empty diff against base: failing open"
+            exit 0
+          fi
+
+          docs_only="true"
+          registry_or_scripts="false"
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+
+            if [[ ! "$file" =~ ^(docs/.*\.(md|mdx|txt)|[^/]+\.(md|mdx)|LICENSE)$ ]]; then
+              docs_only="false"
+            fi
+
+            if [[ "$file" =~ ^(registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|\.github/workflows/) ]]; then
+              registry_or_scripts="true"
+            fi
+          done <<< "$CHANGED_FILES"
+
+          if [ "$docs_only" = "true" ]; then
+            write_outputs "true" "false" "docs-only PR: skipping heavy T2/T3 suites"
+          elif [ "$registry_or_scripts" = "true" ]; then
+            write_outputs "false" "true" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
+          else
+            write_outputs "false" "false" "standard PR: running T1 + T2"
+          fi
+
+  t1:
+    name: T1 (quick gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache deslop-please binary
+        id: cache-deslop
+        uses: actions/cache@v4
+        with:
+          path: ~/.local/deslop-please
+          key: deslop-please-${{ runner.os }}-${{ runner.arch }}-${{ env.DESLOP_PLEASE_REV }}
+
+      - name: Install deslop-please
+        if: steps.cache-deslop.outputs.cache-hit != 'true'
+        run: |
+          cargo install \
+            --root "${HOME}/.local/deslop-please" \
+            --git "${DESLOP_PLEASE_REPO}" \
+            --rev "${DESLOP_PLEASE_REV}" \
+            --locked \
+            deslop-please
+
+      - name: Add deslop-please to PATH
+        run: |
+          echo "${HOME}/.local/deslop-please/bin" >> "$GITHUB_PATH"
+          "${HOME}/.local/deslop-please/bin/deslop-please" --version
+
+      - name: Run T1 checks
+        run: pnpm check:t1
+
+  t2:
+    name: T2 (browser, build & CLI install)
+    needs: [changes, t1]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          VERSION="$(node -p "require('./node_modules/playwright/package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright Chromium browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Chromium and OS dependencies
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run browser tests
+        run: pnpm test:browser
+
+      - name: Build registry artifacts
+        run: pnpm registry:build
+
+      - name: Verify CLI install fixtures
+        run: pnpm verify:cli
+
+      - name: Build application
+        run: pnpm build
+
+  t3:
+    name: T3 (multi-style CLI install)
+    needs: [changes, t2]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.t2.result == 'success' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.registry_or_scripts == 'true'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify multi-style CLI install fixtures
+        run: pnpm verify:cli:multi-style
+
+  ci:
+    name: ci
+    needs: [changes, t1, t2, t3]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate aggregate CI verdict
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+          REGISTRY_OR_SCRIPTS: ${{ needs.changes.outputs.registry_or_scripts }}
+          CHANGE_REASON: ${{ needs.changes.outputs.reason }}
+          T1_RESULT: ${{ needs.t1.result }}
+          T2_RESULT: ${{ needs.t2.result }}
+          T3_RESULT: ${{ needs.t3.result }}
+        run: |
+          set -euo pipefail
+
+          failed=0
+
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::Job 'changes' did not succeed (result=${CHANGES_RESULT})"
+            failed=1
+          fi
+
+          if [ "$T1_RESULT" != "success" ]; then
+            echo "::error::Job 't1' did not succeed (result=${T1_RESULT})"
+            failed=1
+          fi
+
+          expect_t2="true"
+          if [ "$CHANGES_RESULT" = "success" ] && [ "$DOCS_ONLY" = "true" ]; then
+            expect_t2="false"
+          fi
+
+          if [ "$expect_t2" = "true" ]; then
+            if [ "$T2_RESULT" != "success" ]; then
+              echo "::error::Job 't2' was required but did not succeed (result=${T2_RESULT})"
+              failed=1
+            fi
+          else
+            if [ "$T2_RESULT" != "skipped" ] && [ "$T2_RESULT" != "success" ]; then
+              echo "::error::Job 't2' failed unexpectedly (result=${T2_RESULT})"
+              failed=1
+            fi
+          fi
+
+          expect_t3="false"
+          if [ "$expect_t2" = "true" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$REGISTRY_OR_SCRIPTS" = "true" ]; then
+              expect_t3="true"
+            fi
+          fi
+
+          if [ "$expect_t3" = "true" ]; then
+            if [ "$T3_RESULT" != "success" ]; then
+              echo "::error::Job 't3' was required but did not succeed (result=${T3_RESULT})"
+              failed=1
+            fi
+          else
+            if [ "$T3_RESULT" != "skipped" ] && [ "$T3_RESULT" != "success" ]; then
+              echo "::error::Job 't3' failed unexpectedly (result=${T3_RESULT})"
+              failed=1
+            fi
+          fi
+
+          {
+            echo "## CI Gate Verdict"
+            echo ""
+            echo "- Event: \`${EVENT_NAME}\`"
+            echo "- Plan: ${CHANGE_REASON:-unclassified}"
+            echo ""
+            echo "| Job | Required | Result |"
+            echo "| --- | --- | --- |"
+            echo "| changes | yes | \`${CHANGES_RESULT}\` |"
+            echo "| t1 | yes | \`${T1_RESULT}\` |"
+            echo "| t2 | ${expect_t2} | \`${T2_RESULT}\` |"
+            echo "| t3 | ${expect_t3} | \`${T3_RESULT}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$failed" -ne 0 ]; then
+            echo "CI aggregate verdict: FAILED"
+            exit 1
+          fi
+
+          echo "CI aggregate verdict: PASSED"
