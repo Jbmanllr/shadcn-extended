@@ -790,14 +790,16 @@
       "name": "responsive-hover-card",
       "type": "registry:ui",
       "title": "Responsive Hover Card",
-      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), delegating adapted Popover, Drawer, and Sheet Surfaces to ResponsivePopover with zero double-tap traps.",
+      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), coordinating unmodified host HoverCard, Popover, Drawer, and Sheet Surfaces through a single overlay controller with zero double-tap traps.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
         "hover-card",
-        "Jbmanllr/shadcn-extended/responsive-popover",
+        "popover",
+        "drawer",
+        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-engine",
