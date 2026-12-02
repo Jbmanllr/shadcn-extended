@@ -3,12 +3,9 @@
 import {
   createContext,
   use,
-  useCallback,
   useMemo,
   type ComponentProps,
   type CSSProperties,
-  type HTMLAttributes,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -39,33 +36,35 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  ActionSheetCheckboxItem,
-  ActionSheetClose,
-  ActionSheetDescription,
-  ActionSheetFooter,
-  ActionSheetGroup,
-  ActionSheetHeader,
-  ActionSheetItem,
-  ActionSheetLabel,
-  ActionSheetRadioGroup,
-  ActionSheetRadioItem,
-  ActionSheetSeparator,
-  ActionSheetShortcut,
-  ActionSheetSub,
-  ActionSheetSubContent,
-  ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
-  ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
+  useMenuAdaptedOpenChangeHandlers,
   useSafeDrilldownReset,
-  type ActionSheetCloseProps,
-  type ActionSheetDescriptionProps,
-  type ActionSheetFooterProps,
-  type ActionSheetHeaderProps,
   type ActionSheetPopupState,
-  type ActionSheetTitleProps,
 } from "@/components/ui/responsive-action-sheet"
+import {
+  createResponsiveMenuParts,
+  type ResponsiveMenuCheckboxItemProps,
+  type ResponsiveMenuCloseProps,
+  type ResponsiveMenuDescriptionProps,
+  type ResponsiveMenuFooterProps,
+  type ResponsiveMenuGroupProps,
+  type ResponsiveMenuHeaderProps,
+  type ResponsiveMenuItemProps,
+  type ResponsiveMenuItemState,
+  type ResponsiveMenuLabelProps,
+  type ResponsiveMenuRadioGroupProps,
+  type ResponsiveMenuRadioItemProps,
+  type ResponsiveMenuSelectableItemState,
+  type ResponsiveMenuSeparatorProps,
+  type ResponsiveMenuShortcutProps,
+  type ResponsiveMenuSubContentProps,
+  type ResponsiveMenuSubProps,
+  type ResponsiveMenuSubTriggerProps,
+  type ResponsiveMenuSubTriggerState,
+  type ResponsiveMenuTitleProps,
+} from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveOverlayProvider,
   resolveAnchoredTriggerId,
@@ -74,7 +73,6 @@ import {
   useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
   useInlineTriggerRegistry,
-  useMergedRefs,
   useOptionalResponsiveOverlay,
   useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
@@ -315,37 +313,15 @@ export function ResponsiveDropdownMenu<
     surfaceName: "dropdown",
   })
 
-  const handleDrawerOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-    ) => {
-      if (disabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      controllerOnOpenChange(nextOpen, eventDetails)
-    },
-    [controllerOnOpenChange, disabled],
-  )
-
-  const handleSheetOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-    ) => {
-      if (disabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      drilldownController.handleSheetOpenChange(
-        nextOpen,
-        eventDetails,
-        controllerOnOpenChange,
-      )
-    },
-    [controllerOnOpenChange, disabled, drilldownController],
-  )
+  const { handleDrawerOpenChange, handleSheetOpenChange } =
+    useMenuAdaptedOpenChangeHandlers<
+      DrawerPrimitive.Root.ChangeEventDetails,
+      DialogPrimitive.Root.ChangeEventDetails
+    >({
+      disabled,
+      drilldownController,
+      onOpenChange: controllerOnOpenChange,
+    })
 
   const internalContextValue =
     useMemo<ResponsiveDropdownMenuInternalContextValue>(
@@ -690,690 +666,74 @@ export function ResponsiveDropdownMenuContent({
   )
 }
 
-export type ResponsiveDropdownMenuGroupProps = ComponentProps<"div">
-
-export function ResponsiveDropdownMenuGroup({
-  className,
-  ...props
-}: ResponsiveDropdownMenuGroupProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuGroup
-        data-surface="dropdown"
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetGroup className={className} {...props} />
-}
-
-export interface ResponsiveDropdownMenuLabelProps extends ComponentProps<"div"> {
-  readonly inset?: boolean | undefined
-}
-
-export function ResponsiveDropdownMenuLabel({
-  className,
-  inset,
-  ...props
-}: ResponsiveDropdownMenuLabelProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuLabel
-        data-surface="dropdown"
-        inset={inset}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetLabel inset={inset} className={className} {...props} />
-}
-
-export interface ResponsiveDropdownMenuItemState {
-  readonly disabled: boolean
-}
-
-export interface ResponsiveDropdownMenuSelectableItemState {
-  readonly checked: boolean
-  readonly disabled: boolean
-}
-
-export interface ResponsiveDropdownMenuSubTriggerState {
-  readonly open: boolean
-  readonly disabled: boolean
-}
-
-export interface ResponsiveDropdownMenuItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "className" | "style" | "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly inset?: boolean | undefined
-  readonly variant?: "default" | "destructive" | undefined
-  readonly disabled?: boolean | undefined
-  readonly closeOnClick?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly className?: string | undefined
-  readonly style?: CSSProperties | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuItemState>
-    | undefined
-}
-
-export function ResponsiveDropdownMenuItem({
-  className,
-  style,
-  inset,
-  variant = "default",
-  disabled,
-  closeOnClick,
-  label,
-  nativeButton,
-  onClick,
-  render,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuItemProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuItem
-        ref={elementRef}
-        data-surface="dropdown"
-        inset={inset}
-        variant={variant}
-        disabled={disabled}
-        closeOnClick={closeOnClick}
-        label={label}
-        nativeButton={nativeButton}
-        onClick={onClick}
-        className={className}
-        style={style}
-        render={render}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <ActionSheetItem
-      ref={elementRef}
-      inset={inset}
-      variant={variant}
-      disabled={disabled}
-      closeOnClick={closeOnClick}
-      onClick={onClick}
-      className={className}
-      style={style}
-      render={render}
-      {...props}
-    />
-  )
-}
-
-export interface ResponsiveDropdownMenuCheckboxItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly checked?: boolean | undefined
-  readonly defaultChecked?: boolean | undefined
-  readonly onCheckedChange?:
-    | ((
-        checked: boolean,
-        eventDetails?:
-          | MenuPrimitive.CheckboxItem.ChangeEventDetails
-          | MouseEvent<HTMLButtonElement>,
-      ) => void)
-    | undefined
-  readonly closeOnClick?: boolean | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSelectableItemState>
-    | undefined
-}
-
-export function ResponsiveDropdownMenuCheckboxItem({
-  className,
-  children,
-  checked,
-  defaultChecked,
-  onCheckedChange,
-  closeOnClick,
-  inset,
-  disabled,
-  label,
-  nativeButton,
-  onClick,
-  render,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuCheckboxItemProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuCheckboxItem
-        ref={elementRef}
-        data-surface="dropdown"
-        checked={checked}
-        defaultChecked={defaultChecked}
-        onCheckedChange={onCheckedChange}
-        closeOnClick={closeOnClick}
-        inset={inset}
-        disabled={disabled}
-        label={label}
-        nativeButton={nativeButton}
-        onClick={onClick}
-        render={render}
-        className={className}
-        {...props}
-      >
-        {children}
-      </DropdownMenuCheckboxItem>
-    )
-  }
-
-  return (
-    <ActionSheetCheckboxItem
-      ref={elementRef}
-      checked={checked}
-      defaultChecked={defaultChecked}
-      onCheckedChange={onCheckedChange}
-      closeOnClick={closeOnClick}
-      inset={inset}
-      disabled={disabled}
-      onClick={onClick}
-      render={render}
-      className={className}
-      {...props}
-    >
-      {children}
-    </ActionSheetCheckboxItem>
-  )
-}
-
-export interface ResponsiveDropdownMenuRadioGroupProps extends ComponentProps<"div"> {
-  readonly value?: string | undefined
-  readonly defaultValue?: string | undefined
-  readonly onValueChange?:
-    | ((
-        value: string,
-        eventDetails?:
-          | MenuPrimitive.RadioGroup.ChangeEventDetails
-          | MouseEvent<HTMLButtonElement>,
-      ) => void)
-    | undefined
-  readonly disabled?: boolean | undefined
-}
-
-export function ResponsiveDropdownMenuRadioGroup({
-  className,
-  value,
-  defaultValue,
-  onValueChange,
-  disabled,
-  ...props
-}: ResponsiveDropdownMenuRadioGroupProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuRadioGroup
-        data-surface="dropdown"
-        value={value}
-        defaultValue={defaultValue}
-        onValueChange={onValueChange}
-        disabled={disabled}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <ActionSheetRadioGroup
-      value={value}
-      defaultValue={defaultValue}
-      onValueChange={onValueChange}
-      disabled={disabled}
-      className={className}
-      {...props}
-    />
-  )
-}
-
-export interface ResponsiveDropdownMenuRadioItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly value: string
-  readonly closeOnClick?: boolean | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSelectableItemState>
-    | undefined
-}
-
-export function ResponsiveDropdownMenuRadioItem({
-  className,
-  children,
-  value,
-  closeOnClick,
-  inset,
-  disabled,
-  label,
-  nativeButton,
-  onClick,
-  render,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuRadioItemProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuRadioItem
-        ref={elementRef}
-        data-surface="dropdown"
-        value={value}
-        closeOnClick={closeOnClick}
-        inset={inset}
-        disabled={disabled}
-        label={label}
-        nativeButton={nativeButton}
-        onClick={onClick}
-        render={render}
-        className={className}
-        {...props}
-      >
-        {children}
-      </DropdownMenuRadioItem>
-    )
-  }
-
-  return (
-    <ActionSheetRadioItem
-      ref={elementRef}
-      value={value}
-      closeOnClick={closeOnClick}
-      inset={inset}
-      disabled={disabled}
-      onClick={onClick}
-      render={render}
-      className={className}
-      {...props}
-    >
-      {children}
-    </ActionSheetRadioItem>
-  )
-}
-
-export type ResponsiveDropdownMenuSeparatorProps = MenuPrimitive.Separator.Props
-
-export function ResponsiveDropdownMenuSeparator({
-  className,
-  ...props
-}: ResponsiveDropdownMenuSeparatorProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuSeparator
-        data-surface="dropdown"
-        className={className}
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetSeparator className={className} {...props} />
-}
-
-export type ResponsiveDropdownMenuShortcutProps = ComponentProps<"span">
-
-/**
- * Keyboard shortcut hint:
- * - `"dropdown"` & `"sheet"`: hidden via pure CSS `[@media(any-hover:none)]:hidden`
- *   (preventing hydration mismatches while staying visible on hybrid iPad +
- *   Magic Keyboard hardware per ADR-0003).
- * - `"drawer"`: omitted (`null`).
- */
-export function ResponsiveDropdownMenuShortcut({
-  className,
-  ...props
-}: ResponsiveDropdownMenuShortcutProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuShortcut
-        data-surface="dropdown"
-        className={cn("[@media(any-hover:none)]:hidden", className)}
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetShortcut className={className} {...props} />
-}
-
-export interface ResponsiveDropdownMenuSubProps extends Omit<
-  MenuPrimitive.SubmenuRoot.Props,
-  "onOpenChange"
-> {
-  readonly id?: string | undefined
-  readonly title?: ReactNode | undefined
-  readonly onOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails?: MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-      ) => void)
-    | undefined
-}
-
-export function ResponsiveDropdownMenuSub({
-  id,
-  title,
-  open,
-  defaultOpen,
-  onOpenChange,
-  closeParentOnEsc,
-  loopFocus,
-  highlightItemOnHover,
-  orientation,
-  disabled,
-  onOpenChangeComplete,
-  onItemHighlighted,
-  actionsRef,
-  children,
-}: ResponsiveDropdownMenuSubProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuSub
-        open={open}
-        defaultOpen={defaultOpen}
-        onOpenChange={onOpenChange}
-        closeParentOnEsc={closeParentOnEsc}
-        loopFocus={loopFocus}
-        highlightItemOnHover={highlightItemOnHover}
-        orientation={orientation}
-        disabled={disabled}
-        onOpenChangeComplete={onOpenChangeComplete}
-        onItemHighlighted={onItemHighlighted}
-        actionsRef={actionsRef}
-      >
-        {children}
-      </DropdownMenuSub>
-    )
-  }
-
-  return (
-    <ActionSheetSub
-      id={id}
-      title={title}
-      open={open}
-      defaultOpen={defaultOpen}
-      disabled={disabled}
-      loopFocus={loopFocus}
-      onOpenChange={onOpenChange}
-    >
-      {children}
-    </ActionSheetSub>
-  )
-}
-
-export interface ResponsiveDropdownMenuSubTriggerProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly openOnHover?: boolean | undefined
-  readonly delay?: number | undefined
-  readonly closeDelay?: number | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly render?:
-    | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveDropdownMenuSubTriggerState>
-    | undefined
-}
-
-export function ResponsiveDropdownMenuSubTrigger({
-  className,
-  children,
-  inset,
-  disabled,
-  label,
-  nativeButton,
-  openOnHover,
-  delay,
-  closeDelay,
-  onClick,
-  render,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuSubTriggerProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuSubTrigger
-        ref={elementRef}
-        data-surface="dropdown"
-        inset={inset}
-        disabled={disabled}
-        label={label}
-        nativeButton={nativeButton}
-        openOnHover={openOnHover}
-        delay={delay}
-        closeDelay={closeDelay}
-        onClick={onClick}
-        render={render}
-        className={className}
-        {...props}
-      >
-        {children}
-      </DropdownMenuSubTrigger>
-    )
-  }
-
-  return (
-    <ActionSheetSubTrigger
-      ref={elementRef}
-      inset={inset}
-      disabled={disabled}
-      onClick={onClick}
-      render={render}
-      className={className}
-      {...props}
-    >
-      {children}
-    </ActionSheetSubTrigger>
-  )
-}
-
-export interface ResponsiveDropdownMenuSubContentProps
-  extends
-    Omit<ComponentProps<"div">, "title" | "ref">,
-    ResponsiveDropdownMenuPositioningProps {
-  readonly ref?: Ref<HTMLDivElement> | undefined
-  readonly title?: ReactNode | undefined
-  readonly backLabel?: string | undefined
-  readonly finalFocus?: ResponsiveOverlayFinalFocus
-}
-
-export function ResponsiveDropdownMenuSubContent({
-  align = "start",
-  alignOffset = -3,
-  side = "right",
-  sideOffset = 0,
-  title,
-  backLabel,
-  finalFocus,
-  className,
-  children,
-  ref,
-  ...props
-}: ResponsiveDropdownMenuSubContentProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <DropdownMenuSubContent
-        ref={ref}
-        data-surface="dropdown"
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        finalFocus={finalFocus}
-        className={className}
-        {...props}
-      >
-        {children}
-      </DropdownMenuSubContent>
-    )
-  }
-
-  return (
-    <ActionSheetSubContent
-      ref={ref}
-      title={title}
-      backLabel={backLabel}
-      finalFocus={finalFocus}
-      className={className}
-      {...props}
-    >
-      {children}
-    </ActionSheetSubContent>
-  )
-}
-
-// ---------------------------------------------------------------------------
-// Opt-in Action Sheet Composition Helpers
-// ---------------------------------------------------------------------------
-
-export type ResponsiveDropdownMenuHeaderProps = Omit<
-  ActionSheetHeaderProps,
-  "surface" | "edge"
+export type ResponsiveDropdownMenuGroupProps = ResponsiveMenuGroupProps
+export type ResponsiveDropdownMenuLabelProps = ResponsiveMenuLabelProps
+export type ResponsiveDropdownMenuItemState = ResponsiveMenuItemState
+export type ResponsiveDropdownMenuSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveDropdownMenuSubTriggerState =
+  ResponsiveMenuSubTriggerState
+export type ResponsiveDropdownMenuItemProps = ResponsiveMenuItemProps
+export type ResponsiveDropdownMenuCheckboxItemProps =
+  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
+export type ResponsiveDropdownMenuRadioGroupProps =
+  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
+export type ResponsiveDropdownMenuRadioItemProps = ResponsiveMenuRadioItemProps
+export type ResponsiveDropdownMenuSeparatorProps = ResponsiveMenuSeparatorProps
+export type ResponsiveDropdownMenuShortcutProps = ResponsiveMenuShortcutProps
+export type ResponsiveDropdownMenuSubProps = ResponsiveMenuSubProps<
+  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
+  MenuPrimitive.Root.Actions
 >
+export type ResponsiveDropdownMenuSubTriggerProps =
+  ResponsiveMenuSubTriggerProps
+export type ResponsiveDropdownMenuSubContentProps =
+  ResponsiveMenuSubContentProps
+export type ResponsiveDropdownMenuHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveDropdownMenuTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveDropdownMenuDescriptionProps =
+  ResponsiveMenuDescriptionProps
+export type ResponsiveDropdownMenuFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveDropdownMenuCloseProps = ResponsiveMenuCloseProps
 
-export function ResponsiveDropdownMenuHeader(
-  props: ResponsiveDropdownMenuHeaderProps,
-) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  if (state.surface === "dropdown") {
-    return null
-  }
-  return <ActionSheetHeader {...props} />
-}
+const dropdownMenuParts = createResponsiveMenuParts<
+  "dropdown",
+  MenuPrimitive.CheckboxItem.ChangeEventDetails,
+  MenuPrimitive.RadioGroup.ChangeEventDetails,
+  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
+  MenuPrimitive.Root.Actions
+>({
+  nativeSurface: "dropdown",
+  nativeCloseSlot: "responsive-dropdown-menu-close",
+  defaultSubContentAlignOffset: -3,
+  primitives: {
+    Group: DropdownMenuGroup,
+    Label: DropdownMenuLabel,
+    Item: DropdownMenuItem,
+    CheckboxItem: DropdownMenuCheckboxItem,
+    RadioGroup: DropdownMenuRadioGroup,
+    RadioItem: DropdownMenuRadioItem,
+    Separator: DropdownMenuSeparator,
+    Shortcut: DropdownMenuShortcut,
+    Sub: DropdownMenuSub,
+    SubTrigger: DropdownMenuSubTrigger,
+    SubContent: DropdownMenuSubContent,
+  },
+})
 
-export type ResponsiveDropdownMenuTitleProps = Omit<
-  ActionSheetTitleProps,
-  "surface" | "edge"
->
-
-export function ResponsiveDropdownMenuTitle(
-  props: ResponsiveDropdownMenuTitleProps,
-) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  if (state.surface === "dropdown") {
-    return null
-  }
-  return <ActionSheetTitle {...props} />
-}
-
-export type ResponsiveDropdownMenuDescriptionProps = Omit<
-  ActionSheetDescriptionProps,
-  "surface" | "edge"
->
-
-export function ResponsiveDropdownMenuDescription(
-  props: ResponsiveDropdownMenuDescriptionProps,
-) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  if (state.surface === "dropdown") {
-    return null
-  }
-  return <ActionSheetDescription {...props} />
-}
-
-export type ResponsiveDropdownMenuFooterProps = Omit<
-  ActionSheetFooterProps,
-  "surface" | "edge"
->
-
-export function ResponsiveDropdownMenuFooter(
-  props: ResponsiveDropdownMenuFooterProps,
-) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-  if (state.surface === "dropdown") {
-    return null
-  }
-  return <ActionSheetFooter {...props} />
-}
-
-export type ResponsiveDropdownMenuCloseProps = Omit<
-  ActionSheetCloseProps,
-  "surface" | "edge"
->
-
-/**
- * Dismiss button for `ResponsiveDropdownMenu`:
- * - `"dropdown"`: delegates to `ActionSheetClose` (`closeAll()`, `nativeButton={false}` support).
- * - `"drawer"`: delegates to host `DrawerClose`.
- * - `"sheet"`: delegates to host `SheetClose`.
- */
-export function ResponsiveDropdownMenuClose(
-  props: ResponsiveDropdownMenuCloseProps,
-) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
-
-  if (state.surface === "dropdown") {
-    return (
-      <ActionSheetClose
-        surface="dropdown"
-        data-slot="responsive-dropdown-menu-close"
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetClose {...props} />
-}
+export const ResponsiveDropdownMenuGroup = dropdownMenuParts.Group
+export const ResponsiveDropdownMenuLabel = dropdownMenuParts.Label
+export const ResponsiveDropdownMenuItem = dropdownMenuParts.Item
+export const ResponsiveDropdownMenuCheckboxItem = dropdownMenuParts.CheckboxItem
+export const ResponsiveDropdownMenuRadioGroup = dropdownMenuParts.RadioGroup
+export const ResponsiveDropdownMenuRadioItem = dropdownMenuParts.RadioItem
+export const ResponsiveDropdownMenuSeparator = dropdownMenuParts.Separator
+export const ResponsiveDropdownMenuShortcut = dropdownMenuParts.Shortcut
+export const ResponsiveDropdownMenuSub = dropdownMenuParts.Sub
+export const ResponsiveDropdownMenuSubTrigger = dropdownMenuParts.SubTrigger
+export const ResponsiveDropdownMenuSubContent = dropdownMenuParts.SubContent
+export const ResponsiveDropdownMenuHeader = dropdownMenuParts.Header
+export const ResponsiveDropdownMenuTitle = dropdownMenuParts.Title
+export const ResponsiveDropdownMenuDescription = dropdownMenuParts.Description
+export const ResponsiveDropdownMenuFooter = dropdownMenuParts.Footer
+export const ResponsiveDropdownMenuClose = dropdownMenuParts.Close

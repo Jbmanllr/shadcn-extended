@@ -257,6 +257,61 @@ export function useSafeDrilldownReset(
   }, [drilldownController, surface])
 }
 
+export interface UseMenuAdaptedOpenChangeHandlersOptions<
+  TDrawerDetails extends ResponsiveOverlayChangeEventDetails,
+  TSheetDetails extends ResponsiveOverlayChangeEventDetails,
+> {
+  readonly disabled: boolean
+  readonly drilldownController: ActionSheetDrilldownController
+  readonly onOpenChange: (
+    nextOpen: boolean,
+    eventDetails: TDrawerDetails | TSheetDetails,
+  ) => void
+}
+
+/**
+ * Shared Drawer & Sheet `onOpenChange` guards for menu overlays:
+ * - Blocks opens when `disabled` is true via `eventDetails.cancel()`.
+ * - Intercepts `Escape` / `close-watcher` on Sheet to pop one Action Sheet
+ *   drill-down level before allowing the root Sheet to dismiss.
+ */
+export function useMenuAdaptedOpenChangeHandlers<
+  TDrawerDetails extends ResponsiveOverlayChangeEventDetails,
+  TSheetDetails extends ResponsiveOverlayChangeEventDetails,
+>({
+  disabled,
+  drilldownController,
+  onOpenChange,
+}: UseMenuAdaptedOpenChangeHandlersOptions<TDrawerDetails, TSheetDetails>) {
+  const handleDrawerOpenChange = useCallback(
+    (nextOpen: boolean, eventDetails: TDrawerDetails) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      onOpenChange(nextOpen, eventDetails)
+    },
+    [disabled, onOpenChange],
+  )
+
+  const handleSheetOpenChange = useCallback(
+    (nextOpen: boolean, eventDetails: TSheetDetails) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      drilldownController.handleSheetOpenChange(
+        nextOpen,
+        eventDetails,
+        onOpenChange,
+      )
+    },
+    [disabled, drilldownController, onOpenChange],
+  )
+
+  return { handleDrawerOpenChange, handleSheetOpenChange }
+}
+
 export interface UseNestedDrawerFinalFocusOptions {
   readonly parentOpen: boolean
   readonly getTriggerElement: () => HTMLElement | null

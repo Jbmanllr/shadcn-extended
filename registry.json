@@ -343,6 +343,11 @@
           "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-action-sheet.tsx"
+        },
+        {
+          "path": "registry/base/ui/foundation/responsive-menu-parts.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-menu-parts.tsx"
         }
       ],
       "categories": [
@@ -541,11 +546,6 @@
         "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
-        {
-          "path": "registry/base/ui/menus/responsive-context-menu-root.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-context-menu-root.tsx"
-        },
         {
           "path": "registry/base/ui/menus/responsive-context-menu.tsx",
           "type": "registry:ui",

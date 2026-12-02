@@ -484,13 +484,11 @@ describe("ResponsiveContextMenu SSR", () => {
   })
 
   it("restores shadow-lg on ContextMenuSubContent, prevents adapted right-click focus theft, and uses shared Wave A/B primitives", () => {
-    const source = [
-      "registry/base/ui/menus/responsive-context-menu-root.tsx",
-      "registry/base/ui/menus/responsive-context-menu.tsx",
-    ]
-      .map((filePath) => fs.readFileSync(path.resolve(filePath), "utf8"))
-      .join("\n")
-    expect(source).toContain('cn("shadow-lg", className)')
+    const source = fs.readFileSync(
+      path.resolve("registry/base/ui/menus/responsive-context-menu.tsx"),
+      "utf8",
+    )
+    expect(source).toContain('nativeSubContentClassName: "shadow-lg"')
     expect(source).toContain('"adapted-context-menu"')
     expect(source).toContain("useResponsiveOverlayController")
     expect(source).toContain("ActionSheetSurfaceContent")

@@ -90,6 +90,8 @@ export {
   type ActionSheetDrilldownControllerBinding,
   type ActionSheetDrilldownController,
   useActionSheetDrilldownController,
+  useMenuAdaptedOpenChangeHandlers,
+  type UseMenuAdaptedOpenChangeHandlersOptions,
   useSafeDrilldownReset,
   type UseNestedDrawerFinalFocusOptions,
   useNestedDrawerFinalFocus,

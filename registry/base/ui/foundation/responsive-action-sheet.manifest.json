@@ -27,6 +27,11 @@
       "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-action-sheet.tsx"
+    },
+    {
+      "path": "registry/base/ui/foundation/responsive-menu-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-menu-parts.tsx"
     }
   ],
   "categories": ["responsive", "overlay", "menu"],

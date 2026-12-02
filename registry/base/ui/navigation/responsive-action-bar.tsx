@@ -10,10 +10,6 @@ import {
   useMemo,
   useRef,
   type ComponentProps,
-  type CSSProperties,
-  type HTMLAttributes,
-  type MouseEvent,
-  type ReactElement,
   type ReactNode,
   type Ref,
 } from "react"
@@ -41,21 +37,10 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  ActionSheetCheckboxItem,
   ActionSheetClose,
   ActionSheetDescription,
   ActionSheetFooter,
-  ActionSheetGroup,
   ActionSheetHeader,
-  ActionSheetItem,
-  ActionSheetLabel,
-  ActionSheetRadioGroup,
-  ActionSheetRadioItem,
-  ActionSheetSeparator,
-  ActionSheetShortcut,
-  ActionSheetSub,
-  ActionSheetSubContent,
-  ActionSheetSubTrigger,
   ActionSheetSurfaceContent,
   ActionSheetTitle,
   ResponsiveMenuProvider,
@@ -67,6 +52,21 @@ import {
   type ActionSheetHeaderProps,
   type ActionSheetTitleProps,
 } from "@/components/ui/responsive-action-sheet"
+import {
+  createResponsiveMenuParts,
+  type ResponsiveMenuCheckboxItemProps,
+  type ResponsiveMenuGroupProps,
+  type ResponsiveMenuItemProps,
+  type ResponsiveMenuItemState,
+  type ResponsiveMenuLabelProps,
+  type ResponsiveMenuRadioGroupProps,
+  type ResponsiveMenuRadioItemProps,
+  type ResponsiveMenuSeparatorProps,
+  type ResponsiveMenuShortcutProps,
+  type ResponsiveMenuSubContentProps,
+  type ResponsiveMenuSubProps,
+  type ResponsiveMenuSubTriggerProps,
+} from "@/components/ui/responsive-menu-parts"
 import {
   ResponsiveOverlayProvider,
   toBooleanModal,
@@ -608,345 +608,76 @@ export function ResponsiveActionBarOverflowContent({
 // Overflow Menu & Action Sheet Parts (Zero Toolbar.* Inside Portals)
 // ---------------------------------------------------------------------------
 
-export type ResponsiveActionBarOverflowGroupProps = ComponentProps<"div">
+export type ResponsiveActionBarOverflowGroupProps = ResponsiveMenuGroupProps
+export type ResponsiveActionBarOverflowLabelProps = ResponsiveMenuLabelProps
+export type ResponsiveActionBarOverflowItemState = ResponsiveMenuItemState
+export type ResponsiveActionBarOverflowItemProps = ResponsiveMenuItemProps
+export type ResponsiveActionBarOverflowCheckboxItemProps =
+  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
+export type ResponsiveActionBarOverflowRadioGroupProps =
+  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
+export type ResponsiveActionBarOverflowRadioItemProps =
+  ResponsiveMenuRadioItemProps
+export type ResponsiveActionBarOverflowSeparatorProps =
+  ResponsiveMenuSeparatorProps
+export type ResponsiveActionBarOverflowShortcutProps =
+  ResponsiveMenuShortcutProps
+export type ResponsiveActionBarOverflowSubProps = ResponsiveMenuSubProps<
+  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
+  MenuPrimitive.Root.Actions
+>
+export type ResponsiveActionBarOverflowSubTriggerProps =
+  ResponsiveMenuSubTriggerProps
+export type ResponsiveActionBarOverflowSubContentProps =
+  ResponsiveMenuSubContentProps
 
-export function ResponsiveActionBarOverflowGroup(
-  props: ResponsiveActionBarOverflowGroupProps,
-) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuGroup data-surface="dropdown" {...props} />
-  ) : (
-    <ActionSheetGroup {...props} />
-  )
+function useIsActionBarOverflowNative(): boolean {
+  return useResponsiveActionBarOverflowConfig().surface === "dropdown"
 }
 
-export interface ResponsiveActionBarOverflowLabelProps extends ComponentProps<"div"> {
-  readonly inset?: boolean | undefined
-}
+const actionBarOverflowMenuParts = createResponsiveMenuParts<
+  "dropdown",
+  MenuPrimitive.CheckboxItem.ChangeEventDetails,
+  MenuPrimitive.RadioGroup.ChangeEventDetails,
+  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
+  MenuPrimitive.Root.Actions
+>({
+  nativeSurface: "dropdown",
+  useIsNativeSurface: useIsActionBarOverflowNative,
+  defaultSubContentAlignOffset: -3,
+  primitives: {
+    Group: DropdownMenuGroup,
+    Label: DropdownMenuLabel,
+    Item: DropdownMenuItem,
+    CheckboxItem: DropdownMenuCheckboxItem,
+    RadioGroup: DropdownMenuRadioGroup,
+    RadioItem: DropdownMenuRadioItem,
+    Separator: DropdownMenuSeparator,
+    Shortcut: DropdownMenuShortcut,
+    Sub: DropdownMenuSub,
+    SubTrigger: DropdownMenuSubTrigger,
+    SubContent: DropdownMenuSubContent,
+  },
+})
 
-export function ResponsiveActionBarOverflowLabel(
-  props: ResponsiveActionBarOverflowLabelProps,
-) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuLabel data-surface="dropdown" {...props} />
-  ) : (
-    <ActionSheetLabel {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowItemState {
-  readonly disabled: boolean
-}
-
-export interface ResponsiveActionBarOverflowItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "className" | "style" | "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly inset?: boolean | undefined
-  readonly variant?: "default" | "destructive" | undefined
-  readonly disabled?: boolean | undefined
-  readonly closeOnClick?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-  readonly className?: string | undefined
-  readonly style?: CSSProperties | undefined
-  readonly render?:
-    | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLElement>,
-        state: ResponsiveActionBarOverflowItemState,
-      ) => ReactElement)
-    | undefined
-}
-
-export function ResponsiveActionBarOverflowItem({
-  variant = "default",
-  label,
-  nativeButton,
-  ref,
-  ...props
-}: ResponsiveActionBarOverflowItemProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  return surface === "dropdown" ? (
-    <DropdownMenuItem
-      ref={elementRef}
-      data-surface="dropdown"
-      variant={variant}
-      label={label}
-      nativeButton={nativeButton}
-      {...props}
-    />
-  ) : (
-    <ActionSheetItem ref={elementRef} variant={variant} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowCheckboxItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly checked?: boolean | undefined
-  readonly defaultChecked?: boolean | undefined
-  readonly onCheckedChange?:
-    | ((
-        checked: boolean,
-        eventDetails?:
-          | MenuPrimitive.CheckboxItem.ChangeEventDetails
-          | MouseEvent<HTMLButtonElement>,
-      ) => void)
-    | undefined
-  readonly closeOnClick?: boolean | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-}
-
-export function ResponsiveActionBarOverflowCheckboxItem({
-  label,
-  nativeButton,
-  ref,
-  ...props
-}: ResponsiveActionBarOverflowCheckboxItemProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  return surface === "dropdown" ? (
-    <DropdownMenuCheckboxItem
-      ref={elementRef}
-      data-surface="dropdown"
-      label={label}
-      nativeButton={nativeButton}
-      {...props}
-    />
-  ) : (
-    <ActionSheetCheckboxItem ref={elementRef} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowRadioGroupProps extends ComponentProps<"div"> {
-  readonly value?: string | undefined
-  readonly defaultValue?: string | undefined
-  readonly onValueChange?:
-    | ((
-        value: string,
-        eventDetails?:
-          | MenuPrimitive.RadioGroup.ChangeEventDetails
-          | MouseEvent<HTMLButtonElement>,
-      ) => void)
-    | undefined
-  readonly disabled?: boolean | undefined
-}
-
-export function ResponsiveActionBarOverflowRadioGroup({
-  onValueChange,
-  ...props
-}: ResponsiveActionBarOverflowRadioGroupProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-
-  if (surface === "dropdown") {
-    return (
-      <DropdownMenuRadioGroup
-        data-surface="dropdown"
-        onValueChange={
-          onValueChange
-            ? (nextValue, eventDetails) => {
-                if (typeof nextValue === "string") {
-                  onValueChange(nextValue, eventDetails)
-                }
-              }
-            : undefined
-        }
-        {...props}
-      />
-    )
-  }
-
-  return <ActionSheetRadioGroup onValueChange={onValueChange} {...props} />
-}
-
-export interface ResponsiveActionBarOverflowRadioItemProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly value: string
-  readonly closeOnClick?: boolean | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly label?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-}
-
-export function ResponsiveActionBarOverflowRadioItem({
-  label,
-  nativeButton,
-  ref,
-  ...props
-}: ResponsiveActionBarOverflowRadioItemProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  return surface === "dropdown" ? (
-    <DropdownMenuRadioItem
-      ref={elementRef}
-      data-surface="dropdown"
-      label={label}
-      nativeButton={nativeButton}
-      {...props}
-    />
-  ) : (
-    <ActionSheetRadioItem ref={elementRef} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowSeparatorProps extends Omit<
-  ComponentProps<"div">,
-  "className"
-> {
-  readonly className?: string | undefined
-}
-
-export function ResponsiveActionBarOverflowSeparator(
-  props: ResponsiveActionBarOverflowSeparatorProps,
-) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuSeparator data-surface="dropdown" {...props} />
-  ) : (
-    <ActionSheetSeparator {...props} />
-  )
-}
-
-export type ResponsiveActionBarOverflowShortcutProps = ComponentProps<"span">
-
-export function ResponsiveActionBarOverflowShortcut({
-  className,
-  ...props
-}: ResponsiveActionBarOverflowShortcutProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuShortcut
-      data-surface="dropdown"
-      className={cn("[@media(any-hover:none)]:hidden", className)}
-      {...props}
-    />
-  ) : (
-    <ActionSheetShortcut className={className} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowSubProps {
-  readonly open?: boolean | undefined
-  readonly defaultOpen?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly loopFocus?: boolean | undefined
-  readonly onOpenChange?: ((open: boolean) => void) | undefined
-  readonly title?: ReactNode | undefined
-  readonly children: ReactNode
-}
-
-export function ResponsiveActionBarOverflowSub({
-  onOpenChange,
-  title,
-  ...props
-}: ResponsiveActionBarOverflowSubProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuSub
-      onOpenChange={
-        onOpenChange ? (nextOpen) => onOpenChange(nextOpen) : undefined
-      }
-      {...props}
-    />
-  ) : (
-    <ActionSheetSub onOpenChange={onOpenChange} title={title} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowSubTriggerProps extends Omit<
-  HTMLAttributes<HTMLElement>,
-  "onClick"
-> {
-  readonly ref?: Ref<HTMLElement> | undefined
-  readonly inset?: boolean | undefined
-  readonly disabled?: boolean | undefined
-  readonly onClick?: ((event: MouseEvent<HTMLElement>) => void) | undefined
-}
-
-export function ResponsiveActionBarOverflowSubTrigger({
-  ref,
-  ...props
-}: ResponsiveActionBarOverflowSubTriggerProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  const mergedRef = useMergedRefs(ref)
-  const elementRef = ref !== undefined ? mergedRef : undefined
-
-  return surface === "dropdown" ? (
-    <DropdownMenuSubTrigger
-      ref={elementRef}
-      data-surface="dropdown"
-      {...props}
-    />
-  ) : (
-    <ActionSheetSubTrigger ref={elementRef} {...props} />
-  )
-}
-
-export interface ResponsiveActionBarOverflowSubContentProps
-  extends
-    Omit<ComponentProps<"div">, "className" | "title">,
-    ResponsiveActionBarOverflowPositioningProps {
-  readonly className?: string | undefined
-  readonly title?: ReactNode | undefined
-  readonly backLabel?: string | undefined
-  readonly loopFocus?: boolean | undefined
-  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
-}
-
-export function ResponsiveActionBarOverflowSubContent({
-  align,
-  alignOffset,
-  side,
-  sideOffset,
-  title,
-  backLabel,
-  loopFocus,
-  finalFocus,
-  ...props
-}: ResponsiveActionBarOverflowSubContentProps) {
-  const { surface } = useResponsiveActionBarOverflowConfig()
-  return surface === "dropdown" ? (
-    <DropdownMenuSubContent
-      align={align}
-      alignOffset={alignOffset}
-      side={side}
-      sideOffset={sideOffset}
-      data-surface="dropdown"
-      {...props}
-    />
-  ) : (
-    <ActionSheetSubContent
-      title={title}
-      backLabel={backLabel}
-      loopFocus={loopFocus}
-      finalFocus={finalFocus}
-      {...props}
-    />
-  )
-}
+export const ResponsiveActionBarOverflowGroup = actionBarOverflowMenuParts.Group
+export const ResponsiveActionBarOverflowLabel = actionBarOverflowMenuParts.Label
+export const ResponsiveActionBarOverflowItem = actionBarOverflowMenuParts.Item
+export const ResponsiveActionBarOverflowCheckboxItem =
+  actionBarOverflowMenuParts.CheckboxItem
+export const ResponsiveActionBarOverflowRadioGroup =
+  actionBarOverflowMenuParts.RadioGroup
+export const ResponsiveActionBarOverflowRadioItem =
+  actionBarOverflowMenuParts.RadioItem
+export const ResponsiveActionBarOverflowSeparator =
+  actionBarOverflowMenuParts.Separator
+export const ResponsiveActionBarOverflowShortcut =
+  actionBarOverflowMenuParts.Shortcut
+export const ResponsiveActionBarOverflowSub = actionBarOverflowMenuParts.Sub
+export const ResponsiveActionBarOverflowSubTrigger =
+  actionBarOverflowMenuParts.SubTrigger
+export const ResponsiveActionBarOverflowSubContent =
+  actionBarOverflowMenuParts.SubContent
 
 export type ResponsiveActionBarOverflowHeaderProps = Omit<
   ActionSheetHeaderProps,
