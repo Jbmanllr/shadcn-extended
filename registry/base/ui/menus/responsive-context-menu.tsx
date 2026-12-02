@@ -58,6 +58,7 @@ import {
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
   type ResponsiveMenuSelectableItemState,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -501,10 +502,10 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   )
 
   const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean): boolean => {
       if (nextOpen) {
         if (disabled) {
-          return
+          return false
         }
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
@@ -512,7 +513,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
           pendingSource: "adapted-context-menu",
         }))
       }
-      controllerSetOpen(nextOpen)
+      return controllerSetOpen(nextOpen) !== false
     },
     [controllerSetOpen, disabled],
   )
@@ -1310,6 +1311,7 @@ export type ResponsiveContextMenuItemState = ResponsiveMenuItemState
 export type ResponsiveContextMenuSelectableItemState =
   ResponsiveMenuSelectableItemState
 export type ResponsiveContextMenuSubTriggerState = ResponsiveMenuSubTriggerState
+export type ResponsiveContextMenuSubContentState = ResponsiveMenuSubContentState
 export type ResponsiveContextMenuItemProps = ComponentProps<
   typeof ResponsiveContextMenuItem
 >

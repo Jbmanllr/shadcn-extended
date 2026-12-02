@@ -10,7 +10,6 @@ import {
 import {
   responsiveBreakpoints,
   type DefaultResponsiveInput,
-  type DefaultResponsiveSurfaceEntry,
   type ResponsiveConfig,
 } from "@/lib/responsive-config"
 import {
@@ -19,7 +18,8 @@ import {
   type AnyResponsiveConfig,
 } from "@/lib/responsive-config-context"
 import {
-  isEdgeDirection,
+  areResponsiveInputsEqual,
+  cloneAndFreezeResponsiveInput,
   warnUnknownResponsiveConfig,
 } from "@/lib/responsive-engine"
 
@@ -59,92 +59,6 @@ function normalizeBreakpoints(
     return breakpoints
   }
   return Object.freeze({ ...breakpoints })
-}
-
-function areDefaultResponsiveEntriesEqual(
-  a: DefaultResponsiveSurfaceEntry | undefined,
-  b: DefaultResponsiveSurfaceEntry | undefined,
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a === undefined || b === undefined) {
-    return false
-  }
-  const surfaceA = typeof a === "string" ? a : a.surface
-  const surfaceB = typeof b === "string" ? b : b.surface
-  if (surfaceA !== surfaceB) {
-    return false
-  }
-  const edgeA =
-    typeof a === "string"
-      ? undefined
-      : isEdgeDirection(a.edge)
-        ? a.edge
-        : undefined
-  const edgeB =
-    typeof b === "string"
-      ? undefined
-      : isEdgeDirection(b.edge)
-        ? b.edge
-        : undefined
-  return edgeA === edgeB
-}
-
-function areDefaultResponsiveEqual(
-  a: DefaultResponsiveInput<string> | undefined,
-  b: DefaultResponsiveInput<string> | undefined,
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (a === undefined || b === undefined) {
-    return false
-  }
-  if (typeof a === "string" || typeof b === "string") {
-    return a === b
-  }
-  let definedCountA = 0
-  for (const key of Object.keys(a)) {
-    const entryA = a[key]
-    if (entryA === undefined) {
-      continue
-    }
-    definedCountA += 1
-    if (!areDefaultResponsiveEntriesEqual(entryA, b[key])) {
-      return false
-    }
-  }
-  let definedCountB = 0
-  for (const key of Object.keys(b)) {
-    if (b[key] !== undefined) {
-      definedCountB += 1
-    }
-  }
-  return definedCountA === definedCountB
-}
-
-function normalizeDefaultResponsive(
-  value: DefaultResponsiveInput<string> | undefined,
-): DefaultResponsiveInput<string> | undefined {
-  if (value === undefined || typeof value === "string") {
-    return value
-  }
-  const result: Record<string, DefaultResponsiveSurfaceEntry> = {}
-  for (const tier of Object.keys(value)) {
-    const entry = value[tier]
-    if (entry === undefined) {
-      continue
-    }
-    if (typeof entry === "string") {
-      result[tier] = entry
-    } else {
-      result[tier] = isEdgeDirection(entry.edge)
-        ? Object.freeze({ surface: entry.surface, edge: entry.edge })
-        : entry.surface
-    }
-  }
-  return Object.freeze(result)
 }
 
 function useStableValue<T>(
@@ -211,7 +125,7 @@ export function ResponsiveProvider<
 
   const stableDefaultResponsive = useStableValue<
     DefaultResponsiveInput<string> | undefined
-  >(defaultResponsive, areDefaultResponsiveEqual, normalizeDefaultResponsive)
+  >(defaultResponsive, areResponsiveInputsEqual, cloneAndFreezeResponsiveInput)
 
   const mergedConfig = useMemo<AnyResponsiveConfig>(() => {
     const nextBreakpoints =
@@ -222,7 +136,7 @@ export function ResponsiveProvider<
 
     const nextDefaultResponsive =
       stableDefaultResponsive === undefined ||
-      areDefaultResponsiveEqual(
+      areResponsiveInputsEqual(
         stableDefaultResponsive,
         parentConfig.defaultResponsive,
       )

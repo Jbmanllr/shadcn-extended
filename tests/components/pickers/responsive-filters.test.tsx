@@ -1297,19 +1297,25 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
   it("fires onOpenChange(true, { reason: 'imperative-action' }) and opens the requested facet when openFacet(name) is called on a closed controlled hub across Drawer and Sheet", async () => {
     const onOpenChangeSpy = vi.fn()
     const onValueChangeSpy = vi.fn()
+    const onActiveFacetChangeSpy = vi.fn()
 
     function ExternalFacetJumpButton() {
-      const { actions } = useResponsiveFilters<HubFilters>()
+      const { state, actions } = useResponsiveFilters<HubFilters>()
       return (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          data-testid="external-open-priority"
-          onClick={() => actions.openFacet("priority")}
-        >
-          Jump to Priority
-        </Button>
+        <>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            data-testid="external-open-priority"
+            onClick={() => actions.openFacet("priority")}
+          >
+            Jump to Priority
+          </Button>
+          <span data-testid="controlled-active-facet">
+            {state.activeFacet ?? "none"}
+          </span>
+        </>
       )
     }
 
@@ -1339,6 +1345,7 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
                 setOpen(nextOpen)
               }
             }}
+            onActiveFacetChange={onActiveFacetChangeSpy}
             value={filters}
             emptyValue={EMPTY_HUB_FILTERS}
             onValueChange={(next) => {
@@ -1481,14 +1488,20 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     expect(sheetAxe.violations).toEqual([])
     await sheetView.unmount()
 
-    // 3. Controlled hub vetoing openFacet(name) via details.cancel() stays closed
+    // 3. Controlled hub vetoing openFacet(name) via details.cancel() stays closed,
+    //    leaves activeFacet untouched, and never fires onActiveFacetChange
     onOpenChangeSpy.mockClear()
+    onActiveFacetChangeSpy.mockClear()
     await page.viewport(375, 812)
     const vetoView = await render(<ControlledHubHarness vetoOpen />)
 
     await userEvent.click(vetoView.getByTestId("external-open-priority"))
     await nextFrames(4)
     expect(onOpenChangeSpy).toHaveBeenCalledWith(true, "imperative-action")
+    expect(onActiveFacetChangeSpy).not.toHaveBeenCalled()
+    expect(
+      vetoView.getByTestId("controlled-active-facet").element().textContent,
+    ).toBe("none")
     expect(document.querySelector("[data-filters-content]")).toBeNull()
     await vetoView.unmount()
   })

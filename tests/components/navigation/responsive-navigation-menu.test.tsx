@@ -1476,6 +1476,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
                 <ResponsiveNavigationMenu
                   id="adapted-nested-root"
                   data-testid="adapted-nested-root"
+                  aria-label="Nested tools"
                   responsive={THREE_WAY}
                   open={true}
                   defaultOpen={true}
@@ -1492,6 +1493,38 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
                         onClick={(e) => e.preventDefault()}
                       >
                         Nested Item
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+                <span id="nested-heading">Secondary tools</span>
+                <ResponsiveNavigationMenu
+                  data-testid="adapted-nested-labelledby"
+                  aria-labelledby="nested-heading"
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#nested-labelled"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Labelled Item
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                </ResponsiveNavigationMenu>
+                <ResponsiveNavigationMenu
+                  data-testid="adapted-nested-custom-render"
+                  aria-label="Custom nav landmark"
+                  render={<nav />}
+                >
+                  <ResponsiveNavigationMenuList>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#nested-custom"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Custom Nav Item
                       </ResponsiveNavigationMenuLink>
                     </ResponsiveNavigationMenuItem>
                   </ResponsiveNavigationMenuList>
@@ -1526,12 +1559,35 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       expect(adaptedNestedEl.getAttribute("data-slot")).toBe(
         "responsive-navigation-menu-nested",
       )
+      expect(adaptedNestedEl.getAttribute("aria-label")).toBe("Nested tools")
+      expect(adaptedNestedEl.getAttribute("role")).toBe("group")
       expect(adaptedNestedEl.hasAttribute("responsive")).toBe(false)
       expect(adaptedNestedEl.hasAttribute("open")).toBe(false)
       expect(adaptedNestedEl.hasAttribute("modal")).toBe(false)
       expect(adaptedNestedEl.hasAttribute("align")).toBe(false)
       expect(adaptedNestedEl.hasAttribute("drawerprops")).toBe(false)
       expect(adaptedNestedEl.hasAttribute("sheetprops")).toBe(false)
+
+      const labelledByEl = page
+        .getByTestId("adapted-nested-labelledby")
+        .element()
+      expect(labelledByEl.getAttribute("aria-labelledby")).toBe(
+        "nested-heading",
+      )
+      expect(labelledByEl.getAttribute("role")).toBe("group")
+
+      const customNavEl = page
+        .getByTestId("adapted-nested-custom-render")
+        .element()
+      expect(customNavEl.tagName).toBe("NAV")
+      expect(customNavEl.getAttribute("aria-label")).toBe("Custom nav landmark")
+      expect(customNavEl.getAttribute("role")).toBeNull()
+
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="drawer-popup"]')!,
+      )
+      const nestedAriaAxe = await runAxe(document.body)
+      expect(nestedAriaAxe.violations).toEqual([])
     } finally {
       await accordionView.unmount()
     }

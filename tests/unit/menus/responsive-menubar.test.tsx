@@ -27,9 +27,19 @@ import {
   ResponsiveMenubarSubTrigger,
   ResponsiveMenubarTitle,
   ResponsiveMenubarTrigger,
+  type ResponsiveMenubarCheckboxItemProps,
   type ResponsiveMenubarContentProps,
+  type ResponsiveMenubarContentState,
+  type ResponsiveMenubarItemProps,
+  type ResponsiveMenubarItemState,
   type ResponsiveMenubarMobileTriggerProps,
   type ResponsiveMenubarProps,
+  type ResponsiveMenubarRadioItemProps,
+  type ResponsiveMenubarSelectableItemState,
+  type ResponsiveMenubarSubContentProps,
+  type ResponsiveMenubarSubContentState,
+  type ResponsiveMenubarSubTriggerProps,
+  type ResponsiveMenubarSubTriggerState,
   type ResponsiveMenubarTriggerProps,
 } from "@/components/ui/responsive-menubar"
 import {
@@ -518,5 +528,133 @@ describe("ResponsiveMenubar SSR", () => {
       (() => "x") satisfies ResponsiveMenubarContentProps["className"],
     ]
     expect(invalidClassNames).toHaveLength(4)
+  })
+
+  it("narrows cross-Surface render/style states to honest intersections and forwards Trigger type across Drawer and Sheet", () => {
+    const validItemStyle: ResponsiveMenubarItemProps["style"] = (
+      state: ResponsiveMenubarItemState,
+    ) => ({ opacity: state.disabled ? 0.5 : 1 })
+    const validCheckboxStyle: ResponsiveMenubarCheckboxItemProps["style"] = (
+      state: ResponsiveMenubarSelectableItemState,
+    ) => ({ opacity: state.checked && !state.disabled ? 1 : 0.7 })
+    const validRadioRender: ResponsiveMenubarRadioItemProps["render"] = (
+      props,
+      state: ResponsiveMenubarSelectableItemState,
+    ) => <div {...props} data-checked-flag={String(state.checked)} />
+    const validSubTriggerStyle: ResponsiveMenubarSubTriggerProps["style"] = (
+      state: ResponsiveMenubarSubTriggerState,
+    ) => ({ opacity: state.open || !state.disabled ? 1 : 0.5 })
+    const validSubContentStyle: ResponsiveMenubarSubContentProps["style"] = (
+      state: ResponsiveMenubarSubContentState,
+    ) => ({ opacity: state.open && state.nested ? 1 : 0.8 })
+    const validContentRender: ResponsiveMenubarContentProps["render"] = (
+      props,
+      state: ResponsiveMenubarContentState,
+    ) => (
+      <section
+        {...props}
+        data-open-nested={`${String(state.open)}:${String(state.nested)}`}
+      />
+    )
+
+    // Native-only Base UI state fields must NOT leak onto cross-Surface render/style callbacks
+    const invalidStateAccess: readonly unknown[] = [
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetCheckboxItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarCheckboxItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetRadioItem
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarRadioItemProps["style"],
+      ((state) => {
+        // @ts-expect-error highlighted is native-only and absent on ActionSheetSubTrigger
+        void state.highlighted
+        return undefined
+      }) satisfies ResponsiveMenubarSubTriggerProps["style"],
+      ((state) => {
+        // @ts-expect-error side is native-only and absent on ActionSheetSubContent
+        void state.side
+        return undefined
+      }) satisfies ResponsiveMenubarSubContentProps["style"],
+      ((state) => {
+        // @ts-expect-error transitionStatus is native-only and absent on ActionSheetSubContent
+        void state.transitionStatus
+        return undefined
+      }) satisfies ResponsiveMenubarContentProps["style"],
+    ]
+    expect([
+      validItemStyle,
+      validCheckboxStyle,
+      validRadioRender,
+      validSubTriggerStyle,
+      validSubContentStyle,
+      validContentRender,
+      ...invalidStateAccess,
+    ]).toHaveLength(12)
+
+    // Trigger `type` forwarding on both Drawer and Sheet adapted Surfaces
+    for (const surface of ["drawer", "sheet"] as const) {
+      const ctx: ResponsiveOverlayContextValue<typeof surface> = {
+        state: {
+          resolved:
+            surface === "drawer"
+              ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
+              : { surface: "sheet", edge: "right" },
+          surface,
+          edge: surface === "drawer" ? "bottom" : "right",
+          swipeDirection: surface === "drawer" ? "down" : undefined,
+          open: true,
+          modal: true,
+          payload: undefined,
+          activeTriggerId: null,
+          openedWithoutTrigger: false,
+        },
+        actions: {
+          setOpen: () => true,
+          close: () => true,
+          onOpenChange: () => {},
+          setTriggerElement: () => {},
+        },
+        meta: {
+          triggerRef: { current: null },
+          handle: undefined,
+          resolveFinalFocus: () => true,
+        },
+      }
+
+      const explicitTypeHtml = renderToString(
+        <ResponsiveOverlayProvider value={ctx}>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger type="submit">
+              Submit Menu
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Go</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveOverlayProvider>,
+      )
+      expect(explicitTypeHtml).toContain('type="submit"')
+
+      const defaultTypeHtml = renderToString(
+        <ResponsiveOverlayProvider value={ctx}>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>Default Menu</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Go</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveOverlayProvider>,
+      )
+      expect(defaultTypeHtml).toContain('type="button"')
+    }
   })
 })

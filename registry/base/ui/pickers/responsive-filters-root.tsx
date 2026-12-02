@@ -1056,11 +1056,11 @@ export function ResponsiveFilters<
       if (surface === "bar") {
         return
       }
+      if (!controllerOpenRef.current && setOverlayOpen(true) === false) {
+        return
+      }
       setActiveFacetEntry({ surface, facetId: name })
       onActiveFacetChange?.(name)
-      if (!controllerOpenRef.current) {
-        setOverlayOpen(true)
-      }
     },
     [onActiveFacetChange, setOverlayOpen, surface],
   )

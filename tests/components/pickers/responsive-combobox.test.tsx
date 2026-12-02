@@ -1587,6 +1587,9 @@ describe("ResponsiveCombobox input cancelation, post-exit reset, and valid trigg
         .getByRole("button", { name: "Clear selection" })
         .element() as HTMLButtonElement
       expect(clearBtn.getAttribute("aria-disabled")).toBe("true")
+      expect(clearBtn.tabIndex).toBe(-1)
+      expect(clearBtn.className).toContain("aria-disabled:opacity-50")
+      expect(clearBtn.className).toContain("aria-disabled:pointer-events-none")
       clearBtn.click()
       expect(inputTriggerEl.textContent).toContain("Vite")
 

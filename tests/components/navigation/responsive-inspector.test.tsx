@@ -1233,13 +1233,13 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(aside.hidden).toBe(false)
       expect(aside.hasAttribute("aria-labelledby")).toBe(false)
       expect(aside.hasAttribute("aria-describedby")).toBe(false)
-      // Panel Header delegates to unmodified host SheetHeader with shrink-0 and pe-12 clearance
+      // Panel Header delegates to unmodified host SheetHeader with shrink-0 and inner pe-8 clearance wrapper
       const panelHeader = aside.querySelector(
         '[data-slot="sheet-header"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(panelHeader).not.toBeNull()
       expect(panelHeader?.className).toContain("shrink-0")
-      expect(panelHeader?.className).toContain("pe-12")
+      expect(panelHeader?.querySelector(".pe-8")).not.toBeNull()
       // Default showCloseButton on panel is true
       await expect
         .element(page.getByRole("button", { name: "Close" }))
@@ -1266,12 +1266,12 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(document.getElementById(describedBy!)?.textContent).toBe(
         "Panel Description",
       )
-      // Panel Header omits pe-12 when showCloseButton={false}; Footer delegates to host SheetFooter with shrink-0
+      // Panel Header omits inner pe-8 clearance wrapper when showCloseButton={false}; Footer delegates to host SheetFooter with shrink-0
       const updatedPanelHeader = aside.querySelector(
         '[data-slot="sheet-header"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(updatedPanelHeader).not.toBeNull()
-      expect(updatedPanelHeader?.className).not.toContain("pe-12")
+      expect(updatedPanelHeader?.querySelector(".pe-8")).toBeNull()
       const panelFooter = aside.querySelector(
         '[data-slot="sheet-footer"][data-surface="panel"]',
       ) as HTMLElement | null

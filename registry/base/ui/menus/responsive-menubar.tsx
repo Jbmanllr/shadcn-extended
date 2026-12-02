@@ -7,6 +7,8 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type CSSProperties,
+  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -14,6 +16,7 @@ import {
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 import { MenuIcon } from "lucide-react"
 
@@ -58,6 +61,7 @@ import {
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
   type ResponsiveMenuSelectableItemState,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -605,6 +609,7 @@ export function ResponsiveMenubarTrigger({
       ref={elementRef as ActionSheetSubTriggerProps["ref"]}
       inset={inset}
       disabled={effectiveDisabled}
+      type={type}
       onClick={onClick as ActionSheetSubTriggerProps["onClick"]}
       render={render}
       style={style}
@@ -614,6 +619,7 @@ export function ResponsiveMenubarTrigger({
         | "ref"
         | "inset"
         | "disabled"
+        | "type"
         | "onClick"
         | "render"
         | "style"
@@ -626,11 +632,21 @@ export function ResponsiveMenubarTrigger({
   )
 }
 
+export type ResponsiveMenubarContentState = ResponsiveMenuSubContentState
+
 export interface ResponsiveMenubarContentProps extends Omit<
   ComponentProps<typeof MenubarContent>,
-  "className" | "title"
+  "className" | "title" | "style" | "render"
 > {
   readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ResponsiveMenubarContentState) => CSSProperties | undefined)
+    | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveMenubarContentState>
+    | undefined
   readonly title?: ReactNode | undefined
   readonly backLabel?: string | undefined
 }
@@ -680,8 +696,8 @@ export function ResponsiveMenubarContent({
       title={title}
       backLabel={backLabel}
       finalFocus={finalFocus}
-      style={style as ActionSheetSubContentProps["style"]}
-      render={render as ActionSheetSubContentProps["render"]}
+      style={style}
+      render={render}
       onKeyDown={onKeyDown as ActionSheetSubContentProps["onKeyDown"]}
       className={className}
       {...(props as Omit<
@@ -754,6 +770,7 @@ export type ResponsiveMenubarItemState = ResponsiveMenuItemState
 export type ResponsiveMenubarSelectableItemState =
   ResponsiveMenuSelectableItemState
 export type ResponsiveMenubarSubTriggerState = ResponsiveMenuSubTriggerState
+export type ResponsiveMenubarSubContentState = ResponsiveMenuSubContentState
 export type ResponsiveMenubarItemProps = ComponentProps<
   typeof ResponsiveMenubarItem
 >
