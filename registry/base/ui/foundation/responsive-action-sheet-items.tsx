@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
 } from "react"
@@ -18,9 +19,11 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 import {
+  createOverlayChangeEventDetails,
   isDevEnvironment,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { Separator } from "@/components/ui/separator"
 import {
@@ -37,6 +40,17 @@ import {
 
 const CHECK_ICON = <CheckIcon aria-hidden="true" />
 const TYPEAHEAD_RESET_MS = 500
+const EMPTY_ACTION_SHEET_STATE: Readonly<Record<string, never>> = Object.freeze(
+  {},
+)
+
+function resolveActionSheetStyle<TState>(
+  style:
+    CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined,
+  state: TState,
+): CSSProperties | undefined {
+  return typeof style === "function" ? style(state) : style
+}
 
 function getItemTypeaheadLabel(item: HTMLElement): string {
   const explicitLabel = item.getAttribute("data-label")
@@ -135,12 +149,26 @@ export function useActionSheetRovingTabIndex(
   }
 }
 
-export interface ActionSheetListProps extends ComponentProps<"div"> {
+export type ActionSheetListState = Record<string, unknown>
+
+export interface ActionSheetListProps extends Omit<
+  useRender.ComponentProps<"div", ActionSheetListState>,
+  "className" | "style"
+> {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetListState) => CSSProperties | undefined)
+    | undefined
+  readonly renderState?: ActionSheetListState | undefined
   readonly loopFocus?: boolean | undefined
 }
 
 export function ActionSheetList({
+  render,
+  renderState,
   className,
+  style,
   loopFocus: loopFocusProp,
   onKeyDown,
   onFocus,
@@ -236,7 +264,22 @@ export function ActionSheetList({
       return
     }
 
-    if (isEditableElement(event.target)) {
+    const target = event.target
+    const targetElement =
+      target instanceof Element
+        ? target
+        : target instanceof Node
+          ? target.parentElement
+          : null
+    if (
+      !(target instanceof Node) ||
+      !event.currentTarget.contains(target) ||
+      targetElement?.closest('[role="menu"]') !== event.currentTarget
+    ) {
+      return
+    }
+
+    if (isEditableElement(target)) {
       return
     }
 
@@ -332,21 +375,27 @@ export function ActionSheetList({
     }
   }
 
+  const resolvedRenderState = renderState ?? EMPTY_ACTION_SHEET_STATE
+  const listElement = useRender<ActionSheetListState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref: mergedRef,
+    state: resolvedRenderState,
+    props: {
+      role: "menu",
+      "data-slot": "action-sheet-list",
+      ...surfaceAttrs,
+      className: cn("flex w-full flex-col gap-0.5 p-1 outline-none", className),
+      style: resolveActionSheetStyle(style, resolvedRenderState),
+      onFocus: handleFocus,
+      onKeyDown: handleKeyDown,
+      ...props,
+    },
+  })
+
   return (
     <ActionSheetRovingContext value={rovingStore}>
-      <div
-        ref={mergedRef}
-        role="menu"
-        data-slot="action-sheet-list"
-        {...surfaceAttrs}
-        className={cn(
-          "flex w-full flex-col gap-0.5 p-1 outline-none",
-          className,
-        )}
-        onFocus={handleFocus}
-        onKeyDown={handleKeyDown}
-        {...props}
-      />
+      {listElement}
     </ActionSheetRovingContext>
   )
 }
@@ -359,10 +408,24 @@ type ActionSheetGroupLabelSetter = (
 export const ActionSheetGroupContext =
   createContext<ActionSheetGroupLabelSetter | null>(null)
 
-export type ActionSheetGroupProps = ComponentProps<"div">
+export type ActionSheetGroupState = Record<string, never>
+
+export interface ActionSheetGroupProps extends Omit<
+  useRender.ComponentProps<"div", ActionSheetGroupState>,
+  "className" | "style"
+> {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetGroupState) => CSSProperties | undefined)
+    | undefined
+}
 
 export function ActionSheetGroup({
+  render,
+  ref,
   className,
+  style,
   "aria-labelledby": ariaLabelledByProp,
   ...props
 }: ActionSheetGroupProps) {
@@ -370,26 +433,48 @@ export function ActionSheetGroup({
   const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
   const [labelId, setLabelId] = useState<string | undefined>(undefined)
 
+  const groupElement = useRender<ActionSheetGroupState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: EMPTY_ACTION_SHEET_STATE,
+    props: {
+      role: "group",
+      "data-slot": "action-sheet-group",
+      ...surfaceAttrs,
+      "aria-labelledby": ariaLabelledByProp ?? labelId,
+      className: cn("flex w-full flex-col gap-0.5", className),
+      style: resolveActionSheetStyle(style, EMPTY_ACTION_SHEET_STATE),
+      ...props,
+    },
+  })
+
   return (
     <ActionSheetGroupContext value={setLabelId}>
-      <div
-        role="group"
-        data-slot="action-sheet-group"
-        {...surfaceAttrs}
-        aria-labelledby={ariaLabelledByProp ?? labelId}
-        className={cn("flex w-full flex-col gap-0.5", className)}
-        {...props}
-      />
+      {groupElement}
     </ActionSheetGroupContext>
   )
 }
 
-export interface ActionSheetLabelProps extends ComponentProps<"div"> {
+export type ActionSheetLabelState = Record<string, never>
+
+export interface ActionSheetLabelProps extends Omit<
+  useRender.ComponentProps<"div", ActionSheetLabelState>,
+  "className" | "style"
+> {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetLabelState) => CSSProperties | undefined)
+    | undefined
   readonly inset?: boolean | undefined
 }
 
 export function ActionSheetLabel({
+  render,
+  ref,
   className,
+  style,
   inset,
   id: idProp,
   ...props
@@ -425,20 +510,25 @@ export function ActionSheetLabel({
     )
   }, [setLabelId])
 
-  return (
-    <div
-      id={resolvedId}
-      aria-hidden={setLabelId !== null ? "true" : undefined}
-      data-slot="action-sheet-label"
-      {...surfaceAttrs}
-      data-inset={inset ? "" : undefined}
-      className={cn(
+  return useRender<ActionSheetLabelState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: EMPTY_ACTION_SHEET_STATE,
+    props: {
+      id: resolvedId,
+      "aria-hidden": setLabelId !== null ? "true" : undefined,
+      "data-slot": "action-sheet-label",
+      ...surfaceAttrs,
+      "data-inset": inset ? "" : undefined,
+      className: cn(
         "px-3 py-2 text-xs font-medium text-muted-foreground data-inset:pl-9",
         className,
-      )}
-      {...props}
-    />
-  )
+      ),
+      style: resolveActionSheetStyle(style, EMPTY_ACTION_SHEET_STATE),
+      ...props,
+    },
+  })
 }
 
 export type ActionSheetItemState = {
@@ -461,8 +551,13 @@ const ACTION_SHEET_ITEM_STATE_MAPPING = {
 
 export interface ActionSheetItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetItemState>,
-  "disabled"
+  "disabled" | "className" | "style"
 > {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetItemState) => CSSProperties | undefined)
+    | undefined
   readonly variant?: "default" | "destructive" | undefined
   readonly inset?: boolean | undefined
   readonly disabled?: boolean | undefined
@@ -472,6 +567,7 @@ export interface ActionSheetItemProps extends Omit<
 export function ActionSheetItem({
   render,
   className,
+  style,
   variant = "default",
   inset = false,
   disabled = false,
@@ -549,6 +645,7 @@ export function ActionSheetItem({
         ACTION_SHEET_DESTRUCTIVE_CLASS,
         className,
       ),
+      style: resolveActionSheetStyle(style, state),
       ...defaultButtonProps,
       ...props,
       onClick: handleClick,
@@ -577,8 +674,13 @@ const ACTION_SHEET_SELECTABLE_STATE_MAPPING = {
 
 interface ActionSheetSelectableRowProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "disabled" | "type"
+  "disabled" | "type" | "className" | "style"
 > {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetSelectableItemState) => CSSProperties | undefined)
+    | undefined
   readonly itemRole: "menuitemcheckbox" | "menuitemradio"
   readonly dataSlot: string
   readonly indicatorSlot: string
@@ -602,6 +704,7 @@ function ActionSheetSelectableRow({
   onKeyDown,
   tabIndex: tabIndexProp,
   className,
+  style,
   children,
   ref,
   ...props
@@ -665,6 +768,7 @@ function ActionSheetSelectableRow({
             ? 0
             : undefined,
       className: cn(ACTION_SHEET_ROW_BASE_CLASS, "pr-10", className),
+      style: resolveActionSheetStyle(style, state),
       ...defaultButtonProps,
       ...props,
       onClick: handleClick,
@@ -684,14 +788,25 @@ function ActionSheetSelectableRow({
   })
 }
 
+export type ActionSheetItemChangeEventDetails =
+  SyntheticOverlayChangeEventDetails<"item-press", globalThis.MouseEvent>
+
 export interface ActionSheetCheckboxItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "type" | "disabled"
+  "type" | "disabled" | "className" | "style"
 > {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetSelectableItemState) => CSSProperties | undefined)
+    | undefined
   readonly checked?: boolean | undefined
   readonly defaultChecked?: boolean | undefined
   readonly onCheckedChange?:
-    | ((checked: boolean, event: MouseEvent<HTMLButtonElement>) => void)
+    | ((
+        checked: boolean,
+        eventDetails: ActionSheetItemChangeEventDetails,
+      ) => void)
     | undefined
   readonly closeOnClick?: boolean | undefined
   readonly disabled?: boolean | undefined
@@ -718,10 +833,18 @@ export function ActionSheetCheckboxItem({
 
   const handleActivate = (event: MouseEvent<HTMLButtonElement>) => {
     const nextChecked = !isChecked
+    const eventDetails = createOverlayChangeEventDetails({
+      reason: "item-press",
+      event: event.nativeEvent,
+      trigger: event.currentTarget,
+    })
+    onCheckedChange?.(nextChecked, eventDetails)
+    if (eventDetails.isCanceled) {
+      return
+    }
     if (!isControlled) {
       setUncontrolledChecked(nextChecked)
     }
-    onCheckedChange?.(nextChecked, event)
     if (closeOnClick) {
       menuContext?.actions.closeAll()
     }
@@ -746,14 +869,14 @@ export function ActionSheetCheckboxItem({
 }
 
 interface ActionSheetRadioGroupStateValue {
-  readonly value: string | undefined
+  readonly value: unknown
   readonly disabled: boolean
 }
 
 interface ActionSheetRadioGroupActionsValue {
   readonly selectValue: (
-    nextValue: string,
-    event: MouseEvent<HTMLButtonElement>,
+    nextValue: unknown,
+    eventDetails: ActionSheetItemChangeEventDetails,
   ) => void
 }
 
@@ -763,30 +886,52 @@ const ActionSheetRadioGroupStateContext =
 const ActionSheetRadioGroupActionsContext =
   createContext<ActionSheetRadioGroupActionsValue | null>(null)
 
-export interface ActionSheetRadioGroupProps extends ComponentProps<"div"> {
-  readonly value?: string | undefined
-  readonly defaultValue?: string | undefined
+export type ActionSheetRadioGroupState = {
+  readonly disabled: boolean
+}
+
+const ACTION_SHEET_RADIO_GROUP_STATE_MAPPING = {
+  disabled(value: boolean): Record<string, string> | null {
+    return value ? { "data-disabled": "" } : null
+  },
+}
+
+export interface ActionSheetRadioGroupProps<TValue = unknown> extends Omit<
+  useRender.ComponentProps<"div", ActionSheetRadioGroupState>,
+  "className" | "style" | "defaultValue"
+> {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetRadioGroupState) => CSSProperties | undefined)
+    | undefined
+  readonly value?: TValue | undefined
+  readonly defaultValue?: TValue | undefined
   readonly onValueChange?:
-    ((value: string, event: MouseEvent<HTMLButtonElement>) => void) | undefined
+    | ((value: TValue, eventDetails: ActionSheetItemChangeEventDetails) => void)
+    | undefined
   readonly disabled?: boolean | undefined
 }
 
-export function ActionSheetRadioGroup({
+export function ActionSheetRadioGroup<TValue = unknown>({
+  render,
+  ref,
   className,
+  style,
   "aria-labelledby": ariaLabelledByProp,
   value: valueProp,
   defaultValue,
   onValueChange,
   disabled = false,
   ...props
-}: ActionSheetRadioGroupProps) {
+}: ActionSheetRadioGroupProps<TValue>) {
   const menuContext = useOptionalResponsiveMenu()
   const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
   const [labelId, setLabelId] = useState<string | undefined>(undefined)
 
   const isControlled = valueProp !== undefined
   const [uncontrolledValue, setUncontrolledValue] = useState<
-    string | undefined
+    TValue | undefined
   >(defaultValue)
   const currentValue = isControlled ? valueProp : uncontrolledValue
   const onValueChangeRef = useRef(onValueChange)
@@ -796,14 +941,17 @@ export function ActionSheetRadioGroup({
   }, [onValueChange])
 
   const selectValue = useCallback(
-    (nextValue: string, event: MouseEvent<HTMLButtonElement>) => {
+    (nextValue: unknown, eventDetails: ActionSheetItemChangeEventDetails) => {
       if (disabled) {
         return
       }
-      if (!isControlled) {
-        setUncontrolledValue(nextValue)
+      onValueChangeRef.current?.(nextValue as TValue, eventDetails)
+      if (eventDetails.isCanceled) {
+        return
       }
-      onValueChangeRef.current?.(nextValue, event)
+      if (!isControlled) {
+        setUncontrolledValue(nextValue as TValue)
+      }
     },
     [disabled, isControlled],
   )
@@ -823,19 +971,34 @@ export function ActionSheetRadioGroup({
     [selectValue],
   )
 
+  const renderState: ActionSheetRadioGroupState = { disabled }
+
+  const radioGroupElement = useRender<
+    ActionSheetRadioGroupState,
+    HTMLDivElement
+  >({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: renderState,
+    stateAttributesMapping: ACTION_SHEET_RADIO_GROUP_STATE_MAPPING,
+    props: {
+      role: "group",
+      "data-slot": "action-sheet-radio-group",
+      ...surfaceAttrs,
+      "aria-labelledby": ariaLabelledByProp ?? labelId,
+      "aria-disabled": disabled ? "true" : undefined,
+      className: cn("flex w-full flex-col gap-0.5", className),
+      style: resolveActionSheetStyle(style, renderState),
+      ...props,
+    },
+  })
+
   return (
     <ActionSheetGroupContext value={setLabelId}>
       <ActionSheetRadioGroupActionsContext value={actionsValue}>
         <ActionSheetRadioGroupStateContext value={stateValue}>
-          <div
-            role="group"
-            data-slot="action-sheet-radio-group"
-            {...surfaceAttrs}
-            aria-labelledby={ariaLabelledByProp ?? labelId}
-            data-disabled={disabled ? "" : undefined}
-            className={cn("flex w-full flex-col gap-0.5", className)}
-            {...props}
-          />
+          {radioGroupElement}
         </ActionSheetRadioGroupStateContext>
       </ActionSheetRadioGroupActionsContext>
     </ActionSheetGroupContext>
@@ -844,9 +1007,14 @@ export function ActionSheetRadioGroup({
 
 export interface ActionSheetRadioItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "type" | "value" | "disabled"
+  "type" | "value" | "disabled" | "className" | "style"
 > {
-  readonly value: string
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetSelectableItemState) => CSSProperties | undefined)
+    | undefined
+  readonly value: unknown
   readonly closeOnClick?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly inset?: boolean | undefined
@@ -866,11 +1034,16 @@ export function ActionSheetRadioItem({
   const radioState = use(ActionSheetRadioGroupStateContext)
   const radioActions = use(ActionSheetRadioGroupActionsContext)
   const isDisabled = disabled || Boolean(radioState?.disabled)
-  const isChecked = radioState !== null && radioState.value === value
+  const isChecked = radioState !== null && Object.is(radioState.value, value)
 
   const handleActivate = (event: MouseEvent<HTMLButtonElement>) => {
-    radioActions?.selectValue(value, event)
-    if (closeOnClick) {
+    const eventDetails = createOverlayChangeEventDetails({
+      reason: "item-press",
+      event: event.nativeEvent,
+      trigger: event.currentTarget,
+    })
+    radioActions?.selectValue(value, eventDetails)
+    if (!eventDetails.isCanceled && closeOnClick) {
       menuContext?.actions.closeAll()
     }
   }
@@ -893,7 +1066,12 @@ export function ActionSheetRadioItem({
   )
 }
 
-export type ActionSheetSeparatorProps = ComponentProps<typeof Separator>
+export type ActionSheetSeparatorProps = Omit<
+  ComponentProps<typeof Separator>,
+  "className"
+> & {
+  readonly className?: string | undefined
+}
 
 export function ActionSheetSeparator({
   className,

@@ -1103,4 +1103,448 @@ describe("ResponsiveSelect in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("never hijacks typing or navigation keys inside portaled ResponsiveSelectHeader or ResponsiveSelectFooter inputs on Drawer and Sheet", async () => {
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const onValueChange = vi.fn()
+
+      const view = await render(
+        <main className="p-4">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            items={REGIONS}
+            defaultValue="us-east"
+            onValueChange={onValueChange}
+          >
+            <ResponsiveSelectTrigger
+              data-testid={`portal-input-trigger-${surface}`}
+              aria-label="Region"
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Choose region</ResponsiveSelectTitle>
+                <input
+                  type="text"
+                  data-testid={`header-input-${surface}`}
+                  aria-label="Header notes"
+                  data-base-ui-swipe-ignore=""
+                />
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((region) => (
+                  <ResponsiveSelectItem
+                    key={region.value}
+                    value={region.value}
+                    label={region.label}
+                    disabled={"disabled" in region ? region.disabled : false}
+                  >
+                    {region.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+              <ResponsiveSelectFooter visibility="always">
+                <input
+                  type="text"
+                  data-testid={`footer-input-${surface}`}
+                  aria-label="Footer notes"
+                  data-base-ui-swipe-ignore=""
+                />
+              </ResponsiveSelectFooter>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>,
+      )
+
+      const trigger = page.getByTestId(`portal-input-trigger-${surface}`)
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+      await trigger.click()
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      expect((await runAxe(document.body)).violations).toEqual([])
+
+      const headerInput = page
+        .getByTestId(`header-input-${surface}`)
+        .element() as HTMLInputElement
+      headerInput.focus()
+      await userEvent.keyboard("eu west")
+      await userEvent.keyboard(
+        "{ArrowDown}{ArrowUp}{Home}{End}{PageDown}{PageUp}{Enter}",
+      )
+      expect(document.activeElement).toBe(headerInput)
+      expect(headerInput.value).toBe("eu west")
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      const footerInput = page
+        .getByTestId(`footer-input-${surface}`)
+        .element() as HTMLInputElement
+      footerInput.focus()
+      await userEvent.keyboard("ap north ")
+      await userEvent.keyboard(
+        "{ArrowDown}{ArrowUp}{Home}{End}{PageDown}{PageUp}{Enter}",
+      )
+      expect(document.activeElement).toBe(footerInput)
+      expect(footerInput.value).toBe("ap north ")
+      expect(onValueChange).not.toHaveBeenCalled()
+
+      // Listbox keyboard navigation still works when an option inside the listbox is focused.
+      const firstOption = document.querySelector(
+        '[role="option"]',
+      ) as HTMLElement
+      firstOption.focus()
+      await userEvent.keyboard("{ArrowDown}")
+      expect(document.activeElement?.textContent?.trim()).toBe(
+        "EU West (Dublin)",
+      )
+
+      await view.unmount()
+    }
+  })
+
+  it("honors React-delegated <form onReset={(e) => e.preventDefault()}> on Drawer and Sheet while unprevented reset still restores defaultValue", async () => {
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+
+      function PreventableResetHarness() {
+        const [preventReset, setPreventReset] = useState(true)
+
+        return (
+          <main className="p-4">
+            <form
+              data-testid={`reset-form-${surface}`}
+              onReset={(event) => {
+                if (preventReset) {
+                  event.preventDefault()
+                }
+              }}
+            >
+              <ResponsiveSelect
+                name="primary_region"
+                defaultValue="us-east"
+                responsive={THREE_WAY_MAP}
+                items={REGIONS}
+              >
+                <ResponsiveSelectTrigger
+                  data-testid={`reset-trigger-${surface}`}
+                  aria-label="Region"
+                >
+                  <ResponsiveSelectValue placeholder="Choose region" />
+                </ResponsiveSelectTrigger>
+                <ResponsiveSelectContent>
+                  <ResponsiveSelectGroup>
+                    {REGIONS.map((region) => (
+                      <ResponsiveSelectItem
+                        key={region.value}
+                        value={region.value}
+                        disabled={
+                          "disabled" in region ? region.disabled : false
+                        }
+                      >
+                        {region.label}
+                      </ResponsiveSelectItem>
+                    ))}
+                  </ResponsiveSelectGroup>
+                </ResponsiveSelectContent>
+              </ResponsiveSelect>
+
+              <button
+                type="button"
+                data-testid={`allow-reset-${surface}`}
+                onClick={() => setPreventReset(false)}
+              >
+                Allow reset
+              </button>
+              <button type="reset" data-testid={`trigger-reset-${surface}`}>
+                Reset
+              </button>
+            </form>
+          </main>
+        )
+      }
+
+      const view = await render(<PreventableResetHarness />)
+      const formEl = page
+        .getByTestId(`reset-form-${surface}`)
+        .element() as HTMLFormElement
+      const trigger = page.getByTestId(`reset-trigger-${surface}`)
+
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+
+      // Change selection from default "us-east" to "eu-west".
+      await trigger.click()
+      await page.getByRole("option", { name: "EU West (Dublin)" }).click()
+      await expect
+        .poll(() => trigger.element().getAttribute("aria-expanded"), {
+          timeout: 2000,
+        })
+        .toBe("false")
+      expect(
+        trigger.element().querySelector('[data-slot="select-value"]')
+          ?.textContent,
+      ).toBe("EU West (Dublin)")
+      expect(new FormData(formEl).get("primary_region")).toBe("eu-west")
+
+      // Prevented React onReset MUST keep the selected value and submitted FormData.
+      await page.getByTestId(`trigger-reset-${surface}`).click()
+      await nextFrames(3)
+      expect(
+        trigger.element().querySelector('[data-slot="select-value"]')
+          ?.textContent,
+      ).toBe("EU West (Dublin)")
+      expect(new FormData(formEl).get("primary_region")).toBe("eu-west")
+
+      // Unprevented reset restores defaultValue ("us-east") and updates FormData.
+      await page.getByTestId(`allow-reset-${surface}`).click()
+      await page.getByTestId(`trigger-reset-${surface}`).click()
+      await nextFrames(3)
+      expect(
+        trigger.element().querySelector('[data-slot="select-value"]')
+          ?.textContent,
+      ).toBe("US East (N. Virginia)")
+      expect(new FormData(formEl).get("primary_region")).toBe("us-east")
+
+      await view.unmount()
+    }
+  })
+
+  it("opens controlled ResponsiveSelect reliably via ArrowDown and ArrowUp on adapted Drawer and Sheet triggers", async () => {
+    for (const { width, surface } of [
+      { width: 390, surface: "drawer" },
+      { width: 700, surface: "sheet" },
+    ] as const) {
+      await page.viewport(width, 844)
+      const openCalls: Array<{ open: boolean; reason: string }> = []
+
+      function ControlledKeyboardHarness() {
+        const [open, setOpen] = useState(false)
+
+        return (
+          <main className="p-4">
+            <ResponsiveSelect
+              open={open}
+              onOpenChange={(nextOpen, details) => {
+                openCalls.push({ open: nextOpen, reason: details.reason })
+                setOpen(nextOpen)
+              }}
+              responsive={THREE_WAY_MAP}
+              items={REGIONS}
+              defaultValue="eu-west"
+            >
+              <ResponsiveSelectTrigger
+                data-testid={`controlled-kb-trigger-${surface}`}
+                aria-label="Controlled region"
+              >
+                <ResponsiveSelectValue placeholder="Choose region" />
+              </ResponsiveSelectTrigger>
+              <ResponsiveSelectContent>
+                <ResponsiveSelectHeader>
+                  <ResponsiveSelectTitle>Select region</ResponsiveSelectTitle>
+                </ResponsiveSelectHeader>
+                <ResponsiveSelectGroup>
+                  {REGIONS.map((region) => (
+                    <ResponsiveSelectItem
+                      key={region.value}
+                      value={region.value}
+                      disabled={"disabled" in region ? region.disabled : false}
+                    >
+                      {region.label}
+                    </ResponsiveSelectItem>
+                  ))}
+                </ResponsiveSelectGroup>
+              </ResponsiveSelectContent>
+            </ResponsiveSelect>
+          </main>
+        )
+      }
+
+      const view = await render(<ControlledKeyboardHarness />)
+      const trigger = page.getByTestId(`controlled-kb-trigger-${surface}`)
+      const triggerEl = trigger.element() as HTMLElement
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+
+      // Open via ArrowDown
+      triggerEl.focus()
+      await userEvent.keyboard("{ArrowDown}")
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      await expect.element(trigger).toHaveAttribute("aria-expanded", "true")
+      expect(openCalls[0]).toEqual({
+        open: true,
+        reason: "imperative-action",
+      })
+      await expect
+        .poll(() => document.activeElement?.getAttribute("role"), {
+          timeout: 2000,
+        })
+        .toBe("option")
+
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => triggerEl.getAttribute("aria-expanded"), { timeout: 2000 })
+        .toBe("false")
+
+      // Open via ArrowUp
+      triggerEl.focus()
+      await userEvent.keyboard("{ArrowUp}")
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      await expect.element(trigger).toHaveAttribute("aria-expanded", "true")
+      expect(openCalls[openCalls.length - 1]).toEqual({
+        open: true,
+        reason: "imperative-action",
+      })
+
+      await view.unmount()
+    }
+  })
+
+  it("supports cross-Surface render on ResponsiveSelectContent and ResponsiveSelectTrigger and matches stock small-trigger radius across select, drawer, and sheet", async () => {
+    const smallTriggerRadii: Record<string, string> = {}
+
+    for (const { width, surface } of [
+      { width: 1280, surface: "select" },
+      { width: 700, surface: "sheet" },
+      { width: 390, surface: "drawer" },
+    ] as const) {
+      await page.viewport(width, 844)
+
+      const view = await render(
+        <main className="flex flex-col gap-4 p-10">
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            items={REGIONS}
+            defaultValue="eu-west"
+          >
+            <ResponsiveSelectTrigger
+              size="sm"
+              aria-label={`Custom trigger ${surface}`}
+              render={(props, state) => (
+                <button
+                  {...props}
+                  data-testid={`custom-trigger-${surface}`}
+                  data-state-open={String(state.open)}
+                  data-state-disabled={String(state.disabled)}
+                />
+              )}
+            >
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent
+              render={(props, state) => (
+                <section
+                  {...props}
+                  data-testid={`custom-content-${surface}`}
+                  data-content-open={String(state.open)}
+                  data-content-transition={state.transitionStatus ?? "idle"}
+                />
+              )}
+            >
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Select region</ResponsiveSelectTitle>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                {REGIONS.map((region) => (
+                  <ResponsiveSelectItem
+                    key={region.value}
+                    value={region.value}
+                    disabled={"disabled" in region ? region.disabled : false}
+                  >
+                    {region.label}
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+
+          <ResponsiveSelect
+            responsive={THREE_WAY_MAP}
+            items={REGIONS}
+            defaultValue="us-east"
+            disabled
+          >
+            <ResponsiveSelectTrigger
+              aria-label={`Disabled custom trigger ${surface}`}
+              render={(props, state) => (
+                <button
+                  {...props}
+                  data-testid={`disabled-custom-trigger-${surface}`}
+                  data-state-open={String(state.open)}
+                  data-state-disabled={String(state.disabled)}
+                />
+              )}
+            >
+              <ResponsiveSelectValue />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectGroup>
+                <ResponsiveSelectItem value="us-east">
+                  US East
+                </ResponsiveSelectItem>
+              </ResponsiveSelectGroup>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </main>,
+      )
+
+      const trigger = page.getByTestId(`custom-trigger-${surface}`)
+      await expect.element(trigger).toHaveAttribute("data-surface", surface)
+      await expect.element(trigger).toHaveAttribute("data-state-open", "false")
+      await expect
+        .element(trigger)
+        .toHaveAttribute("data-state-disabled", "false")
+
+      smallTriggerRadii[surface] = getComputedStyle(
+        trigger.element(),
+      ).borderRadius
+
+      const disabledTrigger = page.getByTestId(
+        `disabled-custom-trigger-${surface}`,
+      )
+      await expect
+        .element(disabledTrigger)
+        .toHaveAttribute("data-state-disabled", "true")
+      await expect
+        .element(disabledTrigger)
+        .toHaveAttribute("data-state-open", "false")
+
+      await trigger.click()
+      await expect.element(page.getByRole("listbox")).toBeVisible()
+      await expect.element(trigger).toHaveAttribute("data-state-open", "true")
+
+      const customContent = page.getByTestId(`custom-content-${surface}`)
+      await expect.element(customContent).toBeVisible()
+      expect(customContent.element().tagName.toLowerCase()).toBe("section")
+      await expect
+        .element(customContent)
+        .toHaveAttribute("data-content-open", "true")
+      expect(
+        customContent.element().getAttribute("data-content-transition"),
+      ).toBeTruthy()
+
+      const axeResults =
+        surface === "select"
+          ? await runAxe(document.body, {
+              rules: { region: { enabled: false } },
+            })
+          : await runAxe(document.body)
+      expect(axeResults.violations).toEqual([])
+
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => trigger.element().getAttribute("aria-expanded"), {
+          timeout: 2000,
+        })
+        .toBe("false")
+
+      await view.unmount()
+    }
+
+    expect(smallTriggerRadii.drawer).toBe(smallTriggerRadii.select)
+    expect(smallTriggerRadii.sheet).toBe(smallTriggerRadii.select)
+  })
 })

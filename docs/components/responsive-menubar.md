@@ -104,7 +104,7 @@ export function Example() {
 Exports all 16 drop-in `Menubar` parts plus 5 opt-in **Action Sheet** helpers:
 
 - **Drop-in parts**: `ResponsiveMenubar`, `ResponsiveMenubarMenu`, `ResponsiveMenubarPortal`, `ResponsiveMenubarTrigger`, `ResponsiveMenubarContent`, `ResponsiveMenubarGroup`, `ResponsiveMenubarLabel`, `ResponsiveMenubarItem` (preserves Base UI `render`, `variant="default" | "destructive"`, `inset`, `disabled`, `closeOnClick`), `ResponsiveMenubarCheckboxItem`, `ResponsiveMenubarRadioGroup`, `ResponsiveMenubarRadioItem`, `ResponsiveMenubarSeparator`, `ResponsiveMenubarShortcut`, `ResponsiveMenubarSub`, `ResponsiveMenubarSubTrigger`, `ResponsiveMenubarSubContent`.
-- **Opt-in Action Sheet helpers**: `ResponsiveMenubarHeader`, `ResponsiveMenubarTitle`, `ResponsiveMenubarDescription`, `ResponsiveMenubarFooter` (render `null` on `"menubar"`), and `ResponsiveMenubarClose`.
+- **Opt-in Action Sheet helpers**: `ResponsiveMenubarHeader`, `ResponsiveMenubarTitle`, `ResponsiveMenubarDescription`, `ResponsiveMenubarFooter`, and `ResponsiveMenubarClose` (all render `null` on `"menubar"`, with `ResponsiveMenubarClose` delegating to host `DrawerClose` / `SheetClose` on **Drawer** and **Sheet**).
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Mobile Drawer Hygiene
 

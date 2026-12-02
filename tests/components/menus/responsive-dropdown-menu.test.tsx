@@ -351,40 +351,36 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     await expect.element(drawerDialog).not.toBeInTheDocument()
     await view.unmount()
 
-    // 4. ResponsiveDropdownMenuClose calls closeAll() on "dropdown" (including controlled mode)
+    // 4. ResponsiveDropdownMenuClose returns null inside native role="menu" on "dropdown"
     await page.viewport(1200, 800)
-    function ControlledCloseOnDropdown() {
-      const [open, setOpen] = useState(false)
-      return (
-        <ResponsiveDropdownMenu
-          responsive="md"
-          open={open}
-          onOpenChange={setOpen}
-        >
-          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
-            Controlled dropdown
-          </ResponsiveDropdownMenuTrigger>
-          <ResponsiveDropdownMenuContent>
-            <ResponsiveDropdownMenuItem closeOnClick={false}>
-              Stay
-            </ResponsiveDropdownMenuItem>
-            <ResponsiveDropdownMenuClose render={<Button variant="outline" />}>
-              Dismiss Menu
-            </ResponsiveDropdownMenuClose>
-          </ResponsiveDropdownMenuContent>
-        </ResponsiveDropdownMenu>
-      )
-    }
+    const controlledView = await render(
+      <ResponsiveDropdownMenu responsive="md" defaultOpen>
+        <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+          Native dropdown
+        </ResponsiveDropdownMenuTrigger>
+        <ResponsiveDropdownMenuContent>
+          <ResponsiveDropdownMenuItem closeOnClick={false}>
+            Stay
+          </ResponsiveDropdownMenuItem>
+          <ResponsiveDropdownMenuClose render={<Button variant="outline" />}>
+            Dismiss Menu
+          </ResponsiveDropdownMenuClose>
+        </ResponsiveDropdownMenuContent>
+      </ResponsiveDropdownMenu>,
+    )
 
-    const controlledView = await render(<ControlledCloseOnDropdown />)
-    await page.getByRole("button", { name: "Controlled dropdown" }).click()
-    const dismissBtn = page.getByRole("button", { name: "Dismiss Menu" })
-    await expect.element(dismissBtn).toBeVisible()
     await expect
-      .element(dismissBtn)
-      .toHaveAttribute("data-slot", "responsive-dropdown-menu-close")
-    await dismissBtn.click()
-    await expect.element(dismissBtn).not.toBeInTheDocument()
+      .element(page.getByRole("menuitem", { name: "Stay" }))
+      .toBeVisible()
+    expect(
+      document.querySelector('[data-slot="responsive-dropdown-menu-close"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="dropdown-menu-content"]')
+        ?.textContent,
+    ).not.toContain("Dismiss Menu")
+    const nativeCloseAxe = await runPortalAxe()
+    expect(nativeCloseAxe.violations).toEqual([])
     await controlledView.unmount()
   })
 
@@ -1454,5 +1450,306 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     expect(handle.isOpen).toBe(false)
     expect(warnSpy).toHaveBeenCalled()
     await unanchoredView.unmount()
+  })
+
+  it("preserves defaultOpen and controlled open={true} submenus when resizing an open menu into Sheet and resets drill-down cleanly on unmount", async () => {
+    // 1. defaultOpen submenu survives live Drawer -> Sheet resize, and uncontrolled submenu resets when leaving Sheet
+    await page.viewport(390, 844)
+    const defaultOpenView = await render(
+      <ResponsiveDropdownMenu
+        defaultOpen
+        responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+      >
+        <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+          Open menu
+        </ResponsiveDropdownMenuTrigger>
+        <ResponsiveDropdownMenuContent>
+          <ResponsiveDropdownMenuItem closeOnClick={false}>
+            Rename
+          </ResponsiveDropdownMenuItem>
+          <ResponsiveDropdownMenuSub id="export-sub" title="Export" defaultOpen>
+            <ResponsiveDropdownMenuSubTrigger>
+              Export
+            </ResponsiveDropdownMenuSubTrigger>
+            <ResponsiveDropdownMenuSubContent>
+              <ResponsiveDropdownMenuItem closeOnClick={false}>
+                Export PDF
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuSubContent>
+          </ResponsiveDropdownMenuSub>
+          <ResponsiveDropdownMenuSub id="more-sub" title="More">
+            <ResponsiveDropdownMenuSubTrigger>
+              More
+            </ResponsiveDropdownMenuSubTrigger>
+            <ResponsiveDropdownMenuSubContent>
+              <ResponsiveDropdownMenuItem closeOnClick={false}>
+                Archive
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuSubContent>
+          </ResponsiveDropdownMenuSub>
+        </ResponsiveDropdownMenuContent>
+      </ResponsiveDropdownMenu>,
+    )
+
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export PDF" }))
+      .toBeVisible()
+
+    // Resize open menu from Drawer into Sheet -> defaultOpen submenu must stay open
+    await page.viewport(768, 844)
+    await expect
+      .element(
+        page.getByRole("dialog").filter({ has: page.getByText("Export") }),
+      )
+      .toBeVisible()
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="action-sheet-drilldown"]'),
+      ).not.toBeNull()
+    })
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export PDF" }))
+      .toBeVisible()
+
+    // Navigate Back to root, open uncontrolled non-defaultOpen submenu, then leave Sheet and return
+    await page.getByRole("button", { name: "Back" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+    await page.getByRole("menuitem", { name: "More" }).click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Archive" }))
+      .toBeVisible()
+
+    // Leave Sheet -> Drawer (unmounts ActionSheetDrilldownProvider) -> re-enter Sheet
+    await page.viewport(390, 844)
+    await expect
+      .poll(() =>
+        document.querySelector('[data-slot="action-sheet-drilldown"]'),
+      )
+      .toBeNull()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export PDF" }))
+      .toBeVisible()
+    await page.viewport(768, 844)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="action-sheet-drilldown"]')
+          ?.getAttribute("data-depth"),
+      )
+      .toBe("1")
+    await expect
+      .element(page.getByRole("menuitem", { name: "Export PDF" }))
+      .toBeVisible()
+    await defaultOpenView.unmount()
+
+    // 2. Controlled open={true} submenu survives live Drawer -> Sheet resize without spurious close callback
+    await page.viewport(390, 844)
+    const onSubOpenChange = vi.fn()
+    function ControlledSubResizeMenu() {
+      const [subOpen, setSubOpen] = useState(true)
+      return (
+        <ResponsiveDropdownMenu
+          defaultOpen
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+        >
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Open controlled sub
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuItem closeOnClick={false}>
+              Edit
+            </ResponsiveDropdownMenuItem>
+            <ResponsiveDropdownMenuSub
+              id="controlled-share"
+              title="Share"
+              open={subOpen}
+              onOpenChange={(next) => {
+                onSubOpenChange(next)
+                setSubOpen(next)
+              }}
+            >
+              <ResponsiveDropdownMenuSubTrigger>
+                Share
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuSubContent>
+                <ResponsiveDropdownMenuItem closeOnClick={false}>
+                  Copy URL
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuSubContent>
+            </ResponsiveDropdownMenuSub>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>
+      )
+    }
+
+    const controlledView = await render(<ControlledSubResizeMenu />)
+    await expect
+      .element(page.getByRole("menuitem", { name: "Copy URL" }))
+      .toBeVisible()
+
+    await page.viewport(768, 844)
+    await vi.waitFor(() => {
+      expect(
+        document.querySelector('[data-slot="action-sheet-drilldown"]'),
+      ).not.toBeNull()
+    })
+    await expect
+      .element(page.getByRole("menuitem", { name: "Copy URL" }))
+      .toBeVisible()
+    expect(onSubOpenChange).not.toHaveBeenCalled()
+
+    await controlledView.unmount()
+  })
+
+  it("supports host-derived render, orientation, OffsetFunction, Object.is radio values, and cancelable ChangeEventDetails across dropdown, Drawer, and Sheet", async () => {
+    const objectRadioValue = { tier: "enterprise" }
+
+    for (const { surface, width } of [
+      { surface: "dropdown", width: 1200 },
+      { surface: "drawer", width: 390 },
+      { surface: "sheet", width: 768 },
+    ] as const) {
+      await page.viewport(width, 844)
+      let cancelCheck = true
+      let cancelRadio = true
+      const checkReasons: string[] = []
+      const radioReasons: string[] = []
+      const radioSelected: unknown[] = []
+
+      const view = await render(
+        <ResponsiveDropdownMenu
+          defaultOpen
+          responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
+        >
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Host Parity {surface}
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuGroup
+              render={<section data-testid={`custom-group-${surface}`} />}
+            >
+              <ResponsiveDropdownMenuLabel
+                render={<div data-testid={`custom-label-${surface}`} />}
+              >
+                Options
+              </ResponsiveDropdownMenuLabel>
+              <ResponsiveDropdownMenuCheckboxItem
+                defaultChecked={false}
+                onCheckedChange={(_checked, details) => {
+                  checkReasons.push(details.reason)
+                  if (cancelCheck) {
+                    details.cancel()
+                  }
+                }}
+              >
+                Auto Save
+              </ResponsiveDropdownMenuCheckboxItem>
+            </ResponsiveDropdownMenuGroup>
+            <ResponsiveDropdownMenuSeparator
+              orientation="vertical"
+              render={<div data-testid={`custom-sep-${surface}`} />}
+            />
+            <ResponsiveDropdownMenuRadioGroup
+              defaultValue={1}
+              render={<div data-testid={`custom-rg-${surface}`} />}
+              onValueChange={(nextValue, details) => {
+                radioSelected.push(nextValue)
+                radioReasons.push(details.reason)
+                if (cancelRadio) {
+                  details.cancel()
+                }
+              }}
+            >
+              <ResponsiveDropdownMenuRadioItem value={1}>
+                Starter
+              </ResponsiveDropdownMenuRadioItem>
+              <ResponsiveDropdownMenuRadioItem value={objectRadioValue}>
+                Enterprise
+              </ResponsiveDropdownMenuRadioItem>
+            </ResponsiveDropdownMenuRadioGroup>
+            <ResponsiveDropdownMenuSub title="Advanced">
+              <ResponsiveDropdownMenuSubTrigger>
+                Advanced
+              </ResponsiveDropdownMenuSubTrigger>
+              <ResponsiveDropdownMenuSubContent
+                alignOffset={({ anchor }) => Math.min(anchor.height, 4)}
+                sideOffset={() => 2}
+                render={<div data-testid={`custom-sub-${surface}`} />}
+              >
+                <ResponsiveDropdownMenuItem closeOnClick={false}>
+                  Inspect
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuSubContent>
+            </ResponsiveDropdownMenuSub>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>,
+      )
+
+      // Custom render targets mounted without DOM `render` leakage
+      const groupEl = document.querySelector<HTMLElement>(
+        `[data-testid="custom-group-${surface}"]`,
+      )!
+      const labelEl = document.querySelector<HTMLElement>(
+        `[data-testid="custom-label-${surface}"]`,
+      )!
+      const sepEl = document.querySelector<HTMLElement>(
+        `[data-testid="custom-sep-${surface}"]`,
+      )!
+      const rgEl = document.querySelector<HTMLElement>(
+        `[data-testid="custom-rg-${surface}"]`,
+      )!
+      expect(groupEl.tagName).toBe("SECTION")
+      expect(groupEl.hasAttribute("render")).toBe(false)
+      expect(labelEl.hasAttribute("render")).toBe(false)
+      expect(sepEl.getAttribute("aria-orientation")).toBe("vertical")
+      expect(rgEl.hasAttribute("render")).toBe(false)
+
+      // Cancelable checkbox & non-string radio across all 3 Surfaces
+      const checkItem = page.getByRole("menuitemcheckbox", {
+        name: "Auto Save",
+      })
+      await expect.element(checkItem).toHaveAttribute("aria-checked", "false")
+      await checkItem.click()
+      expect(checkReasons).toEqual(["item-press"])
+      await expect.element(checkItem).toHaveAttribute("aria-checked", "false")
+      cancelCheck = false
+      await checkItem.click()
+      await expect.element(checkItem).toHaveAttribute("aria-checked", "true")
+
+      const radioStarter = page.getByRole("menuitemradio", { name: "Starter" })
+      const radioEnterprise = page.getByRole("menuitemradio", {
+        name: "Enterprise",
+      })
+      await expect.element(radioStarter).toHaveAttribute("aria-checked", "true")
+      await radioEnterprise.click()
+      expect(radioReasons).toEqual(["item-press"])
+      expect(radioSelected).toEqual([objectRadioValue])
+      await expect
+        .element(radioEnterprise)
+        .toHaveAttribute("aria-checked", "false")
+      cancelRadio = false
+      await radioEnterprise.click()
+      await expect
+        .element(radioEnterprise)
+        .toHaveAttribute("aria-checked", "true")
+
+      // SubContent render + OffsetFunction across all 3 Surfaces
+      await page.getByRole("menuitem", { name: "Advanced" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Inspect" }))
+        .toBeVisible()
+      const subEl = document.querySelector<HTMLElement>(
+        `[data-testid="custom-sub-${surface}"]`,
+      )!
+      expect(subEl).not.toBeNull()
+      expect(subEl.hasAttribute("render")).toBe(false)
+
+      const axeResult = await runPortalAxe()
+      expect(axeResult.violations).toEqual([])
+
+      await view.unmount()
+    }
   })
 })
