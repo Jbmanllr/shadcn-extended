@@ -1184,18 +1184,94 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
     }
 
     const handleView = await render(<ControlledHandleProbe />)
+    const snapshots: Array<{
+      readonly open: boolean
+      readonly activeTriggerId: string | null
+      readonly openedWithoutTrigger: boolean
+    }> = []
+    const unsubscribe = handle.subscribe(() => {
+      const snap = handle.getSnapshot()
+      snapshots.push({
+        open: snap.open,
+        activeTriggerId: snap.activeTriggerId,
+        openedWithoutTrigger: snap.openedWithoutTrigger,
+      })
+    })
     await page.getByRole("button", { name: "Open handle imperatively" }).click()
     await expect
       .element(page.getByRole("dialog", { name: "Controlled handle dialog" }))
       .toBeVisible()
+    unsubscribe()
     expect(handleEvents).toEqual([{ open: true, reason: "imperative-action" }])
     expect(handle.getSnapshot().openedWithoutTrigger).toBe(true)
     expect(handle.getSnapshot().activeTriggerId).toBeNull()
+    // Must commit `openedWithoutTrigger: true` atomically without emitting a
+    // transient `openedWithoutTrigger: false` notification first.
+    expect(
+      snapshots.some((snap) => snap.open && !snap.openedWithoutTrigger),
+    ).toBe(false)
 
     await page.getByRole("button", { name: "Open handle again" }).click()
     await nextFrames(2)
     expect(handleEvents).toHaveLength(1)
     await handleView.unmount()
+
+    // 4. Uncontrolled handle-backed overlay without primitiveHandleAdapter commits
+    //    imperative open in ONE atomic subscriber notification and returns boolean.
+    const rawHandle = createResponsiveOverlayHandle<string>()
+    const rawSnapshots: Array<{
+      readonly open: boolean
+      readonly openedWithoutTrigger: boolean
+    }> = []
+    const setOpenResults: Array<boolean | void> = []
+    let vetoRawOpen = true
+
+    function RawHandleControllerProbe() {
+      const controller = useResponsiveOverlayController({
+        responsive: "md",
+        nativeSurface: "dialog",
+        handle: rawHandle,
+        defaultModal: true,
+        onOpenChange(nextOpen, details) {
+          if (nextOpen && vetoRawOpen) {
+            details.cancel()
+          }
+        },
+      })
+      return (
+        <Button
+          type="button"
+          onClick={() => {
+            setOpenResults.push(controller.contextValue.actions.setOpen(true))
+          }}
+        >
+          Trigger raw handle open
+        </Button>
+      )
+    }
+
+    const rawView = await render(<RawHandleControllerProbe />)
+    const unsubRaw = rawHandle.subscribe(() => {
+      const snap = rawHandle.getSnapshot()
+      rawSnapshots.push({
+        open: snap.open,
+        openedWithoutTrigger: snap.openedWithoutTrigger,
+      })
+    })
+
+    // Vetoed -> returns false and emits 0 handle notifications
+    await page.getByRole("button", { name: "Trigger raw handle open" }).click()
+    expect(setOpenResults).toEqual([false])
+    expect(rawSnapshots).toEqual([])
+    expect(rawHandle.isOpen).toBe(false)
+
+    // Allowed -> returns true and emits exactly 1 atomic notification
+    vetoRawOpen = false
+    await page.getByRole("button", { name: "Trigger raw handle open" }).click()
+    expect(setOpenResults).toEqual([false, true])
+    expect(rawSnapshots).toEqual([{ open: true, openedWithoutTrigger: true }])
+    unsubRaw()
+    await rawView.unmount()
   })
 
   it("clears stale activeTriggerId and payload when an unregistered inline trigger opens a handle-backed overlay and restores finalFocus to the inline trigger after a live Surface swap", async () => {

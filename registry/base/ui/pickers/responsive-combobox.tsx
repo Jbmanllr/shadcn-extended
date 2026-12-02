@@ -165,6 +165,7 @@ export function ResponsiveComboboxInput({
                 data-slot="combobox-clear"
                 disabled={resolvedDisabled}
                 aria-disabled={isReadOnly || undefined}
+                className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
                 render={
                   <InputGroupButton
                     variant="ghost"
@@ -343,8 +344,9 @@ export function ResponsiveComboboxInput({
             aria-label={clearLabel}
             disabled={resolvedDisabled}
             aria-disabled={isReadOnly || undefined}
+            tabIndex={isReadOnly ? -1 : undefined}
             onClick={clearCommitted}
-            className="relative after:absolute after:-inset-2.5"
+            className="relative after:absolute after:-inset-2.5 aria-disabled:pointer-events-none aria-disabled:opacity-50"
           >
             {X_ICON}
           </InputGroupButton>

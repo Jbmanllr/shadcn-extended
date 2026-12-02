@@ -584,6 +584,47 @@ export function useDevPostOpenCheck({
   }, [active])
 }
 
+export interface UseDevModalPopoverCloseWarningOptions {
+  readonly open: boolean
+  readonly surface: string
+  readonly modal: OverlayModalMode
+  readonly popupRef: RefObject<HTMLElement | null>
+  readonly componentName: string
+  readonly closeComponentName: string
+  readonly contentComponentName: string
+}
+
+/**
+ * Pure DOM dev-only check verifying that a modal `"popover"` Surface mounts a
+ * `[data-slot="popover-close"]` element so Base UI enables modal focus trapping.
+ */
+export function useDevModalPopoverCloseWarning({
+  open,
+  surface,
+  modal,
+  popupRef,
+  componentName,
+  closeComponentName,
+  contentComponentName,
+}: UseDevModalPopoverCloseWarningOptions): void {
+  useDevPostOpenCheck({
+    active: open && surface === "popover" && modal !== false,
+    check: () => {
+      const element = popupRef.current
+      if (!element) {
+        return false
+      }
+      if (element.querySelector('[data-slot="popover-close"]') !== null) {
+        return false
+      }
+      console.warn(
+        `[shadcn-extended] ${componentName}: \`modal\` is enabled on the "popover" Surface, but no <${closeComponentName}> is mounted inside <${contentComponentName}>. Base UI only enables modal focus trapping on Popover when Popover.Close is rendered inside the popup (you can visually hide it with \`className="sr-only"\`).`,
+      )
+      return true
+    },
+  })
+}
+
 export interface UseAccessibleDialogNameWarningOptions {
   readonly open: boolean
   readonly popupRef: RefObject<HTMLElement | null>

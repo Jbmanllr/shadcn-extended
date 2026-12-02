@@ -59,9 +59,11 @@ import {
   useResponsiveBreadcrumbCollapse,
   type ResponsiveBreadcrumbCollapseInput,
 } from "@/hooks/use-responsive-breadcrumb-collapse"
-import type {
-  Breakpoint,
-  ResponsiveOverlayInput,
+import {
+  areResponsiveInputsEqual,
+  cloneAndFreezeResponsiveInput,
+  type Breakpoint,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveBreadcrumbSurface = ResponsiveDropdownMenuSurface
@@ -90,70 +92,13 @@ const DEFAULT_BREADCRUMB_CONTEXT: ResponsiveBreadcrumbContextValue =
 const ResponsiveBreadcrumbContext =
   createContext<ResponsiveBreadcrumbContextValue>(DEFAULT_BREADCRUMB_CONTEXT)
 
-function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) {
-    return true
-  }
-  if (
-    typeof a !== "object" ||
-    a === null ||
-    typeof b !== "object" ||
-    b === null
-  ) {
-    return false
-  }
-  if (!("surface" in a) || !("surface" in b)) {
-    return false
-  }
-  const edgeA = "edge" in a ? a.edge : undefined
-  const edgeB = "edge" in b ? b.edge : undefined
-  return a.surface === b.surface && edgeA === edgeB
-}
-
-function areResponsiveInputsEqual(
-  a: ResponsiveOverlayInput<"dropdown", string> | undefined,
-  b: ResponsiveOverlayInput<"dropdown", string> | undefined,
-): boolean {
-  if (Object.is(a, b)) {
-    return true
-  }
-  if (
-    a === undefined ||
-    b === undefined ||
-    typeof a === "string" ||
-    typeof b === "string"
-  ) {
-    return false
-  }
-  const aRecord: Readonly<Record<string, unknown>> = a
-  const bRecord: Readonly<Record<string, unknown>> = b
-  let definedCountA = 0
-  for (const key of Object.keys(aRecord)) {
-    const aValue = aRecord[key]
-    if (aValue === undefined) {
-      continue
-    }
-    definedCountA += 1
-    if (!areResponsiveEntriesEqual(aValue, bRecord[key])) {
-      return false
-    }
-  }
-  let definedCountB = 0
-  for (const key of Object.keys(bRecord)) {
-    if (bRecord[key] !== undefined) {
-      definedCountB += 1
-    }
-  }
-  return definedCountA === definedCountB
-}
-
 function createBreadcrumbContextValue(
   input: ResponsiveOverlayInput<"dropdown", string> | undefined,
 ): ResponsiveBreadcrumbContextValue {
   if (input === undefined) {
     return DEFAULT_BREADCRUMB_CONTEXT
   }
-  return Object.freeze({ responsive: input })
+  return Object.freeze({ responsive: cloneAndFreezeResponsiveInput(input) })
 }
 
 export interface ResponsiveBreadcrumbProps<

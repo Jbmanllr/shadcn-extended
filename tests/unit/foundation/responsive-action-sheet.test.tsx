@@ -20,6 +20,7 @@ import {
   ResponsiveMenuProvider,
   interceptActionSheetEscapeDismiss,
   useResponsiveMenu,
+  type ActionSheetSubTriggerProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveOverlayProvider,
@@ -480,5 +481,36 @@ describe("responsive-action-sheet unit contract", () => {
     )
     expect(adaptedHtml).toContain('data-slot="action-sheet-item"')
     expect(adaptedHtml).toContain('data-surface="drawer"')
+  })
+
+  it("forwards explicit button type on ActionSheetSubTrigger across Drawer and Sheet and excludes inset from ActionSheetSubTriggerState", () => {
+    const invalidSubTriggerStyle: ActionSheetSubTriggerProps["style"] = (
+      state,
+    ) => {
+      // @ts-expect-error inset is omitted from ActionSheetSubTriggerState for DrawerTrigger parity
+      void state.inset
+      return { opacity: state.open || !state.disabled ? 1 : 0.5 }
+    }
+    expect(invalidSubTriggerStyle).toBeTypeOf("function")
+
+    for (const surface of ["drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveMenuProvider
+          surface={surface}
+          edge={surface === "drawer" ? "bottom" : "right"}
+        >
+          <ActionSheetSub>
+            <ActionSheetSubTrigger type="reset" inset>
+              More
+            </ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem>Inner</ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </ResponsiveMenuProvider>,
+      )
+      expect(html).toContain('type="reset"')
+      expect(html).toContain('data-inset=""')
+    }
   })
 })

@@ -384,30 +384,136 @@ interface NormalizedEntry {
   readonly edge: EdgeDirection | undefined
 }
 
-function normalizeRawEntry(
-  raw: unknown,
-  nativeSurface: string,
-): NormalizedEntry | undefined {
+function extractRawEntry(raw: unknown): NormalizedEntry | undefined {
   if (raw === undefined) {
     return undefined
   }
   if (typeof raw === "string") {
-    return {
-      surface: raw === "native" ? nativeSurface : raw,
-      edge: undefined,
-    }
+    return { surface: raw, edge: undefined }
   }
   if (typeof raw === "object" && raw !== null && "surface" in raw) {
     const surfaceValue = raw.surface
     const edgeValue = "edge" in raw ? raw.edge : undefined
     if (typeof surfaceValue === "string") {
       return {
-        surface: surfaceValue === "native" ? nativeSurface : surfaceValue,
+        surface: surfaceValue,
         edge: isEdgeDirection(edgeValue) ? edgeValue : undefined,
       }
     }
   }
   return undefined
+}
+
+function normalizeRawEntry(
+  raw: unknown,
+  nativeSurface: string,
+): NormalizedEntry | undefined {
+  const extracted = extractRawEntry(raw)
+  if (extracted === undefined) {
+    return undefined
+  }
+  return {
+    surface: extracted.surface === "native" ? nativeSurface : extracted.surface,
+    edge: extracted.edge,
+  }
+}
+
+/**
+ * Compares two responsive `SurfaceEntry` values semantically, equating string
+ * shorthand (e.g. `"drawer"`) with an edge-less object entry (`{ surface: "drawer" }`).
+ */
+export function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  const entryA = extractRawEntry(a)
+  const entryB = extractRawEntry(b)
+  if (entryA === undefined || entryB === undefined) {
+    return false
+  }
+  return entryA.surface === entryB.surface && entryA.edge === entryB.edge
+}
+
+type AnyResponsiveSurfaceEntry =
+  | string
+  | { readonly surface: string; readonly edge?: EdgeDirection | undefined }
+
+type AnyResponsiveInput =
+  string | Partial<Record<string, AnyResponsiveSurfaceEntry>>
+
+/**
+ * Shallow-compares two `ResponsiveInput` / `DefaultResponsiveInput` values
+ * (breakpoint shorthand string or per-tier map) ignoring keys with `undefined`
+ * values and equating `"drawer"` with `{ surface: "drawer" }`.
+ */
+export function areResponsiveInputsEqual(
+  a: AnyResponsiveInput | undefined,
+  b: AnyResponsiveInput | undefined,
+): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (
+    a === undefined ||
+    b === undefined ||
+    typeof a === "string" ||
+    typeof b === "string"
+  ) {
+    return false
+  }
+  const recordA: Readonly<Record<string, unknown>> = a
+  const recordB: Readonly<Record<string, unknown>> = b
+  let definedCountA = 0
+  for (const key of Object.keys(recordA)) {
+    const entryA = recordA[key]
+    if (entryA === undefined) {
+      continue
+    }
+    definedCountA += 1
+    if (!areResponsiveEntriesEqual(entryA, recordB[key])) {
+      return false
+    }
+  }
+  let definedCountB = 0
+  for (const key of Object.keys(recordB)) {
+    if (recordB[key] !== undefined) {
+      definedCountB += 1
+    }
+  }
+  return definedCountA === definedCountB
+}
+
+/**
+ * Clones and deeply freezes a `ResponsiveInput` / `DefaultResponsiveInput` map,
+ * normalizing edge-less object entries (`{ surface: "drawer" }`) to their
+ * canonical string form while returning `undefined` and string shorthands as-is.
+ */
+export function cloneAndFreezeResponsiveInput<
+  TInput extends AnyResponsiveInput | undefined,
+>(value: TInput): TInput {
+  if (value === undefined || typeof value === "string") {
+    return value
+  }
+  const result: Record<string, unknown> = {}
+  const record: Readonly<Record<string, unknown>> = value
+  for (const tier of Object.keys(record)) {
+    const entry = record[tier]
+    if (entry === undefined) {
+      continue
+    }
+    const extracted = extractRawEntry(entry)
+    if (extracted === undefined) {
+      continue
+    }
+    result[tier] =
+      extracted.edge !== undefined
+        ? Object.freeze({
+            surface: extracted.surface,
+            edge: extracted.edge,
+          })
+        : extracted.surface
+  }
+  return Object.freeze(result) as TInput
 }
 
 function getVariantKey(variant: ResolvedSurfaceVariant<string>): string {

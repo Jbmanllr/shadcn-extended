@@ -763,6 +763,8 @@ function AdaptedNestedNavigationWrapper({
   render,
   surface,
   open,
+  ariaLabel,
+  ariaLabelledBy,
   className,
   navProps,
   children,
@@ -771,10 +773,19 @@ function AdaptedNestedNavigationWrapper({
   readonly render: NavigationRootRenderProp
   readonly surface: "drawer" | "sheet"
   readonly open: boolean
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
   readonly className: string | undefined
   readonly navProps: NavigationLandmarkProps
   readonly children: ReactNode
 }) {
+  const hasExplicitAriaName =
+    ariaLabel !== undefined || ariaLabelledBy !== undefined
+  const defaultRole =
+    hasExplicitAriaName && render === undefined && navProps.role === undefined
+      ? "group"
+      : undefined
+
   return useRender<ResponsiveNavigationMenuRootState, HTMLElement>({
     defaultTagName: "div",
     render,
@@ -783,6 +794,11 @@ function AdaptedNestedNavigationWrapper({
     props: {
       "data-slot": "responsive-navigation-menu-nested",
       "data-surface": surface,
+      ...(defaultRole !== undefined ? { role: defaultRole } : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
       className: cn("flex w-full flex-col", className),
       ...navProps,
       children,
@@ -927,6 +943,8 @@ export function NestedNavigationMenuRoot<
             render={render}
             surface={surface}
             open={effectiveValue !== null}
+            ariaLabel={ariaLabel}
+            ariaLabelledBy={ariaLabelledBy}
             className={className}
             navProps={navProps}
           >

@@ -691,23 +691,23 @@ function ResponsiveInspectorHeader({
   const { surface, edge } = useResponsiveInspectorSurface()
   const hasCloseButton = use(ResponsiveInspectorHasCloseButtonContext)
 
-  if (surface === "panel") {
-    return (
-      <SheetHeader
-        data-surface="panel"
-        className={cn("shrink-0", hasCloseButton && "pe-12", className)}
-        {...props}
-      >
-        {children}
-      </SheetHeader>
-    )
-  }
-
   const clearanceChildren = hasCloseButton ? (
     <div className="flex flex-col gap-0.5 pe-8">{children}</div>
   ) : (
     children
   )
+
+  if (surface === "panel") {
+    return (
+      <SheetHeader
+        data-surface="panel"
+        className={cn("shrink-0", className)}
+        {...props}
+      >
+        {clearanceChildren}
+      </SheetHeader>
+    )
+  }
 
   if (surface === "drawer") {
     return (

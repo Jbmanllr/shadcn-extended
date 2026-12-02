@@ -109,8 +109,8 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
     expect(first).toContain('data-slot="sheet-footer"')
     expect(first).toContain("Node Details")
     expect(first).toContain("panel:true:148px")
-    // Header gets right-padding clearance when close button is visible and decorative icon has aria-hidden
-    expect(first).toContain("pe-12")
+    // Header renders inner pe-8 clearance wrapper when close button is visible (without overriding SheetHeader spacing) and decorative icon has aria-hidden
+    expect(first).toContain("pe-8")
     expect(first).toContain('aria-hidden="true"')
     expect(first).toContain("pointer-coarse:after:-inset-2")
     // Zero dangling aria-labelledby/aria-describedby on SSR before layout registration
@@ -194,8 +194,8 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       '<section data-custom-panel="true" data-slot="responsive-inspector-panel"',
     )
     expect(openPanelHtml).toContain('id="custom-inspector-aside"')
-    // Header omits pe-12 clearance when showCloseButton={false}
-    expect(openPanelHtml).not.toContain("pe-12")
+    // Header omits pe-8 clearance wrapper when showCloseButton={false}
+    expect(openPanelHtml).not.toContain("pe-8")
     // Invalid snapPoints ("50dvh", "50%") are filtered out, keeping valid ["148px", 0.5]
     expect(openPanelHtml).toContain(
       'data-snap-points="[&quot;148px&quot;,0.5]"',

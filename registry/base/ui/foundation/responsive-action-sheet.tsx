@@ -664,7 +664,6 @@ export function ActionSheetSub({
 export type ActionSheetSubTriggerState = {
   readonly open: boolean
   readonly disabled: boolean
-  readonly inset: boolean
 }
 
 const ACTION_SHEET_SUB_TRIGGER_STATE_MAPPING = {
@@ -674,14 +673,11 @@ const ACTION_SHEET_SUB_TRIGGER_STATE_MAPPING = {
   disabled(value: boolean) {
     return value ? { "data-disabled": "" } : null
   },
-  inset(value: boolean) {
-    return value ? { "data-inset": "" } : null
-  },
 }
 
 export interface ActionSheetSubTriggerProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSubTriggerState>,
-  "type" | "disabled" | "className" | "style"
+  "disabled" | "className" | "style"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -722,6 +718,7 @@ function ActionSheetSheetSubTrigger({
   tabIndex,
   surfaceAttrs,
   mergedRef,
+  type,
   onClick,
   onKeyDown,
   ...props
@@ -729,16 +726,17 @@ function ActionSheetSheetSubTrigger({
   const state: ActionSheetSubTriggerState = {
     open,
     disabled,
-    inset,
   }
 
   const defaultButtonProps =
     render === undefined
       ? {
-          type: "button" as const,
+          type: type ?? "button",
           disabled,
         }
-      : {}
+      : {
+          ...(type !== undefined ? { type } : {}),
+        }
 
   return useRender<ActionSheetSubTriggerState, HTMLElement>({
     defaultTagName: "button",
@@ -754,6 +752,7 @@ function ActionSheetSheetSubTrigger({
       "data-slot": "action-sheet-sub-trigger",
       "data-action-sheet-item-id": itemId,
       ...surfaceAttrs,
+      "data-inset": inset ? "" : undefined,
       tabIndex:
         tabIndex !== undefined
           ? tabIndex
@@ -782,6 +781,7 @@ export function ActionSheetSubTrigger({
   children,
   inset = false,
   disabled = false,
+  type,
   onClick,
   onKeyDown,
   tabIndex: tabIndexProp,
@@ -846,7 +846,7 @@ export function ActionSheetSubTrigger({
     return (
       <DrawerTrigger
         ref={mergedRef}
-        type={render === undefined ? "button" : undefined}
+        type={render === undefined ? (type ?? "button") : type}
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={subState.open}
@@ -903,6 +903,7 @@ export function ActionSheetSubTrigger({
       tabIndex={tabIndex}
       surfaceAttrs={surfaceAttrs}
       mergedRef={mergedRef}
+      type={type}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       {...props}

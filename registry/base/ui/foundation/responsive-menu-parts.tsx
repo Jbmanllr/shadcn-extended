@@ -1,7 +1,14 @@
 "use client"
 
 import { cn } from "cn"
-import type { ComponentType, ReactNode, Ref } from "react"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
+import type {
+  ComponentType,
+  CSSProperties,
+  ReactElement,
+  ReactNode,
+  Ref,
+} from "react"
 
 import {
   ActionSheetCheckboxItem,
@@ -61,6 +68,11 @@ export interface ResponsiveMenuSubTriggerState {
   readonly disabled: boolean
 }
 
+export interface ResponsiveMenuSubContentState {
+  readonly open: boolean
+  readonly nested: boolean
+}
+
 export type ResponsiveMenuHeaderProps = Omit<
   ActionSheetHeaderProps,
   "surface" | "edge"
@@ -103,6 +115,17 @@ type WithStringClassName<TProps> = Omit<TProps, "className"> & {
   readonly className?: string | undefined
 }
 
+type WithCrossSurfaceState<TProps, TState> = Omit<
+  TProps,
+  "className" | "render" | "style"
+> & {
+  readonly className?: string | undefined
+  readonly style?:
+    CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined
+  readonly render?:
+    ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined
+}
+
 type HostProps<TComponent extends MenuPrimitiveComponent> = TComponent extends (
   props: infer TProps,
 ) => ReactNode
@@ -127,11 +150,17 @@ export type ResponsiveMenuLabelProps<
 
 export type ResponsiveMenuItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["Item"]>>
+> = WithCrossSurfaceState<
+  HostProps<TPrimitives["Item"]>,
+  ResponsiveMenuItemState
+>
 
 export type ResponsiveMenuCheckboxItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["CheckboxItem"]>>
+> = WithCrossSurfaceState<
+  HostProps<TPrimitives["CheckboxItem"]>,
+  ResponsiveMenuSelectableItemState
+>
 
 export type ResponsiveMenuRadioGroupProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
@@ -139,7 +168,10 @@ export type ResponsiveMenuRadioGroupProps<
 
 export type ResponsiveMenuRadioItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["RadioItem"]>>
+> = WithCrossSurfaceState<
+  HostProps<TPrimitives["RadioItem"]>,
+  ResponsiveMenuSelectableItemState
+>
 
 export type ResponsiveMenuSeparatorProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
@@ -166,12 +198,20 @@ export type ResponsiveMenuSubProps<
 
 export type ResponsiveMenuSubTriggerProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["SubTrigger"]>>
+> = WithCrossSurfaceState<
+  HostProps<TPrimitives["SubTrigger"]>,
+  ResponsiveMenuSubTriggerState
+>
 
 export type ResponsiveMenuSubContentProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = Omit<HostProps<TPrimitives["SubContent"]>, "title" | "className"> & {
-  readonly className?: string | undefined
+> = Omit<
+  WithCrossSurfaceState<
+    HostProps<TPrimitives["SubContent"]>,
+    ResponsiveMenuSubContentState
+  >,
+  "title"
+> & {
   readonly title?: ReactNode | undefined
   readonly backLabel?: string | undefined
   readonly loopFocus?: boolean | undefined

@@ -5,7 +5,10 @@ import {
   responsiveConfig,
 } from "@/lib/responsive-config"
 import {
+  areResponsiveEntriesEqual,
+  areResponsiveInputsEqual,
   buildTransitionQueries,
+  cloneAndFreezeResponsiveInput,
   compileResponsiveTable,
   resolveBreakpointValue,
   toDrawerSwipeDirection,
@@ -612,5 +615,150 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
       "dialog",
     )
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+})
+
+describe("areResponsiveEntriesEqual, areResponsiveInputsEqual, and cloneAndFreezeResponsiveInput", () => {
+  it("equates shorthand strings with edge-less surface objects and ignores undefined map keys", () => {
+    expect(areResponsiveEntriesEqual("drawer", { surface: "drawer" })).toBe(
+      true,
+    )
+    expect(
+      areResponsiveEntriesEqual("drawer", {
+        surface: "drawer",
+        edge: undefined,
+      }),
+    ).toBe(true)
+    expect(
+      areResponsiveEntriesEqual(
+        { surface: "drawer", edge: "left" },
+        { surface: "drawer", edge: "left" },
+      ),
+    ).toBe(true)
+    expect(
+      areResponsiveEntriesEqual("drawer", { surface: "drawer", edge: "left" }),
+    ).toBe(false)
+    expect(
+      areResponsiveEntriesEqual(
+        { surface: "sheet", edge: "left" },
+        { surface: "sheet", edge: "right" },
+      ),
+    ).toBe(false)
+
+    expect(
+      areResponsiveInputsEqual(
+        { base: "drawer", md: "dialog" },
+        { base: { surface: "drawer" }, sm: undefined, md: "dialog" },
+      ),
+    ).toBe(true)
+    expect(areResponsiveInputsEqual("md", "md")).toBe(true)
+    expect(areResponsiveInputsEqual("md", { md: "dialog" })).toBe(false)
+    expect(
+      areResponsiveInputsEqual(
+        { base: "drawer", md: "dialog" },
+        { base: "drawer", sm: "sheet", md: "dialog" },
+      ),
+    ).toBe(false)
+  })
+
+  it("clones, normalizes, and deeply freezes responsive input maps against caller mutation", () => {
+    expect(cloneAndFreezeResponsiveInput(undefined)).toBeUndefined()
+    expect(cloneAndFreezeResponsiveInput("md")).toBe("md")
+
+    const mutableEntry = { surface: "sheet" as const, edge: "left" as const }
+    const mutableInput = {
+      base: { surface: "drawer" as const },
+      sm: mutableEntry,
+      lg: undefined,
+      xl: "dialog" as const,
+    }
+
+    const frozen = cloneAndFreezeResponsiveInput(mutableInput)
+    expect(frozen).toEqual({
+      base: "drawer",
+      sm: { surface: "sheet", edge: "left" },
+      xl: "dialog",
+    })
+    expect(Object.isFrozen(frozen)).toBe(true)
+    expect(Object.isFrozen(frozen.sm)).toBe(true)
+    expect("lg" in frozen).toBe(false)
+
+    // Mutating the original input must not affect the frozen snapshot
+    ;(mutableEntry as { edge: string }).edge = "top"
+    expect(frozen.sm).toEqual({ surface: "sheet", edge: "left" })
+  })
+})
+
+describe("areResponsiveEntriesEqual, areResponsiveInputsEqual, and cloneAndFreezeResponsiveInput", () => {
+  it("equates shorthand strings with edge-less object entries and distinguishes distinct edges", () => {
+    expect(areResponsiveEntriesEqual("drawer", { surface: "drawer" })).toBe(
+      true,
+    )
+    expect(
+      areResponsiveEntriesEqual("drawer", {
+        surface: "drawer",
+        edge: undefined,
+      }),
+    ).toBe(true)
+    expect(
+      areResponsiveEntriesEqual(
+        { surface: "sheet", edge: "left" },
+        { surface: "sheet", edge: "left" },
+      ),
+    ).toBe(true)
+    expect(
+      areResponsiveEntriesEqual("drawer", { surface: "drawer", edge: "left" }),
+    ).toBe(false)
+    expect(
+      areResponsiveEntriesEqual(
+        { surface: "drawer", edge: "left" },
+        { surface: "drawer", edge: "right" },
+      ),
+    ).toBe(false)
+
+    expect(
+      areResponsiveInputsEqual(
+        { base: "drawer", md: "dropdown", lg: undefined },
+        { base: { surface: "drawer" }, md: "dropdown" },
+      ),
+    ).toBe(true)
+    expect(
+      areResponsiveInputsEqual(
+        { base: { surface: "drawer", edge: "bottom" }, md: "dropdown" },
+        { base: "drawer", md: "dropdown" },
+      ),
+    ).toBe(false)
+    expect(areResponsiveInputsEqual("md", "md")).toBe(true)
+    expect(areResponsiveInputsEqual("md", "lg")).toBe(false)
+    expect(areResponsiveInputsEqual(undefined, undefined)).toBe(true)
+    expect(areResponsiveInputsEqual(undefined, "md")).toBe(false)
+  })
+
+  it("clones and deeply freezes maps while normalizing edge-less entries to string form", () => {
+    const source: Record<string, unknown> = {
+      base: { surface: "drawer" },
+      sm: { surface: "sheet", edge: "left" },
+      md: "dropdown",
+      lg: undefined,
+    }
+    const frozen = cloneAndFreezeResponsiveInput(
+      source as ResponsiveOverlayInput<"dropdown">,
+    )
+
+    expect(Object.isFrozen(frozen)).toBe(true)
+    expect(frozen).toEqual({
+      base: "drawer",
+      sm: { surface: "sheet", edge: "left" },
+      md: "dropdown",
+    })
+    expect(
+      Object.isFrozen((frozen as Readonly<Record<string, unknown>>).sm),
+    ).toBe(true)
+
+    // Mutating the caller's object does not mutate the frozen clone
+    source.md = "sheet"
+    expect((frozen as Readonly<Record<string, unknown>>).md).toBe("dropdown")
+    expect(cloneAndFreezeResponsiveInput("md")).toBe("md")
+    expect(cloneAndFreezeResponsiveInput(undefined)).toBeUndefined()
   })
 })

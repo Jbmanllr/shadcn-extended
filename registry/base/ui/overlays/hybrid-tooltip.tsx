@@ -380,9 +380,11 @@ export type HybridActionTooltipTriggerProps<Payload = unknown> =
   TooltipPrimitive.Trigger.Props<Payload>
 
 /**
- * Tooltip-only trigger strictly for `HybridActionTooltip` and detached
- * `Tooltip.Handle<Payload>` usage. Never accepts Popover adaptation so typed
- * handles and payloads are never silently dropped on coarse touch devices.
+ * Tooltip-only trigger intended strictly for `HybridActionTooltip` and detached
+ * `Tooltip.Handle<Payload>` usage so typed handles and payloads are never
+ * silently dropped on coarse touch devices. Only falls back to `PopoverTrigger`
+ * as a dev-warned crash guard when misused inside `<HybridTooltip>` without a
+ * `handle`.
  */
 export function HybridActionTooltipTrigger<Payload = unknown>({
   handle,

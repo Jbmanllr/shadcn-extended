@@ -50,6 +50,7 @@ import {
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
   type ResponsiveMenuSelectableItemState,
+  type ResponsiveMenuSubContentState,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -623,6 +624,8 @@ export type ResponsiveDropdownMenuSelectableItemState =
   ResponsiveMenuSelectableItemState
 export type ResponsiveDropdownMenuSubTriggerState =
   ResponsiveMenuSubTriggerState
+export type ResponsiveDropdownMenuSubContentState =
+  ResponsiveMenuSubContentState
 export type ResponsiveDropdownMenuItemProps = ComponentProps<
   typeof ResponsiveDropdownMenuItem
 >

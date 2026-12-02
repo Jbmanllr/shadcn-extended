@@ -61,6 +61,7 @@ import {
   ResponsiveSheetContentShell,
   useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
+  useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
@@ -148,12 +149,6 @@ export const RESPONSIVE_HOVER_CARD_DEFAULT_MODAL: Readonly<
 
 const DEFAULT_HOVER_DELAY = 600
 const DEFAULT_HOVER_CLOSE_DELAY = 300
-
-const HOVER_CARD_DRAWER_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:data-[edge=bottom]:pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
-
-const HOVER_CARD_SHEET_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:data-[edge=bottom]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
 
 const DEFAULT_ENTITY_TRIGGER_ELEMENT: ReactElement = (
   <ButtonPrimitive type="button" />
@@ -1159,21 +1154,14 @@ export function ResponsiveHoverCardContent({
     },
   })
 
-  useDevPostOpenCheck({
-    active: open && surface === "popover" && modal !== false,
-    check: () => {
-      const element = popupRef.current
-      if (!element) {
-        return false
-      }
-      if (element.querySelector('[data-slot="popover-close"]') !== null) {
-        return false
-      }
-      console.warn(
-        `[shadcn-extended] ${componentName}: \`modal\` is enabled on the "popover" Surface, but no <ResponsiveHoverCardClose> is mounted inside <ResponsiveHoverCardContent>. Base UI only enables modal focus trapping on Popover when Popover.Close is rendered inside the popup (you can visually hide it with \`className="sr-only"\`).`,
-      )
-      return true
-    },
+  useDevModalPopoverCloseWarning({
+    open,
+    surface,
+    modal,
+    popupRef,
+    componentName,
+    closeComponentName: "ResponsiveHoverCardClose",
+    contentComponentName: "ResponsiveHoverCardContent",
   })
 
   if (surface === "hover-card") {
@@ -1224,7 +1212,8 @@ export function ResponsiveHoverCardContent({
         edge={resolvedEdge}
         componentName={componentName}
         innerDataSlot="responsive-hover-card-inner"
-        innerClassName={cn(HOVER_CARD_DRAWER_INNER_CLASS, innerClassName)}
+        padUnstructured
+        innerClassName={innerClassName}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         className={className}
@@ -1246,7 +1235,8 @@ export function ResponsiveHoverCardContent({
       showCloseButton={showCloseButton}
       componentName={componentName}
       innerDataSlot="responsive-hover-card-inner"
-      innerClassName={cn(HOVER_CARD_SHEET_INNER_CLASS, innerClassName)}
+      padUnstructured
+      innerClassName={innerClassName}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
       className={className}

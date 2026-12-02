@@ -53,6 +53,9 @@ import {
   type ResponsiveMenuFooterProps,
   type ResponsiveMenuHeaderProps,
   type ResponsiveMenuItemState,
+  type ResponsiveMenuSelectableItemState,
+  type ResponsiveMenuSubContentState,
+  type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
@@ -622,6 +625,12 @@ export type ResponsiveActionBarOverflowLabelProps = ComponentProps<
   typeof ResponsiveActionBarOverflowLabel
 >
 export type ResponsiveActionBarOverflowItemState = ResponsiveMenuItemState
+export type ResponsiveActionBarOverflowSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveActionBarOverflowSubTriggerState =
+  ResponsiveMenuSubTriggerState
+export type ResponsiveActionBarOverflowSubContentState =
+  ResponsiveMenuSubContentState
 export type ResponsiveActionBarOverflowItemProps = ComponentProps<
   typeof ResponsiveActionBarOverflowItem
 >
