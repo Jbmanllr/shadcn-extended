@@ -18,3 +18,14 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (`@base-ui/react/autocomplete` command engine), but worth reopening because…_
+
+## Repository layout
+
+- `registry/base/lib/` — pure utilities and state primitives (leaf layer).
+- `registry/base/hooks/` — reactive hooks depending only on `lib/`.
+- `registry/base/ui/{foundation,overlays,menus,navigation,pickers}/` — shared and public adaptive components.
+- `registry/base/examples/` — registry demo components (top registry layer).
+- `src/components/ui/` — read-only stock `shadcn/ui` CLI output; never edit directly.
+- `dev/` — local showcase app (`dev/ -> registry/ -> src/`).
+
+Plan `-core` / `-parts` (or `-types`) module splits once a UI file approaches ~1,500 lines — ahead of the blocking 2,000-line `deslop-please` limit.

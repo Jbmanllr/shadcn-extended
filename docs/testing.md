@@ -1,0 +1,35 @@
+# Testing & CI Policy
+
+Canonical test tiers, role gates, CI policy, and visual verification rules for `shadcn-extended`. Exact script definitions live in `package.json`.
+
+## Verification tiers
+
+- **T0 (edit loop):** targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` while iterating.
+- **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants, typecheck, registry validation/invariants, and unit tests. Run `pnpm registry:sync` first whenever files or manifests under `registry/base/` change.
+- **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, CLI install verification, and Vite app build.
+- **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
+
+## Role gates
+
+- **Implementer done:** run `pnpm registry:sync` (when `registry/base/` changed) and `pnpm check:t1`. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change, always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm verify:cli`, and `pnpm verify:cli:multi-style` automatically across worktrees and checks that Playwright's Chromium binary exists before launch; skipped when `CI=true`). Leave full `check:t2` and `check:t3` to the ready gate.
+- **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
+- **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
+
+## Single-location heavy verification & active CI watch
+
+With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pnpm check:t3`) in one place only:
+
+1. **Delegate heavy verification to GitHub Actions:** after `pnpm check:t1` passes locally, push the PR branch without running `pnpm check:t2` or `pnpm check:t3` locally. Docs-only PRs skip heavy `t2`/`t3` jobs automatically in CI.
+2. **Watch CI immediately:** locate the triggered run (`gh run list --branch <branch> --limit 1 --json databaseId`) and attach `gh run watch <run-id> --exit-status --compact`. On failure, inspect logs with `gh run view <run-id> --log-failed`, fix the root cause, push, and watch again. Never leave a red CI run unaddressed.
+3. **Automatic local fallback on credit exhaustion (do not block or ask the user):** if GitHub Actions fails to start or errors due to exhausted credits, minutes, spending limit, or billing (for example, an instant 0 s failure with a billing/spending-limit annotation, or Actions unavailable/disabled), immediately fall back to running `pnpm check:t2` (and `pnpm verify:cli:multi-style` when `registry/` or `scripts/` changed) locally under `scripts/with-heavy-lock.mjs`. Report the fallback clearly in the PR/handoff and continue delivery without stalling.
+
+If the Chromium preflight fails locally, install the browser once with `pnpm exec playwright install chromium`.
+
+## Visual verification hygiene
+
+- **Clean dev server:** use `pnpm dev:clean` to clear cached outputs (`dist`, `public/r`, `node_modules/.vite`, `.vitest`) and start a fresh local dev app.
+- **Isolated browser smokes:** run autonomous visual checks in an isolated headless browser (e.g., headless `agent-browser` saving temporary screenshots to a scratch folder). Never hijack or interact with the user's open browser preview tab.
+- **Computed-CSS regression helpers:** assert layout and painted-style invariants in browser tests with the shared helpers in `tests/setup/browser-helpers.ts`:
+  - `expectFocusRingUnclipped` — verifies focus rings have horizontal and vertical clearance inside the nearest `overflow-y: auto|scroll` ancestor.
+  - `expectVisuallyChecked` — verifies checked indicators paint a non-transparent computed background (catching broken attribute variants).
+  - `expectCenteredVerticalSeparator` — verifies vertical `<Separator>` elements render visible height and vertical centering inside flex containers.
