@@ -24,6 +24,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  DEFAULT_OVERLAY_CLOSE_ICON,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
@@ -131,21 +132,6 @@ export type ResponsiveSheetDescriptionProps = DialogPrimitive.Description.Props
 export type ResponsiveSheetBodyProps = ComponentProps<"div">
 export type ResponsiveSheetFooterProps = ComponentProps<"div">
 export type ResponsiveSheetCloseProps = DialogPrimitive.Close.Props
-
-const DEFAULT_CLOSE_ICON = (
-  <svg
-    aria-hidden="true"
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-  >
-    <path d="M18 6 6 18" />
-    <path d="m6 6 12 12" />
-  </svg>
-)
 
 function isResponsiveSheetSurface(
   value: string | null | undefined,
@@ -365,7 +351,7 @@ export function ResponsiveSheetContent({
               />
             }
           >
-            {closeIcon ?? DEFAULT_CLOSE_ICON}
+            {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
             <span className="sr-only">Close</span>
           </DrawerClose>
         ) : null}

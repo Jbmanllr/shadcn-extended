@@ -117,6 +117,72 @@ export function normalizeSurfaceKind(surface: string): SurfaceKind {
   return "native"
 }
 
+const ADAPTED_SURFACE_VARIANTS: Readonly<
+  Record<
+    `drawer:${EdgeDirection}` | `sheet:${EdgeDirection}`,
+    ResolvedSurfaceVariant<"drawer" | "sheet">
+  >
+> = Object.freeze({
+  "drawer:bottom": Object.freeze({
+    surface: "drawer",
+    edge: "bottom",
+    swipeDirection: "down",
+  } as const),
+  "drawer:top": Object.freeze({
+    surface: "drawer",
+    edge: "top",
+    swipeDirection: "up",
+  } as const),
+  "drawer:left": Object.freeze({
+    surface: "drawer",
+    edge: "left",
+    swipeDirection: "left",
+  } as const),
+  "drawer:right": Object.freeze({
+    surface: "drawer",
+    edge: "right",
+    swipeDirection: "right",
+  } as const),
+  "sheet:bottom": Object.freeze({
+    surface: "sheet",
+    edge: "bottom",
+  } as const),
+  "sheet:top": Object.freeze({
+    surface: "sheet",
+    edge: "top",
+  } as const),
+  "sheet:left": Object.freeze({
+    surface: "sheet",
+    edge: "left",
+  } as const),
+  "sheet:right": Object.freeze({
+    surface: "sheet",
+    edge: "right",
+  } as const),
+})
+
+/**
+ * Resolves an adapted `"drawer" | "sheet"` `SurfaceEntry` to a referentially
+ * stable frozen `ResolvedSurfaceVariant` using `defaultEdge` when no explicit
+ * edge is provided.
+ */
+export function resolveAdaptedSurfaceVariant(
+  entry: SurfaceEntry<"drawer" | "sheet">,
+  defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,
+): ResolvedSurfaceVariant<"drawer" | "sheet"> {
+  if (typeof entry === "string") {
+    return entry === "drawer"
+      ? ADAPTED_SURFACE_VARIANTS[`drawer:${defaultEdge.drawer}`]
+      : ADAPTED_SURFACE_VARIANTS[`sheet:${defaultEdge.sheet}`]
+  }
+  if (entry.surface === "drawer") {
+    return ADAPTED_SURFACE_VARIANTS[
+      `drawer:${entry.edge ?? defaultEdge.drawer}`
+    ]
+  }
+  return ADAPTED_SURFACE_VARIANTS[`sheet:${entry.edge ?? defaultEdge.sheet}`]
+}
+
 export function toDrawerSwipeDirection(
   edge: EdgeDirection,
 ): DrawerSwipeDirection {

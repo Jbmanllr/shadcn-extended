@@ -59,11 +59,10 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import {
-  toSheetSide,
-  type Breakpoint,
-  type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
+import type {
+  Breakpoint,
+  ResponsiveModalProp,
+  ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -458,7 +457,7 @@ function ResponsiveDialogContent({
   return (
     <ResponsiveSheetContentShell
       ref={ref}
-      edge={toSheetSide(edge)}
+      edge={edge}
       modal={state.modal}
       showCloseButton={resolveContentShowCloseButton(showCloseButton, "sheet")}
       innerDataSlot="responsive-dialog-inner"

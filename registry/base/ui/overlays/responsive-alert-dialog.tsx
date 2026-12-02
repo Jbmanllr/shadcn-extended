@@ -63,11 +63,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import {
-  toSheetSide,
-  type Breakpoint,
-  type ResponsiveInput,
-} from "@/lib/responsive-engine"
+import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayHandle,
@@ -532,7 +528,7 @@ function ResponsiveAlertDialogContent({
   return (
     <ResponsiveSheetContentShell
       ref={mergedPopupRef}
-      edge={toSheetSide(edge)}
+      edge={edge}
       modal={true}
       showCloseButton={false}
       innerDataSlot="responsive-alert-dialog-inner"

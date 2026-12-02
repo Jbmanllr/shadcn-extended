@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -42,13 +41,15 @@ import {
   type ActionSheetPopupState,
 } from "@/components/ui/responsive-action-sheet"
 import {
+  EMPTY_SNAP_POINTS_PROPS,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   hasVerticalDrawerInTable,
-  isDevEnvironment,
   isVerticalEdge,
   resolveSurfaceModal,
+  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
+  useDrawerSnapPointsGuard,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
@@ -63,16 +64,16 @@ import {
 import { useResponsiveConfig } from "@/components/ui/responsive-provider"
 import { Sheet } from "@/components/ui/sheet"
 import { useInputCapability } from "@/hooks/use-input-capability"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  InputCapability,
-  OverlayModalMode,
-  ResolvedSurfaceVariant,
-  ResponsiveConfig,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
-  SurfaceEntry,
+import {
+  resolveAdaptedSurfaceVariant,
+  type Breakpoint,
+  type InputCapability,
+  type OverlayModalMode,
+  type ResolvedSurfaceVariant,
+  type ResponsiveConfig,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
+  type SurfaceEntry,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveContextMenuSurface = "context-menu" | "drawer" | "sheet"
@@ -113,79 +114,6 @@ export type ResponsiveContextMenuPositioningProps = Pick<
 
 const MORE_VERTICAL_ICON = <MoreVerticalIcon aria-hidden="true" />
 
-const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
-  snapPoints: undefined,
-  snapPoint: undefined,
-  defaultSnapPoint: undefined,
-  onSnapPointChange: undefined,
-  snapToSequentialPoints: undefined,
-})
-
-type ContextMenuAdaptedVariantKey =
-  `drawer:${EdgeDirection}` | `sheet:${EdgeDirection}`
-
-const RESOLVED_ADAPTED_VARIANTS: Readonly<
-  Record<
-    ContextMenuAdaptedVariantKey,
-    ResolvedSurfaceVariant<"drawer" | "sheet">
-  >
-> = Object.freeze({
-  "drawer:bottom": Object.freeze({
-    surface: "drawer",
-    edge: "bottom",
-    swipeDirection: "down",
-  } as const),
-  "drawer:top": Object.freeze({
-    surface: "drawer",
-    edge: "top",
-    swipeDirection: "up",
-  } as const),
-  "drawer:left": Object.freeze({
-    surface: "drawer",
-    edge: "left",
-    swipeDirection: "left",
-  } as const),
-  "drawer:right": Object.freeze({
-    surface: "drawer",
-    edge: "right",
-    swipeDirection: "right",
-  } as const),
-  "sheet:bottom": Object.freeze({
-    surface: "sheet",
-    edge: "bottom",
-  } as const),
-  "sheet:top": Object.freeze({
-    surface: "sheet",
-    edge: "top",
-  } as const),
-  "sheet:left": Object.freeze({
-    surface: "sheet",
-    edge: "left",
-  } as const),
-  "sheet:right": Object.freeze({
-    surface: "sheet",
-    edge: "right",
-  } as const),
-})
-
-function resolveAdaptedVariant(
-  entry: Exclude<SurfaceEntry<ResponsiveContextMenuSurface>, "context-menu">,
-  defaultEdge: ResponsiveConfig["defaultEdge"],
-): ResolvedSurfaceVariant<"drawer" | "sheet"> {
-  if (typeof entry === "string") {
-    if (entry === "drawer") {
-      return RESOLVED_ADAPTED_VARIANTS[`drawer:${defaultEdge.drawer}`]
-    }
-    return RESOLVED_ADAPTED_VARIANTS[`sheet:${defaultEdge.sheet}`]
-  }
-  if (entry.surface === "drawer") {
-    return RESOLVED_ADAPTED_VARIANTS[
-      `drawer:${entry.edge ?? defaultEdge.drawer}`
-    ]
-  }
-  return RESOLVED_ADAPTED_VARIANTS[`sheet:${entry.edge ?? defaultEdge.sheet}`]
-}
-
 /**
  * Narrows `OverlayModalMode` for `@base-ui/react/context-menu` on the
  * `"context-menu"` Native Surface, where `"trap-focus"` maps to `true`.
@@ -214,7 +142,7 @@ export function resolveContextMenuSurface(
   if (effectiveCoarse === "context-menu") {
     return stage1
   }
-  return resolveAdaptedVariant(effectiveCoarse, defaultEdge)
+  return resolveAdaptedSurfaceVariant(effectiveCoarse, defaultEdge)
 }
 
 /**
@@ -228,42 +156,9 @@ export function resolveContextMenuFallbackSurface(
   defaultEdge: ResponsiveConfig["defaultEdge"],
 ): ResolvedSurfaceVariant<"drawer" | "sheet"> {
   if (coarseSurface !== undefined && coarseSurface !== "context-menu") {
-    return resolveAdaptedVariant(coarseSurface, defaultEdge)
+    return resolveAdaptedSurfaceVariant(coarseSurface, defaultEdge)
   }
-  return RESOLVED_ADAPTED_VARIANTS[`drawer:${defaultEdge.drawer}`]
-}
-
-function resolveVerticalSnapPointsForEdge(
-  drawerProps: ResponsiveContextMenuDrawerProps | undefined,
-  edge: EdgeDirection,
-  hasAnyVerticalDrawer: boolean,
-): DrawerSnapPointsConfig {
-  const hasConfiguredSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-
-  if (!hasConfiguredSnapPoints) {
-    return EMPTY_SNAP_POINTS_PROPS
-  }
-
-  if (isVerticalEdge(edge)) {
-    return {
-      snapPoints: drawerProps.snapPoints,
-      snapPoint: drawerProps.snapPoint,
-      defaultSnapPoint: drawerProps.defaultSnapPoint,
-      onSnapPointChange: drawerProps.onSnapPointChange,
-      snapToSequentialPoints: drawerProps.snapToSequentialPoints,
-    }
-  }
-
-  if (hasAnyVerticalDrawer && drawerProps.snapPoint === undefined) {
-    return {
-      ...EMPTY_SNAP_POINTS_PROPS,
-      defaultSnapPoint:
-        drawerProps.defaultSnapPoint ?? drawerProps.snapPoints[0],
-    }
-  }
-
-  return EMPTY_SNAP_POINTS_PROPS
+  return resolveAdaptedSurfaceVariant("drawer", defaultEdge)
 }
 
 interface ResponsiveContextMenuInternalState {
@@ -405,7 +300,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   )
   const mobileTriggerRef = useRef<HTMLElement | null>(null)
   const focusRestoreTargetRef = useRef<HTMLElement | null>(null)
-  const snapPointsWarnedRef = useRef(false)
 
   const surfaceRef = useRef<ResponsiveContextMenuSurface>("context-menu")
   const openSourceRef = useRef<ResponsiveContextMenuOpenSource>(
@@ -495,40 +389,22 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     true,
   )
 
+  const extraSnapSurfaces = useMemo(
+    () => [fallbackResolved] as const,
+    [fallbackResolved],
+  )
+  const drawerSnapPointsProps = useDrawerSnapPointsGuard(
+    drawerProps,
+    resolved,
+    compiled,
+    "ResponsiveContextMenu",
+    extraSnapSurfaces,
+  )
+
   const hasAnyVerticalDrawer =
     hasVerticalDrawerInTable(compiled) ||
     (fallbackResolved.surface === "drawer" &&
       isVerticalEdge(fallbackResolved.edge))
-
-  const hasConfiguredSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !hasConfiguredSnapPoints ||
-      hasAnyVerticalDrawer ||
-      snapPointsWarnedRef.current
-    ) {
-      return
-    }
-    snapPointsWarnedRef.current = true
-    console.warn(
-      '[shadcn-extended] ResponsiveContextMenu: `snapPoints` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Surface resolves to a vertical Drawer. `snapPoints` props have been ignored.',
-    )
-  }, [hasAnyVerticalDrawer, hasConfiguredSnapPoints])
-
-  const drawerSnapPointsProps = useMemo(
-    () =>
-      surface === "drawer" && edge !== undefined
-        ? resolveVerticalSnapPointsForEdge(
-            drawerProps,
-            edge,
-            hasAnyVerticalDrawer,
-          )
-        : EMPTY_SNAP_POINTS_PROPS,
-    [drawerProps, edge, hasAnyVerticalDrawer, surface],
-  )
 
   const fallbackSnapPointsProps = useMemo(
     () =>

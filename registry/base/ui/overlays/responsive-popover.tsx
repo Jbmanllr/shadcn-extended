@@ -43,6 +43,7 @@ import {
   isDevEnvironment,
   resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
+  useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
   useInlineTriggerRegistry,
   useMergedRefs,
@@ -263,50 +264,20 @@ export function ResponsivePopover<
     inlineTriggerIds,
   })
 
-  const resolvedPopoverAnchorId =
-    handle !== undefined && surface === "popover"
-      ? resolvePopoverAnchorTriggerId(
-          controller.triggerId,
-          handle.getTriggerIds(),
-          inlineTriggerIds,
-        )
-      : controller.triggerId
-
-  const canAnchorPopover =
-    handle === undefined ||
-    surface !== "popover" ||
-    resolvedPopoverAnchorId !== null
-
-  // Guard unanchored or missing-trigger opens on anchored "popover" Surface
-  // (including live Drawer/Sheet -> Popover resizes) post-commit so sibling
-  // detached triggers register before checking and Base UI never throws.
-  useEffect(() => {
-    if (handle === undefined || surface !== "popover" || !controller.open) {
-      return
-    }
-    const anchorId = resolvePopoverAnchorTriggerId(
-      controller.triggerId,
-      handle.getTriggerIds(),
-      inlineTriggerIds,
-    )
-    if (anchorId !== null) {
-      return
-    }
-    if (isDevEnvironment()) {
-      console.warn(
-        '[shadcn-extended] ResponsivePopover: Cannot open anchored "popover" Surface without a mounted trigger. Pass a mounted trigger id to `handle.open(triggerId)` or mount a single trigger as fallback; closing gracefully.',
-      )
-    }
-    closeOverlay()
-  }, [
-    closeOverlay,
-    controller.open,
-    controller.triggerId,
+  const {
+    resolvedAnchorTriggerId: resolvedPopoverAnchorId,
+    canAnchor: canAnchorPopover,
+  } = useAnchoredNativeTriggerGuard({
     handle,
-    handleSnapshot.triggerCount,
+    triggerCount: handleSnapshot.triggerCount,
+    isAnchoredSurface: surface === "popover",
+    open: controller.open,
+    triggerId: controller.triggerId,
     inlineTriggerIds,
-    surface,
-  ])
+    closeOverlay,
+    componentName: "ResponsivePopover",
+    surfaceName: "popover",
+  })
 
   const internalContextValue = useMemo<ResponsivePopoverInternalContextValue>(
     () => ({

@@ -93,6 +93,49 @@ function hasPreventBaseUIHandler(
   )
 }
 
+function createTriggerRefAssigner<T extends HTMLElement>(
+  ref: Ref<HTMLElement> | undefined,
+  mirrorRef?: RefObject<HTMLElement | null>,
+): (node: T | null) => (() => void) | undefined {
+  return (node) => {
+    if (mirrorRef !== undefined) {
+      mirrorRef.current = node
+    }
+    if (typeof ref === "function") {
+      const cleanup = ref(node)
+      if (typeof cleanup === "function") {
+        return () => {
+          if (mirrorRef !== undefined) {
+            mirrorRef.current = null
+          }
+          cleanup()
+        }
+      }
+      if (node !== null) {
+        return () => {
+          if (mirrorRef !== undefined) {
+            mirrorRef.current = null
+          }
+          ref(null)
+        }
+      }
+      return undefined
+    }
+    if (ref != null) {
+      ref.current = node
+      if (node !== null) {
+        return () => {
+          if (mirrorRef !== undefined) {
+            mirrorRef.current = null
+          }
+          ref.current = null
+        }
+      }
+    }
+    return undefined
+  }
+}
+
 interface HybridTooltipProviderContextValue {
   readonly delay: number | undefined
   readonly closeDelay: number | undefined
@@ -442,63 +485,13 @@ export function HybridTooltipTrigger<Payload = unknown>({
     }
   }, [staticInteractiveTarget, surface])
 
-  const assignPopoverRef = useCallback(
-    (node: HTMLElement | null) => {
-      triggerElementRef.current = node
-      if (typeof ref === "function") {
-        const cleanup = ref(node)
-        if (typeof cleanup === "function") {
-          return () => {
-            triggerElementRef.current = null
-            cleanup()
-          }
-        }
-        if (node !== null) {
-          return () => {
-            triggerElementRef.current = null
-            ref(null)
-          }
-        }
-        return undefined
-      }
-      if (ref != null) {
-        ref.current = node
-        if (node !== null) {
-          return () => {
-            triggerElementRef.current = null
-            ref.current = null
-          }
-        }
-      }
-      return undefined
-    },
+  const assignPopoverRef = useMemo(
+    () => createTriggerRefAssigner<HTMLElement>(ref, triggerElementRef),
     [ref],
   )
 
-  const assignTooltipRef = useCallback(
-    (node: HTMLButtonElement | null) => {
-      if (typeof ref === "function") {
-        const cleanup = ref(node)
-        if (typeof cleanup === "function") {
-          return cleanup
-        }
-        if (node !== null) {
-          return () => {
-            ref(null)
-          }
-        }
-        return undefined
-      }
-      if (ref != null) {
-        ref.current = node
-        if (node !== null) {
-          return () => {
-            ref.current = null
-          }
-        }
-      }
-      return undefined
-    },
+  const assignTooltipRef = useMemo(
+    () => createTriggerRefAssigner<HTMLButtonElement>(ref),
     [ref],
   )
 

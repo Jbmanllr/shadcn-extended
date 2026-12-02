@@ -49,6 +49,88 @@ export function isDevEnvironment(): boolean {
  *   trigger or lone mounted detached trigger; returns `null` when absent or
  *   ambiguous so anchored overlays close gracefully instead of letting Base UI throw.
  */
+export interface UseAnchoredNativeTriggerGuardOptions {
+  readonly handle:
+    { readonly getTriggerIds: () => readonly string[] } | undefined
+  readonly triggerCount: number
+  readonly isAnchoredSurface: boolean
+  readonly open: boolean
+  readonly triggerId: string | null | undefined
+  readonly inlineTriggerIds: readonly string[]
+  readonly closeOverlay: () => void
+  readonly componentName: string
+  readonly surfaceName: string
+}
+
+export interface AnchoredNativeTriggerGuardResult {
+  readonly resolvedAnchorTriggerId: string | null | undefined
+  readonly canAnchor: boolean
+}
+
+/**
+ * Guards unanchored or missing-trigger opens on anchored Native Surfaces
+ * (`"popover"`, `"dropdown"`, `"hover-card"`), including live Drawer/Sheet →
+ * Native Surface resizes. Checks post-commit so sibling detached triggers can
+ * register before deciding whether to close gracefully.
+ */
+export function useAnchoredNativeTriggerGuard({
+  handle,
+  triggerCount,
+  isAnchoredSurface,
+  open,
+  triggerId,
+  inlineTriggerIds,
+  closeOverlay,
+  componentName,
+  surfaceName,
+}: UseAnchoredNativeTriggerGuardOptions): AnchoredNativeTriggerGuardResult {
+  const resolvedAnchorTriggerId =
+    handle !== undefined && isAnchoredSurface
+      ? resolveAnchoredTriggerId(
+          triggerId,
+          handle.getTriggerIds(),
+          inlineTriggerIds,
+        )
+      : triggerId
+
+  const canAnchor =
+    handle === undefined ||
+    !isAnchoredSurface ||
+    resolvedAnchorTriggerId !== null
+
+  useEffect(() => {
+    if (handle === undefined || !isAnchoredSurface || !open) {
+      return
+    }
+    const anchorId = resolveAnchoredTriggerId(
+      triggerId,
+      handle.getTriggerIds(),
+      inlineTriggerIds,
+    )
+    if (anchorId !== null) {
+      return
+    }
+    if (isDevEnvironment()) {
+      console.warn(
+        `[shadcn-extended] ${componentName}: Cannot open anchored "${surfaceName}" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
+      )
+    }
+    closeOverlay()
+  }, [
+    closeOverlay,
+    componentName,
+    handle,
+    inlineTriggerIds,
+    isAnchoredSurface,
+    open,
+    surfaceName,
+    triggerCount,
+    triggerId,
+  ])
+
+  return { resolvedAnchorTriggerId, canAnchor }
+}
+
 export function resolveAnchoredTriggerId(
   requestedTriggerId: string | null | undefined,
   detachedTriggerIds: readonly string[],
@@ -166,7 +248,7 @@ export interface ResolvedDrawerSnapPointsResult {
   readonly shouldWarnNoVerticalDrawer: boolean
 }
 
-const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
+export const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
   snapPoints: undefined,
   snapPoint: undefined,
   defaultSnapPoint: undefined,
@@ -244,23 +326,76 @@ export function hasVerticalDrawerInTable<S extends string>(
   return false
 }
 
+function isVerticalDrawerVariant(
+  variant: ResolvedSurfaceVariant<string>,
+): boolean {
+  return (
+    variant.surface === "drawer" &&
+    "edge" in variant &&
+    isEdgeDirection(variant.edge) &&
+    isVerticalEdge(variant.edge)
+  )
+}
+
+/**
+ * Resolves `DrawerSnapPointsConfig` for a specific Drawer edge, preserving an
+ * uncontrolled `defaultSnapPoint` across vertical ↔ horizontal morphs when any
+ * vertical Drawer exists in the component's surface space.
+ */
+export function resolveVerticalSnapPointsForEdge(
+  drawerSnapConfig: DrawerSnapPointsConfig | undefined,
+  edge: EdgeDirection,
+  hasAnyVerticalDrawer: boolean,
+): DrawerSnapPointsConfig {
+  const hasConfiguredSnapPoints =
+    drawerSnapConfig?.snapPoints != null &&
+    drawerSnapConfig.snapPoints.length > 0
+
+  if (!hasConfiguredSnapPoints) {
+    return EMPTY_SNAP_POINTS_PROPS
+  }
+
+  if (isVerticalEdge(edge)) {
+    return {
+      snapPoints: drawerSnapConfig.snapPoints,
+      snapPoint: drawerSnapConfig.snapPoint,
+      defaultSnapPoint: drawerSnapConfig.defaultSnapPoint,
+      onSnapPointChange: drawerSnapConfig.onSnapPointChange,
+      snapToSequentialPoints: drawerSnapConfig.snapToSequentialPoints,
+    }
+  }
+
+  if (hasAnyVerticalDrawer && drawerSnapConfig.snapPoint === undefined) {
+    return {
+      ...EMPTY_SNAP_POINTS_PROPS,
+      defaultSnapPoint:
+        drawerSnapConfig.defaultSnapPoint ?? drawerSnapConfig.snapPoints[0],
+    }
+  }
+
+  return EMPTY_SNAP_POINTS_PROPS
+}
+
 /**
  * Pure vertical-only `snapPoints` guard:
  * - Forwards `snapPoints*` only when `resolved` is a vertical Drawer (`"bottom"` or `"top"`).
  * - Strips all `snapPoints*` props to `undefined` on horizontal Drawer edges or non-Drawer Surfaces.
  * - Flags `shouldWarnNoVerticalDrawer` only when `snapPoints` is non-empty and no configured
- *   Breakpoint in `compiled` resolves to a vertical Drawer edge.
+ *   Breakpoint in `compiled` (or optional Stage 2 `extraSurfaces`) resolves to a vertical Drawer edge.
  */
 export function resolveDrawerSnapPoints<S extends string>(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
   resolved: ResolvedSurfaceVariant<S>,
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+  extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
 ): ResolvedDrawerSnapPointsResult {
   const hasConfiguredSnapPoints =
     drawerSnapConfig?.snapPoints != null &&
     drawerSnapConfig.snapPoints.length > 0
 
-  const hasVertical = hasVerticalDrawerInTable(compiled)
+  const hasVertical =
+    hasVerticalDrawerInTable(compiled) ||
+    (extraSurfaces?.some(isVerticalDrawerVariant) ?? false)
 
   if (!hasConfiguredSnapPoints) {
     return {
@@ -270,11 +405,7 @@ export function resolveDrawerSnapPoints<S extends string>(
     }
   }
 
-  if (
-    resolved.surface === "drawer" &&
-    "edge" in resolved &&
-    isVerticalEdge(resolved.edge)
-  ) {
+  if (isVerticalDrawerVariant(resolved)) {
     return {
       snapPointsProps: {
         snapPoints: drawerSnapConfig.snapPoints,
@@ -297,16 +428,23 @@ export function resolveDrawerSnapPoints<S extends string>(
 
 /**
  * Emits a one-time development warning when `snapPoints` are configured on a
- * responsive overlay whose Breakpoint table never resolves to a vertical Drawer.
+ * responsive overlay whose Breakpoint table (plus optional Stage 2
+ * `extraSurfaces`) never resolves to a vertical Drawer.
  */
 export function useDrawerSnapPointsGuard<S extends string>(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
   resolved: ResolvedSurfaceVariant<S>,
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
   componentName = "ResponsiveOverlay",
+  extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
 ): DrawerSnapPointsConfig {
   const warnedRef = useRef(false)
-  const result = resolveDrawerSnapPoints(drawerSnapConfig, resolved, compiled)
+  const result = resolveDrawerSnapPoints(
+    drawerSnapConfig,
+    resolved,
+    compiled,
+    extraSurfaces,
+  )
 
   useEffect(() => {
     if (

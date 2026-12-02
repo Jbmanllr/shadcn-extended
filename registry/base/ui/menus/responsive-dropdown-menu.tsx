@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
   useMemo,
   type ComponentProps,
   type CSSProperties,
@@ -69,10 +68,10 @@ import {
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveOverlayProvider,
-  isDevEnvironment,
   resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
   toBooleanModal,
+  useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
   useInlineTriggerRegistry,
   useMergedRefs,
@@ -301,50 +300,20 @@ export function ResponsiveDropdownMenu<
   // (never on initial mount, preserving `defaultOpen`/`open={true}` submenus).
   useSafeDrilldownReset(drilldownController, surface)
 
-  const resolvedDropdownAnchorId =
-    handle !== undefined && surface === "dropdown"
-      ? resolveDropdownMenuAnchorTriggerId(
-          controller.triggerId,
-          handle.getTriggerIds(),
-          inlineTriggerIds,
-        )
-      : controller.triggerId
-
-  const canAnchorDropdown =
-    handle === undefined ||
-    surface !== "dropdown" ||
-    resolvedDropdownAnchorId !== null
-
-  // Guard unanchored or missing-trigger opens on anchored "dropdown" Surface
-  // (including live Drawer/Sheet -> Dropdown resizes) post-commit so sibling
-  // detached triggers register before checking and Base UI never throws.
-  useEffect(() => {
-    if (handle === undefined || surface !== "dropdown" || !controller.open) {
-      return
-    }
-    const anchorId = resolveDropdownMenuAnchorTriggerId(
-      controller.triggerId,
-      handle.getTriggerIds(),
-      inlineTriggerIds,
-    )
-    if (anchorId !== null) {
-      return
-    }
-    if (isDevEnvironment()) {
-      console.warn(
-        '[shadcn-extended] ResponsiveDropdownMenu: Cannot open anchored "dropdown" Surface without a mounted trigger. Pass a mounted trigger id to `handle.open(triggerId)` or mount a single trigger as fallback; closing gracefully.',
-      )
-    }
-    closeOverlay()
-  }, [
-    closeOverlay,
-    controller.open,
-    controller.triggerId,
+  const {
+    resolvedAnchorTriggerId: resolvedDropdownAnchorId,
+    canAnchor: canAnchorDropdown,
+  } = useAnchoredNativeTriggerGuard({
     handle,
-    handleSnapshot.triggerCount,
+    triggerCount: handleSnapshot.triggerCount,
+    isAnchoredSurface: surface === "dropdown",
+    open: controller.open,
+    triggerId: controller.triggerId,
     inlineTriggerIds,
-    surface,
-  ])
+    closeOverlay,
+    componentName: "ResponsiveDropdownMenu",
+    surfaceName: "dropdown",
+  })
 
   const handleDrawerOpenChange = useCallback(
     (

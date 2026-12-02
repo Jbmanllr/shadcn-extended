@@ -43,6 +43,7 @@ import {
 import {
   containsElementOfType,
   createOverlayChangeEventDetails,
+  EMPTY_SNAP_POINTS_PROPS,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   isDevEnvironment,
@@ -54,13 +55,16 @@ import {
   resolveAnchoredTriggerId,
   resolveDrawerSnapPoints,
   resolveSurfaceModal,
+  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
+  useAnchoredNativeTriggerGuard,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useTitleRegistry,
+  type AnchoredNativeTriggerGuardResult,
   type CreateOverlayChangeEventDetailsOptions,
   type DrawerSnapPoint,
   type DrawerSnapPointsConfig,
@@ -76,11 +80,13 @@ import {
   type SyntheticOverlayChangeEventDetails,
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
+  type UseAnchoredNativeTriggerGuardOptions,
 } from "@/lib/responsive-overlay-helpers"
 
 export {
   containsElementOfType,
   createOverlayChangeEventDetails,
+  EMPTY_SNAP_POINTS_PROPS,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   isDevEnvironment,
@@ -90,13 +96,16 @@ export {
   resolveAnchoredTriggerId,
   resolveDrawerSnapPoints,
   resolveSurfaceModal,
+  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
+  useAnchoredNativeTriggerGuard,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useTitleRegistry,
+  type AnchoredNativeTriggerGuardResult,
   type CreateOverlayChangeEventDetailsOptions,
   type DrawerSnapPoint,
   type DrawerSnapPointsConfig,
@@ -112,6 +121,7 @@ export {
   type SyntheticOverlayChangeEventDetails,
   type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
+  type UseAnchoredNativeTriggerGuardOptions,
 }
 
 export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
@@ -1248,7 +1258,7 @@ export function ResponsiveDrawerContentShell({
   )
 }
 
-const DEFAULT_CLOSE_ICON = (
+export const DEFAULT_OVERLAY_CLOSE_ICON = (
   <svg
     aria-hidden="true"
     viewBox="0 0 24 24"
@@ -1334,7 +1344,7 @@ export function ResponsiveNonModalSheetContent({
         />
       }
     >
-      {closeIcon ?? DEFAULT_CLOSE_ICON}
+      {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
       <span className="sr-only">{resolvedCloseLabel}</span>
     </DialogPrimitive.Close>
   ) : null

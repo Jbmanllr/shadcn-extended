@@ -39,7 +39,9 @@ import {
   isVerticalEdge,
   resolveAnchoredTriggerId,
   resolveOverlayTriggerSurface,
+  useAnchoredNativeTriggerGuard,
   useDetachedOverlayTrigger,
+  useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -73,16 +75,17 @@ import {
   useInputCapability,
   type InputCapability,
 } from "@/hooks/use-input-capability"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  OverlayModalMode,
-  ResolvedSurfaceVariant,
-  ResponsiveConfig,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
-  ResponsiveSurfaceMap,
-  SurfaceEntry,
+import {
+  resolveAdaptedSurfaceVariant,
+  type Breakpoint,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResolvedSurfaceVariant,
+  type ResponsiveConfig,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
+  type ResponsiveSurfaceMap,
+  type SurfaceEntry,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -139,57 +142,11 @@ const DEFAULT_DISABLED_ENTITY_TRIGGER_ELEMENT: ReactElement = (
 )
 const DEFAULT_LINK_TRIGGER_ELEMENT: ReactElement = <a />
 
-type HoverCardVariantKey =
-  | "hover-card"
-  | "popover"
-  | `drawer:${EdgeDirection}`
-  | `sheet:${EdgeDirection}`
+const RESOLVED_HOVER_CARD_NATIVE_VARIANT: ResolvedSurfaceVariant<"hover-card"> =
+  Object.freeze({ surface: "hover-card" } as const)
 
-const RESOLVED_HOVER_CARD_VARIANTS: Readonly<
-  Record<
-    HoverCardVariantKey,
-    ResolvedSurfaceVariant<ResponsiveHoverCardSurface>
-  >
-> = Object.freeze({
-  "hover-card": Object.freeze({ surface: "hover-card" } as const),
-  popover: Object.freeze({ surface: "popover" } as const),
-  "drawer:bottom": Object.freeze({
-    surface: "drawer",
-    edge: "bottom",
-    swipeDirection: "down",
-  } as const),
-  "drawer:top": Object.freeze({
-    surface: "drawer",
-    edge: "top",
-    swipeDirection: "up",
-  } as const),
-  "drawer:left": Object.freeze({
-    surface: "drawer",
-    edge: "left",
-    swipeDirection: "left",
-  } as const),
-  "drawer:right": Object.freeze({
-    surface: "drawer",
-    edge: "right",
-    swipeDirection: "right",
-  } as const),
-  "sheet:bottom": Object.freeze({
-    surface: "sheet",
-    edge: "bottom",
-  } as const),
-  "sheet:top": Object.freeze({
-    surface: "sheet",
-    edge: "top",
-  } as const),
-  "sheet:left": Object.freeze({
-    surface: "sheet",
-    edge: "left",
-  } as const),
-  "sheet:right": Object.freeze({
-    surface: "sheet",
-    edge: "right",
-  } as const),
-})
+const RESOLVED_POPOVER_VARIANT: ResolvedSurfaceVariant<"popover"> =
+  Object.freeze({ surface: "popover" } as const)
 
 function isResponsiveHoverCardSurface(
   value: string | null | undefined,
@@ -213,8 +170,7 @@ const DEFAULT_HOVER_CARD_EDGE: ResponsiveConfig["defaultEdge"] = Object.freeze({
  * - Stage 1 Drawer and Sheet Surfaces are never downgraded regardless of
  *   Input Capability or `coarseSurface`.
  * - Stage 2 applies strictly when Stage 1 yields `"hover-card"` and
- *   `inputCapability === "coarse"`, returning a frozen singleton from the
- *   10-entry resolved variant table.
+ *   `inputCapability === "coarse"`, returning a frozen singleton.
  */
 export function resolveHoverCardSurface(
   stage1: ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>,
@@ -227,23 +183,12 @@ export function resolveHoverCardSurface(
   }
 
   if (coarseSurface === "hover-card") {
-    return RESOLVED_HOVER_CARD_VARIANTS["hover-card"]
+    return RESOLVED_HOVER_CARD_NATIVE_VARIANT
   }
   if (coarseSurface === "popover") {
-    return RESOLVED_HOVER_CARD_VARIANTS.popover
+    return RESOLVED_POPOVER_VARIANT
   }
-  if (coarseSurface === "drawer") {
-    return RESOLVED_HOVER_CARD_VARIANTS[`drawer:${defaultEdge.drawer}`]
-  }
-  if (coarseSurface === "sheet") {
-    return RESOLVED_HOVER_CARD_VARIANTS[`sheet:${defaultEdge.sheet}`]
-  }
-  if (coarseSurface.surface === "drawer") {
-    const edge = coarseSurface.edge ?? defaultEdge.drawer
-    return RESOLVED_HOVER_CARD_VARIANTS[`drawer:${edge}`]
-  }
-  const edge = coarseSurface.edge ?? defaultEdge.sheet
-  return RESOLVED_HOVER_CARD_VARIANTS[`sheet:${edge}`]
+  return resolveAdaptedSurfaceVariant(coarseSurface, defaultEdge)
 }
 
 /**
@@ -261,19 +206,6 @@ export function resolveHoverCardAnchorTriggerId(
     detachedTriggerIds,
     inlineTriggerIds,
   )
-}
-
-function isVerticalDrawerCoarseSurface(
-  coarseSurface: ResponsiveHoverCardCoarseSurface,
-  defaultEdge: ResponsiveConfig["defaultEdge"],
-): boolean {
-  if (coarseSurface === "drawer") {
-    return isVerticalEdge(defaultEdge.drawer)
-  }
-  if (typeof coarseSurface === "object" && coarseSurface.surface === "drawer") {
-    return isVerticalEdge(coarseSurface.edge ?? defaultEdge.drawer)
-  }
-  return false
 }
 
 function isAnchorRenderElement(render: unknown): boolean {
@@ -443,7 +375,6 @@ function ResponsiveHoverCardRoot<
 
   const popupElementRef = useRef<HTMLDivElement | null>(null)
   const contentFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
-  const warnedNoVerticalDrawerRef = useRef(false)
 
   const transformResolved = useCallback(
     (stage1: ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>) =>
@@ -536,83 +467,38 @@ function ResponsiveHoverCardRoot<
   // space using `controller.compiled` so ResponsivePopover's single-entry map
   // never emits a false warning when a vertical Drawer exists on another tier
   // or `coarseSurface`.
-  const hasConfiguredSnapPoints =
-    drawerProps?.snapPoints != null && drawerProps.snapPoints.length > 0
-
-  let hasAnyVerticalDrawer = isVerticalDrawerCoarseSurface(
-    effectiveCoarseSurface,
-    config.defaultEdge,
+  const coarseResolvedVariant =
+    effectiveCoarseSurface === "hover-card" ||
+    effectiveCoarseSurface === "popover"
+      ? undefined
+      : resolveAdaptedSurfaceVariant(effectiveCoarseSurface, config.defaultEdge)
+  const extraSnapSurfaces = useMemo(
+    () =>
+      coarseResolvedVariant !== undefined ? [coarseResolvedVariant] : undefined,
+    [coarseResolvedVariant],
   )
-  if (!hasAnyVerticalDrawer) {
-    for (const variant of Object.values(compiled.table)) {
-      if (
-        variant.surface === "drawer" &&
-        "edge" in variant &&
-        isVerticalEdge(variant.edge)
-      ) {
-        hasAnyVerticalDrawer = true
-        break
-      }
-    }
-  }
+  useDrawerSnapPointsGuard(
+    drawerProps,
+    resolved,
+    compiled,
+    componentName,
+    extraSnapSurfaces,
+  )
 
-  useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      !hasConfiguredSnapPoints ||
-      hasAnyVerticalDrawer ||
-      warnedNoVerticalDrawerRef.current
-    ) {
-      return
-    }
-    warnedNoVerticalDrawerRef.current = true
-    console.warn(
-      `[shadcn-extended] ${componentName}: \`snapPoints\` is only supported on vertical Drawer edges ("bottom" or "top"), but no configured Breakpoint or \`coarseSurface\` resolves to a vertical Drawer. \`snapPoints\` props have been ignored.`,
-    )
-  }, [componentName, hasAnyVerticalDrawer, hasConfiguredSnapPoints])
-
-  const resolvedHoverCardAnchorId =
-    handle !== undefined && isHoverCardSurface
-      ? resolveHoverCardAnchorTriggerId(
-          controllerTriggerId,
-          handle.getTriggerIds(),
-          inlineTriggerIds,
-        )
-      : controllerTriggerId
-
-  const canAnchorHoverCard =
-    handle === undefined ||
-    !isHoverCardSurface ||
-    resolvedHoverCardAnchorId !== null
-
-  useEffect(() => {
-    if (handle === undefined || !isHoverCardSurface || !controllerOpen) {
-      return
-    }
-    const anchorId = resolveHoverCardAnchorTriggerId(
-      controllerTriggerId,
-      handle.getTriggerIds(),
-      inlineTriggerIds,
-    )
-    if (anchorId !== null) {
-      return
-    }
-    if (isDevEnvironment()) {
-      console.warn(
-        `[shadcn-extended] ${componentName}: Cannot open anchored "hover-card" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
-      )
-    }
-    closeOverlay()
-  }, [
+  const {
+    resolvedAnchorTriggerId: resolvedHoverCardAnchorId,
+    canAnchor: canAnchorHoverCard,
+  } = useAnchoredNativeTriggerGuard({
+    handle,
+    triggerCount: handleSnapshot.triggerCount,
+    isAnchoredSurface: isHoverCardSurface,
+    open: controllerOpen,
+    triggerId: controllerTriggerId,
+    inlineTriggerIds,
     closeOverlay,
     componentName,
-    controllerOpen,
-    controllerTriggerId,
-    handle,
-    handleSnapshot.triggerCount,
-    inlineTriggerIds,
-    isHoverCardSurface,
-  ])
+    surfaceName: "hover-card",
+  })
 
   const getFallbackTriggerElement = useCallback((): HTMLElement | null => {
     if (handle !== undefined) {
