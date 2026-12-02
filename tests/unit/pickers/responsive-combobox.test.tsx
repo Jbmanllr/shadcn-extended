@@ -303,7 +303,7 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(labelForHtml).toContain('id="framework-picker"')
     expect(labelForHtml).toContain('data-testid="pattern-a-trigger"')
     expect(labelForHtml).toContain('aria-invalid="true"')
-    expect(labelForHtml).toContain('aria-readonly="true"')
+    expect(labelForHtml).not.toContain("aria-readonly")
     expect(labelForHtml).toContain('data-readonly=""')
     expect(labelForHtml).toContain('data-slot="input-group-control"')
     // Selected value span is wired into aria-describedby alongside consumer helper-note.
@@ -361,10 +361,36 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(chipsHtml).toContain('id="frameworks-multi"')
     expect(chipsHtml).toContain('data-testid="chips-trigger"')
     expect(chipsHtml).toContain('aria-invalid="true"')
-    expect(chipsHtml).toContain('aria-readonly="true"')
+    expect(chipsHtml).toContain('data-readonly=""')
+    const chipsTriggerMatch = chipsHtml.match(
+      /<button[^>]*data-testid="chips-trigger"[^>]*>/,
+    )
+    expect(chipsTriggerMatch?.[0]).toBeTruthy()
+    expect(chipsTriggerMatch?.[0]).not.toContain("aria-readonly")
     // Default Chip removeLabel derives "Remove Vite" from string children.
     expect(chipsHtml).toContain('aria-label="Remove Vite"')
     expect(chipsHtml).toContain("after:-inset-2")
+
+    // ResponsiveComboboxTrigger omits invalid aria-readonly on Drawer and Sheet plain buttons.
+    for (const ssrBreakpoint of ["base", "sm"] as const) {
+      const triggerHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint={ssrBreakpoint}>
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            defaultValue="vite"
+            readOnly
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxTrigger data-testid="ro-trigger">
+              <ResponsiveComboboxValue placeholder="Select..." />
+            </ResponsiveComboboxTrigger>
+          </ResponsiveCombobox>
+        </ResponsiveProvider>,
+      )
+
+      expect(triggerHtml).toContain('data-readonly=""')
+      expect(triggerHtml).not.toContain("aria-readonly")
+    }
   })
 
   it("reserves right clearance in Sheet header without adding pb-2 override", () => {
