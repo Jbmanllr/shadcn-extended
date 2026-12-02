@@ -33,6 +33,7 @@ describe("verify-cli-install helpers", () => {
         "responsive-dropdown-menu",
         "responsive-popover",
         "responsive-sheet",
+        "faceted-filter",
         "responsive-combobox",
         "responsive-command",
         "responsive-context-menu",
@@ -51,7 +52,7 @@ describe("verify-cli-install helpers", () => {
         "responsive-navigation-menu",
       ]),
     )
-    expect(targets.overlays).toHaveLength(20)
+    expect(targets.overlays).toHaveLength(21)
     expect(targets.overlays).not.toContain("responsive-overlay")
     expect(targets.overlays).not.toContain("responsive-action-sheet")
     expect(targets.overlays).not.toContain("responsive-picker-frame")
@@ -98,7 +99,7 @@ describe("verify-cli-install helpers", () => {
       ...targets.hooks,
       ...targets.demos,
     ])
-    expect(targets.allTargetNames).toHaveLength(44)
+    expect(targets.allTargetNames).toHaveLength(45)
   })
 
   it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {

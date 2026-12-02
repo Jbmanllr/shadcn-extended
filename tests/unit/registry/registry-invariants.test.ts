@@ -110,6 +110,32 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     const registry = assembleRegistryObject()
     expect(validateCapabilityIsolation(registry.items)).toEqual([])
 
+    const itemsByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemsByName.set(item.name, item)
+      }
+    }
+    const facetedGraph = resolveTransitiveRegistryGraph(
+      "faceted-filter",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(facetedGraph.found).toBe(true)
+    expect(facetedGraph.registryDependencies.has("facet-items")).toBe(true)
+    expect(facetedGraph.registryDependencies.has("popover")).toBe(true)
+    expect(facetedGraph.registryDependencies.has("drawer")).toBe(false)
+    expect(facetedGraph.registryDependencies.has("sheet")).toBe(false)
+    expect(facetedGraph.registryDependencies.has("responsive-overlay")).toBe(
+      false,
+    )
+    expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
+      false,
+    )
+    expect(
+      facetedGraph.registryDependencies.has("responsive-filters-context"),
+    ).toBe(false)
+
     const leakyItems = [
       {
         name: "responsive-faceted-filter",
@@ -182,9 +208,42 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       ),
     ).toBe(true)
 
-    const itemsByName = new Map(
-      registry.items.map((item) => [String(item.name), item]),
-    )
+    const poisonedFacetedFilter = [
+      {
+        name: "faceted-filter",
+        dependencies: ["@tanstack/react-query", "swr"],
+        registryDependencies: [
+          "drawer",
+          "sheet",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/selection-commit",
+          "Jbmanllr/shadcn-extended/responsive-filters-context",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+          "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+        ],
+      },
+    ]
+
+    const ffErrors = validateCapabilityIsolation(poisonedFacetedFilter)
+    for (const forbidden of [
+      "drawer",
+      "sheet",
+      "responsive-overlay",
+      "selection-commit",
+      "responsive-filters-context",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+      "@tanstack/react-query",
+      "swr",
+    ]) {
+      expect(
+        ffErrors.some(
+          (e) => e.includes("faceted-filter") && e.includes(forbidden),
+        ),
+        `Expected faceted-filter isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+
     const virtualHookGraph = resolveTransitiveRegistryGraph(
       "use-virtual-facet-list",
       itemsByName,
