@@ -63,7 +63,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (22 Items)
+## Tier 2 Registry Catalog (23 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -75,6 +75,10 @@
 - `responsive-context-menu`: 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and `responsive-action-sheet` reuse (zero `dropdown-menu`).
 - `responsive-faceted-filter`: State-agnostic standalone or hub-aggregated faceted filter (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()` and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`).
 - `responsive-filters`: State-agnostic multi-facet filter hub (`"bar" | "drawer" | "sheet"`) with atomic **Staged Draft**, nested Base UI Drawers, single-portal Sheet drill-down, `ResponsiveFiltersItem`, and optional embedded `ResponsiveCommand` composition.
+
+### Public Hooks (`registry:hook`)
+
+- `use-virtual-facet-list`: Opt-in, zero-dependency virtualization hook (`useVirtualFacetList`) for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, `ResizeObserver`, passive scroll listeners, and `@tanstack/react-virtual`-compatible ergonomics (depends only on `facet-items`).
 
 ### Runnable Demos (`registry:component`)
 

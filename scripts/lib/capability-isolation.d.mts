@@ -1,5 +1,6 @@
 export interface RegistryItemLike {
   readonly name?: unknown
+  readonly type?: unknown
   readonly dependencies?: readonly string[] | undefined
   readonly devDependencies?: readonly string[] | undefined
   readonly registryDependencies?: readonly string[] | undefined
@@ -14,6 +15,7 @@ export interface RegistryItemLike {
 
 export interface CapabilityIsolationRule {
   readonly forbiddenTransitiveRegistryDeps?: readonly string[] | undefined
+  readonly forbiddenTransitiveRegistryTypes?: readonly string[] | undefined
   readonly forbiddenTransitivePackages?: readonly string[] | undefined
   readonly forbiddenDirectPackages?: readonly string[] | undefined
 }

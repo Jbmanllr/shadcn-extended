@@ -65,6 +65,8 @@ const TIER2_PUBLIC_OVERLAYS = [
   "responsive-filters",
 ] as const
 
+const TIER2_PUBLIC_HOOKS = ["use-virtual-facet-list"] as const
+
 const TIER2_DEMOS = [
   "responsive-combobox-demo",
   "responsive-command-demo",
@@ -79,6 +81,7 @@ const TIER2_DEMOS = [
 const ALL_TIER2_ITEMS = [
   ...TIER2_INTERNAL_ITEMS,
   ...TIER2_PUBLIC_OVERLAYS,
+  ...TIER2_PUBLIC_HOOKS,
   ...TIER2_DEMOS,
 ] as const
 
@@ -275,7 +278,7 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
     expect(selectDoc).toContain("ResponsiveCombobox")
   })
 
-  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 22 Tier 2 registry items", () => {
+  it("publishes public/llms.txt indexing all 8 Tier 2 component docs and all 23 Tier 2 registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     const content = fs.readFileSync(llmsPath, "utf8")
 
