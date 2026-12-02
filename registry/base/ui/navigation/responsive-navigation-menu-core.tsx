@@ -140,10 +140,6 @@ const EMPTY_NAV_PROPS: NavigationLandmarkProps = Object.freeze({})
 
 export interface NavigationDrilldownStrategy {
   readonly controller: ActionSheetDrilldownController
-  readonly SurfaceReset: ComponentType<{
-    readonly controller: ActionSheetDrilldownController
-    readonly surface: ResponsiveNavigationMenuSurface
-  }>
   readonly SheetBody: ComponentType<{
     readonly controller: ActionSheetDrilldownController
     readonly body: ReactNode
@@ -628,14 +624,6 @@ export function TopLevelNavigationMenuRoot<
     [effectiveOpen, effectiveValue],
   )
 
-  const drilldownResetNode =
-    drilldown !== null ? (
-      <drilldown.SurfaceReset
-        controller={drilldown.controller}
-        surface={surface}
-      />
-    ) : null
-
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
     const hasCustomPositioner = containsElementOfType(
@@ -705,7 +693,6 @@ export function TopLevelNavigationMenuRoot<
     <NavigationLandmarkPropsContext value={navProps}>
       <ResponsiveNavigationMenuStaticContext value={staticContextValue}>
         <ResponsiveNavigationMenuStateContext value={stateContextValue}>
-          {drilldownResetNode}
           {rootContent}
         </ResponsiveNavigationMenuStateContext>
       </ResponsiveNavigationMenuStaticContext>

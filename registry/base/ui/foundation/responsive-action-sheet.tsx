@@ -34,6 +34,7 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  createOverlayChangeEventDetails,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
@@ -41,7 +42,9 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useTitleRegistry,
+  type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
+  type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import {
   SheetClose,
@@ -74,6 +77,7 @@ import {
   useActionSheetRovingTabIndex,
   ActionSheetList,
   ActionSheetGroupContext,
+  type ActionSheetListProps,
 } from "@/components/ui/responsive-action-sheet-items"
 
 const CHEVRON_RIGHT_ICON = (
@@ -91,7 +95,6 @@ export {
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
   type UseMenuAdaptedOpenChangeHandlersOptions,
-  useSafeDrilldownReset,
   type UseNestedDrawerFinalFocusOptions,
   useNestedDrawerFinalFocus,
   type ResponsiveMenuState,
@@ -112,18 +115,23 @@ export {
   ActionSheetDrilldownProvider,
 } from "@/components/ui/responsive-action-sheet-core"
 export {
+  type ActionSheetListState,
   type ActionSheetListProps,
   ActionSheetList,
+  type ActionSheetGroupState,
   type ActionSheetGroupProps,
   ActionSheetGroup,
+  type ActionSheetLabelState,
   type ActionSheetLabelProps,
   ActionSheetLabel,
   type ActionSheetItemState,
   type ActionSheetItemProps,
   ActionSheetItem,
+  type ActionSheetItemChangeEventDetails,
   type ActionSheetSelectableItemState,
   type ActionSheetCheckboxItemProps,
   ActionSheetCheckboxItem,
+  type ActionSheetRadioGroupState,
   type ActionSheetRadioGroupProps,
   ActionSheetRadioGroup,
   type ActionSheetRadioItemProps,
@@ -142,7 +150,7 @@ export interface ActionSheetSubHeaderProps extends Omit<
   readonly title?: ReactNode | undefined
   readonly titleId?: string | undefined
   readonly backLabel?: string | undefined
-  readonly onBack?: (() => void) | undefined
+  readonly onBack?: ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
   readonly backButtonRef?: Ref<HTMLButtonElement> | undefined
   readonly trailingActions?: ReactNode | undefined
   readonly clearSheetCloseButton?: boolean | undefined
@@ -239,6 +247,20 @@ interface ActionSheetSubStateValue {
   readonly capturedTitle: string
 }
 
+export type ActionSheetSubChangeEventReason =
+  | "trigger-press"
+  | "close-press"
+  | "escape-key"
+  | "close-watcher"
+  | "outside-press"
+  | "item-press"
+  | "imperative-action"
+  | "none"
+
+export type ActionSheetSubChangeEventDetails =
+  | DrawerPrimitive.Root.ChangeEventDetails
+  | SyntheticOverlayChangeEventDetails<ActionSheetSubChangeEventReason>
+
 interface ActionSheetSubActionsValue {
   readonly setCapturedTitle: (title: string) => void
   readonly setTriggerElement: (element: HTMLElement | null) => void
@@ -246,8 +268,9 @@ interface ActionSheetSubActionsValue {
   readonly openSub: (
     capturedLabel: string,
     triggerElement: HTMLElement | null,
+    nativeEvent?: Event,
   ) => void
-  readonly closeSub: () => void
+  readonly closeSub: (eventDetails?: ActionSheetSubChangeEventDetails) => void
 }
 
 interface ActionSheetSubMetaValue {
@@ -302,7 +325,9 @@ export interface ActionSheetSubProps {
   readonly defaultOpen?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly loopFocus?: boolean | undefined
-  readonly onOpenChange?: ((open: boolean) => void) | undefined
+  readonly onOpenChange?:
+    | ((open: boolean, eventDetails: ActionSheetSubChangeEventDetails) => void)
+    | undefined
   readonly children: ReactNode
 }
 
@@ -368,14 +393,18 @@ export function ActionSheetSub({
   const getTriggerElement = useCallback(() => triggerElementRef.current, [])
 
   const handleDrawerOpenChange = useCallback(
-    (nextOpen: boolean) => {
+    (nextOpen: boolean, eventDetails: ActionSheetSubChangeEventDetails) => {
       if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      onOpenChangeRef.current?.(nextOpen, eventDetails)
+      if (eventDetails.isCanceled) {
         return
       }
       if (!isControlled) {
         setUncontrolledDrawerOpen(nextOpen)
       }
-      onOpenChangeRef.current?.(nextOpen)
     },
     [disabled, isControlled],
   )
@@ -433,9 +462,14 @@ export function ActionSheetSub({
       id: subId,
       title: resolveSheetEntryTitle(),
       triggerElement: triggerElementRef.current,
+      onBeforeClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
+        onOpenChangeRef.current?.(
+          false,
+          closeDetails as ActionSheetSubChangeEventDetails,
+        )
+      },
       onAfterClose: () => {
         setSheetDefaultDismissed(true)
-        onOpenChangeRef.current?.(false)
       },
     })
   }, [
@@ -465,8 +499,11 @@ export function ActionSheetSub({
         id: subId,
         title: resolveSheetEntryTitle(),
         triggerElement: triggerElementRef.current,
-        onRequestClose: () => {
-          onOpenChangeRef.current?.(false)
+        onRequestClose: (closeDetails: ResponsiveOverlayChangeEventDetails) => {
+          onOpenChangeRef.current?.(
+            false,
+            closeDetails as ActionSheetSubChangeEventDetails,
+          )
         },
       })
     } else if ((!openProp || disabled) && sheetInPath) {
@@ -485,13 +522,22 @@ export function ActionSheetSub({
   ])
 
   const openSub = useCallback(
-    (capturedLabel: string, triggerElement: HTMLElement | null) => {
+    (
+      capturedLabel: string,
+      triggerElement: HTMLElement | null,
+      nativeEvent?: Event,
+    ) => {
       if (disabled) {
         return
       }
+      const eventDetails = createOverlayChangeEventDetails({
+        reason: "trigger-press",
+        event: nativeEvent,
+        trigger: triggerElement ?? undefined,
+      })
       if (resolvedSurface === "sheet") {
-        if (isControlled) {
-          onOpenChangeRef.current?.(true)
+        onOpenChangeRef.current?.(true, eventDetails)
+        if (isControlled || eventDetails.isCanceled) {
           return
         }
         const entryTitle =
@@ -502,15 +548,21 @@ export function ActionSheetSub({
           id: subId,
           title: entryTitle,
           triggerElement,
+          onBeforeClose: (
+            closeDetails: ResponsiveOverlayChangeEventDetails,
+          ) => {
+            onOpenChangeRef.current?.(
+              false,
+              closeDetails as ActionSheetSubChangeEventDetails,
+            )
+          },
           onAfterClose: () => {
             setSheetDefaultDismissed(true)
-            onOpenChangeRef.current?.(false)
           },
         })
-        onOpenChangeRef.current?.(true)
         return
       }
-      handleDrawerOpenChange(true)
+      handleDrawerOpenChange(true, eventDetails)
     },
     [
       disabled,
@@ -522,17 +574,23 @@ export function ActionSheetSub({
     ],
   )
 
-  const closeSub = useCallback(() => {
-    if (resolvedSurface === "sheet") {
-      if (isControlled) {
-        onOpenChangeRef.current?.(false)
+  const closeSub = useCallback(
+    (eventDetails?: ActionSheetSubChangeEventDetails) => {
+      const closeDetails =
+        eventDetails ??
+        createOverlayChangeEventDetails({ reason: "close-press" })
+      if (resolvedSurface === "sheet") {
+        if (isControlled) {
+          onOpenChangeRef.current?.(false, closeDetails)
+          return
+        }
+        drilldownPop?.(closeDetails)
         return
       }
-      drilldownPop?.()
-      return
-    }
-    handleDrawerOpenChange(false)
-  }, [drilldownPop, handleDrawerOpenChange, isControlled, resolvedSurface])
+      handleDrawerOpenChange(false, closeDetails)
+    },
+    [drilldownPop, handleDrawerOpenChange, isControlled, resolvedSurface],
+  )
 
   const subOpen =
     resolvedSurface === "sheet"
@@ -623,8 +681,13 @@ const ACTION_SHEET_SUB_TRIGGER_STATE_MAPPING = {
 
 export interface ActionSheetSubTriggerProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSubTriggerState>,
-  "type" | "disabled"
+  "type" | "disabled" | "className" | "style"
 > {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetSubTriggerState) => CSSProperties | undefined)
+    | undefined
   readonly inset?: boolean | undefined
   readonly disabled?: boolean | undefined
 }
@@ -650,6 +713,7 @@ interface ActionSheetSheetSubTriggerProps extends Omit<
 function ActionSheetSheetSubTrigger({
   render,
   className,
+  style,
   children,
   open,
   disabled,
@@ -697,6 +761,7 @@ function ActionSheetSheetSubTrigger({
             ? 0
             : undefined,
       className: cn(ACTION_SHEET_ROW_BASE_CLASS, className),
+      style: typeof style === "function" ? style(state) : style,
       ...defaultButtonProps,
       ...props,
       onClick,
@@ -752,7 +817,7 @@ export function ActionSheetSubTrigger({
     onClick?.(event)
 
     if (subMeta.surface === "sheet") {
-      openSub(label, event.currentTarget)
+      openSub(label, event.currentTarget, event.nativeEvent)
     }
   }
 
@@ -770,7 +835,7 @@ export function ActionSheetSubTrigger({
       event.preventDefault()
       const label = event.currentTarget.textContent?.trim() ?? ""
       setCapturedTitle(label)
-      openSub(label, event.currentTarget)
+      openSub(label, event.currentTarget, event.nativeEvent)
       return
     }
 
@@ -847,10 +912,20 @@ export function ActionSheetSubTrigger({
   )
 }
 
+export interface ActionSheetSubContentState {
+  readonly open: boolean
+  readonly nested: boolean
+}
+
 export interface ActionSheetSubContentProps extends Omit<
-  ComponentProps<"div">,
-  "title"
+  useRender.ComponentProps<"div", ActionSheetSubContentState>,
+  "title" | "className" | "style"
 > {
+  readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: ActionSheetSubContentState) => CSSProperties | undefined)
+    | undefined
   readonly title?: ReactNode | undefined
   readonly backLabel?: string | undefined
   readonly loopFocus?: boolean | undefined
@@ -858,7 +933,9 @@ export interface ActionSheetSubContentProps extends Omit<
 }
 
 export function ActionSheetSubContent({
+  render,
   className,
+  style,
   children,
   title: titleProp,
   backLabel = "Back",
@@ -893,10 +970,13 @@ export function ActionSheetSubContent({
       return false
     }
     closingAllRef.current = true
+    const itemCloseDetails = createOverlayChangeEventDetails({
+      reason: "item-press",
+    })
     if (subSurface === "sheet") {
-      drilldownReset?.()
+      drilldownReset?.(itemCloseDetails)
     } else {
-      closeSub()
+      closeSub(itemCloseDetails)
     }
     return true
   }, [closeSub, drilldownReset, parentCloseAll, subSurface])
@@ -916,9 +996,27 @@ export function ActionSheetSubContent({
     [setBackButtonElement, subId],
   )
 
+  const handleSheetBackClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      closeSub(
+        createOverlayChangeEventDetails({
+          reason: "close-press",
+          event: event.nativeEvent,
+          trigger: event.currentTarget,
+        }),
+      )
+    },
+    [closeSub],
+  )
+
   const handleSubContainerKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.defaultPrevented || isEditableElement(event.target)) {
+      if (
+        event.defaultPrevented ||
+        !(event.target instanceof Node) ||
+        !event.currentTarget.contains(event.target) ||
+        isEditableElement(event.target)
+      ) {
         return
       }
 
@@ -929,7 +1027,12 @@ export function ActionSheetSubContent({
       if (event.key === closeKey) {
         event.preventDefault()
         event.stopPropagation()
-        closeSub()
+        closeSub(
+          createOverlayChangeEventDetails({
+            reason: "escape-key",
+            event: event.nativeEvent,
+          }),
+        )
         return
       }
 
@@ -974,6 +1077,11 @@ export function ActionSheetSubContent({
   const resolvedLoopFocus =
     loopFocusProp ?? subMeta.loopFocus ?? menuContext?.state.loopFocus
 
+  const subContentState: Readonly<Record<string, unknown>> = {
+    open: subState.open,
+    nested: true,
+  }
+
   if (subSurface === "drawer") {
     return (
       <ResponsiveDrawerContentShell
@@ -1004,6 +1112,9 @@ export function ActionSheetSubContent({
               <ActionSheetList
                 aria-labelledby={titleId}
                 loopFocus={resolvedLoopFocus}
+                render={render as ActionSheetListProps["render"]}
+                renderState={subContentState}
+                style={style as ActionSheetListProps["style"]}
                 className={cn("p-2", className)}
                 {...props}
               >
@@ -1046,13 +1157,16 @@ export function ActionSheetSubContent({
           title={resolvedTitle}
           titleId={titleId}
           backLabel={backLabel}
-          onBack={closeSub}
+          onBack={handleSheetBackClick}
           backButtonRef={attachSheetBackButtonRef}
         />
         <ResponsiveOverlayBody dataSlot="action-sheet-sub-body">
           <ActionSheetList
             aria-labelledby={titleId}
             loopFocus={resolvedLoopFocus}
+            render={render as ActionSheetListProps["render"]}
+            renderState={subContentState}
+            style={style as ActionSheetListProps["style"]}
             className={cn("p-2", className)}
             {...props}
           >

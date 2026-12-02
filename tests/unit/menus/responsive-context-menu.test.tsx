@@ -465,8 +465,7 @@ describe("ResponsiveContextMenu SSR", () => {
       </ResponsiveOverlayProvider>,
     )
 
-    expect(closeHtml).toMatch(
-      /<span[^>]*data-slot="responsive-context-menu-close"[^>]*role="button"[^>]*tabindex="0"[^>]*>Dismiss<\/span>/,
-    )
+    // Close renders null inside native role="menu" on "context-menu"
+    expect(closeHtml).toBe("")
   })
 })
