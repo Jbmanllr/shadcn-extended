@@ -477,4 +477,125 @@ describe("keyboard-shortcut-store", () => {
     expect(optPHandler).toHaveBeenCalledTimes(1)
     unsubOptP()
   })
+
+  it("matches mod+k and ctrl+k on Russian, Greek, and Arabic layouts while preserving Latin layouts and raw fallback candidates", () => {
+    // Non-Latin modified events resolve via event.code under metaKey / ctrlKey / altKey.
+    expect(
+      normalizeKeyboardEvent({
+        key: "л",
+        code: "KeyK",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+k")
+    expect(
+      normalizeKeyboardEvent({
+        key: "л",
+        code: "KeyK",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("ctrl+k")
+    expect(
+      normalizeKeyboardEvent({
+        key: "κ",
+        code: "KeyK",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+k")
+    expect(
+      normalizeKeyboardEvent({
+        key: "ن",
+        code: "KeyK",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("ctrl+k")
+    expect(
+      normalizeKeyboardEvent({
+        key: "Л",
+        code: "KeyK",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: true,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+shift+k")
+    expect(
+      normalizeKeyboardEvent({
+        key: "Dead",
+        code: "KeyE",
+        ctrlKey: true,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("ctrl+e")
+
+    // Latin layout resolution (e.g. AZERTY "a" on physical KeyQ) stays keyed by event.key, not event.code.
+    expect(
+      normalizeKeyboardEvent({
+        key: "a",
+        code: "KeyQ",
+        ctrlKey: false,
+        metaKey: true,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("meta+a")
+
+    // Unmodified non-Latin keys do not remap to Latin physical keys.
+    expect(
+      normalizeKeyboardEvent({
+        key: "л",
+        code: "KeyK",
+        ctrlKey: false,
+        metaKey: false,
+        altKey: false,
+        shiftKey: false,
+      } as unknown as KeyboardEvent),
+    ).toBe("л")
+
+    // subscribeCommandShortcut dispatches mod+k on macOS across Russian, Greek, and Arabic layouts.
+    const fakeMac = createFakeWindow()
+    vi.stubGlobal("window", fakeMac.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const macModK = vi.fn()
+    const unsubMacModK = subscribeCommandShortcut("mod+k", macModK)
+    fakeMac.dispatchKeyDown({ key: "л", code: "KeyK", metaKey: true })
+    fakeMac.dispatchKeyDown({ key: "κ", code: "KeyK", metaKey: true })
+    fakeMac.dispatchKeyDown({ key: "ن", code: "KeyK", metaKey: true })
+    expect(macModK).toHaveBeenCalledTimes(3)
+    unsubMacModK()
+
+    // Raw non-Latin fallback candidate still matches when explicitly subscribed.
+    const rawCyrillic = vi.fn()
+    const unsubRaw = subscribeCommandShortcut("mod+л", rawCyrillic)
+    fakeMac.dispatchKeyDown({ key: "л", code: "KeyK", metaKey: true })
+    expect(rawCyrillic).toHaveBeenCalledTimes(1)
+    unsubRaw()
+
+    // Non-Apple platform dispatches mod+k and ctrl+k across Russian, Greek, and Arabic layouts.
+    const fakeLinux = createFakeWindow()
+    vi.stubGlobal("window", fakeLinux.win)
+    vi.stubGlobal("navigator", { platform: "Linux x86_64" })
+
+    const linuxCtrlK = vi.fn()
+    const unsubLinux = subscribeCommandShortcut("mod+k", linuxCtrlK)
+    fakeLinux.dispatchKeyDown({ key: "л", code: "KeyK", ctrlKey: true })
+    fakeLinux.dispatchKeyDown({ key: "κ", code: "KeyK", ctrlKey: true })
+    fakeLinux.dispatchKeyDown({ key: "ن", code: "KeyK", ctrlKey: true })
+    expect(linuxCtrlK).toHaveBeenCalledTimes(3)
+    unsubLinux()
+  })
 })

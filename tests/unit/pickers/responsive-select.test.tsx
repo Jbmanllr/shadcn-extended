@@ -582,4 +582,78 @@ describe("ResponsiveSelect audit fixes", () => {
     )
     expect(withHoverHtml).toContain("hover:bg-accent/60")
   })
+
+  it("matches stock SelectTrigger small-size radius token on adapted Surfaces", () => {
+    const nativeHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect responsive={{ base: "select" }}>
+          <ResponsiveSelectTrigger size="sm" aria-label="Small native">
+            <ResponsiveSelectValue placeholder="Pick" />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+    const adaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect responsive={{ base: "drawer" }}>
+          <ResponsiveSelectTrigger size="sm" aria-label="Small drawer">
+            <ResponsiveSelectValue placeholder="Pick" />
+          </ResponsiveSelectTrigger>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(nativeHtml).toContain(
+      "data-[size=sm]:rounded-[min(var(--radius-md),10px)]",
+    )
+    expect(adaptedHtml).toContain(
+      "data-[size=sm]:rounded-[min(var(--radius-md),10px)]",
+    )
+    expect(adaptedHtml).not.toContain("data-[size=sm]:rounded-md")
+  })
+
+  it("exposes cross-Surface render contracts on ResponsiveSelectContent and ResponsiveSelectTrigger", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect responsive={{ base: "drawer" }} defaultValue="a">
+          <ResponsiveSelectTrigger
+            aria-label="Custom trigger"
+            render={(props, state) => {
+              expectTypeOf(state).toEqualTypeOf<{
+                open: boolean
+                disabled: boolean
+              }>()
+              return (
+                <button
+                  {...props}
+                  data-open-state={String(state.open)}
+                  data-disabled-state={String(state.disabled)}
+                />
+              )
+            }}
+          >
+            <ResponsiveSelectValue placeholder="Pick" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent
+            render={(props, state) => {
+              expectTypeOf(state.open).toEqualTypeOf<boolean>()
+              expectTypeOf(state.transitionStatus).toExtend<
+                "starting" | "ending" | "idle" | undefined
+              >()
+              return (
+                <section {...props} data-content-open={String(state.open)} />
+              )
+            }}
+          >
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectItem value="a">Alpha</ResponsiveSelectItem>
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('data-open-state="false"')
+    expect(html).toContain('data-disabled-state="false"')
+  })
 })

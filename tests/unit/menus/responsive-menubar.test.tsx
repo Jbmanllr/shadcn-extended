@@ -288,5 +288,21 @@ describe("ResponsiveMenubar SSR", () => {
     expect(adaptedPartsHtml).toMatch(
       /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
     )
+
+    const nativeMenubarContext: ResponsiveOverlayContextValue<"menubar"> = {
+      ...sheetContext,
+      state: {
+        ...sheetContext.state,
+        resolved: { surface: "menubar" },
+        surface: "menubar",
+        edge: undefined,
+      },
+    }
+    const nativeCloseHtml = renderToString(
+      <ResponsiveOverlayProvider value={nativeMenubarContext}>
+        <ResponsiveMenubarClose>Dismiss</ResponsiveMenubarClose>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(nativeCloseHtml).toBe("")
   })
 })
