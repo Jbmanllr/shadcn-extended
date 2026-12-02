@@ -22,42 +22,21 @@ import { Button } from "@/components/ui/button"
 import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
-  FacetedFilterViewportContext,
-  isFacetValueValidForBounds,
-  normalizeFacetSelectionBounds,
-  toFacetValuesArray,
   useFacetedFilter,
   useFacetedFilterInternal,
   useIsomorphicLayoutEffect,
   type FacetedFilterActions,
   type FacetedFilterAdapter,
   type FacetedFilterContextValue,
-  type FacetedFilterCoreActions,
-  type FacetedFilterCoreProps,
-  type FacetedFilterHighlightListener,
-  type FacetedFilterInternalActions,
-  type FacetedFilterInternalContextValue,
-  type FacetedFilterInternalMeta,
-  type FacetedFilterInternalState,
-  type FacetedFilterItemLock,
   type FacetedFilterOpenChangeDetails,
-  type FacetedFilterPickerSurface,
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
-  type FacetedFilterRenderScrollWrapperProps,
-  type FacetedFilterRenderTriggerProps,
-  type FacetedFilterSearchlessTypeaheadHandler,
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
-  type FacetedFilterSurfaceKind,
-  type FacetedFilterVirtualKeyDownHandler,
   type FacetedFilterVirtualScrollAlign,
-  type FacetedFilterVirtualWindowListener,
-  type FacetedFilterVirtualWindowSnapshot,
-  type NormalizedFacetSelectionBounds,
 } from "@/components/ui/faceted-filter-core"
 import {
   FacetedFilterClear,
@@ -140,8 +119,6 @@ import {
 export {
   FacetedFilterClear,
   FacetedFilterCollection,
-  FacetedFilterComboboxEngine,
-  FacetedFilterCore,
   FacetedFilterEmpty,
   FacetedFilterError,
   FacetedFilterFooter,
@@ -158,18 +135,13 @@ export {
   FacetedFilterSeparator,
   FacetedFilterStatus,
   FacetedFilterViewport,
-  FacetedFilterViewportContext,
   createFacetItems,
   flattenFacetVirtualRows,
   groupFacetOptions,
   isFacetItemCollection,
-  isFacetValueValidForBounds,
   isGroupedFacetItems,
   mergeFacetPages,
-  normalizeFacetSelectionBounds,
-  toFacetValuesArray,
   useFacetedFilter,
-  useFacetedFilterInternal,
   type CreateFacetItemsOptions,
   type FacetGroup,
   type FacetHighlightDetails,
@@ -183,40 +155,27 @@ export {
   type FacetVirtualModel,
   type FacetVirtualRow,
   type FacetedFilterActions,
-  type FacetedFilterAdapter,
   type FacetedFilterClearProps,
   type FacetedFilterCollectionProps,
   type FacetedFilterContextValue,
-  type FacetedFilterCoreActions,
-  type FacetedFilterCoreProps,
   type FacetedFilterEmptyContext,
   type FacetedFilterEmptyProps,
   type FacetedFilterErrorProps,
   type FacetedFilterFooterProps,
   type FacetedFilterGroupLabelProps,
   type FacetedFilterGroupProps,
-  type FacetedFilterHighlightListener,
   type FacetedFilterInputProps,
-  type FacetedFilterInternalActions,
-  type FacetedFilterInternalContextValue,
-  type FacetedFilterInternalMeta,
-  type FacetedFilterInternalState,
-  type FacetedFilterItemLock,
   type FacetedFilterItemProps,
   type FacetedFilterListProps,
   type FacetedFilterLoadMoreMode,
   type FacetedFilterLoadMoreProps,
   type FacetedFilterLoadingProps,
   type FacetedFilterOpenChangeDetails,
-  type FacetedFilterPickerSurface,
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
-  type FacetedFilterRenderScrollWrapperProps,
-  type FacetedFilterRenderTriggerProps,
   type FacetedFilterResetProps,
   type FacetedFilterRetryProps,
-  type FacetedFilterSearchlessTypeaheadHandler,
   type FacetedFilterSelectAllProps,
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
@@ -224,16 +183,11 @@ export {
   type FacetedFilterSelectionMode,
   type FacetedFilterSeparatorProps,
   type FacetedFilterStatusProps,
-  type FacetedFilterSurfaceKind,
   type FacetedFilterViewportProps,
-  type FacetedFilterVirtualKeyDownHandler,
   type FacetedFilterVirtualScrollAlign,
-  type FacetedFilterVirtualWindowListener,
-  type FacetedFilterVirtualWindowSnapshot,
   type FlatFacetItemCollection,
   type GroupFacetOptionsConfig,
   type GroupedFacetItemCollection,
-  type NormalizedFacetSelectionBounds,
   type RawFacetGroup,
 }
 
@@ -949,10 +903,10 @@ export function FacetedFilterTrigger({
     </>
   )
 
+  const isActive = count > 0
+
   const resolvedRender = render ?? (
     <Button
-      data-faceted-filter-part="trigger"
-      data-active={count > 0 ? "" : undefined}
       variant={variant}
       size={size}
       disabled={resolvedDisabled}
@@ -967,6 +921,7 @@ export function FacetedFilterTrigger({
   if (meta.adapter.renderTriggerPrimitive !== undefined) {
     return meta.adapter.renderTriggerPrimitive({
       disabled: resolvedDisabled,
+      active: isActive,
       render: resolvedRender,
       nativeButton,
       children: children ?? defaultContent,
@@ -975,6 +930,8 @@ export function FacetedFilterTrigger({
 
   return (
     <PopoverTrigger
+      data-faceted-filter-part="trigger"
+      data-active={isActive ? "" : undefined}
       disabled={resolvedDisabled}
       nativeButton={nativeButton}
       render={resolvedRender}

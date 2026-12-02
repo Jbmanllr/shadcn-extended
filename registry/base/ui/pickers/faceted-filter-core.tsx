@@ -91,6 +91,7 @@ export type FacetedFilterVirtualScrollAlign =
 
 export interface FacetedFilterRenderTriggerProps {
   readonly disabled: boolean
+  readonly active: boolean
   readonly render?: PopoverPrimitive.Trigger.Props["render"]
   readonly nativeButton?: boolean | undefined
   readonly children?: ReactNode | undefined
@@ -243,6 +244,7 @@ export interface FacetedFilterInternalActions {
   readonly notifySelectionLimit: (
     reason: FacetedFilterSelectionLimitReason,
     value?: string,
+    count?: number,
   ) => void
   readonly getItemLock: (
     value: string,
@@ -758,8 +760,14 @@ export function FacetedFilterCore<
     }
   }
 
+  const lastEmittedCloseResetVersionRef = useRef(0)
+
   useEffect(() => {
-    if (closeResetVersion > 0) {
+    if (
+      closeResetVersion > 0 &&
+      lastEmittedCloseResetVersionRef.current !== closeResetVersion
+    ) {
+      lastEmittedCloseResetVersionRef.current = closeResetVersion
       onInputValueChange?.("", { reason: "close-reset" })
     }
   }, [closeResetVersion, onInputValueChange])
@@ -1044,7 +1052,11 @@ export function FacetedFilterCore<
   }>({ seq: 0, text: "" })
 
   const notifySelectionLimit = useCallback(
-    (reason: FacetedFilterSelectionLimitReason, value?: string) => {
+    (
+      reason: FacetedFilterSelectionLimitReason,
+      value?: string,
+      count: number = draftValues.length,
+    ) => {
       const limit =
         reason === "min-blocked" || reason === "min-reached"
           ? bounds.min
@@ -1052,7 +1064,7 @@ export function FacetedFilterCore<
       const event: FacetedFilterSelectionLimitEvent = {
         reason,
         limit,
-        count: draftValues.length,
+        count,
         value,
       }
       onSelectionLimit?.(event)
@@ -1151,7 +1163,7 @@ export function FacetedFilterCore<
           nextCount === bounds.max &&
           prevCount < bounds.max
         ) {
-          notifySelectionLimit("max-reached")
+          notifySelectionLimit("max-reached", undefined, nextCount)
         }
         return
       }
@@ -1178,7 +1190,7 @@ export function FacetedFilterCore<
           nextCount === bounds.min &&
           prevCount > bounds.min
         ) {
-          notifySelectionLimit("min-reached")
+          notifySelectionLimit("min-reached", undefined, nextCount)
         }
         return
       }
@@ -1818,14 +1830,16 @@ export function FacetedFilterCore<
 }
 
 function FacetedFilterFilteredCountBridge({
+  active,
   children,
 }: {
+  readonly active: boolean
   readonly children: ReactNode
 }) {
   const rawFiltered = Combobox.useFilteredItems<
     FacetOption<string> | FacetGroup<FacetOption<string>>
   >()
-  const filteredLeafCount = countFacetLeafItems(rawFiltered)
+  const filteredLeafCount = active ? countFacetLeafItems(rawFiltered) : null
 
   return (
     <FacetedFilterFilteredCountContext value={filteredLeafCount}>
@@ -1911,7 +1925,9 @@ export function FacetedFilterComboboxEngine({
       locale={meta.locale}
       virtualized={state.virtualized}
     >
-      <FacetedFilterFilteredCountBridge>
+      <FacetedFilterFilteredCountBridge
+        active={state.virtualized || state.hasMore}
+      >
         {children}
       </FacetedFilterFilteredCountBridge>
       <div

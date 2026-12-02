@@ -11,6 +11,7 @@ import {
 
 import {
   createFacetItems,
+  isGroupedFacetItems,
   mergeFacetPages,
   type FacetGroup,
   type FacetInputChangeDetails,
@@ -492,7 +493,7 @@ export type AsyncFacetAction<
       readonly query: string
       readonly rawQuery: string
       readonly pages: readonly AsyncFacetPageItems<TItem>[]
-      readonly itemCount: number
+      readonly itemCount?: number | undefined
       readonly hasMore: boolean
       readonly nextCursor: TCursor | null
       readonly totalCount: number | undefined
@@ -511,7 +512,7 @@ export type AsyncFacetAction<
       readonly hasMore: boolean
       readonly nextCursor: TCursor | null
       readonly totalCount: number | undefined
-      readonly totalItemCount: number
+      readonly totalItemCount?: number | undefined
     }
   | {
       readonly type: "LOAD_MORE_ERROR"
@@ -543,7 +544,21 @@ function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
 function hasAnyLeafItems<TItem extends FacetOption<string>>(
   pages: readonly AsyncFacetPageItems<TItem>[],
 ): boolean {
-  return buildFacetCollectionFromPages(pages).size > 0
+  for (const page of pages) {
+    if (page.length === 0) {
+      continue
+    }
+    if (isGroupedFacetItems(page)) {
+      for (const group of page) {
+        if (group.items.length > 0) {
+          return true
+        }
+      }
+    } else {
+      return true
+    }
+  }
+  return false
 }
 
 export function createInitialAsyncFacetState<
@@ -619,8 +634,12 @@ export function reduceAsyncFacetState<
     }
 
     case "FETCH_SUCCESS": {
+      const hasItems =
+        action.itemCount !== undefined
+          ? action.itemCount > 0
+          : hasAnyLeafItems(action.pages)
       return {
-        status: action.itemCount > 0 ? "success" : "empty",
+        status: hasItems ? "success" : "empty",
         pages: action.pages,
         error: null,
         hasMore: action.hasMore,
@@ -667,8 +686,12 @@ export function reduceAsyncFacetState<
         return state
       }
       const nextPages = Object.freeze([...state.pages, action.pageItems])
+      const hasItems =
+        action.totalItemCount !== undefined
+          ? action.totalItemCount > 0
+          : hasAnyLeafItems(nextPages)
       return {
-        status: action.totalItemCount > 0 ? "success" : "empty",
+        status: hasItems ? "success" : "empty",
         pages: nextPages,
         error: null,
         hasMore: action.hasMore,
@@ -960,13 +983,11 @@ export function useAsyncFacetItems<
         requestIdRef.current += 1
         loadMoreRequestIdRef.current += 1
 
-        const cachedCollection = buildFacetCollectionFromPages(cached.pages)
         dispatch({
           type: "FETCH_SUCCESS",
           query: normalizedQuery,
           rawQuery,
           pages: cached.pages,
-          itemCount: cachedCollection.size,
           hasMore: cached.hasMore,
           nextCursor: cached.nextCursor,
           totalCount: cached.totalCount,
@@ -1027,7 +1048,6 @@ export function useAsyncFacetItems<
 
           const normalizedPage = normalizeAsyncFacetPage(rawResult)
           const nextPages = Object.freeze([normalizedPage.items])
-          const collection = buildFacetCollectionFromPages(nextPages)
 
           cache.set(normalizedQuery, {
             pages: nextPages,
@@ -1042,7 +1062,6 @@ export function useAsyncFacetItems<
             query: normalizedQuery,
             rawQuery,
             pages: nextPages,
-            itemCount: collection.size,
             hasMore: normalizedPage.hasMore,
             nextCursor: normalizedPage.nextCursor,
             totalCount: normalizedPage.totalCount,
@@ -1211,7 +1230,6 @@ export function useAsyncFacetItems<
           ...existingPages,
           normalizedPage.items,
         ])
-        const nextCollection = buildFacetCollectionFromPages(nextPages)
         const nextTotalCount = normalizedPage.totalCount ?? previousTotalCount
 
         cache.set(queryForPage, {
@@ -1228,7 +1246,6 @@ export function useAsyncFacetItems<
           hasMore: normalizedPage.hasMore,
           nextCursor: normalizedPage.nextCursor,
           totalCount: nextTotalCount,
-          totalItemCount: nextCollection.size,
         })
       },
       (error: unknown) => {

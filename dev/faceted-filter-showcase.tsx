@@ -364,7 +364,7 @@ function AsyncRemoteSearchShowcase() {
   const asyncFacet = useAsyncFacetItems<FacetOption<string>, number>({
     fetcher,
     enabled: open,
-    cacheKey: `${source}:${injectSearchError ? "err0" : "ok0"}:${injectPageError ? "err1" : "ok1"}`,
+    cacheKey: source,
     debounceMs: 250,
     keepPreviousData: true,
     maxCacheEntries: 30,

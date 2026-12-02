@@ -750,7 +750,12 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await nextFrames(2)
     expect(onValueChange).toHaveBeenLastCalledWith(["opt-0"])
 
-    // Polite aria-live announcement present & axe-clean in error state!
+    // Polite aria-live announcement present once (core live region only, no duplicate role="status" on error <p>) & axe-clean in error state!
+    const loadMoreErrorEl = container.querySelector(
+      '[data-slot="faceted-filter-load-more-error"]',
+    )
+    expect(loadMoreErrorEl?.getAttribute("role")).toBeNull()
+    expect(loadMoreErrorEl?.getAttribute("aria-live")).toBeNull()
     const liveRegion = container.querySelector(
       '[data-slot="faceted-filter-live-region"]',
     )
@@ -1143,7 +1148,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -1195,7 +1200,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await dispatchTouchDrag(viewport, 0, 360, { maxStartYOffset: 32 })
     await nextFrames(5)
     expect(
-      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+      document.querySelector('[data-faceted-filter-part="content"]'),
     ).not.toBeNull()
     expect(openReasons).not.toContain("swipe")
 
@@ -1233,9 +1238,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await userEvent.click(view.getByRole("button", { name: "Apply" }))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
     expect(onValueChange).toHaveBeenCalledTimes(1)
@@ -1248,9 +1251,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await userEvent.click(view.getByTestId("drawer-large-trigger"))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .not.toBeNull()
     const reopenedFooter = document.querySelector<HTMLElement>(
@@ -1268,9 +1269,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await dispatchTouchDrag(reopenedViewport, 0, 360, { maxStartYOffset: 32 })
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
     expect(openReasons).toContain("swipe")

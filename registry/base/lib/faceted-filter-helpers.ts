@@ -664,7 +664,10 @@ export function extractFacetErrorAnnouncement(
 
 export function extractFacetLeafItems<TItem extends FacetOption<string>>(
   model: FacetVirtualModel<TItem> | undefined,
-  filtered: readonly TItem[] | readonly FacetGroup<TItem>[],
+  filtered:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | readonly (TItem | FacetGroup<TItem>)[],
 ): readonly TItem[] {
   if (model !== undefined) {
     const leaves: TItem[] = []
@@ -675,14 +678,14 @@ export function extractFacetLeafItems<TItem extends FacetOption<string>>(
     }
     return leaves
   }
-  if (isGroupedFacetItems(filtered)) {
+  if (isGroupedFacetItems(filtered as readonly FacetGroup<TItem>[])) {
     const leaves: TItem[] = []
-    for (const group of filtered) {
+    for (const group of filtered as readonly FacetGroup<TItem>[]) {
       for (const item of group.items) {
         leaves.push(item)
       }
     }
     return leaves
   }
-  return filtered
+  return filtered as readonly TItem[]
 }

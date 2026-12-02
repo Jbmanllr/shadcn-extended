@@ -40,13 +40,10 @@ import {
 } from "@/components/ui/input-group"
 import {
   extractFacetErrorAnnouncement,
+  extractFacetLeafItems,
   scheduleFacetSyncFrames,
 } from "@/lib/faceted-filter-helpers"
-import {
-  isGroupedFacetItems,
-  type FacetGroup,
-  type FacetOption,
-} from "@/lib/facet-items"
+import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 
 const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />
@@ -600,11 +597,13 @@ export function FacetedFilterGroupLabel({
   const isInsideGroup = use(FacetedFilterGroupContext)
 
   if (!isInsideGroup && state.virtualized) {
-    const {
-      render: _render,
-      style: _style,
-      ...divProps
-    } = props as FacetedFilterGroupLabelProps & ComponentProps<"div">
+    const { render: _render, style, ...divProps } = props
+    const resolvedStyle = typeof style === "function" ? undefined : style
+    const mergedDivProps = (
+      resolvedStyle !== undefined
+        ? { ...divProps, style: resolvedStyle }
+        : divProps
+    ) as ComponentProps<"div">
     return (
       <div
         role="presentation"
@@ -613,7 +612,7 @@ export function FacetedFilterGroupLabel({
           "px-2 py-1 text-xs font-medium text-muted-foreground",
           className,
         )}
-        {...divProps}
+        {...mergedDivProps}
       />
     )
   }
@@ -867,28 +866,6 @@ export interface FacetedFilterSelectAllProps extends Omit<
   readonly className?: string | undefined
 }
 
-function flattenFilteredOptions(
-  filtered: readonly (FacetOption<string> | FacetGroup<FacetOption<string>>)[],
-): readonly FacetOption<string>[] {
-  if (filtered.length === 0) {
-    return []
-  }
-  if (
-    isGroupedFacetItems(filtered as readonly FacetGroup<FacetOption<string>>[])
-  ) {
-    const flat: FacetOption<string>[] = []
-    for (const group of filtered as readonly FacetGroup<
-      FacetOption<string>
-    >[]) {
-      for (const item of group.items) {
-        flat.push(item)
-      }
-    }
-    return flat
-  }
-  return filtered as readonly FacetOption<string>[]
-}
-
 /**
  * Tri-state `role="checkbox"` bulk-selection control rendered OUTSIDE
  * `role="listbox"`. Operates strictly on filtered non-disabled items while
@@ -916,7 +893,7 @@ export function FacetedFilterSelectAll({
     return null
   }
 
-  const filteredLeafItems = flattenFilteredOptions(rawFiltered)
+  const filteredLeafItems = extractFacetLeafItems(undefined, rawFiltered)
   const selectableValues: string[] = []
   for (const item of filteredLeafItems) {
     if (!item.disabled) {
@@ -1020,6 +997,63 @@ export function FacetedFilterSelectAll({
   )
 }
 
+interface FacetedFilterFooterActionButtonProps extends Omit<
+  ComponentProps<typeof Button>,
+  "className"
+> {
+  readonly dataSlot: "faceted-filter-clear" | "faceted-filter-reset"
+  readonly canAct: boolean
+  readonly onAction: () => void
+  readonly className?: string | undefined
+}
+
+function FacetedFilterFooterActionButton({
+  dataSlot,
+  canAct,
+  onAction,
+  variant = "ghost",
+  size = "sm",
+  disabled: disabledProp,
+  onClick,
+  className,
+  children,
+  ...props
+}: FacetedFilterFooterActionButtonProps) {
+  const { state, meta } = useFacetedFilterInternal()
+  const resolvedDisabled = disabledProp ?? (state.disabled || !canAct)
+
+  const handleClick = (event: ButtonClickEvent) => {
+    onClick?.(event)
+    if (event.defaultPrevented || resolvedDisabled) {
+      return
+    }
+    const wasFocused = document.activeElement === event.currentTarget
+    onAction()
+    if (wasFocused) {
+      meta.focusFallbackTarget()
+    }
+  }
+
+  return (
+    <Button
+      type="button"
+      variant={variant}
+      size={size}
+      disabled={resolvedDisabled}
+      data-slot={dataSlot}
+      data-surface={state.pickerSurface}
+      onClick={handleClick}
+      className={cn(
+        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </Button>
+  )
+}
+
 export interface FacetedFilterClearProps extends Omit<
   ComponentProps<typeof Button>,
   "className"
@@ -1032,46 +1066,19 @@ export interface FacetedFilterClearProps extends Omit<
  * `inputRef ?? listRef` when activating disables the focused button.
  */
 export function FacetedFilterClear({
-  variant = "ghost",
-  size = "sm",
-  disabled: disabledProp,
-  onClick,
-  className,
   children = "Clear",
   ...props
 }: FacetedFilterClearProps) {
-  const { state, actions, meta } = useFacetedFilterInternal()
-  const resolvedDisabled = disabledProp ?? (state.disabled || !state.canClear)
-
-  const handleClick = (event: ButtonClickEvent) => {
-    onClick?.(event)
-    if (event.defaultPrevented || resolvedDisabled) {
-      return
-    }
-    const wasFocused = document.activeElement === event.currentTarget
-    actions.clear()
-    if (wasFocused) {
-      meta.focusFallbackTarget()
-    }
-  }
-
+  const { state, actions } = useFacetedFilterInternal()
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      disabled={resolvedDisabled}
-      data-slot="faceted-filter-clear"
-      data-surface={state.pickerSurface}
-      onClick={handleClick}
-      className={cn(
-        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+    <FacetedFilterFooterActionButton
+      dataSlot="faceted-filter-clear"
+      canAct={state.canClear}
+      onAction={actions.clear}
       {...props}
     >
       {children}
-    </Button>
+    </FacetedFilterFooterActionButton>
   )
 }
 
@@ -1088,46 +1095,19 @@ export interface FacetedFilterResetProps extends Omit<
  * activating disables the focused button.
  */
 export function FacetedFilterReset({
-  variant = "ghost",
-  size = "sm",
-  disabled: disabledProp,
-  onClick,
-  className,
   children = "Reset",
   ...props
 }: FacetedFilterResetProps) {
-  const { state, actions, meta } = useFacetedFilterInternal()
-  const resolvedDisabled = disabledProp ?? (state.disabled || !state.canReset)
-
-  const handleClick = (event: ButtonClickEvent) => {
-    onClick?.(event)
-    if (event.defaultPrevented || resolvedDisabled) {
-      return
-    }
-    const wasFocused = document.activeElement === event.currentTarget
-    actions.reset()
-    if (wasFocused) {
-      meta.focusFallbackTarget()
-    }
-  }
-
+  const { state, actions } = useFacetedFilterInternal()
   return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      disabled={resolvedDisabled}
-      data-slot="faceted-filter-reset"
-      data-surface={state.pickerSurface}
-      onClick={handleClick}
-      className={cn(
-        "flex-1 justify-center any-pointer-coarse:min-h-11 any-pointer-coarse:px-4 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-4 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-4",
-        className,
-      )}
+    <FacetedFilterFooterActionButton
+      dataSlot="faceted-filter-reset"
+      canAct={state.canReset}
+      onAction={actions.reset}
       {...props}
     >
       {children}
-    </Button>
+    </FacetedFilterFooterActionButton>
   )
 }
 
@@ -1638,7 +1618,10 @@ export function FacetedFilterLoadMore({
     }
   }
 
-  const handleLoadMoreClick = (event: ButtonClickEvent) => {
+  const triggerLoadMoreAction = (
+    event: ButtonClickEvent,
+    invoke: () => void,
+  ) => {
     if (state.disabled || state.isLoadingMore) {
       return
     }
@@ -1660,32 +1643,15 @@ export function FacetedFilterLoadMore({
     } else {
       pendingKeyboardTransferRef.current = null
     }
-    actions.loadMore()
+    invoke()
+  }
+
+  const handleLoadMoreClick = (event: ButtonClickEvent) => {
+    triggerLoadMoreAction(event, actions.loadMore)
   }
 
   const handleRetryClick = (event: ButtonClickEvent) => {
-    if (state.disabled || state.isLoadingMore) {
-      return
-    }
-    const modality = activationModalityRef.current
-    activationModalityRef.current = null
-    const isKeyboardActivation =
-      modality === "keyboard" || (modality !== "pointer" && event.detail === 0)
-
-    autoLoadLockRef.current = {
-      count: currentLeafCount,
-      query: state.inputValue,
-    }
-    if (isKeyboardActivation) {
-      pendingKeyboardTransferRef.current = {
-        prevLeafCount: currentLeafCount,
-        prevInputValue: state.inputValue,
-        sawLoading: state.isLoadingMore,
-      }
-    } else {
-      pendingKeyboardTransferRef.current = null
-    }
-    actions.retryLoadMore()
+    triggerLoadMoreAction(event, actions.retryLoadMore)
   }
 
   if (state.hasLoadMoreError) {
@@ -1706,9 +1672,6 @@ export function FacetedFilterLoadMore({
         {...props}
       >
         <p
-          role="status"
-          aria-live="polite"
-          aria-atomic="true"
           data-slot="faceted-filter-load-more-error"
           className="text-xs text-destructive"
         >

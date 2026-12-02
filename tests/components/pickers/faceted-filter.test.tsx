@@ -1095,4 +1095,209 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
     await waitForNoEndingOverlays()
     expect(inputDetailsLog.some((d) => d.reason === "close-reset")).toBe(true)
   })
+
+  it("does not re-emit close-reset or wipe subsequent queries when using an inline onInputValueChange callback (S1/P1)", async () => {
+    const events: Array<{ query: string; reason: string }> = []
+
+    function InlineCallbackHarness() {
+      const [values, setValues] = useState<string[]>([])
+      const [query, setQuery] = useState("")
+      return (
+        <main className="p-6">
+          <FacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            value={values}
+            onValueChange={setValues}
+            inputValue={query}
+            onInputValueChange={(nextQuery, details) => {
+              events.push({ query: nextQuery, reason: details.reason })
+              setQuery(nextQuery)
+            }}
+            resetInputOnClose
+          >
+            <FacetedFilterTrigger data-testid="inline-cb-trigger" />
+            <FacetedFilterContent>
+              <FacetedFilterInput placeholder="Search statuses..." />
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+          <output data-testid="controlled-query">{query}</output>
+        </main>
+      )
+    }
+
+    const screen = await render(<InlineCallbackHarness />)
+    const trigger = screen
+      .getByTestId("inline-cb-trigger")
+      .element() as HTMLElement
+
+    // Open, type a query, then close -> emits close-reset exactly once.
+    await userEvent.click(trigger)
+    await nextFrames(3)
+    const firstInput = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    await userEvent.type(firstInput, "todo")
+    await nextFrames(2)
+    expect(screen.getByTestId("controlled-query").element().textContent).toBe(
+      "todo",
+    )
+
+    await userEvent.click(trigger)
+    await waitForNoEndingOverlays()
+    expect(events.filter((e) => e.reason === "close-reset")).toHaveLength(1)
+    expect(screen.getByTestId("controlled-query").element().textContent).toBe(
+      "",
+    )
+
+    // Reopen and type a new query -> MUST NOT wipe query or re-emit close-reset!
+    await userEvent.click(trigger)
+    await nextFrames(3)
+    const secondInput = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    await userEvent.type(secondInput, "done")
+    await nextFrames(3)
+
+    expect(secondInput.value).toBe("done")
+    expect(screen.getByTestId("controlled-query").element().textContent).toBe(
+      "done",
+    )
+    expect(events.filter((e) => e.reason === "close-reset")).toHaveLength(1)
+  })
+
+  it("reports exact post-transition count for max-reached and min-reached selection limit events (S2/P2a)", async () => {
+    const limitEvents: FacetedFilterSelectionLimitEvent[] = []
+
+    function BoundsReachedHarness() {
+      const [values, setValues] = useState<string[]>(["backlog"])
+      return (
+        <main className="p-6">
+          <FacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            value={values}
+            onValueChange={setValues}
+            minSelection={1}
+            maxSelection={2}
+            onSelectionLimit={(event) => limitEvents.push(event)}
+          >
+            <FacetedFilterTrigger data-testid="bounds-reached-trigger" />
+            <FacetedFilterContent>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+        </main>
+      )
+    }
+
+    const screen = await render(<BoundsReachedHarness />)
+    await userEvent.click(
+      screen.getByTestId("bounds-reached-trigger").element() as HTMLElement,
+    )
+    await nextFrames(3)
+
+    // 1 -> 2 reaches maxSelection={2}: must report count: 2 (not pre-transition 1).
+    await userEvent.click(
+      document.querySelector<HTMLElement>(
+        '[role="option"][data-label="Todo"]',
+      )!,
+    )
+    await nextFrames(2)
+    expect(limitEvents).toContainEqual({
+      reason: "max-reached",
+      limit: 2,
+      count: 2,
+      value: undefined,
+    })
+
+    // 2 -> 1 reaches minSelection={1}: must report count: 1 (not pre-transition 2).
+    await userEvent.click(
+      document.querySelector<HTMLElement>(
+        '[role="option"][data-label="Todo"]',
+      )!,
+    )
+    await nextFrames(2)
+    expect(limitEvents).toContainEqual({
+      reason: "min-reached",
+      limit: 1,
+      count: 1,
+      value: undefined,
+    })
+  })
+
+  it("stamps data-faceted-filter-part=trigger and data-active on custom render triggers in FacetedFilterTriggerGroup and returns focus on clear (P2d)", async () => {
+    function CustomRenderSplitHarness() {
+      const [values, setValues] = useState<string[]>(["todo"])
+      return (
+        <main className="p-6">
+          <FacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            value={values}
+            onValueChange={setValues}
+          >
+            <FacetedFilterTriggerGroup>
+              <FacetedFilterTrigger
+                render={
+                  <button
+                    type="button"
+                    data-testid="custom-split-trigger"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm"
+                  />
+                }
+              >
+                <span>Status</span>
+                <FacetedFilterTriggerBadges />
+              </FacetedFilterTrigger>
+              <FacetedFilterTriggerClear data-testid="custom-split-clear" />
+            </FacetedFilterTriggerGroup>
+            <FacetedFilterContent>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+        </main>
+      )
+    }
+
+    const screen = await render(<CustomRenderSplitHarness />)
+    const customTrigger = screen
+      .getByTestId("custom-split-trigger")
+      .element() as HTMLButtonElement
+    const clearButton = screen
+      .getByTestId("custom-split-clear")
+      .element() as HTMLButtonElement
+
+    expect(customTrigger.getAttribute("data-faceted-filter-part")).toBe(
+      "trigger",
+    )
+    expect(customTrigger.hasAttribute("data-active")).toBe(true)
+
+    clearButton.focus()
+    expect(document.activeElement).toBe(clearButton)
+    await userEvent.click(clearButton)
+    await nextFrames(2)
+
+    expect(document.activeElement).toBe(customTrigger)
+    expect(customTrigger.hasAttribute("data-active")).toBe(false)
+  })
 })

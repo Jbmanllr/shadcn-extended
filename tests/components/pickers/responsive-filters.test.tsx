@@ -329,7 +329,7 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("popover")

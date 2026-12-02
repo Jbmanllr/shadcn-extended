@@ -18,8 +18,6 @@ import {
   FacetedFilterClear,
   FacetedFilterClose,
   FacetedFilterCollection,
-  FacetedFilterComboboxEngine,
-  FacetedFilterCore,
   FacetedFilterEmpty,
   FacetedFilterError,
   FacetedFilterGroup,
@@ -43,14 +41,10 @@ import {
   flattenFacetVirtualRows,
   groupFacetOptions,
   isFacetItemCollection,
-  isFacetValueValidForBounds,
   isGroupedFacetItems,
   mergeFacetPages,
-  normalizeFacetSelectionBounds,
-  toFacetValuesArray,
   useFacetedFilter,
   useFacetedFilterFilteredItems,
-  useFacetedFilterInternal,
   useFacetedFilterVirtualSync,
   type CreateFacetItemsOptions,
   type FacetGroup,
@@ -64,12 +58,10 @@ import {
   type FacetVirtualItemRow,
   type FacetVirtualModel,
   type FacetVirtualRow,
-  type FacetedFilterAdapter,
   type FacetedFilterClearProps,
   type FacetedFilterCloseProps,
   type FacetedFilterCollectionProps,
   type FacetedFilterContextValue,
-  type FacetedFilterCoreActions,
   type FacetedFilterEmptyContext,
   type FacetedFilterEmptyProps,
   type FacetedFilterErrorProps,
@@ -84,8 +76,6 @@ import {
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
-  type FacetedFilterRenderScrollWrapperProps,
-  type FacetedFilterRenderTriggerProps,
   type FacetedFilterResetProps,
   type FacetedFilterRetryProps,
   type FacetedFilterSelectAllProps,
@@ -108,9 +98,19 @@ import {
   type UseFacetedFilterVirtualSyncOptions,
 } from "@/components/ui/faceted-filter"
 import {
+  FacetedFilterComboboxEngine,
+  FacetedFilterCore,
   isDevEnvironment,
+  isFacetValueValidForBounds,
+  normalizeFacetSelectionBounds,
+  toFacetValuesArray,
+  useFacetedFilterInternal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  type FacetedFilterAdapter,
+  type FacetedFilterCoreActions,
+  type FacetedFilterRenderScrollWrapperProps,
+  type FacetedFilterRenderTriggerProps,
 } from "@/components/ui/faceted-filter-core"
 import {
   ResponsivePickerFrame,
@@ -278,12 +278,15 @@ function renderResponsiveScrollWrapper({
 
 function renderResponsiveTriggerPrimitive({
   disabled,
+  active,
   render,
   nativeButton,
   children,
 }: FacetedFilterRenderTriggerProps): ReactNode {
   return (
     <ResponsivePopoverTrigger
+      data-faceted-filter-part="trigger"
+      data-active={active ? "" : undefined}
       disabled={disabled}
       nativeButton={nativeButton}
       render={render}
@@ -945,7 +948,7 @@ export function ResponsiveFacetedFilterContent({
       initialFocus={initialFocusProp ?? initialFocus}
       finalFocus={finalFocus}
       {...contentAriaProps}
-      data-slot="responsive-faceted-filter-content"
+      data-faceted-filter-part="content"
       className={cn(
         "gap-0 overflow-hidden p-0 data-[surface=popover]:w-64",
         className,

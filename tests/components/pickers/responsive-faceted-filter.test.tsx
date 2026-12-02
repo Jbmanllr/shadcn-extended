@@ -40,6 +40,8 @@ import {
   ResponsiveFacetedFilterStatus,
   ResponsiveFacetedFilterTitle,
   ResponsiveFacetedFilterTrigger,
+  ResponsiveFacetedFilterTriggerClear,
+  ResponsiveFacetedFilterTriggerGroup,
   createFacetItems,
   type FacetGroup,
   type FacetInputChangeDetails,
@@ -204,7 +206,7 @@ describe("ResponsiveFacetedFilter standalone popover (immediate)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("popover")
@@ -293,7 +295,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -310,7 +312,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await userEvent.click(view.getByRole("button", { name: "Clear" }))
     expect(onValueChange).not.toHaveBeenCalled()
     expect(
-      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+      document.querySelector('[data-faceted-filter-part="content"]'),
     ).not.toBeNull()
 
     // Reset restores configured resetValue ("todo") without closing Drawer.
@@ -330,9 +332,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     expect(onCancel).toHaveBeenCalledTimes(1)
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
 
@@ -341,7 +341,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -356,9 +356,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     expect(committedOutput.element().textContent).toBe("todo,in-progress")
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
 
@@ -384,7 +382,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("sheet")
@@ -398,7 +396,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await nextFrames(4)
     expect(onDirtyDismissAttempt).toHaveBeenCalledTimes(1)
     expect(
-      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+      document.querySelector('[data-faceted-filter-part="content"]'),
     ).not.toBeNull()
     expect(onValueChange).not.toHaveBeenCalled()
 
@@ -406,9 +404,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await userEvent.click(view.getByRole("button", { name: "Cancel" }))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
 
@@ -428,7 +424,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("sheet")
@@ -437,9 +433,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
     expect(onCommitDismiss).toHaveBeenCalledTimes(1)
@@ -463,7 +457,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -476,7 +470,7 @@ describe("ResponsiveFacetedFilter standalone drawer and sheet (staged)", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("popover")
@@ -519,9 +513,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
 
@@ -529,9 +521,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     await dispatchTouchTap(triggerEl)
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .not.toBeNull()
     await nextFrames(4)
@@ -599,9 +589,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     expect(onValueChange).toHaveBeenLastCalledWith("medium")
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
 
@@ -609,9 +597,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     await userEvent.click(view.getByTestId("priority-trigger"))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .not.toBeNull()
     await userEvent.click(view.getByRole("option", { name: "Medium" }))
@@ -626,7 +612,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -819,7 +805,7 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("popover")
@@ -1015,14 +1001,14 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
     await nextFrames(4)
 
     const drawerPopup = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-content"]',
+      '[data-faceted-filter-part="content"]',
     )!
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
@@ -1051,7 +1037,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("sheet")
@@ -1104,14 +1090,14 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
     await nextFrames(4)
 
     const immDrawerPopup = document.querySelector<HTMLElement>(
-      '[data-slot="responsive-faceted-filter-content"]',
+      '[data-faceted-filter-part="content"]',
     )!
     const immDrawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
@@ -1318,7 +1304,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await userEvent.click(view.getByTestId("interop-quick-clear"))
     expect(view.getByTestId("interop-output").element().textContent).toBe("")
     expect(
-      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+      document.querySelector('[data-faceted-filter-part="content"]'),
     ).toBeNull()
     expect(
       document.querySelector('[data-testid="interop-quick-clear"]'),
@@ -1328,9 +1314,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await userEvent.click(view.getByTestId("interop-trigger"))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .not.toBeNull()
     expect(
@@ -1420,7 +1404,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -1444,9 +1428,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .toBeNull()
     expect(onValueChange).not.toHaveBeenCalled()
@@ -1459,9 +1441,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await userEvent.click(view.getByTestId("exact-trigger"))
     await expect
       .poll(() =>
-        document.querySelector(
-          '[data-slot="responsive-faceted-filter-content"]',
-        ),
+        document.querySelector('[data-faceted-filter-part="content"]'),
       )
       .not.toBeNull()
     await userEvent.click(view.getByRole("option", { name: /Backlog/ }))
@@ -1533,7 +1513,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
@@ -1561,7 +1541,7 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await expect
       .poll(() =>
         document
-          .querySelector('[data-slot="responsive-faceted-filter-content"]')
+          .querySelector('[data-faceted-filter-part="content"]')
           ?.getAttribute("data-surface"),
       )
       .toBe("popover")
@@ -1572,5 +1552,101 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     await userEvent.click(popoverView.getByTestId("defer-trigger"))
     await expect.poll(() => events.includes("input::close-reset")).toBe(true)
     await popoverView.unmount()
+  })
+
+  it("preserves host data-slot=drawer-popup with data-faceted-filter-part=content (S3) and stamps custom render triggers inside TriggerGroup (P2d)", async () => {
+    await page.viewport(1280, 800)
+
+    function DrawerSlotAndCustomTriggerHarness() {
+      const [value, setValue] = useState<string[]>(["todo"])
+      return (
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Status"
+            items={STATUS_ITEMS}
+            value={value}
+            onValueChange={setValue}
+            responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+          >
+            <ResponsiveFacetedFilterTriggerGroup>
+              <ResponsiveFacetedFilterTrigger
+                render={
+                  <button
+                    type="button"
+                    data-testid="responsive-custom-split-trigger"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5 text-sm"
+                  />
+                }
+              >
+                <span>Status</span>
+              </ResponsiveFacetedFilterTrigger>
+              <ResponsiveFacetedFilterTriggerClear data-testid="responsive-custom-split-clear" />
+            </ResponsiveFacetedFilterTriggerGroup>
+            <ResponsiveFacetedFilterContent>
+              <ResponsiveFacetedFilterHeader>
+                <ResponsiveFacetedFilterTitle>
+                  Status
+                </ResponsiveFacetedFilterTitle>
+              </ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterList>
+                {(item: FacetOption<string>) => (
+                  <ResponsiveFacetedFilterItem
+                    key={item.value}
+                    value={item.value}
+                  >
+                    {item.label}
+                  </ResponsiveFacetedFilterItem>
+                )}
+              </ResponsiveFacetedFilterList>
+              <ResponsiveFacetedFilterFooter />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </main>
+      )
+    }
+
+    const view = await render(<DrawerSlotAndCustomTriggerHarness />)
+    const customTrigger = view
+      .getByTestId("responsive-custom-split-trigger")
+      .element() as HTMLButtonElement
+    const clearButton = view
+      .getByTestId("responsive-custom-split-clear")
+      .element() as HTMLButtonElement
+
+    // P2d: custom render trigger inside TriggerGroup gets part + active attrs and receives focus on clear.
+    expect(customTrigger.getAttribute("data-faceted-filter-part")).toBe(
+      "trigger",
+    )
+    expect(customTrigger.hasAttribute("data-active")).toBe(true)
+
+    clearButton.focus()
+    expect(document.activeElement).toBe(clearButton)
+    await userEvent.click(clearButton)
+    await nextFrames(2)
+    expect(document.activeElement).toBe(customTrigger)
+    expect(customTrigger.hasAttribute("data-active")).toBe(false)
+
+    // S3: DrawerContent preserves host data-slot="drawer-popup" AND exposes data-faceted-filter-part="content".
+    await page.viewport(390, 844)
+    await nextFrames(2)
+    await userEvent.click(view.getByTestId("responsive-custom-split-trigger"))
+    await expect
+      .poll(
+        () =>
+          document
+            .querySelector('[data-faceted-filter-part="content"]')
+            ?.getAttribute("data-surface"),
+        { timeout: 1500 },
+      )
+      .toBe("drawer")
+
+    const content = document.querySelector<HTMLElement>(
+      '[data-faceted-filter-part="content"]',
+    )!
+    expect(content.getAttribute("data-slot")).toBe("drawer-popup")
+    expect(content.getAttribute("data-faceted-filter-part")).toBe("content")
+    expect(
+      document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
+    ).toBeNull()
   })
 })

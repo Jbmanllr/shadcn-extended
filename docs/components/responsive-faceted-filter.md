@@ -121,8 +121,8 @@ export function Example() {
 - **Full `FacetedFilter*` interoperability**: You can mix or mount `FacetedFilter*` sub-components (`FacetedFilterItem`, `FacetedFilterGroup`, `FacetedFilterViewport`, `FacetedFilterLoadMore`, `FacetedFilterSelectAll`, `FacetedFilterError`, `FacetedFilterRetry`, `FacetedFilterTriggerGroup`, `FacetedFilterTriggerClear`, etc.) directly inside `<ResponsiveFacetedFilter>` without wrapper duplication, making switching between standalone and responsive facets a root-only swap.
 - **Canonical `data-slot` convention**:
   - Shared body, trigger, async, and pagination parts emit canonical `data-slot="faceted-filter-*"` (`list`, `item`, `group`, `group-label`, `collection`, `separator`, `empty`, `loading`, `status`, `error`, `retry`, `select-all`, `viewport`, `load-more`, `clear`, `reset`, `input-wrapper`, `trigger-group`, `trigger-clear`, `trigger-badges`).
-  - Responsive-only overlay shells emit `data-slot="responsive-faceted-filter-*"` (`content`, `frame`, `footer`, `apply`, `cancel`).
-  - Preserved host primitive slots: `data-slot="popover-trigger"` (`data-faceted-filter-part="trigger"`), `data-slot="input-group-control"` (`data-faceted-filter-part="input"`), and `data-slot="badge"` (`data-faceted-filter-part="count-mobile"`).
+  - Responsive-only overlay shells emit `data-slot="responsive-faceted-filter-*"` (`frame`, `footer`, `apply`, `cancel`).
+  - Preserved host primitive slots: `data-slot="popover-content"` / `data-slot="drawer-popup"` / `data-slot="sheet-content"` (`data-faceted-filter-part="content"`), `data-slot="popover-trigger"` (`data-faceted-filter-part="trigger"`), `data-slot="input-group-control"` (`data-faceted-filter-part="input"`), and `data-slot="badge"` (`data-faceted-filter-part="count-mobile"`).
 
 ## The `responsive` Prop & Resolution Cascade
 

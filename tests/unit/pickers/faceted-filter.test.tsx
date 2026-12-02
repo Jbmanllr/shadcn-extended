@@ -31,13 +31,15 @@ import {
   FacetedFilterTriggerGroup,
   createFacetItems,
   groupFacetOptions,
-  isFacetValueValidForBounds,
-  normalizeFacetSelectionBounds,
   useFacetedFilter,
   type FacetGroup,
   type FacetOption,
 } from "@/components/ui/faceted-filter"
-import { buildOrderedFacetData } from "@/lib/faceted-filter-helpers"
+import {
+  buildOrderedFacetData,
+  isFacetValueValidForBounds,
+  normalizeFacetSelectionBounds,
+} from "@/lib/faceted-filter-helpers"
 import { FacetedFilterDemo } from "../../../registry/base/examples/pickers/faceted-filter-demo"
 
 const STATUS_OPTIONS: readonly FacetOption[] = [
