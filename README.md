@@ -61,6 +61,8 @@ pnpm dev
 
 ```bash
 pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registry validate/invariants, Vitest unit
+pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
+pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures
 pnpm verify:cli:multi-style  # base-nova + base-vega multi-style verification

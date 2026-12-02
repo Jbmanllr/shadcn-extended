@@ -425,10 +425,9 @@ function scaffoldConsumerFixture({
     dependencies: {
       "class-variance-authority":
         repoPkg.dependencies["class-variance-authority"],
-      clsx: repoPkg.dependencies.clsx,
+      cn: repoPkg.dependencies.cn,
       react: repoPkg.dependencies.react,
       "react-dom": repoPkg.dependencies["react-dom"],
-      "tailwind-merge": repoPkg.dependencies["tailwind-merge"],
     },
     devDependencies: {
       "@types/react": repoPkg.devDependencies["@types/react"],

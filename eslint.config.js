@@ -1,10 +1,11 @@
 import js from "@eslint/js"
 import { plugin as shadcn } from "@shadcn/lint"
+import { defineConfig } from "eslint/config"
 import reactHooks from "eslint-plugin-react-hooks"
 import globals from "globals"
 import tseslint from "typescript-eslint"
 
-export default tseslint.config(
+export default defineConfig(
   {
     ignores: [
       "dist/**",

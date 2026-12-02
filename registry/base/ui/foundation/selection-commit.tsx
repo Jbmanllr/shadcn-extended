@@ -48,7 +48,6 @@ export {
   areValuesEqual,
   createSelectionEquality,
   IMMEDIATE_COMMIT_DEFAULTS,
-  isUpdater,
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,

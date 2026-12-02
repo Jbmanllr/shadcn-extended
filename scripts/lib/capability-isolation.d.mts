@@ -28,18 +28,6 @@ export interface TransitiveRegistryGraph {
 
 export declare const ICON_LIBRARY_PACKAGES: readonly string[]
 
-export declare const TIER2_CAPABILITY_ISOLATION_RULES: Readonly<
-  Record<string, CapabilityIsolationRule>
->
-
-export declare const TIER3_CAPABILITY_ISOLATION_RULES: Readonly<
-  Record<string, CapabilityIsolationRule>
->
-
-export declare const ALL_CAPABILITY_ISOLATION_RULES: Readonly<
-  Record<string, CapabilityIsolationRule>
->
-
 export declare function resolveTransitiveRegistryGraph(
   itemName: string,
   itemsByName: ReadonlyMap<string, RegistryItemLike>,

@@ -17,7 +17,7 @@ export const ICON_LIBRARY_PACKAGES = [
   "remixicon",
 ]
 
-export const TIER2_CAPABILITY_ISOLATION_RULES = {
+const TIER2_CAPABILITY_ISOLATION_RULES = {
   "responsive-faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-filters",
@@ -34,7 +34,7 @@ export const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
-export const TIER3_CAPABILITY_ISOLATION_RULES = {
+const TIER3_CAPABILITY_ISOLATION_RULES = {
   "hybrid-tooltip": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -73,7 +73,7 @@ export const TIER3_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
-export const ALL_CAPABILITY_ISOLATION_RULES = {
+const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER2_CAPABILITY_ISOLATION_RULES,
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }

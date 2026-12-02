@@ -11,7 +11,7 @@ Dual-engine single-root responsive select (**ADR-0008**) adapting across **Selec
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`select`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`select`, `drawer`, `sheet`, `button`, `separator`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Installation
 
@@ -169,6 +169,6 @@ When resolved to `"drawer"`, `ResponsiveSelect` unconditionally wraps host `<Dra
 
 ## Inherited Host Primitive Boundaries
 
-- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/select`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/button`) untouched.
+- **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/select`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/button`, `@/components/ui/separator`) untouched.
 - **Scroll buttons on adapted Surfaces**: `ResponsiveSelectScrollUpButton` and `ResponsiveSelectScrollDownButton` delegate to host `Select` on `"select"` and return `null` on **Drawer** and **Sheet**.
 - **Accessible naming**: adapted **Drawer** and **Sheet** surfaces default to `aria-label="Select an option"`, automatically superseded when `ResponsiveSelectTitle` mounts.

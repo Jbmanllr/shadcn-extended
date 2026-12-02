@@ -65,7 +65,7 @@ export function Example() {
 
 - **Breadcrumb wrappers**: `ResponsiveBreadcrumb`, `ResponsiveBreadcrumbList`, `ResponsiveBreadcrumbItem`, `ResponsiveBreadcrumbLink`, `ResponsiveBreadcrumbPage`, `ResponsiveBreadcrumbSeparator`, `ResponsiveBreadcrumbEllipsis`.
 - **Responsive menu parts**: `ResponsiveBreadcrumbMenu`, `ResponsiveBreadcrumbMenuTrigger`, `ResponsiveBreadcrumbEllipsisTrigger`, `ResponsiveBreadcrumbMenuContent`, `ResponsiveBreadcrumbMenuHeader`, `ResponsiveBreadcrumbMenuTitle`, `ResponsiveBreadcrumbMenuDescription`, `ResponsiveBreadcrumbMenuGroup`, `ResponsiveBreadcrumbMenuLabel`, `ResponsiveBreadcrumbMenuItem`, `ResponsiveBreadcrumbMenuSeparator`, `ResponsiveBreadcrumbMenuFooter`, `ResponsiveBreadcrumbMenuClose`.
-- **Opt-in collapsing engine**: `ResponsiveBreadcrumbItems`, `useResponsiveBreadcrumbCollapse`, `compileBreadcrumbCollapseTable`, `sliceBreadcrumbItems`.
+- **Opt-in collapsing engine**: `ResponsiveBreadcrumbItems` (from `@/components/ui/responsive-breadcrumb`), plus `useResponsiveBreadcrumbCollapse`, `compileBreadcrumbCollapseTable`, and `sliceBreadcrumbItems` (from `@/hooks/use-responsive-breadcrumb-collapse`).
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Mobile Drawer Hygiene
 

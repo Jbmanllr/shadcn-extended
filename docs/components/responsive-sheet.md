@@ -87,16 +87,16 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) map lo
 - **Scalar `showCloseButton` on `ResponsiveSheetContent`**:
   - `undefined` (default): **Surface**-native behavior (`true` on **Sheet**, `false` on **Drawer**).
   - `false`: hides the top-right close button on both **Surfaces**.
-  - `true`: renders an accessible top-right close button on both **Sheet** and **Drawer** (host `Button` + `XIcon` + `sr-only` label).
+  - `true`: renders an accessible top-right close button on both **Sheet** and **Drawer** (host `Button` + inline close SVG / custom `closeIcon` + `sr-only` label).
 - **DOM attributes**: preserves host `data-slot` attributes untouched while stamping `data-surface` (`"sheet" | "drawer"`) and `data-edge`.
 
 ## Composable Parts & Key Props
 
 Exports 9 composable parts:
 
-- `ResponsiveSheet` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal` (defaults to `true` on both **Surfaces**), `disablePointerDismissal`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `drawerProps`, and `sheetProps`.
+- `ResponsiveSheet` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal` (defaults to `true` on both **Surfaces**), `disablePointerDismissal`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 - `ResponsiveSheetTrigger` — preserves Base UI `render` and `nativeButton`; supports detached `handle` + `id` + `payload`.
-- `ResponsiveSheetContent` — accepts scalar `showCloseButton?: boolean` (no competing `side` prop).
+- `ResponsiveSheetContent` — accepts scalar `showCloseButton?: boolean` and optional `closeIcon` (no competing `side` prop).
 - `ResponsiveSheetHeader`, `ResponsiveSheetTitle`, `ResponsiveSheetDescription` — semantic header and accessible naming slots.
 - `ResponsiveSheetBody`, `ResponsiveSheetFooter`, `ResponsiveSheetClose` — normalized scrolling, footer layout, and close control across both **Surfaces**.
 

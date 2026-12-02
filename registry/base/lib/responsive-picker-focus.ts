@@ -68,7 +68,7 @@ export function hasValueProp(
   return typeof value === "object" && value !== null && "value" in value
 }
 
-export function isLabeledItemGroup<TItem = unknown>(
+function isLabeledItemGroup<TItem = unknown>(
   entry: unknown,
 ): entry is { readonly items: readonly TItem[] } {
   return (

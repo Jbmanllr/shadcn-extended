@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `input`, `separator`, `slider`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `field`, `input`, `separator`, `slider`, `spinner`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -55,7 +55,7 @@
 
 ### Internal Foundation (`registry:lib`, `registry:hook`, `registry:ui`)
 
-- `responsive-engine` (`registry:lib`): pure TypeScript **Breakpoint** **Resolution Cascade** engine, bijective **Edge Direction** mappers, and editable `lib/responsive-config.ts`.
+- `responsive-engine` (`registry:lib`): pure TypeScript **Breakpoint** **Resolution Cascade** engine, bijective **Edge Direction** mapper (`toDrawerSwipeDirection`), and editable `lib/responsive-config.ts`.
 - `media-query-store` (`registry:lib`): client-only singleton `matchMedia` listener deduplication store with ref-counted subscribe/teardown.
 - `input-capability-context` (`registry:lib`): zero-dependency leaf React context exporting `InputCapabilityContext` and default `ssrInputCapability: "fine"`.
 - `use-responsive-surface` (`registry:hook`): SSR-safe `useResponsiveSurface(input, nativeSurface)` hook and optional `ResponsiveProvider` subtree override.
@@ -141,3 +141,4 @@
 - [ADR-0006](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0006-action-sheet-primitives-and-nested-submenu-navigation.md): Shared Action Sheet primitives and nested submenu navigation.
 - [ADR-0007](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0007-command-engine-base-ui-autocomplete-over-cmdk.md): Command engine on `@base-ui/react/autocomplete` over `cmdk` (explicit ADR-0002 exception).
 - [ADR-0008](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0008-responsive-select-adapted-listbox-and-value-resolution.md): ResponsiveSelect adapted WAI-ARIA listbox and stateless `O(1)` value resolution.
+- [ADR-0009](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0009-architectural-governance-and-layer-enforcement.md): Architectural governance, canonical shared primitives, and machine-enforced layer invariants.

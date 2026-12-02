@@ -5,7 +5,7 @@ Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolb
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`button`, `badge`, `dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`button`, `badge`, `input`, `dropdown-menu`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Installation
 
@@ -104,7 +104,7 @@ export function Example({
 ## Composable Parts
 
 - **Bar parts**: `ResponsiveActionBar`, `ResponsiveActionBarContent` (`position?: "fixed" | "sticky"`, `anchor?: "bottom" | "top"`), `ResponsiveActionBarTitle`, `ResponsiveActionBarDescription`, `ResponsiveActionBarSelection`, `ResponsiveActionBarCount`, `ResponsiveActionBarClear`, `ResponsiveActionBarGroup`, `ResponsiveActionBarAction` (`focusableWhenDisabled` enabled by default), `ResponsiveActionBarLink`, `ResponsiveActionBarInput`, `ResponsiveActionBarSeparator`.
-- **Overflow parts**: `ResponsiveActionBarOverflow`, `ResponsiveActionBarOverflowTrigger`, `ResponsiveActionBarOverflowContent`, `ResponsiveActionBarOverflowTitle`, `ResponsiveActionBarOverflowGroup`, `ResponsiveActionBarOverflowLabel`, `ResponsiveActionBarOverflowItem`, `ResponsiveActionBarOverflowCheckboxItem`, `ResponsiveActionBarOverflowRadioGroup`, `ResponsiveActionBarOverflowRadioItem`, `ResponsiveActionBarOverflowSeparator`, `ResponsiveActionBarOverflowShortcut`, `ResponsiveActionBarOverflowSub`, `ResponsiveActionBarOverflowSubTrigger`, `ResponsiveActionBarOverflowSubContent`.
+- **Overflow parts**: `ResponsiveActionBarOverflow`, `ResponsiveActionBarOverflowTrigger`, `ResponsiveActionBarOverflowContent`, `ResponsiveActionBarOverflowHeader`, `ResponsiveActionBarOverflowTitle`, `ResponsiveActionBarOverflowDescription`, `ResponsiveActionBarOverflowFooter`, `ResponsiveActionBarOverflowClose`, `ResponsiveActionBarOverflowGroup`, `ResponsiveActionBarOverflowLabel`, `ResponsiveActionBarOverflowItem`, `ResponsiveActionBarOverflowCheckboxItem`, `ResponsiveActionBarOverflowRadioGroup`, `ResponsiveActionBarOverflowRadioItem`, `ResponsiveActionBarOverflowSeparator`, `ResponsiveActionBarOverflowShortcut`, `ResponsiveActionBarOverflowSub`, `ResponsiveActionBarOverflowSubTrigger`, `ResponsiveActionBarOverflowSubContent`.
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Platform Notes
 
@@ -135,6 +135,6 @@ body {
 
 ## Inherited Host Primitive Boundaries
 
-- **Unmodified host wrapping**: wraps your project's host `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched while encapsulating `@base-ui/react/toolbar` directly.
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/input`, `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched while encapsulating `@base-ui/react/toolbar` directly.
 - **Capability isolation**: installs zero standalone `toolbar`, zero `responsive-dropdown-menu`, and zero `use-input-capability`.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

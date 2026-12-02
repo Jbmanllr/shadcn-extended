@@ -102,7 +102,6 @@ export {
   type ResponsiveSelectControllerActions,
   type ResponsiveSelectMeta,
   type ResponsiveSelectContextValue,
-  useResponsiveSelect,
   type ResponsiveSelectProps,
   ResponsiveSelect,
   type ResponsiveSelectTriggerProps,

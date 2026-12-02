@@ -21,11 +21,7 @@ import {
 } from "@/lib/responsive-config-context"
 import { isEdgeDirection } from "@/lib/responsive-engine"
 
-export {
-  ResponsiveConfigContext,
-  useResponsiveConfig,
-  type AnyResponsiveConfig,
-}
+export { useResponsiveConfig }
 
 function serializeBreakpoints(
   breakpoints: Readonly<Record<string, string>> | undefined,

@@ -20,7 +20,7 @@
     "test:browser": "vitest run --project browser",
     "registry:sync": "node scripts/build-registry.mjs --sync-only",
     "registry:build": "node scripts/build-registry.mjs",
-    "registry:validate": "node scripts/build-registry.mjs --sync-only && pnpm exec shadcn registry validate ./registry.json",
+    "registry:validate": "pnpm exec shadcn registry validate ./registry.json",
     "registry:check": "node scripts/check-registry-invariants.mjs",
     "verify:cli": "node scripts/verify-cli-install.mjs",
     "verify:cli:multi-style": "node scripts/verify-cli-install.mjs --multi-style",
@@ -32,14 +32,12 @@
     "@base-ui/react": "1.9.0",
     "@fontsource-variable/geist": "^5.3.0",
     "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "date-fns": "^4.4.0",
     "lucide-react": "^1.0.0",
     "react": "^19.3.1",
     "react-day-picker": "^10.0.2",
-    "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.5.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

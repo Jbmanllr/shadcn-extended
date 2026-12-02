@@ -5,7 +5,7 @@ Strict **Input Capability** **Hybrid Component** separating dedicated infotips (
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- Official host primitives (`tooltip`, `popover`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- Official host primitives (`tooltip`, `popover`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Installation
 
