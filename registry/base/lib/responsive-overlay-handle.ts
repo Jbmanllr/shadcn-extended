@@ -1,3 +1,5 @@
+"use client"
+
 import { useSyncExternalStore, type ReactNode } from "react"
 
 import type { EdgeDirection } from "@/lib/responsive-engine"

@@ -70,10 +70,10 @@ function codeToBaseKey(code: string | undefined): string | null {
     return null
   }
   if (code.startsWith("Key") && code.length === 4) {
-    return code[3]!.toLowerCase()
+    return code.slice(3).toLowerCase()
   }
   if (code.startsWith("Digit") && code.length === 6) {
-    return code[5]!
+    return code.slice(5)
   }
   return CODE_TO_PUNCTUATION_KEY[code] ?? null
 }
@@ -188,13 +188,7 @@ export function normalizeShortcutKey(
     return ""
   }
 
-  const parts: string[] = []
-  if (ctrl) parts.push("ctrl")
-  if (meta) parts.push("meta")
-  if (alt) parts.push("alt")
-  if (shift) parts.push("shift")
-  parts.push(key)
-  return parts.join("+")
+  return formatNormalizedShortcut(ctrl, meta, alt, shift, key)
 }
 
 /**

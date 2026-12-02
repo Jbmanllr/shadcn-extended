@@ -12,7 +12,6 @@ import {
   type RefObject,
 } from "react"
 import { cn } from "cn"
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import {
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
@@ -27,14 +26,6 @@ export function subscribeNoop(): () => void {
   return noop
 }
 
-export const CHECK_ICON = <CheckIcon aria-hidden="true" />
-export const CHEVRON_RIGHT_ICON = (
-  <ChevronRightIcon aria-hidden="true" className="ml-auto" />
-)
-export const CHEVRON_LEFT_ICON = (
-  <ChevronLeftIcon aria-hidden="true" data-icon="inline-start" />
-)
-
 export const ACTION_SHEET_ROW_BASE_CLASS =
   "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground not-data-[variant=destructive]:focus-visible:**:text-accent-foreground active:bg-accent/80 data-inset:pl-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
@@ -43,8 +34,6 @@ export const ACTION_SHEET_DESTRUCTIVE_CLASS =
 
 export const MENU_ITEM_SELECTOR =
   '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
-
-export const TYPEAHEAD_RESET_MS = 500
 
 export function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -88,14 +77,6 @@ export function getEnabledMenuItems(container: HTMLElement): HTMLElement[] {
   }
 
   return items
-}
-
-export function getItemTypeaheadLabel(item: HTMLElement): string {
-  const explicitLabel = item.getAttribute("data-label")
-  if (explicitLabel !== null && explicitLabel.trim().length > 0) {
-    return explicitLabel.trim().toLowerCase()
-  }
-  return (item.textContent ?? "").trim().toLowerCase()
 }
 
 export function handleActionSheetRowKeyDown(
@@ -974,16 +955,4 @@ export function ActionSheetDrilldownProvider({
       </ActionSheetDrilldownContext>
     </ActionSheetDrilldownStableContext>
   )
-}
-
-// ---------------------------------------------------------------------------
-// ActionSheetList Roving TabIndex Store & WAI-ARIA Menu List
-// ---------------------------------------------------------------------------
-
-export interface ActionSheetRovingStore {
-  readonly getActiveId: () => string | null
-  readonly setActiveId: (id: string | null) => void
-  readonly subscribe: (listener: () => void) => () => void
-  readonly requestSync: () => void
-  readonly bindSync: (syncFn: (() => void) | null) => void
 }

@@ -16,14 +16,17 @@ import {
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 
-import type {
-  CompiledResponsiveTable,
-  DrawerSwipeDirection,
-  EdgeDirection,
-  OverlayModalMode,
-  ResolvedSurfaceVariant,
-  ResponsiveModalProp,
+import {
+  isEdgeDirection,
+  type CompiledResponsiveTable,
+  type DrawerSwipeDirection,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResolvedSurfaceVariant,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
+
+export { isEdgeDirection }
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
@@ -170,15 +173,6 @@ const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
   onSnapPointChange: undefined,
   snapToSequentialPoints: undefined,
 })
-
-export function isEdgeDirection(value: unknown): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
-  )
-}
 
 export function isDrawerSwipeDirection(
   value: unknown,

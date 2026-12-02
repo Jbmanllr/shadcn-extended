@@ -2,7 +2,9 @@
 
 import { useCallback, type RefObject } from "react"
 
-export type PickerSurfaceKind = "native" | "drawer" | "sheet"
+import { normalizeSurfaceKind, type SurfaceKind } from "@/lib/responsive-engine"
+
+export type PickerSurfaceKind = SurfaceKind
 
 export type PickerInteractionType = "mouse" | "touch" | "pen" | "keyboard" | ""
 
@@ -19,13 +21,7 @@ export type PickerInitialFocusTarget =
  * `"bar"`) into the 3-way picker surface kind (`"native" | "drawer" | "sheet"`).
  */
 export function normalizePickerSurface(surface: string): PickerSurfaceKind {
-  if (surface === "drawer") {
-    return "drawer"
-  }
-  if (surface === "sheet") {
-    return "sheet"
-  }
-  return "native"
+  return normalizeSurfaceKind(surface)
 }
 
 function resolveTouchSafeInitialFocus(

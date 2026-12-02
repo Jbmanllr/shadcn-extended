@@ -19,20 +19,12 @@ import {
   useResponsiveConfig,
   type AnyResponsiveConfig,
 } from "@/lib/responsive-config-context"
+import { isEdgeDirection } from "@/lib/responsive-engine"
 
 export {
   ResponsiveConfigContext,
   useResponsiveConfig,
   type AnyResponsiveConfig,
-}
-
-function isEdgeDirection(value: unknown): value is EdgeDirection {
-  return (
-    value === "bottom" ||
-    value === "top" ||
-    value === "left" ||
-    value === "right"
-  )
 }
 
 function serializeBreakpoints(

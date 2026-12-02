@@ -91,6 +91,32 @@ const compiledTableCache = new WeakMap<
   Map<string, AnyCompiledTable>
 >()
 
+export type SurfaceKind = "native" | "drawer" | "sheet"
+
+export function isEdgeDirection(value: unknown): value is EdgeDirection {
+  return (
+    value === "bottom" ||
+    value === "top" ||
+    value === "left" ||
+    value === "right"
+  )
+}
+
+/**
+ * Normalizes any resolved Surface name (including concrete Native Surface
+ * literals such as `"popover"`, `"dialog"`, `"combobox"`, `"select"`, or
+ * `"bar"`) into the canonical 3-way surface kind (`"native" | "drawer" | "sheet"`).
+ */
+export function normalizeSurfaceKind(surface: string): SurfaceKind {
+  if (surface === "drawer") {
+    return "drawer"
+  }
+  if (surface === "sheet") {
+    return "sheet"
+  }
+  return "native"
+}
+
 export function toDrawerSwipeDirection(
   edge: EdgeDirection,
 ): DrawerSwipeDirection {
@@ -125,13 +151,7 @@ function normalizeRawEntry(
     if (typeof surfaceValue === "string") {
       return {
         surface: surfaceValue === "native" ? nativeSurface : surfaceValue,
-        edge:
-          edgeValue === "bottom" ||
-          edgeValue === "top" ||
-          edgeValue === "left" ||
-          edgeValue === "right"
-            ? edgeValue
-            : undefined,
+        edge: isEdgeDirection(edgeValue) ? edgeValue : undefined,
       }
     }
   }

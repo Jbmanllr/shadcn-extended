@@ -13,11 +13,10 @@ import {
   type ComponentProps,
   type KeyboardEvent,
   type MouseEvent,
-  type ReactNode,
-  type Ref,
 } from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { CheckIcon } from "lucide-react"
 import {
   isDevEnvironment,
   useIsomorphicLayoutEffect,
@@ -26,19 +25,34 @@ import {
 import { Separator } from "@/components/ui/separator"
 import {
   subscribeNoop,
-  CHECK_ICON,
   ACTION_SHEET_ROW_BASE_CLASS,
   ACTION_SHEET_DESTRUCTIVE_CLASS,
   MENU_ITEM_SELECTOR,
-  TYPEAHEAD_RESET_MS,
   isEditableElement,
   getEnabledMenuItems,
-  getItemTypeaheadLabel,
   handleActionSheetRowKeyDown,
   resolveMenuSurfaceAttrs,
   useOptionalResponsiveMenu,
-  type ActionSheetRovingStore,
 } from "@/components/ui/responsive-action-sheet-core"
+
+const CHECK_ICON = <CheckIcon aria-hidden="true" />
+const TYPEAHEAD_RESET_MS = 500
+
+function getItemTypeaheadLabel(item: HTMLElement): string {
+  const explicitLabel = item.getAttribute("data-label")
+  if (explicitLabel !== null && explicitLabel.trim().length > 0) {
+    return explicitLabel.trim().toLowerCase()
+  }
+  return (item.textContent ?? "").trim().toLowerCase()
+}
+
+interface ActionSheetRovingStore {
+  readonly getActiveId: () => string | null
+  readonly setActiveId: (id: string | null) => void
+  readonly subscribe: (listener: () => void) => () => void
+  readonly requestSync: () => void
+  readonly bindSync: (syncFn: (() => void) | null) => void
+}
 
 function createActionSheetRovingStore(): ActionSheetRovingStore {
   let activeId: string | null = null
@@ -54,8 +68,10 @@ function createActionSheetRovingStore(): ActionSheetRovingStore {
         return
       }
       activeId = nextId
-      for (const listener of listeners) {
-        listener()
+      for (const listener of [...listeners]) {
+        if (listeners.has(listener)) {
+          listener()
+        }
       }
     },
     subscribe(listener: () => void) {
@@ -950,27 +966,3 @@ export function ActionSheetShortcut({
     />
   )
 }
-
-// ---------------------------------------------------------------------------
-// ActionSheetSubHeader (Unified Drawer & Sheet Back Header)
-// ---------------------------------------------------------------------------
-
-export interface ActionSheetSubHeaderProps extends Omit<
-  ComponentProps<"div">,
-  "title"
-> {
-  readonly surface: "drawer" | "sheet"
-  readonly title?: ReactNode | undefined
-  readonly titleId?: string | undefined
-  readonly backLabel?: string | undefined
-  readonly onBack?: (() => void) | undefined
-  readonly backButtonRef?: Ref<HTMLButtonElement> | undefined
-  readonly trailingActions?: ReactNode | undefined
-  readonly clearSheetCloseButton?: boolean | undefined
-}
-
-/**
- * Unified submenu / drill-down Back header composing stock `<Button variant="ghost" size="lg">`
- * (wrapped in `<DrawerClose render={...}>` on Drawer) with a 44px touch hit target
- * via `after:-inset-1` and `text-base` heading parity across Drawer and Sheet.
- */

@@ -1,10 +1,14 @@
 import type { RefObject } from "react"
 
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import {
+  normalizeSurfaceKind,
+  type EdgeDirection,
+  type SurfaceKind,
+} from "@/lib/responsive-engine"
 
 export type SelectionCommitMode = "immediate" | "staged"
 
-export type SelectionCommitSurfaceKind = "native" | "drawer" | "sheet"
+export type SelectionCommitSurfaceKind = SurfaceKind
 
 export type SelectionCommitInput =
   | SelectionCommitMode
@@ -84,13 +88,7 @@ export const STAGED_ADAPTED_COMMIT_DEFAULTS: Readonly<
 export function normalizeCommitSurface(
   surface: string,
 ): SelectionCommitSurfaceKind {
-  if (surface === "drawer") {
-    return "drawer"
-  }
-  if (surface === "sheet") {
-    return "sheet"
-  }
-  return "native"
+  return normalizeSurfaceKind(surface)
 }
 
 /**

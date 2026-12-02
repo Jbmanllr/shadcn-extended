@@ -22,6 +22,7 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
   Drawer,
@@ -55,8 +56,6 @@ import {
   type OverlayModalMode,
 } from "@/lib/responsive-engine"
 import {
-  CHEVRON_RIGHT_ICON,
-  CHEVRON_LEFT_ICON,
   ACTION_SHEET_ROW_BASE_CLASS,
   isEditableElement,
   isRtlElement,
@@ -76,8 +75,14 @@ import {
   type ActionSheetListProps,
   ActionSheetList,
   ActionSheetGroupContext,
-  type ActionSheetSubHeaderProps,
 } from "@/components/ui/responsive-action-sheet-items"
+
+const CHEVRON_RIGHT_ICON = (
+  <ChevronRightIcon aria-hidden="true" className="ml-auto" />
+)
+const CHEVRON_LEFT_ICON = (
+  <ChevronLeftIcon aria-hidden="true" data-icon="inline-start" />
+)
 
 export {
   type ActionSheetEscapeDismissTarget,
@@ -128,9 +133,31 @@ export {
   ActionSheetSeparator,
   type ActionSheetShortcutProps,
   ActionSheetShortcut,
-  type ActionSheetSubHeaderProps,
 } from "@/components/ui/responsive-action-sheet-items"
 
+// ---------------------------------------------------------------------------
+// ActionSheetSubHeader (Unified Drawer & Sheet Back Header)
+// ---------------------------------------------------------------------------
+
+export interface ActionSheetSubHeaderProps extends Omit<
+  ComponentProps<"div">,
+  "title"
+> {
+  readonly surface: "drawer" | "sheet"
+  readonly title?: ReactNode | undefined
+  readonly titleId?: string | undefined
+  readonly backLabel?: string | undefined
+  readonly onBack?: (() => void) | undefined
+  readonly backButtonRef?: Ref<HTMLButtonElement> | undefined
+  readonly trailingActions?: ReactNode | undefined
+  readonly clearSheetCloseButton?: boolean | undefined
+}
+
+/**
+ * Unified submenu / drill-down Back header composing stock `<Button variant="ghost" size="lg">`
+ * (wrapped in `<DrawerClose render={...}>` on Drawer) with a 44px touch hit target
+ * via `after:-inset-1.5` and `text-base` heading parity across Drawer and Sheet.
+ */
 export function ActionSheetSubHeader({
   surface,
   title,
@@ -560,35 +587,28 @@ export function ActionSheetSub({
     [loopFocus, resolvedEdge, resolvedSurface, subId],
   )
 
-  const wrappedChildren = (
+  const content =
+    resolvedSurface === "drawer" ? (
+      <Drawer
+        open={drawerOpen && !disabled}
+        onOpenChange={handleDrawerOpenChange}
+        swipeDirection={toDrawerSwipeDirection(resolvedEdge)}
+      >
+        {children}
+      </Drawer>
+    ) : (
+      children
+    )
+
+  return (
     <ActionSheetSubMetaContext value={metaValue}>
       <ActionSheetSubActionsContext value={actionsValue}>
         <ActionSheetSubStateContext value={stateValue}>
-          {children}
+          {content}
         </ActionSheetSubStateContext>
       </ActionSheetSubActionsContext>
     </ActionSheetSubMetaContext>
   )
-
-  if (resolvedSurface === "drawer") {
-    return (
-      <ActionSheetSubMetaContext value={metaValue}>
-        <ActionSheetSubActionsContext value={actionsValue}>
-          <ActionSheetSubStateContext value={stateValue}>
-            <Drawer
-              open={drawerOpen && !disabled}
-              onOpenChange={handleDrawerOpenChange}
-              swipeDirection={toDrawerSwipeDirection(resolvedEdge)}
-            >
-              {children}
-            </Drawer>
-          </ActionSheetSubStateContext>
-        </ActionSheetSubActionsContext>
-      </ActionSheetSubMetaContext>
-    )
-  }
-
-  return wrappedChildren
 }
 
 // ---------------------------------------------------------------------------
@@ -779,12 +799,20 @@ export function ActionSheetSubTrigger({
         aria-expanded={subState.open}
         aria-disabled={isDisabled ? "true" : undefined}
         disabled={isDisabled}
-        tabIndex={tabIndex}
+        tabIndex={
+          tabIndex !== undefined
+            ? tabIndex
+            : render !== undefined && !isDisabled
+              ? 0
+              : undefined
+        }
         data-slot="action-sheet-sub-trigger"
         data-action-sheet-item-id={itemId}
         {...surfaceAttrs}
         data-inset={inset ? "" : undefined}
         data-disabled={isDisabled ? "" : undefined}
+        // Static literal required by @shadcn/lint `require-static-classes` on stock DrawerTrigger;
+        // must match ACTION_SHEET_ROW_BASE_CLASS.
         className={cn(
           "group/action-sheet-item relative flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground outline-hidden select-none transition-colors hover:bg-accent hover:text-accent-foreground focus:bg-accent focus:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground not-data-[variant=destructive]:focus-visible:**:text-accent-foreground active:bg-accent/80 data-inset:pl-9 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
           className,
