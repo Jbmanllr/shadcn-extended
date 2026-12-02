@@ -38,3 +38,23 @@ export declare function validateManifestDependencySync(
     readonly stockUiNames?: ReadonlySet<string> | undefined
   },
 ): string[]
+
+export declare function validateNoBaseUiDataSelectedVariant(
+  source: string,
+  relPath: string,
+): string[]
+
+export declare function validateNoOverlayShellDataSlotOverride(
+  source: string,
+  relPath: string,
+): string[]
+
+export declare function validateVerticalSeparatorAlignment(
+  source: string,
+  relPath: string,
+): string[]
+
+export declare function validateOverflowYAutoHorizontalClearance(
+  source: string,
+  relPath: string,
+): string[]

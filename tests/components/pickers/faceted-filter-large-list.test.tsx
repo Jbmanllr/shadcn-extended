@@ -439,6 +439,11 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
   it("Scenario 2: mode='load-more' focus transfer, touch target, SelectAll hiding, pointer non-stealing, and axe", async () => {
     const onValueChange = vi.fn()
 
+    const loadGate: { hold: boolean; resolve: (() => void) | null } = {
+      hold: false,
+      resolve: null,
+    }
+
     function LoadMoreHarness({
       emptyFinalPage = false,
     }: {
@@ -455,7 +460,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
 
       const handleLoadMore = useCallback(() => {
         setIsLoadingMore(true)
-        setTimeout(() => {
+        const finishLoad = () => {
           setPages((prev) => {
             if (emptyFinalPage && prev.length >= 2) {
               setHasMore(false)
@@ -470,7 +475,15 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
             setIsLoadingMore(false)
             return next
           })
-        }, 40)
+        }
+        if (loadGate.hold) {
+          loadGate.resolve = () => {
+            loadGate.resolve = null
+            finishLoad()
+          }
+          return
+        }
+        setTimeout(finishLoad, 0)
       }, [emptyFinalPage])
 
       return (
@@ -541,15 +554,22 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     expect((await runAxe(container)).violations).toEqual([])
 
     // Keyboard activation on Load more button!
+    loadGate.hold = true
     loadMoreBtn.focus()
     expect(document.activeElement).toBe(loadMoreBtn)
     await userEvent.keyboard("{Enter}")
+    await vi.waitFor(() => {
+      expect(loadGate.resolve).not.toBeNull()
+    })
     await nextFrames(1)
 
     // Remains mounted, disabled, and aria-busy="true" while loading.
     expect(loadMoreBtn.isConnected).toBe(true)
     expect(loadMoreBtn.disabled).toBe(true)
     expect(loadMoreBtn.getAttribute("aria-busy")).toBe("true")
+
+    loadGate.hold = false
+    loadGate.resolve?.()
 
     // Wait for page 2 arrival (options 25..49).
     await vi.waitFor(() => {

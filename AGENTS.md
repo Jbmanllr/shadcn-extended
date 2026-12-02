@@ -6,6 +6,11 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 `pre-release` (no external installed base).
 
+## Orientation
+
+- Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` per [docs/agents/domain.md](docs/agents/domain.md).
+- When reviewing changes (`code-review` / `review-standards`), enforce the judgement rules in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+
 ## Boundaries
 
 - Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
@@ -15,8 +20,8 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Verification
 
 - After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
-- Quick gate: `pnpm check:t1` (Prettier, ESLint with `@shadcn/lint`, `pnpm deslop`, `tsc`, `registry:validate`, `registry:check`, unit tests). Ready gate: `pnpm check:t2` (adds Playwright/axe `test:browser`, `registry:build`, `verify:cli`, `build`). Multi-style gate: `pnpm check:t3`.
-- Fix `deslop-please` findings from first principles along the unidirectional layers (`lib/` <- `hooks/` <- `ui/` <- `examples/`, `dev/` -> `registry/` -> `src/`); keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
+- Follow [docs/testing.md](docs/testing.md) for tier gates (`pnpm check:t1` quick, `pnpm check:t2` ready, `pnpm check:t3` multi-style — exact sub-scripts in `package.json`), active CI watching, automatic local fallback on GitHub credits exhaustion, and `pnpm dev:clean`.
+- When `pnpm deslop` reports findings, refactor along the dependency direction (`examples/ -> ui/ -> hooks/ -> lib/` under `registry/base/`; `dev/ -> registry/ -> src/`); keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
 
 ## Agent skills
 
@@ -26,15 +31,15 @@ When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/shadc
 
 ### Triage labels
 
-When applying or mapping triage labels, use the default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`) defined in [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
+When applying or mapping triage labels, use the default five-role vocabulary in [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 
-### Domain docs
+### Swarm
 
-Before exploring the codebase, naming domain concepts, or proposing architectural changes, check the single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root) per [docs/agents/domain.md](docs/agents/domain.md).
+When coordinating or working in a swarm, follow [docs/agents/swarm.md](docs/agents/swarm.md).
 
 ## TypeScript
 
-- Before reading or editing `.ts` or `.tsx` files, read and follow [typescript-best-practices](/Users/jb/.agents/skills/typescript-best-practices/SKILL.md).
+- Before creating, editing, or reviewing `.ts` or `.tsx` files, read and follow [typescript-best-practices](/Users/jb/.agents/skills/typescript-best-practices/SKILL.md).
 
 ## React
 

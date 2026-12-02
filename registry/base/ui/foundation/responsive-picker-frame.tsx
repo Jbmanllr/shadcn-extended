@@ -28,6 +28,7 @@ export {
   type PickerSurfaceKind,
 }
 
+// overflow-y-auto: shared picker scroll body; callers or inner list items supply horizontal padding
 export const PICKER_SCROLL_BODY_CLASS =
   "min-h-0 flex-1 touch-auto overflow-y-auto overscroll-contain group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
 

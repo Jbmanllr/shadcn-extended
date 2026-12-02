@@ -21,7 +21,10 @@ import {
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveDialogDemo } from "../../../registry/base/examples/overlays/responsive-dialog-demo"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  expectFocusRingUnclipped,
+  nextFrames,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -779,23 +782,13 @@ describe("ResponsiveDialog in Playwright Chromium", () => {
 
     // Verify scrollable body preserves focus-ring clearance (>= 3px for ring-3) on all 3 Surfaces
     const assertBodyFocusRingClearance = () => {
-      const body = document.querySelector<HTMLElement>(
-        '[data-slot="responsive-dialog-body"]',
-      )!
-      const nameInput = document.querySelector<HTMLInputElement>(
+      const inputs = document.querySelectorAll<HTMLInputElement>(
         '[data-slot="responsive-dialog-body"] input',
-      )!
-      const emailInput = document.querySelectorAll<HTMLInputElement>(
-        '[data-slot="responsive-dialog-body"] input',
-      )[1]!
-      const bodyRect = body.getBoundingClientRect()
-      const firstInputRect = nameInput.getBoundingClientRect()
-      const lastInputRect = emailInput.getBoundingClientRect()
-
-      expect(firstInputRect.left - bodyRect.left).toBeGreaterThanOrEqual(3)
-      expect(bodyRect.right - firstInputRect.right).toBeGreaterThanOrEqual(3)
-      expect(firstInputRect.top - bodyRect.top).toBeGreaterThanOrEqual(3)
-      expect(bodyRect.bottom - lastInputRect.bottom).toBeGreaterThanOrEqual(3)
+      )
+      expect(inputs.length).toBeGreaterThanOrEqual(2)
+      for (const input of inputs) {
+        expectFocusRingUnclipped(input)
+      }
     }
 
     assertBodyFocusRingClearance()

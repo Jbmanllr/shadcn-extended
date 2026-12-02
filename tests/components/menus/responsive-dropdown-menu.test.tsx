@@ -33,43 +33,11 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
+  dispatchVerticalSwipeDismiss,
   nextFrames,
   resetEmulation,
   waitForSettledOpacity,
 } from "../../setup/browser-helpers"
-
-async function dispatchVerticalSwipeDismiss(
-  element: HTMLElement,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const popup = element.closest<HTMLElement>('[data-slot="drawer-popup"]')
-  const popupHeight = popup ? popup.getBoundingClientRect().height : 300
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + rect.height / 2)
-  const distance = Math.max(260, Math.round(popupHeight * 0.65))
-  const endY = Math.min(window.innerHeight - 10, startY + distance)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 6
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()

@@ -36,37 +36,11 @@ import {
 } from "@/components/ui/selection-commit"
 import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
 import { runAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
-
-async function dispatchVerticalSwipeDismiss(
-  element: HTMLElement,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + Math.min(48, rect.height / 3))
-  const endY = Math.round(startY + 260)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
+import {
+  dispatchVerticalSwipeDismiss,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
