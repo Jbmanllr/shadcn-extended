@@ -334,6 +334,25 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     )
     expect(sheetHtml).toContain('data-slot="sheet-trigger"')
     expect(sheetHtml).toContain('data-surface="sheet"')
+
+    const dropdownCloseHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveBreadcrumb responsive="md">
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItem>
+              <ResponsiveBreadcrumbMenu defaultOpen>
+                <ResponsiveBreadcrumbMenuContent>
+                  <ResponsiveBreadcrumbMenuClose>
+                    Close
+                  </ResponsiveBreadcrumbMenuClose>
+                </ResponsiveBreadcrumbMenuContent>
+              </ResponsiveBreadcrumbMenu>
+            </ResponsiveBreadcrumbItem>
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </ResponsiveProvider>,
+    )
+    expect(dropdownCloseHtml).not.toContain("Close")
     expect(sheetHtml).toContain('data-edge="left"')
 
     const dropdownHtml = renderToString(

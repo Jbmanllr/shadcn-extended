@@ -92,12 +92,13 @@ export function Example() {
 
 ## Composable Parts & Key Props
 
-Exports 5 composable parts:
+Exports 6 composable parts:
 
 - `HybridTooltipProvider` — wraps Base UI `Tooltip.Provider` for shared warmup `delay`, `closeDelay`, and `timeout` across sibling `HybridTooltip` and `HybridActionTooltip` instances.
 - `HybridTooltip` — infotip root accepting `surface?: "auto" | "tooltip" | "popover"` (default `"auto"`), `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `disableHoverablePopup`, `trackCursorAxis`, and `disabled` (`delay` and `closeDelay` are configured on `HybridTooltipProvider` or `HybridTooltipTrigger`).
-- `HybridActionTooltip` — statically locked `"tooltip"` root for action buttons and `<a href>` links; omits `surface` so it cannot accidentally hijack taps into a **Popover**.
-- `HybridTooltipTrigger` — preserves Base UI `render` and `nativeButton` (`nativeButton={false}` when rendering an `<a href>` link); accepts `delay` and `closeDelay`.
+- `HybridActionTooltip` — statically locked `"tooltip"` root for action buttons and `<a href>` links; omits `surface` so it cannot accidentally hijack taps into a **Popover**, and supports typed detached `Tooltip.Handle<Payload>` handles.
+- `HybridTooltipTrigger` — inline trigger for `HybridTooltip` and `HybridActionTooltip`; preserves Base UI `render` and `nativeButton` (`nativeButton={false}` when rendering an `<a href>` link) and accepts `delay` and `closeDelay` (rejects `handle` and `payload` at compile time so detached tooltip handles cannot silently drop on `"popover"`).
+- `HybridActionTooltipTrigger` — tooltip-only trigger typed over `Tooltip.Trigger.Props<Payload>` strictly for `HybridActionTooltip` and detached `Tooltip.Handle<Payload>` usage; emits a dev warning if nested inside `HybridTooltip`.
 - `HybridTooltipContent` — accepts `side`, `sideOffset`, `align`, `alignOffset`, and `className`.
 
 ## Inherited Host Primitive Boundaries
