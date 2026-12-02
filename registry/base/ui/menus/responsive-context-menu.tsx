@@ -257,6 +257,8 @@ export interface ResponsiveContextMenuProps<
   readonly highlightItemOnHover?: boolean | undefined
   readonly orientation?: ContextMenuPrimitive.Root.Props["orientation"]
   readonly disabled?: boolean | undefined
+  readonly closeParentOnEsc?:
+    ContextMenuPrimitive.Root.Props["closeParentOnEsc"] | undefined
   readonly onItemHighlighted?:
     ContextMenuPrimitive.Root.Props["onItemHighlighted"] | undefined
   readonly drawerProps?: ResponsiveContextMenuDrawerProps | undefined
@@ -287,6 +289,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   highlightItemOnHover,
   orientation,
   disabled = false,
+  closeParentOnEsc,
   onItemHighlighted,
   drawerProps,
   sheetProps,
@@ -791,6 +794,7 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
                 highlightItemOnHover={highlightItemOnHover}
                 orientation={orientation}
                 disabled={disabled}
+                closeParentOnEsc={closeParentOnEsc}
                 onItemHighlighted={onItemHighlighted}
               >
                 {children}
