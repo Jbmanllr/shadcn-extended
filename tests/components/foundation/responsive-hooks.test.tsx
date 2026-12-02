@@ -5,7 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page } from "vitest/browser"
 
-import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  ResponsiveProvider,
+  useResponsiveConfig,
+} from "@/components/ui/responsive-provider"
 import {
   useHasAnyHover,
   useHasCoarsePointer,
@@ -446,5 +449,83 @@ describe("useResponsiveSurface, ResponsiveProvider, and useInputCapability in Ch
 
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves useResponsiveConfig() referential identity across parent re-renders with structurally equal inline breakpoints/defaultResponsive and causes zero extra matchMedia churn", async () => {
+    await page.viewport(500, 844)
+
+    const observedConfigs: Array<ReturnType<typeof useResponsiveConfig>> = []
+    const matchMediaSpy = vi.spyOn(window, "matchMedia")
+
+    function ConfigAndSurfaceProbe() {
+      const config = useResponsiveConfig()
+      observedConfigs.push(config)
+      const resolved = useResponsiveSurface(undefined, "dialog")
+      return <output data-testid="stable-surface">{resolved.surface}</output>
+    }
+
+    function InlineProviderParent() {
+      const [tick, setTick] = useState(0)
+      const [useWide, setUseWide] = useState(false)
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="bump-provider"
+            onClick={() => setTick((n) => n + 1)}
+          >
+            Tick {tick}
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-breakpoints"
+            onClick={() => setUseWide((w) => !w)}
+          >
+            Toggle breakpoints
+          </button>
+          <ResponsiveProvider
+            breakpoints={
+              useWide
+                ? ({ xs: "30rem", md: "60rem" } as const)
+                : ({ xs: "30rem", md: "48rem" } as const)
+            }
+            defaultResponsive={
+              useWide
+                ? { base: "drawer", md: "native" }
+                : { base: "drawer", xs: "sheet", md: "native" }
+            }
+            ssrBreakpoint="md"
+          >
+            <ConfigAndSurfaceProbe />
+          </ResponsiveProvider>
+        </div>
+      )
+    }
+
+    await render(<InlineProviderParent />)
+    const output = page.getByTestId("stable-surface")
+    await expect.element(output).toHaveTextContent("sheet")
+
+    const initialConfig = observedConfigs[observedConfigs.length - 1]
+    const matchMediaCallsAfterMount = matchMediaSpy.mock.calls.length
+
+    // Re-render parent multiple times with structurally equal fresh inline objects
+    await page.getByTestId("bump-provider").click()
+    await expect
+      .element(page.getByTestId("bump-provider"))
+      .toHaveTextContent("Tick 1")
+    await page.getByTestId("bump-provider").click()
+    await expect
+      .element(page.getByTestId("bump-provider"))
+      .toHaveTextContent("Tick 2")
+
+    expect(observedConfigs[observedConfigs.length - 1]).toBe(initialConfig)
+    expect(matchMediaSpy.mock.calls.length).toBe(matchMediaCallsAfterMount)
+
+    // Changing breakpoints/defaultResponsive structurally updates config and resolved surface
+    await page.getByTestId("toggle-breakpoints").click()
+    await expect.element(output).toHaveTextContent("drawer")
+    expect(observedConfigs[observedConfigs.length - 1]).not.toBe(initialConfig)
   })
 })

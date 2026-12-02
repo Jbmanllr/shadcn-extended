@@ -9,7 +9,6 @@ import {
   useState,
   type ComponentProps,
   type ReactNode,
-  type RefObject,
 } from "react"
 import { cn } from "cn"
 
@@ -96,8 +95,6 @@ export interface UseSelectionCommitOptions<T> {
     ((draft: T, details?: SelectionCommitOpenChangeDetails) => void) | undefined
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
-  readonly initialFocusRef?: RefObject<HTMLElement | null> | undefined
-  readonly popupRef?: RefObject<HTMLElement | null> | undefined
 }
 
 export interface UseSelectionCommitResult<
@@ -165,8 +162,6 @@ export function useSelectionCommit<T>({
   requestClose,
   onCancel,
   onDirtyDismissAttempt,
-  initialFocusRef: initialFocusRefProp,
-  popupRef: popupRefProp,
 }: UseSelectionCommitOptions<T>): UseSelectionCommitResult<T> {
   const isControlled = isControlledProp ?? valueProp !== undefined
   const initialUncontrolledValue: T =
@@ -181,12 +176,7 @@ export function useSelectionCommit<T>({
 
   const uncontrolledValueRef = useRef<T>(initialUncontrolledValue)
   const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
-  const internalInitialFocusRef = useRef<HTMLElement | null>(null)
-  const internalPopupRef = useRef<HTMLElement | null>(null)
   const explicitCloseRef = useRef(false)
-
-  const initialFocusRef = initialFocusRefProp ?? internalInitialFocusRef
-  const popupRef = popupRefProp ?? internalPopupRef
 
   const controlledCommittedValue: T =
     isControlled && valueProp !== undefined ? valueProp : emptyValue
@@ -461,12 +451,8 @@ export function useSelectionCommit<T>({
     () => ({
       activeSurface,
       edge,
-      hasVirtualKeyboardProvider: activeSurface === "drawer",
-      dismissPolicy,
-      initialFocusRef,
-      popupRef,
     }),
-    [activeSurface, dismissPolicy, edge, initialFocusRef, popupRef],
+    [activeSurface, edge],
   )
 
   const contextValue = useMemo<SelectionCommitContextValue<T>>(
