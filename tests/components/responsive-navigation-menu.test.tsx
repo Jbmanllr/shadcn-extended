@@ -591,11 +591,13 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     ).not.toBe("")
     expect(popups[1]!.getAttribute("data-swipe-direction")).toBe("down")
 
-    // Verify min-h-11 Back button in Level-1 header
+    // Verify Back button in Level-1 header exposes >= 44px touch hit target via ::after expansion
     const backBtn1 = page.getByRole("button", { name: "Back" })
-    expect(
-      backBtn1.element().getBoundingClientRect().height,
-    ).toBeGreaterThanOrEqual(44)
+    const backBtn1El = backBtn1.element()
+    expect(backBtn1El.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
+    const backBtn1AfterStyle = getComputedStyle(backBtn1El, "::after")
+    expect(parseFloat(backBtn1AfterStyle.height)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(backBtn1AfterStyle.width)).toBeGreaterThanOrEqual(44)
 
     // Open Level-2 nested Drawer
     await componentsTrigger.click()
@@ -618,7 +620,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     // 1. Back button dismisses ONLY Level-2 and returns focus to Components trigger
     const backButtons = Array.from(
       document.querySelectorAll<HTMLButtonElement>(
-        '[data-slot="responsive-navigation-menu-drilldown-header"] button[aria-label="Back"]',
+        '[data-navigation-menu-part="drilldown-header"] button[aria-label="Back"]',
       ),
     )
     const level2Back = backButtons[backButtons.length - 1]!
@@ -824,12 +826,12 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     )
     await waitForSettled(activePanel)
 
-    // Back header clears SheetContent close X button (pr-10)
+    // Back header clears SheetContent close X button (pr-12)
     const sheetCloseEl = document.querySelector<HTMLElement>(
       '[data-slot="sheet-close"]',
     )!
     const titleEl = activePanel.querySelector<HTMLElement>(
-      '[data-slot="responsive-navigation-menu-drilldown-title"]',
+      '[data-action-sheet-part="sub-title"]',
     )!
     expect(titleEl.getBoundingClientRect().right).toBeLessThanOrEqual(
       sheetCloseEl.getBoundingClientRect().left + 1,
@@ -837,7 +839,7 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
 
     // Focus lands on Level-1 Back button
     const level1Back = document.querySelector<HTMLButtonElement>(
-      '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"] [data-slot="responsive-navigation-menu-drilldown-back"]',
+      '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"] [data-action-sheet-part="sub-back"]',
     )!
     await expect.poll(() => document.activeElement).toBe(level1Back)
 

@@ -6,6 +6,7 @@
   "dependencies": ["lucide-react"],
   "registryDependencies": [
     "button",
+    "toggle-group",
     "Jbmanllr/shadcn-extended/responsive-action-bar"
   ],
   "files": [

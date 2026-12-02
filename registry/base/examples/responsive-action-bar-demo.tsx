@@ -28,8 +28,10 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
+  type ResponsiveActionBarDrawerProps,
   type ResponsiveActionBarSurface,
 } from "@/components/ui/responsive-action-bar"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { ResponsiveInput } from "@/lib/responsive-engine"
 
 interface DemoItem {
@@ -58,11 +60,19 @@ const DEMO_ITEMS: readonly DemoItem[] = [
 
 type BarPreset = "bar" | "drawer" | "sheet"
 
+function isBarPreset(value: string | undefined): value is BarPreset {
+  return value === "bar" || value === "drawer" || value === "sheet"
+}
+
 const DRAWER_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> =
   "md"
 const SHEET_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
   base: { surface: "sheet", edge: "bottom" },
   lg: "bar",
+}
+const DRAWER_PRESET_DRAWER_PROPS: ResponsiveActionBarDrawerProps = {
+  snapPoints: ["96px", 0.45],
+  showSwipeHandle: true,
 }
 
 /**
@@ -108,29 +118,22 @@ export function ResponsiveActionBarDemo() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant={preset === "bar" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setPreset("bar")}
-          >
-            Floating Bar
-          </Button>
-          <Button
-            variant={preset === "drawer" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setPreset("drawer")}
-          >
-            Non-Modal Drawer
-          </Button>
-          <Button
-            variant={preset === "sheet" ? "default" : "outline"}
-            size="sm"
-            onClick={() => setPreset("sheet")}
-          >
-            Non-Modal Sheet
-          </Button>
-        </div>
+        <ToggleGroup
+          aria-label="Action bar surface preset"
+          variant="outline"
+          size="sm"
+          value={[preset]}
+          onValueChange={(nextValues) => {
+            const selected = nextValues[0]
+            if (isBarPreset(selected)) {
+              setPreset(selected)
+            }
+          }}
+        >
+          <ToggleGroupItem value="bar">Floating Bar</ToggleGroupItem>
+          <ToggleGroupItem value="drawer">Non-Modal Drawer</ToggleGroupItem>
+          <ToggleGroupItem value="sheet">Non-Modal Sheet</ToggleGroupItem>
+        </ToggleGroup>
         <span className="text-xs text-muted-foreground">
           Selected: {selectedCount} · Last action: {lastAction}
         </span>
@@ -174,12 +177,7 @@ export function ResponsiveActionBarDemo() {
           }
         }}
         drawerProps={
-          preset === "drawer"
-            ? {
-                snapPoints: ["96px", 0.45],
-                showSwipeHandle: true,
-              }
-            : undefined
+          preset === "drawer" ? DRAWER_PRESET_DRAWER_PROPS : undefined
         }
       >
         <ResponsiveActionBarContent position="sticky" anchor="bottom">
@@ -262,24 +260,26 @@ export function ResponsiveActionBarDemo() {
                     Move to folder
                   </ResponsiveActionBarOverflowSubTrigger>
                   <ResponsiveActionBarOverflowSubContent>
-                    <ResponsiveActionBarOverflowItem
-                      onClick={() =>
-                        setLastAction(
-                          `Moved ${selectedCount} document(s) to Archive`,
-                        )
-                      }
-                    >
-                      Archive
-                    </ResponsiveActionBarOverflowItem>
-                    <ResponsiveActionBarOverflowItem
-                      onClick={() =>
-                        setLastAction(
-                          `Moved ${selectedCount} document(s) to Q1 Review`,
-                        )
-                      }
-                    >
-                      Q1 Review
-                    </ResponsiveActionBarOverflowItem>
+                    <ResponsiveActionBarOverflowGroup>
+                      <ResponsiveActionBarOverflowItem
+                        onClick={() =>
+                          setLastAction(
+                            `Moved ${selectedCount} document(s) to Archive`,
+                          )
+                        }
+                      >
+                        Archive
+                      </ResponsiveActionBarOverflowItem>
+                      <ResponsiveActionBarOverflowItem
+                        onClick={() =>
+                          setLastAction(
+                            `Moved ${selectedCount} document(s) to Q1 Review`,
+                          )
+                        }
+                      >
+                        Q1 Review
+                      </ResponsiveActionBarOverflowItem>
+                    </ResponsiveActionBarOverflowGroup>
                   </ResponsiveActionBarOverflowSubContent>
                 </ResponsiveActionBarOverflowSub>
               </ResponsiveActionBarOverflowContent>

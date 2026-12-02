@@ -224,10 +224,17 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
     expect(demoManifest.name).toBe("responsive-alert-dialog-demo")
     expect(demoManifest.type).toBe("registry:component")
     expect(demoManifest.meta).toEqual({ base: "base", tier: 3 })
-    expect(demoManifest.dependencies).toEqual(["@base-ui/react"])
+    expect(demoManifest.dependencies).toEqual(["lucide-react"])
+    expect(demoManifest.registryDependencies).toEqual([
+      "button",
+      "field",
+      "input",
+      "spinner",
+      "Jbmanllr/shadcn-extended/responsive-alert-dialog",
+      "Jbmanllr/shadcn-extended/responsive-overlay",
+    ])
     expect(demoManifest.registryDependencies.join(",")).not.toContain(
       "use-input-capability",
     )
-    expect(demoManifest.dependencies.join(",")).not.toContain("lucide-react")
   })
 })

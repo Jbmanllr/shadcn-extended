@@ -439,7 +439,9 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
 
     // Go back via Back button.
     await userEvent.click(
-      document.querySelector('[data-filters-part="facet-back"]') as HTMLElement,
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -449,14 +451,12 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
       )
       .toBeNull()
 
-    // Status row shows live draft count = 2, and Apply (scope="draft") shows 2.
-    expect(
-      document
-        .querySelector(
-          '[data-slot="responsive-filters-facet-trigger"][data-facet="status"] [data-slot="responsive-filters-facet-count"]',
-        )
-        ?.textContent?.trim(),
-    ).toBe("2")
+    // Status row shows live draft count = 2 (preserving stock badge data-slot + sr-only label), and Apply (scope="draft") shows 2.
+    const statusFacetCount = document.querySelector(
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="status"] [data-filters-part="facet-count"]',
+    )
+    expect(statusFacetCount?.getAttribute("data-slot")).toBe("badge")
+    expect(statusFacetCount?.textContent?.trim()).toBe("2 selected")
     expect(view.getByTestId("hub-apply").element().textContent).toContain("2")
 
     // 2. Edit Priority facet.
@@ -501,7 +501,9 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
 
     await userEvent.click(view.getByRole("button", { name: "80+" }))
     await userEvent.click(
-      document.querySelector('[data-filters-part="facet-back"]') as HTMLElement,
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -520,7 +522,7 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
     await userEvent.click(view.getByRole("button", { name: "Clear" }))
     expect(document.querySelector("[data-filters-content]")).not.toBeNull()
     expect(
-      document.querySelector('[data-slot="responsive-filters-facet-count"]'),
+      document.querySelector('[data-filters-part="facet-count"]'),
     ).toBeNull()
     expect(onValueChange).not.toHaveBeenCalled()
 
@@ -544,7 +546,9 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
       .not.toBeNull()
     await userEvent.click(view.getByRole("button", { name: "95+" }))
     await userEvent.click(
-      document.querySelector('[data-filters-part="facet-back"]') as HTMLElement,
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -587,7 +591,9 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
       .not.toBeNull()
     await userEvent.click(view.getByRole("option", { name: /In Progress/ }))
     await userEvent.click(
-      document.querySelector('[data-filters-part="facet-back"]') as HTMLElement,
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -674,7 +680,9 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
       .not.toBeNull()
     await userEvent.click(view.getByRole("button", { name: "80+" }))
     await userEvent.click(
-      document.querySelector('[data-filters-part="facet-back"]') as HTMLElement,
+      document.querySelector(
+        '[data-action-sheet-part="sub-back"]',
+      ) as HTMLElement,
     )
     await expect
       .poll(() =>
@@ -758,11 +766,14 @@ describe("ResponsiveFilters nested Drawer stacking and VirtualKeyboardProvider",
       getComputedStyle(parentPopup).getPropertyValue("--nested-drawers").trim(),
     ).toBe("1")
 
-    // Back header button meets >= 44px touch target requirement.
+    // Back header button exposes >= 44px touch hit target via ::after expansion (stock Button size="lg" 36px + after:-inset-1.5).
     const backButton = document.querySelector(
-      '[data-filters-part="facet-back"]',
+      '[data-action-sheet-part="sub-back"]',
     ) as HTMLElement
-    expect(backButton.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    expect(backButton.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
+    const backAfterStyle = getComputedStyle(backButton, "::after")
+    expect(parseFloat(backAfterStyle.height)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(backAfterStyle.width)).toBeGreaterThanOrEqual(44)
 
     // Facet-local Clear clears ONLY the status slice without closing the nested Drawer.
     const facetClear = document.querySelector(
@@ -860,12 +871,17 @@ describe("ResponsiveFilters single-portal Sheet drill-down and Escape intercepti
     ) as HTMLElement
     expect(drilldownRoot.hidden).toBe(true)
 
-    // Mouse/keyboard drill-in focused the search input.
+    // Mouse/keyboard drill-in focused the search input (preserving stock input-group-control data-slot).
     await expect
-      .poll(() => document.activeElement?.getAttribute("data-slot"))
-      .toBe("responsive-faceted-filter-input")
+      .poll(() =>
+        document.activeElement?.getAttribute("data-faceted-filter-part"),
+      )
+      .toBe("input")
+    expect(document.activeElement?.getAttribute("data-slot")).toBe(
+      "input-group-control",
+    )
 
-    // Back header >= 44px and clears SheetContent's close button without overlap.
+    // Back header exposes >= 44px touch hit target via ::after expansion and clears SheetContent's close button without overlap.
     const sheetCloseBtn = document.querySelector(
       '[data-slot="sheet-close"]',
     ) as HTMLElement
@@ -873,11 +889,14 @@ describe("ResponsiveFilters single-portal Sheet drill-down and Escape intercepti
       '[data-filters-part="facet-done"]',
     ) as HTMLElement
     const facetBackBtn = document.querySelector(
-      '[data-filters-part="facet-back"]',
+      '[data-action-sheet-part="sub-back"]',
     ) as HTMLElement
     expect(facetBackBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(
-      44,
+      36,
     )
+    const facetBackAfterStyle = getComputedStyle(facetBackBtn, "::after")
+    expect(parseFloat(facetBackAfterStyle.height)).toBeGreaterThanOrEqual(44)
+    expect(parseFloat(facetBackAfterStyle.width)).toBeGreaterThanOrEqual(44)
     expect(
       rectsOverlap(
         facetDoneBtn.getBoundingClientRect(),
@@ -908,9 +927,9 @@ describe("ResponsiveFilters single-portal Sheet drill-down and Escape intercepti
     await expect.poll(() => document.activeElement).toBe(statusRow)
     expect(
       statusRow
-        .querySelector('[data-slot="responsive-filters-facet-count"]')
+        .querySelector('[data-filters-part="facet-count"]')
         ?.textContent?.trim(),
-    ).toBe("2")
+    ).toBe("2 selected")
 
     // Touch tap on Status row -> focuses Back button, NOT the search input (prevents mobile keyboard auto-open).
     await dispatchTouchTap(statusRow)
@@ -922,8 +941,8 @@ describe("ResponsiveFilters single-portal Sheet drill-down and Escape intercepti
       )
       .not.toBeNull()
     await nextFrames(3)
-    expect(document.activeElement?.getAttribute("data-slot")).toBe(
-      "responsive-filters-facet-back",
+    expect(document.activeElement?.getAttribute("data-action-sheet-part")).toBe(
+      "sub-back",
     )
 
     // Click Done, then Apply -> single atomic commit and Sheet closes cleanly.
@@ -1002,10 +1021,10 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     expect(
       document
         .querySelector(
-          '[data-slot="responsive-filters-facet-trigger"][data-facet="status"] [data-slot="responsive-filters-facet-count"]',
+          '[data-slot="responsive-filters-facet-trigger"][data-facet="status"] [data-filters-part="facet-count"]',
         )
         ?.textContent?.trim(),
-    ).toBe("2")
+    ).toBe("2 selected")
     expect(onValueChange).not.toHaveBeenCalled()
 
     // Drill into Priority on Sheet, make another dirty edit, then resize Sheet -> Bar!

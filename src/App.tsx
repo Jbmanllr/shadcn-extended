@@ -4,6 +4,14 @@ import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
 import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card"
+import {
   ResponsiveProvider,
   type ResponsiveProviderProps,
 } from "@/components/ui/responsive-provider"
@@ -160,24 +168,22 @@ function DemoCard({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn(
-        "flex flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5",
-        fullWidth && "md:col-span-2",
-      )}
+      className={cn(fullWidth && "md:col-span-2")}
     >
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3
-            id={headingId}
-            className="text-base font-semibold text-foreground"
-          >
-            {title}
-          </h3>
-          <Badge variant="outline">{surfaces}</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">{description}</p>
-      </div>
-      <div className="flex w-full items-center gap-2">{children}</div>
+      <Card className="h-full justify-between">
+        <CardHeader>
+          <CardTitle>
+            <h3 id={headingId}>{title}</h3>
+          </CardTitle>
+          <CardAction>
+            <Badge variant="outline">{surfaces}</Badge>
+          </CardAction>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="flex w-full items-center gap-2">{children}</div>
+        </CardContent>
+      </Card>
     </section>
   )
 }
@@ -189,7 +195,7 @@ export function App() {
     SHOWCASE_PRESETS[0]
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-6 p-6">
+    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-6 p-6">
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
@@ -204,296 +210,299 @@ export function App() {
         </p>
       </header>
 
-      <section
-        aria-labelledby="provider-presets-heading"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h2
-              id="provider-presets-heading"
-              className="text-sm font-medium text-foreground"
-            >
-              ResponsiveProvider Presets
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              {activePreset.description}
-            </p>
-          </div>
-          <Select
-            value={presetId}
-            items={PRESET_LABELS}
-            onValueChange={(next) => {
-              if (isPresetId(next)) {
-                setPresetId(next)
-              }
-            }}
-          >
-            <SelectTrigger aria-label="ResponsiveProvider preset">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {SHOWCASE_PRESETS.map((preset) => (
-                  <SelectItem key={preset.id} value={preset.id}>
-                    {preset.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </div>
-      </section>
-
-      <Separator />
-
-      <ResponsiveProvider {...activePreset.providerProps}>
-        <div className="flex flex-col gap-6">
-          <ShowcaseStatusBar />
-
-          <section
-            aria-labelledby="tier1-heading"
-            className="flex flex-col gap-4"
-          >
-            <h2
-              id="tier1-heading"
-              className="text-lg font-semibold tracking-tight text-foreground"
-            >
-              Tier 1 — Core Overlays
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <DemoCard
-                id="demo-responsive-dialog"
-                title="ResponsiveDialog"
-                description="Adapts from a bottom Drawer at base to a right Sheet at sm and a centered Dialog Native Surface at lg."
-                surfaces="Dialog · Drawer · Sheet"
-              >
-                <ResponsiveDialogDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-popover"
-                title="ResponsivePopover"
-                description="Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults."
-                surfaces="Popover · Drawer · Sheet"
-              >
-                <ResponsivePopoverDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-dropdown-menu"
-                title="ResponsiveDropdownMenu"
-                description="Adapts across Action Sheet Drawer, Action Sheet Sheet with single-portal drill-down, and DropdownMenu Native Surface."
-                surfaces="DropdownMenu · Action Sheet"
-              >
-                <ResponsiveDropdownMenuDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-sheet"
-                title="ResponsiveSheet"
-                description="2-way overlay inheriting ResponsiveProvider defaults (bottom Drawer below md, right Sheet at md+)."
-                surfaces="Sheet · Drawer"
-              >
-                <ResponsiveSheetDemo />
-              </DemoCard>
-            </div>
-          </section>
-
-          <Separator />
-
-          <section
-            aria-labelledby="tier2-heading"
-            className="flex flex-col gap-4"
-          >
-            <h2
-              id="tier2-heading"
-              className="text-lg font-semibold tracking-tight text-foreground"
-            >
-              Tier 2 — SaaS Pickers &amp; Menus
-            </h2>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <DemoCard
-                id="demo-responsive-combobox"
-                title="ResponsiveCombobox"
-                description="Single and multi-select combobox on @base-ui/react/combobox with Pattern A/B triggers, Staged Draft commits, and async ergonomics."
-                surfaces="Combobox · Drawer · Sheet"
-              >
-                <ResponsiveComboboxDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-command"
-                title="ResponsiveCommand"
-                description="Embedded command core and 3-way ⌘K command dialog on @base-ui/react/autocomplete (ADR-0007) with in-place nested sub-pages."
-                surfaces="Dialog · Drawer · Sheet"
-              >
-                <ResponsiveCommandDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-date-picker"
-                title="ResponsiveDatePicker"
-                description="Single-date picker over unmodified host Calendar (react-day-picker v10) with composable presets and captionLayout dropdown."
-                surfaces="Popover · Drawer · Sheet"
-              >
-                <ResponsiveDatePickerDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-date-range-picker"
-                title="ResponsiveDateRangePicker"
-                description="Date-range picker adapting 2-to-1 months with SaaS presets, transient half-range protection, and mobile Staged Draft commits."
-                surfaces="Popover · Drawer · Sheet"
-              >
-                <ResponsiveDateRangePickerDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-select"
-                title="ResponsiveSelect"
-                description="Dual-engine select (ADR-0008) for long lists and rich rows with stateless ResponsiveSelectValue and native HTML form parity."
-                surfaces="Select · Drawer · Sheet"
-              >
-                <ResponsiveSelectDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-context-menu"
-                title="ResponsiveContextMenu"
-                description="2-stage Breakpoint and Input Capability context menu with zero long-press default, universal right-click, and explicit MobileTrigger."
-                surfaces="ContextMenu · Action Sheet"
-              >
-                <ResponsiveContextMenuDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-faceted-filter"
-                title="ResponsiveFacetedFilter"
-                description="State-agnostic standalone faceted filter with searchable multi-select, searchless single-select, and O(1) trigger badges."
-                surfaces="Popover · Drawer · Sheet"
-              >
-                <ResponsiveFacetedFilterDemo />
-              </DemoCard>
-
-              <DemoCard
-                id="demo-responsive-filters"
-                title="ResponsiveFilters"
-                description="Multi-facet filter hub adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down with atomic Staged Draft."
-                surfaces="Bar · Drawer · Sheet"
-              >
-                <ResponsiveFiltersDemo />
-              </DemoCard>
-            </div>
-          </section>
-
-          <Separator />
-
-          <section
-            aria-labelledby="tier3-heading"
-            className="flex flex-col gap-4"
-          >
+      <main className="flex flex-col gap-6">
+        <section
+          aria-labelledby="provider-presets-heading"
+          className="flex flex-col gap-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-col gap-1">
               <h2
-                id="tier3-heading"
-                className="text-lg font-semibold tracking-tight text-foreground"
+                id="provider-presets-heading"
+                className="text-sm font-medium text-foreground"
               >
-                Tier 3 — Specialized, Contextual &amp; Hybrid Touch Components
+                ResponsiveProvider Presets
               </h2>
               <p className="text-xs text-muted-foreground">
-                Input Capability hybrids, strict-lock confirmation, navigation,
-                menubars, bulk-selection action bars, and companion inspectors.
+                {activePreset.description}
               </p>
             </div>
+            <Select
+              value={presetId}
+              items={PRESET_LABELS}
+              onValueChange={(next) => {
+                if (isPresetId(next)) {
+                  setPresetId(next)
+                }
+              }}
+            >
+              <SelectTrigger aria-label="ResponsiveProvider preset">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {SHOWCASE_PRESETS.map((preset) => (
+                    <SelectItem key={preset.id} value={preset.id}>
+                      {preset.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+        </section>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <DemoCard
-                id="demo-hybrid-tooltip"
-                title="HybridTooltip"
-                description="Strict Input Capability Hybrid Component switching infotips between Tooltip and dual-modality Popover while keeping HybridActionTooltip tap-safe."
-                surfaces="Tooltip · Popover"
-              >
-                <HybridTooltipDemo />
-              </DemoCard>
+        <Separator />
 
-              <DemoCard
-                id="demo-responsive-hover-card"
-                title="ResponsiveHoverCard"
-                description="2-axis Breakpoint × Input Capability card separating entity cards from native-touch link previews via ResponsivePopover delegation."
-                surfaces="HoverCard · Popover · Drawer · Sheet"
-              >
-                <ResponsiveHoverCardDemo />
-              </DemoCard>
+        <ResponsiveProvider {...activePreset.providerProps}>
+          <div className="flex flex-col gap-6">
+            <ShowcaseStatusBar />
 
-              <DemoCard
-                id="demo-responsive-menubar"
-                title="ResponsiveMenubar"
-                description="3-way application menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with pure-CSS Input Capability rules."
-                surfaces="Menubar · Action Sheet"
+            <section
+              aria-labelledby="tier1-heading"
+              className="flex flex-col gap-4"
+            >
+              <h2
+                id="tier1-heading"
+                className="text-lg font-semibold tracking-tight text-foreground"
               >
-                <ResponsiveMenubarDemo />
-              </DemoCard>
+                Tier 1 — Core Overlays
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <DemoCard
+                  id="demo-responsive-dialog"
+                  title="ResponsiveDialog"
+                  description="Adapts from a bottom Drawer at base to a right Sheet at sm and a centered Dialog Native Surface at lg."
+                  surfaces="Dialog · Drawer · Sheet"
+                >
+                  <ResponsiveDialogDemo />
+                </DemoCard>
 
-              <DemoCard
-                id="demo-responsive-breadcrumb"
-                title="ResponsiveBreadcrumb"
-                description="Composes host Breadcrumb with ResponsiveDropdownMenu and opt-in Breakpoint collapsing while preserving router Link render parity."
-                surfaces="Breadcrumb · Dropdown · Action Sheet"
-              >
-                <ResponsiveBreadcrumbDemo />
-              </DemoCard>
+                <DemoCard
+                  id="demo-responsive-popover"
+                  title="ResponsivePopover"
+                  description="Adapts across Drawer (base), Sheet (sm), and Popover Native Surface (lg) with per-Surface modal defaults."
+                  surfaces="Popover · Drawer · Sheet"
+                >
+                  <ResponsivePopoverDemo />
+                </DemoCard>
 
-              <DemoCard
-                id="demo-responsive-alert-dialog"
-                title="ResponsiveAlertDialog"
-                description="Strict-lock 3-way confirmation overlay blocking swipe/backdrop dismissal with role='alertdialog', WAI-ARIA Cancel initialFocus, and detached handles."
-                surfaces="AlertDialog · Drawer · Sheet"
-                fullWidth
-              >
-                <div className="w-full">
-                  <ResponsiveAlertDialogDemo />
-                </div>
-              </DemoCard>
+                <DemoCard
+                  id="demo-responsive-dropdown-menu"
+                  title="ResponsiveDropdownMenu"
+                  description="Adapts across Action Sheet Drawer, Action Sheet Sheet with single-portal drill-down, and DropdownMenu Native Surface."
+                  surfaces="DropdownMenu · Action Sheet"
+                >
+                  <ResponsiveDropdownMenuDemo />
+                </DemoCard>
 
-              <DemoCard
-                id="demo-responsive-navigation-menu"
-                title="ResponsiveNavigationMenu"
-                description="3-way navigation menu with decoupled Accordion and Drilldown roots, nested mega-menus, and zero NavigationMenu.Viewport mounts on Drawer/Sheet."
-                surfaces="NavigationMenu · Accordion · Drilldown"
-                fullWidth
-              >
-                <div className="w-full">
-                  <ResponsiveNavigationMenuDemo />
-                </div>
-              </DemoCard>
+                <DemoCard
+                  id="demo-responsive-sheet"
+                  title="ResponsiveSheet"
+                  description="2-way overlay inheriting ResponsiveProvider defaults (bottom Drawer below md, right Sheet at md+)."
+                  surfaces="Sheet · Drawer"
+                >
+                  <ResponsiveSheetDemo />
+                </DemoCard>
+              </div>
+            </section>
 
-              <DemoCard
-                id="demo-responsive-action-bar"
-                title="ResponsiveActionBar"
-                description="Bulk-selection bar encapsulating @base-ui/react/toolbar with hoisted zero-listener bar default, responsive Overflow, and opt-in non-modal Drawer/Sheet."
-                surfaces="Bar · Drawer · Sheet · Overflow"
-                fullWidth
-              >
-                <div className="w-full">
-                  <ResponsiveActionBarDemo />
-                </div>
-              </DemoCard>
+            <Separator />
 
-              <DemoCard
-                id="demo-responsive-inspector"
-                title="ResponsiveInspector"
-                description="Persistent companion workspace adapting across inline docked aside panel, non-modal snap-point Drawer, and zero-backdrop Sheet with detached handles."
-                surfaces="Panel · Drawer · Sheet"
-                fullWidth
+            <section
+              aria-labelledby="tier2-heading"
+              className="flex flex-col gap-4"
+            >
+              <h2
+                id="tier2-heading"
+                className="text-lg font-semibold tracking-tight text-foreground"
               >
-                <div className="w-full">
-                  <ResponsiveInspectorDemo />
-                </div>
-              </DemoCard>
-            </div>
-          </section>
-        </div>
-      </ResponsiveProvider>
-    </main>
+                Tier 2 — SaaS Pickers &amp; Menus
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <DemoCard
+                  id="demo-responsive-combobox"
+                  title="ResponsiveCombobox"
+                  description="Single and multi-select combobox on @base-ui/react/combobox with Pattern A/B triggers, Staged Draft commits, and async ergonomics."
+                  surfaces="Combobox · Drawer · Sheet"
+                >
+                  <ResponsiveComboboxDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-command"
+                  title="ResponsiveCommand"
+                  description="Embedded command core and 3-way ⌘K command dialog on @base-ui/react/autocomplete (ADR-0007) with in-place nested sub-pages."
+                  surfaces="Dialog · Drawer · Sheet"
+                >
+                  <ResponsiveCommandDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-date-picker"
+                  title="ResponsiveDatePicker"
+                  description="Single-date picker over unmodified host Calendar (react-day-picker v10) with composable presets and captionLayout dropdown."
+                  surfaces="Popover · Drawer · Sheet"
+                >
+                  <ResponsiveDatePickerDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-date-range-picker"
+                  title="ResponsiveDateRangePicker"
+                  description="Date-range picker adapting 2-to-1 months with SaaS presets, transient half-range protection, and mobile Staged Draft commits."
+                  surfaces="Popover · Drawer · Sheet"
+                >
+                  <ResponsiveDateRangePickerDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-select"
+                  title="ResponsiveSelect"
+                  description="Dual-engine select (ADR-0008) for long lists and rich rows with stateless ResponsiveSelectValue and native HTML form parity."
+                  surfaces="Select · Drawer · Sheet"
+                >
+                  <ResponsiveSelectDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-context-menu"
+                  title="ResponsiveContextMenu"
+                  description="2-stage Breakpoint and Input Capability context menu with zero long-press default, universal right-click, and explicit MobileTrigger."
+                  surfaces="ContextMenu · Action Sheet"
+                >
+                  <ResponsiveContextMenuDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-faceted-filter"
+                  title="ResponsiveFacetedFilter"
+                  description="State-agnostic standalone faceted filter with searchable multi-select, searchless single-select, and O(1) trigger badges."
+                  surfaces="Popover · Drawer · Sheet"
+                >
+                  <ResponsiveFacetedFilterDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-filters"
+                  title="ResponsiveFilters"
+                  description="Multi-facet filter hub adapting across inline bar, nested Base UI Drawers, and single-portal Sheet drill-down with atomic Staged Draft."
+                  surfaces="Bar · Drawer · Sheet"
+                >
+                  <ResponsiveFiltersDemo />
+                </DemoCard>
+              </div>
+            </section>
+
+            <Separator />
+
+            <section
+              aria-labelledby="tier3-heading"
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-col gap-1">
+                <h2
+                  id="tier3-heading"
+                  className="text-lg font-semibold tracking-tight text-foreground"
+                >
+                  Tier 3 — Specialized, Contextual &amp; Hybrid Touch Components
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Input Capability hybrids, strict-lock confirmation,
+                  navigation, menubars, bulk-selection action bars, and
+                  companion inspectors.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <DemoCard
+                  id="demo-hybrid-tooltip"
+                  title="HybridTooltip"
+                  description="Strict Input Capability Hybrid Component switching infotips between Tooltip and dual-modality Popover while keeping HybridActionTooltip tap-safe."
+                  surfaces="Tooltip · Popover"
+                >
+                  <HybridTooltipDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-hover-card"
+                  title="ResponsiveHoverCard"
+                  description="2-axis Breakpoint × Input Capability card separating entity cards from native-touch link previews via ResponsivePopover delegation."
+                  surfaces="HoverCard · Popover · Drawer · Sheet"
+                >
+                  <ResponsiveHoverCardDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-menubar"
+                  title="ResponsiveMenubar"
+                  description="3-way application menubar adapting across Menubar Native Surface, Action Sheet Drawer, and Action Sheet Sheet with pure-CSS Input Capability rules."
+                  surfaces="Menubar · Action Sheet"
+                >
+                  <ResponsiveMenubarDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-breadcrumb"
+                  title="ResponsiveBreadcrumb"
+                  description="Composes host Breadcrumb with ResponsiveDropdownMenu and opt-in Breakpoint collapsing while preserving router Link render parity."
+                  surfaces="Breadcrumb · Dropdown · Action Sheet"
+                >
+                  <ResponsiveBreadcrumbDemo />
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-alert-dialog"
+                  title="ResponsiveAlertDialog"
+                  description="Strict-lock 3-way confirmation overlay blocking swipe/backdrop dismissal with role='alertdialog', WAI-ARIA Cancel initialFocus, and detached handles."
+                  surfaces="AlertDialog · Drawer · Sheet"
+                  fullWidth
+                >
+                  <div className="w-full">
+                    <ResponsiveAlertDialogDemo />
+                  </div>
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-navigation-menu"
+                  title="ResponsiveNavigationMenu"
+                  description="3-way navigation menu with decoupled Accordion and Drilldown roots, nested mega-menus, and zero NavigationMenu.Viewport mounts on Drawer/Sheet."
+                  surfaces="NavigationMenu · Accordion · Drilldown"
+                  fullWidth
+                >
+                  <div className="w-full">
+                    <ResponsiveNavigationMenuDemo />
+                  </div>
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-action-bar"
+                  title="ResponsiveActionBar"
+                  description="Bulk-selection bar encapsulating @base-ui/react/toolbar with hoisted zero-listener bar default, responsive Overflow, and opt-in non-modal Drawer/Sheet."
+                  surfaces="Bar · Drawer · Sheet · Overflow"
+                  fullWidth
+                >
+                  <div className="w-full">
+                    <ResponsiveActionBarDemo />
+                  </div>
+                </DemoCard>
+
+                <DemoCard
+                  id="demo-responsive-inspector"
+                  title="ResponsiveInspector"
+                  description="Persistent companion workspace adapting across inline docked aside panel, non-modal snap-point Drawer, and zero-backdrop Sheet with detached handles."
+                  surfaces="Panel · Drawer · Sheet"
+                  fullWidth
+                >
+                  <div className="w-full">
+                    <ResponsiveInspectorDemo />
+                  </div>
+                </DemoCard>
+              </div>
+            </section>
+          </div>
+        </ResponsiveProvider>
+      </main>
+    </div>
   )
 }

@@ -32,6 +32,12 @@ import {
   ResponsiveDropdownMenuTrigger,
 } from "@/components/ui/responsive-dropdown-menu"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "dropdown",
+} as const
+
 /**
  * Runnable demo showcasing 3-way `ResponsiveDropdownMenu` adaptation:
  * Action Sheet Drawer (`< sm`), Action Sheet Sheet (`sm` to `< lg`), and
@@ -43,9 +49,7 @@ export function ResponsiveDropdownMenuDemo() {
   const [density, setDensity] = useState("comfortable")
 
   return (
-    <ResponsiveDropdownMenu
-      responsive={{ base: "drawer", sm: "sheet", lg: "dropdown" }}
-    >
+    <ResponsiveDropdownMenu responsive={THREE_WAY_RESPONSIVE}>
       <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
         Actions
       </ResponsiveDropdownMenuTrigger>
@@ -76,14 +80,16 @@ export function ResponsiveDropdownMenuDemo() {
               Share
             </ResponsiveDropdownMenuSubTrigger>
             <ResponsiveDropdownMenuSubContent>
-              <ResponsiveDropdownMenuItem>
-                <CopyIcon />
-                Copy link
-              </ResponsiveDropdownMenuItem>
-              <ResponsiveDropdownMenuItem>
-                <DownloadIcon />
-                Export PDF
-              </ResponsiveDropdownMenuItem>
+              <ResponsiveDropdownMenuGroup>
+                <ResponsiveDropdownMenuItem>
+                  <CopyIcon />
+                  Copy link
+                </ResponsiveDropdownMenuItem>
+                <ResponsiveDropdownMenuItem>
+                  <DownloadIcon />
+                  Export PDF
+                </ResponsiveDropdownMenuItem>
+              </ResponsiveDropdownMenuGroup>
             </ResponsiveDropdownMenuSubContent>
           </ResponsiveDropdownMenuSub>
         </ResponsiveDropdownMenuGroup>
@@ -113,11 +119,13 @@ export function ResponsiveDropdownMenuDemo() {
           </ResponsiveDropdownMenuRadioGroup>
         </ResponsiveDropdownMenuGroup>
         <ResponsiveDropdownMenuSeparator />
-        <ResponsiveDropdownMenuItem variant="destructive">
-          <Trash2Icon />
-          Delete
-          <ResponsiveDropdownMenuShortcut>⌫</ResponsiveDropdownMenuShortcut>
-        </ResponsiveDropdownMenuItem>
+        <ResponsiveDropdownMenuGroup>
+          <ResponsiveDropdownMenuItem variant="destructive">
+            <Trash2Icon />
+            Delete
+            <ResponsiveDropdownMenuShortcut>⌫</ResponsiveDropdownMenuShortcut>
+          </ResponsiveDropdownMenuItem>
+        </ResponsiveDropdownMenuGroup>
         <ResponsiveDropdownMenuFooter>
           <ResponsiveDropdownMenuClose render={<Button variant="outline" />}>
             Cancel

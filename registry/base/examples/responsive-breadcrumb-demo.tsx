@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ComponentProps, type MouseEvent } from "react"
+import { useMemo, useState, type ComponentProps, type MouseEvent } from "react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -63,43 +63,46 @@ export function ResponsiveBreadcrumbDemo() {
     "/workspace/engineering/frontend/components",
   )
 
-  const declarativeSegments: readonly ResponsiveBreadcrumbSegment[] = [
-    {
-      key: "home",
-      label: "Home",
-      render: <DemoRouterLink to="/home" onNavigate={setActivePath} />,
-    },
-    {
-      key: "workspace",
-      label: "Workspace",
-      render: <DemoRouterLink to="/workspace" onNavigate={setActivePath} />,
-    },
-    {
-      key: "engineering",
-      label: "Engineering",
-      render: (
-        <DemoRouterLink
-          to="/workspace/engineering"
-          onNavigate={setActivePath}
-        />
-      ),
-    },
-    {
-      key: "frontend",
-      label: "Frontend",
-      render: (
-        <DemoRouterLink
-          to="/workspace/engineering/frontend"
-          onNavigate={setActivePath}
-        />
-      ),
-    },
-    {
-      key: "components",
-      label: "Components",
-      href: "/workspace/engineering/frontend/components",
-    },
-  ]
+  const declarativeSegments = useMemo<readonly ResponsiveBreadcrumbSegment[]>(
+    () => [
+      {
+        key: "home",
+        label: "Home",
+        render: <DemoRouterLink to="/home" onNavigate={setActivePath} />,
+      },
+      {
+        key: "workspace",
+        label: "Workspace",
+        render: <DemoRouterLink to="/workspace" onNavigate={setActivePath} />,
+      },
+      {
+        key: "engineering",
+        label: "Engineering",
+        render: (
+          <DemoRouterLink
+            to="/workspace/engineering"
+            onNavigate={setActivePath}
+          />
+        ),
+      },
+      {
+        key: "frontend",
+        label: "Frontend",
+        render: (
+          <DemoRouterLink
+            to="/workspace/engineering/frontend"
+            onNavigate={setActivePath}
+          />
+        ),
+      },
+      {
+        key: "components",
+        label: "Components",
+        href: "/workspace/engineering/frontend/components",
+      },
+    ],
+    [],
+  )
 
   return (
     <div className="flex flex-col gap-6">

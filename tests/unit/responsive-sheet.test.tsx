@@ -65,6 +65,7 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
     expect(demoManifest.type).toBe("registry:component")
     expect(demoManifest.registryDependencies).toEqual([
       "button",
+      "field",
       "input",
       "Jbmanllr/shadcn-extended/responsive-sheet",
     ])

@@ -1,7 +1,6 @@
 "use client"
 
 import { Fragment, useState } from "react"
-import { Field } from "@base-ui/react/field"
 import {
   CloudIcon,
   GlobeIcon,
@@ -11,6 +10,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   ResponsiveSelect,
   ResponsiveSelectApply,
@@ -33,6 +33,12 @@ import {
   ResponsiveSelectTrigger,
   ResponsiveSelectValue,
 } from "@/components/ui/responsive-select"
+
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "select",
+} as const
 
 interface RegionOption {
   readonly value: string
@@ -131,120 +137,118 @@ export function ResponsiveSelectDemo() {
       }}
       className="flex w-full max-w-md flex-col gap-4"
     >
-      <Field.Root className="flex flex-col gap-1.5">
-        <Field.Label
-          htmlFor="demo-primary-region"
-          className="text-sm font-medium text-foreground"
-        >
-          Primary deployment region
-        </Field.Label>
-        <ResponsiveSelect
-          id="demo-primary-region"
-          name="primary_region"
-          required
-          responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
-          items={REGIONS}
-          defaultValue="eu-west-1"
-        >
-          <ResponsiveSelectTrigger className="w-full">
-            <ResponsiveSelectValue placeholder="Choose a primary region" />
-          </ResponsiveSelectTrigger>
-          <ResponsiveSelectContent>
-            <ResponsiveSelectHeader>
-              <ResponsiveSelectTitle>Primary region</ResponsiveSelectTitle>
-              <ResponsiveSelectDescription>
-                Select the primary cluster for write workloads.
-              </ResponsiveSelectDescription>
-            </ResponsiveSelectHeader>
-            {REGION_GROUPS.map((group, groupIndex) => (
-              <Fragment key={group}>
-                {groupIndex > 0 && <ResponsiveSelectSeparator />}
-                <ResponsiveSelectGroup>
-                  <ResponsiveSelectLabel>{group}</ResponsiveSelectLabel>
-                  {REGIONS.filter((item) => item.group === group).map(
-                    (region) => (
-                      <ResponsiveSelectItem
-                        key={region.value}
-                        value={region.value}
-                        label={region.label}
-                      >
-                        <ResponsiveSelectItemMedia>
-                          {renderRegionIcon(region.group)}
-                        </ResponsiveSelectItemMedia>
-                        <ResponsiveSelectItemContent>
-                          <ResponsiveSelectItemTitle>
-                            {region.label}
-                          </ResponsiveSelectItemTitle>
-                          <ResponsiveSelectItemDescription>
-                            {region.subtitle}
-                          </ResponsiveSelectItemDescription>
-                        </ResponsiveSelectItemContent>
-                      </ResponsiveSelectItem>
-                    ),
-                  )}
-                </ResponsiveSelectGroup>
-              </Fragment>
-            ))}
-          </ResponsiveSelectContent>
-        </ResponsiveSelect>
-      </Field.Root>
-
-      <Field.Root className="flex flex-col gap-1.5">
-        <Field.Label
-          htmlFor="demo-replica-regions"
-          className="text-sm font-medium text-foreground"
-        >
-          Read replica regions
-        </Field.Label>
-        <ResponsiveSelect
-          id="demo-replica-regions"
-          name="replica_regions"
-          multiple
-          responsive={{ base: "drawer", sm: "sheet", lg: "select" }}
-          items={REGIONS}
-          defaultValue={["us-east-1", "ap-northeast-1"]}
-        >
-          <ResponsiveSelectTrigger className="w-full">
-            <ResponsiveSelectValue placeholder="Select read replicas" />
-          </ResponsiveSelectTrigger>
-          <ResponsiveSelectContent>
-            <ResponsiveSelectHeader>
-              <ResponsiveSelectTitle>Read replicas</ResponsiveSelectTitle>
-              <ResponsiveSelectDescription>
-                Choose one or more edge regions to replicate reads.
-              </ResponsiveSelectDescription>
-            </ResponsiveSelectHeader>
-            <ResponsiveSelectGroup>
-              <ResponsiveSelectLabel>Available clusters</ResponsiveSelectLabel>
-              {REGIONS.map((region) => (
-                <ResponsiveSelectItem
-                  key={region.value}
-                  value={region.value}
-                  label={region.label}
-                >
-                  <ResponsiveSelectItemMedia>
-                    <ServerIcon />
-                  </ResponsiveSelectItemMedia>
-                  <ResponsiveSelectItemContent>
-                    <ResponsiveSelectItemTitle>
-                      {region.label}
-                    </ResponsiveSelectItemTitle>
-                    <ResponsiveSelectItemDescription>
-                      {region.subtitle}
-                    </ResponsiveSelectItemDescription>
-                  </ResponsiveSelectItemContent>
-                </ResponsiveSelectItem>
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="demo-primary-region">
+            Primary deployment region
+          </FieldLabel>
+          <ResponsiveSelect
+            id="demo-primary-region"
+            name="primary_region"
+            required
+            responsive={THREE_WAY_RESPONSIVE}
+            items={REGIONS}
+            defaultValue="eu-west-1"
+          >
+            <ResponsiveSelectTrigger className="w-full">
+              <ResponsiveSelectValue placeholder="Choose a primary region" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Primary region</ResponsiveSelectTitle>
+                <ResponsiveSelectDescription>
+                  Select the primary cluster for write workloads.
+                </ResponsiveSelectDescription>
+              </ResponsiveSelectHeader>
+              {REGION_GROUPS.map((group, groupIndex) => (
+                <Fragment key={group}>
+                  {groupIndex > 0 ? <ResponsiveSelectSeparator /> : null}
+                  <ResponsiveSelectGroup>
+                    <ResponsiveSelectLabel>{group}</ResponsiveSelectLabel>
+                    {REGIONS.filter((item) => item.group === group).map(
+                      (region) => (
+                        <ResponsiveSelectItem
+                          key={region.value}
+                          value={region.value}
+                          label={region.label}
+                        >
+                          <ResponsiveSelectItemMedia>
+                            {renderRegionIcon(region.group)}
+                          </ResponsiveSelectItemMedia>
+                          <ResponsiveSelectItemContent>
+                            <ResponsiveSelectItemTitle>
+                              {region.label}
+                            </ResponsiveSelectItemTitle>
+                            <ResponsiveSelectItemDescription>
+                              {region.subtitle}
+                            </ResponsiveSelectItemDescription>
+                          </ResponsiveSelectItemContent>
+                        </ResponsiveSelectItem>
+                      ),
+                    )}
+                  </ResponsiveSelectGroup>
+                </Fragment>
               ))}
-            </ResponsiveSelectGroup>
-            <ResponsiveSelectFooter>
-              <ResponsiveSelectClear />
-              <ResponsiveSelectReset />
-              <ResponsiveSelectCancel />
-              <ResponsiveSelectApply />
-            </ResponsiveSelectFooter>
-          </ResponsiveSelectContent>
-        </ResponsiveSelect>
-      </Field.Root>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor="demo-replica-regions">
+            Read replica regions
+          </FieldLabel>
+          <ResponsiveSelect
+            id="demo-replica-regions"
+            name="replica_regions"
+            multiple
+            responsive={THREE_WAY_RESPONSIVE}
+            items={REGIONS}
+            defaultValue={["us-east-1", "ap-northeast-1"]}
+          >
+            <ResponsiveSelectTrigger className="w-full">
+              <ResponsiveSelectValue placeholder="Select read replicas" />
+            </ResponsiveSelectTrigger>
+            <ResponsiveSelectContent>
+              <ResponsiveSelectHeader>
+                <ResponsiveSelectTitle>Read replicas</ResponsiveSelectTitle>
+                <ResponsiveSelectDescription>
+                  Choose one or more edge regions to replicate reads.
+                </ResponsiveSelectDescription>
+              </ResponsiveSelectHeader>
+              <ResponsiveSelectGroup>
+                <ResponsiveSelectLabel>
+                  Available clusters
+                </ResponsiveSelectLabel>
+                {REGIONS.map((region) => (
+                  <ResponsiveSelectItem
+                    key={region.value}
+                    value={region.value}
+                    label={region.label}
+                  >
+                    <ResponsiveSelectItemMedia>
+                      <ServerIcon />
+                    </ResponsiveSelectItemMedia>
+                    <ResponsiveSelectItemContent>
+                      <ResponsiveSelectItemTitle>
+                        {region.label}
+                      </ResponsiveSelectItemTitle>
+                      <ResponsiveSelectItemDescription>
+                        {region.subtitle}
+                      </ResponsiveSelectItemDescription>
+                    </ResponsiveSelectItemContent>
+                  </ResponsiveSelectItem>
+                ))}
+              </ResponsiveSelectGroup>
+              <ResponsiveSelectFooter>
+                <ResponsiveSelectClear />
+                <ResponsiveSelectReset />
+                <ResponsiveSelectCancel />
+                <ResponsiveSelectApply />
+              </ResponsiveSelectFooter>
+            </ResponsiveSelectContent>
+          </ResponsiveSelect>
+        </Field>
+      </FieldGroup>
 
       <div className="flex items-center gap-2">
         <Button type="submit">Save topology</Button>
@@ -254,15 +258,17 @@ export function ResponsiveSelectDemo() {
         </Button>
       </div>
 
-      {submittedSummary !== null && (
-        <p
-          role="status"
-          data-testid="select-demo-summary"
-          className="text-xs text-muted-foreground"
-        >
-          {submittedSummary}
-        </p>
-      )}
+      <output
+        aria-live="polite"
+        data-testid="select-demo-summary"
+        className={
+          submittedSummary !== null
+            ? "text-xs text-muted-foreground"
+            : "sr-only"
+        }
+      >
+        {submittedSummary !== null ? submittedSummary : null}
+      </output>
     </form>
   )
 }

@@ -493,7 +493,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     await page.getByTestId("preset-today").click()
     await expect
       .element(page.getByTestId("preset-today"))
-      .toHaveAttribute("aria-pressed", "true")
+      .toHaveAttribute("aria-current", "true")
     await expect
       .element(page.getByTestId("preset-today"))
       .toHaveAttribute("data-active", "true")
@@ -502,7 +502,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     await page.getByTestId("preset-next-month").click()
     await expect
       .element(page.getByTestId("preset-next-month"))
-      .toHaveAttribute("aria-pressed", "true")
+      .toHaveAttribute("aria-current", "true")
     await expect
       .poll(() =>
         document.querySelector(".rdp-caption_label")?.textContent?.trim(),

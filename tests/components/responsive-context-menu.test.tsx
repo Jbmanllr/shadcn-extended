@@ -145,9 +145,10 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
 
     const desktopMobileBtn = desktopContainer.querySelector<HTMLElement>(
-      '[data-slot="responsive-context-menu-mobile-trigger"]',
+      '[data-context-menu-part="mobile-trigger"]',
     )
     expect(desktopMobileBtn).not.toBeNull()
+    expect(desktopMobileBtn?.getAttribute("data-slot")).toBe("button")
     expect(window.getComputedStyle(desktopMobileBtn!).display).toBe("none")
 
     const desktopTrigger = desktopContainer.querySelector<HTMLElement>(
@@ -670,9 +671,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .poll(
         () =>
           document.activeElement ===
-          document.querySelector(
-            '[data-slot="responsive-context-menu-mobile-trigger"]',
-          ),
+          document.querySelector('[data-context-menu-part="mobile-trigger"]'),
       )
       .toBe(true)
 

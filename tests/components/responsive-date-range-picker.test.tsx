@@ -613,7 +613,7 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
     await page.getByTestId("preset-last-7").click()
     await expect
       .element(page.getByTestId("preset-last-7"))
-      .toHaveAttribute("aria-pressed", "true")
+      .toHaveAttribute("aria-current", "true")
     await expect
       .element(page.getByTestId("preset-last-7"))
       .toHaveAttribute("data-active", "true")

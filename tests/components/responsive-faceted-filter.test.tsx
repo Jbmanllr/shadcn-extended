@@ -522,12 +522,17 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
       .getByTestId("status-trigger")
       .element() as HTMLElement
 
-    // Keyboard open -> focuses input.
+    // Keyboard open -> focuses input (preserving stock input-group-control data-slot for InputGroup focus ring).
     triggerEl.focus()
     await userEvent.keyboard("{Enter}")
     await expect
-      .poll(() => document.activeElement?.getAttribute("data-slot"))
-      .toBe("responsive-faceted-filter-input")
+      .poll(() =>
+        document.activeElement?.getAttribute("data-faceted-filter-part"),
+      )
+      .toBe("input")
+    expect(document.activeElement?.getAttribute("data-slot")).toBe(
+      "input-group-control",
+    )
 
     await userEvent.keyboard("{Escape}")
     await expect

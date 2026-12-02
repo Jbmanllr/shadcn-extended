@@ -1,9 +1,10 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { Field } from "@base-ui/react/field"
+import { useEffect, useId, useRef, useState } from "react"
+import { TriangleAlertIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveAlertDialog,
@@ -17,6 +18,7 @@ import {
   ResponsiveAlertDialogTitle,
   ResponsiveAlertDialogTrigger,
 } from "@/components/ui/responsive-alert-dialog"
+import { Spinner } from "@/components/ui/spinner"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
 interface ApiKeyRow {
@@ -31,6 +33,17 @@ const INITIAL_API_KEYS: readonly ApiKeyRow[] = [
   { id: "key-ci", name: "CI deploy token", prefix: "sk_ci_7d04" },
 ]
 
+const THREE_WAY_RESPONSIVE = {
+  base: { surface: "drawer", edge: "bottom" },
+  sm: { surface: "sheet", edge: "right" },
+  lg: "alert-dialog",
+} as const
+
+const TWO_WAY_RESPONSIVE = {
+  base: { surface: "drawer", edge: "bottom" },
+  md: "alert-dialog",
+} as const
+
 export function ResponsiveAlertDialogDemo() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -38,6 +51,7 @@ export function ResponsiveAlertDialogDemo() {
 
   const [purgeOpen, setPurgeOpen] = useState(false)
   const [confirmPhrase, setConfirmPhrase] = useState("")
+  const confirmPhraseId = useId()
 
   const [apiKeys, setApiKeys] = useState<readonly ApiKeyRow[]>(INITIAL_API_KEYS)
   const [revokeHandle] = useState(() =>
@@ -96,11 +110,7 @@ export function ResponsiveAlertDialogDemo() {
             }
             setDeleteOpen(nextOpen)
           }}
-          responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            sm: { surface: "sheet", edge: "right" },
-            lg: "alert-dialog",
-          }}
+          responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveAlertDialogTrigger render={<Button variant="outline" />}>
             Delete project
@@ -108,19 +118,7 @@ export function ResponsiveAlertDialogDemo() {
           <ResponsiveAlertDialogContent>
             <ResponsiveAlertDialogHeader>
               <ResponsiveAlertDialogMedia>
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-                  <path d="M12 9v4" />
-                  <path d="M12 17h.01" />
-                </svg>
+                <TriangleAlertIcon aria-hidden="true" />
               </ResponsiveAlertDialogMedia>
               <ResponsiveAlertDialogTitle>
                 Delete project?
@@ -138,7 +136,14 @@ export function ResponsiveAlertDialogDemo() {
                 disabled={isDeleting}
                 onClick={handleAsyncDelete}
               >
-                {isDeleting ? "Deleting..." : "Confirm delete"}
+                {isDeleting ? (
+                  <>
+                    <Spinner data-icon="inline-start" aria-hidden="true" />
+                    Deleting...
+                  </>
+                ) : (
+                  "Confirm delete"
+                )}
               </ResponsiveAlertDialogAction>
             </ResponsiveAlertDialogFooter>
           </ResponsiveAlertDialogContent>
@@ -152,10 +157,7 @@ export function ResponsiveAlertDialogDemo() {
               setConfirmPhrase("")
             }
           }}
-          responsive={{
-            base: { surface: "drawer", edge: "bottom" },
-            md: "alert-dialog",
-          }}
+          responsive={TWO_WAY_RESPONSIVE}
         >
           <ResponsiveAlertDialogTrigger render={<Button variant="outline" />}>
             Purge environment
@@ -170,16 +172,19 @@ export function ResponsiveAlertDialogDemo() {
                 the confirmation field above the software keyboard.
               </ResponsiveAlertDialogDescription>
             </ResponsiveAlertDialogHeader>
-            <Field.Root className="flex flex-col gap-1.5">
-              <Field.Label className="text-sm font-medium text-foreground">
-                Confirmation phrase
-              </Field.Label>
-              <Input
-                value={confirmPhrase}
-                onChange={(event) => setConfirmPhrase(event.target.value)}
-                placeholder="DELETE"
-              />
-            </Field.Root>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor={confirmPhraseId}>
+                  Confirmation phrase
+                </FieldLabel>
+                <Input
+                  id={confirmPhraseId}
+                  value={confirmPhrase}
+                  onChange={(event) => setConfirmPhrase(event.target.value)}
+                  placeholder="DELETE"
+                />
+              </Field>
+            </FieldGroup>
             <ResponsiveAlertDialogFooter>
               <ResponsiveAlertDialogCancel>Cancel</ResponsiveAlertDialogCancel>
               <ResponsiveAlertDialogAction
@@ -219,11 +224,7 @@ export function ResponsiveAlertDialogDemo() {
 
       <ResponsiveAlertDialog
         handle={revokeHandle}
-        responsive={{
-          base: { surface: "drawer", edge: "bottom" },
-          sm: { surface: "sheet", edge: "right" },
-          lg: "alert-dialog",
-        }}
+        responsive={THREE_WAY_RESPONSIVE}
       >
         {({ payload }) => (
           <ResponsiveAlertDialogContent>
@@ -248,11 +249,15 @@ export function ResponsiveAlertDialogDemo() {
         )}
       </ResponsiveAlertDialog>
 
-      {statusMessage !== null ? (
-        <p data-testid="demo-status" className="text-sm text-muted-foreground">
-          {statusMessage}
-        </p>
-      ) : null}
+      <output
+        aria-live="polite"
+        data-testid="demo-status"
+        className={
+          statusMessage !== null ? "text-sm text-muted-foreground" : "sr-only"
+        }
+      >
+        {statusMessage !== null ? statusMessage : null}
+      </output>
     </div>
   )
 }

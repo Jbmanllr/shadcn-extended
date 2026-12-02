@@ -25,6 +25,12 @@
    - `use-input-capability` (`registry:hook`): `hooks/use-input-capability.ts`
    - `responsive-overlay` (`registry:ui`, including `ResponsiveNonModalSheetContent`): `ui/responsive-overlay.tsx`, `lib/responsive-overlay-handle.ts`
    - `responsive-action-sheet` (`registry:ui`, per [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md)): `ui/responsive-action-sheet.tsx`
+   - **Tier 2–3 Foundational Addendum (5 additional capability-scoped items):**
+     - `keyboard-shortcut-store` (`registry:lib`, zero dependencies): `lib/keyboard-shortcut-store.ts`
+     - `responsive-filters-context` (`registry:lib`): `lib/responsive-filters-context.ts`
+     - `selection-commit` (`registry:ui`): `ui/selection-commit.tsx`
+     - `responsive-picker-frame` (`registry:ui`): `ui/responsive-picker-frame.tsx`
+     - `date-picker-base` (`registry:ui`): `ui/date-picker-base.tsx`
    - Zero `index.ts` barrel files; subpath `@base-ui/react/*` imports only; never use `registry:file` or `registry:item` on `.ts`/`.tsx`; never emit stock `shadcn/ui` target filenames.
    - Runnable demos (`<component>-demo`) use `type: "registry:component"` (never `registry:example`, which fails public `shadcn registry validate`).
 3. **Internal `registryDependencies` & Build-Time Rewrite:**

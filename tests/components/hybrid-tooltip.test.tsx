@@ -629,10 +629,11 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     const disabledPopoverBtn = page.getByRole("button", {
       name: "Disabled popover",
     })
-    expect((disabledPopoverBtn.element() as HTMLButtonElement).disabled).toBe(
-      true,
-    )
-    await disabledPopoverBtn.hover({ force: true })
+    const disabledPopoverEl = disabledPopoverBtn.element() as HTMLButtonElement
+    expect(disabledPopoverEl.disabled).toBe(false)
+    expect(disabledPopoverEl.getAttribute("data-trigger-disabled")).toBe("")
+    await disabledPopoverBtn.hover()
+    await disabledPopoverBtn.click()
     await sleep(60)
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
     await disabledView.unmount()
@@ -661,10 +662,20 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await expect.element(page.getByText("First tip")).toBeVisible()
 
     // Moving to adjacent trigger opens immediately via shared warmup group (well under 260ms delay).
-    const moveStart = performance.now()
-    await page.getByRole("button", { name: "Warmup second" }).hover()
+    // Measure from pointerenter rather than before Playwright's hover() actionability check.
+    const secondWarmupBtn = page.getByRole("button", { name: "Warmup second" })
+    let enteredAt = 0
+    secondWarmupBtn.element().addEventListener(
+      "pointerenter",
+      () => {
+        enteredAt = performance.now()
+      },
+      { once: true },
+    )
+    await secondWarmupBtn.hover()
     await expect.element(page.getByText("Second tip")).toBeVisible()
-    const elapsed = performance.now() - moveStart
+    expect(enteredAt).toBeGreaterThan(0)
+    const elapsed = performance.now() - enteredAt
     expect(elapsed).toBeLessThan(200)
     await warmupView.unmount()
 

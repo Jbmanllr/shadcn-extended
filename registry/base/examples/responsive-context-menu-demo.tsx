@@ -33,6 +33,12 @@ import {
   ResponsiveContextMenuTrigger,
 } from "@/components/ui/responsive-context-menu"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "context-menu",
+} as const
+
 /**
  * Runnable demo showcasing 2-stage `ResponsiveContextMenu` adaptation on a
  * SaaS invoice row with selectable text, universal right-click, explicit `⋮`
@@ -43,9 +49,7 @@ export function ResponsiveContextMenuDemo() {
   const [priority, setPriority] = useState("normal")
 
   return (
-    <ResponsiveContextMenu
-      responsive={{ base: "drawer", sm: "sheet", lg: "context-menu" }}
-    >
+    <ResponsiveContextMenu responsive={THREE_WAY_RESPONSIVE}>
       <ResponsiveContextMenuTrigger>
         <div className="flex w-full max-w-md items-center justify-between gap-4 rounded-lg border bg-card p-4 text-card-foreground">
           <div className="flex min-w-0 flex-col gap-1">
@@ -88,14 +92,16 @@ export function ResponsiveContextMenuDemo() {
               Export
             </ResponsiveContextMenuSubTrigger>
             <ResponsiveContextMenuSubContent>
-              <ResponsiveContextMenuItem>
-                <CopyIcon />
-                Copy link
-              </ResponsiveContextMenuItem>
-              <ResponsiveContextMenuItem>
-                <DownloadIcon />
-                Download PDF
-              </ResponsiveContextMenuItem>
+              <ResponsiveContextMenuGroup>
+                <ResponsiveContextMenuItem>
+                  <CopyIcon />
+                  Copy link
+                </ResponsiveContextMenuItem>
+                <ResponsiveContextMenuItem>
+                  <DownloadIcon />
+                  Download PDF
+                </ResponsiveContextMenuItem>
+              </ResponsiveContextMenuGroup>
             </ResponsiveContextMenuSubContent>
           </ResponsiveContextMenuSub>
         </ResponsiveContextMenuGroup>
@@ -128,11 +134,13 @@ export function ResponsiveContextMenuDemo() {
           </ResponsiveContextMenuRadioGroup>
         </ResponsiveContextMenuGroup>
         <ResponsiveContextMenuSeparator />
-        <ResponsiveContextMenuItem variant="destructive">
-          <Trash2Icon />
-          Delete
-          <ResponsiveContextMenuShortcut>⌫</ResponsiveContextMenuShortcut>
-        </ResponsiveContextMenuItem>
+        <ResponsiveContextMenuGroup>
+          <ResponsiveContextMenuItem variant="destructive">
+            <Trash2Icon />
+            Delete
+            <ResponsiveContextMenuShortcut>⌫</ResponsiveContextMenuShortcut>
+          </ResponsiveContextMenuItem>
+        </ResponsiveContextMenuGroup>
         <ResponsiveContextMenuFooter>
           <ResponsiveContextMenuClose render={<Button variant="outline" />}>
             Cancel

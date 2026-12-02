@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
-import { Field } from "@base-ui/react/field"
+import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   ResponsiveInspector,
   ResponsiveInspectorBody,
@@ -18,6 +18,7 @@ import {
   type InspectorDismissBehavior,
 } from "@/components/ui/responsive-inspector"
 import { Slider } from "@/components/ui/slider"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
 interface WorkspaceNode {
@@ -87,6 +88,7 @@ function NodeInspectorControls({
   readonly onOpacityChange: (nodeId: string, nextOpacity: number) => void
 }) {
   const { state } = useResponsiveInspector()
+  const opacityLabelId = useId()
 
   return (
     <div className="flex flex-col gap-4">
@@ -97,29 +99,32 @@ function NodeInspectorControls({
         <p className="text-muted-foreground">{node.summary}</p>
       </div>
 
-      <Field.Root className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2 text-sm">
-          <Field.Label className="font-medium text-foreground">
-            Layer opacity
-          </Field.Label>
-          <span className="tabular-nums text-muted-foreground">
-            {node.opacity}%
-          </span>
-        </div>
-        <Slider
-          key={`${state.surface}-${node.id}`}
-          data-base-ui-swipe-ignore=""
-          value={[node.opacity]}
-          min={0}
-          max={100}
-          onValueChange={(nextValue) => {
-            const numeric = Array.isArray(nextValue) ? nextValue[0] : nextValue
-            if (typeof numeric === "number") {
-              onOpacityChange(node.id, numeric)
-            }
-          }}
-        />
-      </Field.Root>
+      <FieldGroup>
+        <Field>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <FieldLabel id={opacityLabelId}>Layer opacity</FieldLabel>
+            <span className="tabular-nums text-muted-foreground">
+              {node.opacity}%
+            </span>
+          </div>
+          <Slider
+            key={`${state.surface}-${node.id}`}
+            aria-labelledby={opacityLabelId}
+            data-base-ui-swipe-ignore=""
+            value={[node.opacity]}
+            min={0}
+            max={100}
+            onValueChange={(nextValue) => {
+              const numeric = Array.isArray(nextValue)
+                ? nextValue[0]
+                : nextValue
+              if (typeof numeric === "number") {
+                onOpacityChange(node.id, numeric)
+              }
+            }}
+          />
+        </Field>
+      </FieldGroup>
     </div>
   )
 }
@@ -162,38 +167,36 @@ export function ResponsiveInspectorDemo() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-col gap-0.5">
-                    <h2 className="font-heading text-base font-medium text-foreground">
+                    <p className="font-heading text-base font-medium text-foreground">
                       Topology Canvas
-                    </h2>
+                    </p>
                     <p className="text-sm text-muted-foreground">
                       Select a node to inspect without blocking canvas
                       interaction.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant={
-                        dismissBehavior === "dismissible"
-                          ? "default"
-                          : "outline"
+                  <ToggleGroup
+                    aria-label="Dismiss behavior"
+                    variant="outline"
+                    size="sm"
+                    value={[dismissBehavior]}
+                    onValueChange={(nextValues) => {
+                      const selected = nextValues[0]
+                      if (
+                        selected === "dismissible" ||
+                        selected === "peek-locked"
+                      ) {
+                        setDismissBehavior(selected)
                       }
-                      size="sm"
-                      onClick={() => setDismissBehavior("dismissible")}
-                    >
+                    }}
+                  >
+                    <ToggleGroupItem value="dismissible">
                       Dismissible
-                    </Button>
-                    <Button
-                      variant={
-                        dismissBehavior === "peek-locked"
-                          ? "default"
-                          : "outline"
-                      }
-                      size="sm"
-                      onClick={() => setDismissBehavior("peek-locked")}
-                    >
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="peek-locked">
                       Peek-locked
-                    </Button>
-                  </div>
+                    </ToggleGroupItem>
+                  </ToggleGroup>
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

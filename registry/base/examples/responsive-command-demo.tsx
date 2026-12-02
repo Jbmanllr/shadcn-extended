@@ -31,6 +31,16 @@ import {
   ResponsiveCommandTrigger,
 } from "@/components/ui/responsive-command"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "dialog",
+} as const
+
+const COMMAND_DRAWER_PROPS = {
+  showSwipeHandle: true,
+} as const
+
 /**
  * Runnable demo showcasing both embedded `ResponsiveCommand` and 3-way `⌘K`
  * `ResponsiveCommandDialog` with in-place nested sub-pages across Dialog,
@@ -44,13 +54,13 @@ export function ResponsiveCommandDemo() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ResponsiveCommandDialog
           shortcut="mod+k"
-          responsive={{ base: "drawer", sm: "sheet", lg: "dialog" }}
-          drawerProps={{ showSwipeHandle: true }}
+          responsive={THREE_WAY_RESPONSIVE}
+          drawerProps={COMMAND_DRAWER_PROPS}
         >
           <ResponsiveCommandTrigger render={<Button variant="outline" />}>
             <SearchIcon data-icon="inline-start" />
             <span>Open Command Palette</span>
-            <span className="text-xs">(⌘K)</span>
+            <kbd className="font-sans text-xs">⌘K</kbd>
           </ResponsiveCommandTrigger>
           <ResponsiveCommandDialogContent>
             <ResponsiveCommandInput placeholder="Type a command or search..." />

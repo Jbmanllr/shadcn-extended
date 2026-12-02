@@ -1,9 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { Field } from "@base-ui/react/field"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   ResponsiveSheet,
@@ -35,28 +35,24 @@ export function ResponsiveSheetDemo() {
           </ResponsiveSheetDescription>
         </ResponsiveSheetHeader>
         <ResponsiveSheetBody>
-          <div className="flex flex-col gap-4">
-            <Field.Root className="flex flex-col gap-1.5">
-              <Field.Label className="text-sm font-medium text-foreground">
-                Name
-              </Field.Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="sheet-demo-name">Name</FieldLabel>
               <Input
                 id="sheet-demo-name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
-            </Field.Root>
-            <Field.Root className="flex flex-col gap-1.5">
-              <Field.Label className="text-sm font-medium text-foreground">
-                Username
-              </Field.Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="sheet-demo-username">Username</FieldLabel>
               <Input
                 id="sheet-demo-username"
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
               />
-            </Field.Root>
-          </div>
+            </Field>
+          </FieldGroup>
         </ResponsiveSheetBody>
         <ResponsiveSheetFooter>
           <ResponsiveSheetClose render={<Button />}>

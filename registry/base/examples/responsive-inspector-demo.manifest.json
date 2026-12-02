@@ -3,10 +3,12 @@
   "type": "registry:component",
   "title": "Responsive Inspector Demo",
   "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
-  "dependencies": ["@base-ui/react"],
+  "dependencies": [],
   "registryDependencies": [
     "button",
+    "field",
     "slider",
+    "toggle-group",
     "Jbmanllr/shadcn-extended/responsive-inspector",
     "Jbmanllr/shadcn-extended/responsive-overlay"
   ],

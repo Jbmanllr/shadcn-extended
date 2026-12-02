@@ -708,7 +708,6 @@ function SheetHubFacetShell({
   const initialFocusTargetHolderRef = useRef(initialFocusTargetRef)
 
   const setDrilldownTrigger = drilldown?.meta.setTriggerElement
-  const setDrilldownBackButton = drilldown?.meta.setBackButtonElement
 
   const attachDrilldownTrigger = useCallback(
     (node: HTMLButtonElement | null) => {
@@ -716,18 +715,12 @@ function SheetHubFacetShell({
     },
     [name, setDrilldownTrigger],
   )
-  const attachDrilldownBackButton = useCallback(
-    (node: HTMLButtonElement | null) => {
-      setDrilldownBackButton?.(name, node)
-    },
-    [name, setDrilldownBackButton],
-  )
 
   const mergedRowButtonRef = useMergedRefs(rowButtonRef, attachDrilldownTrigger)
-  const mergedBackButtonRef = useMergedRefs(
-    backButtonRef,
-    attachDrilldownBackButton,
-  )
+  // Keep `backButtonRef` local to `SheetHubFacetShell` so `createTouchSafeInitialFocus`
+  // remains the single focus owner (focusing search inputs on fine pointer and Back on touch)
+  // without `ActionSheetDrilldownProvider` overriding it to Back unconditionally.
+  const mergedBackButtonRef = backButtonRef
 
   useIsomorphicLayoutEffect(() => {
     initialFocusTargetHolderRef.current = initialFocusTargetRef

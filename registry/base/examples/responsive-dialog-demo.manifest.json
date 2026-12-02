@@ -3,9 +3,10 @@
   "type": "registry:component",
   "title": "Responsive Dialog Demo",
   "description": "Runnable 3-way ResponsiveDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.",
-  "dependencies": ["@base-ui/react"],
+  "dependencies": [],
   "registryDependencies": [
     "button",
+    "field",
     "input",
     "Jbmanllr/shadcn-extended/responsive-dialog"
   ],

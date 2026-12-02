@@ -1086,6 +1086,7 @@
       ],
       "registryDependencies": [
         "button",
+        "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-action-bar"
       ],
       "files": [
@@ -1113,11 +1114,13 @@
       "title": "Responsive Alert Dialog Demo",
       "description": "Runnable 3-way ResponsiveAlertDialog demo showcasing destructive async confirmation with Cancel focus parity, typed-confirmation input on bottom Drawer, and detached multi-row table triggers.",
       "dependencies": [
-        "@base-ui/react"
+        "lucide-react"
       ],
       "registryDependencies": [
         "button",
+        "field",
         "input",
+        "spinner",
         "Jbmanllr/shadcn-extended/responsive-alert-dialog",
         "Jbmanllr/shadcn-extended/responsive-overlay"
       ],
@@ -1172,11 +1175,10 @@
       "type": "registry:component",
       "title": "Responsive Combobox Demo",
       "description": "Runnable ResponsiveCombobox demo showcasing Pattern A single-select with showClear, Pattern A multi-select chips with Staged Draft footer and horizontal summary rail, and Pattern B button trigger + panel input with async status ergonomics across Drawer, Sheet, and Combobox.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "button",
+        "field",
         "Jbmanllr/shadcn-extended/responsive-combobox"
       ],
       "files": [
@@ -1330,11 +1332,10 @@
       "type": "registry:component",
       "title": "Responsive Dialog Demo",
       "description": "Runnable 3-way ResponsiveDialog demo adapting from a bottom Drawer at base to a right Sheet at sm and a Dialog at lg.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "button",
+        "field",
         "input",
         "Jbmanllr/shadcn-extended/responsive-dialog"
       ],
@@ -1427,7 +1428,7 @@
       ],
       "registryDependencies": [
         "badge",
-        "button",
+        "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-faceted-filter",
         "Jbmanllr/shadcn-extended/responsive-filters"
       ],
@@ -1484,12 +1485,12 @@
       "type": "registry:component",
       "title": "Responsive Inspector Demo",
       "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "button",
+        "field",
         "slider",
+        "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-inspector",
         "Jbmanllr/shadcn-extended/responsive-overlay"
       ],
@@ -1575,11 +1576,10 @@
       "type": "registry:component",
       "title": "Responsive Popover Demo",
       "description": "Runnable 3-way ResponsivePopover demo adapting across Drawer (mobile), Sheet (tablet), and Popover Native Surface (desktop).",
-      "dependencies": [
-        "@base-ui/react"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "button",
+        "field",
         "input",
         "Jbmanllr/shadcn-extended/responsive-popover"
       ],
@@ -1607,11 +1607,11 @@
       "title": "Responsive Select Demo",
       "description": "Runnable demo showcasing ResponsiveSelect with long-list rich rows (icon + subtitle), single and multiple selection, and native HTML form submission and reset integration across Drawer, Sheet, and Select Native Surface.",
       "dependencies": [
-        "@base-ui/react",
         "lucide-react"
       ],
       "registryDependencies": [
         "button",
+        "field",
         "Jbmanllr/shadcn-extended/responsive-select"
       ],
       "files": [
@@ -1637,11 +1637,10 @@
       "type": "registry:component",
       "title": "Responsive Sheet Demo",
       "description": "Runnable demo of ResponsiveSheet adapting from a bottom Drawer on narrow viewports to a right Sheet at md and above.",
-      "dependencies": [
-        "@base-ui/react"
-      ],
+      "dependencies": [],
       "registryDependencies": [
         "button",
+        "field",
         "input",
         "Jbmanllr/shadcn-extended/responsive-sheet"
       ],

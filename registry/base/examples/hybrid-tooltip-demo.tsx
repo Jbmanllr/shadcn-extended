@@ -1,9 +1,9 @@
 "use client"
 
-import { useState, type ComponentProps } from "react"
+import { useState } from "react"
 import { ArchiveIcon, ExternalLinkIcon, InfoIcon } from "lucide-react"
 
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   HybridActionTooltip,
   HybridTooltip,
@@ -12,14 +12,12 @@ import {
   HybridTooltipTrigger,
 } from "@/components/ui/hybrid-tooltip"
 
-function DemoActionLink(props: ComponentProps<"a">) {
-  return (
-    <a
-      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-sm font-medium text-foreground transition hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-      {...props}
-    />
-  )
-}
+const DOCS_ACTION_LINK = (
+  <a
+    href="#hybrid-tooltip-docs"
+    className={buttonVariants({ variant: "outline", size: "sm" })}
+  />
+)
 
 /**
  * Runnable demo showcasing `HybridTooltip` (`surface="auto"` and
@@ -83,12 +81,9 @@ export function HybridTooltipDemo() {
         </HybridActionTooltip>
 
         <HybridActionTooltip>
-          <HybridTooltipTrigger
-            nativeButton={false}
-            render={<DemoActionLink href="#hybrid-tooltip-docs" />}
-          >
+          <HybridTooltipTrigger nativeButton={false} render={DOCS_ACTION_LINK}>
             Documentation
-            <ExternalLinkIcon className="size-3.5" aria-hidden="true" />
+            <ExternalLinkIcon data-icon="inline-end" aria-hidden="true" />
           </HybridTooltipTrigger>
           <HybridTooltipContent>
             Open the hybrid tooltip reference

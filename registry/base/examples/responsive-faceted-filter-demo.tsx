@@ -50,6 +50,12 @@ const PRIORITY_ITEMS = createFacetItems([
   { value: "urgent", label: "Urgent", count: 2 },
 ])
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "popover",
+} as const
+
 /**
  * Runnable demo showcasing standalone `ResponsiveFacetedFilter` with both a
  * searchable multi-select facet and a compact searchless single-select facet,
@@ -66,7 +72,7 @@ export function ResponsiveFacetedFilterDemo() {
         items={STATUS_ITEMS}
         value={statuses}
         onValueChange={setStatuses}
-        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        responsive={THREE_WAY_RESPONSIVE}
       >
         <ResponsiveFacetedFilterTrigger />
         <ResponsiveFacetedFilterContent>
@@ -104,7 +110,7 @@ export function ResponsiveFacetedFilterDemo() {
         items={PRIORITY_ITEMS}
         value={priority}
         onValueChange={setPriority}
-        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        responsive={THREE_WAY_RESPONSIVE}
       >
         <ResponsiveFacetedFilterTrigger />
         <ResponsiveFacetedFilterContent>

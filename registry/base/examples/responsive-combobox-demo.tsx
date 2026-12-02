@@ -1,9 +1,9 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Field } from "@base-ui/react/field"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import {
   ResponsiveCombobox,
   ResponsiveComboboxApply,
@@ -50,9 +50,11 @@ const FRAMEWORK_ITEMS = createComboboxItems(FRAMEWORKS, {
   getLabel: (item) => item.name,
 })
 
-const FRAMEWORK_LABEL_BY_ID = new Map<string, string>(
-  FRAMEWORKS.map((item) => [item.id, item.name]),
-)
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "combobox",
+} as const
 
 const ASYNC_CATALOG: readonly FrameworkOption[] = [
   { id: "us-east", name: "US East (Virginia)", category: "Americas" },
@@ -95,18 +97,19 @@ export function ResponsiveComboboxDemo() {
   }, [regionQuery])
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-5">
-      <Field.Root className="flex flex-col gap-1.5">
-        <Field.Label className="text-sm font-medium text-foreground">
+    <FieldGroup className="w-full max-w-md">
+      <Field>
+        <FieldLabel htmlFor="primary-framework-input">
           Primary framework (Pattern A · single)
-        </Field.Label>
+        </FieldLabel>
         <ResponsiveCombobox
           items={FRAMEWORK_ITEMS}
           value={singleFramework}
           onValueChange={setSingleFramework}
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveComboboxInput
+            id="primary-framework-input"
             placeholder="Select a framework..."
             showClear
           />
@@ -132,18 +135,18 @@ export function ResponsiveComboboxDemo() {
             </ResponsiveComboboxEmpty>
           </ResponsiveComboboxContent>
         </ResponsiveCombobox>
-      </Field.Root>
+      </Field>
 
-      <Field.Root className="flex flex-col gap-1.5">
-        <Field.Label className="text-sm font-medium text-foreground">
+      <Field>
+        <FieldLabel htmlFor="supported-runtimes-input">
           Supported runtimes (Pattern A · multi-select staged)
-        </Field.Label>
+        </FieldLabel>
         <ResponsiveCombobox
           multiple
           items={FRAMEWORK_ITEMS}
           value={selectedFrameworks}
           onValueChange={setSelectedFrameworks}
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveComboboxChips ref={chipsAnchor}>
             <ResponsiveComboboxValue>
@@ -151,10 +154,13 @@ export function ResponsiveComboboxDemo() {
                 <>
                   {values.map((val) => (
                     <ResponsiveComboboxChip key={val}>
-                      {FRAMEWORK_LABEL_BY_ID.get(val) ?? val}
+                      {FRAMEWORK_ITEMS.getLabel(val)}
                     </ResponsiveComboboxChip>
                   ))}
-                  <ResponsiveComboboxChipsInput placeholder="Add runtimes..." />
+                  <ResponsiveComboboxChipsInput
+                    id="supported-runtimes-input"
+                    placeholder="Add runtimes..."
+                  />
                 </>
               )}
             </ResponsiveComboboxValue>
@@ -172,7 +178,7 @@ export function ResponsiveComboboxDemo() {
                 {(values: readonly string[]) =>
                   values.map((val) => (
                     <ResponsiveComboboxChip key={val}>
-                      {FRAMEWORK_LABEL_BY_ID.get(val) ?? val}
+                      {FRAMEWORK_ITEMS.getLabel(val)}
                     </ResponsiveComboboxChip>
                   ))
                 }
@@ -194,12 +200,12 @@ export function ResponsiveComboboxDemo() {
             </ResponsiveComboboxFooter>
           </ResponsiveComboboxContent>
         </ResponsiveCombobox>
-      </Field.Root>
+      </Field>
 
-      <Field.Root className="flex flex-col gap-1.5">
-        <Field.Label className="text-sm font-medium text-foreground">
+      <Field>
+        <FieldLabel htmlFor="deployment-region-trigger">
           Deployment region (Pattern B · async ergonomics)
-        </Field.Label>
+        </FieldLabel>
         <ResponsiveCombobox
           items={regionItems}
           filter={null}
@@ -207,9 +213,10 @@ export function ResponsiveComboboxDemo() {
           onValueChange={setRegion}
           inputValue={regionQuery}
           onInputValueChange={(next) => setRegionQuery(next)}
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveComboboxTrigger
+            id="deployment-region-trigger"
             render={<Button variant="outline" className="w-full" />}
           >
             <ResponsiveComboboxValue placeholder="Choose region..." />
@@ -237,7 +244,7 @@ export function ResponsiveComboboxDemo() {
             </ResponsiveComboboxEmpty>
           </ResponsiveComboboxContent>
         </ResponsiveCombobox>
-      </Field.Root>
-    </div>
+      </Field>
+    </FieldGroup>
   )
 }

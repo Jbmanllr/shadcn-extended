@@ -3,10 +3,12 @@
   "type": "registry:component",
   "title": "Responsive Alert Dialog Demo",
   "description": "Runnable 3-way ResponsiveAlertDialog demo showcasing destructive async confirmation with Cancel focus parity, typed-confirmation input on bottom Drawer, and detached multi-row table triggers.",
-  "dependencies": ["@base-ui/react"],
+  "dependencies": ["lucide-react"],
   "registryDependencies": [
     "button",
+    "field",
     "input",
+    "spinner",
     "Jbmanllr/shadcn-extended/responsive-alert-dialog",
     "Jbmanllr/shadcn-extended/responsive-overlay"
   ],

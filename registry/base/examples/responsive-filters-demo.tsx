@@ -12,7 +12,6 @@ import {
 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import {
   ResponsiveFacetedFilter,
   ResponsiveFacetedFilterContent,
@@ -41,8 +40,9 @@ import {
   ResponsiveFiltersTrigger,
   useResponsiveFilterSlice,
 } from "@/components/ui/responsive-filters"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-interface IssueFilters extends Record<string, unknown> {
+interface IssueFilters {
   readonly status: string[]
   readonly priority: string | null
   readonly minScore: number | null
@@ -53,6 +53,12 @@ const EMPTY_ISSUE_FILTERS: IssueFilters = {
   priority: null,
   minScore: null,
 }
+
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "bar",
+} as const
 
 const STATUS_OPTIONS: readonly FacetOption<string>[] = [
   { value: "backlog", label: "Backlog", count: 14, icon: <CircleDashedIcon /> },
@@ -74,29 +80,26 @@ const PRIORITY_ITEMS = createFacetItems([
 const SCORE_THRESHOLDS = [50, 80, 95] as const
 
 function MinScoreFilterSlice() {
-  const { state, actions } = useResponsiveFilterSlice<IssueFilters, "minScore">(
-    "minScore",
-    { emptyValue: null },
-  )
+  const { state, actions } = useResponsiveFilterSlice<number | null>()
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {SCORE_THRESHOLDS.map((threshold) => {
-        const isActive = state.value === threshold
-        return (
-          <Button
-            key={threshold}
-            type="button"
-            size="sm"
-            variant={isActive ? "default" : "outline"}
-            aria-pressed={isActive}
-            onClick={() => actions.select(isActive ? null : threshold)}
-          >
-            {`${threshold}+`}
-          </Button>
-        )
-      })}
-    </div>
+    <ToggleGroup
+      aria-label="Minimum quality score"
+      variant="outline"
+      size="sm"
+      value={state.value !== null ? [String(state.value)] : []}
+      onValueChange={(nextValues) => {
+        const selected = nextValues[0]
+        const parsed = selected !== undefined ? Number(selected) : null
+        actions.select(parsed !== null && !Number.isNaN(parsed) ? parsed : null)
+      }}
+    >
+      {SCORE_THRESHOLDS.map((threshold) => (
+        <ToggleGroupItem key={threshold} value={String(threshold)}>
+          {`${threshold}+`}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   )
 }
 
@@ -120,7 +123,7 @@ export function ResponsiveFiltersDemo() {
           value={filters}
           emptyValue={EMPTY_ISSUE_FILTERS}
           onValueChange={setFilters}
-          responsive={{ base: "drawer", sm: "sheet", lg: "bar" }}
+          responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveFiltersTrigger />
           <ResponsiveFiltersContent>

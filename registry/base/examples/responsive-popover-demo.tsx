@@ -1,9 +1,9 @@
 "use client"
 
-import { useState } from "react"
-import { Field } from "@base-ui/react/field"
+import { useId, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import {
   ResponsivePopover,
@@ -17,6 +17,12 @@ import {
   ResponsivePopoverTrigger,
 } from "@/components/ui/responsive-popover"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "popover",
+} as const
+
 /**
  * Runnable demo showcasing 3-way `ResponsivePopover` adaptation:
  * Drawer (`< sm`), Sheet (`sm` to `< lg`), and Popover Native Surface (`>= lg`).
@@ -24,11 +30,10 @@ import {
 export function ResponsivePopoverDemo() {
   const [width, setWidth] = useState("100%")
   const [height, setHeight] = useState("25px")
+  const id = useId()
 
   return (
-    <ResponsivePopover
-      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
-    >
+    <ResponsivePopover responsive={THREE_WAY_RESPONSIVE}>
       <ResponsivePopoverTrigger render={<Button variant="outline" />}>
         Dimensions
       </ResponsivePopoverTrigger>
@@ -40,26 +45,24 @@ export function ResponsivePopoverDemo() {
           </ResponsivePopoverDescription>
         </ResponsivePopoverHeader>
         <ResponsivePopoverBody>
-          <div className="flex flex-col gap-3">
-            <Field.Root className="flex flex-col gap-1.5">
-              <Field.Label className="text-sm font-medium text-foreground">
-                Width
-              </Field.Label>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={`${id}-width`}>Width</FieldLabel>
               <Input
+                id={`${id}-width`}
                 value={width}
                 onChange={(event) => setWidth(event.target.value)}
               />
-            </Field.Root>
-            <Field.Root className="flex flex-col gap-1.5">
-              <Field.Label className="text-sm font-medium text-foreground">
-                Height
-              </Field.Label>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${id}-height`}>Height</FieldLabel>
               <Input
+                id={`${id}-height`}
                 value={height}
                 onChange={(event) => setHeight(event.target.value)}
               />
-            </Field.Root>
-          </div>
+            </Field>
+          </FieldGroup>
         </ResponsivePopoverBody>
         <ResponsivePopoverFooter>
           <ResponsivePopoverClose render={<Button variant="outline" />}>

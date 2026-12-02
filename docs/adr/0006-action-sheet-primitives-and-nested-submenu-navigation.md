@@ -13,7 +13,7 @@
 
 1. **Decoupled Internal Action Sheet Primitive Layer:**
    - Never mount `@base-ui/react/menu` parts on adapted **Drawer** or **Sheet** **Surfaces**.
-   - Provide a shared internal Action Sheet module (`ResponsiveMenuContext` layered over `ResponsiveOverlayContext`, plus top-level React 19 primitives `ActionSheetList`, `ActionSheetGroup`, `ActionSheetLabel`, `ActionSheetItem` via `@base-ui/react/use-render`, `ActionSheetCheckboxItem`, `ActionSheetRadioGroup`, `ActionSheetRadioItem`, `ActionSheetSeparator` via `@base-ui/react/separator`, `ActionSheetShortcut`, `ActionSheetSub*`, `ActionSheetDrilldownProvider`).
+   - Provide a shared internal Action Sheet module (`ResponsiveMenuContext` layered over `ResponsiveOverlayContext`, plus top-level React 19 primitives `ActionSheetList`, `ActionSheetGroup`, `ActionSheetLabel`, `ActionSheetItem` via `@base-ui/react/use-render`, `ActionSheetCheckboxItem`, `ActionSheetRadioGroup`, `ActionSheetRadioItem`, `ActionSheetSeparator` wrapping unmodified host `@/components/ui/separator`, `ActionSheetShortcut`, `ActionSheetSub*`, `ActionSheetDrilldownProvider`).
    - `ResponsiveDropdownMenu`, `ResponsiveContextMenu`, and `ResponsiveMenubar` act as thin surface-dispatching wrappers over this shared layer.
 2. **Surface-Native Nested Submenu Navigation (Zero `motion/react`):**
    - On **Drawer**: `Sub` renders a React-tree-nested host `<Drawer>` inheriting the parent's **Edge Direction**, leveraging native Base UI `--nested-drawers`/`--stack-scale`/`isTopmost` isolation and a Back header (`<DrawerClose>` + `<DrawerTitle>`).

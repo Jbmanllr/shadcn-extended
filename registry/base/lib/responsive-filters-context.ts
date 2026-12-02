@@ -559,8 +559,18 @@ export const ResponsiveFiltersMetaContext = createContext<
   | null
 >(null)
 
+interface ResponsiveFiltersStructuralState {
+  readonly surface: ResponsiveFiltersSurface
+  readonly edge: ResponsiveFiltersState["edge"]
+  readonly open: boolean
+  readonly activeFacet: string | null
+}
+
 const ResponsiveFiltersStaticMetaContext =
   createContext<ResponsiveFiltersStaticMeta | null>(null)
+
+const ResponsiveFiltersStructuralContext =
+  createContext<ResponsiveFiltersStructuralState | null>(null)
 
 export interface ResponsiveFiltersProviderProps<
   TFilters extends FilterRecord = Record<string, unknown>,
@@ -656,6 +666,23 @@ export function ResponsiveFiltersProvider<
     ],
   )
 
+  const {
+    surface: currentSurface,
+    edge: currentEdge,
+    open: currentOpen,
+    activeFacet: currentActiveFacet,
+  } = value.state
+
+  const structuralState = useMemo<ResponsiveFiltersStructuralState>(
+    () => ({
+      surface: currentSurface,
+      edge: currentEdge,
+      open: currentOpen,
+      activeFacet: currentActiveFacet,
+    }),
+    [currentActiveFacet, currentEdge, currentOpen, currentSurface],
+  )
+
   return createElement(
     ResponsiveFiltersContext,
     { value: value as unknown as ResponsiveFiltersContextValue<FilterRecord> },
@@ -676,7 +703,11 @@ export function ResponsiveFiltersProvider<
           createElement(
             ResponsiveFiltersStaticMetaContext,
             { value: staticMeta },
-            children,
+            createElement(
+              ResponsiveFiltersStructuralContext,
+              { value: structuralState },
+              children,
+            ),
           ),
         ),
       ),
@@ -1005,28 +1036,66 @@ function useResponsiveFiltersSelectorInternal<
   required: boolean,
 ): TSelected | null {
   const store = use(ResponsiveFiltersStoreContext)
+  const structural = use(ResponsiveFiltersStructuralContext)
 
   const getClientSnapshot = useMemo(() => {
     if (store === null) {
       return getNullSnapshot
     }
     return createCachedSelector(
-      () => store.getSnapshot() as ResponsiveFiltersState<TFilters>,
+      () => {
+        const raw = store.getSnapshot() as ResponsiveFiltersState<TFilters>
+        if (
+          structural !== null &&
+          (raw.surface !== structural.surface ||
+            raw.edge !== structural.edge ||
+            raw.open !== structural.open ||
+            raw.activeFacet !== structural.activeFacet)
+        ) {
+          return {
+            ...raw,
+            surface: structural.surface,
+            edge: structural.edge,
+            open: structural.open,
+            activeFacet: structural.activeFacet,
+          }
+        }
+        return raw
+      },
       selector,
       isEqual,
     )
-  }, [isEqual, selector, store])
+  }, [isEqual, selector, store, structural])
 
   const getServerSnapshot = useMemo(() => {
     if (store === null) {
       return getNullSnapshot
     }
     return createCachedSelector(
-      () => store.getServerSnapshot() as ResponsiveFiltersState<TFilters>,
+      () => {
+        const raw =
+          store.getServerSnapshot() as ResponsiveFiltersState<TFilters>
+        if (
+          structural !== null &&
+          (raw.surface !== structural.surface ||
+            raw.edge !== structural.edge ||
+            raw.open !== structural.open ||
+            raw.activeFacet !== structural.activeFacet)
+        ) {
+          return {
+            ...raw,
+            surface: structural.surface,
+            edge: structural.edge,
+            open: structural.open,
+            activeFacet: structural.activeFacet,
+          }
+        }
+        return raw
+      },
       selector,
       isEqual,
     )
-  }, [isEqual, selector, store])
+  }, [isEqual, selector, store, structural])
 
   const selectedFromStore = useSyncExternalStore(
     store !== null ? store.subscribe : noopSubscribe,

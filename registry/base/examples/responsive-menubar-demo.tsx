@@ -26,6 +26,12 @@ import {
   ResponsiveMenubarTrigger,
 } from "@/components/ui/responsive-menubar"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "menubar",
+} as const
+
 /**
  * Runnable demo showcasing 3-way `ResponsiveMenubar` adaptation across Action
  * Sheet Drawer (`< sm`), Action Sheet Sheet (`sm` to `< lg`), and `Menubar`
@@ -38,9 +44,7 @@ export function ResponsiveMenubarDemo() {
   const [layout, setLayout] = useState("comfortable")
 
   return (
-    <ResponsiveMenubar
-      responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
-    >
+    <ResponsiveMenubar responsive={THREE_WAY_RESPONSIVE}>
       <ResponsiveMenubarHeader>
         <ResponsiveMenubarTitle>Application Menu</ResponsiveMenubarTitle>
         <ResponsiveMenubarDescription>
@@ -51,87 +55,109 @@ export function ResponsiveMenubarDemo() {
       <ResponsiveMenubarMenu>
         <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
         <ResponsiveMenubarContent>
-          <ResponsiveMenubarItem>
-            New Tab
-            <ResponsiveMenubarShortcut>⌘T</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
-          <ResponsiveMenubarItem>
-            New Window
-            <ResponsiveMenubarShortcut>⌘N</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
-          <ResponsiveMenubarItem disabled>
-            New Incognito Window
-          </ResponsiveMenubarItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarItem>
+              New Tab
+              <ResponsiveMenubarShortcut>⌘T</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+            <ResponsiveMenubarItem>
+              New Window
+              <ResponsiveMenubarShortcut>⌘N</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+            <ResponsiveMenubarItem disabled>
+              New Incognito Window
+            </ResponsiveMenubarItem>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
-          <ResponsiveMenubarSub>
-            <ResponsiveMenubarSubTrigger>Share</ResponsiveMenubarSubTrigger>
-            <ResponsiveMenubarSubContent>
-              <ResponsiveMenubarItem>Email link</ResponsiveMenubarItem>
-              <ResponsiveMenubarItem>Messages</ResponsiveMenubarItem>
-              <ResponsiveMenubarItem>Notes</ResponsiveMenubarItem>
-            </ResponsiveMenubarSubContent>
-          </ResponsiveMenubarSub>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarSub>
+              <ResponsiveMenubarSubTrigger>Share</ResponsiveMenubarSubTrigger>
+              <ResponsiveMenubarSubContent>
+                <ResponsiveMenubarGroup>
+                  <ResponsiveMenubarItem>Email link</ResponsiveMenubarItem>
+                  <ResponsiveMenubarItem>Messages</ResponsiveMenubarItem>
+                  <ResponsiveMenubarItem>Notes</ResponsiveMenubarItem>
+                </ResponsiveMenubarGroup>
+              </ResponsiveMenubarSubContent>
+            </ResponsiveMenubarSub>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
-          <ResponsiveMenubarItem>
-            Print...
-            <ResponsiveMenubarShortcut>⌘P</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarItem>
+              Print...
+              <ResponsiveMenubarShortcut>⌘P</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+          </ResponsiveMenubarGroup>
         </ResponsiveMenubarContent>
       </ResponsiveMenubarMenu>
 
       <ResponsiveMenubarMenu>
         <ResponsiveMenubarTrigger>Edit</ResponsiveMenubarTrigger>
         <ResponsiveMenubarContent>
-          <ResponsiveMenubarItem>
-            Undo
-            <ResponsiveMenubarShortcut>⌘Z</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
-          <ResponsiveMenubarItem>
-            Redo
-            <ResponsiveMenubarShortcut>⇧⌘Z</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarItem>
+              Undo
+              <ResponsiveMenubarShortcut>⌘Z</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+            <ResponsiveMenubarItem>
+              Redo
+              <ResponsiveMenubarShortcut>⇧⌘Z</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
-          <ResponsiveMenubarSub>
-            <ResponsiveMenubarSubTrigger>Find</ResponsiveMenubarSubTrigger>
-            <ResponsiveMenubarSubContent>
-              <ResponsiveMenubarItem>Search the web</ResponsiveMenubarItem>
-              <ResponsiveMenubarSeparator />
-              <ResponsiveMenubarItem>Find...</ResponsiveMenubarItem>
-              <ResponsiveMenubarItem>Find Next</ResponsiveMenubarItem>
-              <ResponsiveMenubarItem>Find Previous</ResponsiveMenubarItem>
-            </ResponsiveMenubarSubContent>
-          </ResponsiveMenubarSub>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarSub>
+              <ResponsiveMenubarSubTrigger>Find</ResponsiveMenubarSubTrigger>
+              <ResponsiveMenubarSubContent>
+                <ResponsiveMenubarGroup>
+                  <ResponsiveMenubarItem>Search the web</ResponsiveMenubarItem>
+                </ResponsiveMenubarGroup>
+                <ResponsiveMenubarSeparator />
+                <ResponsiveMenubarGroup>
+                  <ResponsiveMenubarItem>Find...</ResponsiveMenubarItem>
+                  <ResponsiveMenubarItem>Find Next</ResponsiveMenubarItem>
+                  <ResponsiveMenubarItem>Find Previous</ResponsiveMenubarItem>
+                </ResponsiveMenubarGroup>
+              </ResponsiveMenubarSubContent>
+            </ResponsiveMenubarSub>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
-          <ResponsiveMenubarItem>Cut</ResponsiveMenubarItem>
-          <ResponsiveMenubarItem>Copy</ResponsiveMenubarItem>
-          <ResponsiveMenubarItem>Paste</ResponsiveMenubarItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarItem>Cut</ResponsiveMenubarItem>
+            <ResponsiveMenubarItem>Copy</ResponsiveMenubarItem>
+            <ResponsiveMenubarItem>Paste</ResponsiveMenubarItem>
+          </ResponsiveMenubarGroup>
         </ResponsiveMenubarContent>
       </ResponsiveMenubarMenu>
 
       <ResponsiveMenubarMenu>
         <ResponsiveMenubarTrigger>View</ResponsiveMenubarTrigger>
         <ResponsiveMenubarContent>
-          <ResponsiveMenubarCheckboxItem
-            checked={showBookmarksBar}
-            onCheckedChange={(next) => setShowBookmarksBar(next)}
-          >
-            Always Show Bookmarks Bar
-          </ResponsiveMenubarCheckboxItem>
-          <ResponsiveMenubarCheckboxItem
-            checked={showFullUrls}
-            onCheckedChange={(next) => setShowFullUrls(next)}
-          >
-            Always Show Full URLs
-          </ResponsiveMenubarCheckboxItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarCheckboxItem
+              checked={showBookmarksBar}
+              onCheckedChange={(next) => setShowBookmarksBar(next)}
+            >
+              Always Show Bookmarks Bar
+            </ResponsiveMenubarCheckboxItem>
+            <ResponsiveMenubarCheckboxItem
+              checked={showFullUrls}
+              onCheckedChange={(next) => setShowFullUrls(next)}
+            >
+              Always Show Full URLs
+            </ResponsiveMenubarCheckboxItem>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
-          <ResponsiveMenubarItem inset>
-            Reload
-            <ResponsiveMenubarShortcut>⌘R</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
-          <ResponsiveMenubarItem inset disabled>
-            Force Reload
-            <ResponsiveMenubarShortcut>⇧⌘R</ResponsiveMenubarShortcut>
-          </ResponsiveMenubarItem>
+          <ResponsiveMenubarGroup>
+            <ResponsiveMenubarItem inset>
+              Reload
+              <ResponsiveMenubarShortcut>⌘R</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+            <ResponsiveMenubarItem inset disabled>
+              Force Reload
+              <ResponsiveMenubarShortcut>⇧⌘R</ResponsiveMenubarShortcut>
+            </ResponsiveMenubarItem>
+          </ResponsiveMenubarGroup>
           <ResponsiveMenubarSeparator />
           <ResponsiveMenubarGroup>
             <ResponsiveMenubarLabel inset>Layout</ResponsiveMenubarLabel>

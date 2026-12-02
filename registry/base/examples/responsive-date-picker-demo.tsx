@@ -19,6 +19,12 @@ import {
   ResponsiveDatePickerValue,
 } from "@/components/ui/responsive-date-picker"
 
+const THREE_WAY_RESPONSIVE = {
+  base: "drawer",
+  sm: "sheet",
+  lg: "popover",
+} as const
+
 /**
  * Runnable demo showcasing `ResponsiveDatePicker` with composable presets,
  * `captionLayout="dropdown"`, and live Breakpoint adaptation across Drawer
@@ -29,7 +35,7 @@ export function ResponsiveDatePickerDemo() {
 
   return (
     <ResponsiveDatePicker
-      responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+      responsive={THREE_WAY_RESPONSIVE}
       value={date}
       onValueChange={setDate}
     >
