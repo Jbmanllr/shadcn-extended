@@ -405,6 +405,8 @@ describe("Ticket #53 registry dependency isolation", () => {
       "Jbmanllr/shadcn-extended/selection-commit",
       "Jbmanllr/shadcn-extended/responsive-picker-frame",
       "Jbmanllr/shadcn-extended/responsive-filters-context",
+      "Jbmanllr/shadcn-extended/responsive-engine",
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
     ])
 
     expect(demoItem?.type).toBe("registry:component")

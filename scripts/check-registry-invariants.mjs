@@ -8,9 +8,18 @@ import {
   serializeRegistry,
 } from "./build-registry.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
-import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
+import {
+  BARREL_FILENAMES,
+  extractImportSpecifiers,
+  getNpmPackageName,
+  INTERNAL_GITHUB_PREFIX,
+  isPackageMatch,
+  ROOT_DIR,
+  SOURCE_EXTENSIONS_RE,
+  walkFiles,
+} from "./lib/registry-scan.mjs"
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+const rootDir = ROOT_DIR
 const registryBaseDir = path.join(rootDir, "registry", "base")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const rootRegistryPath = path.join(rootDir, "registry.json")
@@ -25,25 +34,22 @@ const FORBIDDEN_PACKAGES = [
   "cmdk",
 ]
 
-const BARREL_FILENAMES = new Set([
-  "index.ts",
-  "index.tsx",
-  "index.js",
-  "index.jsx",
-  "index.mjs",
-  "index.cjs",
-])
-
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
 
+const IMPLICIT_PEER_PACKAGES = new Set(["react", "react-dom"])
+
 function isForbiddenSpecifier(specifier) {
-  return FORBIDDEN_PACKAGES.some((pkg) =>
-    pkg.endsWith("/")
-      ? specifier.startsWith(pkg)
-      : specifier === pkg || specifier.startsWith(`${pkg}/`),
-  )
+  return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+}
+
+function toPosixPath(filePath) {
+  return filePath.split(path.sep).join("/")
+}
+
+function stripTsExtension(specifier) {
+  return specifier.replace(/\.(?:tsx?|jsx?|mjs|cjs)$/, "")
 }
 
 export function validateImportSpecifier(specifier, relPath) {
@@ -56,6 +62,70 @@ export function validateImportSpecifier(specifier, relPath) {
   if (specifier === "date-fns") {
     return `Root "date-fns" barrel import forbidden (use subpath imports like "date-fns/startOfMonth"): ${relPath}`
   }
+  return null
+}
+
+export function validateLayerImport(
+  importerRelPath,
+  specifier,
+  { foundationUiNames = new Set(), stockUiNames = new Set() } = {},
+) {
+  const relPosix = toPosixPath(importerRelPath)
+  if (!relPosix.startsWith("registry/base/")) {
+    return null
+  }
+
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    return `Relative import "${specifier}" is forbidden in registry source (use consumer-identical @/* aliases): ${relPosix}`
+  }
+
+  if (!specifier.startsWith("@/")) {
+    return null
+  }
+
+  const subPath = relPosix.slice("registry/base/".length)
+
+  if (subPath.startsWith("lib/")) {
+    if (!specifier.startsWith("@/lib/")) {
+      return `Layer violation: lib module ${relPosix} may only import @/lib/* (found "${specifier}")`
+    }
+    return null
+  }
+
+  if (subPath.startsWith("hooks/")) {
+    if (!specifier.startsWith("@/lib/") && !specifier.startsWith("@/hooks/")) {
+      return `Layer violation: hook module ${relPosix} may only import @/lib/* or @/hooks/* (found "${specifier}")`
+    }
+    return null
+  }
+
+  if (subPath.startsWith("ui/foundation/")) {
+    if (specifier.startsWith("@/components/ui/")) {
+      const targetName = stripTsExtension(
+        specifier.slice("@/components/ui/".length),
+      )
+      if (!foundationUiNames.has(targetName) && !stockUiNames.has(targetName)) {
+        return `Layer violation: foundation UI ${relPosix} must not depend on higher-layer UI "${specifier}"`
+      }
+    } else if (
+      !specifier.startsWith("@/lib/") &&
+      !specifier.startsWith("@/hooks/")
+    ) {
+      return `Layer violation: foundation UI ${relPosix} must not import "${specifier}"`
+    }
+    return null
+  }
+
+  if (subPath.startsWith("ui/")) {
+    if (
+      !specifier.startsWith("@/lib/") &&
+      !specifier.startsWith("@/hooks/") &&
+      !specifier.startsWith("@/components/ui/")
+    ) {
+      return `Layer violation: registry UI ${relPosix} must not import "${specifier}"`
+    }
+  }
+
   return null
 }
 
@@ -149,6 +219,236 @@ export function validateManifestItemMetadata(item, relManifest) {
   return errors
 }
 
+function filePathToConsumerAlias(fileRelPath) {
+  const relPosix = toPosixPath(fileRelPath)
+  const baseNoExt = stripTsExtension(path.posix.basename(relPosix))
+  if (relPosix.startsWith("registry/base/lib/")) {
+    return `@/lib/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/hooks/")) {
+    return `@/hooks/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/ui/")) {
+    return `@/components/ui/${baseNoExt}`
+  }
+  if (relPosix.startsWith("registry/base/examples/")) {
+    return `@/components/${baseNoExt}`
+  }
+  return null
+}
+
+export function validateManifestFilesCoverage(
+  manifestEntries,
+  registryFiles,
+  scanRootDir = rootDir,
+) {
+  const errors = []
+  const discoveredManifestSet = new Set(
+    manifestEntries.map((entry) => path.resolve(entry.fullPath)),
+  )
+  const claimedSourcePaths = new Set()
+
+  for (const { fullPath } of manifestEntries) {
+    const relManifest = toPosixPath(path.relative(scanRootDir, fullPath))
+    const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
+    for (const file of item.files ?? []) {
+      if (typeof file.path !== "string") {
+        continue
+      }
+      const absTarget = path.resolve(scanRootDir, file.path)
+      claimedSourcePaths.add(absTarget)
+
+      const filePosix = toPosixPath(file.path)
+      const uiMatch = /^registry\/base\/ui\/[^/]+\/([^/]+)$/.exec(filePosix)
+      if (uiMatch) {
+        const expectedTarget = `@ui/${uiMatch[1]}`
+        if (file.target !== expectedTarget) {
+          errors.push(
+            `Manifest ${relManifest} nested UI file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+          )
+        }
+      }
+    }
+  }
+
+  for (const filePath of registryFiles) {
+    const absPath = path.resolve(filePath)
+    const relPath = toPosixPath(path.relative(scanRootDir, absPath))
+    const baseName = path.basename(absPath)
+
+    if (baseName.endsWith(".manifest.json")) {
+      if (!discoveredManifestSet.has(absPath)) {
+        errors.push(
+          `Undiscovered manifest outside CATEGORY_ORDER directories: ${relPath}`,
+        )
+      }
+      continue
+    }
+
+    if (
+      SOURCE_EXTENSIONS_RE.test(baseName) &&
+      !claimedSourcePaths.has(absPath)
+    ) {
+      errors.push(
+        `Orphan registry source file not claimed by any manifest: ${relPath}`,
+      )
+    }
+  }
+
+  return errors
+}
+
+export function validateManifestDependencySync(
+  items,
+  { rootDir: scanRootDir = rootDir, stockUiNames = new Set() } = {},
+) {
+  const errors = []
+  const itemByName = new Map()
+  const aliasToOwner = new Map()
+
+  for (const item of items) {
+    if (typeof item?.name !== "string") {
+      continue
+    }
+    itemByName.set(item.name, item)
+    for (const file of item.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      const alias = filePathToConsumerAlias(file.path)
+      if (alias) {
+        aliasToOwner.set(alias, item.name)
+      }
+    }
+  }
+
+  for (const item of items) {
+    if (typeof item?.name !== "string") {
+      continue
+    }
+    const declaredInternalDeps = new Set()
+    const declaredHostDeps = new Set()
+
+    for (const regDep of item.registryDependencies ?? []) {
+      if (typeof regDep !== "string") {
+        continue
+      }
+      if (regDep.startsWith(INTERNAL_GITHUB_PREFIX)) {
+        const targetName = regDep.slice(INTERNAL_GITHUB_PREFIX.length)
+        if (!itemByName.has(targetName)) {
+          errors.push(
+            `Manifest "${item.name}" references unknown internal registryDependency "${regDep}"`,
+          )
+        } else {
+          declaredInternalDeps.add(targetName)
+        }
+      } else if (itemByName.has(regDep)) {
+        errors.push(
+          `Manifest "${item.name}" lists internal item "${regDep}" without "${INTERNAL_GITHUB_PREFIX}" prefix`,
+        )
+      } else if (
+        !regDep.startsWith("http://") &&
+        !regDep.startsWith("https://")
+      ) {
+        declaredHostDeps.add(regDep)
+      }
+    }
+
+    const declaredNpmDeps = new Set(
+      [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
+        (dep) => {
+          // Strip version specifiers like "react-day-picker@^10.0.0" or "@scope/pkg@1.0.0"
+          if (dep.startsWith("@")) {
+            const atIdx = dep.indexOf("@", 1)
+            return atIdx > 0 ? dep.slice(0, atIdx) : dep
+          }
+          const atIdx = dep.indexOf("@")
+          return atIdx > 0 ? dep.slice(0, atIdx) : dep
+        },
+      ),
+    )
+
+    const importedHostDeps = new Set()
+
+    for (const file of item.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      let content = file.content
+      if (typeof content !== "string") {
+        const fullPath = path.join(scanRootDir, file.path)
+        if (!fs.existsSync(fullPath)) {
+          continue
+        }
+        content = fs.readFileSync(fullPath, "utf8")
+      }
+
+      const specifiers = extractImportSpecifiers(content, file.path)
+      for (const spec of specifiers) {
+        if (spec.startsWith("@/")) {
+          const normalized = stripTsExtension(spec)
+          if (normalized === "@/lib/utils") {
+            continue
+          }
+          const owner = aliasToOwner.get(normalized)
+          if (owner) {
+            if (owner !== item.name && !declaredInternalDeps.has(owner)) {
+              errors.push(
+                `Manifest "${item.name}" imports "${spec}" (owned by "${owner}") in ${file.path} without declaring "${INTERNAL_GITHUB_PREFIX}${owner}" in registryDependencies`,
+              )
+            }
+            continue
+          }
+          if (normalized.startsWith("@/components/ui/")) {
+            const hostName = normalized.slice("@/components/ui/".length)
+            if (stockUiNames.has(hostName)) {
+              importedHostDeps.add(hostName)
+              if (!declaredHostDeps.has(hostName)) {
+                errors.push(
+                  `Manifest "${item.name}" imports host primitive "${spec}" in ${file.path} without declaring "${hostName}" in registryDependencies`,
+                )
+              }
+              continue
+            }
+          }
+          errors.push(
+            `Manifest "${item.name}" has unresolved internal import "${spec}" in ${file.path}`,
+          )
+          continue
+        }
+
+        if (
+          spec.startsWith("./") ||
+          spec.startsWith("../") ||
+          spec.startsWith("node:")
+        ) {
+          continue
+        }
+
+        const pkgName = getNpmPackageName(spec)
+        if (IMPLICIT_PEER_PACKAGES.has(pkgName)) {
+          continue
+        }
+        if (!declaredNpmDeps.has(pkgName)) {
+          errors.push(
+            `Manifest "${item.name}" imports npm package "${pkgName}" ("${spec}") in ${file.path} without declaring it in dependencies`,
+          )
+        }
+      }
+    }
+
+    for (const hostDep of declaredHostDeps) {
+      if (stockUiNames.has(hostDep) && !importedHostDeps.has(hostDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares unused host registryDependency "${hostDep}"`,
+        )
+      }
+    }
+  }
+
+  return errors
+}
+
 function main() {
   const errors = []
 
@@ -169,12 +469,29 @@ function main() {
     }
   }
 
-  // 2. Collect stock shadcn/ui primitive basenames for collision checks.
+  // 2. Collect stock shadcn/ui primitive basenames for collision & sync checks.
   const stockBasenames = new Set(RESERVED_STOCK_FILENAMES)
+  const stockUiNames = new Set()
   if (fs.existsSync(stockUiDir)) {
     for (const entry of fs.readdirSync(stockUiDir, { withFileTypes: true })) {
       if (entry.isFile()) {
         stockBasenames.add(entry.name)
+        if (SOURCE_EXTENSIONS_RE.test(entry.name)) {
+          stockUiNames.add(stripTsExtension(entry.name))
+        }
+      }
+    }
+  }
+
+  // Collect foundation UI basenames for layer boundary checks.
+  const foundationUiDir = path.join(registryBaseDir, "ui", "foundation")
+  const foundationUiNames = new Set()
+  if (fs.existsSync(foundationUiDir)) {
+    for (const entry of fs.readdirSync(foundationUiDir, {
+      withFileTypes: true,
+    })) {
+      if (entry.isFile() && SOURCE_EXTENSIONS_RE.test(entry.name)) {
+        foundationUiNames.add(stripTsExtension(entry.name))
       }
     }
   }
@@ -182,14 +499,14 @@ function main() {
   // 3. Scan authored files under registry/base/.
   const registryFiles = walkFiles(registryBaseDir)
   for (const filePath of registryFiles) {
-    const relPath = path.relative(rootDir, filePath)
+    const relPath = toPosixPath(path.relative(rootDir, filePath))
     const baseName = path.basename(filePath)
 
     if (BARREL_FILENAMES.has(baseName)) {
       errors.push(`Barrel file forbidden under registry/base/: ${relPath}`)
     }
 
-    if (/\.(ts|tsx|js|jsx|mjs)$/.test(baseName)) {
+    if (SOURCE_EXTENSIONS_RE.test(baseName)) {
       if (stockBasenames.has(baseName)) {
         errors.push(
           `Authored file collides with stock shadcn/ui filename "${baseName}": ${relPath}`,
@@ -197,11 +514,18 @@ function main() {
       }
 
       const content = fs.readFileSync(filePath, "utf8")
-      const specifiers = extractImportSpecifiers(content)
+      const specifiers = extractImportSpecifiers(content, relPath)
       for (const spec of specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
         if (importError !== null) {
           errors.push(importError)
+        }
+        const layerError = validateLayerImport(relPath, spec, {
+          foundationUiNames,
+          stockUiNames,
+        })
+        if (layerError !== null) {
+          errors.push(layerError)
         }
       }
     }
@@ -214,7 +538,7 @@ function main() {
   }
 
   for (const { fullPath } of manifestEntries) {
-    const relManifest = path.relative(rootDir, fullPath)
+    const relManifest = toPosixPath(path.relative(rootDir, fullPath))
     const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
 
     if (item.type === "registry:example") {
@@ -275,10 +599,21 @@ function main() {
     }
   }
 
-  // 5. Verify root registry.json matches deterministic assembly and capability isolation.
+  // 4b. Backward orphan file coverage & nested UI target checks.
+  errors.push(
+    ...validateManifestFilesCoverage(manifestEntries, registryFiles, rootDir),
+  )
+
+  // 5. Verify root registry.json matches deterministic assembly, dependency sync, and capability isolation.
   const assembledRegistry = assembleRegistryObject()
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
+  )
+  errors.push(
+    ...validateManifestDependencySync(assembledRegistry.items, {
+      rootDir,
+      stockUiNames,
+    }),
   )
   errors.push(...validateCapabilityIsolation(itemByName, { rootDir }))
 

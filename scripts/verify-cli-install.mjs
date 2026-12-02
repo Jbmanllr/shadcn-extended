@@ -11,9 +11,16 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
-import { extractImportSpecifiers, walkFiles } from "./lib/registry-scan.mjs"
+import {
+  BARREL_FILENAMES,
+  extractImportSpecifiers,
+  INTERNAL_GITHUB_PREFIX,
+  isPackageMatch,
+  ROOT_DIR,
+  walkFiles,
+} from "./lib/registry-scan.mjs"
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+const rootDir = ROOT_DIR
 const repoPkg = JSON.parse(
   fs.readFileSync(path.join(rootDir, "package.json"), "utf8"),
 )
@@ -34,7 +41,9 @@ export const PRECUSTOMIZED_HOST_PRIMITIVES = Object.freeze([
   "calendar",
   "command",
   "context-menu",
+  "dialog",
   "drawer",
+  "dropdown-menu",
   "hover-card",
   "menubar",
   "navigation-menu",
@@ -55,15 +64,6 @@ const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   ].join("\n"),
 }
 
-const BARREL_FILENAMES = new Set([
-  "index.ts",
-  "index.tsx",
-  "index.js",
-  "index.jsx",
-  "index.mjs",
-  "index.cjs",
-])
-
 const SHELL_ESCAPE_RE = /[^A-Za-z0-9_/:.,=-]/
 
 function quoteShellArg(arg) {
@@ -71,6 +71,14 @@ function quoteShellArg(arg) {
     return arg
   }
   return `'${arg.replaceAll("'", "'\\''")}'`
+}
+
+function parseTierValue(raw) {
+  const parsed = Number.parseInt(raw, 10)
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`Invalid --tier value: ${raw}`)
+  }
+  return parsed
 }
 
 export function parseVerifyCliArgs(argv) {
@@ -82,19 +90,10 @@ export function parseVerifyCliArgs(argv) {
     if (arg === "--multi-style") {
       mode = "multi-style"
     } else if (arg === "--tier" && argv[i + 1]) {
-      const parsed = Number.parseInt(argv[i + 1], 10)
-      if (!Number.isInteger(parsed) || parsed < 1) {
-        throw new Error(`Invalid --tier value: ${argv[i + 1]}`)
-      }
-      tier = parsed
+      tier = parseTierValue(argv[i + 1])
       i += 1
     } else if (arg.startsWith("--tier=")) {
-      const raw = arg.slice("--tier=".length)
-      const parsed = Number.parseInt(raw, 10)
-      if (!Number.isInteger(parsed) || parsed < 1) {
-        throw new Error(`Invalid --tier value: ${raw}`)
-      }
-      tier = parsed
+      tier = parseTierValue(arg.slice("--tier=".length))
     }
   }
 
@@ -551,6 +550,28 @@ function assertNoBarrelFiles(srcDir) {
   }
 }
 
+async function installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls }) {
+  const offlineEnv = {
+    ...process.env,
+    npm_config_prefer_offline: "true",
+  }
+
+  // Install base consumer dependencies cleanly from pnpm's local store.
+  await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
+    cwd: fixtureDir,
+    env: offlineEnv,
+  })
+
+  // Pipe `yes n |` to `shadcn add --yes` per shadcn-guardrails known issue
+  // `add-overwrite-prompt` so overwrite prompts on pre-customized host
+  // primitives never hang in non-TTY runs.
+  const addCommand = `yes n | ${quoteShellArg(shadcnBin)} add --yes ${itemUrls.map(quoteShellArg).join(" ")}`
+  await runCommandOrThrow("sh", ["-c", addCommand], {
+    cwd: fixtureDir,
+    env: offlineEnv,
+  })
+}
+
 async function verifyFixture({
   name,
   style,
@@ -576,30 +597,10 @@ async function verifyFixture({
       precustomizeHostPrimitives,
     })
 
-    // Install base consumer dependencies cleanly from pnpm's local store.
-    await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
-      cwd: fixtureDir,
-      env: {
-        ...process.env,
-        npm_config_prefer_offline: "true",
-      },
-    })
-
     const itemUrls = targets.allTargetNames.map(
       (itemName) => `${urlPrefix}/${itemName}.json`,
     )
-
-    // Pipe `yes n |` to `shadcn add --yes` per shadcn-guardrails known issue
-    // `add-overwrite-prompt` so overwrite prompts on pre-customized host
-    // primitives never hang in non-TTY runs.
-    const addCommand = `yes n | ${quoteShellArg(shadcnBin)} add --yes ${itemUrls.map(quoteShellArg).join(" ")}`
-    await runCommandOrThrow("sh", ["-c", addCommand], {
-      cwd: fixtureDir,
-      env: {
-        ...process.env,
-        npm_config_prefer_offline: "true",
-      },
-    })
+    await installAndAddFixtureItems({ fixtureDir, shadcnBin, itemUrls })
 
     const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
@@ -666,22 +667,11 @@ async function verifyIsolatedCapabilityInstall({
       precustomizeHostPrimitives: false,
     })
 
-    await runCommandOrThrow("pnpm", ["install", "--prefer-offline"], {
-      cwd: fixtureDir,
-      env: {
-        ...process.env,
-        npm_config_prefer_offline: "true",
-      },
-    })
-
     const itemUrl = `${urlPrefix}/${itemName}.json`
-    const addCommand = `yes n | ${quoteShellArg(shadcnBin)} add --yes ${quoteShellArg(itemUrl)}`
-    await runCommandOrThrow("sh", ["-c", addCommand], {
-      cwd: fixtureDir,
-      env: {
-        ...process.env,
-        npm_config_prefer_offline: "true",
-      },
+    await installAndAddFixtureItems({
+      fixtureDir,
+      shadcnBin,
+      itemUrls: [itemUrl],
     })
 
     if (forbidPackageJsonDeps.length > 0) {
@@ -731,11 +721,9 @@ async function verifyIsolatedCapabilityInstall({
         continue
       }
       const content = fs.readFileSync(filePath, "utf8")
-      for (const specifier of extractImportSpecifiers(content)) {
+      for (const specifier of extractImportSpecifiers(content, baseName)) {
         if (
-          ICON_LIBRARY_PACKAGES.some(
-            (pkg) => specifier === pkg || specifier.startsWith(`${pkg}/`),
-          )
+          ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
         ) {
           throw new Error(
             `Capability isolation violation on installed "${itemName}": "${baseName}" imports forbidden icon package "${specifier}"`,
@@ -825,7 +813,7 @@ async function runCliVerification({ mode, tier }) {
         continue
       }
       const raw = fs.readFileSync(path.join(builtDir, fileName), "utf8")
-      if (raw.includes("Jbmanllr/shadcn-extended/")) {
+      if (raw.includes(INTERNAL_GITHUB_PREFIX)) {
         throw new Error(
           `Unrewritten GitHub registryDependency found in built artifact ${fileName}`,
         )

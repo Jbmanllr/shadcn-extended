@@ -416,6 +416,8 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR and zero-listener in
       "Jbmanllr/shadcn-extended/responsive-popover",
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/use-input-capability",
+      "Jbmanllr/shadcn-extended/responsive-engine",
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
     ])
     expect(uiManifest.meta).toEqual({ base: "base", tier: 3 })
   })

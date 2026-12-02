@@ -50,6 +50,7 @@ describe("ResponsiveSheet SSR, manifests, and type contracts", () => {
       "drawer",
       "button",
       "Jbmanllr/shadcn-extended/responsive-overlay",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
     expect(sheetManifest.files).toEqual([
       {

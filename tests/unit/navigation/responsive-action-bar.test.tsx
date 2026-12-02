@@ -120,6 +120,8 @@ describe("responsive-action-bar manifest & capability isolation", () => {
       "sheet",
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/responsive-action-sheet",
+      "Jbmanllr/shadcn-extended/responsive-engine",
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
     ])
     expect(uiManifest.files).toEqual([
       {

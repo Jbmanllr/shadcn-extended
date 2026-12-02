@@ -362,6 +362,8 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
       "Jbmanllr/shadcn-extended/use-input-capability",
       "Jbmanllr/shadcn-extended/responsive-picker-frame",
       "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+      "Jbmanllr/shadcn-extended/responsive-engine",
+      "Jbmanllr/shadcn-extended/responsive-overlay",
     ])
   })
 

@@ -14,26 +14,26 @@ const ALIAS_ROOTS: ReadonlyArray<{
   {
     prefix: "@/components/ui/",
     directories: [
+      path.resolve(rootDir, "src/components/ui"),
       path.resolve(rootDir, "registry/base/ui/foundation"),
       path.resolve(rootDir, "registry/base/ui/overlays"),
       path.resolve(rootDir, "registry/base/ui/menus"),
       path.resolve(rootDir, "registry/base/ui/pickers"),
       path.resolve(rootDir, "registry/base/ui/navigation"),
-      path.resolve(rootDir, "src/components/ui"),
     ],
   },
   {
     prefix: "@/lib/",
     directories: [
-      path.resolve(rootDir, "registry/base/lib"),
       path.resolve(rootDir, "src/lib"),
+      path.resolve(rootDir, "registry/base/lib"),
     ],
   },
   {
     prefix: "@/hooks/",
     directories: [
-      path.resolve(rootDir, "registry/base/hooks"),
       path.resolve(rootDir, "src/hooks"),
+      path.resolve(rootDir, "registry/base/hooks"),
     ],
   },
   {

@@ -79,9 +79,9 @@ describe("responsive-navigation-menu manifest & static invariants", () => {
       "accordion",
       "drawer",
       "sheet",
-      "button",
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/responsive-action-sheet",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
 
     expect(demoItem).toBeDefined()

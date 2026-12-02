@@ -1,18 +1,42 @@
-export function validateManifestItemMetadata(
+import type { ManifestEntry } from "./build-registry.mjs"
+import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
+
+export { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
+
+export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,
   relManifest: string,
 ): string[]
 
-export function validateImportSpecifier(
+export declare function validateImportSpecifier(
   specifier: string,
   relPath: string,
 ): string | null
 
-export function validateManifestRegistryDependency(
+export declare function validateLayerImport(
+  importerRelPath: string,
+  specifier: string,
+  options?: {
+    readonly foundationUiNames?: ReadonlySet<string> | undefined
+    readonly stockUiNames?: ReadonlySet<string> | undefined
+  },
+): string | null
+
+export declare function validateManifestRegistryDependency(
   regDep: string,
   relManifest: string,
 ): string | null
 
-export function validateCapabilityIsolation(
-  items: readonly Record<string, unknown>[],
+export declare function validateManifestFilesCoverage(
+  manifestEntries: readonly ManifestEntry[],
+  registryFiles: readonly string[],
+  scanRootDir?: string,
+): string[]
+
+export declare function validateManifestDependencySync(
+  items: readonly RegistryItemLike[],
+  options?: {
+    readonly rootDir?: string | undefined
+    readonly stockUiNames?: ReadonlySet<string> | undefined
+  },
 ): string[]

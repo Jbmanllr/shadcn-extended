@@ -1,9 +1,11 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { extractImportSpecifiers } from "./registry-scan.mjs"
-
-const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+import {
+  extractImportSpecifiers,
+  INTERNAL_GITHUB_PREFIX,
+  isPackageMatch,
+} from "./registry-scan.mjs"
 
 export const ICON_LIBRARY_PACKAGES = [
   "lucide-react",
@@ -103,21 +105,14 @@ export function normalizeRegistryDependencyName(dep) {
   return normalized
 }
 
-function isPackageMatch(specifier, forbiddenPackage) {
-  if (forbiddenPackage.endsWith("/")) {
-    return specifier.startsWith(forbiddenPackage)
-  }
-  return (
-    specifier === forbiddenPackage ||
-    specifier.startsWith(`${forbiddenPackage}/`)
-  )
-}
-
 function collectItemSourceSpecifiers(item, rootDir) {
   const specifiers = new Set()
   for (const file of item.files ?? []) {
     if (typeof file.content === "string") {
-      for (const spec of extractImportSpecifiers(file.content)) {
+      for (const spec of extractImportSpecifiers(
+        file.content,
+        file.path ?? "module.tsx",
+      )) {
         specifiers.add(spec)
       }
       continue
@@ -126,7 +121,7 @@ function collectItemSourceSpecifiers(item, rootDir) {
       const fullPath = path.join(rootDir, file.path)
       if (fs.existsSync(fullPath)) {
         const content = fs.readFileSync(fullPath, "utf8")
-        for (const spec of extractImportSpecifiers(content)) {
+        for (const spec of extractImportSpecifiers(content, file.path)) {
           specifiers.add(spec)
         }
       }

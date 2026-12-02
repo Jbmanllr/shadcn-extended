@@ -1,16 +1,16 @@
 import { spawnSync } from "node:child_process"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const allowFile = path.join(rootDir, ".deslop-please.allow")
+import { ROOT_DIR } from "./lib/registry-scan.mjs"
+
+const allowFile = path.join(ROOT_DIR, ".deslop-please.allow")
 const extraArgs = process.argv.slice(2)
 
 const result = spawnSync(
   "deslop-please",
   ["--allow", allowFile, "--lang", "ts", ...extraArgs],
   {
-    cwd: rootDir,
+    cwd: ROOT_DIR,
     stdio: "inherit",
   },
 )

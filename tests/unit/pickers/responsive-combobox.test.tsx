@@ -175,6 +175,7 @@ describe("Ticket #47 registry manifest metadata & dependencies", () => {
       "Jbmanllr/shadcn-extended/use-input-capability",
       "Jbmanllr/shadcn-extended/selection-commit",
       "Jbmanllr/shadcn-extended/responsive-picker-frame",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
 
     expect(demoItem?.type).toBe("registry:component")

@@ -282,7 +282,9 @@
         "drawer",
         "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -323,7 +325,8 @@
         "drawer",
         "separator",
         "sheet",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -367,7 +370,8 @@
         "drawer",
         "sheet",
         "button",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -401,7 +405,8 @@
         "Jbmanllr/shadcn-extended/responsive-dropdown-menu",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/media-query-store"
+        "Jbmanllr/shadcn-extended/media-query-store",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -443,7 +448,8 @@
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -486,7 +492,9 @@
         "Jbmanllr/shadcn-extended/responsive-dialog",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-overlay"
       ],
       "files": [
         {
@@ -528,7 +536,9 @@
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -631,7 +641,8 @@
         "drawer",
         "sheet",
         "button",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -665,7 +676,8 @@
         "drawer",
         "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -706,7 +718,9 @@
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/responsive-filters-context"
+        "Jbmanllr/shadcn-extended/responsive-filters-context",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -747,7 +761,8 @@
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/responsive-filters-context"
+        "Jbmanllr/shadcn-extended/responsive-filters-context",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -786,7 +801,9 @@
         "hover-card",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/use-input-capability"
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -820,7 +837,8 @@
         "drawer",
         "sheet",
         "button",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -861,7 +879,8 @@
         "sheet",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -897,9 +916,9 @@
         "accordion",
         "drawer",
         "sheet",
-        "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-action-sheet"
+        "Jbmanllr/shadcn-extended/responsive-action-sheet",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -937,7 +956,8 @@
         "drawer",
         "sheet",
         "button",
-        "Jbmanllr/shadcn-extended/use-responsive-surface"
+        "Jbmanllr/shadcn-extended/use-responsive-surface",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -1010,7 +1030,8 @@
         "popover",
         "drawer",
         "sheet",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -1047,7 +1068,8 @@
         "separator",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -1085,7 +1107,8 @@
         "sheet",
         "drawer",
         "button",
-        "Jbmanllr/shadcn-extended/responsive-overlay"
+        "Jbmanllr/shadcn-extended/responsive-overlay",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {
@@ -1179,7 +1202,8 @@
       "registryDependencies": [
         "button",
         "toggle-group",
-        "Jbmanllr/shadcn-extended/responsive-action-bar"
+        "Jbmanllr/shadcn-extended/responsive-action-bar",
+        "Jbmanllr/shadcn-extended/responsive-engine"
       ],
       "files": [
         {

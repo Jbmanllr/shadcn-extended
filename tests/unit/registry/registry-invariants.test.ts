@@ -1,11 +1,21 @@
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
   validateCapabilityIsolation,
   validateImportSpecifier,
+  validateLayerImport,
+  validateManifestDependencySync,
+  validateManifestFilesCoverage,
   validateManifestRegistryDependency,
 } from "../../../scripts/check-registry-invariants.mjs"
+import {
+  extractImportSpecifiers,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 
 describe("check-registry-invariants Tier 2 static rules", () => {
   it("rejects cmdk and other forbidden packages in imports", () => {
@@ -167,5 +177,194 @@ describe("check-registry-invariants Tier 2 static rules", () => {
           e.includes("responsive-context-menu") && e.includes("dropdown-menu"),
       ),
     ).toBe(true)
+  })
+
+  it("extracts import specifiers via TypeScript AST without false positives in comments or strings", () => {
+    const source = [
+      '// import { fake } from "cmdk"',
+      '/* export * from "@radix-ui/react-dialog" */',
+      'const doc = `import x from "vaul"`',
+      'import type { Foo } from "@/lib/responsive-engine"',
+      'import { cn } from "cn"',
+      'export { bar } from "@base-ui/react/dialog"',
+      'async function load() { return import("@/hooks/use-responsive-surface") }',
+    ].join("\n")
+
+    expect(extractImportSpecifiers(source, "sample.tsx")).toEqual([
+      "@/lib/responsive-engine",
+      "cn",
+      "@base-ui/react/dialog",
+      "@/hooks/use-responsive-surface",
+    ])
+  })
+
+  it("enforces unidirectional layer boundaries and forbids relative imports in registry/base/", () => {
+    const foundationUiNames = new Set(["responsive-overlay"])
+    const stockUiNames = new Set(["dialog"])
+
+    expect(
+      validateLayerImport(
+        "registry/base/lib/responsive-engine.ts",
+        "./responsive-config",
+      ),
+    ).toContain("Relative import")
+
+    expect(
+      validateLayerImport(
+        "registry/base/lib/responsive-engine.ts",
+        "@/hooks/use-responsive-surface",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/hooks/use-responsive-surface.ts",
+        "@/components/ui/responsive-overlay",
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/ui/foundation/responsive-overlay.tsx",
+        "@/components/ui/responsive-dialog",
+        { foundationUiNames, stockUiNames },
+      ),
+    ).toContain("Layer violation")
+
+    expect(
+      validateLayerImport(
+        "registry/base/ui/foundation/responsive-overlay.tsx",
+        "@/components/ui/dialog",
+        { foundationUiNames, stockUiNames },
+      ),
+    ).toBeNull()
+
+    expect(
+      validateLayerImport(
+        "registry/base/ui/overlays/responsive-dialog.tsx",
+        "@/components/ui/responsive-overlay",
+        { foundationUiNames, stockUiNames },
+      ),
+    ).toBeNull()
+  })
+
+  it("detects orphan source files, missing nested UI targets, and manifest-import dependency drift", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-inv-test-"))
+    try {
+      const manifestPath = path.join(
+        tmpDir,
+        "registry/base/ui/overlays/demo-ui.manifest.json",
+      )
+      const uiFilePath = path.join(
+        tmpDir,
+        "registry/base/ui/overlays/demo-ui.tsx",
+      )
+      const orphanPath = path.join(
+        tmpDir,
+        "registry/base/ui/overlays/orphan-helper.tsx",
+      )
+      fs.mkdirSync(path.dirname(manifestPath), { recursive: true })
+      fs.writeFileSync(
+        manifestPath,
+        JSON.stringify({
+          name: "demo-ui",
+          files: [
+            {
+              path: "registry/base/ui/overlays/demo-ui.tsx",
+              type: "registry:ui",
+            },
+          ],
+        }),
+      )
+      fs.writeFileSync(uiFilePath, "export const x = 1\n")
+      fs.writeFileSync(orphanPath, "export const y = 2\n")
+
+      const coverageErrors = validateManifestFilesCoverage(
+        [{ category: "ui", fullPath: manifestPath }],
+        [manifestPath, uiFilePath, orphanPath],
+        tmpDir,
+      )
+      expect(
+        coverageErrors.some((e) => e.includes('target "@ui/demo-ui.tsx"')),
+      ).toBe(true)
+      expect(
+        coverageErrors.some(
+          (e) => e.includes("Orphan") && e.includes("orphan-helper.tsx"),
+        ),
+      ).toBe(true)
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+
+    const syncErrors = validateManifestDependencySync(
+      [
+        {
+          name: "base-lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [
+            {
+              path: "registry/base/lib/base-lib.ts",
+              content: "export const a = 1",
+            },
+          ],
+        },
+        {
+          name: "consumer-ui",
+          dependencies: [],
+          registryDependencies: ["button", "base-lib"],
+          files: [
+            {
+              path: "registry/base/ui/overlays/consumer-ui.tsx",
+              content: [
+                'import { a } from "@/lib/base-lib"',
+                'import { Dialog } from "@/components/ui/dialog"',
+                'import { cn } from "cn"',
+                "export { a, Dialog, cn }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ],
+      { stockUiNames: new Set(["button", "dialog"]) },
+    )
+
+    expect(
+      syncErrors.some((e) => e.includes('internal item "base-lib" without')),
+    ).toBe(true)
+    expect(
+      syncErrors.some((e) => e.includes('without declaring "dialog"')),
+    ).toBe(true)
+    expect(syncErrors.some((e) => e.includes('imports npm package "cn"'))).toBe(
+      true,
+    )
+    expect(
+      syncErrors.some((e) =>
+        e.includes('unused host registryDependency "button"'),
+      ),
+    ).toBe(true)
+  })
+
+  it("keeps tsconfig.json and vite.config.ts alias resolution precedence aligned", () => {
+    const tsconfig = JSON.parse(
+      fs.readFileSync(path.join(ROOT_DIR, "tsconfig.json"), "utf8"),
+    ) as { compilerOptions: { paths: Record<string, readonly string[]> } }
+    const viteSource = fs.readFileSync(
+      path.join(ROOT_DIR, "vite.config.ts"),
+      "utf8",
+    )
+
+    const uiPaths = tsconfig.compilerOptions.paths["@/components/ui/*"] ?? []
+    expect(uiPaths[0]).toBe("./src/components/ui/*")
+
+    const srcUiPos = viteSource.indexOf('"src/components/ui"')
+    const foundationUiPos = viteSource.indexOf('"registry/base/ui/foundation"')
+    expect(srcUiPos).toBeGreaterThan(-1)
+    expect(foundationUiPos).toBeGreaterThan(srcUiPos)
+
+    const srcLibPos = viteSource.indexOf('"src/lib"')
+    const regLibPos = viteSource.indexOf('"registry/base/lib"')
+    expect(srcLibPos).toBeGreaterThan(-1)
+    expect(regLibPos).toBeGreaterThan(srcLibPos)
   })
 })

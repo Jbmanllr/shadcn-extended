@@ -719,6 +719,7 @@ describe("responsive-breadcrumb manifest, capability isolation & demo SSR", () =
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/responsive-engine",
       "Jbmanllr/shadcn-extended/media-query-store",
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
     ])
     expect(manifest.files).toEqual([
       {

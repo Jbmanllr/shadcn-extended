@@ -70,6 +70,7 @@ describe("responsive-menubar manifest & capability isolation", () => {
       "button",
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/responsive-action-sheet",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
     expect(uiManifest.dependencies).toEqual([
       "@base-ui/react",

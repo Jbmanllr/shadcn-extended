@@ -99,7 +99,7 @@ describe("verify-cli-install helpers", () => {
     expect(targets.allTargetNames).toHaveLength(42)
   })
 
-  it("supports optional --tier filtering and pre-customizes all 15 host primitives across Tiers 2 and 3", () => {
+  it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {
     const registry = assembleRegistryObject()
     const tier3Targets = collectTargetRegistryItems(registry, { tier: 3 })
 
@@ -145,7 +145,9 @@ describe("verify-cli-install helpers", () => {
         "calendar",
         "command",
         "context-menu",
+        "dialog",
         "drawer",
+        "dropdown-menu",
         "hover-card",
         "menubar",
         "navigation-menu",
@@ -155,7 +157,7 @@ describe("verify-cli-install helpers", () => {
         "tooltip",
       ]),
     )
-    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toHaveLength(15)
+    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toHaveLength(17)
   })
 
   it("loads built flat JSON artifacts and enforces capability isolation across loopback-rewritten URLs", () => {

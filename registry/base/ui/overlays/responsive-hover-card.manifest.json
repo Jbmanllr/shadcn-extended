@@ -8,7 +8,9 @@
     "hover-card",
     "Jbmanllr/shadcn-extended/responsive-popover",
     "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/use-input-capability"
+    "Jbmanllr/shadcn-extended/use-input-capability",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

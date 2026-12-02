@@ -6,7 +6,13 @@ import tseslint from "typescript-eslint"
 
 export default tseslint.config(
   {
-    ignores: ["dist/**", "public/r/**", "coverage/**", "node_modules/**"],
+    ignores: [
+      "dist/**",
+      "public/r/**",
+      "coverage/**",
+      "node_modules/**",
+      ".scratch/**",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

@@ -3,24 +3,16 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
+import {
+  INTERNAL_GITHUB_PREFIX,
+  ROOT_DIR,
+  walkFiles,
+} from "./lib/registry-scan.mjs"
+
+const rootDir = ROOT_DIR
 const registryBaseDir = path.join(rootDir, "registry", "base")
 const rootRegistryPath = path.join(rootDir, "registry.json")
 const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
-const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
-
-function collectManifestFiles(dirPath) {
-  const results = []
-  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
-    const fullPath = path.join(dirPath, entry.name)
-    if (entry.isDirectory()) {
-      results.push(...collectManifestFiles(fullPath))
-    } else if (entry.isFile() && entry.name.endsWith(".manifest.json")) {
-      results.push(fullPath)
-    }
-  }
-  return results
-}
 
 export function discoverManifestPaths() {
   const manifestPaths = []
@@ -29,10 +21,12 @@ export function discoverManifestPaths() {
     if (!fs.existsSync(categoryDir)) {
       continue
     }
-    const entries = collectManifestFiles(categoryDir).sort((a, b) => {
-      const byBase = path.basename(a).localeCompare(path.basename(b), "en")
-      return byBase !== 0 ? byBase : a.localeCompare(b, "en")
-    })
+    const entries = walkFiles(categoryDir)
+      .filter((fullPath) => path.basename(fullPath).endsWith(".manifest.json"))
+      .sort((a, b) => {
+        const byBase = path.basename(a).localeCompare(path.basename(b), "en")
+        return byBase !== 0 ? byBase : a.localeCompare(b, "en")
+      })
 
     for (const fullPath of entries) {
       manifestPaths.push({
@@ -95,6 +89,20 @@ export function rewriteDependency(dep, prefix) {
   return `${cleanPrefix}/${itemName}`
 }
 
+function rewriteItemRegistryDependencies(target, prefix) {
+  if (!Array.isArray(target.registryDependencies)) {
+    return false
+  }
+  const next = target.registryDependencies.map((dep) =>
+    rewriteDependency(dep, prefix),
+  )
+  if (JSON.stringify(next) === JSON.stringify(target.registryDependencies)) {
+    return false
+  }
+  target.registryDependencies = next
+  return true
+}
+
 function rewriteBuiltOutput(outputDir, prefix) {
   if (!fs.existsSync(outputDir)) {
     return
@@ -107,30 +115,12 @@ function rewriteBuiltOutput(outputDir, prefix) {
   for (const entry of files) {
     const filePath = path.join(outputDir, entry.name)
     const json = JSON.parse(fs.readFileSync(filePath, "utf8"))
-    let changed = false
-
-    if (Array.isArray(json.registryDependencies)) {
-      const next = json.registryDependencies.map((dep) =>
-        rewriteDependency(dep, prefix),
-      )
-      if (JSON.stringify(next) !== JSON.stringify(json.registryDependencies)) {
-        json.registryDependencies = next
-        changed = true
-      }
-    }
+    let changed = rewriteItemRegistryDependencies(json, prefix)
 
     if (Array.isArray(json.items)) {
       for (const item of json.items) {
-        if (Array.isArray(item.registryDependencies)) {
-          const next = item.registryDependencies.map((dep) =>
-            rewriteDependency(dep, prefix),
-          )
-          if (
-            JSON.stringify(next) !== JSON.stringify(item.registryDependencies)
-          ) {
-            item.registryDependencies = next
-            changed = true
-          }
+        if (rewriteItemRegistryDependencies(item, prefix)) {
+          changed = true
         }
       }
     }

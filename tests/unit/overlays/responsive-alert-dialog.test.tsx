@@ -201,6 +201,7 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
       "sheet",
       "button",
       "Jbmanllr/shadcn-extended/responsive-overlay",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
     expect(manifest.registryDependencies.join(",")).not.toContain(
       "use-input-capability",

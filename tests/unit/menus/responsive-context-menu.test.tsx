@@ -532,6 +532,8 @@ describe("ResponsiveContextMenu registry manifest & capability isolation", () =>
       "Jbmanllr/shadcn-extended/responsive-overlay",
       "Jbmanllr/shadcn-extended/use-input-capability",
       "Jbmanllr/shadcn-extended/responsive-action-sheet",
+      "Jbmanllr/shadcn-extended/responsive-engine",
+      "Jbmanllr/shadcn-extended/use-responsive-surface",
     ])
     expect(uiItem.registryDependencies).not.toContain("dropdown-menu")
     expect(uiItem.registryDependencies).not.toContain(

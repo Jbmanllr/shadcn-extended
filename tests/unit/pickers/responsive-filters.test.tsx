@@ -364,6 +364,7 @@ describe("Ticket #54 registry dependency isolation", () => {
       "Jbmanllr/shadcn-extended/selection-commit",
       "Jbmanllr/shadcn-extended/responsive-picker-frame",
       "Jbmanllr/shadcn-extended/responsive-filters-context",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
 
     for (const item of [filtersItem, demoItem]) {

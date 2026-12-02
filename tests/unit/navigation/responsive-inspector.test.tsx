@@ -103,6 +103,7 @@ describe("ResponsiveInspector snap-point validator, manifests, SSR, and type con
       "sheet",
       "button",
       "Jbmanllr/shadcn-extended/responsive-overlay",
+      "Jbmanllr/shadcn-extended/responsive-engine",
     ])
     expect(uiManifest.registryDependencies).not.toContain("slider")
     expect(uiManifest.registryDependencies).not.toContain(
