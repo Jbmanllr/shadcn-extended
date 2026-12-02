@@ -1,6 +1,6 @@
 # ResponsiveHoverCard & ResponsiveLinkHoverCard
 
-2-axis **Breakpoint** × **Input Capability** overlay adapting across **HoverCard** (`"hover-card"` **Native Surface**), **Popover**, **Drawer**, and **Sheet**. Separates non-link entity cards (`ResponsiveHoverCard`) from `<a href>` link previews (`ResponsiveLinkHoverCard`), delegating adapted **Surfaces** to Tier 1 `ResponsivePopover` with zero double-tap traps.
+2-axis **Breakpoint** × **Input Capability** overlay adapting across **HoverCard** (`"hover-card"` **Native Surface**), **Popover**, **Drawer**, and **Sheet**. Separates non-link entity cards (`ResponsiveHoverCard`) from `<a href>` link previews (`ResponsiveLinkHoverCard`), coordinating all four **Surfaces** through a single overlay controller directly over unmodified host primitives with zero double-tap traps.
 
 ## Prerequisites
 
@@ -95,7 +95,7 @@ Defaults by explicit root:
 
 ## Surface & Edge Direction Behavior
 
-- **Adapted delegation**: whenever resolved to `"popover"`, **Drawer**, or **Sheet**, `ResponsiveHoverCard` delegates to Tier 1 `ResponsivePopover`, inheriting its per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`), `Popover.Close` modal trap support, `VirtualKeyboardProvider` **Drawer** shell, and `ResponsiveNonModalSheetContent` non-modal **Sheet** behavior.
+- **Single 4-Surface controller**: `ResponsiveHoverCard` and `ResponsiveLinkHoverCard` own a single `useResponsiveOverlayController` directly over host `HoverCard`, `Popover` (with `Popover.Close` modal trap support and `w-64` width), `Drawer` (`ResponsiveDrawerContentShell` + `VirtualKeyboardProvider`), and `Sheet` (`ResponsiveSheetContentShell` + non-modal `ResponsiveNonModalSheetContent`), with per-**Surface** `modal` defaults (`{ "hover-card": false, popover: false, drawer: true, sheet: true }`) and zero controller contention across live **Surface** swaps.
 - **No cross-Surface Edge Direction bleed**: **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) attach strictly to `"drawer"` and `"sheet"` entries.
 - **DOM attributes**: stamps `data-surface` (`"hover-card" | "popover" | "drawer" | "sheet"`) and `data-edge` (on **Drawer** and **Sheet**) while preserving host `data-slot` attributes.
 - **Detached handles**: supports `createResponsiveOverlayHandle<Payload>()` with anchored anchor-id resolution across all four **Surfaces**.
@@ -106,7 +106,7 @@ Exports 10 composable parts (2 roots + 8 shared children):
 
 - `ResponsiveHoverCard` — non-link entity card root accepting `responsive`, `coarseSurface`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `handle`, `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 - `ResponsiveLinkHoverCard` — `<a href>` link preview root with the same prop contract and link-safe defaults (`responsive="base"`, `coarseSurface="hover-card"`).
-- `ResponsiveHoverCardTrigger` — accepts `href` (on `ResponsiveLinkHoverCard`), `delay`, `closeDelay`, `render`, `nativeButton`, and detached `handle` / `id` / `payload`.
+- `ResponsiveHoverCardTrigger` — accepts anchor attributes (`href`, `target`, `rel`, `download`, `hrefLang`, `ping`, `referrerPolicy`) on `ResponsiveLinkHoverCard` (merged for both element and function `render` props across `"popover"`, **Drawer**, and **Sheet**), `delay`, `closeDelay`, `render`, `nativeButton`, and detached `handle` / `id` / `payload`.
 - `ResponsiveHoverCardContent` — accepts `align`, `alignOffset`, `side`, `sideOffset` (applied on floating **Surfaces** `"hover-card"` and `"popover"`), and `showCloseButton` (on **Sheet**).
 - `ResponsiveHoverCardHeader`, `ResponsiveHoverCardTitle`, `ResponsiveHoverCardDescription`, `ResponsiveHoverCardBody`, `ResponsiveHoverCardFooter`, `ResponsiveHoverCardClose` — normalized header, accessible naming, scroll body, footer, and close slots across all 4 **Surfaces**.
 
@@ -135,6 +135,6 @@ body {
 
 ## Inherited Host Primitive Boundaries
 
-- **Unmodified host wrapping**: wraps your project's host `@/components/ui/hover-card`, `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched via `ResponsivePopover`.
+- **Unmodified host wrapping**: wraps your project's host `@/components/ui/hover-card`, `@/components/ui/popover`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched.
 - **Omitted low-level parts**: `Portal`, `Overlay`, and `Arrow` are intentionally omitted because stock host `*Content` wrappers own their internal portal and backdrop.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).
