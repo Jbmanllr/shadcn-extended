@@ -1032,6 +1032,7 @@ export function ResponsiveHoverCardContent({
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   style,
   render,
   ref,
@@ -1116,6 +1117,7 @@ export function ResponsiveHoverCardContent({
       initialFocus={initialFocus}
       finalFocus={resolvedFinalFocus}
       className={className}
+      innerClassName={innerClassName}
       style={style}
       render={render}
       {...props}

@@ -92,7 +92,7 @@ Exports 9 composable parts:
 
 - `ResponsivePopover` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `modal`, `handle`, `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 - `ResponsivePopoverTrigger` — preserves Base UI `render` and `nativeButton`; accepts `openOnHover`, `delay`, `closeDelay` (applied strictly on `"popover"`), plus detached `handle` / `id` / `payload`.
-- `ResponsivePopoverContent` — accepts `align`, `alignOffset`, `side`, `sideOffset` (applied strictly on `"popover"`), and `showCloseButton` (forwarded strictly on `"sheet"`, default `true`).
+- `ResponsivePopoverContent` — accepts `align`, `alignOffset`, `side`, `sideOffset` (applied strictly on `"popover"`), `showCloseButton` (forwarded strictly on `"sheet"`, default `true`), and `innerClassName` (merged onto the inner scrollable shell strictly on **Drawer** and **Sheet**, never leaked onto host `PopoverContent`).
 - `ResponsivePopoverHeader`, `ResponsivePopoverTitle`, `ResponsivePopoverDescription` — header and accessible naming slots.
 - `ResponsivePopoverBody`, `ResponsivePopoverFooter` — normalized scrolling and footer slots across all 3 **Surfaces** without double-padding host `PopoverContent`, paired with CSS `:has()` fallback for unstructured drop-in content.
 - `ResponsivePopoverClose` — delegates to `Popover.Close` (`@base-ui/react/popover`), `DrawerClose`, or `SheetClose`.

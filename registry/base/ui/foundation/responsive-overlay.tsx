@@ -19,7 +19,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent } from "@/components/ui/drawer"
-import { Sheet, SheetContent } from "@/components/ui/sheet"
+import { Sheet, SheetClose, SheetContent } from "@/components/ui/sheet"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
@@ -55,7 +55,9 @@ import {
   mergeRefs,
   partitionElementChildren,
   resolveAnchoredTriggerId,
+  resolveAndFocusTarget,
   resolveDrawerSnapPoints,
+  resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   resolveSurfaceModal,
   resolveVerticalSnapPointsForEdge,
@@ -76,10 +78,13 @@ import {
   type InlineTriggerRegistry,
   type PartitionElementChildrenOptions,
   type PartitionedElementChildren,
+  type ResolveAndFocusTargetOptions,
   type ResolvedDrawerSnapPointsResult,
+  type ResolvedFinalFocusTarget,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveOverlayFinalFocusInteractionType,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type SyntheticOverlayChangeEventDetails,
@@ -103,7 +108,9 @@ export {
   mergeRefs,
   partitionElementChildren,
   resolveAnchoredTriggerId,
+  resolveAndFocusTarget,
   resolveDrawerSnapPoints,
+  resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   resolveSurfaceModal,
   resolveVerticalSnapPointsForEdge,
@@ -124,10 +131,13 @@ export {
   type InlineTriggerRegistry,
   type PartitionElementChildrenOptions,
   type PartitionedElementChildren,
+  type ResolveAndFocusTargetOptions,
   type ResolvedDrawerSnapPointsResult,
+  type ResolvedFinalFocusTarget,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveOverlayFinalFocusInteractionType,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type SyntheticOverlayChangeEventDetails,
@@ -958,7 +968,9 @@ export function useResponsiveOverlayController({
           } else {
             handle.syncState({
               ...(isControlled ? {} : { open: true }),
+              activeTriggerId: null,
               openedWithoutTrigger: false,
+              payload: undefined,
             })
           }
           return
@@ -1021,15 +1033,62 @@ export function useResponsiveOverlayController({
         closeImperative()
         return
       }
-      if (handle !== undefined) {
-        handle.open(null)
+      if (
+        effectiveOpenRef.current ||
+        (!isControlled && (handle?.isOpen ?? false))
+      ) {
         return
       }
-      if (!isControlled) {
-        setUncontrolledOpen(true)
+      if (handle !== undefined) {
+        if (primitiveHandleAdapterRef.current !== undefined) {
+          openChangeDispatchedRef.current = false
+          handle.open(null)
+          if (openChangeDispatchedRef.current) {
+            return
+          }
+          const details = createOverlayChangeEventDetails({
+            reason: "imperative-action",
+            event: new Event("open"),
+          })
+          handleOpenChange(true, details)
+          if (details.isCanceled) {
+            handle.syncState({ open: false })
+          } else {
+            handle.syncState({
+              ...(isControlled
+                ? { open: effectiveOpenRef.current }
+                : { open: true }),
+              activeTriggerId: null,
+              openedWithoutTrigger: true,
+              payload: undefined,
+            })
+          }
+          return
+        }
+        const details = createOverlayChangeEventDetails({
+          reason: "imperative-action",
+          event: new Event("open"),
+        })
+        handleOpenChange(true, details)
+        if (!details.isCanceled) {
+          handle.syncState({
+            ...(isControlled ? {} : { open: true }),
+            activeTriggerId: null,
+            openedWithoutTrigger: true,
+            payload: undefined,
+          })
+        }
+        return
       }
+      handleOpenChange(
+        true,
+        createOverlayChangeEventDetails({
+          reason: "imperative-action",
+          event: new Event("open"),
+        }),
+      )
     },
-    [closeImperative, handle, isControlled],
+    [closeImperative, handle, handleOpenChange, isControlled],
   )
 
   const setTriggerElement = useCallback((element: HTMLElement | null) => {
@@ -1350,8 +1409,7 @@ export function ResponsiveNonModalSheetContent({
   })
 
   const customCloseButton = showCloseButton ? (
-    <DialogPrimitive.Close
-      data-slot="sheet-close"
+    <SheetClose
       render={
         <Button
           variant="ghost"
@@ -1362,7 +1420,7 @@ export function ResponsiveNonModalSheetContent({
     >
       {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
       <span className="sr-only">Close</span>
-    </DialogPrimitive.Close>
+    </SheetClose>
   ) : null
 
   if (resolvedModal !== false) {
@@ -1508,43 +1566,6 @@ export interface ResponsiveAdaptedOverlayRootProps<Payload = unknown> {
   readonly triggerId?: string | null | undefined
   readonly defaultTriggerId?: string | null | undefined
   readonly snapPointsProps?: DrawerSnapPointsConfig | undefined
-  readonly drawerRestProps?:
-    | Omit<
-        ComponentProps<typeof Drawer>,
-        | "open"
-        | "modal"
-        | "swipeDirection"
-        | "showSwipeHandle"
-        | "disablePointerDismissal"
-        | "onOpenChange"
-        | "onOpenChangeComplete"
-        | "actionsRef"
-        | "handle"
-        | "triggerId"
-        | "defaultTriggerId"
-        | "snapPoints"
-        | "snapPoint"
-        | "defaultSnapPoint"
-        | "onSnapPointChange"
-        | "snapToSequentialPoints"
-        | "children"
-      >
-    | undefined
-  readonly sheetRestProps?:
-    | Omit<
-        ComponentProps<typeof Sheet>,
-        | "open"
-        | "modal"
-        | "disablePointerDismissal"
-        | "onOpenChange"
-        | "onOpenChangeComplete"
-        | "actionsRef"
-        | "handle"
-        | "triggerId"
-        | "defaultTriggerId"
-        | "children"
-      >
-    | undefined
   readonly children: ReactNode
 }
 
@@ -1576,14 +1597,11 @@ export function ResponsiveAdaptedOverlayRoot<Payload = unknown>({
   triggerId,
   defaultTriggerId,
   snapPointsProps,
-  drawerRestProps,
-  sheetRestProps,
   children,
 }: ResponsiveAdaptedOverlayRootProps<Payload>) {
   if (surface === "drawer") {
     return (
       <Drawer
-        {...drawerRestProps}
         open={open}
         modal={modal}
         swipeDirection={swipeDirection}
@@ -1610,7 +1628,6 @@ export function ResponsiveAdaptedOverlayRoot<Payload = unknown>({
 
   return (
     <Sheet
-      {...sheetRestProps}
       open={open}
       modal={modal}
       disablePointerDismissal={sheetDisablePointerDismissal}
