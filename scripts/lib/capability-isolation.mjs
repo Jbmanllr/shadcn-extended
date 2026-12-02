@@ -17,6 +17,42 @@ export const ICON_LIBRARY_PACKAGES = [
   "remixicon",
 ]
 
+const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
+  "faceted-filter",
+  "responsive-faceted-filter",
+  "responsive-overlay",
+  "responsive-popover",
+  "responsive-dialog",
+  "responsive-sheet",
+  "responsive-action-sheet",
+  "responsive-picker-frame",
+  "selection-commit",
+  "responsive-filters-context",
+  "responsive-filters",
+  "responsive-engine",
+  "media-query-store",
+  "input-capability-context",
+  "use-responsive-surface",
+  "use-input-capability",
+  "drawer",
+  "sheet",
+  "popover",
+  "dialog",
+]
+
+const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
+  "@base-ui/react",
+  ...ICON_LIBRARY_PACKAGES,
+  "@tanstack/",
+  "swr",
+  "cn",
+  "cmdk",
+  "@radix-ui/",
+  "vaul",
+  "motion",
+  "framer-motion",
+]
+
 const TIER2_CAPABILITY_ISOLATION_RULES = {
   "faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
@@ -63,43 +99,21 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "responsive-context-menu": {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
   },
+  "use-async-facet-items": {
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "use-virtual-facet-list",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
   "use-virtual-facet-list": {
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
     forbiddenTransitiveRegistryDeps: [
-      "faceted-filter",
-      "responsive-faceted-filter",
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
       "use-async-facet-items",
-      "responsive-overlay",
-      "responsive-popover",
-      "responsive-dialog",
-      "responsive-sheet",
-      "responsive-action-sheet",
-      "responsive-picker-frame",
-      "selection-commit",
-      "responsive-filters-context",
-      "responsive-filters",
-      "responsive-engine",
-      "media-query-store",
-      "input-capability-context",
-      "use-responsive-surface",
-      "use-input-capability",
-      "drawer",
-      "sheet",
-      "popover",
-      "dialog",
     ],
-    forbiddenTransitivePackages: [
-      "@base-ui/react",
-      ...ICON_LIBRARY_PACKAGES,
-      "@tanstack/",
-      "swr",
-      "cn",
-      "cmdk",
-      "@radix-ui/",
-      "vaul",
-      "motion",
-      "framer-motion",
-    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
 }
 

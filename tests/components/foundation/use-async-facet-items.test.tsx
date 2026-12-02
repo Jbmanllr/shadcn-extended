@@ -1,0 +1,869 @@
+import { StrictMode, useState } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+
+import {
+  useAsyncFacetItems,
+  type AsyncFacetFetchParams,
+  type AsyncFacetFetchResult,
+  type AsyncFacetFetcher,
+  type AsyncFacetFilterProps,
+  type UseAsyncFacetItemsOptions,
+  type UseAsyncFacetItemsResult,
+} from "@/hooks/use-async-facet-items"
+import type { FacetGroup, FacetOption } from "@/lib/facet-items"
+
+interface Deferred<T> {
+  readonly promise: Promise<T>
+  readonly resolve: (value: T) => void
+  readonly reject: (reason?: unknown) => void
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+function makeOption(
+  value: string,
+  label = `Label ${value}`,
+): FacetOption<string> {
+  return { value, label }
+}
+
+interface HarnessProps {
+  readonly options: UseAsyncFacetItemsOptions<FacetOption<string>, string>
+  readonly onSnapshot?: (
+    result: UseAsyncFacetItemsResult<FacetOption<string>, string>,
+  ) => void
+  readonly testId?: string
+}
+
+function AsyncFacetHarness({
+  options,
+  onSnapshot,
+  testId = "async-facet",
+}: HarnessProps) {
+  const result = useAsyncFacetItems(options)
+  onSnapshot?.(result)
+
+  const itemValues = result.items.values.join(",")
+  const errorText =
+    result.error instanceof Error
+      ? result.error.message
+      : result.error != null
+        ? String(result.error)
+        : ""
+  const loadMoreErrorText =
+    result.loadMoreError instanceof Error
+      ? result.loadMoreError.message
+      : result.loadMoreError != null
+        ? String(result.loadMoreError)
+        : ""
+
+  return (
+    <div
+      data-testid={testId}
+      data-status={result.status}
+      data-items={itemValues}
+      data-size={String(result.items.size)}
+      data-grouped={String(result.items.isGrouped)}
+      data-input={result.inputValue}
+      data-query={result.query}
+      data-loading={String(result.isLoading)}
+      data-initial-loading={String(result.isInitialLoading)}
+      data-refetching={String(result.isRefetching)}
+      data-error={errorText}
+      data-has-more={String(result.hasMore)}
+      data-loading-more={String(result.isLoadingMore)}
+      data-load-more-error={loadMoreErrorText}
+      data-next-cursor={result.nextCursor ?? ""}
+      data-total-count={
+        result.totalCount !== undefined ? String(result.totalCount) : ""
+      }
+    >
+      <input
+        aria-label="Search options"
+        value={result.filterProps.inputValue}
+        onChange={(event) =>
+          result.filterProps.onInputValueChange(event.target.value, {
+            reason: "input-change",
+          })
+        }
+      />
+      <button
+        type="button"
+        data-testid={`${testId}-clear`}
+        onClick={() =>
+          result.filterProps.onInputValueChange("", { reason: "clear-button" })
+        }
+      >
+        Clear
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-retry`}
+        onClick={() => result.filterProps.onRetry()}
+      >
+        Retry
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-load-more`}
+        onClick={() => result.filterProps.onLoadMore()}
+      >
+        Load More
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-load-more-double`}
+        onClick={() => {
+          result.filterProps.onLoadMore()
+          result.filterProps.onLoadMore()
+        }}
+      >
+        Double Load More
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-retry-load-more`}
+        onClick={() => result.filterProps.onRetryLoadMore()}
+      >
+        Retry Load More
+      </button>
+      <button
+        type="button"
+        data-testid={`${testId}-clear-cache`}
+        onClick={() => result.clearCache()}
+      >
+        Clear Cache
+      </button>
+    </div>
+  )
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
+  it("survives StrictMode initial open, debounces typing, ignores whitespace-only edits, and bypasses debounce on clear-button and retry", async () => {
+    const calls: AsyncFacetFetchParams<string>[] = []
+    const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = async (
+      params,
+    ) => {
+      calls.push(params)
+      await waitMs(10)
+      return {
+        items: [makeOption(`${params.query || "all"}-1`)],
+        hasMore: false,
+      }
+    }
+
+    const screen = await render(
+      <StrictMode>
+        <AsyncFacetHarness
+          options={{
+            fetcher,
+            debounceMs: 80,
+            maxCacheEntries: 0,
+            trimQuery: true,
+          }}
+        />
+      </StrictMode>,
+    )
+
+    const root = screen.getByTestId("async-facet")
+
+    // Initial open bypasses debounce and settles cleanly under StrictMode
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "all-1")
+
+    const initialCallCount = calls.length
+    expect(initialCallCount).toBeGreaterThanOrEqual(1)
+
+    // Typing coalesces within debounceMs: "r" then "re" -> only fetches "re"
+    const input = screen.getByRole("textbox", { name: "Search options" })
+    await input.fill("r")
+    await waitMs(25)
+    await input.fill("re")
+    // Still inside debounce window -> no new fetch yet
+    expect(calls.length).toBe(initialCallCount)
+
+    await expect.element(root).toHaveAttribute("data-items", "re-1")
+    expect(calls.length).toBe(initialCallCount + 1)
+    expect(calls.at(-1)?.query).toBe("re")
+
+    // Adding trailing spaces with trimQuery=true must not retrigger fetch
+    const afterReCalls = calls.length
+    await input.fill("  re  ")
+    await waitMs(110)
+    expect(calls.length).toBe(afterReCalls)
+    await expect.element(root).toHaveAttribute("data-query", "re")
+
+    // Clear button bypasses debounceMs (maxCacheEntries: 0 ensures network call)
+    const callsBeforeClear = calls.length
+    await screen.getByTestId("async-facet-clear").click()
+    await waitMs(30) // well below 80ms debounce
+    expect(calls.length).toBe(callsBeforeClear + 1)
+    expect(calls.at(-1)?.query).toBe("")
+    await expect.element(root).toHaveAttribute("data-items", "all-1")
+
+    // Retry bypasses debounceMs
+    const callsBeforeRetry = calls.length
+    await screen.getByTestId("async-facet-retry").click()
+    await waitMs(30)
+    expect(calls.length).toBe(callsBeforeRetry + 1)
+    await expect.element(root).toHaveAttribute("data-status", "success")
+  })
+
+  it("drops stale out-of-order responses and errors even when the fetcher ignores AbortSignal, and silently ignores AbortError", async () => {
+    const deferredByQuery = new Map<
+      string,
+      Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>[]
+    >()
+    const signals: AbortSignal[] = []
+
+    const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = (
+      params,
+    ) => {
+      signals.push(params.signal)
+      const deferred =
+        createDeferred<AsyncFacetFetchResult<FacetOption<string>, string>>()
+      const queue = deferredByQuery.get(params.query) ?? []
+      queue.push(deferred)
+      deferredByQuery.set(params.query, queue)
+      return deferred.promise
+    }
+
+    const screen = await render(
+      <StrictMode>
+        <AsyncFacetHarness
+          options={{
+            fetcher,
+            debounceMs: 0,
+            maxCacheEntries: 0,
+          }}
+        />
+      </StrictMode>,
+    )
+
+    const root = screen.getByTestId("async-facet")
+    await expect.element(root).toHaveAttribute("data-status", "loading")
+
+    // Resolve the active (non-aborted) initial StrictMode mount request
+    const initialRequests = deferredByQuery.get("") ?? []
+    expect(initialRequests.length).toBeGreaterThanOrEqual(1)
+    // First StrictMode probe should have been aborted
+    if (signals.length >= 2) {
+      expect(signals[0]?.aborted).toBe(true)
+      initialRequests[0]?.reject(new DOMException("Aborted", "AbortError"))
+    }
+    initialRequests.at(-1)?.resolve({ items: [makeOption("init")] })
+    await expect.element(root).toHaveAttribute("data-items", "init")
+
+    // Launch slow query "slow" then fast query "fast"
+    const input = screen.getByRole("textbox", { name: "Search options" })
+    await input.fill("slow")
+    await expect.element(root).toHaveAttribute("data-status", "refetching")
+    const slowDeferred = deferredByQuery.get("slow")?.at(-1)
+    const slowSignal = signals.at(-1)
+    expect(slowDeferred).toBeDefined()
+
+    await input.fill("fast")
+    expect(slowSignal?.aborted).toBe(true)
+    const fastDeferred = deferredByQuery.get("fast")?.at(-1)
+    expect(fastDeferred).toBeDefined()
+
+    // Fast finishes first
+    fastDeferred?.resolve({ items: [makeOption("fast-item")] })
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "fast-item")
+
+    // Slow resolves LATE ignoring AbortSignal -> must be dropped
+    slowDeferred?.resolve({ items: [makeOption("stale-slow-item")] })
+    await waitMs(20)
+    await expect.element(root).toHaveAttribute("data-items", "fast-item")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+
+    // Another slow request rejects LATE with a non-abort error after a newer request succeeds -> must be dropped
+    await input.fill("slow-err")
+    const slowErrDeferred = deferredByQuery.get("slow-err")?.at(-1)
+    await input.fill("fast-2")
+    const fast2Deferred = deferredByQuery.get("fast-2")?.at(-1)
+    fast2Deferred?.resolve({ items: [makeOption("fast-2-item")] })
+    await expect.element(root).toHaveAttribute("data-items", "fast-2-item")
+
+    slowErrDeferred?.reject(new Error("Stale late failure"))
+    await waitMs(20)
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-error", "")
+    await expect.element(root).toHaveAttribute("data-items", "fast-2-item")
+
+    // Trigger another request and reject it with AbortError -> must NOT flip status to "error"
+    await input.fill("aborted-req")
+    const abortDeferred = deferredByQuery.get("aborted-req")?.at(-1)
+    abortDeferred?.reject(new DOMException("Cancelled", "AbortError"))
+    await waitMs(20)
+    await expect.element(root).not.toHaveAttribute("data-status", "error")
+    await expect.element(root).toHaveAttribute("data-error", "")
+  })
+
+  it("keeps inline fetcher closures stable and preserves filterProps reference across unrelated parent re-renders", async () => {
+    const fetchSpy = vi.fn(async (query: string) => [
+      makeOption(`${query || "root"}-1`),
+    ])
+    const capturedFilterProps: AsyncFacetFilterProps<FacetOption<string>>[] = []
+
+    function InlineParent() {
+      const [tick, setTick] = useState(0)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="bump-parent"
+            onClick={() => setTick((n) => n + 1)}
+          >
+            Tick {tick}
+          </button>
+          <AsyncFacetHarness
+            options={{
+              // Brand-new inline arrow closure on every render
+              fetcher: ({ query }) => fetchSpy(query),
+              debounceMs: 0,
+            }}
+            onSnapshot={(res) => {
+              capturedFilterProps.push(res.filterProps)
+            }}
+          />
+        </div>
+      )
+    }
+
+    const screen = await render(<InlineParent />)
+    const root = screen.getByTestId("async-facet")
+
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "root-1")
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+
+    const settledPropsRef = capturedFilterProps.at(-1)
+    expect(settledPropsRef).toBeDefined()
+
+    await screen.getByTestId("bump-parent").click()
+    await screen.getByTestId("bump-parent").click()
+    await waitMs(20)
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(capturedFilterProps.at(-1)).toBe(settledPropsRef)
+  })
+
+  it("supports SWR keepPreviousData (refetching + non-destructive error) vs keepPreviousData=false and empty status", async () => {
+    let shouldFail = false
+    const pendingByQuery = new Map<
+      string,
+      Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>
+    >()
+
+    const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = ({
+      query,
+    }) => {
+      if (shouldFail) {
+        return Promise.reject(new Error("Upstream 503"))
+      }
+      const d =
+        createDeferred<AsyncFacetFetchResult<FacetOption<string>, string>>()
+      pendingByQuery.set(query, d)
+      return d.promise
+    }
+
+    const screen = await render(
+      <AsyncFacetHarness
+        options={{
+          fetcher,
+          debounceMs: 0,
+          keepPreviousData: true,
+          maxCacheEntries: 0,
+        }}
+      />,
+    )
+
+    const root = screen.getByTestId("async-facet")
+    await expect.element(root).toHaveAttribute("data-status", "loading")
+    await expect.element(root).toHaveAttribute("data-initial-loading", "true")
+
+    pendingByQuery.get("")?.resolve({ items: [makeOption("alpha")] })
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "alpha")
+
+    // Next query enters refetching and keeps "alpha" visible
+    const input = screen.getByRole("textbox", { name: "Search options" })
+    await input.fill("beta")
+    await expect.element(root).toHaveAttribute("data-status", "refetching")
+    await expect.element(root).toHaveAttribute("data-refetching", "true")
+    await expect.element(root).toHaveAttribute("data-initial-loading", "false")
+    await expect.element(root).toHaveAttribute("data-items", "alpha")
+
+    // Empty response transitions to status="empty"
+    pendingByQuery.get("beta")?.resolve({ items: [] })
+    await expect.element(root).toHaveAttribute("data-status", "empty")
+    await expect.element(root).toHaveAttribute("data-size", "0")
+
+    // Load items again then fail next query -> non-destructive error preserves prior items
+    await input.fill("gamma")
+    pendingByQuery.get("gamma")?.resolve({ items: [makeOption("gamma-1")] })
+    await expect.element(root).toHaveAttribute("data-status", "success")
+
+    shouldFail = true
+    await input.fill("broken")
+    await expect.element(root).toHaveAttribute("data-status", "error")
+    await expect.element(root).toHaveAttribute("data-error", "Upstream 503")
+    await expect.element(root).toHaveAttribute("data-items", "gamma-1")
+
+    // Retry recovers cleanly
+    shouldFail = false
+    await screen.getByTestId("async-facet-retry").click()
+    await expect.element(root).toHaveAttribute("data-status", "refetching")
+    pendingByQuery.get("broken")?.resolve({ items: [makeOption("fixed-1")] })
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "fixed-1")
+    await expect.element(root).toHaveAttribute("data-error", "")
+
+    // With keepPreviousData=false, refetching clears items into "loading" immediately
+    const noSwrPending = new Map<
+      string,
+      Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>
+    >()
+    const noSwrScreen = await render(
+      <AsyncFacetHarness
+        testId="no-swr"
+        options={{
+          debounceMs: 0,
+          keepPreviousData: false,
+          maxCacheEntries: 0,
+          fetcher: ({ query }) => {
+            const d =
+              createDeferred<
+                AsyncFacetFetchResult<FacetOption<string>, string>
+              >()
+            noSwrPending.set(query, d)
+            return d.promise
+          },
+        }}
+      />,
+    )
+    const noSwrRoot = noSwrScreen.getByTestId("no-swr")
+    noSwrPending.get("")?.resolve({ items: [makeOption("first")] })
+    await expect.element(noSwrRoot).toHaveAttribute("data-items", "first")
+
+    const noSwrInput = noSwrRoot.getByRole("textbox", {
+      name: "Search options",
+    })
+    await noSwrInput.fill("next")
+    await expect.element(noSwrRoot).toHaveAttribute("data-status", "loading")
+    await expect.element(noSwrRoot).toHaveAttribute("data-size", "0")
+    noSwrPending.get("next")?.reject(new Error("Hard fail"))
+    await expect.element(noSwrRoot).toHaveAttribute("data-status", "error")
+    await expect.element(noSwrRoot).toHaveAttribute("data-size", "0")
+  })
+
+  it("serves fresh per-instance LRU cache hits, revalidates after TTL, invalidates on cacheKey/clearCache, and isolates instances", async () => {
+    let callCountA = 0
+    let callCountB = 0
+
+    function CacheTestApp() {
+      const [cacheKey, setCacheKey] = useState("org-1")
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="switch-org"
+            onClick={() => setCacheKey("org-2")}
+          >
+            Switch org
+          </button>
+          <AsyncFacetHarness
+            testId="facet-a"
+            options={{
+              cacheKey,
+              debounceMs: 0,
+              cacheTtlMs: 90,
+              fetcher: async ({ query }) => {
+                callCountA += 1
+                return [
+                  makeOption(`${cacheKey}-${query || "all"}-${callCountA}`),
+                ]
+              },
+            }}
+          />
+          <AsyncFacetHarness
+            testId="facet-b"
+            options={{
+              debounceMs: 0,
+              cacheTtlMs: 30_000,
+              fetcher: async ({ query }) => {
+                callCountB += 1
+                return [makeOption(`b-${query || "all"}-${callCountB}`)]
+              },
+            }}
+          />
+        </div>
+      )
+    }
+
+    const screen = await render(<CacheTestApp />)
+    const facetA = screen.getByTestId("facet-a")
+    const facetB = screen.getByTestId("facet-b")
+
+    await expect.element(facetA).toHaveAttribute("data-items", "org-1-all-1")
+    await expect.element(facetB).toHaveAttribute("data-items", "b-all-1")
+    expect(callCountA).toBe(1)
+    expect(callCountB).toBe(1)
+
+    // Switch query to "x" and back to "" within TTL -> cache hit, zero extra fetch for ""
+    const inputs = screen.getByRole("textbox", { name: "Search options" })
+    const inputA = inputs.nth(0)
+    await inputA.fill("x")
+    await expect.element(facetA).toHaveAttribute("data-items", "org-1-x-2")
+    expect(callCountA).toBe(2)
+
+    await screen.getByTestId("facet-a-clear").click()
+    await expect.element(facetA).toHaveAttribute("data-items", "org-1-all-1")
+    expect(callCountA).toBe(2) // served from fresh LRU cache
+
+    // Wait past TTL (90ms) -> revalidates on next query return
+    await waitMs(110)
+    await inputA.fill("x")
+    await expect.element(facetA).toHaveAttribute("data-items", "org-1-x-3")
+    expect(callCountA).toBe(3)
+
+    // Changing cacheKey clears cache and refetches immediately (isolated from facetB)
+    await screen.getByTestId("switch-org").click()
+    await expect.element(facetA).toHaveAttribute("data-items", "org-2-x-4")
+    expect(callCountA).toBe(4)
+    expect(callCountB).toBe(1)
+
+    // clearCache() evicts entries so subsequent clear-button fetches fresh data
+    await screen.getByTestId("facet-a-clear").click()
+    await expect.element(facetA).toHaveAttribute("data-items", "org-2-all-5")
+    await screen.getByTestId("facet-a-clear-cache").click()
+    await inputA.fill("x")
+    await expect.element(facetA).toHaveAttribute("data-items", "org-2-x-6")
+  })
+
+  it("handles lazy open/close, minQueryLength, resetQueryOnDisable, and aborts in-flight requests on disable/unmount", async () => {
+    const signals: AbortSignal[] = []
+    const pending: Deferred<
+      AsyncFacetFetchResult<FacetOption<string>, string>
+    >[] = []
+    const queries: string[] = []
+
+    function LazyApp() {
+      const [open, setOpen] = useState(false)
+      const [mounted, setMounted] = useState(true)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="toggle-open"
+            onClick={() => setOpen((v) => !v)}
+          >
+            Toggle Open
+          </button>
+          <button
+            type="button"
+            data-testid="unmount-btn"
+            onClick={() => setMounted(false)}
+          >
+            Unmount
+          </button>
+          {mounted ? (
+            <AsyncFacetHarness
+              options={{
+                enabled: open,
+                minQueryLength: 2,
+                resetQueryOnDisable: true,
+                debounceMs: 80,
+                fetcher: ({ query, signal }) => {
+                  queries.push(query)
+                  signals.push(signal)
+                  const d =
+                    createDeferred<
+                      AsyncFacetFetchResult<FacetOption<string>, string>
+                    >()
+                  pending.push(d)
+                  return d.promise
+                },
+              }}
+            />
+          ) : null}
+        </div>
+      )
+    }
+
+    const screen = await render(<LazyApp />)
+    const root = screen.getByTestId("async-facet")
+
+    // Disabled initially -> 0 fetches
+    await expect.element(root).toHaveAttribute("data-status", "idle")
+    expect(queries).toEqual([])
+
+    // Enable with empty query (< minQueryLength 2) -> still 0 fetches
+    await screen.getByTestId("toggle-open").click()
+    await waitMs(20)
+    expect(queries).toEqual([])
+    await expect.element(root).toHaveAttribute("data-status", "idle")
+
+    // 1 character (< minQueryLength 2) -> still idle
+    const input = screen.getByRole("textbox", { name: "Search options" })
+    await input.fill("a")
+    await waitMs(100)
+    expect(queries).toEqual([])
+
+    // 2 characters -> triggers fetch after debounce
+    await input.fill("ab")
+    await expect.element(root).toHaveAttribute("data-status", "loading")
+    expect(queries).toEqual(["ab"])
+
+    // Disabling while in-flight aborts signal, resets input (resetQueryOnDisable), settles to idle
+    await screen.getByTestId("toggle-open").click()
+    expect(signals[0]?.aborted).toBe(true)
+    await expect.element(root).toHaveAttribute("data-input", "")
+    await expect.element(root).toHaveAttribute("data-status", "idle")
+
+    // Re-open, type "cd", start fetch, then unmount -> aborts signal cleanly
+    await screen.getByTestId("toggle-open").click()
+    await input.fill("cd")
+    await expect.element(root).toHaveAttribute("data-status", "loading")
+    expect(queries).toEqual(["ab", "cd"])
+
+    await screen.getByTestId("unmount-btn").click()
+    expect(signals[1]?.aborted).toBe(true)
+
+    // Lazy open with enabled: false -> true bypasses debounceMs immediately
+    const lazyOpenCalls: string[] = []
+    function LazyOpenImmediateApp() {
+      const [open, setOpen] = useState(false)
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="open-lazy-immediate"
+            onClick={() => setOpen(true)}
+          >
+            Open
+          </button>
+          <AsyncFacetHarness
+            testId="lazy-immediate"
+            options={{
+              enabled: open,
+              debounceMs: 250,
+              fetcher: async ({ query }) => {
+                lazyOpenCalls.push(query)
+                return [makeOption("opened")]
+              },
+            }}
+          />
+        </div>
+      )
+    }
+
+    const lazyScreen = await render(<LazyOpenImmediateApp />)
+    expect(lazyOpenCalls).toEqual([])
+    await lazyScreen.getByTestId("open-lazy-immediate").click()
+    await waitMs(40) // far below 250ms debounce
+    expect(lazyOpenCalls).toEqual([""])
+    await expect
+      .element(lazyScreen.getByTestId("lazy-immediate"))
+      .toHaveAttribute("data-items", "opened")
+  })
+
+  it("supports idempotent cursor/page pagination, grouped mergeFacetPages, isolated loadMoreError + retryLoadMore, and aborts in-flight loadMore on new query", async () => {
+    const pageCalls: {
+      query: string
+      cursor: string | undefined
+      page: number
+    }[] = []
+    const pageSignals: AbortSignal[] = []
+    let failPage1 = true
+    const page2Deferreds: Deferred<
+      AsyncFacetFetchResult<FacetOption<string>, string>
+    >[] = []
+
+    const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = async ({
+      query,
+      cursor,
+      page,
+      signal,
+    }) => {
+      pageCalls.push({ query, cursor, page })
+      pageSignals.push(signal)
+
+      if (query === "new") {
+        return {
+          items: [
+            {
+              value: "g-new",
+              label: "New",
+              items: [makeOption("new-1")],
+            },
+          ] as readonly FacetGroup<FacetOption<string>>[],
+          nextCursor: null,
+          hasMore: false,
+          totalCount: 1,
+        }
+      }
+
+      if (page === 0) {
+        return {
+          items: [
+            {
+              value: "g1",
+              label: "Group 1",
+              items: [makeOption("a"), makeOption("b")],
+            },
+          ] as readonly FacetGroup<FacetOption<string>>[],
+          nextCursor: "cursor-p1",
+          hasMore: true,
+          totalCount: 5,
+        }
+      }
+
+      if (page === 1) {
+        await waitMs(15)
+        if (failPage1) {
+          throw new Error("Page 1 network timeout")
+        }
+        return {
+          items: [
+            {
+              value: "g1",
+              label: "Group 1",
+              // "b" duplicates page 0 and must be deduplicated via mergeFacetPages
+              items: [makeOption("b"), makeOption("c")],
+            },
+            {
+              value: "g2",
+              label: "Group 2",
+              items: [makeOption("d")],
+            },
+          ] as readonly FacetGroup<FacetOption<string>>[],
+          nextCursor: "cursor-p2",
+          hasMore: true,
+          totalCount: 5,
+        }
+      }
+
+      // Page 2 stays pending so we can race it against a new search query
+      const deferred =
+        createDeferred<AsyncFacetFetchResult<FacetOption<string>, string>>()
+      page2Deferreds.push(deferred)
+      return deferred.promise
+    }
+
+    const screen = await render(
+      <StrictMode>
+        <AsyncFacetHarness
+          options={{
+            fetcher,
+            debounceMs: 0,
+            maxCacheEntries: 0,
+          }}
+        />
+      </StrictMode>,
+    )
+
+    const root = screen.getByTestId("async-facet")
+
+    // Page 0 loaded
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-grouped", "true")
+    await expect.element(root).toHaveAttribute("data-items", "a,b")
+    await expect.element(root).toHaveAttribute("data-has-more", "true")
+    await expect.element(root).toHaveAttribute("data-next-cursor", "cursor-p1")
+    await expect.element(root).toHaveAttribute("data-total-count", "5")
+
+    // Calling loadMore twice synchronously in one click must be idempotent (only 1 fetch)
+    const callsBeforeLoadMore = pageCalls.length
+    await screen.getByTestId("async-facet-load-more-double").click()
+
+    // Page 1 fails -> isolated loadMoreError, status stays "success", pages [a,b] preserved!
+    await expect
+      .element(root)
+      .toHaveAttribute("data-load-more-error", "Page 1 network timeout")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-error", "")
+    await expect.element(root).toHaveAttribute("data-items", "a,b")
+    await expect.element(root).toHaveAttribute("data-has-more", "true")
+    await expect.element(root).toHaveAttribute("data-next-cursor", "cursor-p1")
+    await expect.element(root).toHaveAttribute("data-loading-more", "false")
+    expect(pageCalls.length).toBe(callsBeforeLoadMore + 1)
+    expect(pageCalls.at(-1)).toEqual({
+      query: "",
+      cursor: "cursor-p1",
+      page: 1,
+    })
+
+    // retryLoadMore() resends same cursor + page 1 and merges grouped pages cleanly
+    failPage1 = false
+    await screen.getByTestId("async-facet-retry-load-more").click()
+    await expect.element(root).toHaveAttribute("data-items", "a,b,c,d")
+    await expect.element(root).toHaveAttribute("data-size", "4")
+    await expect.element(root).toHaveAttribute("data-load-more-error", "")
+    await expect.element(root).toHaveAttribute("data-next-cursor", "cursor-p2")
+    await expect.element(root).toHaveAttribute("data-has-more", "true")
+    expect(pageCalls.at(-1)).toEqual({
+      query: "",
+      cursor: "cursor-p1",
+      page: 1,
+    })
+
+    // Start page 2 loadMore, then type new query "new" while page 2 is still in flight
+    await screen.getByTestId("async-facet-load-more").click()
+    await expect.element(root).toHaveAttribute("data-loading-more", "true")
+    const page2Signal = pageSignals.at(-1)
+    const activePage2Deferred = page2Deferreds.at(-1)
+    expect(activePage2Deferred).toBeDefined()
+
+    const input = screen.getByRole("textbox", { name: "Search options" })
+    await input.fill("new")
+
+    // New query aborts in-flight page 2 and resolves with ["new-1"]
+    expect(page2Signal?.aborted).toBe(true)
+    await expect.element(root).toHaveAttribute("data-items", "new-1")
+    await expect.element(root).toHaveAttribute("data-has-more", "false")
+    await expect.element(root).toHaveAttribute("data-loading-more", "false")
+
+    // Even if page 2 resolves late ignoring signal, it must never merge into "new"
+    activePage2Deferred?.resolve({
+      items: [
+        {
+          value: "g3",
+          label: "Stale Group",
+          items: [makeOption("stale-p2")],
+        },
+      ] as readonly FacetGroup<FacetOption<string>>[],
+      hasMore: false,
+    })
+    await waitMs(20)
+    await expect.element(root).toHaveAttribute("data-items", "new-1")
+    await expect.element(root).toHaveAttribute("data-size", "1")
+
+    // Calling loadMore when hasMore=false is a complete no-op
+    const callsWhenExhausted = pageCalls.length
+    await screen.getByTestId("async-facet-load-more").click()
+    await waitMs(20)
+    expect(pageCalls.length).toBe(callsWhenExhausted)
+  })
+})

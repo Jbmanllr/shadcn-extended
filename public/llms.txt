@@ -64,7 +64,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (24 Items)
+## Tier 2 Registry Catalog (25 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -80,6 +80,7 @@
 
 ### Public Hooks (`registry:hook`)
 
+- `use-async-facet-items`: Opt-in, zero-dependency remote async search and cursor/page pagination hook (`useAsyncFacetItems`) featuring debounced queries, `AbortController` + monotonic request ID race protection, per-instance SSR-safe LRU caching, stale-while-revalidate, lazy open loading, isolated `loadMoreError`, and a memoized `filterProps` spread (depends only on `facet-items`).
 - `use-virtual-facet-list`: Opt-in, zero-dependency virtualization hook (`useVirtualFacetList`) for large flat or grouped facet lists (1,000–50,000+ options) using prefix-sum heights, O(log N) binary search, bounded overscan, `ResizeObserver`, passive scroll listeners, and `@tanstack/react-virtual`-compatible ergonomics (depends only on `facet-items`).
 
 ### Runnable Demos (`registry:component`)
