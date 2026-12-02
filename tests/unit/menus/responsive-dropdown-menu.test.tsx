@@ -277,11 +277,23 @@ describe("ResponsiveDropdownMenu SSR", () => {
 
     const adaptedPartsHtml = renderToString(
       <ResponsiveOverlayProvider value={sheetContext}>
-        <ResponsiveDropdownMenuCheckboxItem render={<div />} defaultChecked>
-          Custom Checkbox
-        </ResponsiveDropdownMenuCheckboxItem>
-        <ResponsiveDropdownMenuRadioGroup defaultValue="a">
-          <ResponsiveDropdownMenuRadioItem render={<div />} value="a">
+        <ResponsiveDropdownMenuGroup render={<section data-testid="g" />}>
+          <ResponsiveDropdownMenuLabel render={<h4 data-testid="l" />}>
+            Section
+          </ResponsiveDropdownMenuLabel>
+          <ResponsiveDropdownMenuCheckboxItem render={<div />} defaultChecked>
+            Custom Checkbox
+          </ResponsiveDropdownMenuCheckboxItem>
+        </ResponsiveDropdownMenuGroup>
+        <ResponsiveDropdownMenuSeparator
+          orientation="vertical"
+          render={<hr data-testid="sep" />}
+        />
+        <ResponsiveDropdownMenuRadioGroup
+          defaultValue={100}
+          render={<fieldset data-testid="rg" />}
+        >
+          <ResponsiveDropdownMenuRadioItem render={<div />} value={100}>
             Custom Radio
           </ResponsiveDropdownMenuRadioItem>
         </ResponsiveDropdownMenuRadioGroup>
@@ -289,18 +301,31 @@ describe("ResponsiveDropdownMenu SSR", () => {
           <ResponsiveDropdownMenuSubTrigger render={<div />}>
             Disabled Sub
           </ResponsiveDropdownMenuSubTrigger>
-          <ResponsiveDropdownMenuSubContent>
+          <ResponsiveDropdownMenuSubContent
+            alignOffset={({ anchor }) => anchor.height}
+            sideOffset={({ positioner }) => positioner.width}
+            render={<section data-testid="sub-c" />}
+          >
             <ResponsiveDropdownMenuItem>Nested</ResponsiveDropdownMenuItem>
           </ResponsiveDropdownMenuSubContent>
         </ResponsiveDropdownMenuSub>
       </ResponsiveOverlayProvider>,
     )
 
+    expect(adaptedPartsHtml).toMatch(/<section[^>]*data-testid="g"/)
+    expect(adaptedPartsHtml).toMatch(/<h4[^>]*data-testid="l"/)
+    expect(adaptedPartsHtml).toMatch(
+      /<hr[^>]*data-testid="sep"[^>]*aria-orientation="vertical"/,
+    )
+    expect(adaptedPartsHtml).toMatch(/<fieldset[^>]*data-testid="rg"/)
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemcheckbox"/)
-    expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
+    expect(adaptedPartsHtml).toMatch(
+      /<div[^>]*role="menuitemradio"[^>]*aria-checked="true"/,
+    )
     expect(adaptedPartsHtml).toMatch(
       /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
     )
+    expect(adaptedPartsHtml).not.toContain(" render=")
 
     const dropdownContext: ResponsiveOverlayContextValue<"dropdown"> = {
       ...sheetContext,
@@ -320,12 +345,11 @@ describe("ResponsiveDropdownMenu SSR", () => {
       </ResponsiveOverlayProvider>,
     )
 
-    expect(closeHtml).toMatch(
-      /<span[^>]*data-slot="responsive-dropdown-menu-close"[^>]*role="button"[^>]*tabindex="0"[^>]*>Dismiss<\/span>/,
-    )
+    // Close renders null inside native role="menu" on "dropdown"
+    expect(closeHtml).toBe("")
   })
 
-  it("skips handle.getTriggerIds() on Drawer/Sheet and uses w-auto, ActionSheetSurfaceContent, and useSafeDrilldownReset", () => {
+  it("skips handle.getTriggerIds() on Drawer/Sheet and uses w-auto and ActionSheetSurfaceContent", () => {
     const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
     const getTriggerIdsSpy = vi.spyOn(handle, "getTriggerIds")
 

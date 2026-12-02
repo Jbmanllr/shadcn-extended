@@ -566,6 +566,13 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
                       </ResponsiveContextMenuItem>
                     </ResponsiveContextMenuSubContent>
                   </ResponsiveContextMenuSub>
+                  <ResponsiveContextMenuFooter>
+                    <ResponsiveContextMenuClose
+                      render={<Button variant="outline" />}
+                    >
+                      Dismiss Hybrid
+                    </ResponsiveContextMenuClose>
+                  </ResponsiveContextMenuFooter>
                 </ResponsiveContextMenuContent>
               </ResponsiveContextMenuPortal>
             </ResponsiveContextMenu>
@@ -611,6 +618,15 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     const axeHybrid = await runPortalAxe()
     expect(axeHybrid.violations).toEqual([])
 
+    // Close renders host DrawerClose inside the MobileTrigger fallback portal.
+    const hybridDrawerClose = page.getByRole("button", {
+      name: "Dismiss Hybrid",
+    })
+    await expect.element(hybridDrawerClose).toBeVisible()
+    await expect
+      .element(hybridDrawerClose)
+      .toHaveAttribute("data-slot", "drawer-close")
+
     // Dismiss via Escape -> restores finalFocus to MobileTrigger and preserves Trigger child state.
     await userEvent.keyboard("{Escape}")
     await expect
@@ -631,6 +647,10 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     )!
     await rightClickElement(triggerEl)
     await expect.element(page.getByRole("menu")).toBeVisible()
+    // Close renders null inside native right-clicked role="menu".
+    expect(
+      document.querySelector('[data-slot="context-menu-content"]')?.textContent,
+    ).not.toContain("Dismiss Hybrid")
     await userEvent.keyboard("{Escape}")
     await expect
       .poll(() => document.querySelector('[data-slot="context-menu-content"]'))

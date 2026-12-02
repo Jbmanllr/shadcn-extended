@@ -792,14 +792,16 @@
       "name": "responsive-hover-card",
       "type": "registry:ui",
       "title": "Responsive Hover Card",
-      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), delegating adapted Popover, Drawer, and Sheet Surfaces to ResponsivePopover with zero double-tap traps.",
+      "description": "2-axis Breakpoint x Input Capability hover card separating non-link entity cards (ResponsiveHoverCard) from link previews (ResponsiveLinkHoverCard), coordinating unmodified host HoverCard, Popover, Drawer, and Sheet Surfaces through a single overlay controller with zero double-tap traps.",
       "dependencies": [
         "@base-ui/react",
         "cn"
       ],
       "registryDependencies": [
         "hover-card",
-        "Jbmanllr/shadcn-extended/responsive-popover",
+        "popover",
+        "drawer",
+        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1055,7 +1057,7 @@
       "name": "responsive-select",
       "type": "registry:ui",
       "title": "Responsive Select",
-      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless O(1) ResponsiveSelectValue resolution, rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
+      "description": "Dual-engine single-root responsive select (ADR-0008) delegating the Native Surface to unmodified host Select and adapted Drawer/Sheet Surfaces to a dedicated WAI-ARIA listbox inside ResponsivePickerFrame with stateless ResponsiveSelectValue resolution (O(1) single / O(K) multiple via Record or memoized O(N) Map index, O(N) custom-comparator fallback), rich rows, Selection Commit, and full HTML form parity. Intended for long lists (>= 6 items) or rich rows without search; exclude short 2-4 plain-text selects (use NativeSelect, ToggleGroup, or stock Select) and route searchable or > 30-50-item lists to ResponsiveCombobox.",
       "dependencies": [
         "@base-ui/react",
         "cn",

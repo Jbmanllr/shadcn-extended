@@ -32,7 +32,6 @@ import {
   ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
-  useSafeDrilldownReset,
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveDrawerContentShell,
@@ -970,12 +969,15 @@ describe("responsive-action-sheet in Chromium", () => {
       .toBeVisible()
     expect(defaultOpenChange).not.toHaveBeenCalled()
 
-    // Clicking Back pops the submenu and fires onOpenChange(false)
+    // Clicking Back pops the submenu and fires onOpenChange(false, details)
     await page.getByRole("button", { name: "Back" }).click()
     await expect
       .element(page.getByRole("menuitem", { name: "Share" }))
       .toBeVisible()
-    expect(defaultOpenChange).toHaveBeenCalledWith(false)
+    expect(defaultOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "close-press", isCanceled: false }),
+    )
     await defaultOpenView.unmount()
 
     // 2. Controlled open + onOpenChange on Sheet Sub
@@ -1284,7 +1286,7 @@ describe("responsive-action-sheet in Chromium", () => {
     await closeAllView.unmount()
   })
 
-  it("renders ActionSheetSurfaceContent with portal slots for wrapped Header/Title/Footer, title-linked aria-labelledby, nativeButton={false} Close, and useSafeDrilldownReset", async () => {
+  it("renders ActionSheetSurfaceContent with portal slots for wrapped Header/Title/Footer, title-linked aria-labelledby, nativeButton={false} Close, and natural Sheet unmount drill-down reset", async () => {
     await page.viewport(900, 768)
 
     function WrappedChromeHeader() {
@@ -1310,7 +1312,6 @@ describe("responsive-action-sheet in Chromium", () => {
       const [surface, setSurface] = useState<"sheet" | "drawer">("sheet")
       const [open, setOpen] = useState(true)
       const drilldown = useActionSheetDrilldownController()
-      useSafeDrilldownReset(drilldown, surface)
 
       return (
         <div>
@@ -1384,7 +1385,7 @@ describe("responsive-action-sheet in Chromium", () => {
 
     const view = await render(<SurfaceContentDemo />)
 
-    // useSafeDrilldownReset did NOT reset defaultOpen submenu on initial mount!
+    // defaultOpen submenu stays open on initial mount
     await expect
       .element(page.getByRole("menuitem", { name: "Export PDF" }))
       .toBeVisible()
@@ -1416,7 +1417,7 @@ describe("responsive-action-sheet in Chromium", () => {
     const sheetAxe = await runAxe(document.body)
     expect(sheetAxe.violations).toEqual([])
 
-    // Swap Surface to Drawer -> triggers useSafeDrilldownReset cleanly and passes axe
+    // Swap Surface to Drawer -> unmounts ActionSheetDrilldownProvider cleanly and passes axe
     ;(
       page.getByTestId("swap-surface-btn").element() as HTMLButtonElement
     ).click()
@@ -1458,5 +1459,294 @@ describe("responsive-action-sheet in Chromium", () => {
     await userEvent.keyboard(" ")
     expect(onNativeClose).toHaveBeenCalledTimes(2)
     await closeView.unmount()
+  })
+
+  it("contains ActionSheetList keyboard handling across React portals on nested Drawer and Sheet submenus (Back button, typeahead miss, empty list)", async () => {
+    await page.viewport(900, 768)
+
+    for (const surface of ["drawer", "sheet"] as const) {
+      function PortalKeyboardHarness() {
+        const [open, setOpen] = useState(true)
+        const drilldown = useActionSheetDrilldownController()
+        const body = (
+          <ActionSheetSurfaceContent>
+            <ActionSheetItem closeOnClick={false}>Rename</ActionSheetItem>
+            <ActionSheetSub id="sub-populated" title="Share">
+              <ActionSheetSubTrigger>Share</ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <ActionSheetItem closeOnClick={false}>
+                  Copy Link
+                </ActionSheetItem>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+            <ActionSheetSub id="sub-empty" title="Empty Sub">
+              <ActionSheetSubTrigger>Empty Sub</ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <div data-testid="empty-placeholder">Nothing here</div>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+          </ActionSheetSurfaceContent>
+        )
+
+        return (
+          <ResponsiveMenuProvider
+            surface={surface}
+            edge={surface === "sheet" ? "right" : "bottom"}
+            open={open}
+            closeAll={() => {
+              drilldown.reset()
+              setOpen(false)
+            }}
+            drilldownController={drilldown}
+          >
+            {surface === "sheet" ? (
+              <Sheet
+                open={open}
+                onOpenChange={(nextOpen, details) => {
+                  drilldown.handleSheetOpenChange(nextOpen, details, setOpen)
+                }}
+              >
+                {body}
+              </Sheet>
+            ) : (
+              <Drawer open={open} onOpenChange={setOpen}>
+                {body}
+              </Drawer>
+            )}
+          </ResponsiveMenuProvider>
+        )
+      }
+
+      const view = await render(<PortalKeyboardHarness />)
+
+      // 1. Populated submenu: Back button keys and typeahead miss must NOT move focus to ancestor list
+      await page.getByRole("menuitem", { name: "Share" }).click()
+      const copyLink = page.getByRole("menuitem", { name: "Copy Link" })
+      await expect.element(copyLink).toBeVisible()
+
+      const backBtn = document.querySelector<HTMLButtonElement>(
+        '[data-action-sheet-part="sub-back"]',
+      )!
+      backBtn.focus()
+      expect(document.activeElement).toBe(backBtn)
+
+      await userEvent.keyboard("{Home}")
+      expect(document.activeElement).toBe(backBtn)
+      await userEvent.keyboard("{End}")
+      expect(document.activeElement).toBe(backBtn)
+      await userEvent.keyboard("{ArrowUp}")
+      expect(document.activeElement).toBe(backBtn)
+      await userEvent.keyboard("r")
+      expect(document.activeElement).toBe(backBtn)
+
+      // Typeahead miss on Copy Link ("r" matches ancestor "Rename", NOT any submenu item)
+      const copyLinkEl = copyLink.element() as HTMLElement
+      copyLinkEl.focus()
+      expect(document.activeElement).toBe(copyLinkEl)
+      await userEvent.keyboard("r")
+      expect(document.activeElement).toBe(copyLinkEl)
+
+      // Return to root and open empty submenu
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Empty Sub" }))
+        .toBeVisible()
+      await page.getByRole("menuitem", { name: "Empty Sub" }).click()
+      await expect.element(page.getByTestId("empty-placeholder")).toBeVisible()
+
+      // 2. Empty submenu: Back button ArrowDown/ArrowUp/Home/End/typeahead must NOT steal focus to ancestor
+      const emptyBackBtn = document.querySelector<HTMLButtonElement>(
+        '[data-action-sheet-part="sub-back"]',
+      )!
+      emptyBackBtn.focus()
+      expect(document.activeElement).toBe(emptyBackBtn)
+
+      await userEvent.keyboard("{ArrowDown}")
+      expect(document.activeElement).toBe(emptyBackBtn)
+      await userEvent.keyboard("{ArrowUp}")
+      expect(document.activeElement).toBe(emptyBackBtn)
+      await userEvent.keyboard("{Home}")
+      expect(document.activeElement).toBe(emptyBackBtn)
+      await userEvent.keyboard("{End}")
+      expect(document.activeElement).toBe(emptyBackBtn)
+      await userEvent.keyboard("r")
+      expect(document.activeElement).toBe(emptyBackBtn)
+
+      await view.unmount()
+    }
+  })
+
+  it("emits homogeneous cancelable ChangeEventDetails on CheckboxItem, RadioGroup (with Object.is values), and ActionSheetSub across Drawer and Sheet", async () => {
+    await page.viewport(900, 768)
+
+    for (const surface of ["drawer", "sheet"] as const) {
+      let cancelCheckbox = true
+      let cancelRadio = true
+      let cancelSubOpen = true
+      let cancelSubClose = true
+      const checkboxReasons: string[] = []
+      const radioReasons: string[] = []
+      const radioValues: unknown[] = []
+      const subEvents: Array<{
+        readonly open: boolean
+        readonly reason: string
+      }> = []
+      const onCloseAll = vi.fn()
+      const objectOption = { id: "obj-2" }
+
+      function CancelableHarness() {
+        const [open, setOpen] = useState(true)
+        const drilldown = useActionSheetDrilldownController()
+        const body = (
+          <ActionSheetSurfaceContent>
+            <ActionSheetCheckboxItem
+              defaultChecked={false}
+              closeOnClick
+              onCheckedChange={(_next, details) => {
+                checkboxReasons.push(details.reason)
+                if (cancelCheckbox) {
+                  details.cancel()
+                }
+              }}
+            >
+              Show Sidebar
+            </ActionSheetCheckboxItem>
+            <ActionSheetRadioGroup
+              defaultValue={1 as unknown}
+              onValueChange={(next, details) => {
+                radioValues.push(next)
+                radioReasons.push(details.reason)
+                if (cancelRadio) {
+                  details.cancel()
+                }
+              }}
+            >
+              <ActionSheetRadioItem value={1}>One</ActionSheetRadioItem>
+              <ActionSheetRadioItem value={objectOption}>
+                Two Object
+              </ActionSheetRadioItem>
+            </ActionSheetRadioGroup>
+            <ActionSheetSub
+              id={`cancelable-sub-${surface}`}
+              title="Details"
+              onOpenChange={(nextOpen, details) => {
+                subEvents.push({ open: nextOpen, reason: details.reason })
+                if (nextOpen && cancelSubOpen) {
+                  details.cancel()
+                } else if (!nextOpen && cancelSubClose) {
+                  details.cancel()
+                }
+              }}
+            >
+              <ActionSheetSubTrigger>Details</ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <ActionSheetItem closeOnClick={false}>Sub Item</ActionSheetItem>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+          </ActionSheetSurfaceContent>
+        )
+
+        return (
+          <ResponsiveMenuProvider
+            surface={surface}
+            edge={surface === "sheet" ? "right" : "bottom"}
+            open={open}
+            closeAll={() => {
+              onCloseAll()
+              drilldown.reset()
+              setOpen(false)
+            }}
+            drilldownController={drilldown}
+          >
+            {surface === "sheet" ? (
+              <Sheet
+                open={open}
+                onOpenChange={(nextOpen, details) => {
+                  drilldown.handleSheetOpenChange(nextOpen, details, setOpen)
+                }}
+              >
+                {body}
+              </Sheet>
+            ) : (
+              <Drawer open={open} onOpenChange={setOpen}>
+                {body}
+              </Drawer>
+            )}
+          </ResponsiveMenuProvider>
+        )
+      }
+
+      const view = await render(<CancelableHarness />)
+
+      // 1. CheckboxItem veto prevents state toggle AND closeOnClick
+      const checkbox = page.getByRole("menuitemcheckbox", {
+        name: "Show Sidebar",
+      })
+      await expect.element(checkbox).toHaveAttribute("aria-checked", "false")
+      await checkbox.click()
+      expect(checkboxReasons).toEqual(["item-press"])
+      await expect.element(checkbox).toHaveAttribute("aria-checked", "false")
+      expect(onCloseAll).not.toHaveBeenCalled()
+
+      // 2. RadioGroup veto prevents Object.is non-string selection AND closeOnClick
+      const radioOne = page.getByRole("menuitemradio", { name: "One" })
+      const radioTwo = page.getByRole("menuitemradio", { name: "Two Object" })
+      await expect.element(radioOne).toHaveAttribute("aria-checked", "true")
+      await expect.element(radioTwo).toHaveAttribute("aria-checked", "false")
+      await radioTwo.click()
+      expect(radioReasons).toEqual(["item-press"])
+      expect(radioValues).toEqual([objectOption])
+      await expect.element(radioOne).toHaveAttribute("aria-checked", "true")
+      await expect.element(radioTwo).toHaveAttribute("aria-checked", "false")
+      expect(onCloseAll).not.toHaveBeenCalled()
+
+      // 3. ActionSheetSub open veto blocks opening
+      const subTrigger = page.getByRole("menuitem", { name: "Details" })
+      await subTrigger.click()
+      expect(subEvents).toEqual([{ open: true, reason: "trigger-press" }])
+      expect(
+        document.querySelector('[data-action-sheet-part="sub-back"]'),
+      ).toBeNull()
+
+      // Allow open -> opens cleanly
+      cancelSubOpen = false
+      await subTrigger.click()
+      const subItem = page.getByRole("menuitem", { name: "Sub Item" })
+      await expect.element(subItem).toBeVisible()
+      expect(subEvents).toEqual([
+        { open: true, reason: "trigger-press" },
+        { open: true, reason: "trigger-press" },
+      ])
+
+      // Veto Back button close -> submenu stays open
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect.element(subItem).toBeVisible()
+      expect(subEvents.at(-1)).toEqual({ open: false, reason: "close-press" })
+
+      // Veto Escape close -> submenu stays open
+      await userEvent.keyboard("{Escape}")
+      await expect.element(subItem).toBeVisible()
+      expect(subEvents.at(-1)).toEqual({ open: false, reason: "escape-key" })
+
+      // Allow close -> Back pops submenu cleanly
+      cancelSubClose = false
+      await page.getByRole("button", { name: "Back" }).click()
+      await expect.element(subItem).not.toBeInTheDocument()
+      expect(subEvents.at(-1)).toEqual({ open: false, reason: "close-press" })
+
+      // Allow non-string Object.is radio selection -> selects Two Object cleanly
+      cancelRadio = false
+      await radioTwo.click()
+      await expect.element(radioTwo).toHaveAttribute("aria-checked", "true")
+      await expect.element(radioOne).toHaveAttribute("aria-checked", "false")
+      expect(onCloseAll).not.toHaveBeenCalled()
+
+      // Allow checkbox toggle -> updates & triggers closeAll
+      cancelCheckbox = false
+      await checkbox.click()
+      expect(onCloseAll).toHaveBeenCalledTimes(1)
+
+      await view.unmount()
+    }
   })
 })
