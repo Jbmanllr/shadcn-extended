@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { DayPicker } from "react-day-picker"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import {
   DATE_RANGE_DEFAULT_MONTHS,
@@ -16,7 +16,16 @@ import {
   resolveDatePresetMonth,
   resolveDateRangePresetMonth,
   resolveNumberOfMonths,
+  type DatePickerCalendarBaseProps,
 } from "@/components/ui/date-picker-base"
+import type {
+  ResponsiveDatePickerCalendarProps,
+  ResponsiveDatePickerProps,
+} from "@/components/ui/responsive-date-picker"
+import type {
+  ResponsiveDateRangePickerCalendarProps,
+  ResponsiveDateRangePickerProps,
+} from "@/components/ui/responsive-date-range-picker"
 
 describe("date-picker-base pure helpers", () => {
   describe("resolveNumberOfMonths", () => {
@@ -314,6 +323,42 @@ describe("date-picker-base pure helpers", () => {
       expect(html).toContain('data-selected-single="true"')
       expect(html).toContain("size-3.5")
       expect(html).not.toContain('width="18"')
+    })
+  })
+
+  describe("DatePickerCalendarBaseProps type contract", () => {
+    it("omits defaultMonth from calendar props while preserving root defaultMonth ownership", () => {
+      expectTypeOf<"defaultMonth">().not.toExtend<
+        keyof DatePickerCalendarBaseProps
+      >()
+      expectTypeOf<"defaultMonth">().not.toExtend<
+        keyof ResponsiveDatePickerCalendarProps
+      >()
+      expectTypeOf<"defaultMonth">().not.toExtend<
+        keyof ResponsiveDateRangePickerCalendarProps
+      >()
+
+      expectTypeOf<"defaultMonth">().toExtend<keyof ResponsiveDatePickerProps>()
+      expectTypeOf<"defaultMonth">().toExtend<
+        keyof ResponsiveDateRangePickerProps
+      >()
+
+      const invalidBaseProps: DatePickerCalendarBaseProps = {
+        // @ts-expect-error defaultMonth is owned solely by the picker root
+        defaultMonth: new Date(2026, 6, 1),
+      }
+      const invalidSingleProps: ResponsiveDatePickerCalendarProps = {
+        // @ts-expect-error defaultMonth is owned solely by ResponsiveDatePicker root
+        defaultMonth: new Date(2026, 6, 1),
+      }
+      const invalidRangeProps: ResponsiveDateRangePickerCalendarProps = {
+        // @ts-expect-error defaultMonth is owned solely by ResponsiveDateRangePicker root
+        defaultMonth: new Date(2026, 6, 1),
+      }
+
+      expect(invalidBaseProps).toBeDefined()
+      expect(invalidSingleProps).toBeDefined()
+      expect(invalidRangeProps).toBeDefined()
     })
   })
 })

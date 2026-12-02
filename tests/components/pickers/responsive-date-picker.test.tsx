@@ -4,6 +4,7 @@ import { renderToString } from "react-dom/server"
 import { addDays } from "date-fns/addDays"
 import { addMonths } from "date-fns/addMonths"
 import { getDefaultClassNames } from "react-day-picker"
+import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -888,5 +889,402 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     const demoAxe = await runAxe()
     expect(demoAxe.violations).toEqual([])
     await demoView.unmount()
+  })
+
+  it("honors consumer onOpenChange details.cancel() before uncontrolled open mutation and Selection Commit while preserving dismissPolicy='prevent'", async () => {
+    await page.viewport(390, 844)
+
+    // 1. Vetoing uncontrolled open prevents opening
+    const vetoOpenSpy = vi.fn()
+    const openVetoView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultMonth={new Date(2026, 6, 1)}
+        onOpenChange={(nextOpen, details) => {
+          vetoOpenSpy(nextOpen)
+          if (nextOpen) {
+            details.cancel()
+          }
+        }}
+      >
+        <ResponsiveDatePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="veto-open-trigger"
+        >
+          <ResponsiveDatePickerValue placeholder="Blocked open" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>Blocked</ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await page.getByTestId("veto-open-trigger").click()
+    await nextFrames(4)
+    expect(vetoOpenSpy).toHaveBeenCalledWith(true)
+    expect(document.querySelector('[data-slot="calendar"]')).toBeNull()
+    await openVetoView.unmount()
+
+    // 2. Vetoing close under dismissPolicy="discard" preserves uncontrolled open AND dirty Staged Draft
+    let shouldVetoClose = true
+    const onDiscardValueChange = vi.fn()
+    const onDiscardCancel = vi.fn()
+    const discardView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={new Date(2026, 6, 10)}
+        defaultMonth={new Date(2026, 6, 1)}
+        commitMode="staged"
+        dismissPolicy="discard"
+        onValueChange={onDiscardValueChange}
+        onCancel={onDiscardCancel}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen && shouldVetoClose) {
+            details.cancel()
+          }
+        }}
+      >
+        <ResponsiveDatePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="veto-discard-trigger"
+        >
+          <ResponsiveDatePickerValue placeholder="Pick" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>Veto discard</ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+          <ResponsiveDatePickerFooter>
+            <ResponsiveDatePickerReset>Reset</ResponsiveDatePickerReset>
+            <ResponsiveDatePickerApply>Apply</ResponsiveDatePickerApply>
+          </ResponsiveDatePickerFooter>
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await page.getByTestId("veto-discard-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const day20 = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-day]',
+      ),
+    ).find((btn) => btn.textContent?.trim() === "20")
+    expect(day20).toBeDefined()
+    await userEvent.click(day20!)
+    await expect
+      .poll(() => day20!.getAttribute("data-selected-single"))
+      .toBe("true")
+
+    // Press Escape while consumer vetoes close: drawer stays open and dirty draft is NOT discarded
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(onDiscardCancel).not.toHaveBeenCalled()
+    expect(onDiscardValueChange).not.toHaveBeenCalled()
+    expect(day20!.getAttribute("data-selected-single")).toBe("true")
+    const resetBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-reset"]',
+    )!
+    expect(resetBtn.disabled).toBe(false)
+
+    // Allow close -> Apply commits the intact draft (day 20)
+    shouldVetoClose = false
+    await userEvent.click(
+      document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!,
+    )
+    expect(onDiscardValueChange).toHaveBeenCalledTimes(1)
+    expect(onDiscardValueChange.mock.calls[0]?.[0]?.getDate()).toBe(20)
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'), {
+        timeout: 2000,
+      })
+      .toBeNull()
+    await discardView.unmount()
+
+    // 3. Vetoing close under dismissPolicy="commit" prevents auto-commit and keeps drawer open
+    const onCommitValueChange = vi.fn()
+    const commitVetoView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={new Date(2026, 6, 10)}
+        defaultMonth={new Date(2026, 6, 1)}
+        commitMode="staged"
+        dismissPolicy="commit"
+        onValueChange={onCommitValueChange}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) {
+            details.cancel()
+          }
+        }}
+      >
+        <ResponsiveDatePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="veto-commit-trigger"
+        >
+          <ResponsiveDatePickerValue placeholder="Pick" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>Veto commit</ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+          <ResponsiveDatePickerFooter />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await page.getByTestId("veto-commit-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const day25 = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-day]',
+      ),
+    ).find((btn) => btn.textContent?.trim() === "25")
+    await userEvent.click(day25!)
+    await expect
+      .poll(() => day25!.getAttribute("data-selected-single"))
+      .toBe("true")
+
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    expect(onCommitValueChange).not.toHaveBeenCalled()
+    expect(day25!.getAttribute("data-selected-single")).toBe("true")
+    await commitVetoView.unmount()
+
+    // 4. dismissPolicy="prevent" still blocks dirty dismissals when consumer does not cancel
+    const onPreventDirtyAttempt = vi.fn()
+    const preventView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={new Date(2026, 6, 10)}
+        defaultMonth={new Date(2026, 6, 1)}
+        commitMode="staged"
+        dismissPolicy="prevent"
+        onDirtyDismissAttempt={onPreventDirtyAttempt}
+      >
+        <ResponsiveDatePickerTrigger
+          render={<Button variant="outline" />}
+          data-testid="prevent-trigger"
+        >
+          <ResponsiveDatePickerValue placeholder="Pick" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>Prevent</ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+          <ResponsiveDatePickerFooter />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await page.getByTestId("prevent-trigger").click()
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const day26 = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-day]',
+      ),
+    ).find((btn) => btn.textContent?.trim() === "26")
+    await userEvent.click(day26!)
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(onPreventDirtyAttempt).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
+    await preventView.unmount()
+  })
+
+  it("applies bottom safe-area and --drawer-keyboard-inset clearance once via ResponsivePickerFrame on bottom Drawer and bottom Sheet, and preserves v10 day-button labels", async () => {
+    // 1. Bottom Drawer with staged footer + --drawer-keyboard-inset: 160px
+    await page.viewport(390, 844)
+    const stagedView = await render(
+      <ResponsiveDatePicker
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          md: { surface: "sheet", edge: "bottom" },
+          lg: "popover",
+        }}
+        defaultOpen
+        commitMode="staged"
+        defaultValue={new Date(2026, 6, 20)}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={new Date(2026, 6, 15)}
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Pick" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>
+              Bottom clearance
+            </ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+          <ResponsiveDatePickerFooter />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const drawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-popup"]',
+    )!
+    const drawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    const drawerCalendarBody = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-calendar"]',
+    )!
+    const drawerFooter = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+
+    drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+
+    expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+    expect(
+      Number.parseFloat(getComputedStyle(drawerCalendarBody).paddingBottom),
+    ).toBeLessThan(20)
+
+    // Verify react-day-picker v10 default Today/selected day labels in Chromium
+    const dayButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-day]',
+      ),
+    )
+    const todayBtn = dayButtons.find(
+      (btn) =>
+        !btn.closest("td")?.classList.contains("rdp-outside") &&
+        btn.textContent?.trim() === "15",
+    )
+    const selectedBtn = dayButtons.find(
+      (btn) =>
+        !btn.closest("td")?.classList.contains("rdp-outside") &&
+        btn.textContent?.trim() === "20",
+    )
+    expect(todayBtn?.getAttribute("aria-label")).toMatch(/^Today, .*July 15.*$/)
+    expect(selectedBtn?.getAttribute("aria-label")).toMatch(
+      /July 20.*, selected$/,
+    )
+
+    const drawerAxe = await runAxe()
+    expect(drawerAxe.violations).toEqual([])
+
+    // 2. Live resize to bottom Sheet (800x800): outer popover-inner neutralizes bottom padding via data-[edge=bottom]:pb-0
+    await page.viewport(800, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await nextFrames(4)
+
+    const sheetInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
+    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
+    expect(sheetInner.className).not.toContain(
+      "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
+    )
+    expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
+
+    const sheetAxe = await runAxe()
+    expect(sheetAxe.violations).toEqual([])
+    await stagedView.unmount()
+
+    // 3. Bottom Drawer without footer (immediate mode): calendar body owns the single --drawer-keyboard-inset clearance
+    await page.viewport(390, 844)
+    const immediateView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        defaultOpen
+        defaultValue={new Date(2026, 6, 20)}
+        defaultMonth={new Date(2026, 6, 1)}
+        today={new Date(2026, 6, 15)}
+        locale={fr}
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Choisir" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerHeader>
+            <ResponsiveDatePickerTitle>
+              Sans pied de page
+            </ResponsiveDatePickerTitle>
+          </ResponsiveDatePickerHeader>
+          <ResponsiveDatePickerCalendar />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const immDrawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-popup"]',
+    )!
+    const immDrawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-popover-inner"]',
+    )!
+    const immCalendarBody = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-calendar"]',
+    )!
+
+    immDrawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
+    await nextFrames(2)
+
+    expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(immCalendarBody).paddingBottom).toBe("160px")
+
+    // Verify react-day-picker French locale day labels work unmodified
+    const frButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-day]',
+      ),
+    )
+    const frTodayBtn = frButtons.find(
+      (btn) =>
+        !btn.closest("td")?.classList.contains("rdp-outside") &&
+        btn.textContent?.trim() === "15",
+    )
+    const frSelectedBtn = frButtons.find(
+      (btn) =>
+        !btn.closest("td")?.classList.contains("rdp-outside") &&
+        btn.textContent?.trim() === "20",
+    )
+    expect(frTodayBtn?.getAttribute("aria-label")).toMatch(
+      /^Aujourd'hui, .*15 juillet/,
+    )
+    expect(frSelectedBtn?.getAttribute("aria-label")).toMatch(
+      /20 juillet.*, sélectionné$/,
+    )
+
+    await immediateView.unmount()
   })
 })
