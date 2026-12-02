@@ -31,6 +31,7 @@ import {
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetTitle,
+  useOptionalResponsiveMenu,
   type ActionSheetCloseProps,
   type ActionSheetDescriptionProps,
   type ActionSheetFooterProps,
@@ -316,6 +317,12 @@ export interface CreateResponsiveMenuPartsOptions<
   >
   readonly useIsNativeSurface?: (() => boolean) | undefined
   readonly useParentDisabled?: (() => boolean) | undefined
+  readonly DisabledProvider?:
+    | ComponentType<{
+        readonly value: boolean
+        readonly children: ReactNode
+      }>
+    | undefined
   readonly nativeItemClassName?: string | undefined
   readonly nativeSubContentClassName?: string | undefined
   readonly defaultSubContentAlignOffset?: number | undefined
@@ -356,6 +363,7 @@ export function createResponsiveMenuParts<
   primitives,
   useIsNativeSurface,
   useParentDisabled = defaultUseParentDisabled,
+  DisabledProvider,
   nativeItemClassName,
   nativeSubContentClassName,
   defaultSubContentAlignOffset = -3,
@@ -684,8 +692,18 @@ export function createResponsiveMenuParts<
     children,
   }: ResponsiveMenuSubProps<TSubDetails, TSubActions>) {
     const isNative = useIsNative()
+    const menuContext = useOptionalResponsiveMenu()
     const parentDisabled = useParentDisabled()
-    const effectiveDisabled = parentDisabled || disabled
+    const effectiveDisabled = parentDisabled || Boolean(disabled)
+    const effectiveLoopFocus = loopFocus ?? menuContext?.state.loopFocus
+    const content =
+      DisabledProvider !== undefined ? (
+        <DisabledProvider value={effectiveDisabled}>
+          {children}
+        </DisabledProvider>
+      ) : (
+        children
+      )
 
     if (isNative) {
       return (
@@ -694,7 +712,7 @@ export function createResponsiveMenuParts<
           defaultOpen={defaultOpen}
           onOpenChange={onOpenChange}
           closeParentOnEsc={closeParentOnEsc}
-          loopFocus={loopFocus}
+          loopFocus={effectiveLoopFocus}
           highlightItemOnHover={highlightItemOnHover}
           orientation={orientation}
           disabled={effectiveDisabled}
@@ -702,7 +720,7 @@ export function createResponsiveMenuParts<
           onItemHighlighted={onItemHighlighted}
           actionsRef={actionsRef}
         >
-          {children}
+          {content}
         </NativeSub>
       )
     }
@@ -714,10 +732,10 @@ export function createResponsiveMenuParts<
         open={open}
         defaultOpen={defaultOpen}
         disabled={effectiveDisabled}
-        loopFocus={loopFocus}
+        loopFocus={effectiveLoopFocus}
         onOpenChange={onOpenChange}
       >
-        {children}
+        {content}
       </ActionSheetSub>
     )
   }

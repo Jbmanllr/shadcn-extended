@@ -718,6 +718,7 @@ const menubarParts = createResponsiveMenuParts<
 >({
   nativeSurface: "menubar",
   useParentDisabled: useMenubarParentDisabled,
+  DisabledProvider: ResponsiveMenubarDisabledContext,
   nativeItemClassName: "pointer-coarse:min-h-11",
   nativeCloseBehavior: "null",
   defaultSubContentAlignOffset: -3,

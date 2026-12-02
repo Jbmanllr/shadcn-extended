@@ -21,7 +21,7 @@
    - `responsive-engine` (`registry:lib`): `lib/responsive-config.ts`, `lib/responsive-engine.ts`
    - `media-query-store` (`registry:lib`): `lib/media-query-store.ts`
    - `input-capability-context` (`registry:lib`, zero dependencies — leaf exporting `InputCapabilityContext` and default `ssrInputCapability: "fine"`, consumed by both `use-responsive-surface`'s `ResponsiveProvider` and `use-input-capability` so `hybrid-tooltip` never pulls `responsive-engine`/`use-responsive-surface` and **Breakpoint**-only overlays never pull `use-input-capability`): `lib/input-capability-context.ts`
-   - `use-responsive-surface` (`registry:hook`): `hooks/use-responsive-surface.ts`, `ui/foundation/responsive-provider.tsx`
+   - `use-responsive-surface` (`registry:hook`): `hooks/use-responsive-surface.ts`, `lib/responsive-config-context.ts`, `ui/foundation/responsive-provider.tsx`
    - `use-input-capability` (`registry:hook`): `hooks/use-input-capability.ts`
    - `responsive-overlay` (`registry:ui`, including `ResponsiveNonModalSheetContent` and `ResponsiveAdaptedOverlayRoot`): `ui/foundation/responsive-overlay.tsx`, `lib/responsive-overlay-handle.ts`, `lib/responsive-overlay-helpers.ts`
    - `responsive-action-sheet` (`registry:ui`, per [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md)): `ui/foundation/responsive-action-sheet-core.tsx`, `ui/foundation/responsive-action-sheet-items.tsx`, `ui/foundation/responsive-action-sheet.tsx`, `ui/foundation/responsive-menu-parts.tsx`

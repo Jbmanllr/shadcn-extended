@@ -259,7 +259,7 @@ export function validateManifestFilesCoverage(
       claimedSourcePaths.add(absTarget)
 
       const filePosix = toPosixPath(file.path)
-      const uiMatch = /^registry\/base\/ui\/[^/]+\/([^/]+)$/.exec(filePosix)
+      const uiMatch = /^registry\/base\/ui\/.+\/([^/]+)$/.exec(filePosix)
       if (uiMatch) {
         const expectedTarget = `@ui/${uiMatch[1]}`
         if (file.target !== expectedTarget) {
@@ -317,7 +317,14 @@ export function validateManifestDependencySync(
       }
       const alias = filePathToConsumerAlias(file.path)
       if (alias) {
-        aliasToOwner.set(alias, item.name)
+        const existingOwner = aliasToOwner.get(alias)
+        if (existingOwner !== undefined && existingOwner !== item.name) {
+          errors.push(
+            `Consumer alias "${alias}" is claimed by multiple manifests: "${existingOwner}" and "${item.name}"`,
+          )
+        } else {
+          aliasToOwner.set(alias, item.name)
+        }
       }
     }
   }

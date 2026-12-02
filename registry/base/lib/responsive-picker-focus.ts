@@ -98,15 +98,14 @@ export function isLabeledItemGroup<TItem = unknown>(
 export function flattenLabeledItems<TItem>(
   data: readonly (TItem | { readonly items: readonly TItem[] })[],
 ): readonly TItem[] {
-  if (data.length === 0 || !isLabeledItemGroup<TItem>(data[0])) {
-    return data as readonly TItem[]
-  }
   const flattened: TItem[] = []
-  for (const group of data) {
-    if (isLabeledItemGroup<TItem>(group)) {
-      for (const item of group.items) {
+  for (const entry of data) {
+    if (isLabeledItemGroup<TItem>(entry)) {
+      for (const item of entry.items) {
         flattened.push(item)
       }
+    } else {
+      flattened.push(entry)
     }
   }
   return flattened

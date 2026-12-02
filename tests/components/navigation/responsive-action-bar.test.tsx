@@ -251,6 +251,9 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     expect(clearBtn).not.toBeNull()
     expect(overflowBtn).not.toBeNull()
 
+    // Let Base UI finish defaultOpen menu initial-focus settlement before moving focus to Clear
+    await nextFrames(2)
+
     // Focus Clear and walk ArrowRight across inline items + OverflowTrigger, skipping Separator & portaled Overflow items
     clearBtn?.focus()
     expect(document.activeElement).toBe(clearBtn)

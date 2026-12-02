@@ -466,17 +466,15 @@ export function useDrawerSnapPointsGuard<S extends string>(
   // suspends to `undefined` on horizontal edges (`snapPoints: undefined` disables
   // snap-point behavior completely in both Base UI and host `Drawer`).
   if (
-    result.snapPointsProps.snapPoints === undefined &&
-    result.hasVerticalDrawerBreakpoint &&
-    drawerSnapConfig?.snapPoints != null &&
-    drawerSnapConfig.snapPoints.length > 0 &&
-    drawerSnapConfig.snapPoint === undefined
+    resolved.surface === "drawer" &&
+    "edge" in resolved &&
+    isEdgeDirection(resolved.edge)
   ) {
-    return {
-      ...result.snapPointsProps,
-      defaultSnapPoint:
-        drawerSnapConfig.defaultSnapPoint ?? drawerSnapConfig.snapPoints[0],
-    }
+    return resolveVerticalSnapPointsForEdge(
+      drawerSnapConfig,
+      resolved.edge,
+      result.hasVerticalDrawerBreakpoint,
+    )
   }
 
   return result.snapPointsProps

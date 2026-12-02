@@ -203,7 +203,7 @@ export function findUnrewrittenAliasImports(srcDir, forbiddenPrefix = "@/") {
       continue
     }
     const content = fs.readFileSync(filePath, "utf8")
-    for (const specifier of extractImportSpecifiers(content)) {
+    for (const specifier of extractImportSpecifiers(content, filePath)) {
       if (specifier.startsWith(forbiddenPrefix)) {
         violations.push({
           file: path.relative(srcDir, filePath),
@@ -918,12 +918,14 @@ async function runCliVerification({ mode, tier }) {
           forbidIconImportsInBasenames: [
             "responsive-alert-dialog.tsx",
             "responsive-overlay.tsx",
+            "responsive-overlay-helpers.ts",
             "use-responsive-surface.ts",
             "responsive-engine.ts",
             "media-query-store.ts",
             "input-capability-context.ts",
             "responsive-provider.tsx",
             "responsive-config.ts",
+            "responsive-config-context.ts",
             "responsive-overlay-handle.ts",
           ],
         })

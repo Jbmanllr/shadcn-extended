@@ -351,6 +351,7 @@ describe("ResponsiveMenubar SSR", () => {
           <ResponsiveMenubarSubContent>
             <ResponsiveMenubarItem>Nested</ResponsiveMenubarItem>
           </ResponsiveMenubarSubContent>
+          <ResponsiveMenubarItem>Direct Disabled Child</ResponsiveMenubarItem>
         </ResponsiveMenubarSub>
       </ResponsiveOverlayProvider>,
     )
@@ -359,6 +360,9 @@ describe("ResponsiveMenubar SSR", () => {
     expect(adaptedPartsHtml).toMatch(/<div[^>]*role="menuitemradio"/)
     expect(adaptedPartsHtml).toMatch(
       /<div[^>]*data-slot="action-sheet-sub-trigger"[^>]*aria-disabled="true"/,
+    )
+    expect(adaptedPartsHtml).toMatch(
+      /<button[^>]*aria-disabled="true"[^>]*>Direct Disabled Child<\/button>/,
     )
   })
 

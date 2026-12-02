@@ -9,6 +9,7 @@ import {
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
   createTouchSafeInitialFocus,
+  flattenLabeledItems,
   normalizePickerSurface,
 } from "@/components/ui/responsive-picker-frame"
 
@@ -131,5 +132,21 @@ describe("responsive-picker-frame pure logic and SSR", () => {
 
     expect(html).toContain(PICKER_SCROLL_BODY_CLASS)
     expect(html).toContain(PICKER_FOOTER_CLASS)
+  })
+
+  it("flattenLabeledItems flattens bare, grouped, and mixed item arrays without dropping entries", () => {
+    const groups = [
+      { label: "G1", items: ["a", "b"] },
+      { label: "G2", items: ["c"] },
+    ]
+    expect(flattenLabeledItems(["a", "b"])).toEqual(["a", "b"])
+    expect(flattenLabeledItems(groups)).toEqual(["a", "b", "c"])
+    expect(flattenLabeledItems(["a", { items: ["b", "c"] }, "d"])).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ])
+    expect(flattenLabeledItems([{ items: ["a"] }, "b"])).toEqual(["a", "b"])
   })
 })

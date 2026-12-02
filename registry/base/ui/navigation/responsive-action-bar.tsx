@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useCallback,
   useEffect,
   useEffectEvent,
   useId,
@@ -47,6 +46,7 @@ import {
   ActionSheetTitle,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
+  useMenuAdaptedOpenChangeHandlers,
   useSafeDrilldownReset,
   type ActionSheetCloseProps,
   type ActionSheetDescriptionProps,
@@ -408,37 +408,15 @@ export function ResponsiveActionBarOverflow<
 
   useSafeDrilldownReset(drilldownController, surface)
 
-  const handleDrawerOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
-    ) => {
-      if (effectiveDisabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      controllerOnOpenChange(nextOpen, eventDetails)
-    },
-    [controllerOnOpenChange, effectiveDisabled],
-  )
-
-  const handleSheetOpenChange = useCallback(
-    (
-      nextOpen: boolean,
-      eventDetails: DialogPrimitive.Root.ChangeEventDetails,
-    ) => {
-      if (effectiveDisabled && nextOpen) {
-        eventDetails.cancel()
-        return
-      }
-      drilldownController.handleSheetOpenChange(
-        nextOpen,
-        eventDetails,
-        controllerOnOpenChange,
-      )
-    },
-    [controllerOnOpenChange, drilldownController, effectiveDisabled],
-  )
+  const { handleDrawerOpenChange, handleSheetOpenChange } =
+    useMenuAdaptedOpenChangeHandlers<
+      DrawerPrimitive.Root.ChangeEventDetails,
+      DialogPrimitive.Root.ChangeEventDetails
+    >({
+      disabled: effectiveDisabled,
+      drilldownController,
+      onOpenChange: controllerOnOpenChange,
+    })
 
   const overflowConfigValue = useMemo<ResponsiveActionBarOverflowConfigValue>(
     () => ({
