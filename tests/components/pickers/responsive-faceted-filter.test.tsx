@@ -1137,4 +1137,56 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
 
     await view.unmount()
   })
+
+  it("renders a filled checkbox indicator background for selected multiple-mode items and toggles on click", async () => {
+    await page.viewport(1200, 800)
+
+    const view = await render(
+      <ResponsiveFacetedFilter
+        items={STATUS_ITEMS}
+        defaultValue={["todo"]}
+        defaultOpen
+        title="Status"
+      >
+        <ResponsiveFacetedFilterTrigger />
+        <ResponsiveFacetedFilterContent>
+          <ResponsiveFacetedFilterList>
+            {(item) => (
+              <ResponsiveFacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </ResponsiveFacetedFilterItem>
+            )}
+          </ResponsiveFacetedFilterList>
+        </ResponsiveFacetedFilterContent>
+      </ResponsiveFacetedFilter>,
+    )
+
+    await expect
+      .element(page.getByRole("option", { name: /Todo/ }))
+      .toBeVisible()
+
+    const getCheckboxBg = (label: string) => {
+      const options = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[data-slot="responsive-faceted-filter-item"]',
+        ),
+      )
+      const option = options.find((el) => el.textContent?.includes(label))!
+      const checkboxBox = option.querySelector<HTMLElement>("span")!
+      return getComputedStyle(checkboxBox).backgroundColor
+    }
+
+    expect(getCheckboxBg("Todo")).not.toBe("rgba(0, 0, 0, 0)")
+    expect(getCheckboxBg("Backlog")).toBe("rgba(0, 0, 0, 0)")
+
+    await page.getByRole("option", { name: /Backlog/ }).click()
+    await expect
+      .poll(() => getCheckboxBg("Backlog"))
+      .not.toBe("rgba(0, 0, 0, 0)")
+
+    await page.getByRole("option", { name: /Todo/ }).click()
+    await expect.poll(() => getCheckboxBg("Todo")).toBe("rgba(0, 0, 0, 0)")
+
+    await view.unmount()
+  })
 })

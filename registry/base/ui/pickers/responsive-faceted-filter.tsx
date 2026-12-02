@@ -1310,7 +1310,7 @@ export function ResponsiveFacetedFilterItem({
       {state.selectionMode === "multiple" ? (
         <span
           aria-hidden="true"
-          className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-primary text-primary-foreground transition-colors group-data-selected/facet-item:bg-primary group-not-data-selected/facet-item:bg-transparent"
+          className="flex size-4 shrink-0 items-center justify-center rounded-sm border border-primary bg-transparent text-primary-foreground transition-colors group-aria-selected/facet-item:bg-primary"
         >
           <Combobox.ItemIndicator>{MULTIPLE_CHECK_ICON}</Combobox.ItemIndicator>
         </span>
