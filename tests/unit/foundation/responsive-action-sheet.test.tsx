@@ -244,6 +244,53 @@ describe("responsive-action-sheet unit contract", () => {
     expect(html).toMatch(/<div[^>]*role="menuitemcheckbox"/)
     expect(html).toMatch(/<div[^>]*role="menuitemradio"/)
     expect(html).toMatch(/<div[^>]*data-slot="action-sheet-sub-trigger"/)
+
+    // Group, Label, RadioGroup, Separator, and List support render cleanly without DOM leakage
+    const customRenderHtml = renderToString(
+      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetList
+          aria-label="Custom rendered menu"
+          render={<section data-testid="custom-list" />}
+        >
+          <ActionSheetGroup render={<section data-testid="custom-group" />}>
+            <ActionSheetLabel render={<h4 data-testid="custom-label" />}>
+              Heading
+            </ActionSheetLabel>
+            <ActionSheetItem>Run</ActionSheetItem>
+          </ActionSheetGroup>
+          <ActionSheetSeparator
+            orientation="vertical"
+            render={<hr data-testid="custom-sep" />}
+          />
+          <ActionSheetRadioGroup
+            defaultValue={42}
+            disabled
+            render={(props, state) => (
+              <fieldset
+                {...props}
+                data-testid="custom-radio-group"
+                data-state-disabled={String(state.disabled)}
+              />
+            )}
+          >
+            <ActionSheetRadioItem value={42}>Forty-Two</ActionSheetRadioItem>
+            <ActionSheetRadioItem value={99}>Ninety-Nine</ActionSheetRadioItem>
+          </ActionSheetRadioGroup>
+        </ActionSheetList>
+      </ResponsiveMenuProvider>,
+    )
+
+    expect(customRenderHtml).toMatch(/<section[^>]*data-testid="custom-list"/)
+    expect(customRenderHtml).toMatch(/<section[^>]*data-testid="custom-group"/)
+    expect(customRenderHtml).toMatch(/<h4[^>]*data-testid="custom-label"/)
+    expect(customRenderHtml).toMatch(
+      /<hr[^>]*data-testid="custom-sep"[^>]*aria-orientation="vertical"/,
+    )
+    expect(customRenderHtml).toMatch(
+      /<fieldset[^>]*data-testid="custom-radio-group"[^>]*data-state-disabled="true"/,
+    )
+    expect(customRenderHtml).toContain('aria-checked="true"')
+    expect(customRenderHtml).not.toContain(" render=")
   })
 
   it("supports nativeButton={false} semantics on ActionSheetClose fallback and Sheet ActionSheetSubHeader heading parity", () => {
@@ -282,7 +329,7 @@ describe("responsive-action-sheet unit contract", () => {
 
   it("intercepts escape-key and close-watcher dismissals via details.cancel() only when drill-down depth > 0", () => {
     let depth = 2
-    const pop = vi.fn(() => {
+    const pop = vi.fn((_eventDetails?: ResponsiveOverlayChangeEventDetails) => {
       if (depth > 0) {
         depth -= 1
         return true
@@ -291,7 +338,7 @@ describe("responsive-action-sheet unit contract", () => {
     })
     const onOpenChange = vi.fn()
 
-    // escape-key at depth 2 -> canceled and popped once
+    // escape-key at depth 2 -> canceled and popped once with fresh uncanceled details
     const escDetails = createFakeDetails("escape-key")
     expect(
       interceptActionSheetEscapeDismiss(false, escDetails, {
@@ -302,10 +349,14 @@ describe("responsive-action-sheet unit contract", () => {
     ).toBe(true)
     expect(escDetails.isCanceled).toBe(true)
     expect(pop).toHaveBeenCalledTimes(1)
+    expect(pop.mock.calls[0]?.[0]).toMatchObject({
+      reason: "escape-key",
+      isCanceled: false,
+    })
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(depth).toBe(1)
 
-    // close-watcher at depth 1 -> canceled and popped to 0
+    // close-watcher at depth 1 -> canceled and popped to 0 with fresh close-watcher details
     const cwDetails = createFakeDetails("close-watcher")
     expect(
       interceptActionSheetEscapeDismiss(false, cwDetails, {
@@ -316,6 +367,10 @@ describe("responsive-action-sheet unit contract", () => {
     ).toBe(true)
     expect(cwDetails.isCanceled).toBe(true)
     expect(pop).toHaveBeenCalledTimes(2)
+    expect(pop.mock.calls[1]?.[0]).toMatchObject({
+      reason: "close-watcher",
+      isCanceled: false,
+    })
     expect(onOpenChange).not.toHaveBeenCalled()
     expect(depth).toBe(0)
 

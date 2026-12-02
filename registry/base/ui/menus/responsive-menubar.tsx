@@ -51,27 +51,16 @@ import {
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
   useOptionalResponsiveMenu,
-  useSafeDrilldownReset,
+  type ActionSheetSubChangeEventDetails,
 } from "@/components/ui/responsive-action-sheet"
 import {
   createResponsiveMenuParts,
-  type ResponsiveMenuCheckboxItemProps,
   type ResponsiveMenuCloseProps,
   type ResponsiveMenuDescriptionProps,
   type ResponsiveMenuFooterProps,
-  type ResponsiveMenuGroupProps,
   type ResponsiveMenuHeaderProps,
-  type ResponsiveMenuItemProps,
   type ResponsiveMenuItemState,
-  type ResponsiveMenuLabelProps,
-  type ResponsiveMenuRadioGroupProps,
-  type ResponsiveMenuRadioItemProps,
   type ResponsiveMenuSelectableItemState,
-  type ResponsiveMenuSeparatorProps,
-  type ResponsiveMenuShortcutProps,
-  type ResponsiveMenuSubContentProps,
-  type ResponsiveMenuSubProps,
-  type ResponsiveMenuSubTriggerProps,
   type ResponsiveMenuSubTriggerState,
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
@@ -238,8 +227,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
     }
   }
 
-  useSafeDrilldownReset(drilldownController, surface)
-
   const trimmedMenuLabel = menuLabel.trim()
   const hasMenuLabel = trimmedMenuLabel.length > 0
   const effectiveAriaLabel =
@@ -405,7 +392,9 @@ export interface ResponsiveMenubarMenuProps extends Omit<
   readonly onOpenChange?:
     | ((
         open: boolean,
-        eventDetails?: MenuPrimitive.Root.ChangeEventDetails,
+        eventDetails:
+          | MenuPrimitive.Root.ChangeEventDetails
+          | ActionSheetSubChangeEventDetails,
       ) => void)
     | undefined
   readonly children?: ReactNode
@@ -628,48 +617,15 @@ export function ResponsiveMenubarContent({
   )
 }
 
-export type ResponsiveMenubarGroupProps = ResponsiveMenuGroupProps
-export type ResponsiveMenubarLabelProps = ResponsiveMenuLabelProps
-export type ResponsiveMenubarItemState = ResponsiveMenuItemState
-export type ResponsiveMenubarSelectableItemState =
-  ResponsiveMenuSelectableItemState
-export type ResponsiveMenubarSubTriggerState = ResponsiveMenuSubTriggerState
-export type ResponsiveMenubarItemProps = ResponsiveMenuItemProps
-export type ResponsiveMenubarCheckboxItemProps =
-  ResponsiveMenuCheckboxItemProps<MenuPrimitive.CheckboxItem.ChangeEventDetails>
-export type ResponsiveMenubarRadioGroupProps =
-  ResponsiveMenuRadioGroupProps<MenuPrimitive.RadioGroup.ChangeEventDetails>
-export type ResponsiveMenubarRadioItemProps = ResponsiveMenuRadioItemProps
-export type ResponsiveMenubarSeparatorProps = ResponsiveMenuSeparatorProps
-export type ResponsiveMenubarShortcutProps = ResponsiveMenuShortcutProps
-export type ResponsiveMenubarSubProps = ResponsiveMenuSubProps<
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->
-export type ResponsiveMenubarSubTriggerProps = ResponsiveMenuSubTriggerProps
-export type ResponsiveMenubarSubContentProps = ResponsiveMenuSubContentProps
-export type ResponsiveMenubarHeaderProps = ResponsiveMenuHeaderProps
-export type ResponsiveMenubarTitleProps = ResponsiveMenuTitleProps
-export type ResponsiveMenubarDescriptionProps = ResponsiveMenuDescriptionProps
-export type ResponsiveMenubarFooterProps = ResponsiveMenuFooterProps
-export type ResponsiveMenubarCloseProps = ResponsiveMenuCloseProps
-
 function useMenubarParentDisabled(): boolean {
   return use(ResponsiveMenubarDisabledContext)
 }
 
-const menubarParts = createResponsiveMenuParts<
-  "menubar",
-  MenuPrimitive.CheckboxItem.ChangeEventDetails,
-  MenuPrimitive.RadioGroup.ChangeEventDetails,
-  MenuPrimitive.SubmenuRoot.ChangeEventDetails,
-  MenuPrimitive.Root.Actions
->({
+const menubarParts = createResponsiveMenuParts({
   nativeSurface: "menubar",
   useParentDisabled: useMenubarParentDisabled,
   DisabledProvider: ResponsiveMenubarDisabledContext,
   nativeItemClassName: "pointer-coarse:min-h-11",
-  nativeCloseBehavior: "null",
   defaultSubContentAlignOffset: -3,
   primitives: {
     Group: MenubarGroup,
@@ -702,3 +658,46 @@ export const ResponsiveMenubarTitle = menubarParts.Title
 export const ResponsiveMenubarDescription = menubarParts.Description
 export const ResponsiveMenubarFooter = menubarParts.Footer
 export const ResponsiveMenubarClose = menubarParts.Close
+
+export type ResponsiveMenubarGroupProps = ComponentProps<
+  typeof ResponsiveMenubarGroup
+>
+export type ResponsiveMenubarLabelProps = ComponentProps<
+  typeof ResponsiveMenubarLabel
+>
+export type ResponsiveMenubarItemState = ResponsiveMenuItemState
+export type ResponsiveMenubarSelectableItemState =
+  ResponsiveMenuSelectableItemState
+export type ResponsiveMenubarSubTriggerState = ResponsiveMenuSubTriggerState
+export type ResponsiveMenubarItemProps = ComponentProps<
+  typeof ResponsiveMenubarItem
+>
+export type ResponsiveMenubarCheckboxItemProps = ComponentProps<
+  typeof ResponsiveMenubarCheckboxItem
+>
+export type ResponsiveMenubarRadioGroupProps = ComponentProps<
+  typeof ResponsiveMenubarRadioGroup
+>
+export type ResponsiveMenubarRadioItemProps = ComponentProps<
+  typeof ResponsiveMenubarRadioItem
+>
+export type ResponsiveMenubarSeparatorProps = ComponentProps<
+  typeof ResponsiveMenubarSeparator
+>
+export type ResponsiveMenubarShortcutProps = ComponentProps<
+  typeof ResponsiveMenubarShortcut
+>
+export type ResponsiveMenubarSubProps = ComponentProps<
+  typeof ResponsiveMenubarSub
+>
+export type ResponsiveMenubarSubTriggerProps = ComponentProps<
+  typeof ResponsiveMenubarSubTrigger
+>
+export type ResponsiveMenubarSubContentProps = ComponentProps<
+  typeof ResponsiveMenubarSubContent
+>
+export type ResponsiveMenubarHeaderProps = ResponsiveMenuHeaderProps
+export type ResponsiveMenubarTitleProps = ResponsiveMenuTitleProps
+export type ResponsiveMenubarDescriptionProps = ResponsiveMenuDescriptionProps
+export type ResponsiveMenubarFooterProps = ResponsiveMenuFooterProps
+export type ResponsiveMenubarCloseProps = ResponsiveMenuCloseProps

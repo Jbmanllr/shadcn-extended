@@ -189,8 +189,10 @@ export function normalizeShortcutKey(
 
 /**
  * Normalizes a DOM `KeyboardEvent` into the same canonical key format as
- * `normalizeShortcutKey`, resolving macOS Option/Alt dead/accented characters
- * and shifted punctuation keys via `event.code` when available.
+ * `normalizeShortcutKey`, resolving modified non-ASCII / `"Dead"` keys (e.g.
+ * macOS Option/Alt accents and Russian/Greek/Arabic keyboard layouts under
+ * `altKey || metaKey || ctrlKey`) and shifted punctuation keys via `event.code`
+ * when available.
  */
 export function normalizeKeyboardEvent(event: KeyboardEvent): string {
   if (typeof event.key !== "string" || event.key.length === 0) {
@@ -201,13 +203,14 @@ export function normalizeKeyboardEvent(event: KeyboardEvent): string {
 
   let resolvedKey = lowerKey
   if (
-    event.altKey &&
+    (event.altKey || event.metaKey || event.ctrlKey) &&
     baseKey !== null &&
     (lowerKey === "dead" ||
       (event.key.length === 1 && !PRINTABLE_ASCII_RE.test(event.key)))
   ) {
-    // macOS Option+key produces accented/symbol/Dead characters (e.g. Option+P -> "π",
-    // Option+E -> "Dead"); recover the underlying physical key from `event.code`.
+    // Modified non-ASCII / Dead keys (e.g. macOS Option+P -> "π", Option+E -> "Dead",
+    // or Cmd/Ctrl+K on Russian/Greek/Arabic layouts) recover the physical key from `event.code`
+    // while keeping Latin layout keys (ASCII) resolved by `event.key`.
     resolvedKey = baseKey
   } else if (
     event.shiftKey &&

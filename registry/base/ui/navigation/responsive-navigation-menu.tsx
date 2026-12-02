@@ -24,7 +24,6 @@ import {
   useActionSheetDrilldownController,
   useNestedDrawerFinalFocus,
   useOptionalActionSheetDrilldown,
-  useSafeDrilldownReset,
   type ActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
 import {
@@ -41,7 +40,6 @@ import {
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 import {
-  type ResponsiveNavigationMenuSurface,
   type NavigationRenderProp,
   type NavigationDrilldownStrategy,
   ResponsiveNavigationMenuStaticContext,
@@ -134,17 +132,6 @@ const NavigationDrilldownItemStateContext =
   createContext<NavigationDrilldownItemStateValue | null>(null)
 const NavigationDrilldownItemActionsContext =
   createContext<NavigationDrilldownItemActionsValue | null>(null)
-
-function NavigationDrilldownSurfaceReset({
-  controller,
-  surface,
-}: {
-  readonly controller: ActionSheetDrilldownController
-  readonly surface: ResponsiveNavigationMenuSurface
-}) {
-  useSafeDrilldownReset(controller, surface)
-  return null
-}
 
 function NavigationDrilldownSheetBody({
   body,
@@ -676,7 +663,6 @@ export function ResponsiveNavigationMenuDrilldown<
   const strategy = useMemo<NavigationDrilldownStrategy>(
     () => ({
       controller,
-      SurfaceReset: NavigationDrilldownSurfaceReset,
       SheetBody: NavigationDrilldownSheetBody,
       Item: NavigationDrilldownItem,
       Trigger: NavigationDrilldownTrigger,
