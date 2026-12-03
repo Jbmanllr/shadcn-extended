@@ -20,7 +20,7 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Verification
 
 - After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
-- Follow [docs/testing.md](docs/testing.md) for tier gates (`pnpm check:t1` quick, `pnpm check:t2` ready, `pnpm check:t3` multi-style — exact sub-scripts in `package.json`), active CI watching, automatic local fallback on GitHub credits exhaustion, and `pnpm dev:clean`.
+- Follow [docs/testing.md](docs/testing.md) for tier gates (`pnpm check:t1` quick, `pnpm check:t2` ready, `pnpm check:t3` multi-style, `pnpm test:browser:webkit` — exact sub-scripts in `package.json`), active CI watching, and `pnpm dev:clean`. When GitHub Actions hits its spending/billing cap or fails to start jobs, immediately run the target gate locally (`pnpm check:t2`, plus `pnpm verify:cli:multi-style` / `pnpm test:browser:webkit` when applicable) without stalling or asking.
 - When `pnpm deslop` reports findings, refactor along the dependency direction (`examples/ -> ui/ -> hooks/ -> lib/` under `registry/base/`; `dev/ -> registry/ -> src/`); keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
 
 ## Agent skills
