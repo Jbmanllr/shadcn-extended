@@ -52,30 +52,6 @@
       }
     },
     {
-      "name": "header-retraction-lock-context",
-      "type": "registry:lib",
-      "title": "Header Retraction Lock Context",
-      "description": "Zero-dependency leaf React context exporting HeaderRetractionLockContext, createHeaderRetractionLockController, useHeaderRetractionLock, and useHeaderRetractionLockContext to coordinate re-entrant Retraction Lock holds and anchored popup positionMethod defaults without coupling headers to menus or overlays.",
-      "dependencies": [],
-      "registryDependencies": [],
-      "files": [
-        {
-          "path": "registry/base/lib/navigation/header-retraction-lock-context.ts",
-          "type": "registry:lib",
-          "target": "@lib/header-retraction-lock-context.ts"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency leaf context shared between `ResponsiveHeader` and nested menus or overlays to coordinate re-entrant Retraction Lock holds and anchored popup `positionMethod` defaults.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "input-capability-context",
       "type": "registry:lib",
       "title": "Input Capability Context",
@@ -1113,50 +1089,6 @@
       }
     },
     {
-      "name": "responsive-header",
-      "type": "registry:ui",
-      "title": "Responsive Header",
-      "description": "Compound responsive header with 5 presets, Breakpoint x Scroll x Scroll Landmark configuration on the canonical Resolution Cascade engine, zero-CLS double-layer morphing across inline and overlay Header Flow, opt-in Header Density tokens, native and extensible Nav Indicator, and portal-safe Retraction Lock coordination.",
-      "dependencies": [
-        "@base-ui/react",
-        "cn"
-      ],
-      "registryDependencies": [
-        "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/use-responsive-surface",
-        "Jbmanllr/shadcn-extended/use-scroll-state",
-        "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-        "Jbmanllr/shadcn-extended/use-nav-indicator"
-      ],
-      "files": [
-        {
-          "path": "registry/base/lib/navigation/responsive-header-engine.ts",
-          "type": "registry:lib",
-          "target": "@lib/responsive-header-engine.ts"
-        },
-        {
-          "path": "registry/base/ui/navigation/responsive-header-core.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-header-core.tsx"
-        },
-        {
-          "path": "registry/base/ui/navigation/responsive-header.tsx",
-          "type": "registry:ui",
-          "target": "@ui/responsive-header.tsx"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "header"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsiveHeaderProvider`, `ResponsiveHeader`, `ResponsiveHeaderBar`, `ResponsiveHeaderBrand`, `ResponsiveHeaderNav`, `ResponsiveHeaderNavList`, `ResponsiveHeaderNavItem`, `ResponsiveHeaderNavLink`, `ResponsiveHeaderNavIndicator`, `ResponsiveHeaderActions`, and `ResponsiveHeaderInset` with full Base UI `useRender` support. Omitting `density` keeps container dimensions decoupled from internal typography, icons, and controls; opting into `density` applies local Tailwind v4 tokens without CSS transform distortion or global `cssVars`. Compose `ResponsiveNavigationMenu` inside `ResponsiveHeader` for adaptive navigation with automatic Retraction Lock and fixed popup anchoring.",
-      "meta": {
-        "base": "base",
-        "tier": 3
-      }
-    },
-    {
       "name": "responsive-hover-card",
       "type": "registry:ui",
       "title": "Responsive Hover Card",
@@ -1989,38 +1921,6 @@
       "meta": {
         "base": "base",
         "tier": 2
-      }
-    },
-    {
-      "name": "responsive-header-demo",
-      "type": "registry:component",
-      "title": "Responsive Header Demo",
-      "description": "Runnable ResponsiveHeader demo showcasing morph-pill Header Chrome over an overlay hero with opt-in Header Density transitions and DRY ResponsiveNavigationMenu composition featuring Nav Indicator, Retraction Lock, and Drawer/Sheet adaptation.",
-      "dependencies": [
-        "lucide-react"
-      ],
-      "registryDependencies": [
-        "badge",
-        "button",
-        "Jbmanllr/shadcn-extended/responsive-header",
-        "Jbmanllr/shadcn-extended/responsive-navigation-menu"
-      ],
-      "files": [
-        {
-          "path": "registry/base/examples/navigation/responsive-header-demo.tsx",
-          "type": "registry:component"
-        }
-      ],
-      "categories": [
-        "responsive",
-        "navigation",
-        "header",
-        "demo"
-      ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveHeader` showcasing `morph-pill` overlay Header Flow inside a self-contained scrollable preview container, opt-in Header Density morphing, and `ResponsiveNavigationMenu` composition with Nav Indicator and Retraction Lock.",
-      "meta": {
-        "base": "base",
-        "tier": 3
       }
     },
     {

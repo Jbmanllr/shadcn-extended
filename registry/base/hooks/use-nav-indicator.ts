@@ -43,7 +43,7 @@ export interface UseNavIndicatorOptions {
   readonly listRef: NavIndicatorElementRef
   /**
    * Optional ref to the positioning/measurement reference container (e.g. `<nav>`
-   * when rendering a custom `<ResponsiveHeaderNavIndicator>` outside `<ul>`).
+   * when rendering a custom `<NavbarIndicator>` outside `<ul>`).
    * Defaults to `listRef`.
    */
   readonly measureContainerRef?: NavIndicatorElementRef | undefined

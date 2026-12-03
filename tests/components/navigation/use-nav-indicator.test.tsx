@@ -85,7 +85,7 @@ describe("useNavIndicator in Chromium", () => {
               <li className="relative">
                 <a
                   href="#overview"
-                  data-slot="responsive-header-nav-link"
+                  data-slot="navbar-link"
                   className="inline-flex h-9 items-center rounded-lg px-3 text-sm"
                   onClick={(event) => event.preventDefault()}
                 >
@@ -95,7 +95,7 @@ describe("useNavIndicator in Chromium", () => {
               <li className="relative">
                 <a
                   href="#pricing"
-                  data-slot="responsive-header-nav-link"
+                  data-slot="navbar-link"
                   className="inline-flex h-9 items-center rounded-lg px-4 text-sm"
                   onClick={(event) => event.preventDefault()}
                 >
@@ -105,7 +105,7 @@ describe("useNavIndicator in Chromium", () => {
               <li className="relative">
                 <a
                   href="#docs"
-                  data-slot="responsive-header-nav-link"
+                  data-slot="navbar-link"
                   className="inline-flex h-9 items-center rounded-lg px-5 text-sm"
                   onClick={(event) => event.preventDefault()}
                 >

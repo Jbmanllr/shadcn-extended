@@ -2,7 +2,9 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-03
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0005](0005-tier2-selection-commit-and-picker-keyboard-hygiene.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)
+
+> **Continuity note:** The top-only `ResponsiveHeader` and `header-retraction-lock-context` artifacts referenced below were subsequently replaced in place by the unified 4-edge `Navbar` (`navbar`), `bar-retraction-lock-context`, `use-virtual-keyboard`, and finalized `ADR_0012_BAR_INDICATOR_FILES` (`[adr-0012-bar-css]`) invariants in [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md). All **Facet Filter**, `scroll-state-store`, `nav-indicator-engine`, `ResponsiveNavigationMenu`, and verification-toolchain normalizations recorded here remain in force.
 
 ## Context
 

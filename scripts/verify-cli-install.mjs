@@ -656,103 +656,128 @@ function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
   }
 }
 
-export function buildResponsiveHeaderSmokeSource(componentsJson) {
+export function buildNavbarSmokeSource(componentsJson) {
   return [
     "import {",
-    "  ResponsiveHeaderProvider,",
-    "  ResponsiveHeader,",
-    "  ResponsiveHeaderBar,",
-    "  ResponsiveHeaderBrand,",
-    "  ResponsiveHeaderNav,",
-    "  ResponsiveHeaderNavList,",
-    "  ResponsiveHeaderNavItem,",
-    "  ResponsiveHeaderNavLink,",
-    "  ResponsiveHeaderActions,",
-    "  ResponsiveHeaderInset,",
-    `} from "${componentsJson.aliases.ui}/responsive-header"`,
+    "  createNavbarHandle,",
+    "  Navbar,",
+    "  NavbarAccessory,",
+    "  NavbarActions,",
+    "  NavbarBadge,",
+    "  NavbarBrand,",
+    "  NavbarContent,",
+    "  NavbarInset,",
+    "  NavbarItem,",
+    "  NavbarLabel,",
+    "  NavbarLayout,",
+    "  NavbarLink,",
+    "  NavbarList,",
+    "  NavbarNav,",
+    "  NavbarProvider,",
+    "  NavbarSeparator,",
+    "  NavbarTrigger,",
+    `} from "${componentsJson.aliases.ui}/navbar"`,
     "",
-    "export function ResponsiveHeaderSmoke() {",
+    "const mobileNavbarHandle = createNavbarHandle()",
+    "",
+    "export function NavbarSmoke() {",
     "  return (",
-    "    <ResponsiveHeaderProvider>",
-    "      <ResponsiveHeader>",
-    "        <ResponsiveHeaderBar>",
-    "          <ResponsiveHeaderBrand>Brand</ResponsiveHeaderBrand>",
-    "          <ResponsiveHeaderNav>",
-    "            <ResponsiveHeaderNavList>",
-    "              <ResponsiveHeaderNavItem>",
-    '                <ResponsiveHeaderNavLink href="#docs">',
-    "                  Docs",
-    "                </ResponsiveHeaderNavLink>",
-    "              </ResponsiveHeaderNavItem>",
-    "            </ResponsiveHeaderNavList>",
-    "          </ResponsiveHeaderNav>",
-    "          <ResponsiveHeaderActions>",
-    '            <a href="#signup">Sign up</a>',
-    "          </ResponsiveHeaderActions>",
-    "        </ResponsiveHeaderBar>",
-    "      </ResponsiveHeader>",
-    "      <ResponsiveHeaderInset>",
-    "        <main>Main content</main>",
-    "      </ResponsiveHeaderInset>",
-    "    </ResponsiveHeaderProvider>",
+    "    <NavbarProvider",
+    "      handle={mobileNavbarHandle}",
+    '      edge={{ base: "bottom", md: "left" }}',
+    '      preset={{ base: "floating-pill", md: "rail" }}',
+    '      landmark="navigation"',
+    "    >",
+    "      <NavbarLayout>",
+    '        <Navbar aria-label="Primary">',
+    "          <NavbarContent>",
+    "            <NavbarBrand>Brand</NavbarBrand>",
+    "            <NavbarNav>",
+    "              <NavbarList>",
+    "                <NavbarItem>",
+    '                  <NavbarLink href="#docs" active>',
+    "                    <NavbarLabel>Docs</NavbarLabel>",
+    '                    <NavbarBadge count={3} srLabel="3 unread updates" />',
+    "                  </NavbarLink>",
+    "                </NavbarItem>",
+    "              </NavbarList>",
+    "            </NavbarNav>",
+    "            <NavbarSeparator />",
+    "            <NavbarActions>",
+    "              <NavbarTrigger handle={mobileNavbarHandle}>Menu</NavbarTrigger>",
+    "            </NavbarActions>",
+    "          </NavbarContent>",
+    '          <NavbarAccessory placement="trailing">',
+    '            <a href="#search">Search</a>',
+    "          </NavbarAccessory>",
+    "        </Navbar>",
+    "        <NavbarInset>",
+    "          <main>Main content</main>",
+    "        </NavbarInset>",
+    "      </NavbarLayout>",
+    "    </NavbarProvider>",
     "  )",
     "}",
     "",
   ].join("\n")
 }
 
-export function buildResponsiveHeaderNavigationMenuSmokeSource(componentsJson) {
+export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
   return [
     "import {",
-    "  ResponsiveHeaderProvider,",
-    "  ResponsiveHeader,",
-    "  ResponsiveHeaderBar,",
-    "  ResponsiveHeaderBrand,",
-    "  ResponsiveHeaderActions,",
-    "  ResponsiveHeaderInset,",
-    `} from "${componentsJson.aliases.ui}/responsive-header"`,
+    "  Navbar,",
+    "  NavbarActions,",
+    "  NavbarBrand,",
+    "  NavbarContent,",
+    "  NavbarInset,",
+    "  NavbarLabel,",
+    "  NavbarLayout,",
+    "  NavbarProvider,",
+    `} from "${componentsJson.aliases.ui}/navbar"`,
     "import {",
     "  ResponsiveNavigationMenu,",
-    "  ResponsiveNavigationMenuMobileTrigger,",
-    "  ResponsiveNavigationMenuList,",
-    "  ResponsiveNavigationMenuItem,",
-    "  ResponsiveNavigationMenuTrigger,",
     "  ResponsiveNavigationMenuContent,",
+    "  ResponsiveNavigationMenuItem,",
     "  ResponsiveNavigationMenuLink,",
+    "  ResponsiveNavigationMenuList,",
+    "  ResponsiveNavigationMenuMobileTrigger,",
+    "  ResponsiveNavigationMenuTrigger,",
     `} from "${componentsJson.aliases.ui}/responsive-navigation-menu"`,
     "",
-    "export function ResponsiveHeaderNavigationMenuSmoke() {",
+    "export function NavbarNavigationMenuSmoke() {",
     "  return (",
-    "    <ResponsiveHeaderProvider>",
-    "      <ResponsiveHeader>",
-    "        <ResponsiveHeaderBar>",
-    "          <ResponsiveHeaderBrand>Brand</ResponsiveHeaderBrand>",
-    "          <ResponsiveNavigationMenu>",
-    "            <ResponsiveNavigationMenuMobileTrigger>",
-    "              Menu",
-    "            </ResponsiveNavigationMenuMobileTrigger>",
-    "            <ResponsiveNavigationMenuList indicator>",
-    '              <ResponsiveNavigationMenuItem value="product">',
-    "                <ResponsiveNavigationMenuTrigger>",
-    "                  Product",
-    "                </ResponsiveNavigationMenuTrigger>",
-    "                <ResponsiveNavigationMenuContent>",
-    '                  <ResponsiveNavigationMenuLink href="#overview">',
-    "                    Overview",
-    "                  </ResponsiveNavigationMenuLink>",
-    "                </ResponsiveNavigationMenuContent>",
-    "              </ResponsiveNavigationMenuItem>",
-    "            </ResponsiveNavigationMenuList>",
-    "          </ResponsiveNavigationMenu>",
-    "          <ResponsiveHeaderActions>",
-    '            <a href="#signup">Sign up</a>',
-    "          </ResponsiveHeaderActions>",
-    "        </ResponsiveHeaderBar>",
-    "      </ResponsiveHeader>",
-    "      <ResponsiveHeaderInset>",
-    "        <main>Main content</main>",
-    "      </ResponsiveHeaderInset>",
-    "    </ResponsiveHeaderProvider>",
+    '    <NavbarProvider edge="top" landmark="banner">',
+    "      <NavbarLayout>",
+    "        <Navbar>",
+    "          <NavbarContent>",
+    "            <NavbarBrand>Brand</NavbarBrand>",
+    '            <ResponsiveNavigationMenu aria-label="Primary">',
+    "              <ResponsiveNavigationMenuMobileTrigger>",
+    "                Menu",
+    "              </ResponsiveNavigationMenuMobileTrigger>",
+    "              <ResponsiveNavigationMenuList indicator>",
+    '                <ResponsiveNavigationMenuItem value="product">',
+    "                  <ResponsiveNavigationMenuTrigger>",
+    "                    <NavbarLabel>Product</NavbarLabel>",
+    "                  </ResponsiveNavigationMenuTrigger>",
+    "                  <ResponsiveNavigationMenuContent>",
+    '                    <ResponsiveNavigationMenuLink href="#overview">',
+    "                      Overview",
+    "                    </ResponsiveNavigationMenuLink>",
+    "                  </ResponsiveNavigationMenuContent>",
+    "                </ResponsiveNavigationMenuItem>",
+    "              </ResponsiveNavigationMenuList>",
+    "            </ResponsiveNavigationMenu>",
+    "            <NavbarActions>",
+    '              <a href="#signup">Sign up</a>',
+    "            </NavbarActions>",
+    "          </NavbarContent>",
+    "        </Navbar>",
+    "        <NavbarInset>",
+    "          <main>Main content</main>",
+    "        </NavbarInset>",
+    "      </NavbarLayout>",
+    "    </NavbarProvider>",
     "  )",
     "}",
     "",
@@ -976,31 +1001,47 @@ const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
 ]
 
-const ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES = [
+const ZERO_DEP_BAR_HOOK_COMMON_FORBIDDEN_BASENAMES = [
   "utils.ts",
-  "responsive-header.tsx",
-  "responsive-header-core.tsx",
-  "responsive-header-engine.ts",
+  "navbar.tsx",
+  "navbar-core.tsx",
+  "navbar-parts.tsx",
+  "bar-axis-engine.ts",
+  "bar-backdrop.ts",
+  "bar-hiding.ts",
+  "bar-scroll-padding.ts",
+  "navbar-handle.ts",
+  "use-bar-focus-guard.ts",
+  "responsive-action-bar.tsx",
   "responsive-navigation-menu.tsx",
   "responsive-navigation-menu-core.tsx",
   "navigation-menu.tsx",
   "drawer.tsx",
   "sheet.tsx",
+  "sidebar.tsx",
   "popover.tsx",
   "dialog.tsx",
+  "toolbar.tsx",
   "responsive-overlay.tsx",
   "responsive-action-sheet.tsx",
   "responsive-engine.ts",
   "use-responsive-surface.ts",
   "use-input-capability.ts",
   "bar-retraction-lock-context.ts",
-  "header-retraction-lock-context.ts",
+  "keyboard-shortcut-store.ts",
 ]
 
-const RESPONSIVE_HEADER_REQUIRED_BASENAMES = [
-  "responsive-header.tsx",
-  "responsive-header-core.tsx",
-  "responsive-header-engine.ts",
+const NAVBAR_REQUIRED_BASENAMES = [
+  "navbar.tsx",
+  "navbar-core.tsx",
+  "navbar-parts.tsx",
+  "bar-axis-engine.ts",
+  "bar-backdrop.ts",
+  "bar-hiding.ts",
+  "bar-scroll-padding.ts",
+  "navbar-handle.ts",
+  "use-bar-focus-guard.ts",
+  "keyboard-shortcut-store.ts",
   "responsive-engine.ts",
   "media-query-store.ts",
   "use-responsive-surface.ts",
@@ -1009,11 +1050,14 @@ const RESPONSIVE_HEADER_REQUIRED_BASENAMES = [
   "bar-retraction-lock-context.ts",
   "use-nav-indicator.ts",
   "nav-indicator-engine.ts",
+  "use-virtual-keyboard.ts",
+  "virtual-keyboard.ts",
 ]
 
-const RESPONSIVE_HEADER_FORBIDDEN_BASENAMES = [
+const NAVBAR_FORBIDDEN_BASENAMES = [
   "drawer.tsx",
   "sheet.tsx",
+  "sidebar.tsx",
   "navigation-menu.tsx",
   "accordion.tsx",
   "responsive-overlay.tsx",
@@ -1023,8 +1067,8 @@ const RESPONSIVE_HEADER_FORBIDDEN_BASENAMES = [
   "use-input-capability.ts",
 ]
 
-const RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES = [
-  ...RESPONSIVE_HEADER_REQUIRED_BASENAMES,
+const NAVBAR_COMBINED_REQUIRED_BASENAMES = [
+  ...NAVBAR_REQUIRED_BASENAMES,
   "responsive-navigation-menu.tsx",
   "responsive-navigation-menu-core.tsx",
   "navigation-menu.tsx",
@@ -1033,27 +1077,47 @@ const RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES = [
   "sheet.tsx",
 ]
 
-const RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE = {
-  itemNames: ["responsive-header", "responsive-navigation-menu"],
+const NAVBAR_COMBINED_FIXTURE_BASE = {
+  itemNames: ["navbar", "responsive-navigation-menu"],
   itemKind: "ui",
-  requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
-  forbiddenBasenames: ["use-input-capability.ts"],
+  requiredBasenames: NAVBAR_COMBINED_REQUIRED_BASENAMES,
+  forbiddenBasenames: ["use-input-capability.ts", "sidebar.tsx"],
   forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-  smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+  smokeSourceFactory: buildNavbarNavigationMenuSmokeSource,
 }
 
-const ZERO_DEP_HEADER_HOOK_SPECS = [
-  {
+export const ZERO_DEP_BAR_HOOK_SPECS = Object.freeze([
+  Object.freeze({
     itemName: "use-scroll-state",
-    files: ["use-scroll-state.ts", "scroll-state-store.ts"],
-    peerFiles: ["use-nav-indicator.ts", "nav-indicator-engine.ts"],
-  },
-  {
+    files: Object.freeze(["use-scroll-state.ts", "scroll-state-store.ts"]),
+    peerFiles: Object.freeze([
+      "use-nav-indicator.ts",
+      "nav-indicator-engine.ts",
+      "use-virtual-keyboard.ts",
+      "virtual-keyboard.ts",
+    ]),
+  }),
+  Object.freeze({
     itemName: "use-nav-indicator",
-    files: ["use-nav-indicator.ts", "nav-indicator-engine.ts"],
-    peerFiles: ["use-scroll-state.ts", "scroll-state-store.ts"],
-  },
-]
+    files: Object.freeze(["use-nav-indicator.ts", "nav-indicator-engine.ts"]),
+    peerFiles: Object.freeze([
+      "use-scroll-state.ts",
+      "scroll-state-store.ts",
+      "use-virtual-keyboard.ts",
+      "virtual-keyboard.ts",
+    ]),
+  }),
+  Object.freeze({
+    itemName: "use-virtual-keyboard",
+    files: Object.freeze(["use-virtual-keyboard.ts", "virtual-keyboard.ts"]),
+    peerFiles: Object.freeze([
+      "use-scroll-state.ts",
+      "scroll-state-store.ts",
+      "use-nav-indicator.ts",
+      "nav-indicator-engine.ts",
+    ]),
+  }),
+])
 
 export function buildIsolatedCapabilityFixtures({
   targets,
@@ -1229,7 +1293,7 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    for (const spec of ZERO_DEP_HEADER_HOOK_SPECS) {
+    for (const spec of ZERO_DEP_BAR_HOOK_SPECS) {
       if (!targetHookSet.has(spec.itemName)) {
         continue
       }
@@ -1243,7 +1307,7 @@ export function buildIsolatedCapabilityFixtures({
           includeBaseShadcnDeps: false,
           requiredBasenames: spec.files,
           forbiddenBasenames: [
-            ...ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES,
+            ...ZERO_DEP_BAR_HOOK_COMMON_FORBIDDEN_BASENAMES,
             ...spec.peerFiles,
           ],
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
@@ -1252,73 +1316,73 @@ export function buildIsolatedCapabilityFixtures({
       }
     }
 
-    if (targetOverlaySet.has("responsive-header")) {
+    if (targetOverlaySet.has("navbar")) {
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `responsive-header-${aliasMode}`,
-          itemName: "responsive-header",
+          name: `navbar-${aliasMode}`,
+          itemName: "navbar",
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames: RESPONSIVE_HEADER_REQUIRED_BASENAMES,
-          forbiddenBasenames: RESPONSIVE_HEADER_FORBIDDEN_BASENAMES,
+          requiredBasenames: NAVBAR_REQUIRED_BASENAMES,
+          forbiddenBasenames: NAVBAR_FORBIDDEN_BASENAMES,
           forbidPackageJsonDeps: [
             ...ICON_LIBRARY_PACKAGES,
             ...THIRD_PARTY_FORBIDDEN_PACKAGES,
           ],
-          forbidIconImportsInBasenames: RESPONSIVE_HEADER_REQUIRED_BASENAMES,
-          smokeSourceFactory: buildResponsiveHeaderSmokeSource,
+          forbidIconImportsInBasenames: NAVBAR_REQUIRED_BASENAMES,
+          smokeSourceFactory: buildNavbarSmokeSource,
         })
       }
     }
 
     if (
-      targetOverlaySet.has("responsive-header") &&
+      targetOverlaySet.has("navbar") &&
       targetOverlaySet.has("responsive-navigation-menu")
     ) {
       for (const variant of [
         {
-          name: "responsive-header-nav-menu-base-nova-standard",
+          name: "navbar-nav-menu-base-nova-standard",
           style: "base-nova",
           aliasMode: "standard",
         },
         {
-          name: "responsive-header-nav-menu-base-nova-tilde",
+          name: "navbar-nav-menu-base-nova-tilde",
           style: "base-nova",
           aliasMode: "tilde",
         },
         {
-          name: "responsive-header-nav-menu-base-vega-standard",
+          name: "navbar-nav-menu-base-vega-standard",
           style: "base-vega",
           aliasMode: "standard",
         },
       ]) {
         fixtures.push({
           ...variant,
-          ...RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE,
+          ...NAVBAR_COMBINED_FIXTURE_BASE,
         })
       }
     }
   } else if (
     mode === "multi-style" &&
-    targetOverlaySet.has("responsive-header") &&
+    targetOverlaySet.has("navbar") &&
     targetOverlaySet.has("responsive-navigation-menu")
   ) {
     for (const variant of [
       {
-        name: "responsive-header-nav-menu-multi-style-base-nova",
+        name: "navbar-nav-menu-multi-style-base-nova",
         style: "base-nova",
         aliasMode: "standard",
       },
       {
-        name: "responsive-header-nav-menu-multi-style-base-vega",
+        name: "navbar-nav-menu-multi-style-base-vega",
         style: "base-vega",
         aliasMode: "standard",
       },
     ]) {
       fixtures.push({
         ...variant,
-        ...RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE,
+        ...NAVBAR_COMBINED_FIXTURE_BASE,
       })
     }
   }

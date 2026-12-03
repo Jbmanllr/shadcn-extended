@@ -125,22 +125,6 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveHeaderBar` scopes CSS transitions to morphing properties rather
-    // than `transition-all` (ADR-0010).
-    files: ["registry/base/ui/navigation/responsive-header-core.tsx"],
-    rules: {
-      "shadcn/no-arbitrary-values": [
-        "error",
-        {
-          allow: [
-            "layout",
-            "transition-[max-width,border-radius,height,transform]",
-          ],
-        },
-      ],
-    },
-  },
-  {
     // `Navbar` core preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
     files: ["registry/base/ui/navigation/navbar-core.tsx"],

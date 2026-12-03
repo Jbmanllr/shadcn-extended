@@ -12,3 +12,4 @@ export function assembleRegistryObject(): {
 }
 export function serializeRegistry(registryObj: unknown): string
 export function rewriteDependency(dep: string, prefix: string): string
+export function cleanStaleRegistryOutputs(outputDir: string): string[]

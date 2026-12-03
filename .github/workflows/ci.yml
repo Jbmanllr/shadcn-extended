@@ -30,6 +30,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
       registry_or_scripts: ${{ steps.classify.outputs.registry_or_scripts }}
+      navigation_webkit: ${{ steps.classify.outputs.navigation_webkit }}
       reason: ${{ steps.classify.outputs.reason }}
     steps:
       - name: Checkout repository
@@ -48,38 +49,41 @@ jobs:
           write_outputs() {
             local docs_only="$1"
             local registry_or_scripts="$2"
-            local reason="$3"
+            local navigation_webkit="$3"
+            local reason="$4"
             {
               echo "docs_only=${docs_only}"
               echo "registry_or_scripts=${registry_or_scripts}"
+              echo "navigation_webkit=${navigation_webkit}"
               echo "reason=${reason}"
             } >> "$GITHUB_OUTPUT"
-            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} (${reason})"
+            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} navigation_webkit=${navigation_webkit} (${reason})"
           }
 
           if [ "$EVENT_NAME" != "pull_request" ]; then
-            write_outputs "false" "true" "non-PR event (${EVENT_NAME}): full pipeline"
+            write_outputs "false" "true" "true" "non-PR event (${EVENT_NAME}): full pipeline"
             exit 0
           fi
 
           if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
-            write_outputs "false" "true" "PR base commit unavailable: failing open"
+            write_outputs "false" "true" "true" "PR base commit unavailable: failing open"
             exit 0
           fi
 
           if ! MERGE_BASE="$(git merge-base "$BASE_SHA" HEAD 2>/dev/null)" || [ -z "$MERGE_BASE" ]; then
-            write_outputs "false" "true" "git merge-base failed: failing open"
+            write_outputs "false" "true" "true" "git merge-base failed: failing open"
             exit 0
           fi
 
           CHANGED_FILES="$(git diff --name-only "${MERGE_BASE}..HEAD")"
           if [ -z "$CHANGED_FILES" ]; then
-            write_outputs "false" "true" "empty diff against base: failing open"
+            write_outputs "false" "true" "true" "empty diff against base: failing open"
             exit 0
           fi
 
           docs_only="true"
           registry_or_scripts="false"
+          navigation_webkit="false"
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
@@ -91,14 +95,22 @@ jobs:
             if [[ "$file" =~ ^(registry/|scripts/|registry\.json$|components\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|src/components/ui/|src/lib/|\.github/workflows/) ]]; then
               registry_or_scripts="true"
             fi
+
+            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard)|tests/components/navigation/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+              navigation_webkit="true"
+            fi
           done <<< "$CHANGED_FILES"
 
           if [ "$docs_only" = "true" ]; then
-            write_outputs "true" "false" "docs-only PR: skipping heavy T2/T3 suites"
+            write_outputs "true" "false" "false" "docs-only PR: skipping heavy T2/T3/WebKit suites"
+          elif [ "$registry_or_scripts" = "true" ] && [ "$navigation_webkit" = "true" ]; then
+            write_outputs "false" "true" "true" "PR touches navigation/bar or shared browser infrastructure: running T1 + T2 + WebKit + T3"
           elif [ "$registry_or_scripts" = "true" ]; then
-            write_outputs "false" "true" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
+            write_outputs "false" "true" "false" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
+          elif [ "$navigation_webkit" = "true" ]; then
+            write_outputs "false" "false" "true" "PR touches navigation browser tests or setup: running T1 + T2 + WebKit"
           else
-            write_outputs "false" "false" "standard PR: running T1 + T2"
+            write_outputs "false" "false" "false" "standard PR: running T1 + T2"
           fi
 
   t1:
@@ -202,6 +214,56 @@ jobs:
       - name: Build application
         run: pnpm build
 
+  browser-webkit:
+    name: Browser WebKit (4-edge Navbar parity)
+    needs: [changes, t1]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (
+        github.event_name == 'push' ||
+        github.event_name == 'workflow_dispatch' ||
+        needs.changes.outputs.navigation_webkit == 'true'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: |
+          VERSION="$(node -p "require('./node_modules/playwright/package.json').version")"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright WebKit browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright WebKit and OS dependencies
+        run: pnpm exec playwright install --with-deps webkit
+
+      - name: Run targeted WebKit browser tests
+        run: pnpm test:browser:webkit
+
   t3:
     name: T3 (multi-style CLI install)
     needs: [changes, t2]
@@ -238,7 +300,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, t1, t2, t3]
+    needs: [changes, t1, t2, browser-webkit, t3]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -249,9 +311,11 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           REGISTRY_OR_SCRIPTS: ${{ needs.changes.outputs.registry_or_scripts }}
+          NAVIGATION_WEBKIT: ${{ needs.changes.outputs.navigation_webkit }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
           T2_RESULT: ${{ needs.t2.result }}
+          WEBKIT_RESULT: ${{ needs.browser-webkit.result }}
           T3_RESULT: ${{ needs.t3.result }}
         run: |
           set -euo pipefail
@@ -281,6 +345,25 @@ jobs:
           else
             if [ "$T2_RESULT" != "skipped" ] && [ "$T2_RESULT" != "success" ]; then
               echo "::error::Job 't2' failed unexpectedly (result=${T2_RESULT})"
+              failed=1
+            fi
+          fi
+
+          expect_webkit="false"
+          if [ "$expect_t2" = "true" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$NAVIGATION_WEBKIT" = "true" ]; then
+              expect_webkit="true"
+            fi
+          fi
+
+          if [ "$expect_webkit" = "true" ]; then
+            if [ "$WEBKIT_RESULT" != "success" ]; then
+              echo "::error::Job 'browser-webkit' was required but did not succeed (result=${WEBKIT_RESULT})"
+              failed=1
+            fi
+          else
+            if [ "$WEBKIT_RESULT" != "skipped" ] && [ "$WEBKIT_RESULT" != "success" ]; then
+              echo "::error::Job 'browser-webkit' failed unexpectedly (result=${WEBKIT_RESULT})"
               failed=1
             fi
           fi
@@ -315,6 +398,7 @@ jobs:
             echo "| changes | yes | \`${CHANGES_RESULT}\` |"
             echo "| t1 | yes | \`${T1_RESULT}\` |"
             echo "| t2 | ${expect_t2} | \`${T2_RESULT}\` |"
+            echo "| browser-webkit | ${expect_webkit} | \`${WEBKIT_RESULT}\` |"
             echo "| t3 | ${expect_t3} | \`${T3_RESULT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 

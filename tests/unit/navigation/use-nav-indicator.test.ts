@@ -178,9 +178,6 @@ class FakeElement extends FakeNode {
     if (part.startsWith('[data-slot="navbar-link"]')) {
       return this.getAttribute("data-slot") === "navbar-link"
     }
-    if (part.startsWith('[data-slot="responsive-header-nav-link"]')) {
-      return this.getAttribute("data-slot") === "responsive-header-nav-link"
-    }
     if (part.startsWith("a[href]")) {
       return this.tagName === "A" && this.hasAttribute("href")
     }
@@ -812,23 +809,17 @@ describe("createNavIndicatorController", () => {
     controller.destroy()
   })
 
-  it("matches navbar-link items (while retaining legacy header link selector) and exposes forced-colors highlight borders", () => {
+  it("matches navbar-link items cleanly and exposes forced-colors highlight borders", () => {
     installFakeDomEnvironment()
 
-    expect(DEFAULT_NAV_INDICATOR_ITEM_SELECTOR).toContain(
-      '[data-slot="navbar-link"]',
-    )
-    expect(DEFAULT_NAV_INDICATOR_ITEM_SELECTOR).toContain(
-      '[data-slot="responsive-header-nav-link"]',
+    expect(DEFAULT_NAV_INDICATOR_ITEM_SELECTOR).toBe(
+      '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navbar-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])',
     )
     expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
       "**:data-[slot=navbar-link]:hover:bg-transparent",
     )
     expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
       "**:data-[slot=navbar-link]:data-active:focus:bg-transparent",
-    )
-    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
-      "**:data-[slot=responsive-header-nav-link]:hover:bg-transparent",
     )
     expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("forced-colors:before:border")
     expect(NAV_INDICATOR_PSEUDO_CLASS).toContain(
@@ -859,11 +850,11 @@ describe("createNavIndicatorController", () => {
         { "data-slot": "navbar-link", "aria-disabled": "true" },
       ),
     )
-    const legacyLink = list.appendChild(
+    const secondNavbarLink = list.appendChild(
       new FakeElement(
         "span",
         { left: 180, top: 6, width: 72, height: 36 },
-        { "data-slot": "responsive-header-nav-link" },
+        { "data-slot": "navbar-link" },
       ),
     )
 
@@ -892,8 +883,11 @@ describe("createNavIndicatorController", () => {
       height: 36,
     })
 
-    // Temporarily retains [data-slot="responsive-header-nav-link"] during expand window.
-    list.dispatch("pointerover", { pointerType: "mouse", target: legacyLink })
+    // Moves to enabled [data-slot="navbar-link"] on pointerover.
+    list.dispatch("pointerover", {
+      pointerType: "mouse",
+      target: secondNavbarLink,
+    })
     expect(controller.getSnapshot()).toMatchObject({
       visible: true,
       reason: "pointer",

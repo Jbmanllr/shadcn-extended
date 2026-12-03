@@ -57,10 +57,8 @@ describe("Vite dev harness showcase", () => {
         .toBeVisible()
     }
     expect(
-      document.querySelector(
-        '[aria-labelledby="demo-responsive-header-heading"]',
-      ),
-    ).toBeNull()
+      document.querySelectorAll('section[aria-labelledby^="demo-"]'),
+    ).toHaveLength(ALL_DEMO_REGIONS.length)
 
     const baseAxe = await runAxe(document.body)
     expect(baseAxe.violations).toEqual([])
@@ -199,8 +197,8 @@ describe("Vite dev harness showcase", () => {
     await page.viewport(1280, 900)
     const view = await render(<App />)
 
-    // Legacy hash must not activate any removed header playground route.
-    window.location.hash = "#playground/responsive-header"
+    // Unknown playground hash must fall back to the main showcase route.
+    window.location.hash = "#playground/unknown"
     await expect
       .element(page.getByRole("heading", { name: "shadcn-extended" }))
       .toBeVisible()

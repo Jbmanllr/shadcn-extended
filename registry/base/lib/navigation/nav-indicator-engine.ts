@@ -87,7 +87,7 @@ export const IDLE_NAV_INDICATOR_STATE: NavIndicatorState = Object.freeze({
 })
 
 export const DEFAULT_NAV_INDICATOR_ITEM_SELECTOR =
-  '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navbar-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="responsive-header-nav-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])'
+  '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navbar-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])'
 
 export const DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR =
   '[data-active]:not([data-active="false"]), [aria-current]:not([aria-current="false"])'
@@ -110,8 +110,7 @@ const ATTR_INSTANT = "data-indicator-instant"
 
 /**
  * Shared Tailwind v4 `::before` pseudo-element classes for native CSS/DOM
- * Nav Indicator rendering on `ResponsiveHeaderNavList` and
- * `ResponsiveNavigationMenuList`.
+ * Nav Indicator rendering on `NavbarList` and `ResponsiveNavigationMenuList`.
  *
  * Uses physical `left-0 top-0`, `translate3d`, and explicit `width`/`height`
  * (never `scaleX`/`scaleY`) for uniform LTR/RTL geometry and crisp border radius.
@@ -121,8 +120,8 @@ export const NAV_INDICATOR_PSEUDO_CLASS =
 
 /**
  * Shared Tailwind v4 element classes for custom Nav Indicator elements
- * (such as `<NavbarIndicator>` / `<ResponsiveHeaderNavIndicator>`), mirroring
- * `NAV_INDICATOR_PSEUDO_CLASS` geometry, transform, and scoped transitions.
+ * (such as `<NavbarIndicator>`), mirroring `NAV_INDICATOR_PSEUDO_CLASS`
+ * geometry, transform, and scoped transitions.
  */
 export const NAV_INDICATOR_ELEMENT_CLASS =
   "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-[transform,width,height,opacity] motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none forced-colors:border forced-colors:border-[Highlight]"
@@ -134,7 +133,7 @@ export const NAV_INDICATOR_ELEMENT_CLASS =
  * unaffected.
  */
 export const NAV_INDICATOR_TRIGGER_RESET_CLASS =
-  "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=navbar-link]:hover:bg-transparent **:data-[slot=navbar-link]:focus:bg-transparent **:data-[slot=navbar-link]:data-active:hover:bg-transparent **:data-[slot=navbar-link]:data-active:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:focus:bg-transparent"
+  "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=navbar-link]:hover:bg-transparent **:data-[slot=navbar-link]:focus:bg-transparent **:data-[slot=navbar-link]:data-active:hover:bg-transparent **:data-[slot=navbar-link]:data-active:focus:bg-transparent"
 
 /**
  * Measures an item's subpixel bounding box relative to `container`'s

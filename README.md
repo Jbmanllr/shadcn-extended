@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (62 registry items across Tiers 1–3: 22 public components, 6 public hooks, and 22 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (63 registry items across Tiers 1–3: 22 public UI components, 7 public hooks, and 22 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,14 +12,14 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 22 component demos plus fullscreen `ResponsiveHeader` playground):
+Run the interactive local dev showcase (all 22 component demos plus fullscreen `Navbar` playground):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (22 Public Components · 62 Registry Items)
+## Components (22 Public UI Components · 63 Registry Items)
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (15 items)
 
@@ -40,7 +40,7 @@ pnpm dev
 - [ResponsiveFacetedFilter](./docs/components/responsive-faceted-filter.md) (`responsive-faceted-filter`)
 - [ResponsiveFilters](./docs/components/responsive-filters.md) (`responsive-filters`)
 
-### Tier 3 — Specialized, Contextual, Header & Hybrid Touch Components (21 items)
+### Tier 3 — Specialized, Contextual, Navigation & Hybrid Touch Components (22 items)
 
 - [HybridTooltip & HybridActionTooltip](./docs/components/hybrid-tooltip.md) (`hybrid-tooltip`)
 - [ResponsiveAlertDialog](./docs/components/responsive-alert-dialog.md) (`responsive-alert-dialog`)
@@ -50,10 +50,9 @@ pnpm dev
 - [ResponsiveMenubar](./docs/components/responsive-menubar.md) (`responsive-menubar`)
 - [ResponsiveActionBar](./docs/components/responsive-action-bar.md) (`responsive-action-bar`)
 - [ResponsiveInspector](./docs/components/responsive-inspector.md) (`responsive-inspector`)
-- [Navbar](./docs/components/navbar.md) (`navbar`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
-- [ResponsiveHeader, useScrollState & useNavIndicator](./docs/components/responsive-header.md) (`responsive-header`, `responsive-header-demo`, `use-scroll-state`, `use-nav-indicator`, `header-retraction-lock-context`)
+- [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](./docs/components/navbar.md) (`navbar`, `navbar-demo`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 
-### Public Hooks (6 hooks)
+### Public Hooks (7 hooks)
 
 - `use-responsive-surface` (Tier 1)
 - `use-input-capability` (Tier 1)
@@ -61,6 +60,7 @@ pnpm dev
 - `use-virtual-facet-list` (Tier 2)
 - `use-scroll-state` (Tier 3)
 - `use-nav-indicator` (Tier 3)
+- `use-virtual-keyboard` (Tier 3)
 
 ## Documentation & Agent Discovery
 
@@ -76,6 +76,7 @@ pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registr
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
+pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures
 pnpm verify:cli:multi-style  # base-nova + base-vega multi-style verification
 ```

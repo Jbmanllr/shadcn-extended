@@ -1,9 +1,9 @@
 # ADR-0010: ResponsiveHeader Zero-CLS Morphing Shell, Leaf Boundaries, and Host-Wrapping Exceptions
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)
 - **Date:** 2026-12-03
 - **Source:** [Issue #117](https://github.com/Jbmanllr/shadcn-extended/issues/117), [Issue #124](https://github.com/Jbmanllr/shadcn-extended/issues/124)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md), [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)
 
 ## Context
 

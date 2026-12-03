@@ -141,10 +141,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
-  "header-retraction-lock-context": {
-    forbidAllRegistryDeps: true,
-    forbidAllNonReactPackages: true,
-  },
   "use-scroll-state": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
@@ -164,21 +160,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "sidebar",
       "navigation-menu",
       "accordion",
-      "responsive-overlay",
-      "responsive-action-sheet",
-      "responsive-navigation-menu",
-      "use-input-capability",
-    ],
-    forbiddenTransitivePackages: [
-      ...ICON_LIBRARY_PACKAGES,
-      ...FORBIDDEN_PACKAGES,
-    ],
-  },
-  "responsive-header": {
-    forbiddenTransitiveRegistryDeps: [
-      "drawer",
-      "sheet",
-      "navigation-menu",
       "responsive-overlay",
       "responsive-action-sheet",
       "responsive-navigation-menu",
@@ -210,7 +191,6 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "navbar",
-      "responsive-header",
       "use-scroll-state",
       "use-virtual-keyboard",
     ],
