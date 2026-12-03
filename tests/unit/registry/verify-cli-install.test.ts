@@ -10,6 +10,9 @@ import {
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
   PRECUSTOMIZED_HOST_PRIMITIVES,
+  buildIsolatedCapabilityFixtures,
+  buildResponsiveHeaderNavigationMenuSmokeSource,
+  buildResponsiveHeaderSmokeSource,
   collectTargetRegistryItems,
   createFixtureConfig,
   findUnrewrittenAliasImports,
@@ -46,13 +49,14 @@ describe("verify-cli-install helpers", () => {
         "responsive-action-bar",
         "responsive-alert-dialog",
         "responsive-breadcrumb",
+        "responsive-header",
         "responsive-hover-card",
         "responsive-inspector",
         "responsive-menubar",
         "responsive-navigation-menu",
       ]),
     )
-    expect(targets.overlays).toHaveLength(21)
+    expect(targets.overlays).toHaveLength(22)
     expect(targets.overlays).not.toContain("responsive-overlay")
     expect(targets.overlays).not.toContain("responsive-action-sheet")
     expect(targets.overlays).not.toContain("responsive-picker-frame")
@@ -62,7 +66,9 @@ describe("verify-cli-install helpers", () => {
     expect(targets.hooks).toEqual([
       "use-async-facet-items",
       "use-input-capability",
+      "use-nav-indicator",
       "use-responsive-surface",
+      "use-scroll-state",
       "use-virtual-facet-list",
     ])
     expect(targets.demos).toEqual(
@@ -87,20 +93,21 @@ describe("verify-cli-install helpers", () => {
         "responsive-action-bar-demo",
         "responsive-alert-dialog-demo",
         "responsive-breadcrumb-demo",
+        "responsive-header-demo",
         "responsive-hover-card-demo",
         "responsive-inspector-demo",
         "responsive-menubar-demo",
         "responsive-navigation-menu-demo",
       ]),
     )
-    expect(targets.demos).toHaveLength(21)
+    expect(targets.demos).toHaveLength(22)
 
     expect(targets.allTargetNames).toEqual([
       ...targets.overlays,
       ...targets.hooks,
       ...targets.demos,
     ])
-    expect(targets.allTargetNames).toHaveLength(46)
+    expect(targets.allTargetNames).toHaveLength(50)
   })
 
   it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {
@@ -112,23 +119,28 @@ describe("verify-cli-install helpers", () => {
       "responsive-action-bar",
       "responsive-alert-dialog",
       "responsive-breadcrumb",
+      "responsive-header",
       "responsive-hover-card",
       "responsive-inspector",
       "responsive-menubar",
       "responsive-navigation-menu",
     ])
-    expect(tier3Targets.hooks).toEqual([])
+    expect(tier3Targets.hooks).toEqual([
+      "use-nav-indicator",
+      "use-scroll-state",
+    ])
     expect(tier3Targets.demos).toEqual([
       "hybrid-tooltip-demo",
       "responsive-action-bar-demo",
       "responsive-alert-dialog-demo",
       "responsive-breadcrumb-demo",
+      "responsive-header-demo",
       "responsive-hover-card-demo",
       "responsive-inspector-demo",
       "responsive-menubar-demo",
       "responsive-navigation-menu-demo",
     ])
-    expect(tier3Targets.allTargetNames).toHaveLength(16)
+    expect(tier3Targets.allTargetNames).toHaveLength(20)
 
     expect(parseVerifyCliArgs([])).toEqual({ mode: "t2", tier: undefined })
     expect(parseVerifyCliArgs(["--multi-style", "--tier", "3"])).toEqual({
@@ -500,5 +512,313 @@ describe("verify-cli-install helpers", () => {
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true })
     }
+  })
+
+  it("enforces built-artifact capability isolation for use-scroll-state, use-nav-indicator, responsive-header, and tightened responsive-navigation-menu", () => {
+    const tmpDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "shadcn-extended-built-header-isolation-"),
+    )
+    try {
+      const writeItem = (name: string, payload: Record<string, unknown>) => {
+        fs.writeFileSync(
+          path.join(tmpDir, `${name}.json`),
+          JSON.stringify(payload),
+          "utf8",
+        )
+      }
+
+      writeItem("header-retraction-lock-context", {
+        name: "header-retraction-lock-context",
+        type: "registry:lib",
+        dependencies: [],
+        registryDependencies: [],
+        files: [
+          {
+            path: "lib/header-retraction-lock-context.ts",
+            content: 'import { createContext } from "react"\n',
+          },
+        ],
+      })
+      writeItem("use-scroll-state", {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [
+          {
+            path: "hooks/use-scroll-state.ts",
+            content: 'import { useSyncExternalStore } from "react"\n',
+          },
+        ],
+      })
+      writeItem("use-nav-indicator", {
+        name: "use-nav-indicator",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [
+          {
+            path: "hooks/use-nav-indicator.ts",
+            content: 'import { useEffect } from "react"\n',
+          },
+        ],
+      })
+      writeItem("responsive-engine", {
+        name: "responsive-engine",
+        type: "registry:lib",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      })
+      writeItem("use-responsive-surface", {
+        name: "use-responsive-surface",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [
+          "http://127.0.0.1:4321/r/responsive-engine.json",
+        ],
+        files: [],
+      })
+      writeItem("responsive-header", {
+        name: "responsive-header",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn"],
+        registryDependencies: [
+          "http://127.0.0.1:4321/r/responsive-engine.json",
+          "http://127.0.0.1:4321/r/use-responsive-surface.json",
+          "http://127.0.0.1:4321/r/use-scroll-state.json",
+          "http://127.0.0.1:4321/r/header-retraction-lock-context.json",
+          "http://127.0.0.1:4321/r/use-nav-indicator.json",
+        ],
+        files: [
+          {
+            path: "ui/responsive-header.tsx",
+            content:
+              'import { useRender } from "@base-ui/react/use-render"\nimport { cn } from "cn"\n',
+          },
+        ],
+      })
+      writeItem("responsive-navigation-menu", {
+        name: "responsive-navigation-menu",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn", "lucide-react"],
+        registryDependencies: [
+          "navigation-menu",
+          "accordion",
+          "drawer",
+          "sheet",
+          "http://127.0.0.1:4321/r/responsive-engine.json",
+          "http://127.0.0.1:4321/r/header-retraction-lock-context.json",
+          "http://127.0.0.1:4321/r/use-nav-indicator.json",
+        ],
+        files: [],
+      })
+
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).not.toThrow()
+
+      // Poison use-scroll-state with a registry dependency.
+      writeItem("use-scroll-state", {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [
+          "http://127.0.0.1:4321/r/responsive-header.json",
+        ],
+        files: [],
+      })
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /use-scroll-state.*responsive-header/,
+      )
+
+      // Restore use-scroll-state and poison use-nav-indicator with @base-ui/react.
+      writeItem("use-scroll-state", {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      })
+      writeItem("use-nav-indicator", {
+        name: "use-nav-indicator",
+        type: "registry:hook",
+        dependencies: ["@base-ui/react"],
+        registryDependencies: [],
+        files: [],
+      })
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /use-nav-indicator.*@base-ui\/react/,
+      )
+
+      // Restore use-nav-indicator and poison responsive-header with drawer + icon package.
+      writeItem("use-nav-indicator", {
+        name: "use-nav-indicator",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      })
+      writeItem("responsive-header", {
+        name: "responsive-header",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn", "lucide-react"],
+        registryDependencies: ["drawer"],
+        files: [],
+      })
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /responsive-header.*drawer/,
+      )
+
+      // Restore responsive-header and poison responsive-navigation-menu with use-scroll-state.
+      writeItem("responsive-header", {
+        name: "responsive-header",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn"],
+        registryDependencies: [
+          "http://127.0.0.1:4321/r/use-scroll-state.json",
+          "http://127.0.0.1:4321/r/header-retraction-lock-context.json",
+          "http://127.0.0.1:4321/r/use-nav-indicator.json",
+        ],
+        files: [],
+      })
+      writeItem("responsive-navigation-menu", {
+        name: "responsive-navigation-menu",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn", "lucide-react"],
+        registryDependencies: ["http://127.0.0.1:4321/r/use-scroll-state.json"],
+        files: [],
+      })
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /responsive-navigation-menu.*use-scroll-state/,
+      )
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
+
+  it("plans isolated and combined header/scroll/nav-indicator capability fixtures across @/, ~/, and base-nova/base-vega", () => {
+    const targets = {
+      overlays: ["responsive-header", "responsive-navigation-menu"],
+      hooks: ["use-nav-indicator", "use-scroll-state"],
+      demos: ["responsive-header-demo", "responsive-navigation-menu-demo"],
+      allTargetNames: [
+        "responsive-header",
+        "responsive-navigation-menu",
+        "use-nav-indicator",
+        "use-scroll-state",
+        "responsive-header-demo",
+        "responsive-navigation-menu-demo",
+      ],
+    }
+
+    const t2Fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+    })
+    const t2ByName = new Map(
+      t2Fixtures.map((fixture) => [fixture.name, fixture]),
+    )
+
+    for (const hookName of ["use-scroll-state", "use-nav-indicator"] as const) {
+      for (const aliasMode of ["standard", "tilde"] as const) {
+        const spec = t2ByName.get(`${hookName}-${aliasMode}`)
+        expect(spec, `Missing ${hookName}-${aliasMode} fixture`).toBeDefined()
+        expect(spec?.itemName).toBe(hookName)
+        expect(spec?.itemKind).toBe("hook")
+        expect(spec?.aliasMode).toBe(aliasMode)
+        expect(spec?.includeBaseShadcnDeps).toBe(false)
+        expect(spec?.forbiddenBasenames).toContain("utils.ts")
+        expect(spec?.forbiddenBasenames).toContain("responsive-header.tsx")
+        expect(spec?.forbidPackageJsonDeps).toEqual(
+          expect.arrayContaining(["@base-ui/react", "cn", "lucide-react"]),
+        )
+      }
+    }
+
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const headerSpec = t2ByName.get(`responsive-header-${aliasMode}`)
+      expect(headerSpec).toBeDefined()
+      expect(headerSpec?.itemName).toBe("responsive-header")
+      expect(headerSpec?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "drawer.tsx",
+          "sheet.tsx",
+          "navigation-menu.tsx",
+          "responsive-overlay.tsx",
+          "responsive-action-sheet.tsx",
+          "responsive-navigation-menu.tsx",
+          "use-input-capability.ts",
+        ]),
+      )
+      expect(headerSpec?.forbidPackageJsonDeps).toEqual(
+        expect.arrayContaining(["lucide-react", "motion", "framer-motion"]),
+      )
+      expect(headerSpec?.smokeSourceFactory).toBe(
+        buildResponsiveHeaderSmokeSource,
+      )
+    }
+
+    expect(
+      t2ByName.get("responsive-header-nav-menu-base-nova-standard")?.itemNames,
+    ).toEqual(["responsive-header", "responsive-navigation-menu"])
+    expect(
+      t2ByName.get("responsive-header-nav-menu-base-nova-tilde")?.aliasMode,
+    ).toBe("tilde")
+    expect(
+      t2ByName.get("responsive-header-nav-menu-base-vega-standard")?.style,
+    ).toBe("base-vega")
+
+    const multiStyleFixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "multi-style",
+    })
+    expect(multiStyleFixtures.map((f) => [f.name, f.style])).toEqual([
+      ["responsive-header-nav-menu-multi-style-base-nova", "base-nova"],
+      ["responsive-header-nav-menu-multi-style-base-vega", "base-vega"],
+    ])
+    for (const fixture of multiStyleFixtures) {
+      expect(fixture.itemNames).toEqual([
+        "responsive-header",
+        "responsive-navigation-menu",
+      ])
+      expect(fixture.smokeSourceFactory).toBe(
+        buildResponsiveHeaderNavigationMenuSmokeSource,
+      )
+    }
+
+    // Smoke JSX fixtures use only canonical spec #117 exports and honor ~/ aliases with zero @/ leaks.
+    const tildeConfig = createFixtureConfig({
+      style: "base-vega",
+      aliasMode: "tilde",
+    }).componentsJson
+    const headerSmoke = buildResponsiveHeaderSmokeSource(tildeConfig)
+    expect(headerSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/responsive-header"`,
+    )
+    expect(headerSmoke).not.toContain("@/")
+    for (const exportName of [
+      "ResponsiveHeaderProvider",
+      "ResponsiveHeader",
+      "ResponsiveHeaderBar",
+      "ResponsiveHeaderBrand",
+      "ResponsiveHeaderNav",
+      "ResponsiveHeaderNavList",
+      "ResponsiveHeaderNavItem",
+      "ResponsiveHeaderNavLink",
+      "ResponsiveHeaderActions",
+      "ResponsiveHeaderInset",
+    ]) {
+      expect(headerSmoke).toContain(exportName)
+    }
+
+    const combinedSmoke =
+      buildResponsiveHeaderNavigationMenuSmokeSource(tildeConfig)
+    expect(combinedSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/responsive-header"`,
+    )
+    expect(combinedSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/responsive-navigation-menu"`,
+    )
+    expect(combinedSmoke).toContain("<ResponsiveNavigationMenuList indicator>")
+    expect(combinedSmoke).not.toContain("@/")
   })
 })

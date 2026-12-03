@@ -119,7 +119,72 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
+const ALLOWED_REACT_PACKAGES = ["react", "react-dom"]
+
+function isInternalAliasOrRelativeSpecifier(specifier) {
+  return (
+    specifier.startsWith("@/") ||
+    specifier.startsWith("./") ||
+    specifier.startsWith("../")
+  )
+}
+
+function isAllowedReactPackage(specifier) {
+  return ALLOWED_REACT_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+}
+
 const TIER3_CAPABILITY_ISOLATION_RULES = {
+  "header-retraction-lock-context": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  "use-scroll-state": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "navigation-menu",
+      "responsive-navigation-menu",
+      "responsive-header",
+      "use-nav-indicator",
+      "header-retraction-lock-context",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
+  "use-nav-indicator": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "navigation-menu",
+      "responsive-navigation-menu",
+      "responsive-header",
+      "use-scroll-state",
+      "header-retraction-lock-context",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
+  "responsive-header": {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "navigation-menu",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "responsive-navigation-menu",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      "@radix-ui/",
+      "vaul",
+      "cmdk",
+      "motion",
+      "framer-motion",
+    ],
+  },
   "hybrid-tooltip": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -138,7 +203,11 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbiddenDirectPackages: ICON_LIBRARY_PACKAGES,
   },
   "responsive-navigation-menu": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-header",
+      "use-scroll-state",
+    ],
   },
   "responsive-menubar": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
@@ -310,6 +379,27 @@ export function validateCapabilityIsolation(
     }
 
     const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir)
+
+    if (rule.forbidAllRegistryDeps) {
+      for (const depName of graph.registryDependencies) {
+        errors.push(
+          `Capability isolation violation: "${itemName}" forbids all registry dependencies (found "${depName}")`,
+        )
+      }
+    }
+
+    if (rule.forbidAllNonReactPackages) {
+      for (const dep of graph.transitiveDependencies) {
+        if (
+          !isInternalAliasOrRelativeSpecifier(dep) &&
+          !isAllowedReactPackage(dep)
+        ) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" forbids non-React package "${dep}"`,
+          )
+        }
+      }
+    }
 
     for (const forbiddenRegDep of rule.forbiddenTransitiveRegistryDeps ?? []) {
       if (graph.registryDependencies.has(forbiddenRegDep)) {

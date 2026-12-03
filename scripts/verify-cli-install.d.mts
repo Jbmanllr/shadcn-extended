@@ -81,7 +81,8 @@ export function verifyBuiltCapabilityIsolation(builtDir: string): number
 
 export interface VerifyIsolatedCapabilityInstallOptions {
   readonly name: string
-  readonly itemName: string
+  readonly itemName?: string | undefined
+  readonly itemNames?: readonly string[] | undefined
   readonly itemKind?: "ui" | "hook" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
@@ -92,8 +93,30 @@ export interface VerifyIsolatedCapabilityInstallOptions {
   readonly forbiddenBasenames: readonly string[]
   readonly forbidIconImportsInBasenames?: readonly string[] | undefined
   readonly forbidPackageJsonDeps?: readonly string[] | undefined
+  readonly includeBaseShadcnDeps?: boolean | undefined
   readonly installHostIconLibraryForTypecheck?: boolean | undefined
+  readonly smokeSourceFactory?:
+    ((componentsJson: FixtureConfig["componentsJson"]) => string) | undefined
 }
+
+export type IsolatedCapabilityFixtureSpec = Omit<
+  VerifyIsolatedCapabilityInstallOptions,
+  "urlPrefix" | "shadcnBin" | "tscBin"
+>
+
+export function buildResponsiveHeaderSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildResponsiveHeaderNavigationMenuSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildIsolatedCapabilityFixtures(options: {
+  readonly targets: TargetRegistryItems
+  readonly mode: "t2" | "multi-style"
+  readonly authoredBasenames?: readonly string[] | undefined
+}): IsolatedCapabilityFixtureSpec[]
 
 export function verifyIsolatedCapabilityInstall(
   options: VerifyIsolatedCapabilityInstallOptions,

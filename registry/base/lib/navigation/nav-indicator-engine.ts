@@ -1,0 +1,764 @@
+export interface NavIndicatorRect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export type NavIndicatorReason =
+  "pointer" | "focus" | "popup" | "active" | "idle"
+
+export interface NavIndicatorState {
+  readonly visible: boolean
+  readonly instant: boolean
+  readonly rect: NavIndicatorRect | null
+  readonly reason: NavIndicatorReason
+}
+
+export type NavIndicatorActivePolicy = "separate" | "rest" | "none"
+
+export interface NavIndicatorStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => NavIndicatorState
+  readonly getServerSnapshot: () => NavIndicatorState
+}
+
+export interface NavIndicatorSyncOptions {
+  readonly instant?: boolean | undefined
+}
+
+export interface NavIndicatorController extends NavIndicatorStore {
+  readonly sync: (options?: NavIndicatorSyncOptions) => void
+  readonly hide: () => void
+  readonly destroy: () => void
+}
+
+export interface NavIndicatorControllerOptions {
+  readonly listElement: HTMLElement
+  readonly measureContainer?: HTMLElement | null | undefined
+  readonly itemSelector?: string | undefined
+  readonly activeSelector?: string | undefined
+  readonly activePolicy?: NavIndicatorActivePolicy | undefined
+  readonly writeCssVars?: boolean | undefined
+  readonly onIndicatorChange?: ((state: NavIndicatorState) => void) | undefined
+}
+
+export interface MeasurableRect {
+  readonly left: number
+  readonly top: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface MeasurableContainer {
+  readonly getBoundingClientRect: () => MeasurableRect
+  readonly clientLeft: number
+  readonly clientTop: number
+  readonly scrollLeft: number
+  readonly scrollTop: number
+}
+
+export interface MeasurableItem {
+  readonly getBoundingClientRect: () => MeasurableRect
+}
+
+export interface NavIndicatorCandidates<TItem = HTMLElement> {
+  readonly pointerItem: TItem | null
+  readonly focusItem: TItem | null
+  readonly popupItem: TItem | null
+  readonly activeItem: TItem | null
+  readonly activePolicy: NavIndicatorActivePolicy
+}
+
+export interface NavIndicatorTarget<TItem = HTMLElement> {
+  readonly item: TItem | null
+  readonly reason: NavIndicatorReason
+}
+
+/**
+ * Deterministic frozen idle snapshot used for SSR, disabled state, and initial
+ * pre-interaction mounts.
+ */
+export const IDLE_NAV_INDICATOR_STATE: NavIndicatorState = Object.freeze({
+  visible: false,
+  instant: false,
+  rect: null,
+  reason: "idle",
+})
+
+export const DEFAULT_NAV_INDICATOR_ITEM_SELECTOR =
+  '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="responsive-header-nav-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])'
+
+export const DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR =
+  '[data-active]:not([data-active="false"]), [aria-current]:not([aria-current="false"])'
+
+const POPUP_OPEN_SELECTOR = '[data-popup-open]:not([data-popup-open="false"])'
+
+const MUTATION_ATTRIBUTE_FILTER = [
+  "data-popup-open",
+  "data-active",
+  "aria-current",
+]
+
+const CSS_VAR_X = "--nav-indicator-x"
+const CSS_VAR_Y = "--nav-indicator-y"
+const CSS_VAR_W = "--nav-indicator-w"
+const CSS_VAR_H = "--nav-indicator-h"
+const ATTR_VISIBLE = "data-indicator-visible"
+const ATTR_INSTANT = "data-indicator-instant"
+
+/**
+ * Shared Tailwind v4 `::before` pseudo-element classes for native CSS/DOM
+ * Nav Indicator rendering on `ResponsiveHeaderNavList` and
+ * `ResponsiveNavigationMenuList`.
+ *
+ * Uses physical `left-0 top-0`, `translate3d`, and explicit `width`/`height`
+ * (never `scaleX`/`scaleY`) for uniform LTR/RTL geometry and crisp border radius.
+ */
+export const NAV_INDICATOR_PSEUDO_CLASS =
+  "relative isolate before:pointer-events-none before:absolute before:top-0 before:left-0 before:-z-1 before:h-(--nav-indicator-h,0px) before:w-(--nav-indicator-w,0px) before:rounded-lg before:bg-muted before:opacity-0 before:content-[''] before:[transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:before:transition-[transform,width,height,opacity] motion-safe:before:duration-200 motion-safe:before:ease-out data-[indicator-visible]:before:opacity-100 motion-safe:data-[indicator-instant]:before:transition-opacity motion-reduce:before:transition-none"
+
+/**
+ * Scoped hover/focus/popup-open background reset for top-level navigation
+ * triggers and links when a Nav Indicator is active on the list container.
+ * Portaled `NavigationMenuContent` links sit outside the `<ul>` and remain
+ * unaffected.
+ */
+export const NAV_INDICATOR_TRIGGER_RESET_CLASS =
+  "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:focus:bg-transparent"
+
+/**
+ * Measures an item's subpixel bounding box relative to `container`'s
+ * padding-box (`clientLeft`/`clientTop` subtracted, `scrollLeft`/`scrollTop`
+ * added). Returns `null` when the item has zero width or height.
+ */
+export function measureNavIndicatorRect(
+  item: MeasurableItem,
+  container: MeasurableContainer,
+): NavIndicatorRect | null {
+  const itemRect = item.getBoundingClientRect()
+  if (itemRect.width <= 0 || itemRect.height <= 0) {
+    return null
+  }
+  const containerRect = container.getBoundingClientRect()
+  const rawX =
+    itemRect.left -
+    containerRect.left -
+    container.clientLeft +
+    container.scrollLeft
+  const rawY =
+    itemRect.top - containerRect.top - container.clientTop + container.scrollTop
+
+  return Object.freeze({
+    x: rawX === 0 ? 0 : rawX,
+    y: rawY === 0 ? 0 : rawY,
+    width: itemRect.width,
+    height: itemRect.height,
+  })
+}
+
+/**
+ * Resolves the active Nav Indicator target according to strict priority:
+ * `"pointer"` -> `"focus"` -> `"popup"` -> `"active"` (when `activePolicy === "rest"`) -> `"idle"`.
+ */
+export function resolveNavIndicatorTarget<TItem>(
+  candidates: NavIndicatorCandidates<TItem>,
+): NavIndicatorTarget<TItem> {
+  if (candidates.pointerItem !== null) {
+    return { item: candidates.pointerItem, reason: "pointer" }
+  }
+  if (candidates.focusItem !== null) {
+    return { item: candidates.focusItem, reason: "focus" }
+  }
+  if (candidates.popupItem !== null) {
+    return { item: candidates.popupItem, reason: "popup" }
+  }
+  if (candidates.activePolicy === "rest" && candidates.activeItem !== null) {
+    return { item: candidates.activeItem, reason: "active" }
+  }
+  return { item: null, reason: "idle" }
+}
+
+function rectsEqual(
+  a: NavIndicatorRect | null,
+  b: NavIndicatorRect | null,
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (a === null || b === null) {
+    return false
+  }
+  return (
+    a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+  )
+}
+
+function statesEqual(a: NavIndicatorState, b: NavIndicatorState): boolean {
+  return (
+    a.visible === b.visible &&
+    a.instant === b.instant &&
+    a.reason === b.reason &&
+    rectsEqual(a.rect, b.rect)
+  )
+}
+
+function isFocusVisibleElement(element: HTMLElement): boolean {
+  try {
+    return element.matches(":focus-visible")
+  } catch {
+    return false
+  }
+}
+
+function resolveNavItem(
+  target: EventTarget | null,
+  listElement: HTMLElement,
+  itemSelector: string,
+): HTMLElement | null {
+  if (typeof Element === "undefined" || !(target instanceof Element)) {
+    return null
+  }
+  const matched = target.closest(itemSelector)
+  if (
+    typeof HTMLElement === "undefined" ||
+    !(matched instanceof HTMLElement) ||
+    matched === listElement ||
+    !listElement.contains(matched)
+  ) {
+    return null
+  }
+  return matched
+}
+
+function findPopupOpenItem(
+  listElement: HTMLElement,
+  itemSelector: string,
+): HTMLElement | null {
+  const candidates = listElement.querySelectorAll(POPUP_OPEN_SELECTOR)
+  for (const candidate of candidates) {
+    if (
+      typeof HTMLElement === "undefined" ||
+      !(candidate instanceof HTMLElement)
+    ) {
+      continue
+    }
+    if (candidate.matches(itemSelector)) {
+      return candidate
+    }
+    const closest = candidate.closest(itemSelector)
+    if (
+      closest instanceof HTMLElement &&
+      closest !== listElement &&
+      listElement.contains(closest)
+    ) {
+      return closest
+    }
+  }
+  return null
+}
+
+function findActiveItem(
+  listElement: HTMLElement,
+  itemSelector: string,
+  activeSelector: string,
+): HTMLElement | null {
+  const candidates = listElement.querySelectorAll(activeSelector)
+  for (const candidate of candidates) {
+    if (
+      typeof HTMLElement === "undefined" ||
+      !(candidate instanceof HTMLElement)
+    ) {
+      continue
+    }
+    if (candidate.matches(itemSelector)) {
+      return candidate
+    }
+    const nested = candidate.querySelector(itemSelector)
+    if (
+      nested instanceof HTMLElement &&
+      nested !== listElement &&
+      listElement.contains(nested)
+    ) {
+      return nested
+    }
+  }
+  return null
+}
+
+function getServerSnapshot(): NavIndicatorState {
+  return IDLE_NAV_INDICATOR_STATE
+}
+
+/**
+ * Pure DOM measurement and state controller for a native CSS/DOM Nav Indicator.
+ * Manages pointer/focus/popup/active priority resolution, CSS custom property
+ * writes, first-appearance & resize `data-indicator-instant` double-rAF clearing,
+ * `ResizeObserver`, cancelable `document.fonts.ready`, targeted `MutationObserver`,
+ * and `useSyncExternalStore`-compatible subscriptions.
+ */
+export function createNavIndicatorController(
+  options: NavIndicatorControllerOptions,
+): NavIndicatorController {
+  const {
+    listElement,
+    measureContainer,
+    itemSelector = DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
+    activeSelector = DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR,
+    activePolicy = "separate",
+    writeCssVars = true,
+    onIndicatorChange,
+  } = options
+
+  const measureElement = measureContainer ?? listElement
+  const listeners = new Set<() => void>()
+
+  let destroyed = false
+  let pointerItem: HTMLElement | null = null
+  let focusItem: HTMLElement | null = null
+  let currentTargetItem: HTMLElement | null = null
+  let observedItem: HTMLElement | null = null
+  let state: NavIndicatorState = IDLE_NAV_INDICATOR_STATE
+
+  let lastCssX: string | null = null
+  let lastCssY: string | null = null
+  let lastCssW: string | null = null
+  let lastCssH: string | null = null
+  let wroteDomState = false
+
+  let raf1: number | null = null
+  let raf2: number | null = null
+
+  function cancelPendingInstantClear(): void {
+    if (raf1 !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(raf1)
+    }
+    if (raf2 !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(raf2)
+    }
+    raf1 = null
+    raf2 = null
+  }
+
+  function emitState(nextState: NavIndicatorState): void {
+    if (statesEqual(state, nextState)) {
+      return
+    }
+    state = nextState
+    onIndicatorChange?.(nextState)
+    for (const listener of [...listeners]) {
+      if (listeners.has(listener)) {
+        listener()
+      }
+    }
+  }
+
+  function applyDomRect(rect: NavIndicatorRect): void {
+    if (!writeCssVars) {
+      return
+    }
+    const nextX = `${rect.x}px`
+    const nextY = `${rect.y}px`
+    const nextW = `${rect.width}px`
+    const nextH = `${rect.height}px`
+
+    if (lastCssX !== nextX) {
+      measureElement.style.setProperty(CSS_VAR_X, nextX)
+      lastCssX = nextX
+    }
+    if (lastCssY !== nextY) {
+      measureElement.style.setProperty(CSS_VAR_Y, nextY)
+      lastCssY = nextY
+    }
+    if (lastCssW !== nextW) {
+      measureElement.style.setProperty(CSS_VAR_W, nextW)
+      lastCssW = nextW
+    }
+    if (lastCssH !== nextH) {
+      measureElement.style.setProperty(CSS_VAR_H, nextH)
+      lastCssH = nextH
+    }
+    wroteDomState = true
+  }
+
+  function applyDomAttributes(visible: boolean, instant: boolean): void {
+    if (!writeCssVars) {
+      return
+    }
+    if (instant) {
+      if (!measureElement.hasAttribute(ATTR_INSTANT)) {
+        measureElement.setAttribute(ATTR_INSTANT, "")
+      }
+      wroteDomState = true
+    } else if (measureElement.hasAttribute(ATTR_INSTANT)) {
+      measureElement.removeAttribute(ATTR_INSTANT)
+    }
+
+    if (visible) {
+      if (!measureElement.hasAttribute(ATTR_VISIBLE)) {
+        measureElement.setAttribute(ATTR_VISIBLE, "")
+      }
+      wroteDomState = true
+    } else if (measureElement.hasAttribute(ATTR_VISIBLE)) {
+      measureElement.removeAttribute(ATTR_VISIBLE)
+    }
+  }
+
+  function clearInstantAfterPaint(): void {
+    if (destroyed || !state.instant) {
+      return
+    }
+    if (writeCssVars && measureElement.hasAttribute(ATTR_INSTANT)) {
+      measureElement.removeAttribute(ATTR_INSTANT)
+    }
+    emitState(
+      Object.freeze({
+        visible: state.visible,
+        instant: false,
+        rect: state.rect,
+        reason: state.reason,
+      }),
+    )
+  }
+
+  function scheduleClearInstant(): void {
+    cancelPendingInstantClear()
+    if (typeof requestAnimationFrame !== "function") {
+      clearInstantAfterPaint()
+      return
+    }
+    raf1 = requestAnimationFrame(() => {
+      raf1 = null
+      if (destroyed) {
+        return
+      }
+      raf2 = requestAnimationFrame(() => {
+        raf2 = null
+        clearInstantAfterPaint()
+      })
+    })
+  }
+
+  function syncObservedItem(nextItem: HTMLElement | null): void {
+    if (resizeObserver === null || observedItem === nextItem) {
+      return
+    }
+    if (
+      observedItem !== null &&
+      observedItem !== listElement &&
+      observedItem !== measureElement
+    ) {
+      resizeObserver.unobserve(observedItem)
+    }
+    observedItem = nextItem
+    if (
+      observedItem !== null &&
+      observedItem !== listElement &&
+      observedItem !== measureElement
+    ) {
+      resizeObserver.observe(observedItem)
+    }
+  }
+
+  function transitionToIdle(): void {
+    cancelPendingInstantClear()
+    currentTargetItem = null
+    syncObservedItem(null)
+    applyDomAttributes(false, false)
+
+    // Hold the last measured rect (and CSS vars) during fade-out while signaling idle.
+    const nextState =
+      state.rect === null
+        ? IDLE_NAV_INDICATOR_STATE
+        : Object.freeze({
+            visible: false,
+            instant: false,
+            rect: state.rect,
+            reason: "idle" as const,
+          })
+    emitState(nextState)
+  }
+
+  function evaluate(forceInstant: boolean, onlyIfRectChanged = false): void {
+    if (destroyed) {
+      return
+    }
+
+    if (pointerItem !== null && !listElement.contains(pointerItem)) {
+      pointerItem = null
+    }
+    if (
+      focusItem !== null &&
+      (!listElement.contains(focusItem) || !isFocusVisibleElement(focusItem))
+    ) {
+      focusItem = null
+    }
+
+    const popupItem = findPopupOpenItem(listElement, itemSelector)
+    const activeItem =
+      activePolicy === "rest"
+        ? findActiveItem(listElement, itemSelector, activeSelector)
+        : null
+
+    const target = resolveNavIndicatorTarget({
+      pointerItem,
+      focusItem,
+      popupItem,
+      activeItem,
+      activePolicy,
+    })
+
+    if (target.item === null) {
+      transitionToIdle()
+      return
+    }
+
+    const rect = measureNavIndicatorRect(target.item, measureElement)
+    if (rect === null) {
+      transitionToIdle()
+      return
+    }
+
+    if (
+      onlyIfRectChanged &&
+      state.visible &&
+      currentTargetItem === target.item &&
+      state.reason === target.reason &&
+      rectsEqual(state.rect, rect)
+    ) {
+      return
+    }
+
+    const isFirstAppearance = !state.visible
+    const shouldBeInstant = isFirstAppearance || forceInstant
+
+    currentTargetItem = target.item
+    syncObservedItem(target.item)
+
+    if (shouldBeInstant) {
+      // Set data-indicator-instant BEFORE updating coordinates and visibility
+      // so the browser commits snapped geometry with opacity-only transition.
+      applyDomAttributes(state.visible, true)
+      applyDomRect(rect)
+      applyDomAttributes(true, true)
+      emitState(
+        Object.freeze({
+          visible: true,
+          instant: true,
+          rect,
+          reason: target.reason,
+        }),
+      )
+      scheduleClearInstant()
+    } else {
+      applyDomRect(rect)
+      applyDomAttributes(true, state.instant)
+      emitState(
+        Object.freeze({
+          visible: true,
+          instant: state.instant,
+          rect,
+          reason: target.reason,
+        }),
+      )
+    }
+  }
+
+  function handlePointerOver(event: PointerEvent): void {
+    if (event.pointerType === "touch") {
+      return
+    }
+    const item = resolveNavItem(event.target, listElement, itemSelector)
+    if (item === null) {
+      return
+    }
+    pointerItem = item
+    evaluate(false)
+  }
+
+  function handlePointerLeave(event: PointerEvent): void {
+    if (event.pointerType === "touch") {
+      return
+    }
+    if (pointerItem === null) {
+      return
+    }
+    pointerItem = null
+    evaluate(false)
+  }
+
+  function handlePointerCancel(): void {
+    if (pointerItem === null) {
+      return
+    }
+    pointerItem = null
+    evaluate(false)
+  }
+
+  function handleFocusIn(event: FocusEvent): void {
+    const item = resolveNavItem(event.target, listElement, itemSelector)
+    if (item !== null && isFocusVisibleElement(item)) {
+      focusItem = item
+    } else {
+      focusItem = null
+    }
+    evaluate(false)
+  }
+
+  function handleFocusOut(event: FocusEvent): void {
+    const nextTarget = event.relatedTarget
+    const staysInsideList =
+      typeof Node !== "undefined" &&
+      nextTarget instanceof Node &&
+      listElement.contains(nextTarget)
+
+    if (
+      !staysInsideList ||
+      resolveNavItem(nextTarget, listElement, itemSelector) === null
+    ) {
+      if (focusItem !== null) {
+        focusItem = null
+        evaluate(false)
+      }
+    }
+  }
+
+  const resizeObserver =
+    typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+          if (destroyed) {
+            return
+          }
+          if (state.visible) {
+            evaluate(true, true)
+          } else if (activePolicy === "rest") {
+            evaluate(true)
+          }
+        })
+      : null
+
+  if (resizeObserver !== null) {
+    resizeObserver.observe(listElement)
+    if (measureElement !== listElement) {
+      resizeObserver.observe(measureElement)
+    }
+  }
+
+  const mutationObserver =
+    typeof MutationObserver === "function"
+      ? new MutationObserver(() => {
+          if (destroyed) {
+            return
+          }
+          evaluate(false)
+        })
+      : null
+
+  if (mutationObserver !== null) {
+    mutationObserver.observe(listElement, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: MUTATION_ATTRIBUTE_FILTER,
+    })
+  }
+
+  listElement.addEventListener("pointerover", handlePointerOver)
+  listElement.addEventListener("pointerleave", handlePointerLeave)
+  listElement.addEventListener("pointercancel", handlePointerCancel)
+  listElement.addEventListener("focusin", handleFocusIn)
+  listElement.addEventListener("focusout", handleFocusOut)
+
+  if (typeof document !== "undefined") {
+    const activeEl = document.activeElement
+    if (activeEl !== null && listElement.contains(activeEl)) {
+      const focused = resolveNavItem(activeEl, listElement, itemSelector)
+      if (focused !== null && isFocusVisibleElement(focused)) {
+        focusItem = focused
+      }
+    }
+
+    const fontsReady = document.fonts?.ready
+    if (fontsReady && typeof fontsReady.then === "function") {
+      void fontsReady.then(
+        () => {
+          if (!destroyed && state.visible) {
+            evaluate(true, true)
+          }
+        },
+        () => {
+          // Ignore rejected font readiness promises in synthetic environments.
+        },
+      )
+    }
+  }
+
+  // Initial evaluation (e.g. activePolicy === "rest", already-open popup, or already focus-visible).
+  evaluate(true)
+
+  return {
+    sync(syncOptions?: NavIndicatorSyncOptions): void {
+      if (destroyed) {
+        return
+      }
+      evaluate(syncOptions?.instant ?? false)
+    },
+    hide(): void {
+      if (destroyed) {
+        return
+      }
+      pointerItem = null
+      focusItem = null
+      transitionToIdle()
+    },
+    subscribe(listener: () => void): () => void {
+      if (destroyed) {
+        return () => {}
+      }
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot(): NavIndicatorState {
+      return state
+    },
+    getServerSnapshot,
+    destroy(): void {
+      if (destroyed) {
+        return
+      }
+      destroyed = true
+      cancelPendingInstantClear()
+
+      listElement.removeEventListener("pointerover", handlePointerOver)
+      listElement.removeEventListener("pointerleave", handlePointerLeave)
+      listElement.removeEventListener("pointercancel", handlePointerCancel)
+      listElement.removeEventListener("focusin", handleFocusIn)
+      listElement.removeEventListener("focusout", handleFocusOut)
+
+      resizeObserver?.disconnect()
+      mutationObserver?.disconnect()
+      observedItem = null
+      currentTargetItem = null
+      pointerItem = null
+      focusItem = null
+
+      if (writeCssVars && wroteDomState) {
+        measureElement.style.removeProperty(CSS_VAR_X)
+        measureElement.style.removeProperty(CSS_VAR_Y)
+        measureElement.style.removeProperty(CSS_VAR_W)
+        measureElement.style.removeProperty(CSS_VAR_H)
+        measureElement.removeAttribute(ATTR_VISIBLE)
+        measureElement.removeAttribute(ATTR_INSTANT)
+      }
+
+      lastCssX = null
+      lastCssY = null
+      lastCssW = null
+      lastCssH = null
+      wroteDomState = false
+      listeners.clear()
+      state = IDLE_NAV_INDICATOR_STATE
+    },
+  }
+}

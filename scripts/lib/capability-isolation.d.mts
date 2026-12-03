@@ -18,6 +18,8 @@ export interface CapabilityIsolationRule {
   readonly forbiddenTransitiveRegistryTypes?: readonly string[] | undefined
   readonly forbiddenTransitivePackages?: readonly string[] | undefined
   readonly forbiddenDirectPackages?: readonly string[] | undefined
+  readonly forbidAllRegistryDeps?: boolean | undefined
+  readonly forbidAllNonReactPackages?: boolean | undefined
 }
 
 export interface TransitiveRegistryGraph {

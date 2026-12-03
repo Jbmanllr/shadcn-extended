@@ -1,8 +1,15 @@
-import { Fragment, useState, type ComponentType, type ReactNode } from "react"
+import {
+  Fragment,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type ReactNode,
+} from "react"
 
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardAction,
@@ -40,6 +47,7 @@ import { ResponsiveDialogDemo } from "../registry/base/examples/overlays/respons
 import { ResponsiveDropdownMenuDemo } from "../registry/base/examples/menus/responsive-dropdown-menu-demo"
 import { ResponsiveFacetedFilterDemo } from "../registry/base/examples/pickers/responsive-faceted-filter-demo"
 import { ResponsiveFiltersDemo } from "../registry/base/examples/pickers/responsive-filters-demo"
+import { ResponsiveHeaderDemo } from "../registry/base/examples/navigation/responsive-header-demo"
 import { ResponsiveHoverCardDemo } from "../registry/base/examples/overlays/responsive-hover-card-demo"
 import { ResponsiveInspectorDemo } from "../registry/base/examples/navigation/responsive-inspector-demo"
 import { ResponsiveMenubarDemo } from "../registry/base/examples/menus/responsive-menubar-demo"
@@ -48,6 +56,43 @@ import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/respon
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
+import { ResponsiveHeaderPlayground } from "./responsive-header-playground"
+
+type ShowcaseRoute = "showcase" | "playground-responsive-header"
+
+const RESPONSIVE_HEADER_PLAYGROUND_HASH = "#playground/responsive-header"
+
+function getShowcaseRouteSnapshot(): ShowcaseRoute {
+  if (typeof window === "undefined") {
+    return "showcase"
+  }
+  return window.location.hash === RESPONSIVE_HEADER_PLAYGROUND_HASH
+    ? "playground-responsive-header"
+    : "showcase"
+}
+
+function getShowcaseRouteServerSnapshot(): ShowcaseRoute {
+  return "showcase"
+}
+
+function subscribeShowcaseRoute(onStoreChange: () => void): () => void {
+  if (typeof window === "undefined") {
+    return () => {}
+  }
+  window.addEventListener("hashchange", onStoreChange)
+  return () => {
+    window.removeEventListener("hashchange", onStoreChange)
+  }
+}
+
+function setShowcaseHash(hash: string): void {
+  if (typeof window === "undefined") {
+    return
+  }
+  if (window.location.hash !== hash) {
+    window.location.hash = hash
+  }
+}
 
 interface ShowcasePreset<TId extends string = string> {
   readonly id: TId
@@ -119,6 +164,7 @@ interface DemoCatalogEntry {
   readonly description: string
   readonly surfaces: string
   readonly fullWidth?: boolean
+  readonly playgroundHash?: string
   readonly Demo: ComponentType
 }
 
@@ -321,6 +367,16 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         fullWidth: true,
         Demo: ResponsiveInspectorDemo,
       },
+      {
+        id: "demo-responsive-header",
+        title: "ResponsiveHeader",
+        description:
+          "Zero-CLS morphing header with 5 presets, Breakpoint × Scroll × Landmarks matrix, opt-in Header Density, native Nav Indicator, and automatic Retraction Lock with ResponsiveNavigationMenu.",
+        surfaces: "Header · Morph · Nav Indicator",
+        fullWidth: true,
+        playgroundHash: RESPONSIVE_HEADER_PLAYGROUND_HASH,
+        Demo: ResponsiveHeaderDemo,
+      },
     ],
   },
 ]
@@ -360,6 +416,7 @@ interface DemoCardProps {
   readonly description: string
   readonly surfaces: string
   readonly fullWidth?: boolean
+  readonly playgroundHash?: string
   readonly children: ReactNode
 }
 
@@ -369,6 +426,7 @@ function DemoCard({
   description,
   surfaces,
   fullWidth = false,
+  playgroundHash,
   children,
 }: DemoCardProps) {
   const headingId = `${id}-heading`
@@ -384,7 +442,21 @@ function DemoCard({
             <h3 id={headingId}>{title}</h3>
           </CardTitle>
           <CardAction>
-            <Badge variant="outline">{surfaces}</Badge>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {playgroundHash !== undefined ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setShowcaseHash(playgroundHash)
+                  }}
+                >
+                  Open Fullscreen Playground
+                </Button>
+              ) : null}
+              <Badge variant="outline">{surfaces}</Badge>
+            </div>
           </CardAction>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
@@ -399,8 +471,23 @@ function DemoCard({
 }
 
 export function App() {
+  const route = useSyncExternalStore(
+    subscribeShowcaseRoute,
+    getShowcaseRouteSnapshot,
+    getShowcaseRouteServerSnapshot,
+  )
   const [presetId, setPresetId] = useState<PresetId>("default")
   const activePreset = PRESET_BY_ID.get(presetId) ?? SHOWCASE_PRESETS[0]
+
+  if (route === "playground-responsive-header") {
+    return (
+      <ResponsiveHeaderPlayground
+        onBackToShowcase={() => {
+          setShowcaseHash("#showcase")
+        }}
+      />
+    )
+  }
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-6 p-6">
@@ -494,6 +581,7 @@ export function App() {
                         description,
                         surfaces,
                         fullWidth,
+                        playgroundHash,
                         Demo,
                       }) => (
                         <DemoCard
@@ -503,6 +591,7 @@ export function App() {
                           description={description}
                           surfaces={surfaces}
                           fullWidth={fullWidth}
+                          playgroundHash={playgroundHash}
                         >
                           <Demo />
                         </DemoCard>
