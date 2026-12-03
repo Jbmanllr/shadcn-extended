@@ -1,0 +1,20 @@
+{
+  "name": "header-retraction-lock-context",
+  "type": "registry:lib",
+  "title": "Header Retraction Lock Context",
+  "description": "Zero-dependency leaf React context exporting HeaderRetractionLockContext, createHeaderRetractionLockController, useHeaderRetractionLock, and useHeaderRetractionLockContext to coordinate re-entrant Retraction Lock holds and anchored popup positionMethod defaults without coupling headers to menus or overlays.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/lib/header-retraction-lock-context.ts",
+      "type": "registry:lib"
+    }
+  ],
+  "categories": ["responsive", "navigation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency leaf context shared between `ResponsiveHeader` and nested menus or overlays to coordinate re-entrant Retraction Lock holds and anchored popup `positionMethod` defaults.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

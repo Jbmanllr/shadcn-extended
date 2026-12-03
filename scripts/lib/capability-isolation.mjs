@@ -119,7 +119,25 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
+const ALLOWED_REACT_PACKAGES = ["react", "react-dom"]
+
+function isInternalAliasOrRelativeSpecifier(specifier) {
+  return (
+    specifier.startsWith("@/") ||
+    specifier.startsWith("./") ||
+    specifier.startsWith("../")
+  )
+}
+
+function isAllowedReactPackage(specifier) {
+  return ALLOWED_REACT_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
+}
+
 const TIER3_CAPABILITY_ISOLATION_RULES = {
+  "header-retraction-lock-context": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "hybrid-tooltip": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -310,6 +328,27 @@ export function validateCapabilityIsolation(
     }
 
     const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir)
+
+    if (rule.forbidAllRegistryDeps) {
+      for (const depName of graph.registryDependencies) {
+        errors.push(
+          `Capability isolation violation: "${itemName}" forbids all registry dependencies (found "${depName}")`,
+        )
+      }
+    }
+
+    if (rule.forbidAllNonReactPackages) {
+      for (const dep of graph.transitiveDependencies) {
+        if (
+          !isInternalAliasOrRelativeSpecifier(dep) &&
+          !isAllowedReactPackage(dep)
+        ) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" forbids non-React package "${dep}"`,
+          )
+        }
+      }
+    }
 
     for (const forbiddenRegDep of rule.forbiddenTransitiveRegistryDeps ?? []) {
       if (graph.registryDependencies.has(forbiddenRegDep)) {
