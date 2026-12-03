@@ -170,9 +170,11 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
             </HeaderRetractionLockContext>
           </header>
           <main className="p-6">
-            <button type="button" data-testid="neutral-outside">
-              Outside
-            </button>
+            <div className="mb-48 flex justify-end">
+              <button type="button" data-testid="neutral-outside">
+                Outside
+              </button>
+            </div>
             <ResponsiveNavigationMenu
               aria-label="In-page navigation"
               responsive={THREE_WAY}
@@ -229,9 +231,9 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
       expect(controller.isLocked()).toBe(true)
 
       // Dismissing popup releases Retraction Lock
-      await userEvent.hover(page.getByTestId("neutral-outside"))
       await userEvent.keyboard("{Escape}")
       await expect.element(analyticsLink).not.toBeInTheDocument()
+      await userEvent.hover(page.getByTestId("neutral-outside"))
       await expect.poll(() => controller.isLocked()).toBe(false)
       expect(lockTransitions).toEqual([true, false])
     } finally {
@@ -555,7 +557,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     await staticView.unmount()
   })
 
-  it("activates opt-in Nav Indicator strictly on top-level Native Surface with valid list semantics, popup anchoring, focus-visible, rest policy, zero nested/Drawer/Sheet overhead, and zero axe violations", async () => {
+  it("activates opt-in Nav Indicator strictly on top-level Native Surface with zero nested/Drawer/Sheet overhead and zero axe violations", async () => {
     await page.viewport(1024, 768)
 
     const topEvents: NavIndicatorState[] = []
@@ -707,10 +709,10 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     const nativeOpenAxe = await runAxe(document.body)
     expect(nativeOpenAxe.violations).toEqual([])
 
-    // Close popup and move pointer away -> returns to idle
-    await userEvent.hover(page.getByTestId("before-nav"))
+    // Close popup and move pointer/focus away -> returns to idle
     await userEvent.keyboard("{Escape}")
     await expect.element(analyticsLink).not.toBeInTheDocument()
+    await userEvent.click(page.getByTestId("before-nav"))
     await expect
       .poll(() => topList.hasAttribute("data-indicator-visible"))
       .toBe(false)
