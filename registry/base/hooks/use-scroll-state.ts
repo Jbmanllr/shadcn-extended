@@ -116,11 +116,7 @@ export function useScrollState<
       locked: options?.locked,
       range: options?.range,
       cssVars: options?.cssVars,
-      onProgress: hasOnProgress
-        ? (metrics) => {
-            handleProgress(metrics)
-          }
-        : undefined,
+      onProgress: hasOnProgress ? handleProgress : undefined,
     })
   })
 

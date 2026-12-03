@@ -107,25 +107,41 @@ function isKnownBreakpoint(
   return tier === "base" || Object.hasOwn(breakpoints, tier)
 }
 
+/**
+ * Emits a deduplicated development-only `console.warn` backed by a bounded
+ * FIFO `Set<string>` so runtime warnings never spam or leak unbounded memory.
+ */
+export function warnDevOnce(
+  cache: Set<string>,
+  key: string,
+  message: string,
+  maxEntries = MAX_WARNED_UNKNOWN_BREAKPOINTS,
+): void {
+  if (!isDevEnvironment() || cache.has(key)) {
+    return
+  }
+  if (cache.size >= maxEntries) {
+    const oldestKey = cache.keys().next().value
+    if (oldestKey !== undefined) {
+      cache.delete(oldestKey)
+    }
+  }
+  cache.add(key)
+  console.warn(message)
+}
+
 function emitUnknownBreakpointWarning(
   field: "responsive" | "defaultResponsive" | "ssrBreakpoint",
   tier: string,
   allTiers: readonly string[],
 ): void {
   const dedupeKey = `${field}:${tier}:${allTiers.join(",")}`
-  if (warnedUnknownBreakpoints.has(dedupeKey)) {
-    return
-  }
-  if (warnedUnknownBreakpoints.size >= MAX_WARNED_UNKNOWN_BREAKPOINTS) {
-    const oldestKey = warnedUnknownBreakpoints.keys().next().value
-    if (oldestKey !== undefined) {
-      warnedUnknownBreakpoints.delete(oldestKey)
-    }
-  }
-  warnedUnknownBreakpoints.add(dedupeKey)
   const availableTiers = allTiers.map((t) => `"${t}"`).join(", ")
-  console.warn(
+  warnDevOnce(
+    warnedUnknownBreakpoints,
+    dedupeKey,
     `[shadcn-extended] Unknown Breakpoint "${tier}" in \`${field}\`. Known Breakpoints: ${availableTiers}.`,
+    MAX_WARNED_UNKNOWN_BREAKPOINTS,
   )
 }
 

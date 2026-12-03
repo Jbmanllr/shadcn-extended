@@ -143,6 +143,7 @@ import {
   areValuesEqual,
   useSelectionCommit,
   type SelectionCommitActionButtonProps,
+  type SelectionCommitContextValue,
   type SelectionCommitFooterProps,
   type SelectionCommitInput,
   type SelectionCommitOpenChangeDetails,
@@ -166,9 +167,10 @@ import {
 } from "@/lib/responsive-engine"
 import {
   ResponsiveFiltersActionsContext,
-  useOptionalResponsiveFilterSlice,
+  ResponsiveFiltersStoreContext,
   useOptionalResponsiveFiltersMeta,
-  useOptionalResponsiveFiltersSelector,
+  useResponsiveFilterSlice,
+  useResponsiveFiltersSelector,
   type HubFacetShellComponent,
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
@@ -425,22 +427,58 @@ export type ResponsiveFacetedFilterProps<
  *   locks `responsive` to `"popover"` on `"bar"`, and delegates to `HubFacetShell`
  *   on Drawer/Sheet.
  */
-export function ResponsiveFacetedFilter<
+interface ResponsiveFacetedFilterCoreBridgeProps<
+  TItem extends FacetOption<string>,
+> {
+  readonly props: ResponsiveFacetedFilterProps<TItem>
+  readonly selectionMode: ResponsiveFacetedFilterSelectionMode
+  readonly minSelection: number | undefined
+  readonly maxSelection: number | undefined
+  readonly closeOnSelect: boolean
+  readonly commitContext: SelectionCommitContextValue<FacetValue>
+  readonly surface: "popover" | "drawer" | "sheet" | "bar"
+  readonly edge: EdgeDirection | undefined
+  readonly effectiveResponsive: ResponsiveOverlayInput<"popover"> | undefined
+  readonly isHubMode: boolean
+  readonly isHubAdapted: boolean
+  readonly isHubFacetActive: boolean
+  readonly HubFacetShell: HubFacetShellComponent | null
+  readonly isOpen: boolean
+  readonly effectivePopoverActionsRef: RefObject<ResponsivePopoverActions | null>
+  readonly requestClose: () => void
+  readonly handlePopoverOpenChange: (
+    nextOpen: boolean,
+    details: ResponsivePopoverChangeEventDetails,
+  ) => void
+}
+
+function ResponsiveFacetedFilterCoreBridge<
   TItem extends FacetOption<string> = FacetOption<string>,
->(props: ResponsiveFacetedFilterProps<TItem>) {
+>({
+  props,
+  selectionMode,
+  minSelection,
+  maxSelection,
+  closeOnSelect,
+  commitContext,
+  surface,
+  edge,
+  effectiveResponsive,
+  isHubMode,
+  isHubAdapted,
+  isHubFacetActive,
+  HubFacetShell,
+  isOpen,
+  effectivePopoverActionsRef,
+  requestClose,
+  handlePopoverOpenChange,
+}: ResponsiveFacetedFilterCoreBridgeProps<TItem>) {
   const {
     name,
     title,
     icon,
     items,
-    responsive,
-    commitMode,
-    dismissPolicy = "discard",
-    open: openProp,
-    defaultOpen = false,
-    onOpenChange,
     onOpenChangeComplete,
-    actionsRef,
     modal,
     drawerProps,
     sheetProps,
@@ -469,204 +507,12 @@ export function ResponsiveFacetedFilter<
     loadMoreError,
     onLoadMore,
     onRetryLoadMore,
-    onCancel,
-    onDirtyDismissAttempt,
     children,
   } = props
 
-  const selectionMode: ResponsiveFacetedFilterSelectionMode =
-    props.selectionMode ?? "multiple"
-  const minSelection = props.minSelection
-  const maxSelection =
-    props.selectionMode === "single" ? undefined : props.maxSelection
-  const closeOnSelect =
-    props.selectionMode === "single" ? (props.closeOnSelect ?? true) : false
-
-  const bounds = useMemo(
-    () =>
-      normalizeFacetSelectionBounds(selectionMode, minSelection, maxSelection),
-    [maxSelection, minSelection, selectionMode],
-  )
-  const hasBounds =
-    bounds.min > 0 || (selectionMode === "multiple" && bounds.max !== undefined)
-
-  const isFacetDraftValid = useCallback(
-    (candidate: FacetValue): boolean =>
-      isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
-    [bounds],
-  )
-
-  const selectHubShellSnapshot = useCallback(
-    (state: ResponsiveFiltersState): FacetHubShellSnapshot => ({
-      surface: state.surface,
-      edge: state.edge,
-      isFacetActive:
-        (state.surface === "drawer" || state.surface === "sheet") &&
-        state.open &&
-        name !== undefined &&
-        state.activeFacet === name,
-    }),
-    [name],
-  )
-
-  const hubSnapshot = useOptionalResponsiveFiltersSelector(
-    selectHubShellSnapshot,
-    areFacetHubShellSnapshotsEqual,
-  )
-  const hubMeta = useOptionalResponsiveFiltersMeta()
-  const hubActions = use(ResponsiveFiltersActionsContext)
-
-  const isHubMode = hubSnapshot !== null
-  const hubSurface = hubSnapshot?.surface ?? null
-  const isHubAdapted = hubSurface === "drawer" || hubSurface === "sheet"
-  const isHubFacetActive = hubSnapshot?.isFacetActive ?? false
-  const hubEdge = hubSnapshot?.edge
-  const HubFacetShell: HubFacetShellComponent | null = isHubAdapted
-    ? (hubMeta?.HubFacetShell ?? null)
-    : null
-
-  const warnedHubConflictRef = useRef(false)
-  const warnedMissingNameRef = useRef(false)
-
-  const hasPerFacetState =
-    props.value !== undefined ||
-    props.defaultValue !== undefined ||
-    props.onValueChange !== undefined
-  const hasHubState = hubMeta?.hasHubState ?? false
-  const facetTitleString = typeof title === "string" ? title : undefined
-
-  useEffect(() => {
-    if (!isDevEnvironment() || !isHubMode) {
-      return
-    }
-    if (hasPerFacetState && !warnedHubConflictRef.current) {
-      warnedHubConflictRef.current = true
-      const facetLabel = name ?? facetTitleString ?? "unnamed"
-      if (!hasHubState) {
-        console.warn(
-          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub without hub-level state. Lift filter state to <ResponsiveFilters value={...} onValueChange={...}> instead; per-facet state props are ignored inside a hub.`,
-        )
-      } else {
-        console.warn(
-          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub. Per-facet state props are ignored because the enclosing hub owns filter state.`,
-        )
-      }
-    }
-    if (name === undefined && !warnedMissingNameRef.current) {
-      warnedMissingNameRef.current = true
-      console.warn(
-        "[shadcn-extended] ResponsiveFacetedFilter: Missing `name` prop while nested inside a ResponsiveFilters hub. Pass `name` matching a key of the hub filter record to bind slice state.",
-      )
-    }
-  }, [facetTitleString, hasHubState, hasPerFacetState, isHubMode, name])
-
-  const registerSliceConstraint = hubActions?.registerSliceConstraint
-  useEffect(() => {
-    if (
-      registerSliceConstraint === undefined ||
-      name === undefined ||
-      !hasBounds
-    ) {
-      return
-    }
-    return registerSliceConstraint(name, {
-      isValid: (candidate) =>
-        isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
-      canClearEmpty: bounds.min === 0,
-    })
-  }, [bounds, hasBounds, name, registerSliceConstraint])
-
-  const effectiveResponsive: ResponsiveOverlayInput<"popover"> | undefined =
-    isHubMode ? LOCKED_POPOVER_RESPONSIVE : responsive
-
-  const resolvedSurface = useResponsiveSurface(effectiveResponsive, "popover")
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
-
-  const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const isOpen = isOpenControlled ? openProp : uncontrolledOpen
-
-  const internalPopoverActionsRef = useRef<ResponsivePopoverActions | null>(
-    null,
-  )
-  const effectivePopoverActionsRef = actionsRef ?? internalPopoverActionsRef
   const coreActionsRef = useRef<FacetedFilterCoreActions | null>(null)
-
-  const emptyValue: FacetValue =
-    selectionMode === "multiple" ? EMPTY_STRING_VALUES : null
-
-  const requestClose = useCallback(() => {
-    if (!isOpenControlled) {
-      setUncontrolledOpen(false)
-    }
-    effectivePopoverActionsRef.current?.close()
-  }, [effectivePopoverActionsRef, isOpenControlled])
-
-  const valueProp = props.value
-  const defaultValueProp = props.defaultValue
-  const resetValueProp = props.resetValue
-  const singleOnValueChange =
-    props.selectionMode === "single" ? props.onValueChange : undefined
-  const multipleOnValueChange =
-    props.selectionMode === "single" ? undefined : props.onValueChange
-
-  const handleStandaloneValueChange = useCallback(
-    (next: FacetValue) => {
-      if (selectionMode === "single") {
-        const normalized =
-          typeof next === "string" && next.length > 0 ? next : null
-        singleOnValueChange?.(normalized)
-      } else {
-        const normalized = Array.isArray(next) ? [...next] : []
-        multipleOnValueChange?.(normalized)
-      }
-    },
-    [multipleOnValueChange, selectionMode, singleOnValueChange],
-  )
-
-  const standaloneCommit = useSelectionCommit<FacetValue>({
-    value: valueProp,
-    defaultValue: defaultValueProp,
-    resetValue: resetValueProp,
-    isControlled: valueProp !== undefined,
-    emptyValue,
-    onValueChange: handleStandaloneValueChange,
-    surface: resolvedSurface.surface,
-    edge: "edge" in resolvedSurface ? resolvedSurface.edge : undefined,
-    commitMode,
-    defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
-    dismissPolicy,
-    isEqual: areUnknownFacetValuesEqual,
-    isEmpty: isUnknownFacetValueEmpty,
-    isDraftValid: hasBounds ? isFacetDraftValid : undefined,
-    closeOnCommit: true,
-    closeOnImmediateSelect: false,
-    requestClose,
-    onCancel,
-    onDirtyDismissAttempt,
-  })
-
-  const hubActiveSurface =
-    hubSurface === null ? undefined : normalizeSurfaceKind(hubSurface)
-
-  const hubSliceOptions = useMemo(
-    () => ({
-      emptyValue,
-      isEqual: areUnknownFacetValuesEqual,
-      isEmpty: isUnknownFacetValueEmpty,
-      isDraftValid: hasBounds ? isFacetDraftValid : undefined,
-      activeSurface: hubActiveSurface,
-    }),
-    [emptyValue, hasBounds, hubActiveSurface, isFacetDraftValid],
-  )
-
-  const hubSliceCommit = useOptionalResponsiveFilterSlice<
-    Record<string, FacetValue>,
-    string
-  >(name, hubSliceOptions)
-
-  const commitContext = hubSliceCommit ?? standaloneCommit.contextValue
 
   const draftValues = useMemo(
     () => toFacetValuesArray(commitContext.state.value),
@@ -692,38 +538,9 @@ export function ResponsiveFacetedFilter<
     [commitSelect, selectionMode],
   )
 
-  const pickerSurface: PickerSurfaceKind = isHubAdapted
-    ? normalizeSurfaceKind(hubSurface)
-    : normalizeSurfaceKind(resolvedSurface.surface)
-
-  let edge: EdgeDirection | undefined
-  if (isHubAdapted) {
-    edge = hubEdge
-  } else if ("edge" in resolvedSurface) {
-    edge = resolvedSurface.edge
-  }
-
+  const pickerSurface: PickerSurfaceKind = normalizeSurfaceKind(surface)
   const deferInputResetToCloseComplete =
     !isHubAdapted && pickerSurface !== "native"
-
-  const { handleOpenChange: handleStandaloneOpenChange } = standaloneCommit
-
-  const handlePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      if (!isHubMode) {
-        handleStandaloneOpenChange(nextOpen, details, onOpenChange)
-      } else {
-        onOpenChange?.(nextOpen, details)
-      }
-      if (details.isCanceled) {
-        return
-      }
-      if (!isOpenControlled) {
-        setUncontrolledOpen(nextOpen)
-      }
-    },
-    [handleStandaloneOpenChange, isHubMode, isOpenControlled, onOpenChange],
-  )
 
   const handlePopoverOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
@@ -735,9 +552,7 @@ export function ResponsiveFacetedFilter<
     [deferInputResetToCloseComplete, onOpenChangeComplete],
   )
 
-  const effectiveCoreSurface = isHubAdapted
-    ? hubSurface
-    : resolvedSurface.surface
+  const effectiveCoreSurface = surface === "bar" ? "popover" : surface
   const effectiveOpen = isHubAdapted ? isHubFacetActive : isOpen
 
   const adapter = useMemo<FacetedFilterAdapter>(
@@ -796,7 +611,7 @@ export function ResponsiveFacetedFilter<
 
   const coreResetValue = isHubMode
     ? commitContext.state.resetValue
-    : resetValueProp
+    : props.resetValue
 
   const contentTree = isHubAdapted ? (
     children
@@ -824,8 +639,8 @@ export function ResponsiveFacetedFilter<
           icon={icon}
           selectionMode={selectionMode}
           items={items}
-          value={isHubMode ? undefined : valueProp}
-          defaultValue={isHubMode ? undefined : defaultValueProp}
+          value={isHubMode ? undefined : props.value}
+          defaultValue={isHubMode ? undefined : props.defaultValue}
           resetValue={coreResetValue}
           minSelection={minSelection}
           maxSelection={maxSelection}
@@ -862,6 +677,426 @@ export function ResponsiveFacetedFilter<
         </FacetedFilterCore>
       </ResponsiveFacetedFilterShellContext>
     </SelectionCommitProvider>
+  )
+}
+
+function useFacetedFilterSelectionModel<TItem extends FacetOption<string>>(
+  props: ResponsiveFacetedFilterProps<TItem>,
+) {
+  const selectionMode: ResponsiveFacetedFilterSelectionMode =
+    props.selectionMode ?? "multiple"
+  const minSelection = props.minSelection
+  const maxSelection =
+    props.selectionMode === "single" ? undefined : props.maxSelection
+  const closeOnSelect =
+    props.selectionMode === "single" ? (props.closeOnSelect ?? true) : false
+
+  const bounds = useMemo(
+    () =>
+      normalizeFacetSelectionBounds(selectionMode, minSelection, maxSelection),
+    [maxSelection, minSelection, selectionMode],
+  )
+  const hasBounds =
+    bounds.min > 0 || (selectionMode === "multiple" && bounds.max !== undefined)
+
+  const isFacetDraftValid = useCallback(
+    (candidate: FacetValue): boolean =>
+      isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
+    [bounds],
+  )
+
+  const emptyValue: FacetValue =
+    selectionMode === "multiple" ? EMPTY_STRING_VALUES : null
+
+  return {
+    selectionMode,
+    minSelection,
+    maxSelection,
+    closeOnSelect,
+    bounds,
+    hasBounds,
+    isFacetDraftValid,
+    emptyValue,
+  }
+}
+
+function useHubFacetDevWarnings({
+  enabled,
+  name,
+  title,
+  hasPerFacetState,
+  hasHubState,
+  warnMissingName,
+}: {
+  readonly enabled: boolean
+  readonly name: string | undefined
+  readonly title: ReactNode | undefined
+  readonly hasPerFacetState: boolean
+  readonly hasHubState: boolean
+  readonly warnMissingName: boolean
+}) {
+  const warnedHubConflictRef = useRef(false)
+  const warnedMissingNameRef = useRef(false)
+  const facetTitleString = typeof title === "string" ? title : undefined
+
+  useEffect(() => {
+    if (!isDevEnvironment() || !enabled) {
+      return
+    }
+    if (hasPerFacetState && !warnedHubConflictRef.current) {
+      warnedHubConflictRef.current = true
+      const facetLabel = name ?? facetTitleString ?? "unnamed"
+      if (!hasHubState) {
+        console.warn(
+          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub without hub-level state. Lift filter state to <ResponsiveFilters value={...} onValueChange={...}> instead; per-facet state props are ignored inside a hub.`,
+        )
+      } else {
+        console.warn(
+          `[shadcn-extended] ResponsiveFacetedFilter: \`value\`/\`defaultValue\`/\`onValueChange\` was supplied on facet "${facetLabel}" inside a ResponsiveFilters hub. Per-facet state props are ignored because the enclosing hub owns filter state.`,
+        )
+      }
+    }
+    if (warnMissingName && !warnedMissingNameRef.current) {
+      warnedMissingNameRef.current = true
+      console.warn(
+        "[shadcn-extended] ResponsiveFacetedFilter: Missing `name` prop while nested inside a ResponsiveFilters hub. Pass `name` matching a key of the hub filter record to bind slice state.",
+      )
+    }
+  }, [
+    enabled,
+    facetTitleString,
+    hasHubState,
+    hasPerFacetState,
+    name,
+    warnMissingName,
+  ])
+}
+
+function useResponsiveFacetedFilterPopoverState({
+  open: openProp,
+  defaultOpen = false,
+  actionsRef,
+}: {
+  readonly open: boolean | undefined
+  readonly defaultOpen?: boolean | undefined
+  readonly actionsRef: RefObject<ResponsivePopoverActions | null> | undefined
+}) {
+  const isOpenControlled = openProp !== undefined
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
+  const isOpen = isOpenControlled ? openProp : uncontrolledOpen
+
+  const internalPopoverActionsRef = useRef<ResponsivePopoverActions | null>(
+    null,
+  )
+  const effectivePopoverActionsRef = actionsRef ?? internalPopoverActionsRef
+
+  const requestClose = useCallback(() => {
+    if (!isOpenControlled) {
+      setUncontrolledOpen(false)
+    }
+    effectivePopoverActionsRef.current?.close()
+  }, [effectivePopoverActionsRef, isOpenControlled])
+
+  const commitOpenState = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      if (details.isCanceled) {
+        return
+      }
+      if (!isOpenControlled) {
+        setUncontrolledOpen(nextOpen)
+      }
+    },
+    [isOpenControlled],
+  )
+
+  return {
+    isOpen,
+    effectivePopoverActionsRef,
+    requestClose,
+    commitOpenState,
+  }
+}
+
+function HubResponsiveFacetedFilter<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>({
+  props,
+  name,
+}: {
+  readonly props: ResponsiveFacetedFilterProps<TItem>
+  readonly name: string
+}) {
+  const { title, open: openProp, defaultOpen, onOpenChange, actionsRef } = props
+  const {
+    selectionMode,
+    minSelection,
+    maxSelection,
+    closeOnSelect,
+    bounds,
+    hasBounds,
+    isFacetDraftValid,
+    emptyValue,
+  } = useFacetedFilterSelectionModel(props)
+
+  const selectHubShellSnapshot = useCallback(
+    (state: ResponsiveFiltersState): FacetHubShellSnapshot => ({
+      surface: state.surface,
+      edge: state.edge,
+      isFacetActive:
+        (state.surface === "drawer" || state.surface === "sheet") &&
+        state.open &&
+        state.activeFacet === name,
+    }),
+    [name],
+  )
+
+  const hubSnapshot = useResponsiveFiltersSelector(
+    selectHubShellSnapshot,
+    areFacetHubShellSnapshotsEqual,
+  )
+  const hubMeta = useOptionalResponsiveFiltersMeta()
+  const hubActions = use(ResponsiveFiltersActionsContext)
+
+  const hubSurface = hubSnapshot.surface
+  const isHubAdapted = hubSurface === "drawer" || hubSurface === "sheet"
+  const HubFacetShell: HubFacetShellComponent | null = isHubAdapted
+    ? (hubMeta?.HubFacetShell ?? null)
+    : null
+
+  useHubFacetDevWarnings({
+    enabled: true,
+    name,
+    title,
+    hasPerFacetState:
+      props.value !== undefined ||
+      props.defaultValue !== undefined ||
+      props.onValueChange !== undefined,
+    hasHubState: hubMeta?.hasHubState ?? false,
+    warnMissingName: false,
+  })
+
+  const registerSliceConstraint = hubActions?.registerSliceConstraint
+  useEffect(() => {
+    if (registerSliceConstraint === undefined || !hasBounds) {
+      return
+    }
+    return registerSliceConstraint(name, {
+      isValid: (candidate) =>
+        isFacetValueValidForBounds(toFacetValuesArray(candidate), bounds),
+      canClearEmpty: bounds.min === 0,
+    })
+  }, [bounds, hasBounds, name, registerSliceConstraint])
+
+  const hubActiveSurface = normalizeSurfaceKind(hubSurface)
+  const hubSliceOptions = useMemo(
+    () => ({
+      emptyValue,
+      isEqual: areUnknownFacetValuesEqual,
+      isEmpty: isUnknownFacetValueEmpty,
+      isDraftValid: hasBounds ? isFacetDraftValid : undefined,
+      activeSurface: hubActiveSurface,
+    }),
+    [emptyValue, hasBounds, hubActiveSurface, isFacetDraftValid],
+  )
+
+  const hubSliceCommit = useResponsiveFilterSlice<
+    Record<string, FacetValue>,
+    string
+  >(name, hubSliceOptions)
+
+  const { isOpen, effectivePopoverActionsRef, requestClose, commitOpenState } =
+    useResponsiveFacetedFilterPopoverState({
+      open: openProp,
+      defaultOpen,
+      actionsRef,
+    })
+
+  const handlePopoverOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      onOpenChange?.(nextOpen, details)
+      commitOpenState(nextOpen, details)
+    },
+    [commitOpenState, onOpenChange],
+  )
+
+  return (
+    <ResponsiveFacetedFilterCoreBridge<TItem>
+      props={props}
+      selectionMode={selectionMode}
+      minSelection={minSelection}
+      maxSelection={maxSelection}
+      closeOnSelect={closeOnSelect}
+      commitContext={hubSliceCommit}
+      surface={hubSurface}
+      edge={hubSnapshot.edge}
+      effectiveResponsive={LOCKED_POPOVER_RESPONSIVE}
+      isHubMode={true}
+      isHubAdapted={isHubAdapted}
+      isHubFacetActive={hubSnapshot.isFacetActive}
+      HubFacetShell={HubFacetShell}
+      isOpen={isOpen}
+      effectivePopoverActionsRef={effectivePopoverActionsRef}
+      requestClose={requestClose}
+      handlePopoverOpenChange={handlePopoverOpenChange}
+    />
+  )
+}
+
+function StandaloneResponsiveFacetedFilter<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>({
+  props,
+  isMissingHubName,
+}: {
+  readonly props: ResponsiveFacetedFilterProps<TItem>
+  readonly isMissingHubName: boolean
+}) {
+  const {
+    title,
+    responsive,
+    commitMode,
+    dismissPolicy = "discard",
+    open: openProp,
+    defaultOpen = false,
+    onOpenChange,
+    actionsRef,
+    onCancel,
+    onDirtyDismissAttempt,
+  } = props
+
+  const {
+    selectionMode,
+    minSelection,
+    maxSelection,
+    closeOnSelect,
+    hasBounds,
+    isFacetDraftValid,
+    emptyValue,
+  } = useFacetedFilterSelectionModel(props)
+
+  const hubMeta = useOptionalResponsiveFiltersMeta()
+  useHubFacetDevWarnings({
+    enabled: isMissingHubName,
+    name: undefined,
+    title,
+    hasPerFacetState:
+      props.value !== undefined ||
+      props.defaultValue !== undefined ||
+      props.onValueChange !== undefined,
+    hasHubState: hubMeta?.hasHubState ?? false,
+    warnMissingName: isMissingHubName,
+  })
+
+  const effectiveResponsive: ResponsiveOverlayInput<"popover"> | undefined =
+    isMissingHubName ? LOCKED_POPOVER_RESPONSIVE : responsive
+  const resolvedSurface = useResponsiveSurface(effectiveResponsive, "popover")
+  const edge: EdgeDirection | undefined =
+    "edge" in resolvedSurface ? resolvedSurface.edge : undefined
+
+  const { isOpen, effectivePopoverActionsRef, requestClose, commitOpenState } =
+    useResponsiveFacetedFilterPopoverState({
+      open: openProp,
+      defaultOpen,
+      actionsRef,
+    })
+
+  const singleOnValueChange =
+    props.selectionMode === "single" ? props.onValueChange : undefined
+  const multipleOnValueChange =
+    props.selectionMode === "single" ? undefined : props.onValueChange
+
+  const handleStandaloneValueChange = useCallback(
+    (next: FacetValue) => {
+      if (selectionMode === "single") {
+        const normalized =
+          typeof next === "string" && next.length > 0 ? next : null
+        singleOnValueChange?.(normalized)
+      } else {
+        const normalized = Array.isArray(next) ? [...next] : []
+        multipleOnValueChange?.(normalized)
+      }
+    },
+    [multipleOnValueChange, selectionMode, singleOnValueChange],
+  )
+
+  const standaloneCommit = useSelectionCommit<FacetValue>({
+    value: props.value,
+    defaultValue: props.defaultValue,
+    resetValue: props.resetValue,
+    isControlled: props.value !== undefined,
+    emptyValue,
+    onValueChange: handleStandaloneValueChange,
+    surface: resolvedSurface.surface,
+    edge,
+    commitMode,
+    defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+    dismissPolicy,
+    isEqual: areUnknownFacetValuesEqual,
+    isEmpty: isUnknownFacetValueEmpty,
+    isDraftValid: hasBounds ? isFacetDraftValid : undefined,
+    closeOnCommit: true,
+    closeOnImmediateSelect: false,
+    requestClose,
+    onCancel,
+    onDirtyDismissAttempt,
+  })
+
+  const { handleOpenChange: handleStandaloneOpenChange } = standaloneCommit
+
+  const handlePopoverOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      if (!isMissingHubName) {
+        handleStandaloneOpenChange(nextOpen, details, onOpenChange)
+      } else {
+        onOpenChange?.(nextOpen, details)
+      }
+      commitOpenState(nextOpen, details)
+    },
+    [
+      commitOpenState,
+      handleStandaloneOpenChange,
+      isMissingHubName,
+      onOpenChange,
+    ],
+  )
+
+  return (
+    <ResponsiveFacetedFilterCoreBridge<TItem>
+      props={props}
+      selectionMode={selectionMode}
+      minSelection={minSelection}
+      maxSelection={maxSelection}
+      closeOnSelect={closeOnSelect}
+      commitContext={standaloneCommit.contextValue}
+      surface={resolvedSurface.surface}
+      edge={edge}
+      effectiveResponsive={effectiveResponsive}
+      isHubMode={isMissingHubName}
+      isHubAdapted={false}
+      isHubFacetActive={false}
+      HubFacetShell={null}
+      isOpen={isOpen}
+      effectivePopoverActionsRef={effectivePopoverActionsRef}
+      requestClose={requestClose}
+      handlePopoverOpenChange={handlePopoverOpenChange}
+    />
+  )
+}
+
+export function ResponsiveFacetedFilter<
+  TItem extends FacetOption<string> = FacetOption<string>,
+>(props: ResponsiveFacetedFilterProps<TItem>) {
+  const hasHub = use(ResponsiveFiltersStoreContext) !== null
+
+  if (hasHub && props.name !== undefined) {
+    return <HubResponsiveFacetedFilter<TItem> props={props} name={props.name} />
+  }
+
+  return (
+    <StandaloneResponsiveFacetedFilter<TItem>
+      props={props}
+      isMissingHubName={hasHub}
+    />
   )
 }
 

@@ -1008,9 +1008,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/navigation/responsive-header-engine.ts",
-          "type": "registry:ui",
-          "target": "@ui/responsive-header-engine.ts"
+          "path": "registry/base/lib/navigation/responsive-header-engine.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-header-engine.ts"
         },
         {
           "path": "registry/base/ui/navigation/responsive-header-core.tsx",

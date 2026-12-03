@@ -8,6 +8,7 @@ import {
   compileBreakpointCascade,
   createBreakpointConfigCache,
   isDevEnvironment,
+  warnDevOnce,
   warnUnknownResponsiveConfig,
   type CompiledBreakpointTable,
 } from "@/lib/responsive-engine"
@@ -273,27 +274,22 @@ const TOP_OFFSET_MULTIPLIER: Readonly<Record<HeaderTopOffset, number>> =
     md: 3,
   })
 
-const MAX_WARNED_ENTRIES = 256
 const warnedInvalidTopOffsets = new Set<string>()
 const warnedUnknownHeaderBreakpoints = new Set<string>()
+const warnedInvalidHeaderPresets = new Set<string>()
 
-export function warnHeaderOnce(
-  cache: Set<string>,
-  key: string,
-  message: string,
-  maxEntries = MAX_WARNED_ENTRIES,
-): void {
-  if (!isDevEnvironment() || cache.has(key)) {
-    return
+export const warnHeaderOnce = warnDevOnce
+
+function resolveValidHeaderPreset(preset: HeaderPreset): HeaderPreset {
+  if (Object.hasOwn(HEADER_PRESET_DEFINITIONS, preset)) {
+    return preset
   }
-  if (cache.size >= maxEntries) {
-    const oldest = cache.keys().next().value
-    if (oldest !== undefined) {
-      cache.delete(oldest)
-    }
-  }
-  cache.add(key)
-  console.warn(message)
+  warnDevOnce(
+    warnedInvalidHeaderPresets,
+    String(preset),
+    `[shadcn-extended] Unknown ResponsiveHeader preset "${String(preset)}"; falling back to "solid".`,
+  )
+  return "solid"
 }
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -571,7 +567,8 @@ function buildCompiledTier(params: {
   readonly topOffsetOverride: NormalizedScrollAxis<HeaderTopOffset> | undefined
   readonly densityOverride: NormalizedScrollAxis<HeaderDensity> | undefined
 }): CompiledHeaderTier {
-  const baseDef = HEADER_PRESET_DEFINITIONS[params.preset]
+  const resolvedPreset = resolveValidHeaderPreset(params.preset)
+  const baseDef = HEADER_PRESET_DEFINITIONS[resolvedPreset]
   const behavior = params.behaviorOverride ?? baseDef.behavior
   const flow = params.flowOverride ?? baseDef.flow
 
@@ -651,7 +648,7 @@ function buildCompiledTier(params: {
   }
 
   return Object.freeze({
-    preset: params.preset,
+    preset: resolvedPreset,
     behavior,
     flow,
     atTop,

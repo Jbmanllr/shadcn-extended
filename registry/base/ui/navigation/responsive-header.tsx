@@ -4,6 +4,8 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -18,7 +20,6 @@ import {
   ResponsiveHeader,
   ResponsiveHeaderBar,
   ResponsiveHeaderProvider,
-  useIsomorphicLayoutEffect,
   useResponsiveHeaderLayout,
   useResponsiveHeaderScroll,
   type ResponsiveHeaderBarProps,
@@ -33,9 +34,6 @@ import {
   type ResponsiveHeaderState,
 } from "@/components/ui/responsive-header-core"
 import type {
-  CompiledHeaderLandmarkAxes,
-  CompiledHeaderTable,
-  CompiledHeaderTier,
   HeaderAxisConfigInput,
   HeaderBehavior,
   HeaderBorder,
@@ -45,13 +43,11 @@ import type {
   HeaderFill,
   HeaderFlow,
   HeaderPreset,
-  HeaderPresetDefinition,
   HeaderScrollAxisMap,
   HeaderShadow,
   HeaderTopOffset,
   HeaderVisualAxisValue,
-  ResolvedHeaderVisualAxes,
-} from "@/components/ui/responsive-header-engine"
+} from "@/lib/responsive-header-engine"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
@@ -65,15 +61,15 @@ import {
   type NavIndicatorSyncOptions,
 } from "@/hooks/use-nav-indicator"
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 export {
   ResponsiveHeader,
   ResponsiveHeaderBar,
   ResponsiveHeaderProvider,
   useResponsiveHeaderLayout,
   useResponsiveHeaderScroll,
-  type CompiledHeaderLandmarkAxes,
-  type CompiledHeaderTable,
-  type CompiledHeaderTier,
   type HeaderAxisConfigInput,
   type HeaderBehavior,
   type HeaderBorder,
@@ -83,7 +79,6 @@ export {
   type HeaderFill,
   type HeaderFlow,
   type HeaderPreset,
-  type HeaderPresetDefinition,
   type HeaderScrollAxisMap,
   type HeaderShadow,
   type HeaderTopOffset,
@@ -94,7 +89,6 @@ export {
   type NavIndicatorState,
   type NavIndicatorStore,
   type NavIndicatorSyncOptions,
-  type ResolvedHeaderVisualAxes,
   type ResponsiveHeaderBarProps,
   type ResponsiveHeaderBarState,
   type ResponsiveHeaderConfigProps,
@@ -425,12 +419,7 @@ export function ResponsiveHeaderNavLink({
   })
 }
 
-export type ResponsiveHeaderNavIndicatorState = {
-  readonly visible: boolean
-  readonly instant: boolean
-  readonly rect: NavIndicatorRect | null
-  readonly reason: NavIndicatorReason
-}
+export type ResponsiveHeaderNavIndicatorState = NavIndicatorState
 
 const RESPONSIVE_HEADER_NAV_INDICATOR_STATE_MAPPING = {
   visible: (value: boolean) => (value ? { "data-visible": "" } : null),
@@ -474,7 +463,7 @@ export function ResponsiveHeaderNavIndicator({
     defaultTagName: "span",
     render,
     ref,
-    state: indicatorState as ResponsiveHeaderNavIndicatorState,
+    state: indicatorState,
     stateAttributesMapping: RESPONSIVE_HEADER_NAV_INDICATOR_STATE_MAPPING,
     props: {
       "data-slot": "responsive-header-nav-indicator",

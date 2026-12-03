@@ -5,7 +5,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -33,7 +32,7 @@ import {
   type HeaderPreset,
   type HeaderShadow,
   type HeaderTopOffset,
-} from "@/components/ui/responsive-header-engine"
+} from "@/lib/responsive-header-engine"
 import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
 import {
   useScrollState,
@@ -58,9 +57,6 @@ import {
 import type { Breakpoint } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment } from "@/lib/responsive-engine"
-
-export const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 export type ResponsiveHeaderScrollCssVarsOption =
   | boolean
@@ -330,19 +326,34 @@ export function ResponsiveHeaderProvider<
 }: ResponsiveHeaderProviderProps<TBreakpoint, TThresholds, TLandmarks>) {
   const responsiveConfig = useResponsiveConfig()
 
-  const compiledTable = compileResponsiveHeaderTable(
-    {
-      preset,
+  const compiledTable = useMemo(
+    () =>
+      compileResponsiveHeaderTable(
+        {
+          preset,
+          behavior,
+          flow,
+          chrome,
+          fill,
+          border,
+          shadow,
+          topOffset,
+          density,
+        } as HeaderAxisConfigInput<string, TLandmarks>,
+        responsiveConfig,
+      ),
+    [
       behavior,
-      flow,
-      chrome,
-      fill,
       border,
+      chrome,
+      density,
+      fill,
+      flow,
+      preset,
+      responsiveConfig,
       shadow,
       topOffset,
-      density,
-    } as HeaderAxisConfigInput<string, TLandmarks>,
-    responsiveConfig,
+    ],
   )
 
   const tier = useCompiledBreakpointValue(compiledTable)
@@ -363,6 +374,37 @@ export function ResponsiveHeaderProvider<
 
   const [headerTarget] = useState(createHeaderElementTarget)
   const setHeaderElement = headerTarget.setElement
+
+  useEffect(() => {
+    if (!hasFocusWithin || typeof document === "undefined") {
+      return
+    }
+    const headerEl = headerTarget.ref.current
+    if (headerEl === null) {
+      return
+    }
+    const syncFocusWithin = () => {
+      const active = document.activeElement
+      if (active === null || !headerEl.contains(active)) {
+        setHasFocusWithin(false)
+      }
+    }
+    document.addEventListener("focusin", syncFocusWithin, true)
+    const observer =
+      typeof MutationObserver === "function"
+        ? new MutationObserver(syncFocusWithin)
+        : null
+    observer?.observe(headerEl, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled", "inert"],
+    })
+    return () => {
+      document.removeEventListener("focusin", syncFocusWithin, true)
+      observer?.disconnect()
+    }
+  }, [hasFocusWithin, headerTarget.ref, setHasFocusWithin])
 
   const positionMethod: HeaderPositionMethod =
     tier.behavior === "static" ? "absolute" : "fixed"
@@ -812,7 +854,7 @@ export function ResponsiveHeaderBar({
 
   const barHeightAndSafeAreaClass =
     layout.safeAreaTop && scroll.chrome !== "pill"
-      ? "h-[calc(var(--header-bar-height)+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top)]"
+      ? "h-[calc(var(--header-bar-height)+var(--header-safe-area-top,0px))] pt-(--header-safe-area-top)"
       : "h-(--header-bar-height)"
 
   let transformClass = "[transform:translate3d(0,var(--header-offset-y,0px),0)]"

@@ -32,8 +32,9 @@ export function useCompiledBreakpointValue<TValue>(
   options?: UseCompiledBreakpointValueOptions<TValue>,
 ): TValue {
   const config = use(ResponsiveConfigContext)
-  const isDisabled =
-    options?.disabled === true && options.disabledValue !== undefined
+  const disabledValue =
+    options?.disabled === true ? options.disabledValue : undefined
+  const isDisabled = disabledValue !== undefined
   const activeTransitions = isDisabled
     ? EMPTY_TRANSITIONS
     : compiled.transitions
@@ -62,11 +63,9 @@ export function useCompiledBreakpointValue<TValue>(
     [transitionQueries],
   )
 
-  const disabledValue = options?.disabledValue
-
   const getSnapshot = useCallback((): TValue => {
-    if (isDisabled) {
-      return disabledValue as TValue
+    if (disabledValue !== undefined) {
+      return disabledValue
     }
     for (let i = transitionQueries.length - 1; i >= 0; i -= 1) {
       const entry = transitionQueries[i]
@@ -78,14 +77,14 @@ export function useCompiledBreakpointValue<TValue>(
       }
     }
     return compiled.table.base
-  }, [compiled, disabledValue, isDisabled, transitionQueries])
+  }, [compiled, disabledValue, transitionQueries])
 
   const getServerSnapshot = useCallback((): TValue => {
-    if (isDisabled) {
-      return disabledValue as TValue
+    if (disabledValue !== undefined) {
+      return disabledValue
     }
     return compiled.table[config.ssrBreakpoint] ?? compiled.table.base
-  }, [compiled, config.ssrBreakpoint, disabledValue, isDisabled])
+  }, [compiled, config.ssrBreakpoint, disabledValue])
 
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
 }

@@ -426,7 +426,11 @@ function normalizeLandmarkInput(
     }
   }
 
-  const single = clamp(rawThreshold as number, 0, 1)
+  const single = clamp(
+    typeof rawThreshold === "number" ? rawThreshold : 0,
+    0,
+    1,
+  )
   return {
     element,
     rootMargin,
@@ -1104,6 +1108,7 @@ class ScrollStateControllerImpl<
   private activeContainer: ResolvedScrollContainer | null = null
   private unsubDiscrete: (() => void) | null = null
   private unsubProgress: (() => void) | null = null
+  private isSyncing = false
 
   private primaryThreshold: NormalizedThreshold | null =
     DEFAULT_PRIMARY_THRESHOLD
@@ -1143,7 +1148,7 @@ class ScrollStateControllerImpl<
 
     this.discreteEntry = {
       compute: (reading) => this.computeDiscreteFrame(reading),
-      notify: () => this.notifyReact(),
+      notify: this.notifyReact,
     }
     this.progressEntry = {
       onFrame: (reading) => this.handleProgressFrame(reading),
@@ -1257,7 +1262,12 @@ class ScrollStateControllerImpl<
       needsDiscreteScroll,
       needsProgressScroll,
     )
-    this.reconcileLandmarks(resolvedContainer, options.landmarks)
+    this.isSyncing = true
+    try {
+      this.reconcileLandmarks(resolvedContainer, options.landmarks)
+    } finally {
+      this.isSyncing = false
+    }
 
     // Initial attachment / scrollRestoration sync: updates scrolled, thresholds,
     // and opt-in cssVars/onProgress while keeping retracted = false and direction = "idle".
@@ -1296,13 +1306,18 @@ class ScrollStateControllerImpl<
     }
   }
 
+  /**
+   * Detaches scroll/landmark observers and clears written CSS variables while
+   * intentionally preserving `reactListeners` so React 19 StrictMode
+   * `dispose() -> sync()` remount cycles keep `useSyncExternalStore` wired.
+   */
   readonly dispose = (): void => {
     this.detachScroll()
     this.detachAllLandmarks()
     this.cssVarsWriter.clear()
   }
 
-  private notifyReact(): void {
+  private readonly notifyReact = (): void => {
     for (const listener of [...this.reactListeners]) {
       if (this.reactListeners.has(listener)) {
         listener()
@@ -1527,9 +1542,12 @@ class ScrollStateControllerImpl<
               return false
             }
             this.landmarkState[landmarkKey] = phase
+            if (this.isSyncing) {
+              return false
+            }
             return this.commitSnapshotIfChanged()
           },
-          notify: () => this.notifyReact(),
+          notify: this.notifyReact,
         },
       )
 

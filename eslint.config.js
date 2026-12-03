@@ -123,7 +123,7 @@ export default defineConfig(
   },
   {
     // `ResponsiveHeaderBar` scopes CSS transitions to morphing properties rather
-    // than `transition-all` and preserves top safe-area padding (ADR-0010).
+    // than `transition-all` (ADR-0010).
     files: ["registry/base/ui/navigation/responsive-header-core.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
@@ -131,7 +131,6 @@ export default defineConfig(
         {
           allow: [
             "layout",
-            "p*-[env(safe-area-inset-*)]",
             "transition-[max-width,border-radius,height,transform]",
           ],
         },

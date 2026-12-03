@@ -8,7 +8,7 @@ export interface NavIndicatorRect {
 export type NavIndicatorReason =
   "pointer" | "focus" | "popup" | "active" | "idle"
 
-export interface NavIndicatorState {
+export type NavIndicatorState = {
   readonly visible: boolean
   readonly instant: boolean
   readonly rect: NavIndicatorRect | null

@@ -1267,4 +1267,94 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     expect(win.activeListenerCount).toBe(0)
     expect(host.props.size).toBe(0)
   })
+
+  it("batches multi-landmark IntersectionObserver updates into a single React notification per controller and avoids torn mid-sync replays", () => {
+    const { win } = createFakeWindow({ scrollY: 40, scrollHeight: 2000 })
+    const io = installFakeIntersectionObserver()
+    const elA = { id: "a" } as unknown as Element
+    const elB = { id: "b" } as unknown as Element
+
+    const ctrl = createScrollStateController<never, "a" | "b">(
+      createInitialScrollSnapshot([], ["a", "b"]),
+    )
+    const notifications: Array<{
+      readonly scrolled: boolean
+      readonly a: string
+      readonly b: string
+    }> = []
+    ctrl.subscribe(() => {
+      const snap = ctrl.getSnapshot()
+      notifications.push({
+        scrolled: snap.scrolled,
+        a: snap.landmarks.a,
+        b: snap.landmarks.b,
+      })
+    })
+
+    ctrl.sync({
+      enabled: true,
+      threshold: false,
+      landmarks: { a: elA, b: elB },
+    })
+    expect(io.instances).toHaveLength(1)
+    notifications.length = 0
+
+    // Both landmarks change in the same IntersectionObserver batch -> exactly 1 notification
+    io.instances[0]!.trigger([
+      {
+        target: elA,
+        isIntersecting: false,
+        boundingClientRect: { top: -100, bottom: -10 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+      {
+        target: elB,
+        isIntersecting: true,
+        boundingClientRect: { top: 100, bottom: 500 },
+        rootBounds: { top: 0, bottom: 800 },
+      },
+    ])
+    expect(notifications).toHaveLength(1)
+    expect(notifications[0]).toEqual({
+      scrolled: false,
+      a: "passed",
+      b: "visible",
+    })
+
+    // Late joiner syncing into already-observed pooled landmarks + scrolled window ->
+    // exactly 1 post-reconciliation notification with both landmarks AND scrolled settled
+    win.scrollY = 40
+    const lateCtrl = createScrollStateController<never, "a" | "b">(
+      createInitialScrollSnapshot([], ["a", "b"]),
+    )
+    const lateNotifications: Array<{
+      readonly scrolled: boolean
+      readonly a: string
+      readonly b: string
+    }> = []
+    lateCtrl.subscribe(() => {
+      const snap = lateCtrl.getSnapshot()
+      lateNotifications.push({
+        scrolled: snap.scrolled,
+        a: snap.landmarks.a,
+        b: snap.landmarks.b,
+      })
+    })
+
+    lateCtrl.sync({
+      enabled: true,
+      threshold: 10,
+      landmarks: { a: elA, b: elB },
+    })
+
+    expect(lateNotifications).toHaveLength(1)
+    expect(lateNotifications[0]).toEqual({
+      scrolled: true,
+      a: "passed",
+      b: "visible",
+    })
+
+    ctrl.dispose()
+    lateCtrl.dispose()
+  })
 })

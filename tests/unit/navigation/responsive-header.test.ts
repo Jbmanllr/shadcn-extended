@@ -18,7 +18,7 @@ import {
   resolveHeaderVisualAxes,
   type HeaderAxisConfigInput,
   type HeaderPreset,
-} from "@/components/ui/responsive-header-engine"
+} from "@/lib/responsive-header-engine"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useHeaderRetractionLockContext } from "@/lib/header-retraction-lock-context"
 import {
@@ -855,5 +855,18 @@ describe("responsive-header public compound parts SSR and useRender parity", () 
     expect(html).toContain('data-header-flow="overlay"')
     expect(html).toContain('data-inset-check="sticky:overlay"')
     expect(html).toContain("<main ")
+  })
+
+  it("falls back safely to the solid preset when given an invalid runtime preset string", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const compiled = compileResponsiveHeaderTable(
+      { preset: "not-a-real-preset" as unknown as "solid" },
+      responsiveConfig,
+    )
+
+    expect(compiled.table.base.preset).toBe("solid")
+    expect(compiled.table.base.behavior).toBe("sticky")
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    warnSpy.mockRestore()
   })
 })
