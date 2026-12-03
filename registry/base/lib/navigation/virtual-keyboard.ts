@@ -333,7 +333,6 @@ export function createVirtualKeyboardController(
 
   const listeners = new Set<() => void>()
 
-  let disposed = false
   let attached = false
   let enabled = false
   let target: VirtualKeyboardDomTarget | null = null
@@ -493,7 +492,7 @@ export function createVirtualKeyboardController(
   }
 
   function attach(): void {
-    if (attached || disposed) {
+    if (attached) {
       return
     }
     const win = resolveWindow()
@@ -579,10 +578,6 @@ export function createVirtualKeyboardController(
     getServerSnapshot: getServerKeyboardOpenSnapshot,
 
     sync(config: VirtualKeyboardSyncConfig): void {
-      if (disposed) {
-        return
-      }
-
       const nextOpenThreshold =
         config.openThreshold ?? DEFAULT_KEYBOARD_OPEN_INSET_THRESHOLD
       const nextHeightReductionThreshold =
@@ -642,11 +637,12 @@ export function createVirtualKeyboardController(
       measure()
     },
 
+    /**
+     * Detaches active listeners, clears timers and DOM state, and resets
+     * internal flags reversibly without clearing React subscribers so
+     * StrictMode / `<Activity>` `dispose() -> sync()` remount cycles stay wired.
+     */
     dispose(): void {
-      if (disposed) {
-        return
-      }
-      disposed = true
       if (writeCssVar) {
         clearTargetDomState(target, cssVarName)
       }
@@ -654,7 +650,6 @@ export function createVirtualKeyboardController(
       target = null
       enabled = false
       keyboardOpen = false
-      listeners.clear()
     },
   }
 }

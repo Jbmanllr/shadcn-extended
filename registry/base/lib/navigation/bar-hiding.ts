@@ -98,6 +98,57 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches
 }
 
+function watchTransformTransition(
+  el: HTMLElement | null,
+  onSettled: () => void,
+): () => void {
+  let settled = false
+
+  const finish = () => {
+    if (settled) {
+      return
+    }
+    settled = true
+    onSettled()
+  }
+
+  if (el === null || typeof window === "undefined" || prefersReducedMotion()) {
+    const immediateTimer = setTimeout(finish, 0)
+    return () => {
+      settled = true
+      clearTimeout(immediateTimer)
+    }
+  }
+
+  const transformMs = parseTransformTransitionMs(window.getComputedStyle(el))
+  if (transformMs <= 0) {
+    const immediateTimer = setTimeout(finish, 0)
+    return () => {
+      settled = true
+      clearTimeout(immediateTimer)
+    }
+  }
+
+  const handleTransitionEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === "transform") {
+      finish()
+    }
+  }
+
+  const fallbackMs = Math.min(
+    Math.ceil(transformMs) + FALLBACK_PADDING_MS,
+    MAX_FALLBACK_TIMEOUT_MS,
+  )
+  el.addEventListener("transitionend", handleTransitionEnd)
+  const fallbackTimer = setTimeout(finish, fallbackMs)
+
+  return () => {
+    settled = true
+    el.removeEventListener("transitionend", handleTransitionEnd)
+    clearTimeout(fallbackTimer)
+  }
+}
+
 /**
  * Complete reusable Safari 26 Liquid Glass hiding lifecycle hook shared by
  * `NavbarContent` and sibling `NavbarAccessory` surfaces (never applied to the
@@ -184,7 +235,7 @@ export function useBarHidingLifecycle({
   const notifyComplete = useEffectEvent((nextHidden: boolean) => {
     onTransitionComplete?.(nextHidden)
   })
-  const lastSettledHiddenRef = useRef(hidden)
+  const lastSettledHiddenRef = useRef<boolean | null>(hidden)
 
   useEffect(() => {
     const isSettled =
@@ -192,10 +243,11 @@ export function useBarHidingLifecycle({
       !effectiveState.endingStyle &&
       !effectiveState.entering &&
       effectiveState.domHidden === effectiveState.prevHidden
-    if (
-      isSettled &&
-      lastSettledHiddenRef.current !== effectiveState.prevHidden
-    ) {
+    if (!isSettled) {
+      lastSettledHiddenRef.current = null
+      return
+    }
+    if (lastSettledHiddenRef.current !== effectiveState.prevHidden) {
       lastSettledHiddenRef.current = effectiveState.prevHidden
       notifyComplete(effectiveState.prevHidden)
     }
@@ -212,14 +264,7 @@ export function useBarHidingLifecycle({
     if (!effectiveState.endingStyle) {
       return
     }
-    const el = elementRef.current
-    let settled = false
-
-    const finishHide = () => {
-      if (settled) {
-        return
-      }
-      settled = true
+    return watchTransformTransition(elementRef.current, () => {
       setState((prev) =>
         prev.prevHidden && prev.endingStyle
           ? {
@@ -231,47 +276,7 @@ export function useBarHidingLifecycle({
             }
           : prev,
       )
-    }
-
-    if (
-      el === null ||
-      typeof window === "undefined" ||
-      prefersReducedMotion()
-    ) {
-      const microtaskTimer = setTimeout(finishHide, 0)
-      return () => {
-        settled = true
-        clearTimeout(microtaskTimer)
-      }
-    }
-
-    const transformMs = parseTransformTransitionMs(window.getComputedStyle(el))
-    if (transformMs <= 0) {
-      const immediateTimer = setTimeout(finishHide, 0)
-      return () => {
-        settled = true
-        clearTimeout(immediateTimer)
-      }
-    }
-
-    const handleTransitionEnd = (event: TransitionEvent) => {
-      if (event.target === el && event.propertyName === "transform") {
-        finishHide()
-      }
-    }
-
-    const fallbackMs = Math.min(
-      Math.ceil(transformMs) + FALLBACK_PADDING_MS,
-      MAX_FALLBACK_TIMEOUT_MS,
-    )
-    el.addEventListener("transitionend", handleTransitionEnd)
-    const fallbackTimer = setTimeout(finishHide, fallbackMs)
-
-    return () => {
-      settled = true
-      el.removeEventListener("transitionend", handleTransitionEnd)
-      clearTimeout(fallbackTimer)
-    }
+    })
   }, [effectiveState.endingStyle, elementRef])
 
   // Re-entry lifecycle: flush starting-style geometry, then clear data-starting-style on next rAF.
@@ -326,14 +331,7 @@ export function useBarHidingLifecycle({
     if (effectiveState.startingStyle || !effectiveState.entering) {
       return
     }
-    const el = elementRef.current
-    let settled = false
-
-    const finishEnter = () => {
-      if (settled) {
-        return
-      }
-      settled = true
+    return watchTransformTransition(elementRef.current, () => {
       setState((prev) =>
         !prev.prevHidden && prev.entering
           ? {
@@ -345,47 +343,7 @@ export function useBarHidingLifecycle({
             }
           : prev,
       )
-    }
-
-    if (
-      el === null ||
-      typeof window === "undefined" ||
-      prefersReducedMotion()
-    ) {
-      const microtaskTimer = setTimeout(finishEnter, 0)
-      return () => {
-        settled = true
-        clearTimeout(microtaskTimer)
-      }
-    }
-
-    const transformMs = parseTransformTransitionMs(window.getComputedStyle(el))
-    if (transformMs <= 0) {
-      const immediateTimer = setTimeout(finishEnter, 0)
-      return () => {
-        settled = true
-        clearTimeout(immediateTimer)
-      }
-    }
-
-    const handleTransitionEnd = (event: TransitionEvent) => {
-      if (event.target === el && event.propertyName === "transform") {
-        finishEnter()
-      }
-    }
-
-    const fallbackMs = Math.min(
-      Math.ceil(transformMs) + FALLBACK_PADDING_MS,
-      MAX_FALLBACK_TIMEOUT_MS,
-    )
-    el.addEventListener("transitionend", handleTransitionEnd)
-    const fallbackTimer = setTimeout(finishEnter, fallbackMs)
-
-    return () => {
-      settled = true
-      el.removeEventListener("transitionend", handleTransitionEnd)
-      clearTimeout(fallbackTimer)
-    }
+    })
   }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
 
   return {

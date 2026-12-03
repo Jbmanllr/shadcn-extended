@@ -1413,9 +1413,9 @@ export function NavbarAccessory({
 
     const sizingClass = isInlineVerticalRail
       ? layout.edge === "left" && layout.safeArea.left
-        ? "ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2"
+        ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
         : layout.edge === "right" && layout.safeArea.right
-          ? "pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2"
+          ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
           : ""
       : isFullHorizontalBand
         ? "w-full min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
@@ -1518,13 +1518,12 @@ function resolveControlButtonType(
     return explicitType
   }
   if (
-    isValidElement(render) &&
-    typeof render.type === "string" &&
-    render.type !== "button"
+    render === undefined ||
+    (isValidElement(render) && render.type === "button")
   ) {
-    return undefined
+    return "button"
   }
-  return "button"
+  return undefined
 }
 
 function isNativeKeyboardActivableElement(element: Element): boolean {
@@ -1641,6 +1640,8 @@ function NavbarTriggerView({
     [disabled, onActivate, onClick],
   )
 
+  const resolvedType = resolveControlButtonType(type, render)
+
   const renderedElement = useRender<NavbarTriggerState, HTMLButtonElement>({
     defaultTagName: "button",
     render,
@@ -1649,7 +1650,7 @@ function NavbarTriggerView({
     stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
     props: {
       "data-slot": "navbar-trigger",
-      type: resolveControlButtonType(type, render),
+      ...(resolvedType !== undefined ? { type: resolvedType } : {}),
       disabled,
       "aria-expanded": ariaExpandedProp ?? isOpen,
       ...(ariaControlsProp !== undefined
@@ -1816,6 +1817,8 @@ function NavbarCloseView({
     [disabled, onActivateClose, onClick],
   )
 
+  const resolvedType = resolveControlButtonType(type, render)
+
   const renderedElement = useRender<NavbarCloseState, HTMLButtonElement>({
     defaultTagName: "button",
     render,
@@ -1824,7 +1827,7 @@ function NavbarCloseView({
     stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
     props: {
       "data-slot": "navbar-close",
-      type: resolveControlButtonType(type, render),
+      ...(resolvedType !== undefined ? { type: resolvedType } : {}),
       disabled,
       "aria-expanded": ariaExpandedProp ?? isOpen,
       ...(ariaControlsProp !== undefined

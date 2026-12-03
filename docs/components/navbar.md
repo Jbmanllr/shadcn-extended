@@ -142,14 +142,14 @@ export function Example() {
 ## Zero-Coupling Compositions: Menus, Tooltips & Stock `Sidebar`
 
 - **`ResponsiveNavigationMenu` & stock `NavigationMenu`:** Compose `ResponsiveNavigationMenu` directly inside `NavbarContent` for automatic 4-edge **Retraction Lock**, `positionMethod="fixed"`, inward `popupSide`, vertical `ResponsiveNavigationMenuList` layout on `left`/`right`, and nested `<nav>` deduplication (`role="group"` on labelled deduplicated `<div>` roots). When composing stock `NavigationMenu` directly inside `Navbar`, pair `<Navbar landmark="banner">` with `<NavigationMenu aria-label="Primary">` (or pass `render={<div />}` to `NavigationMenu` inside `landmark="navigation"`) to avoid nested `<nav>` landmarks.
-- **Icon-only tooltips (`HybridActionTooltip`, never `HybridTooltip` on links):** Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridActionTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
+- **Icon-only tooltips (`HybridActionTooltip`, never `HybridTooltip` on links):** Wrap icon-only `NavbarLink` items in `HybridActionTooltip` + `HybridActionTooltipTrigger` (`render={<NavbarLink href="..." />}`) with `HybridTooltipContent side={useNavbarLayout().popupSide}` so desktop hover shows inward tooltips while coarse touch taps navigate immediately without hijacking navigation into a popover or pulling `tooltip` / `use-input-capability` into `navbar`:
 
 ```tsx
 import { Compass } from "lucide-react"
 import {
   HybridActionTooltip,
-  HybridActionTooltipContent,
   HybridActionTooltipTrigger,
+  HybridTooltipContent,
 } from "@/components/ui/hybrid-tooltip"
 import {
   NavbarItem,
@@ -167,9 +167,7 @@ export function RailDestination() {
           <Compass aria-hidden="true" />
           <NavbarLabel>Explore</NavbarLabel>
         </HybridActionTooltipTrigger>
-        <HybridActionTooltipContent side={popupSide}>
-          Explore
-        </HybridActionTooltipContent>
+        <HybridTooltipContent side={popupSide}>Explore</HybridTooltipContent>
       </HybridActionTooltip>
     </NavbarItem>
   )

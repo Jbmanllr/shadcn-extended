@@ -576,4 +576,124 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(restoreFocusToTrigger(connectedTrigger)).toBe(true)
     expect(focusCalls).toEqual([{ preventScroll: true }])
   })
+
+  it("emits type='button' on default and intrinsic <button> controls, omits type on function-form and non-button render props, and preserves explicit type", () => {
+    const receivedTriggerProps: Array<Record<string, unknown>> = []
+    const receivedCloseProps: Array<Record<string, unknown>> = []
+
+    const html = renderToString(
+      <NavbarProvider edge="top" behavior="toggleable" defaultOpen>
+        <Navbar aria-label="Render parity nav">
+          <NavbarContent>
+            <NavbarActions>
+              <NavbarTrigger data-testid="default-trigger">
+                Default trigger
+              </NavbarTrigger>
+              <NavbarClose data-testid="default-close">
+                Default close
+              </NavbarClose>
+              <NavbarTrigger
+                data-testid="intrinsic-btn-trigger"
+                render={<button />}
+              >
+                Intrinsic trigger
+              </NavbarTrigger>
+              <NavbarTrigger
+                data-testid="fn-div-trigger"
+                render={(props) => {
+                  receivedTriggerProps.push({
+                    ...(props as Record<string, unknown>),
+                  })
+                  return <div role="button" {...props} />
+                }}
+              >
+                Function trigger
+              </NavbarTrigger>
+              <NavbarClose
+                data-testid="fn-div-close"
+                render={(props) => {
+                  receivedCloseProps.push({
+                    ...(props as Record<string, unknown>),
+                  })
+                  return <div role="button" {...props} />
+                }}
+              >
+                Function close
+              </NavbarClose>
+              <NavbarTrigger
+                data-testid="explicit-type-trigger"
+                type="submit"
+                render={(props) => <button {...props} />}
+              >
+                Explicit submit
+              </NavbarTrigger>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    const defaultTrigger =
+      /<button [^>]*data-testid="default-trigger"[^>]*>/.exec(html)?.[0]
+    expect(defaultTrigger).toContain('type="button"')
+
+    const defaultClose = /<button [^>]*data-testid="default-close"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(defaultClose).toContain('type="button"')
+
+    const intrinsicBtnTrigger =
+      /<button [^>]*data-testid="intrinsic-btn-trigger"[^>]*>/.exec(html)?.[0]
+    expect(intrinsicBtnTrigger).toContain('type="button"')
+
+    const fnDivTrigger = /<div [^>]*data-testid="fn-div-trigger"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(fnDivTrigger).not.toContain("type=")
+    expect(receivedTriggerProps[0]?.["type"]).toBeUndefined()
+    expect("type" in (receivedTriggerProps[0] ?? {})).toBe(false)
+
+    const fnDivClose = /<div [^>]*data-testid="fn-div-close"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(fnDivClose).not.toContain("type=")
+    expect(receivedCloseProps[0]?.["type"]).toBeUndefined()
+    expect("type" in (receivedCloseProps[0] ?? {})).toBe(false)
+
+    const explicitTypeTrigger =
+      /<button [^>]*data-testid="explicit-type-trigger"[^>]*>/.exec(html)?.[0]
+    expect(explicitTypeTrigger).toContain('type="submit"')
+  })
+
+  it("forwards explicit standalone <Navbar id='main-nav'> and <NavbarProvider id='main-nav'> to aria-controls on SSR", () => {
+    const standaloneHtml = renderToString(
+      <Navbar
+        id="main-nav"
+        edge="top"
+        behavior="toggleable"
+        defaultOpen
+        aria-label="Main nav"
+      >
+        <NavbarContent>
+          <NavbarActions>
+            <NavbarTrigger data-testid="standalone-trigger">
+              Toggle
+            </NavbarTrigger>
+            <NavbarClose data-testid="standalone-close">Close</NavbarClose>
+          </NavbarActions>
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    expect(standaloneHtml).toContain('id="main-nav"')
+    const triggerMatch =
+      /<button [^>]*data-testid="standalone-trigger"[^>]*>/.exec(
+        standaloneHtml,
+      )?.[0]
+    const closeMatch = /<button [^>]*data-testid="standalone-close"[^>]*>/.exec(
+      standaloneHtml,
+    )?.[0]
+    expect(triggerMatch).toContain('aria-controls="main-nav"')
+    expect(closeMatch).toContain('aria-controls="main-nav"')
+  })
 })

@@ -182,13 +182,14 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
 
       // Mid-flight reopen cancellation on bottom edge: close then immediately reopen before transitionend
       if (edge === "bottom") {
+        completions.length = 0
         await userEvent.click(page.getByTestId("close-btn"))
         expect(navEl.hasAttribute("inert")).toBe(true)
         await userEvent.click(page.getByTestId("trigger"))
         await nextFrames(2)
         expect(navEl.hasAttribute("inert")).toBe(false)
         expect(contentEl.hasAttribute("hidden")).toBe(false)
-        await expect.poll(() => completions.at(-1)).toBe(true)
+        await expect.poll(() => completions).toEqual([true])
       }
 
       // Voluntary close via NavbarClose commits post-transition hidden on content + accessory (never outer track)
@@ -924,6 +925,277 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await rerender(<FocusHarness focusOnOpen="first" controlledOpen={false} />)
     await nextFrames(2)
     expect(document.activeElement).not.toBe(triggerEl)
+
+    await unmount()
+  })
+
+  it("fires onOpenChangeComplete on both mid-exit reopen (true -> false -> true) and symmetric mid-enter close (false -> true -> false) before transitionend", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const completions: boolean[] = []
+    const handle = createNavbarHandle()
+
+    const { unmount } = await render(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        behavior="toggleable"
+        defaultOpen
+        handle={handle}
+        onOpenChangeComplete={(settledOpen) => {
+          completions.push(settledOpen)
+        }}
+      >
+        <NavbarLayout>
+          <Navbar data-testid="rev-navbar" aria-label="Reversal nav">
+            <NavbarContent data-testid="rev-content">
+              <NavbarActions>
+                <NavbarClose data-testid="rev-close">Close</NavbarClose>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <main>
+              <NavbarTrigger data-testid="rev-trigger">Toggle</NavbarTrigger>
+            </main>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+
+    await nextFrames(2)
+    const contentEl = page.getByTestId("rev-content").element() as HTMLElement
+    expect(contentEl.hasAttribute("hidden")).toBe(false)
+    expect(completions).toEqual([])
+
+    // 1. Mid-exit reopen: open true -> false -> true before transitionend
+    handle.close()
+    await nextFrames(1)
+    expect(contentEl.hasAttribute("data-ending-style")).toBe(true)
+    expect(contentEl.hasAttribute("hidden")).toBe(false)
+
+    handle.open()
+    await expect.poll(() => completions).toEqual([true])
+    expect(contentEl.hasAttribute("hidden")).toBe(false)
+
+    // Settle fully closed before testing symmetric mid-enter close
+    completions.length = 0
+    handle.close()
+    await expect.poll(() => contentEl.hasAttribute("hidden")).toBe(true)
+    await expect.poll(() => completions).toEqual([false])
+
+    // 2. Symmetric mid-enter close: open false -> true -> false before transitionend
+    completions.length = 0
+    await userEvent.click(page.getByTestId("rev-trigger"))
+    await nextFrames(2)
+    expect(contentEl.hasAttribute("hidden")).toBe(false)
+    expect(completions).toEqual([])
+
+    handle.close()
+    await expect.poll(() => contentEl.hasAttribute("hidden")).toBe(true)
+    await expect.poll(() => completions).toEqual([false])
+
+    await unmount()
+  })
+
+  it("clears unconsumed controlled pending focus/restore intent when onOpenChange is ignored without details.cancel()", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    const control = { ignoreChanges: true }
+
+    function ControlledIgnoredHarness() {
+      const [open, setOpen] = useState(false)
+      return (
+        <NavbarProvider
+          edge="top"
+          behavior="toggleable"
+          open={open}
+          focusOnOpen="auto"
+          onOpenChange={(next) => {
+            if (!control.ignoreChanges) {
+              setOpen(next)
+            }
+          }}
+        >
+          <NavbarLayout>
+            <Navbar data-testid="ctrl-navbar" aria-label="Controlled nav">
+              <NavbarContent>
+                <NavbarNav>
+                  <NavbarList>
+                    <NavbarItem>
+                      <NavbarLink
+                        href="#item"
+                        active
+                        data-testid="ctrl-first-link"
+                      >
+                        <NavbarLabel>Item</NavbarLabel>
+                      </NavbarLink>
+                    </NavbarItem>
+                  </NavbarList>
+                </NavbarNav>
+                <NavbarActions>
+                  <NavbarClose data-testid="ctrl-close">Close</NavbarClose>
+                </NavbarActions>
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main>
+                <NavbarTrigger data-testid="ctrl-trigger">
+                  Open menu
+                </NavbarTrigger>
+                <button type="button" data-testid="ctrl-page-btn">
+                  Outside action
+                </button>
+                <button
+                  type="button"
+                  data-testid="ctrl-programmatic-open"
+                  onClick={() => setOpen(true)}
+                >
+                  Programmatic open
+                </button>
+                <button
+                  type="button"
+                  data-testid="ctrl-programmatic-close"
+                  onClick={() => setOpen(false)}
+                >
+                  Programmatic close
+                </button>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      )
+    }
+
+    const { unmount } = await render(<ControlledIgnoredHarness />)
+    await nextFrames(2)
+
+    const triggerEl = page.getByTestId("ctrl-trigger").element() as HTMLElement
+    const firstLinkEl = page
+      .getByTestId("ctrl-first-link")
+      .element() as HTMLElement
+    const pageBtnEl = page.getByTestId("ctrl-page-btn").element() as HTMLElement
+    const programmaticOpenBtn = page
+      .getByTestId("ctrl-programmatic-open")
+      .element() as HTMLButtonElement
+    const programmaticCloseBtn = page
+      .getByTestId("ctrl-programmatic-close")
+      .element() as HTMLButtonElement
+
+    // 1. Ignored keyboard open must NOT leave stale keyboard open-focus intent
+    control.ignoreChanges = true
+    triggerEl.focus()
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(2)
+    expect(triggerEl.getAttribute("aria-expanded")).toBe("false")
+
+    pageBtnEl.focus()
+    expect(document.activeElement).toBe(pageBtnEl)
+
+    // Later unrelated programmatic open (without moving focus) must NOT steal focus into the navbar
+    programmaticOpenBtn.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    )
+    await expect
+      .element(page.getByTestId("ctrl-trigger"))
+      .toHaveAttribute("aria-expanded", "true")
+    await nextFrames(2)
+    expect(document.activeElement).toBe(pageBtnEl)
+
+    // 2. Ignored voluntary close must NOT leave stale close-restore intent
+    control.ignoreChanges = false
+    programmaticCloseBtn.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    )
+    await expect
+      .element(page.getByTestId("ctrl-trigger"))
+      .toHaveAttribute("aria-expanded", "false")
+    await nextFrames(2)
+
+    // Open via trigger so lastTriggerRef records triggerEl
+    await userEvent.click(page.getByTestId("ctrl-trigger"))
+    await expect
+      .element(page.getByTestId("ctrl-trigger"))
+      .toHaveAttribute("aria-expanded", "true")
+    await nextFrames(2)
+
+    // Focus inside navbar and press Close while parent ignores onOpenChange
+    firstLinkEl.focus()
+    expect(document.activeElement).toBe(firstLinkEl)
+    control.ignoreChanges = true
+    await userEvent.click(page.getByTestId("ctrl-close"))
+    await nextFrames(2)
+    expect(triggerEl.getAttribute("aria-expanded")).toBe("true")
+
+    // User moves focus outside; later programmatic close must NOT rip focus to triggerEl
+    pageBtnEl.focus()
+    expect(document.activeElement).toBe(pageBtnEl)
+    programmaticCloseBtn.dispatchEvent(
+      new MouseEvent("click", { bubbles: true }),
+    )
+    await expect
+      .element(page.getByTestId("ctrl-trigger"))
+      .toHaveAttribute("aria-expanded", "false")
+    await nextFrames(2)
+    expect(document.activeElement).toBe(pageBtnEl)
+
+    await unmount()
+  })
+
+  it("synchronizes explicit <Navbar id='main-nav'> into ambient and handle-wired NavbarTrigger/NavbarClose aria-controls", async () => {
+    await emulateFineDesktop(1280, 800)
+    const handle = createNavbarHandle()
+
+    const { unmount } = await render(
+      <>
+        <NavbarProvider
+          edge="top"
+          behavior="toggleable"
+          defaultOpen
+          handle={handle}
+        >
+          <NavbarLayout>
+            <Navbar id="main-nav" data-testid="id-nav" aria-label="Main nav">
+              <NavbarContent>
+                <NavbarActions>
+                  <NavbarClose data-testid="id-ambient-close">
+                    Close
+                  </NavbarClose>
+                </NavbarActions>
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main>
+                <NavbarTrigger data-testid="id-ambient-trigger">
+                  Ambient toggle
+                </NavbarTrigger>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+        <NavbarTrigger handle={handle} data-testid="id-handle-trigger">
+          Handle toggle
+        </NavbarTrigger>
+        <NavbarClose handle={handle} data-testid="id-handle-close">
+          Handle close
+        </NavbarClose>
+      </>,
+    )
+
+    await nextFrames(2)
+    expect(page.getByTestId("id-nav").element().id).toBe("main-nav")
+    await expect
+      .element(page.getByTestId("id-ambient-trigger"))
+      .toHaveAttribute("aria-controls", "main-nav")
+    await expect
+      .element(page.getByTestId("id-ambient-close"))
+      .toHaveAttribute("aria-controls", "main-nav")
+    await expect
+      .element(page.getByTestId("id-handle-trigger"))
+      .toHaveAttribute("aria-controls", "main-nav")
+    await expect
+      .element(page.getByTestId("id-handle-close"))
+      .toHaveAttribute("aria-controls", "main-nav")
 
     await unmount()
   })

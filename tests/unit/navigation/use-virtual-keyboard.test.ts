@@ -588,4 +588,63 @@ describe("createVirtualKeyboardController", () => {
 
     controller.dispose()
   })
+
+  it("cleanly tears down and re-attaches across StrictMode / Activity dispose -> sync remount cycles while keeping subscribers wired", () => {
+    const env = createFakeWindowEnv({ innerWidth: 390, innerHeight: 844 })
+    const target = createFakeDomTarget()
+    const controller = createVirtualKeyboardController({
+      window: env.fakeWindow as unknown as Window,
+    })
+
+    const onChange = vi.fn()
+    const unsub = controller.subscribe(onChange)
+
+    const syncConfig = {
+      enabled: true,
+      target: target as unknown as HTMLElement,
+      cssVarName: "--navbar-keyboard-inset",
+      writeCssVar: true,
+    }
+
+    // Initial mount
+    controller.sync(syncConfig)
+    expect(env.activeVvListeners).toBe(2)
+    expect(env.activeWinListeners).toBe(2)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+
+    // Simulated StrictMode / Activity cleanup (dispose must be reversible and preserve subscribers)
+    controller.dispose()
+    expect(env.activeVvListeners).toBe(0)
+    expect(env.activeWinListeners).toBe(0)
+    expect(target.styles.has("--navbar-keyboard-inset")).toBe(false)
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(controller.getSnapshot()).toBe(false)
+
+    // Simulated StrictMode / Activity remount
+    controller.sync(syncConfig)
+    expect(env.activeVvListeners).toBe(2)
+    expect(env.activeWinListeners).toBe(2)
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+
+    // Subsequent visualViewport resize still writes CSS var, data-keyboard-open, and notifies subscriber
+    env.visualViewport!.height = 564
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("280px")
+    expect(target.attributes.get("data-keyboard-open")).toBe("")
+    expect(controller.getSnapshot()).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Keyboard closes cleanly after remount
+    env.visualViewport!.height = 844
+    env.dispatchVisualViewport("resize")
+    expect(target.styles.get("--navbar-keyboard-inset")).toBe("0px")
+    expect(target.attributes.has("data-keyboard-open")).toBe(false)
+    expect(controller.getSnapshot()).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    unsub()
+    controller.dispose()
+    expect(env.activeVvListeners).toBe(0)
+    expect(env.activeWinListeners).toBe(0)
+  })
 })

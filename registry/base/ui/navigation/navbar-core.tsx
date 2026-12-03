@@ -257,6 +257,7 @@ export interface NavbarRuntimeContextValue {
   readonly dispatchClosePress: (event: Event) => void
   readonly registerContentMount: () => () => void
   readonly notifyContentHidingSettled: (settledHidden: boolean) => void
+  readonly registerBarId: (id: string) => () => void
 }
 
 const NavbarLayoutContext = createContext<NavbarLayoutContextValue | null>(null)
@@ -587,6 +588,8 @@ export interface NavbarProviderProps<
   TFlow,
   TBehavior
 > {
+  /** Optional explicit DOM `id` synchronized to `useNavbarLayout().barId` and `aria-controls`. */
+  readonly id?: string | undefined
   readonly children?: ReactNode | undefined
 }
 
@@ -647,6 +650,7 @@ export function NavbarProvider<
   shortcut,
   closeOnEscape = true,
   focusOnOpen = "auto",
+  id: idProp,
   children,
 }: NavbarProviderProps<
   TBreakpoint,
@@ -660,7 +664,16 @@ export function NavbarProvider<
   const responsiveConfig = useResponsiveConfig()
   const parentLayout = use(NavbarLayoutContext)
   const reactId = useId()
-  const barId = `navbar-${reactId}`
+  const [registeredBarId, setRegisteredBarId] = useState<string | null>(null)
+  const explicitProviderId =
+    idProp !== undefined && idProp.length > 0 ? idProp : undefined
+  const barId = registeredBarId ?? explicitProviderId ?? `navbar-${reactId}`
+  const registerBarId = useCallback((explicitId: string) => {
+    setRegisteredBarId(explicitId)
+    return () => {
+      setRegisteredBarId((prev) => (prev === explicitId ? null : prev))
+    }
+  }, [])
 
   const compiledTable = useMemo(
     () =>
@@ -1152,6 +1165,7 @@ export function NavbarProvider<
       dispatchClosePress,
       registerContentMount,
       notifyContentHidingSettled,
+      registerBarId,
     }),
     [
       barLockController,
@@ -1160,6 +1174,7 @@ export function NavbarProvider<
       focusGuard,
       notifyContentHidingSettled,
       registerAccessoryElement,
+      registerBarId,
       registerContentMount,
       setNavbarElement,
       tier.tierUsesGlass,
@@ -1300,8 +1315,16 @@ function NavbarLandmarkShell({
   const scroll = useNavbarScroll()
   const runtime = useNavbarRuntime()
   const inNavbarLayout = use(NavbarLayoutScopeContext)
-  const { focusGuard } = runtime
+  const { focusGuard, registerBarId } = runtime
   const { clearFocusWithin } = focusGuard
+  const explicitId = id !== undefined && id.length > 0 ? id : undefined
+
+  useIsomorphicLayoutEffect(() => {
+    if (explicitId === undefined) {
+      return
+    }
+    return registerBarId(explicitId)
+  }, [explicitId, registerBarId])
 
   if (isDevEnvironment() && layout.landmark === "navigation") {
     if (
@@ -1440,7 +1463,7 @@ function NavbarLandmarkShell({
     state,
     stateAttributesMapping: NAVBAR_STATE_MAPPING,
     props: {
-      id: id ?? layout.barId,
+      id: explicitId ?? layout.barId,
       "data-slot": "navbar",
       tabIndex: tabIndex ?? (disclosure.toggleable ? -1 : undefined),
       inert: scroll.hidden ? true : undefined,
@@ -1604,6 +1627,7 @@ export function Navbar<
 
   return (
     <NavbarProvider
+      id={domProps.id}
       {...(configProps as unknown as NavbarProviderProps<
         string,
         string,
@@ -1779,7 +1803,7 @@ export function NavbarContent({
       ? "px-2"
       : effectiveChrome === "full" &&
           (layout.safeArea.left || layout.safeArea.right)
-        ? "ps-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pe-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
+        ? "pl-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pr-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
         : "px-(--navbar-px,calc(var(--spacing)*4))"
 
     geometryClass = cn(
@@ -1806,9 +1830,9 @@ export function NavbarContent({
       scroll.chrome === "pill"
         ? "row-start-2 col-start-2 w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
         : layout.edge === "left" && layout.safeArea.left
-          ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2 py-3`
+          ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2 py-3`
           : layout.edge === "right" && layout.safeArea.right
-            ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2 py-3`
+            ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2 py-3`
             : `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} py-3 px-2`
 
     geometryClass = cn(

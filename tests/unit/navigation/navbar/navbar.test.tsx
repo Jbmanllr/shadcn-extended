@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { Button } from "@/components/ui/button"
 import {
   Navbar,
+  NavbarAccessory,
   NavbarActions,
   NavbarBrand,
   NavbarContent,
@@ -469,5 +470,58 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
       </>
     )
     expect(typeof invalidJsxChecks).toBe("function")
+  })
+
+  it("uses physical pl-/pr- classes for --navbar-safe-area-left/right so RTL layouts never invert notch safe-area insets", () => {
+    const topFullHtml = renderToString(
+      <Navbar edge="top" chrome="full" safeArea aria-label="Top safe">
+        <NavbarContent>Top</NavbarContent>
+      </Navbar>,
+    )
+    expect(topFullHtml).toContain(
+      "pl-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))]",
+    )
+    expect(topFullHtml).toContain(
+      "pr-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]",
+    )
+    expect(topFullHtml).not.toMatch(
+      /p[se]-\[[^\]]*--navbar-safe-area-(left|right)/,
+    )
+
+    const leftRailHtml = renderToString(
+      <NavbarProvider edge="left" flow="inline" chrome="full" safeArea>
+        <NavbarLayout>
+          <Navbar aria-label="Left safe">
+            <NavbarContent>Left</NavbarContent>
+            <NavbarAccessory placement="trailing">Acc</NavbarAccessory>
+          </Navbar>
+          <NavbarInset>Main</NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+    expect(leftRailHtml).toContain(
+      "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2",
+    )
+    expect(leftRailHtml).not.toMatch(
+      /p[se]-\[[^\]]*--navbar-safe-area-(left|right)/,
+    )
+
+    const rightRailHtml = renderToString(
+      <NavbarProvider edge="right" flow="inline" chrome="full" safeArea>
+        <NavbarLayout>
+          <Navbar aria-label="Right safe">
+            <NavbarContent>Right</NavbarContent>
+            <NavbarAccessory placement="trailing">Acc</NavbarAccessory>
+          </Navbar>
+          <NavbarInset>Main</NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+    expect(rightRailHtml).toContain(
+      "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2",
+    )
+    expect(rightRailHtml).not.toMatch(
+      /p[se]-\[[^\]]*--navbar-safe-area-(left|right)/,
+    )
   })
 })

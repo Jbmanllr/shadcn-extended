@@ -546,10 +546,22 @@ export function useNavbarToggleableController({
   const lastTriggerRef = useRef<HTMLElement | null>(null)
   const pendingOpenFocusRef = useRef<{
     readonly modality: BarOpenInteractionModality
+    readonly previousTrigger: HTMLElement | null
   } | null>(null)
   const pendingCloseRestoreRef = useRef(false)
+  const pendingIntentTokenRef = useRef(0)
+  const pendingIntentCleanupTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null)
   const pendingOpenCompleteRef = useRef<boolean | null>(null)
   const contentMountCountRef = useRef(0)
+
+  const clearPendingIntentCleanupTimer = useCallback(() => {
+    if (pendingIntentCleanupTimerRef.current !== null) {
+      clearTimeout(pendingIntentCleanupTimerRef.current)
+      pendingIntentCleanupTimerRef.current = null
+    }
+  }, [])
 
   const requestOpenChange = useCallback(
     (nextOpen: boolean, params: RequestOpenChangeParams): boolean => {
@@ -576,7 +588,15 @@ export function useNavbarToggleableController({
         return false
       }
 
+      pendingIntentTokenRef.current += 1
+      const intentToken = pendingIntentTokenRef.current
+      clearPendingIntentCleanupTimer()
+
       if (nextOpen) {
+        const previousTrigger =
+          pendingOpenFocusRef.current !== null
+            ? pendingOpenFocusRef.current.previousTrigger
+            : lastTriggerRef.current
         if (params.reason === "trigger-press" || params.trigger !== undefined) {
           lastTriggerRef.current = params.trigger ?? null
         } else if (params.reason === "imperative-action") {
@@ -591,6 +611,7 @@ export function useNavbarToggleableController({
         }
         pendingOpenFocusRef.current = {
           modality: params.modality ?? "mouse",
+          previousTrigger,
         }
         pendingCloseRestoreRef.current = false
       } else {
@@ -606,13 +627,25 @@ export function useNavbarToggleableController({
         pendingOpenFocusRef.current = null
       }
 
-      if (!current.isControlled) {
+      if (current.isControlled) {
+        pendingIntentCleanupTimerRef.current = setTimeout(() => {
+          pendingIntentCleanupTimerRef.current = null
+          if (pendingIntentTokenRef.current !== intentToken) {
+            return
+          }
+          if (pendingOpenFocusRef.current !== null) {
+            lastTriggerRef.current = pendingOpenFocusRef.current.previousTrigger
+          }
+          pendingOpenFocusRef.current = null
+          pendingCloseRestoreRef.current = false
+        }, 0)
+      } else {
         liveRef.current = { ...current, rawOpen: nextOpen }
         setUncontrolledOpen(nextOpen)
       }
       return true
     },
-    [accessoryElementsRef, navbarElementRef],
+    [accessoryElementsRef, clearPendingIntentCleanupTimer, navbarElementRef],
   )
 
   const openAction = useCallback(
@@ -800,14 +833,12 @@ export function useNavbarToggleableController({
     },
   )
 
-  // Clear unconsumed controlled pending flags if parent left `open` unchanged
+  // Clean up any scheduled controlled pending-intent timer on unmount
   useEffect(() => {
-    if (effectiveOpen) {
-      pendingCloseRestoreRef.current = false
-    } else {
-      pendingOpenFocusRef.current = null
+    return () => {
+      clearPendingIntentCleanupTimer()
     }
-  }, [effectiveOpen])
+  }, [clearPendingIntentCleanupTimer])
 
   const hasMountedOpenEffectRef = useRef(false)
   const prevCommittedOpenRef = useRef(effectiveOpen)
@@ -823,6 +854,8 @@ export function useNavbarToggleableController({
     }
     const wasOpen = prevCommittedOpenRef.current
     prevCommittedOpenRef.current = effectiveOpen
+    pendingIntentTokenRef.current += 1
+    clearPendingIntentCleanupTimer()
 
     if (!toggleable) {
       pendingOpenFocusRef.current = null
@@ -837,6 +870,7 @@ export function useNavbarToggleableController({
       revealAction()
       const openIntent = pendingOpenFocusRef.current
       pendingOpenFocusRef.current = null
+      pendingCloseRestoreRef.current = false
       const modality: BarOpenInteractionModality =
         openIntent?.modality ?? "mouse"
       const focused = focusNavbarOnOpen(
@@ -857,12 +891,20 @@ export function useNavbarToggleableController({
     if (wasOpen && !effectiveOpen) {
       const shouldRestore = pendingCloseRestoreRef.current
       pendingCloseRestoreRef.current = false
+      pendingOpenFocusRef.current = null
       focusGuard.clearFocusWithin()
       if (shouldRestore) {
         restoreFocusToTrigger(lastTriggerRef.current)
       }
     }
-  }, [effectiveOpen, focusGuard, navbarElementRef, revealAction, toggleable])
+  }, [
+    clearPendingIntentCleanupTimer,
+    effectiveOpen,
+    focusGuard,
+    navbarElementRef,
+    revealAction,
+    toggleable,
+  ])
 
   const notifyContentHidingSettled = useCallback((settledHidden: boolean) => {
     const expectedOpen = !settledHidden

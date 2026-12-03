@@ -713,10 +713,13 @@ export function getBarEdgeOffsetToken({
   const offsetMultiplier = EDGE_OFFSET_MULTIPLIER[maxScrollEdgeOffset]
   const terms = [sizeTerm]
 
-  if (offsetMultiplier > 0) {
+  if (offsetMultiplier > 0 && safeArea) {
+    terms.push(
+      `max(calc(var(--spacing) * ${offsetMultiplier}), env(safe-area-inset-${edge}, 0px))`,
+    )
+  } else if (offsetMultiplier > 0) {
     terms.push(`var(--spacing) * ${offsetMultiplier}`)
-  }
-  if (safeArea) {
+  } else if (safeArea) {
     terms.push(`env(safe-area-inset-${edge}, 0px)`)
   }
 

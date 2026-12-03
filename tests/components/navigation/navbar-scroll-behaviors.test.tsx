@@ -1,9 +1,10 @@
-import { Profiler, useEffect, useRef, useState } from "react"
+import { Profiler, StrictMode, useEffect, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
+import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
 import {
   Navbar,
   NavbarAccessory,
@@ -1882,6 +1883,58 @@ describe("Navbar Scroll & Minimizable Behaviors", () => {
       expect(hideNav.hasAttribute("inert")).toBe(false)
 
       await unmount()
+
+      // 4. React <StrictMode> mount -> cleanup -> remount preserves useVirtualKeyboard tracking
+      function StrictModeKeyboardProbe() {
+        const ref = useRef<HTMLDivElement | null>(null)
+        const { keyboardOpen } = useVirtualKeyboard({
+          targetRef: ref,
+          cssVarName: "--navbar-keyboard-inset",
+          subscribeKeyboardOpen: true,
+        })
+        return (
+          <div
+            ref={ref}
+            data-testid="strict-vk-probe"
+            data-subscribed-open={String(keyboardOpen)}
+          />
+        )
+      }
+
+      const { unmount: unmountStrict } = await render(
+        <StrictMode>
+          <StrictModeKeyboardProbe />
+        </StrictMode>,
+      )
+      await nextFrames(2)
+
+      const strictProbe = page
+        .getByTestId("strict-vk-probe")
+        .element() as HTMLElement
+      expect(
+        strictProbe.style.getPropertyValue("--navbar-keyboard-inset"),
+      ).toBe("0px")
+      expect(strictProbe.getAttribute("data-subscribed-open")).toBe("false")
+
+      emitVisualViewportResize(280)
+      await expect
+        .element(page.getByTestId("strict-vk-probe"))
+        .toHaveAttribute("data-subscribed-open", "true")
+      expect(
+        strictProbe.style.getPropertyValue("--navbar-keyboard-inset"),
+      ).toBe("280px")
+      expect(strictProbe.hasAttribute("data-keyboard-open")).toBe(true)
+
+      emitVisualViewportResize(0)
+      await expect
+        .element(page.getByTestId("strict-vk-probe"))
+        .toHaveAttribute("data-subscribed-open", "false")
+      expect(
+        strictProbe.style.getPropertyValue("--navbar-keyboard-inset"),
+      ).toBe("0px")
+      expect(strictProbe.hasAttribute("data-keyboard-open")).toBe(false)
+
+      await unmountStrict()
     } finally {
       if (originalVV) {
         Object.defineProperty(window, "visualViewport", originalVV)

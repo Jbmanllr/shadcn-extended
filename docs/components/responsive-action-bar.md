@@ -130,6 +130,7 @@ body {
 ```
 
 - **Fixed bottom `visualViewport` tracking (`use-virtual-keyboard`)**: when `position="fixed"` and `anchor="bottom"` are active on `"bar"`, `ResponsiveActionBarContent` delegates virtual-keyboard tracking to the standalone zero-dependency `use-virtual-keyboard` hook configured with `--action-bar-keyboard-inset` (`subscribeKeyboardOpen` disabled), applying passive DOM-ref writes (`--action-bar-keyboard-inset` and `data-keyboard-open`) with pinch-zoom and orientation-change guards and zero React re-renders.
+- **Shared LIFO `Escape` dismissal (`keyboard-shortcut-store`)**: on the `"bar"` **Native Surface**, `Escape` dismissal registers on the shared `keyboard-shortcut-store` queue alongside `Navbar`, unwinding open surfaces in LIFO order while yielding to editable targets and already-handled (`defaultPrevented`) overlay keydowns.
 - **Base UI non-passive `touchmove` on persistent non-modal Drawers**: when opting `ResponsiveActionBar` into a persistent non-modal **Drawer**, Base UI attaches a non-passive `touchmove` listener to coordinate drag gestures against underlying scroll containers; keep touch-heavy drag regions outside the drawer popup or opt specific child drag controls out with `data-base-ui-swipe-ignore=""`.
 - **Android `CloseWatcher` behavior**: on Android Chrome hardware Back while open on **Drawer** or **Sheet**, `onOpenChange` receives `reason: "close-watcher"`; `details.cancel()` cancels a single Back gesture per Chromium's `CloseWatcher` activation rules.
 

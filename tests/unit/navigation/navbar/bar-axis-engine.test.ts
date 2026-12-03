@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   BAR_PRESET_DEFINITIONS,
   compileBarTable,
+  getBarEdgeOffsetToken,
   getBarEdgeOffsetValue,
   getBarOrientation,
   getBarPopupSide,
@@ -631,5 +632,74 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       flow: "inline",
     }
     expect(invalidToggleableInline.behavior).toBe("toggleable")
+  })
+
+  it("computes pill --navbar-offset-* using max(edgeOffset, safe-area) without double-counting notched insets", () => {
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "bottom",
+        behavior: "pinned",
+        open: true,
+        trackDensity: "md",
+        railMode: undefined,
+        maxScrollEdgeOffset: "md",
+        safeArea: true,
+      }),
+    ).toBe(
+      "calc(var(--spacing) * 14 + max(calc(var(--spacing) * 3), env(safe-area-inset-bottom, 0px)))",
+    )
+
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "top",
+        behavior: "pinned",
+        open: true,
+        trackDensity: "md",
+        railMode: undefined,
+        maxScrollEdgeOffset: "sm",
+        safeArea: true,
+      }),
+    ).toBe(
+      "calc(var(--spacing) * 14 + max(calc(var(--spacing) * 2), env(safe-area-inset-top, 0px)))",
+    )
+
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "left",
+        behavior: "retractable",
+        open: true,
+        trackDensity: undefined,
+        railMode: "icon",
+        maxScrollEdgeOffset: "sm",
+        safeArea: true,
+      }),
+    ).toBe(
+      "calc(var(--navbar-rail-icon-width, calc(var(--spacing) * 16)) + max(calc(var(--spacing) * 2), env(safe-area-inset-left, 0px)))",
+    )
+
+    // Non-safeArea pill retains edgeOffset directly; non-pill safeArea retains env() directly
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "bottom",
+        behavior: "pinned",
+        open: true,
+        trackDensity: "md",
+        railMode: undefined,
+        maxScrollEdgeOffset: "md",
+        safeArea: false,
+      }),
+    ).toBe("calc(var(--spacing) * 14 + var(--spacing) * 3)")
+
+    expect(
+      getBarEdgeOffsetToken({
+        edge: "top",
+        behavior: "pinned",
+        open: true,
+        trackDensity: "md",
+        railMode: undefined,
+        maxScrollEdgeOffset: "none",
+        safeArea: true,
+      }),
+    ).toBe("calc(var(--spacing) * 14 + env(safe-area-inset-top, 0px))")
   })
 })
