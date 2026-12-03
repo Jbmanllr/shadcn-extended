@@ -768,12 +768,12 @@ export async function verifyIsolatedCapabilityInstall({
   installHostIconLibraryForTypecheck = false,
   smokeSourceFactory,
 }) {
-  const resolvedItemNames =
-    Array.isArray(itemNames) && itemNames.length > 0
-      ? itemNames
-      : typeof itemName === "string" && itemName.length > 0
-        ? [itemName]
-        : []
+  let resolvedItemNames = []
+  if (Array.isArray(itemNames) && itemNames.length > 0) {
+    resolvedItemNames = itemNames
+  } else if (typeof itemName === "string" && itemName.length > 0) {
+    resolvedItemNames = [itemName]
+  }
 
   if (resolvedItemNames.length === 0) {
     throw new Error(
@@ -1028,6 +1028,28 @@ const RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES = [
   "sheet.tsx",
 ]
 
+const RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE = {
+  itemNames: ["responsive-header", "responsive-navigation-menu"],
+  itemKind: "ui",
+  requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
+  forbiddenBasenames: ["use-input-capability.ts"],
+  forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+  smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+}
+
+const ZERO_DEP_HEADER_HOOK_SPECS = [
+  {
+    itemName: "use-scroll-state",
+    files: ["use-scroll-state.ts", "scroll-state-store.ts"],
+    peerFiles: ["use-nav-indicator.ts", "nav-indicator-engine.ts"],
+  },
+  {
+    itemName: "use-nav-indicator",
+    files: ["use-nav-indicator.ts", "nav-indicator-engine.ts"],
+    peerFiles: ["use-scroll-state.ts", "scroll-state-store.ts"],
+  },
+]
+
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
@@ -1202,53 +1224,25 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
-    if (targetHookSet.has("use-scroll-state")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `use-scroll-state-${aliasMode}`,
-          itemName: "use-scroll-state",
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          requiredBasenames: ["use-scroll-state.ts", "scroll-state-store.ts"],
-          forbiddenBasenames: [
-            ...ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES,
-            "use-nav-indicator.ts",
-            "nav-indicator-engine.ts",
-          ],
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: [
-            "use-scroll-state.ts",
-            "scroll-state-store.ts",
-          ],
-        })
+    for (const spec of ZERO_DEP_HEADER_HOOK_SPECS) {
+      if (!targetHookSet.has(spec.itemName)) {
+        continue
       }
-    }
-
-    if (targetHookSet.has("use-nav-indicator")) {
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `use-nav-indicator-${aliasMode}`,
-          itemName: "use-nav-indicator",
+          name: `${spec.itemName}-${aliasMode}`,
+          itemName: spec.itemName,
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames: [
-            "use-nav-indicator.ts",
-            "nav-indicator-engine.ts",
-          ],
+          requiredBasenames: spec.files,
           forbiddenBasenames: [
             ...ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES,
-            "use-scroll-state.ts",
-            "scroll-state-store.ts",
+            ...spec.peerFiles,
           ],
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: [
-            "use-nav-indicator.ts",
-            "nav-indicator-engine.ts",
-          ],
+          forbidIconImportsInBasenames: spec.files,
         })
       }
     }
@@ -1296,12 +1290,7 @@ export function buildIsolatedCapabilityFixtures({
       ]) {
         fixtures.push({
           ...variant,
-          itemNames: ["responsive-header", "responsive-navigation-menu"],
-          itemKind: "ui",
-          requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
-          forbiddenBasenames: ["use-input-capability.ts"],
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+          ...RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE,
         })
       }
     }
@@ -1324,12 +1313,7 @@ export function buildIsolatedCapabilityFixtures({
     ]) {
       fixtures.push({
         ...variant,
-        itemNames: ["responsive-header", "responsive-navigation-menu"],
-        itemKind: "ui",
-        requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
-        forbiddenBasenames: ["use-input-capability.ts"],
-        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+        ...RESPONSIVE_HEADER_COMBINED_FIXTURE_BASE,
       })
     }
   }

@@ -234,13 +234,13 @@ export function useNavIndicator(
       if (wasVisible) {
         onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
       }
-      return undefined
+      return
     }
 
     const listElement = listRef.current
     if (listElement === null) {
       facade.detach()
-      return undefined
+      return
     }
 
     const controller = createNavIndicatorController({

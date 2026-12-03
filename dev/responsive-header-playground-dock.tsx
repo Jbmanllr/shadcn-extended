@@ -256,13 +256,14 @@ export function buildVisualAxisProp<TValue extends string>(
   if (scope === "both" && !landmarks) {
     return value
   }
+  const landmarkPart = landmarks ? { landmarks } : {}
   if (scope === "atTop") {
-    return landmarks ? { atTop: value, landmarks } : { atTop: value }
+    return { atTop: value, ...landmarkPart }
   }
   if (scope === "scrolled") {
-    return landmarks ? { scrolled: value, landmarks } : { scrolled: value }
+    return { scrolled: value, ...landmarkPart }
   }
-  return { atTop: value, scrolled: value, landmarks }
+  return { atTop: value, scrolled: value, ...landmarkPart }
 }
 
 function PlaygroundAxisSelect<TValue extends string>({
@@ -429,6 +430,9 @@ function PlaygroundInspector({
     [insetCounter],
   )
 
+  const formatPresence = (present: boolean) =>
+    present ? '"" (present)' : "absent"
+
   const scrollRows = [
     {
       key: "scrolled",
@@ -473,15 +477,9 @@ function PlaygroundInspector({
     { key: "data-shadow", value: scroll.shadow },
     { key: "data-top-offset", value: scroll.topOffset },
     { key: "data-density", value: scroll.density ?? "absent" },
-    {
-      key: "data-scrolled",
-      value: scroll.scrolled ? '"" (present)' : "absent",
-    },
-    {
-      key: "data-retracted",
-      value: scroll.retracted ? '"" (present)' : "absent",
-    },
-    { key: "data-locked", value: scroll.locked ? '"" (present)' : "absent" },
+    { key: "data-scrolled", value: formatPresence(scroll.scrolled) },
+    { key: "data-retracted", value: formatPresence(scroll.retracted) },
+    { key: "data-locked", value: formatPresence(scroll.locked) },
     { key: "data-landmark", value: scroll.activeLandmark ?? "absent" },
   ]
 

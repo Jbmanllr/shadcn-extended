@@ -342,7 +342,7 @@ function clamp(value: number, min: number, max: number): number {
   if (!Number.isFinite(value)) {
     return min
   }
-  return value < min ? min : value > max ? max : value
+  return Math.min(max, Math.max(min, value))
 }
 
 function nonNegative(value: number | undefined, fallback: number): number {
@@ -379,24 +379,15 @@ function normalizeRetractOption(
   if (option === false || option === undefined) {
     return null
   }
-  if (option === true) {
-    return {
-      threshold: 80,
-      revealAtTop: 80,
-      hideDelta: 12,
-      showDelta: 8,
-      minVelocity: 0,
-      showOnScrollUp: true,
-    }
-  }
-  const threshold = nonNegative(option.threshold, 80)
+  const cfg = option === true ? undefined : option
+  const threshold = nonNegative(cfg?.threshold, 80)
   return {
     threshold,
-    revealAtTop: nonNegative(option.revealAtTop, threshold),
-    hideDelta: nonNegative(option.hideDelta, 12),
-    showDelta: nonNegative(option.showDelta, 8),
-    minVelocity: nonNegative(option.minVelocity, 0),
-    showOnScrollUp: option.showOnScrollUp ?? true,
+    revealAtTop: nonNegative(cfg?.revealAtTop, threshold),
+    hideDelta: nonNegative(cfg?.hideDelta, 12),
+    showDelta: nonNegative(cfg?.showDelta, 8),
+    minVelocity: nonNegative(cfg?.minVelocity, 0),
+    showOnScrollUp: cfg?.showOnScrollUp ?? true,
   }
 }
 
@@ -504,10 +495,7 @@ function computeScrollProgress(
   range?: ScrollRange,
 ): number {
   const start = nonNegative(range?.start, 0)
-  const end =
-    range?.end !== undefined && Number.isFinite(range.end)
-      ? Math.max(0, range.end)
-      : maxScroll
+  const end = nonNegative(range?.end, maxScroll)
   const span = end - start
   if (span <= 0) {
     return end > 0 && y >= end ? 1 : 0
@@ -795,12 +783,14 @@ function maybeReleaseContainerStore(store: ContainerScrollStore): void {
   }
 }
 
-function subscribeContainerDiscrete(
+function subscribeToContainerSet<TEntry>(
   container: ResolvedScrollContainer,
-  entry: DiscreteSubscriberEntry,
+  getSet: (store: ContainerScrollStore) => Set<TEntry>,
+  entry: TEntry,
 ): () => void {
   const store = acquireContainerStore(container)
-  store.discreteSubscribers.add(entry)
+  const subscribers = getSet(store)
+  subscribers.add(entry)
   let unsubscribed = false
 
   return () => {
@@ -808,27 +798,20 @@ function subscribeContainerDiscrete(
       return
     }
     unsubscribed = true
-    store.discreteSubscribers.delete(entry)
+    subscribers.delete(entry)
     maybeReleaseContainerStore(store)
   }
 }
 
-function subscribeContainerProgress(
-  container: ResolvedScrollContainer,
-  entry: ProgressSubscriberEntry,
-): () => void {
-  const store = acquireContainerStore(container)
-  store.progressSubscribers.add(entry)
-  let unsubscribed = false
-
-  return () => {
-    if (unsubscribed) {
-      return
-    }
-    unsubscribed = true
-    store.progressSubscribers.delete(entry)
-    maybeReleaseContainerStore(store)
+function buildKeyedRecord<V>(
+  keys: readonly string[],
+  getValue: (key: string) => V,
+): Record<string, V> {
+  const record: Record<string, V> = {}
+  for (const key of keys) {
+    record[key] = getValue(key)
   }
+  return record
 }
 
 function shallowEqualRecords<V>(
@@ -1023,57 +1006,70 @@ function buildNextSnapshot<
   })
 }
 
+class CssVarSlot {
+  private host: HTMLElement | null = null
+  private prop: string | null = null
+  private lastValue: string | null = null
+
+  reconcile(nextHost: HTMLElement | null, nextProp: string | null): boolean {
+    if (
+      this.host !== null &&
+      (nextHost !== this.host || nextProp !== this.prop)
+    ) {
+      this.clear()
+      return true
+    }
+    return false
+  }
+
+  write(host: HTMLElement, prop: string, value: string): void {
+    if (this.host !== host || this.prop !== prop || this.lastValue !== value) {
+      host.style.setProperty(prop, value)
+      this.host = host
+      this.prop = prop
+      this.lastValue = value
+    }
+  }
+
+  clear(): void {
+    if (this.host !== null && this.prop !== null) {
+      this.host.style.removeProperty(this.prop)
+    }
+    this.host = null
+    this.prop = null
+    this.lastValue = null
+  }
+}
+
 class CssVarsWriter {
   private config: NormalizedCssVars | null = null
-  private yHost: HTMLElement | null = null
-  private yProp: string | null = null
-  private lastY: string | null = null
-  private progressHost: HTMLElement | null = null
-  private progressProp: string | null = null
-  private lastProgress: string | null = null
+  private readonly ySlot = new CssVarSlot()
+  private readonly progressSlot = new CssVarSlot()
 
   get isActive(): boolean {
     return this.config !== null
   }
 
   reconcile(next: NormalizedCssVars | null): boolean {
-    let changed = false
-
-    if (
-      this.yHost !== null &&
-      (next === null ||
-        !next.writeY ||
-        next.element !== this.yHost ||
-        next.yProp !== this.yProp)
-    ) {
-      this.clearY()
-      changed = true
-    }
-
-    if (
-      this.progressHost !== null &&
-      (next === null ||
-        !next.writeProgress ||
-        next.element !== this.progressHost ||
-        next.progressProp !== this.progressProp)
-    ) {
-      this.clearProgress()
-      changed = true
-    }
+    const yCleared = this.ySlot.reconcile(
+      next !== null && next.writeY ? next.element : null,
+      next !== null && next.writeY ? next.yProp : null,
+    )
+    const progressCleared = this.progressSlot.reconcile(
+      next !== null && next.writeProgress ? next.element : null,
+      next !== null && next.writeProgress ? next.progressProp : null,
+    )
 
     const prev = this.config
-    if (
+    const configChanged =
       prev?.element !== next?.element ||
       prev?.yProp !== next?.yProp ||
       prev?.progressProp !== next?.progressProp ||
       prev?.writeY !== next?.writeY ||
       prev?.writeProgress !== next?.writeProgress
-    ) {
-      changed = true
-    }
 
     this.config = next
-    return changed
+    return yCleared || progressCleared || configChanged
   }
 
   write(y: number, progress: number): void {
@@ -1081,58 +1077,18 @@ class CssVarsWriter {
     if (cfg === null) {
       return
     }
-
     if (cfg.writeY) {
-      const nextY = `${y}px`
-      if (
-        this.yHost !== cfg.element ||
-        this.yProp !== cfg.yProp ||
-        this.lastY !== nextY
-      ) {
-        cfg.element.style.setProperty(cfg.yProp, nextY)
-        this.yHost = cfg.element
-        this.yProp = cfg.yProp
-        this.lastY = nextY
-      }
+      this.ySlot.write(cfg.element, cfg.yProp, `${y}px`)
     }
-
     if (cfg.writeProgress) {
-      const nextProgress = String(progress)
-      if (
-        this.progressHost !== cfg.element ||
-        this.progressProp !== cfg.progressProp ||
-        this.lastProgress !== nextProgress
-      ) {
-        cfg.element.style.setProperty(cfg.progressProp, nextProgress)
-        this.progressHost = cfg.element
-        this.progressProp = cfg.progressProp
-        this.lastProgress = nextProgress
-      }
+      this.progressSlot.write(cfg.element, cfg.progressProp, String(progress))
     }
   }
 
   clear(): void {
-    this.clearY()
-    this.clearProgress()
+    this.ySlot.clear()
+    this.progressSlot.clear()
     this.config = null
-  }
-
-  private clearY(): void {
-    if (this.yHost !== null && this.yProp !== null) {
-      this.yHost.style.removeProperty(this.yProp)
-    }
-    this.yHost = null
-    this.yProp = null
-    this.lastY = null
-  }
-
-  private clearProgress(): void {
-    if (this.progressHost !== null && this.progressProp !== null) {
-      this.progressHost.style.removeProperty(this.progressProp)
-    }
-    this.progressHost = null
-    this.progressProp = null
-    this.lastProgress = null
   }
 }
 
@@ -1373,17 +1329,14 @@ class ScrollStateControllerImpl<
   }
 
   private reconcileKeyedStates(): void {
-    const nextThresholds: Record<string, boolean> = {}
-    for (const key of this.thresholdKeys) {
-      nextThresholds[key] = this.thresholdState[key] ?? false
-    }
-    this.thresholdState = nextThresholds
-
-    const nextLandmarks: Record<string, ScrollLandmarkPhase> = {}
-    for (const key of this.landmarkKeys) {
-      nextLandmarks[key] = this.landmarkState[key] ?? "upcoming"
-    }
-    this.landmarkState = nextLandmarks
+    this.thresholdState = buildKeyedRecord(
+      this.thresholdKeys,
+      (key) => this.thresholdState[key] ?? false,
+    )
+    this.landmarkState = buildKeyedRecord(
+      this.landmarkKeys,
+      (key) => this.landmarkState[key] ?? "upcoming",
+    )
   }
 
   private enforceConfigInvariants(nextLocked: boolean): void {
@@ -1413,8 +1366,9 @@ class ScrollStateControllerImpl<
     needsProgress: boolean,
   ): void {
     if (needsDiscrete && this.unsubDiscrete === null) {
-      this.unsubDiscrete = subscribeContainerDiscrete(
+      this.unsubDiscrete = subscribeToContainerSet(
         container,
+        (store) => store.discreteSubscribers,
         this.discreteEntry,
       )
     } else if (!needsDiscrete && this.unsubDiscrete !== null) {
@@ -1423,8 +1377,9 @@ class ScrollStateControllerImpl<
     }
 
     if (needsProgress && this.unsubProgress === null) {
-      this.unsubProgress = subscribeContainerProgress(
+      this.unsubProgress = subscribeToContainerSet(
         container,
+        (store) => store.progressSubscribers,
         this.progressEntry,
       )
     } else if (!needsProgress && this.unsubProgress !== null) {
@@ -1538,16 +1493,8 @@ class ScrollStateControllerImpl<
             }
 
       const existing = this.landmarkBindings.get(key)
-      if (normalized.element === null) {
-        if (existing !== undefined) {
-          existing.unsubscribe()
-          this.landmarkBindings.delete(key)
-        }
-        this.landmarkState[key] = "upcoming"
-        continue
-      }
-
       if (
+        normalized.element !== null &&
         existing !== undefined &&
         existing.element === normalized.element &&
         existing.root === ioRoot &&
@@ -1560,6 +1507,11 @@ class ScrollStateControllerImpl<
       if (existing !== undefined) {
         existing.unsubscribe()
         this.landmarkBindings.delete(key)
+      }
+
+      if (normalized.element === null) {
+        this.landmarkState[key] = "upcoming"
+        continue
       }
 
       const landmarkKey = key
@@ -1616,16 +1568,8 @@ class ScrollStateControllerImpl<
     this.direction = "idle"
     this.directionAccum = 0
     this.retractAccum = 0
-    const nextThresholds: Record<string, boolean> = {}
-    for (const key of this.thresholdKeys) {
-      nextThresholds[key] = false
-    }
-    this.thresholdState = nextThresholds
-    const nextLandmarks: Record<string, ScrollLandmarkPhase> = {}
-    for (const key of this.landmarkKeys) {
-      nextLandmarks[key] = "upcoming"
-    }
-    this.landmarkState = nextLandmarks
+    this.thresholdState = buildKeyedRecord(this.thresholdKeys, () => false)
+    this.landmarkState = buildKeyedRecord(this.landmarkKeys, () => "upcoming")
   }
 }
 
@@ -1647,15 +1591,8 @@ export function createInitialScrollSnapshot<
     >
   }
 
-  const thresholds: Record<string, boolean> = {}
-  for (const key of thresholdKeys) {
-    thresholds[key] = false
-  }
-
-  const landmarks: Record<string, ScrollLandmarkPhase> = {}
-  for (const key of landmarkKeys) {
-    landmarks[key] = "upcoming"
-  }
+  const thresholds = buildKeyedRecord(thresholdKeys, () => false)
+  const landmarks = buildKeyedRecord(landmarkKeys, () => "upcoming" as const)
 
   return Object.freeze({
     scrolled: false,
@@ -1740,7 +1677,11 @@ export function subscribeScrollProgress(
     },
   }
 
-  const unsubscribe = subscribeContainerProgress(resolved, entry)
+  const unsubscribe = subscribeToContainerSet(
+    resolved,
+    (store) => store.progressSubscribers,
+    entry,
+  )
 
   if (options?.immediate === true) {
     onProgress(readScrollMetrics(resolved, range))

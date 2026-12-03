@@ -22,6 +22,7 @@ import {
   getHeaderTopOffsetValue,
   getHeaderTrackHeight,
   resolveHeaderVisualAxes,
+  warnHeaderOnce,
   type HeaderAxisConfigInput,
   type HeaderBehavior,
   type HeaderBorder,
@@ -215,13 +216,10 @@ function createHeaderElementTarget(): HeaderElementTarget {
 }
 
 function resolveDefaultSafeAreaTop(container: ScrollContainerInput): boolean {
-  if (container === undefined) {
-    return true
-  }
-  if (typeof window !== "undefined" && container === window) {
-    return true
-  }
-  return false
+  return (
+    container === undefined ||
+    (typeof window !== "undefined" && container === window)
+  )
 }
 
 type HeaderTokenStyle = CSSProperties & {
@@ -251,34 +249,18 @@ export function getHeaderLayoutTokenStyle(
   }
 }
 
-function getHeaderOffsetTokenStyle(
-  topOffset: HeaderTopOffset,
-): HeaderTokenStyle {
-  return {
-    "--header-offset-y": getHeaderTopOffsetValue(topOffset),
-  }
-}
-
 const MAX_WARNED_IGNORED_CONFIG_ENTRIES = 64
 const warnedIgnoredHeaderProps = new Set<string>()
 
 function warnIgnoredNestedConfigProps(propNames: readonly string[]): void {
-  if (!isDevEnvironment() || propNames.length === 0) {
+  if (propNames.length === 0) {
     return
   }
-  const key = propNames.join(",")
-  if (warnedIgnoredHeaderProps.has(key)) {
-    return
-  }
-  if (warnedIgnoredHeaderProps.size >= MAX_WARNED_IGNORED_CONFIG_ENTRIES) {
-    const oldest = warnedIgnoredHeaderProps.keys().next().value
-    if (oldest !== undefined) {
-      warnedIgnoredHeaderProps.delete(oldest)
-    }
-  }
-  warnedIgnoredHeaderProps.add(key)
-  console.warn(
+  warnHeaderOnce(
+    warnedIgnoredHeaderProps,
+    propNames.join(","),
     `[shadcn-extended] <ResponsiveHeader> ignored config prop(s) (${propNames.join(", ")}) because it is rendered inside <ResponsiveHeaderProvider>. Pass configuration props on <ResponsiveHeaderProvider> instead.`,
+    MAX_WARNED_IGNORED_CONFIG_ENTRIES,
   )
 }
 
@@ -386,15 +368,7 @@ export function ResponsiveHeaderProvider<
     tier.behavior === "static" ? "absolute" : "fixed"
 
   const headerLockController = useMemo<HeaderRetractionLockController>(
-    () =>
-      Object.freeze({
-        acquire: baseLockController.acquire,
-        isLocked: baseLockController.isLocked,
-        subscribe: baseLockController.subscribe,
-        getSnapshot: baseLockController.getSnapshot,
-        getServerSnapshot: baseLockController.getServerSnapshot,
-        positionMethod,
-      }),
+    () => Object.freeze({ ...baseLockController, positionMethod }),
     [baseLockController, positionMethod],
   )
 
@@ -535,10 +509,7 @@ export type ResponsiveHeaderState = {
   readonly locked: boolean
 }
 
-const RESPONSIVE_HEADER_STATE_MAPPING = {
-  preset: (value: HeaderPreset) => ({ "data-preset": value }),
-  behavior: (value: HeaderBehavior) => ({ "data-behavior": value }),
-  flow: (value: HeaderFlow) => ({ "data-flow": value }),
+const RESPONSIVE_HEADER_BAR_STATE_MAPPING = {
   chrome: (value: HeaderChrome) => ({ "data-chrome": value }),
   fill: (value: HeaderFill) => ({ "data-fill": value }),
   border: (value: HeaderBorder) => ({ "data-border": value }),
@@ -546,10 +517,17 @@ const RESPONSIVE_HEADER_STATE_MAPPING = {
   topOffset: (value: HeaderTopOffset) => ({ "data-top-offset": value }),
   density: (value: HeaderDensity | undefined) =>
     value !== undefined ? { "data-density": value } : null,
-  landmark: (value: string | null) =>
-    value !== null ? { "data-landmark": value } : null,
   scrolled: (value: boolean) => (value ? { "data-scrolled": "" } : null),
   retracted: (value: boolean) => (value ? { "data-retracted": "" } : null),
+}
+
+const RESPONSIVE_HEADER_STATE_MAPPING = {
+  ...RESPONSIVE_HEADER_BAR_STATE_MAPPING,
+  preset: (value: HeaderPreset) => ({ "data-preset": value }),
+  behavior: (value: HeaderBehavior) => ({ "data-behavior": value }),
+  flow: (value: HeaderFlow) => ({ "data-flow": value }),
+  landmark: (value: string | null) =>
+    value !== null ? { "data-landmark": value } : null,
   locked: (value: boolean) => (value ? { "data-locked": "" } : null),
 }
 
@@ -639,17 +617,17 @@ function ResponsiveHeaderLandmark({
     [layout, style],
   )
 
-  const positionClass =
-    layout.flow === "overlay"
-      ? layout.behavior === "static"
-        ? "relative h-0 overflow-visible"
-        : "sticky top-0 h-0 overflow-visible"
-      : cn(
-          layout.behavior === "static" ? "relative" : "sticky top-0",
-          layout.safeAreaTop
-            ? "h-[calc(var(--header-track-height)+var(--header-safe-area-top))]"
-            : "h-(--header-track-height)",
-        )
+  const positioningClass =
+    layout.behavior === "static" ? "relative" : "sticky top-0"
+  let flowHeightClass: string
+  if (layout.flow === "overlay") {
+    flowHeightClass = "h-0 overflow-visible"
+  } else if (layout.safeAreaTop) {
+    flowHeightClass =
+      "h-[calc(var(--header-track-height)+var(--header-safe-area-top))]"
+  } else {
+    flowHeightClass = "h-(--header-track-height)"
+  }
 
   const refs =
     ref !== undefined
@@ -670,7 +648,8 @@ function ResponsiveHeaderLandmark({
       inert: scroll.retracted ? true : undefined,
       className: cn(
         "group/header pointer-events-none z-40 w-full",
-        positionClass,
+        positioningClass,
+        flowHeightClass,
         HEADER_BASE_TOKEN_CLASSES,
         HEADER_DENSITY_TOKEN_CLASSES,
         className,
@@ -723,69 +702,46 @@ export function ResponsiveHeader<
   ...domProps
 }: ResponsiveHeaderProps<TBreakpoint, TThresholds, TLandmarks>) {
   const existingLayout = use(ResponsiveHeaderLayoutContext)
+  const configProps: ResponsiveHeaderConfigProps<
+    TBreakpoint,
+    TThresholds,
+    TLandmarks
+  > = {
+    preset,
+    behavior,
+    flow,
+    chrome,
+    fill,
+    border,
+    shadow,
+    topOffset,
+    density,
+    container,
+    scrollThreshold,
+    thresholds,
+    landmarks,
+    trackDirection,
+    directionDeadband,
+    retract,
+    retractionLocked,
+    range,
+    scrollCssVars,
+    onScrollProgress,
+    safeAreaTop,
+  }
 
   if (existingLayout !== null) {
     if (isDevEnvironment()) {
-      const configEntries: ReadonlyArray<readonly [string, unknown]> = [
-        ["preset", preset],
-        ["behavior", behavior],
-        ["flow", flow],
-        ["chrome", chrome],
-        ["fill", fill],
-        ["border", border],
-        ["shadow", shadow],
-        ["topOffset", topOffset],
-        ["density", density],
-        ["container", container],
-        ["scrollThreshold", scrollThreshold],
-        ["thresholds", thresholds],
-        ["landmarks", landmarks],
-        ["trackDirection", trackDirection],
-        ["directionDeadband", directionDeadband],
-        ["retract", retract],
-        ["retractionLocked", retractionLocked],
-        ["range", range],
-        ["scrollCssVars", scrollCssVars],
-        ["onScrollProgress", onScrollProgress],
-        ["safeAreaTop", safeAreaTop],
-      ]
-      const ignored: string[] = []
-      for (const [name, value] of configEntries) {
-        if (value !== undefined) {
-          ignored.push(name)
-        }
-      }
-      if (ignored.length > 0) {
-        warnIgnoredNestedConfigProps(ignored)
-      }
+      const ignored = Object.entries(configProps)
+        .filter(([, value]) => value !== undefined)
+        .map(([name]) => name)
+      warnIgnoredNestedConfigProps(ignored)
     }
     return <ResponsiveHeaderLandmark {...domProps} />
   }
 
   return (
-    <ResponsiveHeaderProvider
-      preset={preset}
-      behavior={behavior}
-      flow={flow}
-      chrome={chrome}
-      fill={fill}
-      border={border}
-      shadow={shadow}
-      topOffset={topOffset}
-      density={density}
-      container={container}
-      scrollThreshold={scrollThreshold}
-      thresholds={thresholds}
-      landmarks={landmarks}
-      trackDirection={trackDirection}
-      directionDeadband={directionDeadband}
-      retract={retract}
-      retractionLocked={retractionLocked}
-      range={range}
-      scrollCssVars={scrollCssVars}
-      onScrollProgress={onScrollProgress}
-      safeAreaTop={safeAreaTop}
-    >
+    <ResponsiveHeaderProvider {...configProps}>
       <ResponsiveHeaderLandmark {...domProps} />
     </ResponsiveHeaderProvider>
   )
@@ -800,18 +756,6 @@ export type ResponsiveHeaderBarState = {
   readonly density: HeaderDensity | undefined
   readonly scrolled: boolean
   readonly retracted: boolean
-}
-
-const RESPONSIVE_HEADER_BAR_STATE_MAPPING = {
-  chrome: (value: HeaderChrome) => ({ "data-chrome": value }),
-  fill: (value: HeaderFill) => ({ "data-fill": value }),
-  border: (value: HeaderBorder) => ({ "data-border": value }),
-  shadow: (value: HeaderShadow) => ({ "data-shadow": value }),
-  topOffset: (value: HeaderTopOffset) => ({ "data-top-offset": value }),
-  density: (value: HeaderDensity | undefined) =>
-    value !== undefined ? { "data-density": value } : null,
-  scrolled: (value: boolean) => (value ? { "data-scrolled": "" } : null),
-  retracted: (value: boolean) => (value ? { "data-retracted": "" } : null),
 }
 
 export type ResponsiveHeaderBarProps = useRender.ComponentProps<
@@ -851,51 +795,53 @@ export function ResponsiveHeaderBar({
     [scroll],
   )
 
-  const mergedStyle = useMemo<CSSProperties>(
+  const mergedStyle = useMemo<HeaderTokenStyle>(
     () => ({
-      ...getHeaderOffsetTokenStyle(scroll.topOffset),
+      "--header-offset-y": getHeaderTopOffsetValue(scroll.topOffset),
       ...style,
     }),
     [scroll.topOffset, style],
   )
 
-  const radiusClass =
-    scroll.chrome === "pill"
-      ? "rounded-(--header-pill-radius)"
-      : scroll.chrome === "contained" && scroll.topOffset !== "none"
-        ? "rounded-xl"
-        : "rounded-none"
+  let radiusClass = "rounded-none"
+  if (scroll.chrome === "pill") {
+    radiusClass = "rounded-(--header-pill-radius)"
+  } else if (scroll.chrome === "contained" && scroll.topOffset !== "none") {
+    radiusClass = "rounded-xl"
+  }
 
   const barHeightAndSafeAreaClass =
     layout.safeAreaTop && scroll.chrome !== "pill"
       ? "h-[calc(var(--header-bar-height)+env(safe-area-inset-top,0px))] pt-[env(safe-area-inset-top)]"
       : "h-(--header-bar-height)"
 
-  const transformClass = scroll.retracted
-    ? "[transform:translate3d(0,calc(-100%-var(--header-offset-y,0px)-var(--header-safe-area-top,0px)-1rem),0)]"
-    : layout.safeAreaTop && scroll.chrome === "pill"
-      ? "[transform:translate3d(0,calc(var(--header-offset-y,0px)+var(--header-safe-area-top,0px)),0)]"
-      : "[transform:translate3d(0,var(--header-offset-y,0px),0)]"
+  let transformClass = "[transform:translate3d(0,var(--header-offset-y,0px),0)]"
+  if (scroll.retracted) {
+    transformClass =
+      "[transform:translate3d(0,calc(-100%-var(--header-offset-y,0px)-var(--header-safe-area-top,0px)-1rem),0)]"
+  } else if (layout.safeAreaTop && scroll.chrome === "pill") {
+    transformClass =
+      "[transform:translate3d(0,calc(var(--header-offset-y,0px)+var(--header-safe-area-top,0px)),0)]"
+  }
 
   // Keep backdrop-blur-md constant whenever this Breakpoint tier can render
   // glass so fill transitions animate strictly in opacity without re-activating
   // GPU blur convolutions when border or shadow is active at top.
   const backdropFillClass = cn(
     runtime.tierUsesGlass && "backdrop-blur-md",
-    scroll.fill === "solid"
-      ? "bg-background"
-      : runtime.tierUsesGlass
-        ? "bg-background/80"
-        : "bg-background",
+    scroll.fill !== "solid" && runtime.tierUsesGlass
+      ? "bg-background/80"
+      : "bg-background",
     scroll.fill === "transparent" ? "opacity-0" : "opacity-100",
   )
 
-  const backdropBorderClass =
-    scroll.border === "hairline"
-      ? scroll.chrome === "full"
+  let backdropBorderClass = ""
+  if (scroll.border === "hairline") {
+    backdropBorderClass =
+      scroll.chrome === "full"
         ? "border-b border-border/60"
         : "border border-border/60"
-      : ""
+  }
 
   const backdropShadowClass = BAR_SHADOW_CLASS[scroll.shadow]
   const hasFrameDecoration =

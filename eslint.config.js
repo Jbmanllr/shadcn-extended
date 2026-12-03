@@ -122,12 +122,9 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveHeaderBar` and `ResponsiveHeaderNavIndicator` scope CSS transitions
-    // strictly to morphing / indicator properties rather than `transition-all` (ADR-0010).
-    files: [
-      "registry/base/ui/navigation/responsive-header-core.tsx",
-      "registry/base/ui/navigation/responsive-header.tsx",
-    ],
+    // `ResponsiveHeaderBar` scopes CSS transitions to morphing properties rather
+    // than `transition-all` and preserves top safe-area padding (ADR-0010).
+    files: ["registry/base/ui/navigation/responsive-header-core.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -136,8 +133,20 @@ export default defineConfig(
             "layout",
             "p*-[env(safe-area-inset-*)]",
             "transition-[max-width,border-radius,height,transform]",
-            "transition-[transform,width,height,opacity]",
           ],
+        },
+      ],
+    },
+  },
+  {
+    // `ResponsiveHeaderNavIndicator` scopes CSS transitions strictly to indicator
+    // geometry and opacity rather than `transition-all` (ADR-0010).
+    files: ["registry/base/ui/navigation/responsive-header.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: ["layout", "transition-[transform,width,height,opacity]"],
         },
       ],
     },

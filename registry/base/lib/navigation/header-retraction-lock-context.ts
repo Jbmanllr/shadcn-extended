@@ -95,23 +95,16 @@ export function createHeaderRetractionLockController(
     }
   }
 
-  const controller: HeaderRetractionLockController =
-    options?.positionMethod !== undefined
-      ? {
-          acquire,
-          isLocked,
-          subscribe,
-          getSnapshot: isLocked,
-          getServerSnapshot: getServerLockSnapshot,
-          positionMethod: options.positionMethod,
-        }
-      : {
-          acquire,
-          isLocked,
-          subscribe,
-          getSnapshot: isLocked,
-          getServerSnapshot: getServerLockSnapshot,
-        }
+  const controller: HeaderRetractionLockController = {
+    acquire,
+    isLocked,
+    subscribe,
+    getSnapshot: isLocked,
+    getServerSnapshot: getServerLockSnapshot,
+    ...(options?.positionMethod !== undefined
+      ? { positionMethod: options.positionMethod }
+      : {}),
+  }
 
   return Object.freeze(controller)
 }
