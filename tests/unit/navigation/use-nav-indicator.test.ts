@@ -5,8 +5,12 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { useNavIndicator } from "@/hooks/use-nav-indicator"
 import {
   createNavIndicatorController,
+  DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
   IDLE_NAV_INDICATOR_STATE,
   measureNavIndicatorRect,
+  NAV_INDICATOR_ELEMENT_CLASS,
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
   resolveNavIndicatorTarget,
   type MeasurableRect,
   type NavIndicatorState,
@@ -33,6 +37,10 @@ class FakeElement extends FakeNode {
   readonly attributes = new Map<string, string>()
   readonly styleMap = new Map<string, string>()
   readonly listeners = new Map<string, Set<(event: unknown) => void>>()
+  readonly listenerOptions = new Map<
+    string,
+    AddEventListenerOptions | boolean | undefined
+  >()
   rect: MeasurableRect
   clientLeft = 0
   clientTop = 0
@@ -91,13 +99,18 @@ class FakeElement extends FakeNode {
     this.attributes.delete(name)
   }
 
-  addEventListener(type: string, listener: (event: unknown) => void): void {
+  addEventListener(
+    type: string,
+    listener: (event: unknown) => void,
+    options?: AddEventListenerOptions | boolean,
+  ): void {
     let set = this.listeners.get(type)
     if (set === undefined) {
       set = new Set()
       this.listeners.set(type, set)
     }
     set.add(listener)
+    this.listenerOptions.set(type, options)
   }
 
   removeEventListener(type: string, listener: (event: unknown) => void): void {
@@ -162,8 +175,8 @@ class FakeElement extends FakeNode {
     if (part.startsWith('[data-slot="navigation-menu-link"]')) {
       return this.getAttribute("data-slot") === "navigation-menu-link"
     }
-    if (part.startsWith('[data-slot="responsive-header-nav-link"]')) {
-      return this.getAttribute("data-slot") === "responsive-header-nav-link"
+    if (part.startsWith('[data-slot="navbar-link"]')) {
+      return this.getAttribute("data-slot") === "navbar-link"
     }
     if (part.startsWith("a[href]")) {
       return this.tagName === "A" && this.hasAttribute("href")
@@ -794,6 +807,199 @@ describe("createNavIndicatorController", () => {
       reason: "active",
     })
     controller.destroy()
+  })
+
+  it("matches navbar-link items cleanly and exposes forced-colors highlight borders", () => {
+    installFakeDomEnvironment()
+
+    expect(DEFAULT_NAV_INDICATOR_ITEM_SELECTOR).toBe(
+      '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navbar-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])',
+    )
+    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
+      "**:data-[slot=navbar-link]:hover:bg-transparent",
+    )
+    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
+      "**:data-[slot=navbar-link]:data-active:focus:bg-transparent",
+    )
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("forced-colors:before:border")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain(
+      "forced-colors:before:border-[Highlight]",
+    )
+    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain("forced-colors:border")
+    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain(
+      "forced-colors:border-[Highlight]",
+    )
+
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 48,
+    })
+    const navbarLink = list.appendChild(
+      new FakeElement(
+        "span",
+        { left: 12, top: 6, width: 72, height: 36 },
+        { "data-slot": "navbar-link", "data-active": "" },
+      ),
+    )
+    const disabledNavbarLink = list.appendChild(
+      new FakeElement(
+        "span",
+        { left: 96, top: 6, width: 72, height: 36 },
+        { "data-slot": "navbar-link", "aria-disabled": "true" },
+      ),
+    )
+    const secondNavbarLink = list.appendChild(
+      new FakeElement(
+        "span",
+        { left: 180, top: 6, width: 72, height: 36 },
+        { "data-slot": "navbar-link" },
+      ),
+    )
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+    })
+
+    // Recognizes active [data-slot="navbar-link"] item directly.
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 12, y: 6, width: 72, height: 36 },
+      reason: "active",
+    })
+
+    // Ignores disabled [data-slot="navbar-link"] on pointerover.
+    list.dispatch("pointerover", {
+      pointerType: "mouse",
+      target: disabledNavbarLink,
+    })
+    expect(controller.getSnapshot().rect).toEqual({
+      x: 12,
+      y: 6,
+      width: 72,
+      height: 36,
+    })
+
+    // Moves to enabled [data-slot="navbar-link"] on pointerover.
+    list.dispatch("pointerover", {
+      pointerType: "mouse",
+      target: secondNavbarLink,
+    })
+    expect(controller.getSnapshot()).toMatchObject({
+      visible: true,
+      reason: "pointer",
+      rect: { x: 180, y: 6, width: 72, height: 36 },
+    })
+
+    // Pointer leave returns to active navbar-link.
+    list.dispatch("pointerleave", { pointerType: "mouse" })
+    expect(controller.getSnapshot().rect?.x).toBe(12)
+    expect(navbarLink.getAttribute("data-slot")).toBe("navbar-link")
+
+    controller.destroy()
+  })
+
+  it("attaches a passive scroll listener on listElement strictly when measureElement !== listElement to track scrollable vertical rails synchronously", () => {
+    const env = installFakeDomEnvironment()
+
+    // 1. Default pseudo-element mode (measureElement === listElement): zero scroll listener overhead.
+    const defaultList = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 80,
+      height: 320,
+    })
+    defaultList.appendChild(
+      new FakeElement(
+        "span",
+        { left: 8, top: 16, width: 64, height: 48 },
+        { "data-slot": "navbar-link", "aria-current": "page" },
+      ),
+    )
+    const defaultController = createNavIndicatorController({
+      listElement: defaultList as unknown as HTMLElement,
+      activePolicy: "rest",
+    })
+    expect(defaultList.listeners.get("scroll")?.size ?? 0).toBe(0)
+    defaultController.destroy()
+
+    // 2. Scrollable vertical rail with separate measureContainer (measureElement !== listElement):
+    // passive scroll listener on listElement recalculates synchronously with instant = true.
+    const nav = new FakeElement("nav", {
+      left: 0,
+      top: 0,
+      width: 80,
+      height: 320,
+    })
+    const railList = nav.appendChild(
+      new FakeElement("ul", { left: 0, top: 0, width: 80, height: 320 }),
+    )
+    const railItem = railList.appendChild(
+      new FakeElement(
+        "span",
+        { left: 8, top: 120, width: 64, height: 48 },
+        { "data-slot": "navbar-link", "aria-current": "page" },
+      ),
+    )
+
+    const notifications = vi.fn()
+    const railController = createNavIndicatorController({
+      listElement: railList as unknown as HTMLElement,
+      measureContainer: nav as unknown as HTMLElement,
+      activePolicy: "rest",
+    })
+    railController.subscribe(notifications)
+
+    expect(railList.listeners.get("scroll")?.size).toBe(1)
+    expect(railList.listenerOptions.get("scroll")).toEqual({ passive: true })
+
+    // Clear initial instant state.
+    env.flushRaf()
+    env.flushRaf()
+    expect(railController.getSnapshot().instant).toBe(false)
+    notifications.mockClear()
+
+    // Scroll listElement vertically by 48px -> item viewport rect shifts up by 48px.
+    railList.scrollTop = 48
+    railItem.rect = { left: 8, top: 72, width: 64, height: 48 }
+    railList.dispatch("scroll", { type: "scroll" })
+
+    expect(railController.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 8, y: 72, width: 64, height: 48 },
+      reason: "active",
+    })
+    expect(nav.style.getPropertyValue("--nav-indicator-y")).toBe("72px")
+    expect(nav.hasAttribute("data-indicator-instant")).toBe(true)
+    expect(notifications).toHaveBeenCalledTimes(1)
+
+    // Clear instant after paint, then a no-op scroll (unchanged rect) does not notify or re-enable instant.
+    env.flushRaf()
+    env.flushRaf()
+    expect(railController.getSnapshot().instant).toBe(false)
+    notifications.mockClear()
+
+    railList.dispatch("scroll", { type: "scroll" })
+    expect(railController.getSnapshot().instant).toBe(false)
+    expect(notifications).toHaveBeenCalledTimes(0)
+
+    // Structural orientation transition via sync({ instant: true }) snaps synchronously without diagonal slide.
+    railItem.rect = { left: 160, top: 8, width: 96, height: 36 }
+    railController.sync({ instant: true })
+    expect(railController.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 160, y: 8, width: 96, height: 36 },
+      reason: "active",
+    })
+
+    // Destroy cleanly removes the passive scroll listener from listElement.
+    railController.destroy()
+    expect(railList.listeners.get("scroll")?.size ?? 0).toBe(0)
   })
 })
 

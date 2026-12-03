@@ -7,6 +7,7 @@ test-results
 playwright-report
 pnpm-lock.yaml
 src/components/ui
+src/hooks/use-mobile.ts
 registry.json
 .scratch
 

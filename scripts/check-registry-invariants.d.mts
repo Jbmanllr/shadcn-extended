@@ -64,7 +64,9 @@ export declare function validateOverflowYAutoHorizontalClearance(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateHeaderAndIndicatorCssInvariants(
+export declare const ADR_0012_BAR_INDICATOR_FILES: ReadonlySet<string>
+
+export declare function validateBarAndIndicatorCssInvariants(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,

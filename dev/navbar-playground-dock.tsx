@@ -1,0 +1,893 @@
+"use client"
+
+import { useCallback, useId, useMemo, type ReactNode } from "react"
+import {
+  ArrowLeftIcon,
+  ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  KeyboardIcon,
+  RotateCcwIcon,
+  SlidersHorizontalIcon,
+} from "lucide-react"
+import { cn } from "cn"
+
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  useNavbarDisclosure,
+  useNavbarLayout,
+  useNavbarScroll,
+  type BarBehavior,
+  type BarBorder,
+  type BarChrome,
+  type BarEdgeOffset,
+  type BarFill,
+  type BarFlow,
+  type BarItemDisplay,
+  type BarKeyboardBehavior,
+  type BarLandmark,
+  type BarPreset,
+  type BarRailMode,
+  type BarShadow,
+  type NavIndicatorActivePolicy,
+} from "@/components/ui/navbar"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Separator } from "@/components/ui/separator"
+import { Toggle } from "@/components/ui/toggle"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import type { EdgeDirection } from "@/lib/responsive-config"
+
+import {
+  getPlaygroundDockCorner,
+  type AccessoryChoice,
+  type AutoOr,
+  type AxisOverrides,
+  type ContainerSizeChoice,
+  type DensityChoice,
+  type DomRenderCounter,
+  type NavigationChoice,
+  type PlaygroundLandmark,
+  type PlaygroundMode,
+  type PresetOr,
+  type ResponsiveEdgeChoice,
+  type ScenarioCatalogEntry,
+  type ScenarioId,
+  type ScrollContainerChoice,
+  type ScrollPhaseScope,
+  type VisibilityRuleChoice,
+  type WorkbenchConfig,
+  type WorkbenchThreshold,
+} from "./navbar-playground-sections"
+
+interface LabeledOption<TValue extends string> {
+  readonly value: TValue
+  readonly label: string
+}
+
+function csvOptions<TValue extends string>(
+  csv: string,
+): readonly LabeledOption<TValue>[] {
+  return csv.split(",").map((v) => ({ value: v as TValue, label: v }))
+}
+
+function csvPresetOptions<TValue extends string>(
+  csv: string,
+): readonly LabeledOption<PresetOr<TValue>>[] {
+  return [
+    { value: "preset", label: "Preset default" },
+    ...csvOptions<TValue>(csv),
+  ]
+}
+
+const MODE_OPTIONS: readonly LabeledOption<PlaygroundMode>[] = [
+  { value: "workbench", label: "4-Edge Workbench" },
+  { value: "scenarios", label: "14 Scenarios" },
+]
+const EDGE_OPTIONS = csvOptions<EdgeDirection>("top,bottom,left,right")
+const RESPONSIVE_EDGE_OPTIONS: readonly LabeledOption<ResponsiveEdgeChoice>[] =
+  [
+    { value: "static", label: "Static" },
+    { value: "bottom-left", label: "bottom <-> left" },
+    { value: "bottom-top", label: "bottom <-> top" },
+  ]
+const PRESET_OPTIONS = csvOptions<BarPreset>(
+  "solid,glass,morph-pill,floating-pill,minimal,rail",
+)
+const BEHAVIOR_OPTIONS = csvPresetOptions<BarBehavior>(
+  "static,pinned,retractable,minimizable,toggleable",
+)
+const FLOW_OPTIONS = csvPresetOptions<BarFlow>("inline,overlay")
+const CHROME_OPTIONS = csvPresetOptions<BarChrome>("full,contained,pill")
+const FILL_OPTIONS = csvPresetOptions<BarFill>("transparent,solid,glass")
+const BORDER_OPTIONS = csvPresetOptions<BarBorder>("none,hairline")
+const SHADOW_OPTIONS = csvPresetOptions<BarShadow>("none,sm,md")
+const EDGE_OFFSET_OPTIONS = csvPresetOptions<BarEdgeOffset>("none,sm,md")
+const ITEM_DISPLAY_OPTIONS: readonly LabeledOption<AutoOr<BarItemDisplay>>[] = [
+  { value: "auto", label: "Derived default" },
+  ...csvOptions<BarItemDisplay>("icon-label,stacked,icon,label"),
+]
+const RAIL_MODE_OPTIONS: readonly LabeledOption<AutoOr<BarRailMode>>[] = [
+  { value: "auto", label: "Derived default" },
+  { value: "icon", label: "icon (64px)" },
+  { value: "collapsed", label: "collapsed (80px)" },
+  { value: "expanded", label: "expanded (240px)" },
+]
+const LANDMARK_OPTIONS = csvOptions<BarLandmark>("navigation,banner,none")
+const VISIBILITY_OPTIONS: readonly LabeledOption<VisibilityRuleChoice>[] = [
+  { value: "auto", label: "Auto (behavior)" },
+  { value: "reveal-scrolled", label: "Reveal on scroll" },
+  { value: "retract-pricing", label: "Retract at pricing" },
+  { value: "directional", label: "Directional (up/down)" },
+  { value: "threshold-240", label: "Threshold 240px" },
+]
+const KEYBOARD_OPTIONS = csvOptions<BarKeyboardBehavior>("hide,lift,none")
+const DENSITY_OPTIONS = csvOptions<DensityChoice>("neutral,xs,sm,md,lg")
+const SCROLL_PHASE_OPTIONS: readonly LabeledOption<ScrollPhaseScope>[] = [
+  { value: "both", label: "Both" },
+  { value: "atTop", label: "At Top" },
+  { value: "scrolled", label: "Scrolled" },
+]
+const CONTAINER_SIZE_OPTIONS: readonly LabeledOption<ContainerSizeChoice>[] = [
+  { value: "default", label: "Default" },
+  { value: "tall", label: "Tall" },
+  { value: "narrow", label: "Narrow" },
+]
+const ACCESSORY_OPTIONS: readonly LabeledOption<AccessoryChoice>[] = [
+  { value: "none", label: "None" },
+  ...csvOptions<Exclude<AccessoryChoice, "none" | "rail-fab">>(
+    "trailing,leading,above,below",
+  ),
+  { value: "rail-fab", label: "Rail FAB (inner)" },
+]
+const NAVIGATION_OPTIONS: readonly LabeledOption<NavigationChoice>[] = [
+  { value: "links", label: "NavbarNav Links" },
+  { value: "responsive-menu", label: "ResponsiveMenu" },
+  { value: "stock-menu", label: "Stock Menu" },
+  { value: "tooltips", label: "HybridActionTooltip" },
+]
+const ACTIVE_POLICY_OPTIONS: readonly LabeledOption<
+  AutoOr<NavIndicatorActivePolicy>
+>[] = [
+  { value: "auto", label: "Auto" },
+  ...csvOptions<NavIndicatorActivePolicy>("separate,rest,none"),
+]
+const SCROLL_CONTAINER_OPTIONS: readonly LabeledOption<ScrollContainerChoice>[] =
+  [
+    { value: "window", label: "Window" },
+    { value: "custom", label: "Custom Container" },
+  ]
+
+const OVERRIDE_SELECT_SPECS: readonly {
+  readonly label: string
+  readonly key: keyof AxisOverrides
+  readonly options: readonly LabeledOption<string>[]
+}[] = [
+  { label: "Bar Behavior", key: "behavior", options: BEHAVIOR_OPTIONS },
+  { label: "Bar Flow", key: "flow", options: FLOW_OPTIONS },
+  { label: "Bar Chrome", key: "chrome", options: CHROME_OPTIONS },
+  { label: "Bar Fill", key: "fill", options: FILL_OPTIONS },
+  { label: "Border", key: "border", options: BORDER_OPTIONS },
+  { label: "Shadow", key: "shadow", options: SHADOW_OPTIONS },
+  { label: "Edge Offset", key: "edgeOffset", options: EDGE_OFFSET_OPTIONS },
+]
+
+function isOptionValue<TValue extends string>(
+  value: string | null,
+  options: readonly LabeledOption<TValue>[],
+): value is TValue {
+  return value !== null && options.some((option) => option.value === value)
+}
+
+function PlaygroundAxisSelect<TValue extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  readonly label: string
+  readonly value: TValue
+  readonly options: readonly LabeledOption<TValue>[]
+  readonly onChange: (next: TValue) => void
+}) {
+  const items = useMemo(
+    () => Object.fromEntries(options.map((opt) => [opt.value, opt.label])),
+    [options],
+  )
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <Select
+        value={value}
+        items={items}
+        onValueChange={(next) => {
+          if (isOptionValue(next, options)) {
+            onChange(next)
+          }
+        }}
+      >
+        <SelectTrigger size="sm" aria-label={label} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {options.map((opt) => (
+              <SelectItem key={opt.value} value={opt.value}>
+                {opt.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </div>
+  )
+}
+
+function PlaygroundOptionGroup<TValue extends string>({
+  ariaLabel,
+  value,
+  options,
+  disabled = false,
+  wrap = false,
+  onChange,
+}: {
+  readonly ariaLabel: string
+  readonly value: TValue
+  readonly options: readonly LabeledOption<TValue>[]
+  readonly disabled?: boolean
+  readonly wrap?: boolean
+  readonly onChange: (next: TValue) => void
+}) {
+  return (
+    <ToggleGroup
+      variant="outline"
+      size="sm"
+      spacing={wrap ? 1 : 0}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      className={cn(wrap && "flex-wrap")}
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = next[0] ?? null
+        if (isOptionValue(picked, options)) {
+          onChange(picked)
+        }
+      }}
+    >
+      {options.map((opt) => (
+        <ToggleGroupItem key={opt.value} value={opt.value}>
+          {opt.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+function InspectorDefinitionGrid({
+  title,
+  rows,
+}: {
+  readonly title: string
+  readonly rows: readonly {
+    readonly key: string
+    readonly value: string
+    readonly testId?: string
+    readonly fullSpan?: boolean
+  }[]
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="text-xs font-medium text-muted-foreground">{title}</div>
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
+        {rows.map((row) => (
+          <div
+            key={row.key}
+            className={cn(
+              "flex justify-between gap-1",
+              row.fullSpan && "col-span-2",
+            )}
+          >
+            <dt className="truncate text-muted-foreground">{row.key}</dt>
+            <dd
+              data-testid={row.testId}
+              className="truncate font-medium text-foreground"
+            >
+              {row.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
+function NavbarLiveInspector({
+  navbarCounter,
+  insetCounter,
+  onResetCounters,
+}: {
+  readonly navbarCounter: DomRenderCounter
+  readonly insetCounter: DomRenderCounter
+  readonly onResetCounters: () => void
+}) {
+  const layout = useNavbarLayout()
+  const disclosure = useNavbarDisclosure()
+  const scroll = useNavbarScroll<WorkbenchThreshold, PlaygroundLandmark>()
+  const bindNavbar = useCallback(
+    (n: HTMLSpanElement | null) => navbarCounter.bind(n),
+    [navbarCounter],
+  )
+  const bindInset = useCallback(
+    (n: HTMLSpanElement | null) => insetCounter.bind(n),
+    [insetCounter],
+  )
+
+  const offsetRows = (["top", "bottom", "left", "right"] as const).map(
+    (edge) => ({
+      key: `--navbar-offset-${edge}`,
+      value: layout.offsets[edge],
+      testId: `inspector-offset-${edge}`,
+      fullSpan: true,
+    }),
+  )
+  const stateRows = [
+    { key: "edge", value: layout.edge, testId: "inspector-edge" },
+    { key: "orientation", value: layout.orientation },
+    { key: "popupSide", value: layout.popupSide },
+    { key: "behavior", value: layout.behavior },
+    { key: "flow", value: layout.flow },
+    { key: "railMode", value: layout.railMode ?? "absent" },
+    { key: "open", value: String(disclosure.open) },
+    { key: "scrolled", value: String(scroll.scrolled) },
+    { key: "retracted", value: String(scroll.retracted) },
+    { key: "minimized", value: String(scroll.minimized) },
+    { key: "hidden", value: String(scroll.hidden) },
+    { key: "locked", value: String(scroll.locked) },
+    { key: "direction", value: scroll.direction },
+    { key: "itemDisplay", value: scroll.itemDisplay },
+  ]
+
+  return (
+    <div
+      data-testid="playground-inspector"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wide text-foreground uppercase">
+          Live Inspector
+        </h3>
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={onResetCounters}
+        >
+          <RotateCcwIcon aria-hidden="true" data-icon="inline-start" />
+          Reset Counts
+        </Button>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <div className="rounded-md border border-border bg-card px-2.5 py-1.5">
+          <div className="text-xs text-muted-foreground">Navbar renders</div>
+          <div className="font-mono text-sm font-semibold text-foreground">
+            <span ref={bindNavbar} data-testid="playground-navbar-render-count">
+              0
+            </span>
+          </div>
+        </div>
+        <div className="rounded-md border border-border bg-card px-2.5 py-1.5">
+          <div className="text-xs text-muted-foreground">
+            NavbarInset renders
+          </div>
+          <div className="font-mono text-sm font-semibold text-foreground">
+            <span ref={bindInset} data-testid="playground-inset-render-count">
+              0
+            </span>
+          </div>
+        </div>
+      </div>
+      <InspectorDefinitionGrid
+        title="Active --navbar-offset-* Tokens"
+        rows={offsetRows}
+      />
+      <Separator />
+      <InspectorDefinitionGrid
+        title="Resolved Layout, Disclosure & Scroll State"
+        rows={stateRows}
+      />
+    </div>
+  )
+}
+
+function DockSection({
+  title,
+  children,
+}: {
+  readonly title: string
+  readonly children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h3>
+      {children}
+    </div>
+  )
+}
+
+export interface PlaygroundControlDockProps {
+  readonly mode: PlaygroundMode
+  readonly onModeChange: (mode: PlaygroundMode) => void
+  readonly scenarioCatalog: readonly ScenarioCatalogEntry[]
+  readonly scenarioId: ScenarioId
+  readonly onScenarioChange: (scenarioId: ScenarioId) => void
+  readonly config: WorkbenchConfig
+  readonly dockOpen: boolean
+  readonly onToggleDock: () => void
+  readonly onUpdateConfig: (patch: Partial<WorkbenchConfig>) => void
+  readonly onUpdateOverride: <TKey extends keyof AxisOverrides>(
+    key: TKey,
+    value: AxisOverrides[TKey],
+  ) => void
+  readonly onResetOverrides: () => void
+  readonly onScrollContainerChange: (next: ScrollContainerChoice) => void
+  readonly simulatedOskOpen: boolean
+  readonly onSimulateOsk: (scope: "external" | "internal" | "closed") => void
+  readonly onBackToShowcase: () => void
+  readonly navbarCounter: DomRenderCounter
+  readonly insetCounter: DomRenderCounter
+  readonly onResetCounters: () => void
+}
+
+export function PlaygroundControlDock({
+  mode,
+  onModeChange,
+  scenarioCatalog,
+  scenarioId,
+  onScenarioChange,
+  config,
+  dockOpen,
+  onToggleDock,
+  onUpdateConfig,
+  onUpdateOverride,
+  onResetOverrides,
+  onScrollContainerChange,
+  simulatedOskOpen,
+  onSimulateOsk,
+  onBackToShowcase,
+  navbarCounter,
+  insetCounter,
+  onResetCounters,
+}: PlaygroundControlDockProps) {
+  const dockPanelId = useId()
+  const layout = useNavbarLayout()
+  const corner = getPlaygroundDockCorner(layout.edge)
+  const scenarioOptions = useMemo(
+    () =>
+      scenarioCatalog.map((item) => ({ value: item.id, label: item.title })),
+    [scenarioCatalog],
+  )
+  const scenarioIndex = scenarioCatalog.findIndex((s) => s.id === scenarioId)
+  const activeScenario = scenarioCatalog[scenarioIndex] ?? scenarioCatalog[0]
+
+  const stepScenario = (delta: -1 | 1) => {
+    const nextIdx =
+      (scenarioIndex + delta + scenarioCatalog.length) % scenarioCatalog.length
+    const nextScenario = scenarioCatalog[nextIdx]
+    if (nextScenario !== undefined) {
+      onScenarioChange(nextScenario.id)
+    }
+  }
+
+  return (
+    <aside
+      aria-label="Playground controls"
+      data-testid="playground-control-dock"
+      data-dock-corner={corner}
+      data-active-edge={layout.edge}
+      className={cn(
+        "fixed z-50 flex max-w-[calc(100vw-2rem)] gap-2",
+        corner === "bottom-right" && "right-4 bottom-4 flex-col items-end",
+        corner === "top-right" && "top-4 right-4 flex-col-reverse items-end",
+        corner === "bottom-left" && "bottom-4 left-4 flex-col items-start",
+      )}
+    >
+      {dockOpen ? (
+        <section
+          id={dockPanelId}
+          aria-labelledby="playground-dock-heading"
+          className="flex max-h-[min(72dvh,38rem)] w-full flex-col overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg sm:w-108"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontalIcon
+                aria-hidden="true"
+                className="size-4 text-muted-foreground"
+              />
+              <h2
+                id="playground-dock-heading"
+                className="text-sm font-semibold text-foreground"
+              >
+                Navbar Playground
+              </h2>
+              <Badge variant="outline">Dock: {corner}</Badge>
+            </div>
+            {mode === "workbench" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={onResetOverrides}
+              >
+                Reset
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-4 overflow-y-auto p-4">
+            <PlaygroundOptionGroup
+              ariaLabel="Playground mode"
+              value={mode}
+              options={MODE_OPTIONS}
+              onChange={onModeChange}
+            />
+            <NavbarLiveInspector
+              navbarCounter={navbarCounter}
+              insetCounter={insetCounter}
+              onResetCounters={onResetCounters}
+            />
+            <Separator />
+
+            <DockSection title="Virtual Keyboard Simulator (280px)">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant={simulatedOskOpen ? "default" : "outline"}>
+                  <KeyboardIcon aria-hidden="true" data-icon="inline-start" />
+                  OSK: {simulatedOskOpen ? "280px open" : "closed"}
+                </Badge>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => onSimulateOsk("external")}
+                >
+                  External Input + OSK
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() => onSimulateOsk("internal")}
+                >
+                  Accessory Input + OSK
+                </Button>
+                {simulatedOskOpen ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => onSimulateOsk("closed")}
+                  >
+                    Close OSK
+                  </Button>
+                ) : null}
+              </div>
+            </DockSection>
+            <Separator />
+
+            {mode === "scenarios" ? (
+              <DockSection title="14 Canonical Real-World Scenarios">
+                <PlaygroundAxisSelect
+                  label="Real-World Scenario"
+                  value={scenarioId}
+                  options={scenarioOptions}
+                  onChange={onScenarioChange}
+                />
+                <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="secondary">{activeScenario?.badge}</Badge>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        aria-label="Previous scenario"
+                        onClick={() => stepScenario(-1)}
+                      >
+                        <ChevronLeftIcon aria-hidden="true" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon-xs"
+                        aria-label="Next scenario"
+                        onClick={() => stepScenario(1)}
+                      >
+                        <ChevronRightIcon aria-hidden="true" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="text-xs font-medium text-foreground">
+                    {activeScenario?.title}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {activeScenario?.summary}
+                  </p>
+                </div>
+              </DockSection>
+            ) : (
+              <>
+                <DockSection title="Edge Direction & Single-Tree Transitions">
+                  <PlaygroundOptionGroup
+                    ariaLabel="Edge Direction"
+                    value={config.edge}
+                    options={EDGE_OPTIONS}
+                    disabled={config.responsiveEdge !== "static"}
+                    onChange={(edge) => onUpdateConfig({ edge })}
+                  />
+                  <PlaygroundOptionGroup
+                    ariaLabel="Responsive edge transition"
+                    value={config.responsiveEdge}
+                    options={RESPONSIVE_EDGE_OPTIONS}
+                    wrap
+                    onChange={(responsiveEdge) =>
+                      onUpdateConfig({ responsiveEdge })
+                    }
+                  />
+                </DockSection>
+                <Separator />
+
+                <DockSection title="6 Presets & Cascade">
+                  <PlaygroundOptionGroup
+                    ariaLabel="Bar preset"
+                    value={config.preset}
+                    options={PRESET_OPTIONS}
+                    wrap
+                    onChange={(preset) =>
+                      onUpdateConfig(
+                        preset === "rail" &&
+                          config.edge !== "left" &&
+                          config.edge !== "right"
+                          ? { preset, edge: "left", responsiveEdge: "static" }
+                          : { preset },
+                      )
+                    }
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Toggle
+                      variant="outline"
+                      size="sm"
+                      pressed={config.breakpointCascade}
+                      onPressedChange={(breakpointCascade) =>
+                        onUpdateConfig({ breakpointCascade })
+                      }
+                    >
+                      Cascade (solid &lt; md)
+                    </Toggle>
+                    <Toggle
+                      variant="outline"
+                      size="sm"
+                      pressed={config.pricingLandmarkShift}
+                      onPressedChange={(pricingLandmarkShift) =>
+                        onUpdateConfig({ pricingLandmarkShift })
+                      }
+                    >
+                      Pricing Landmark shift
+                    </Toggle>
+                  </div>
+                </DockSection>
+                <Separator />
+
+                <DockSection title="Orthogonal Axes & Visibility">
+                  <PlaygroundOptionGroup
+                    ariaLabel="Visual override scroll scope"
+                    value={config.scrollPhaseScope}
+                    options={SCROLL_PHASE_OPTIONS}
+                    onChange={(scrollPhaseScope) =>
+                      onUpdateConfig({ scrollPhaseScope })
+                    }
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    {OVERRIDE_SELECT_SPECS.map((spec) => (
+                      <PlaygroundAxisSelect
+                        key={spec.key}
+                        label={spec.label}
+                        value={config.overrides[spec.key]}
+                        options={spec.options}
+                        onChange={(v) =>
+                          onUpdateOverride(
+                            spec.key,
+                            v as AxisOverrides[typeof spec.key],
+                          )
+                        }
+                      />
+                    ))}
+                    <PlaygroundAxisSelect
+                      label="Bar Item Display"
+                      value={config.itemDisplay}
+                      options={ITEM_DISPLAY_OPTIONS}
+                      onChange={(itemDisplay) =>
+                        onUpdateConfig({ itemDisplay })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Navigation Rail railMode"
+                      value={config.railMode}
+                      options={RAIL_MODE_OPTIONS}
+                      onChange={(railMode) => onUpdateConfig({ railMode })}
+                    />
+                    <PlaygroundAxisSelect
+                      label="Static landmark"
+                      value={config.landmark}
+                      options={LANDMARK_OPTIONS}
+                      onChange={(landmark) => onUpdateConfig({ landmark })}
+                    />
+                    <PlaygroundAxisSelect
+                      label="Visibility rule"
+                      value={config.visibilityRule}
+                      options={VISIBILITY_OPTIONS}
+                      onChange={(visibilityRule) =>
+                        onUpdateConfig({ visibilityRule })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Bottom keyboardBehavior"
+                      value={config.keyboardBehavior}
+                      options={KEYBOARD_OPTIONS}
+                      onChange={(keyboardBehavior) =>
+                        onUpdateConfig({ keyboardBehavior })
+                      }
+                    />
+                  </div>
+                </DockSection>
+                <Separator />
+
+                <DockSection title="Bar Density, Accessory & Navigation">
+                  <PlaygroundOptionGroup
+                    ariaLabel="Bar Density"
+                    value={config.densityChoice}
+                    options={DENSITY_OPTIONS}
+                    disabled={config.scrollMorphDensity}
+                    onChange={(densityChoice) =>
+                      onUpdateConfig({ densityChoice })
+                    }
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Toggle
+                      variant="outline"
+                      size="sm"
+                      pressed={config.scrollMorphDensity}
+                      onPressedChange={(scrollMorphDensity) =>
+                        onUpdateConfig({ scrollMorphDensity })
+                      }
+                    >
+                      Scroll-morph density
+                    </Toggle>
+                    <PlaygroundOptionGroup
+                      ariaLabel="Container dimensions"
+                      value={config.containerSize}
+                      options={CONTAINER_SIZE_OPTIONS}
+                      onChange={(containerSize) =>
+                        onUpdateConfig({ containerSize })
+                      }
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <PlaygroundAxisSelect
+                      label="NavbarAccessory placement"
+                      value={config.accessoryChoice}
+                      options={ACCESSORY_OPTIONS}
+                      onChange={(accessoryChoice) =>
+                        onUpdateConfig({ accessoryChoice })
+                      }
+                    />
+                    <PlaygroundAxisSelect
+                      label="Navigation menu type"
+                      value={config.navigationKind}
+                      options={NAVIGATION_OPTIONS}
+                      onChange={(navigationKind) =>
+                        onUpdateConfig({ navigationKind })
+                      }
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Toggle
+                      variant="outline"
+                      size="sm"
+                      pressed={config.indicatorEnabled}
+                      onPressedChange={(indicatorEnabled) =>
+                        onUpdateConfig({ indicatorEnabled })
+                      }
+                    >
+                      2D Nav Indicator
+                    </Toggle>
+                    <Toggle
+                      variant="outline"
+                      size="sm"
+                      pressed={config.customIndicator}
+                      disabled={!config.indicatorEnabled}
+                      onPressedChange={(customIndicator) =>
+                        onUpdateConfig({ customIndicator })
+                      }
+                    >
+                      Custom Indicator
+                    </Toggle>
+                    <PlaygroundOptionGroup
+                      ariaLabel="Nav Indicator activePolicy"
+                      value={config.activePolicy}
+                      options={ACTIVE_POLICY_OPTIONS}
+                      disabled={!config.indicatorEnabled}
+                      onChange={(activePolicy) =>
+                        onUpdateConfig({ activePolicy })
+                      }
+                    />
+                  </div>
+                </DockSection>
+                <Separator />
+
+                <DockSection title="Scroll Container & Progress">
+                  <PlaygroundOptionGroup
+                    ariaLabel="Scroll container"
+                    value={config.scrollContainer}
+                    options={SCROLL_CONTAINER_OPTIONS}
+                    onChange={onScrollContainerChange}
+                  />
+                  <Toggle
+                    variant="outline"
+                    size="sm"
+                    pressed={config.scrollProgressEnabled}
+                    onPressedChange={(scrollProgressEnabled) =>
+                      onUpdateConfig({ scrollProgressEnabled })
+                    }
+                  >
+                    Opt-in --navbar-scroll-progress
+                  </Toggle>
+                </DockSection>
+              </>
+            )}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="flex items-center gap-2 rounded-xl border border-border bg-popover/95 p-1.5 shadow-md backdrop-blur-sm">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onBackToShowcase}
+        >
+          <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
+          Back to Showcase
+        </Button>
+        <Button
+          type="button"
+          variant={dockOpen ? "secondary" : "default"}
+          size="sm"
+          aria-expanded={dockOpen}
+          aria-controls={dockOpen ? dockPanelId : undefined}
+          onClick={onToggleDock}
+        >
+          {dockOpen ? (
+            <>
+              <ChevronDownIcon aria-hidden="true" data-icon="inline-start" />
+              Hide Controls
+            </>
+          ) : (
+            <>
+              <ChevronUpIcon aria-hidden="true" data-icon="inline-start" />
+              Show Controls
+            </>
+          )}
+        </Button>
+      </div>
+    </aside>
+  )
+}

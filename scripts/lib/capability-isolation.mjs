@@ -137,7 +137,7 @@ function isAllowedReactPackage(specifier) {
 }
 
 const TIER3_CAPABILITY_ISOLATION_RULES = {
-  "header-retraction-lock-context": {
+  "bar-retraction-lock-context": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
@@ -149,11 +149,17 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
-  "responsive-header": {
+  "use-virtual-keyboard": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  navbar: {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
       "sheet",
+      "sidebar",
       "navigation-menu",
+      "accordion",
       "responsive-overlay",
       "responsive-action-sheet",
       "responsive-navigation-menu",
@@ -184,8 +190,9 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "responsive-navigation-menu": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
-      "responsive-header",
+      "navbar",
       "use-scroll-state",
+      "use-virtual-keyboard",
     ],
   },
   "responsive-menubar": {
@@ -196,6 +203,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "toolbar",
       "responsive-dropdown-menu",
+      "navbar",
+      "use-scroll-state",
+      "bar-retraction-lock-context",
+      "use-nav-indicator",
     ],
   },
   "responsive-inspector": {

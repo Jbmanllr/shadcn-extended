@@ -100,6 +100,10 @@ export interface ScrollStateSnapshot<
   readonly landmarks: Readonly<Record<TLandmarks, ScrollLandmarkPhase>>
   readonly passedLandmarks: readonly TLandmarks[]
   readonly activeLandmark: TLandmarks | null
+  /** Imperatively reveals a retracted state (`retracted: false`) and clears accumulated retraction delta. */
+  readonly reveal: () => void
+  /** Imperatively retracts (`retracted: true`) when enabled, attached, unlocked, and retraction is configured. */
+  readonly retract: () => void
 }
 
 export interface UseScrollStateOptions<
@@ -263,6 +267,8 @@ const DEFAULT_SNAPSHOT: ScrollStateSnapshot<string, string> = Object.freeze({
   landmarks: EMPTY_RECORD,
   passedLandmarks: EMPTY_ARRAY,
   activeLandmark: null,
+  reveal: noop,
+  retract: noop,
 })
 
 let containerStores: WeakMap<EventTarget, ContainerScrollStore> | null = null
@@ -1003,6 +1009,8 @@ function buildNextSnapshot<
     landmarks: nextLandmarks,
     passedLandmarks: nextPassed,
     activeLandmark: nextActive,
+    reveal: prev.reveal,
+    retract: prev.retract,
   })
 }
 
@@ -1105,6 +1113,7 @@ class ScrollStateControllerImpl<
   private unsubDiscrete: (() => void) | null = null
   private unsubProgress: (() => void) | null = null
   private isSyncing = false
+  private enabled = true
 
   private primaryThreshold: NormalizedThreshold | null =
     DEFAULT_PRIMARY_THRESHOLD
@@ -1130,8 +1139,42 @@ class ScrollStateControllerImpl<
   private readonly discreteEntry: DiscreteSubscriberEntry
   private readonly progressEntry: ProgressSubscriberEntry
 
+  private readonly reveal = (): void => {
+    this.retractAccum = 0
+    if (!this.retracted) {
+      return
+    }
+    this.retracted = false
+    if (this.commitSnapshotIfChanged()) {
+      this.notifyReact()
+    }
+  }
+
+  private readonly retract = (): void => {
+    if (
+      !this.enabled ||
+      this.activeContainer === null ||
+      this.locked ||
+      this.retractConfig === null
+    ) {
+      return
+    }
+    this.retractAccum = 0
+    if (this.retracted) {
+      return
+    }
+    this.retracted = true
+    if (this.commitSnapshotIfChanged()) {
+      this.notifyReact()
+    }
+  }
+
   constructor(initialSnapshot: ScrollStateSnapshot<TThresholds, TLandmarks>) {
-    this.snapshot = initialSnapshot
+    this.snapshot = Object.freeze({
+      ...initialSnapshot,
+      reveal: this.reveal,
+      retract: this.retract,
+    })
     this.thresholdKeys = Object.keys(
       initialSnapshot.thresholds,
     ) as TThresholds[]
@@ -1165,6 +1208,7 @@ class ScrollStateControllerImpl<
     options: UseScrollStateOptions<TThresholds, TLandmarks>,
   ): void => {
     const enabled = options.enabled ?? true
+    this.enabled = enabled
     const resolvedContainer = enabled
       ? resolveScrollContainer(options.container)
       : null
@@ -1620,6 +1664,8 @@ export function createInitialScrollSnapshot<
     >,
     passedLandmarks: EMPTY_ARRAY as readonly TLandmarks[],
     activeLandmark: null,
+    reveal: noop,
+    retract: noop,
   })
 }
 

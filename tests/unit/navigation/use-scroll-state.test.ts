@@ -1092,6 +1092,10 @@ describe("scroll-state-store landmarks pooling, pure IO fast-path, cssVars, and 
     expect(Object.isFrozen(captured!.passedLandmarks)).toBe(true)
     expect(captured!.passedLandmarks).toEqual([])
     expect(captured!.activeLandmark).toBeNull()
+    expect(typeof captured!.reveal).toBe("function")
+    expect(typeof captured!.retract).toBe("function")
+    expect(() => captured!.reveal()).not.toThrow()
+    expect(() => captured!.retract()).not.toThrow()
   })
 })
 
@@ -1384,5 +1388,171 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     expect(ctrl.getSnapshot().scrolled).toBe(false)
 
     ctrl.dispose()
+  })
+})
+
+describe("scroll-state-store imperative reveal() and retract()", () => {
+  it("binds stable reveal() and retract() on the initial client snapshot at y = 0 before any scroll event, clears retractAccum on reveal(), and preserves referential identity", () => {
+    const { win, raf } = createFakeWindow({
+      scrollY: 0,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+
+    const initial = createInitialScrollSnapshot([], [])
+    expect(typeof initial.reveal).toBe("function")
+    expect(typeof initial.retract).toBe("function")
+
+    const controller = createScrollStateController(initial)
+    const onChange = vi.fn()
+    controller.subscribe(onChange)
+
+    controller.sync({
+      enabled: true,
+      threshold: { enter: 8, exit: 0 },
+      retract: {
+        threshold: 80,
+        revealAtTop: 40,
+        hideDelta: 12,
+        showDelta: 8,
+        minVelocity: 0,
+        showOnScrollUp: true,
+      },
+    })
+
+    // Initial client snapshot at y = 0 has bound methods distinct from SSR no-ops before any scroll event.
+    const snap0 = controller.getSnapshot()
+    expect(snap0.scrolled).toBe(false)
+    expect(snap0.retracted).toBe(false)
+    expect(snap0.reveal).not.toBe(initial.reveal)
+    expect(snap0.retract).not.toBe(initial.retract)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // Immediate y = 0 retract() works before any scroll event occurs.
+    snap0.retract()
+    const snap1 = controller.getSnapshot()
+    expect(snap1.retracted).toBe(true)
+    expect(snap1.reveal).toBe(snap0.reveal)
+    expect(snap1.retract).toBe(snap0.retract)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Calling retract() when already retracted does not redundantly notify.
+    snap1.retract()
+    expect(controller.getSnapshot()).toBe(snap1)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    // Calling reveal() transitions retracted true -> false and notifies once.
+    snap1.reveal()
+    const snap2 = controller.getSnapshot()
+    expect(snap2.retracted).toBe(false)
+    expect(snap2.reveal).toBe(snap0.reveal)
+    expect(snap2.retract).toBe(snap0.retract)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Calling reveal() while already false does NOT notify subscribers.
+    snap2.reveal()
+    expect(controller.getSnapshot()).toBe(snap2)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    // Scroll into active retraction band and accumulate partial downward delta (+6 < hideDelta 12).
+    win.scrollY = 100
+    win.dispatchScroll()
+    raf.flushNext(16)
+    expect(controller.getSnapshot().scrolled).toBe(true)
+    expect(controller.getSnapshot().retracted).toBe(true)
+
+    // Reveal via snapshot method, then verify referential identity across scroll transitions.
+    const snapScrolled = controller.getSnapshot()
+    expect(snapScrolled.reveal).toBe(snap0.reveal)
+    expect(snapScrolled.retract).toBe(snap0.retract)
+    snapScrolled.reveal()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    const callsAfterReveal = onChange.mock.calls.length
+
+    // Partial downward scroll (+6 < 12), then reveal() resets retractAccum without notifying.
+    win.scrollY = 106
+    win.dispatchScroll()
+    raf.flushNext(32)
+    expect(controller.getSnapshot().retracted).toBe(false)
+
+    controller.getSnapshot().reveal()
+    expect(onChange).toHaveBeenCalledTimes(callsAfterReveal)
+
+    // Another +6px downward scroll must NOT retract because reveal() cleared retractAccum to 0.
+    win.scrollY = 112
+    win.dispatchScroll()
+    raf.flushNext(48)
+    expect(controller.getSnapshot().retracted).toBe(false)
+
+    // Reaching full fresh hideDelta (+6px more = 12px since reveal()) retracts.
+    win.scrollY = 118
+    win.dispatchScroll()
+    raf.flushNext(64)
+    expect(controller.getSnapshot().retracted).toBe(true)
+
+    controller.dispose()
+  })
+
+  it("guards retract() against locked, disabled, retract-off, null-container, and disposed configurations", () => {
+    createFakeWindow({
+      scrollY: 0,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+
+    const controller = createScrollStateController(
+      createInitialScrollSnapshot([], []),
+    )
+    const onChange = vi.fn()
+    controller.subscribe(onChange)
+
+    // Before sync (retractConfig === null)
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // retract: false
+    controller.sync({ enabled: true, retract: false })
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // locked: true with retract: true
+    controller.sync({ enabled: true, retract: true, locked: true })
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // enabled: false with retract: true
+    controller.sync({ enabled: false, retract: true, locked: false })
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // container: null with retract: true
+    controller.sync({
+      enabled: true,
+      container: null,
+      retract: true,
+      locked: false,
+    })
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(0)
+
+    // Enabled + unlocked + retract: true -> works, then after dispose() retract() is guarded.
+    controller.sync({ enabled: true, retract: true, locked: false })
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(true)
+    expect(onChange).toHaveBeenCalledTimes(1)
+
+    controller.getSnapshot().reveal()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
+
+    controller.dispose()
+    controller.getSnapshot().retract()
+    expect(controller.getSnapshot().retracted).toBe(false)
+    expect(onChange).toHaveBeenCalledTimes(2)
   })
 })

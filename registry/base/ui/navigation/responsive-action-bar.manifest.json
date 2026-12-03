@@ -16,10 +16,12 @@
     "dropdown-menu",
     "drawer",
     "sheet",
+    "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
     "Jbmanllr/shadcn-extended/responsive-engine",
-    "Jbmanllr/shadcn-extended/use-responsive-surface"
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/use-virtual-keyboard"
   ],
   "files": [
     {
@@ -34,7 +36,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "toolbar", "action-bar"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners), adapts Overflow (`\"dropdown\" | \"drawer\" | \"sheet\"`) via `responsive-action-sheet` with strict portal `CompositeList` isolation, reuses `ResponsiveSheetContentShell` when non-modal on Sheet, and tracks `visualViewport` via passive DOM-ref writes on fixed bottom `bar`. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Encapsulates `@base-ui/react/toolbar` without a standalone `toolbar` item, defaults root `responsive` to hoisted `{ base: \"bar\" }` (zero root `matchMedia` listeners), adapts Overflow (`\"dropdown\" | \"drawer\" | \"sheet\"`) via `responsive-action-sheet` with strict portal `CompositeList` isolation, reuses `ResponsiveSheetContentShell` when non-modal on Sheet, and delegates fixed bottom `bar` virtual-keyboard inset tracking (`--action-bar-keyboard-inset`) to standalone `use-virtual-keyboard` with zero React re-renders. Add `<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\">` for `env(safe-area-inset-bottom)` and `body { position: relative; }` for iOS 26+ Safari modal Drawer backdrops.",
   "meta": {
     "base": "base",
     "tier": 3

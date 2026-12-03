@@ -4,8 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -52,6 +50,8 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import { SheetHeader } from "@/components/ui/sheet"
+import { useVirtualKeyboard } from "@/hooks/use-virtual-keyboard"
+import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -101,37 +101,6 @@ const DEFAULT_INPUT_RENDER = <Input />
 // without overriding stock buttonVariants height/width classes.
 const ACTION_BAR_TOUCH_TARGET_CLASS =
   "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[surface=drawer]:after:absolute data-[surface=drawer]:after:-inset-2 data-[surface=sheet]:after:absolute data-[surface=sheet]:after:-inset-2"
-
-const PINCH_ZOOM_SCALE_THRESHOLD = 1.01
-
-export interface ActionBarVisualViewportLike {
-  readonly height: number
-  readonly offsetTop?: number | undefined
-  readonly scale?: number | undefined
-}
-
-/**
- * Pure virtual-keyboard inset calculator for fixed bottom `"bar"`.
- * Returns `0` when the viewport is pinch-zoomed (`scale > 1.01`) so pinch-zoom
- * never masquerades as an on-screen keyboard.
- */
-export function computeActionBarKeyboardInset(
-  innerHeight: number,
-  visualViewport: ActionBarVisualViewportLike | null | undefined,
-): number {
-  if (!visualViewport) {
-    return 0
-  }
-  if ((visualViewport.scale ?? 1) > PINCH_ZOOM_SCALE_THRESHOLD) {
-    return 0
-  }
-  return Math.max(
-    0,
-    Math.round(
-      innerHeight - visualViewport.height - (visualViewport.offsetTop ?? 0),
-    ),
-  )
-}
 
 function isFocusableExternalElement(
   target: EventTarget | null,
@@ -633,77 +602,35 @@ export function ResponsiveActionBarContent({
     return target !== null && target.isConnected ? target : true
   }, [])
 
-  const handleEscapeKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (
-      event.key !== "Escape" ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      actions.hasOpenOverflow() ||
-      isExternalEditableElement(event.target, barElementRef.current)
-    ) {
-      return
-    }
-    actions.dismiss("escape-key", event)
-  })
+  useCommandShortcut(
+    "escape",
+    (event) => {
+      if (
+        actions.hasOpenOverflow() ||
+        isExternalEditableElement(event.target, barElementRef.current)
+      ) {
+        return
+      }
+      if (actions.dismiss("escape-key", event)) {
+        event.preventDefault()
+      }
+    },
+    {
+      enabled: isOpen && config.surface === "bar",
+      preventDefault: false,
+      ignoreEditable: "none",
+    },
+  )
 
-  useEffect(() => {
-    if (!isOpen || config.surface !== "bar") {
-      return
-    }
-    const listener = (event: KeyboardEvent) => {
-      handleEscapeKeyDown(event)
-    }
-    window.addEventListener("keydown", listener)
-    return () => {
-      window.removeEventListener("keydown", listener)
-    }
-  }, [config.surface, isOpen])
-
-  useIsomorphicLayoutEffect(() => {
-    const trackedNode = barElementRef.current
-    const isTracked =
+  useVirtualKeyboard({
+    enabled:
       isOpen &&
       config.surface === "bar" &&
       position === "fixed" &&
-      anchor === "bottom"
-
-    if (!isTracked) {
-      trackedNode?.style.removeProperty("--action-bar-keyboard-inset")
-      trackedNode?.removeAttribute("data-keyboard-open")
-      return
-    }
-
-    const vv = window.visualViewport
-    if (!vv) {
-      return
-    }
-
-    const syncKeyboardInset = () => {
-      const node = barElementRef.current
-      if (node === null) {
-        return
-      }
-      const inset = computeActionBarKeyboardInset(window.innerHeight, vv)
-      if (inset > 0) {
-        node.style.setProperty("--action-bar-keyboard-inset", `${inset}px`)
-        node.setAttribute("data-keyboard-open", "")
-      } else {
-        node.style.setProperty("--action-bar-keyboard-inset", "0px")
-        node.removeAttribute("data-keyboard-open")
-      }
-    }
-
-    syncKeyboardInset()
-    vv.addEventListener("resize", syncKeyboardInset, { passive: true })
-    vv.addEventListener("scroll", syncKeyboardInset, { passive: true })
-
-    return () => {
-      vv.removeEventListener("resize", syncKeyboardInset)
-      vv.removeEventListener("scroll", syncKeyboardInset)
-      trackedNode?.style.removeProperty("--action-bar-keyboard-inset")
-      trackedNode?.removeAttribute("data-keyboard-open")
-    }
-  }, [anchor, config.surface, isOpen, position])
+      anchor === "bottom",
+    targetRef: barElementRef,
+    cssVarName: "--action-bar-keyboard-inset",
+  })
 
   const defaultOrientation: ToolbarPrimitive.Root.Orientation =
     config.surface === "bar" ||

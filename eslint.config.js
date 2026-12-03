@@ -125,24 +125,51 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveHeaderBar` scopes CSS transitions to morphing properties rather
-    // than `transition-all` (ADR-0010).
-    files: ["registry/base/ui/navigation/responsive-header-core.tsx"],
+    // `Navbar` core preserves safe-area padding expressions alongside both
+    // orientation-scoped morphing transition lists (ADR-0012).
+    files: ["registry/base/ui/navigation/navbar-core.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
         {
           allow: [
             "layout",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+            "p*-[*var(--navbar-safe-area-*)*]",
             "transition-[max-width,border-radius,height,transform]",
+            "transition-[width,max-height,border-radius,transform]",
           ],
         },
       ],
     },
   },
   {
-    // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
-    files: ["src/components/ui/**/*.{ts,tsx}"],
+    // `Navbar` structural parts preserve safe-area padding expressions,
+    // `forced-colors` system active-link highlights, and orientation-scoped
+    // transition lists (ADR-0012).
+    files: ["registry/base/ui/navigation/navbar-parts.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+            "p*-[*var(--navbar-safe-area-*)*]",
+            "bg-[Highlight]",
+            "text-[HighlightText]",
+            "transition-[max-width,border-radius,height,transform]",
+            "transition-[width,max-height,border-radius,transform]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // Stock shadcn/ui primitives and generated host hooks are read-only CLI output (per ADR-0002 & shadcn-guardrails).
+    files: ["src/components/ui/**/*.{ts,tsx}", "src/hooks/use-mobile.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": "off",
       "react-hooks/exhaustive-deps": "off",

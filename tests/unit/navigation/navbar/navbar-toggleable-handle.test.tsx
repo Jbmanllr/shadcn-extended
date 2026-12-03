@@ -1,0 +1,699 @@
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { Button } from "@/components/ui/button"
+import {
+  createNavbarHandle,
+  Navbar,
+  NavbarAccessory,
+  NavbarActions,
+  NavbarClose,
+  NavbarContent,
+  NavbarInset,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLayout,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarProvider,
+  NavbarTrigger,
+} from "@/components/ui/navbar"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import {
+  focusNavbarOnOpen,
+  restoreFocusToTrigger,
+} from "@/hooks/use-bar-focus-guard"
+import { compileBarTable } from "@/lib/bar-axis-engine"
+import {
+  createNavbarOpenChangeEventDetails,
+  useNavbarHandleSnapshot,
+  type NavbarCloseOptions,
+  type NavbarHandleRootBridge,
+  type NavbarOpenChangeReason,
+} from "@/lib/navbar-handle"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("createNavbarHandle external store & LIFO root attachment", () => {
+  it("exposes a deterministic unattached server/initial snapshot and supports useSyncExternalStore on SSR", () => {
+    const handle = createNavbarHandle()
+
+    expect(handle.isOpen).toBe(false)
+    expect(handle.getServerSnapshot()).toEqual({
+      open: false,
+      toggleable: false,
+      barId: null,
+      attached: false,
+    })
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: false,
+      barId: null,
+      attached: false,
+    })
+
+    // Safe no-ops while unattached
+    handle.open()
+    handle.close()
+    handle.toggle()
+    handle.reveal()
+    handle.expand()
+    handle.minimize()
+    expect(handle.isOpen).toBe(false)
+    expect(handle.getSnapshot().attached).toBe(false)
+
+    function HandleProbe() {
+      const snap = useNavbarHandleSnapshot(handle)
+      const emptySnap = useNavbarHandleSnapshot(undefined)
+      return (
+        <span
+          data-open={String(snap.open)}
+          data-toggleable={String(snap.toggleable)}
+          data-attached={String(snap.attached)}
+          data-bar-id={snap.barId ?? "none"}
+          data-empty-attached={String(emptySnap.attached)}
+        />
+      )
+    }
+
+    const html = renderToString(<HandleProbe />)
+    expect(html).toContain(
+      'data-open="false" data-toggleable="false" data-attached="false" data-bar-id="none" data-empty-attached="false"',
+    )
+  })
+
+  it("routes imperative calls through the attached provider's cancelable onOpenChange and supports LIFO attachment with deduplicated dev warning", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const handle = createNavbarHandle()
+    const notifications: Array<{
+      readonly open: boolean
+      readonly toggleable: boolean
+      readonly barId: string | null
+      readonly attached: boolean
+    }> = []
+
+    const unsubscribe = handle.subscribe(() => {
+      notifications.push(handle.getSnapshot())
+    })
+
+    let openA = false
+    let vetoNextA = false
+    const callsA: Array<{
+      readonly action: string
+      readonly reason?: NavbarOpenChangeReason
+      readonly trigger?: HTMLElement | null
+      readonly options?: NavbarCloseOptions
+    }> = []
+
+    const bridgeA: NavbarHandleRootBridge = {
+      getState: () => ({ open: openA, toggleable: true, barId: "navbar-a" }),
+      open: (trigger, reason = "imperative-action", event) => {
+        const details = createNavbarOpenChangeEventDetails(
+          reason,
+          event,
+          trigger,
+        )
+        if (vetoNextA) {
+          details.cancel()
+        }
+        callsA.push({ action: "open", reason: details.reason, trigger })
+        if (details.isCanceled) {
+          return
+        }
+        openA = true
+        handle.syncBridgeState(bridgeA, {
+          open: openA,
+          toggleable: true,
+          barId: "navbar-a",
+        })
+      },
+      close: (options, reason = "imperative-action") => {
+        const details = createNavbarOpenChangeEventDetails(reason)
+        if (vetoNextA) {
+          details.cancel()
+        }
+        callsA.push({ action: "close", reason: details.reason, options })
+        if (details.isCanceled) {
+          return
+        }
+        openA = false
+        handle.syncBridgeState(bridgeA, {
+          open: openA,
+          toggleable: true,
+          barId: "navbar-a",
+        })
+      },
+      toggle: (trigger, reason = "imperative-action") => {
+        if (openA) {
+          bridgeA.close(undefined, reason)
+        } else {
+          bridgeA.open(trigger, reason)
+        }
+      },
+      reveal: () => {
+        callsA.push({ action: "reveal" })
+      },
+      expand: () => {
+        callsA.push({ action: "expand" })
+      },
+      minimize: () => {
+        callsA.push({ action: "minimize" })
+      },
+    }
+
+    const detachA = handle.attachRoot(bridgeA)
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: true,
+      barId: "navbar-a",
+      attached: true,
+    })
+
+    // Cancelable veto aborts state mutation
+    vetoNextA = true
+    handle.open(null)
+    expect(handle.isOpen).toBe(false)
+    expect(callsA).toHaveLength(1)
+    expect(callsA[0]).toEqual({
+      action: "open",
+      reason: "imperative-action",
+      trigger: null,
+    })
+
+    // Unvetoed open, close with restoreFocus, toggle, reveal, expand, minimize
+    vetoNextA = false
+    handle.open(null)
+    expect(handle.isOpen).toBe(true)
+
+    handle.close({ restoreFocus: true })
+    expect(handle.isOpen).toBe(false)
+    expect(callsA[2]).toEqual({
+      action: "close",
+      reason: "imperative-action",
+      options: { restoreFocus: true },
+    })
+
+    handle.toggle()
+    expect(handle.isOpen).toBe(true)
+
+    handle.reveal()
+    handle.expand()
+    handle.minimize()
+    expect(callsA.map((c) => c.action)).toEqual([
+      "open",
+      "open",
+      "close",
+      "open",
+      "reveal",
+      "expand",
+      "minimize",
+    ])
+
+    // Second provider attaching emits deduplicated dev warning and takes LIFO precedence
+    let openB = false
+    const callsB: string[] = []
+    const bridgeB: NavbarHandleRootBridge = {
+      getState: () => ({ open: openB, toggleable: false, barId: "navbar-b" }),
+      open: () => {
+        openB = true
+        callsB.push("open")
+      },
+      close: () => {
+        openB = false
+        callsB.push("close")
+      },
+      toggle: () => {
+        callsB.push("toggle")
+      },
+      reveal: () => {
+        callsB.push("reveal")
+      },
+      expand: () => {
+        callsB.push("expand")
+      },
+      minimize: () => {
+        callsB.push("minimize")
+      },
+    }
+
+    const detachB = handle.attachRoot(bridgeB)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: false,
+      barId: "navbar-b",
+      attached: true,
+    })
+
+    // Syncing inactive bridgeA does NOT clobber active LIFO bridgeB
+    handle.syncBridgeState(bridgeA, {
+      open: true,
+      toggleable: true,
+      barId: "navbar-a",
+    })
+    expect(handle.getSnapshot().barId).toBe("navbar-b")
+
+    // Imperative reveal routes to active LIFO bridgeB even when non-toggleable
+    handle.reveal()
+    expect(callsB).toEqual(["reveal"])
+
+    // Detaching bridgeB restores bridgeA's state cleanly
+    detachB()
+    expect(handle.getSnapshot()).toEqual({
+      open: true,
+      toggleable: true,
+      barId: "navbar-a",
+      attached: true,
+    })
+
+    // Re-attaching a second provider to the SAME handle deduplicates the warning
+    const detachB2 = handle.attachRoot(bridgeB)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    detachB2()
+
+    // Detaching bridgeA resets handle to unattached snapshot
+    detachA()
+    expect(handle.getSnapshot()).toEqual({
+      open: false,
+      toggleable: false,
+      barId: null,
+      attached: false,
+    })
+
+    unsubscribe()
+    expect(notifications.length).toBeGreaterThan(0)
+  })
+})
+
+describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClose", () => {
+  it("renders closed toggleable bars on SSR with inert on Navbar, hidden on NavbarContent and sibling NavbarAccessory, and 0px --navbar-offset-*", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const closedHtml = renderToString(
+      <NavbarProvider edge="bottom" behavior="toggleable" defaultOpen={false}>
+        <NavbarLayout>
+          <Navbar aria-label="Bottom drawer nav">
+            <NavbarContent>
+              <NavbarNav>
+                <NavbarList>
+                  <NavbarItem>
+                    <NavbarLink href="/home" active>
+                      <NavbarLabel>Home</NavbarLabel>
+                    </NavbarLink>
+                  </NavbarItem>
+                </NavbarList>
+              </NavbarNav>
+              <NavbarActions>
+                <NavbarClose>Close</NavbarClose>
+              </NavbarActions>
+            </NavbarContent>
+            <NavbarAccessory placement="trailing">FAB</NavbarAccessory>
+          </Navbar>
+          <NavbarInset>
+            <NavbarTrigger>Open nav</NavbarTrigger>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+
+    // Closed toggleable contributes 0px to --navbar-offset-bottom (omitted from style)
+    expect(closedHtml).not.toContain("--navbar-offset-bottom:")
+
+    const navMatch = /<nav [^>]+>/.exec(closedHtml)
+    expect(navMatch?.[0]).toContain('data-behavior="toggleable"')
+    expect(navMatch?.[0]).toContain('data-flow="overlay"')
+    expect(navMatch?.[0]).toContain('data-closed=""')
+    expect(navMatch?.[0]).toContain("inert")
+    expect(navMatch?.[0]).toContain('tabindex="-1"')
+    expect(navMatch?.[0]).not.toMatch(/ hidden=""/)
+
+    const contentMatch = /<div [^>]*data-slot="navbar-content"[^>]*>/.exec(
+      closedHtml,
+    )
+    expect(contentMatch?.[0]).toMatch(/ hidden=""/)
+
+    const accessoryMatch = /<div [^>]*data-slot="navbar-accessory"[^>]*>/.exec(
+      closedHtml,
+    )
+    expect(accessoryMatch?.[0]).toContain("inert")
+    expect(accessoryMatch?.[0]).toMatch(/ hidden=""/)
+
+    const triggerMatch = /<button [^>]*data-slot="navbar-trigger"[^>]*>/.exec(
+      closedHtml,
+    )
+    expect(triggerMatch?.[0]).toContain('type="button"')
+    expect(triggerMatch?.[0]).toContain('aria-expanded="false"')
+    expect(triggerMatch?.[0]).toContain("aria-controls=")
+    expect(triggerMatch?.[0]).toContain('data-closed=""')
+    expect(triggerMatch?.[0]).toContain('data-toggleable=""')
+
+    const closeMatch = /<button [^>]*data-slot="navbar-close"[^>]*>/.exec(
+      closedHtml,
+    )
+    expect(closeMatch?.[0]).toContain('type="button"')
+    expect(closeMatch?.[0]).toContain('aria-expanded="false"')
+    expect(closeMatch?.[0]).toContain("aria-controls=")
+    expect(closeMatch?.[0]).toContain('data-closed=""')
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Open toggleable contributes non-zero --navbar-offset-bottom and has no inert/hidden
+    const openHtml = renderToString(
+      <NavbarProvider edge="bottom" behavior="toggleable" defaultOpen>
+        <NavbarLayout>
+          <Navbar aria-label="Open nav">
+            <NavbarContent>Body</NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <NavbarTrigger>Toggle</NavbarTrigger>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+    expect(openHtml).toContain("--navbar-offset-bottom:")
+    expect(openHtml).toContain('aria-expanded="true"')
+    expect(openHtml).toContain('data-open=""')
+    expect(openHtml).not.toContain("inert")
+    expect(openHtml).not.toMatch(/ hidden=""/)
+  })
+
+  it("warns once when both open and defaultOpen are provided, warns on explicit flow='inline' with toggleable, and allows scrollBehavior on responsive toggleable maps without false warnings", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Both open and defaultOpen emits deduplicated dev warning
+    renderToString(
+      <Navbar
+        edge="top"
+        behavior="toggleable"
+        open={false}
+        defaultOpen={true}
+        aria-label="Dual open"
+      >
+        <NavbarContent>Body</NavbarContent>
+      </Navbar>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("open")
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("defaultOpen")
+
+    // Second render deduplicates
+    renderToString(
+      <Navbar
+        edge="top"
+        behavior="toggleable"
+        open={true}
+        defaultOpen={false}
+        aria-label="Dual open 2"
+      >
+        <NavbarContent>Body</NavbarContent>
+      </Navbar>,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // 2. Responsive Breakpoint map with toggleable on base + scrollBehavior="retractable" emits ZERO warnings
+    const compiled = compileBarTable({
+      edge: "top",
+      behavior: { base: "toggleable", md: "pinned" },
+      scrollBehavior: "retractable",
+    })
+    expect(compiled.table.base.behavior).toBe("toggleable")
+    expect(compiled.table.base.scrollBehavior).toBe("retractable")
+    expect(compiled.table.md.behavior).toBe("pinned")
+    expect(compiled.table.md.scrollBehavior).toBe("pinned")
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // 3. Explicit flow="inline" on toggleable normalizes to "overlay" and warns once across all edges
+    const forcedOverlayHtml = renderToString(
+      <Navbar
+        edge="left"
+        behavior="toggleable"
+        // @ts-expect-error flow="inline" is statically rejected when behavior="toggleable"
+        flow="inline"
+        aria-label="Forced overlay"
+      >
+        <NavbarContent>Rail</NavbarContent>
+      </Navbar>,
+    )
+    expect(forcedOverlayHtml).toContain('data-flow="overlay"')
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+  })
+
+  it("resolves ambient NavbarTrigger and NavbarClose deterministically via ssrBreakpoint (returning null off toggleable tiers) while keeping handle-wired controls mounted across SSR and overriding ambient providers", () => {
+    const bottomHandle = createNavbarHandle()
+
+    const tree = (ssrBreakpoint: "base" | "md") => (
+      <ResponsiveProvider ssrBreakpoint={ssrBreakpoint}>
+        <NavbarProvider
+          edge="top"
+          behavior={{ base: "toggleable", md: "pinned" }}
+        >
+          <Navbar aria-label="Top bar">
+            <NavbarContent>
+              <NavbarActions>
+                <NavbarTrigger data-testid="ambient-trigger">
+                  Top menu
+                </NavbarTrigger>
+                <NavbarClose data-testid="ambient-close">Close top</NavbarClose>
+                <NavbarTrigger
+                  handle={bottomHandle}
+                  className="md:hidden"
+                  render={<Button variant="outline" size="sm" />}
+                  data-testid="cross-bar-trigger"
+                >
+                  Bottom menu
+                </NavbarTrigger>
+                <NavbarClose
+                  handle={bottomHandle}
+                  render={(props, state) => (
+                    <button
+                      {...props}
+                      data-testid="cross-bar-close"
+                      data-fn-open={String(state.open)}
+                    />
+                  )}
+                >
+                  Close bottom
+                </NavbarClose>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      </ResponsiveProvider>
+    )
+
+    // At ssrBreakpoint="base" (toggleable): both ambient and handle-wired render
+    const mobileHtml = renderToString(tree("base"))
+    expect(mobileHtml).toContain('data-testid="ambient-trigger"')
+    expect(mobileHtml).toContain('data-testid="ambient-close"')
+    expect(mobileHtml).toContain('data-testid="cross-bar-trigger"')
+    expect(mobileHtml).toContain('data-testid="cross-bar-close"')
+
+    // At ssrBreakpoint="md" (pinned, non-toggleable): ambient returns null, handle-wired stays mounted!
+    const desktopHtml = renderToString(tree("md"))
+    expect(desktopHtml).not.toContain('data-testid="ambient-trigger"')
+    expect(desktopHtml).not.toContain('data-testid="ambient-close"')
+    expect(desktopHtml).toContain('data-testid="cross-bar-trigger"')
+    expect(desktopHtml).toContain('data-testid="cross-bar-close"')
+    expect(desktopHtml).toContain('data-fn-open="false"')
+
+    // Unattached handle-wired trigger on SSR omits data-toggleable and aria-controls
+    const crossTriggerMatch =
+      /<button [^>]*data-testid="cross-bar-trigger"[^>]*>/.exec(desktopHtml)
+    expect(crossTriggerMatch?.[0]).toContain('aria-expanded="false"')
+    expect(crossTriggerMatch?.[0]).toContain('data-closed=""')
+    expect(crossTriggerMatch?.[0]).not.toContain("data-toggleable")
+    expect(crossTriggerMatch?.[0]).not.toContain("aria-controls=")
+
+    // Throwing guard when rendered without ambient NavbarProvider or explicit handle
+    expect(() => renderToString(<NavbarTrigger>Orphan</NavbarTrigger>)).toThrow(
+      /NavbarTrigger/,
+    )
+    expect(() => renderToString(<NavbarClose>Orphan</NavbarClose>)).toThrow(
+      /NavbarClose/,
+    )
+
+    // Compile-time narrowing for toggleable + scrollBehavior
+    const compileTimeChecks = () => (
+      <>
+        <Navbar
+          edge="bottom"
+          behavior="toggleable"
+          scrollBehavior="minimizable"
+          aria-label="Bottom toggleable min"
+        />
+        <Navbar
+          edge="top"
+          behavior="toggleable"
+          // @ts-expect-error scrollBehavior="minimizable" is rejected off static edge="bottom"
+          scrollBehavior="minimizable"
+          aria-label="Bad top scrollBehavior"
+        />
+      </>
+    )
+    expect(typeof compileTimeChecks).toBe("function")
+  })
+
+  it("validates focus guard helper contracts on null/disconnected/disabled targets safely in Node", () => {
+    expect(focusNavbarOnOpen(null, "auto", "keyboard")).toBeNull()
+    expect(restoreFocusToTrigger(null)).toBe(false)
+    expect(restoreFocusToTrigger(undefined)).toBe(false)
+
+    const focusCalls: Array<FocusOptions | undefined> = []
+    const disconnectedTrigger = {
+      isConnected: false,
+      disabled: false,
+      getAttribute: () => null,
+      closest: () => null,
+      focus: (opts?: FocusOptions) => {
+        focusCalls.push(opts)
+      },
+    } as unknown as HTMLElement
+    expect(restoreFocusToTrigger(disconnectedTrigger)).toBe(false)
+
+    const disabledTrigger = {
+      isConnected: true,
+      disabled: true,
+      getAttribute: () => null,
+      closest: () => null,
+      focus: (opts?: FocusOptions) => {
+        focusCalls.push(opts)
+      },
+    } as unknown as HTMLElement
+    expect(restoreFocusToTrigger(disabledTrigger)).toBe(false)
+
+    const connectedTrigger = {
+      isConnected: true,
+      disabled: false,
+      getAttribute: () => null,
+      closest: () => null,
+      focus: (opts?: FocusOptions) => {
+        focusCalls.push(opts)
+      },
+    } as unknown as HTMLElement
+    expect(restoreFocusToTrigger(connectedTrigger)).toBe(true)
+    expect(focusCalls).toEqual([{ preventScroll: true }])
+  })
+
+  it("emits type='button' on default and intrinsic <button> controls, omits type on function-form and non-button render props, and preserves explicit type", () => {
+    const receivedTriggerProps: Array<Record<string, unknown>> = []
+    const receivedCloseProps: Array<Record<string, unknown>> = []
+
+    const html = renderToString(
+      <NavbarProvider edge="top" behavior="toggleable" defaultOpen>
+        <Navbar aria-label="Render parity nav">
+          <NavbarContent>
+            <NavbarActions>
+              <NavbarTrigger data-testid="default-trigger">
+                Default trigger
+              </NavbarTrigger>
+              <NavbarClose data-testid="default-close">
+                Default close
+              </NavbarClose>
+              <NavbarTrigger
+                data-testid="intrinsic-btn-trigger"
+                render={<button />}
+              >
+                Intrinsic trigger
+              </NavbarTrigger>
+              <NavbarTrigger
+                data-testid="fn-div-trigger"
+                render={(props) => {
+                  receivedTriggerProps.push({
+                    ...(props as Record<string, unknown>),
+                  })
+                  return <div role="button" {...props} />
+                }}
+              >
+                Function trigger
+              </NavbarTrigger>
+              <NavbarClose
+                data-testid="fn-div-close"
+                render={(props) => {
+                  receivedCloseProps.push({
+                    ...(props as Record<string, unknown>),
+                  })
+                  return <div role="button" {...props} />
+                }}
+              >
+                Function close
+              </NavbarClose>
+              <NavbarTrigger
+                data-testid="explicit-type-trigger"
+                type="submit"
+                render={(props) => <button {...props} />}
+              >
+                Explicit submit
+              </NavbarTrigger>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    const defaultTrigger =
+      /<button [^>]*data-testid="default-trigger"[^>]*>/.exec(html)?.[0]
+    expect(defaultTrigger).toContain('type="button"')
+
+    const defaultClose = /<button [^>]*data-testid="default-close"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(defaultClose).toContain('type="button"')
+
+    const intrinsicBtnTrigger =
+      /<button [^>]*data-testid="intrinsic-btn-trigger"[^>]*>/.exec(html)?.[0]
+    expect(intrinsicBtnTrigger).toContain('type="button"')
+
+    const fnDivTrigger = /<div [^>]*data-testid="fn-div-trigger"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(fnDivTrigger).not.toContain("type=")
+    expect(receivedTriggerProps[0]?.["type"]).toBeUndefined()
+    expect("type" in (receivedTriggerProps[0] ?? {})).toBe(false)
+
+    const fnDivClose = /<div [^>]*data-testid="fn-div-close"[^>]*>/.exec(
+      html,
+    )?.[0]
+    expect(fnDivClose).not.toContain("type=")
+    expect(receivedCloseProps[0]?.["type"]).toBeUndefined()
+    expect("type" in (receivedCloseProps[0] ?? {})).toBe(false)
+
+    const explicitTypeTrigger =
+      /<button [^>]*data-testid="explicit-type-trigger"[^>]*>/.exec(html)?.[0]
+    expect(explicitTypeTrigger).toContain('type="submit"')
+  })
+
+  it("forwards explicit standalone <Navbar id='main-nav'> and <NavbarProvider id='main-nav'> to aria-controls on SSR", () => {
+    const standaloneHtml = renderToString(
+      <Navbar
+        id="main-nav"
+        edge="top"
+        behavior="toggleable"
+        defaultOpen
+        aria-label="Main nav"
+      >
+        <NavbarContent>
+          <NavbarActions>
+            <NavbarTrigger data-testid="standalone-trigger">
+              Toggle
+            </NavbarTrigger>
+            <NavbarClose data-testid="standalone-close">Close</NavbarClose>
+          </NavbarActions>
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    expect(standaloneHtml).toContain('id="main-nav"')
+    const triggerMatch =
+      /<button [^>]*data-testid="standalone-trigger"[^>]*>/.exec(
+        standaloneHtml,
+      )?.[0]
+    const closeMatch = /<button [^>]*data-testid="standalone-close"[^>]*>/.exec(
+      standaloneHtml,
+    )?.[0]
+    expect(triggerMatch).toContain('aria-controls="main-nav"')
+    expect(closeMatch).toContain('aria-controls="main-nav"')
+  })
+})

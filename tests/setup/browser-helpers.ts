@@ -1,5 +1,42 @@
 import { expect } from "vitest"
-import { cdp, page } from "vitest/browser"
+import { cdp, page, server, userEvent } from "vitest/browser"
+
+/**
+ * Returns `true` when the active Vitest Browser Mode instance runs on Chromium
+ * and exposes the Chromium DevTools Protocol (`server.browser === "chromium"`).
+ */
+export function supportsCdp(): boolean {
+  return server.browser === "chromium"
+}
+
+/**
+ * Presses the platform/engine keyboard Tab navigation key so links and buttons
+ * receive real `:focus-visible` keyboard focus across Chromium, Linux WebKit,
+ * and macOS WebKit (where Safari/WebKit requires `Alt+Tab` to tab to links).
+ */
+export async function pressTab(
+  options: { readonly shift?: boolean } = {},
+): Promise<void> {
+  if (server.browser === "webkit" && server.platform === "darwin") {
+    await userEvent.keyboard(
+      options.shift ? "{Shift>}{Alt>}{Tab}{/Alt}{/Shift}" : "{Alt>}{Tab}{/Alt}",
+    )
+    return
+  }
+  await userEvent.tab(options)
+}
+
+/**
+ * Returns `true` when the active browser engine supports Layout Instability
+ * (`layout-shift`) entries via `PerformanceObserver.supportedEntryTypes`.
+ */
+export function supportsLayoutShiftObserver(): boolean {
+  return (
+    typeof PerformanceObserver !== "undefined" &&
+    Array.isArray(PerformanceObserver.supportedEntryTypes) &&
+    PerformanceObserver.supportedEntryTypes.includes("layout-shift")
+  )
+}
 
 /**
  * Waits for `count` consecutive `requestAnimationFrame` ticks.
@@ -21,14 +58,35 @@ export function nextFrames(count = 3): Promise<void> {
 
 /**
  * Resets all Chromium DevTools Protocol touch, device-metrics, and media
- * emulation overrides back to desktop defaults.
+ * emulation overrides back to desktop defaults (safe no-op on non-CDP engines).
  */
 export async function resetEmulation(): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
   const session = cdp()
   await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
   await session.send("Emulation.clearDeviceMetricsOverride")
   await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+/**
+ * Emulates `prefers-reduced-motion` on Chromium via CDP. Returns `false` on
+ * non-CDP engines (such as WebKit) so callers can skip CDP-only assertions.
+ */
+export async function emulateReducedMotion(
+  value: "reduce" | "no-preference" = "reduce",
+): Promise<boolean> {
+  if (!supportsCdp()) {
+    return false
+  }
+  const session = cdp()
+  await session.send("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value }],
+  })
+  await nextFrames(2)
+  return true
 }
 
 export interface EmulateCoarseTouchOptions {
@@ -40,15 +98,23 @@ export interface EmulateCoarseTouchOptions {
 
 /**
  * Emulates a mobile coarse-pointer touch device via CDP metrics + touch emulation.
+ * Resizes the viewport on all engines and returns `true` when CDP touch/media
+ * emulation was applied (`false` on non-Chromium engines).
  */
 export async function emulateCoarseTouch(
   width = 390,
   height = 844,
   options: EmulateCoarseTouchOptions = {},
-): Promise<void> {
+): Promise<boolean> {
   const { setViewport = true, settleFrames = 2 } = options
   if (setViewport) {
     await page.viewport(width, height)
+  }
+  if (!supportsCdp()) {
+    if (settleFrames > 0) {
+      await nextFrames(settleFrames)
+    }
+    return false
   }
   const session = cdp()
   await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
@@ -65,6 +131,7 @@ export async function emulateCoarseTouch(
   if (settleFrames > 0) {
     await nextFrames(settleFrames)
   }
+  return true
 }
 
 /**
@@ -83,6 +150,9 @@ export async function emulateFineDesktop(
  * Dispatches a single CDP `touchStart` + `touchEnd` tap at viewport coordinates.
  */
 export async function dispatchTouchTapAt(x: number, y: number): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
   const session = cdp()
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -111,6 +181,9 @@ export async function dispatchTouchTap(
   element: Element,
   options: DispatchTouchTapOptions = {},
 ): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
   const {
     enableTouch = true,
     mobileMetrics = false,
@@ -159,6 +232,9 @@ export async function dispatchTouchDrag(
   dy: number,
   options: DispatchTouchDragOptions = {},
 ): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
   const { steps = 8, maxStartYOffset, onMidDrag } = options
   const rect = element.getBoundingClientRect()
   const startX = Math.round(rect.left + rect.width / 2)
@@ -205,6 +281,9 @@ export async function dispatchTouchDrag(
 export async function dispatchVerticalSwipeDismiss(
   element: HTMLElement,
 ): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
   const popup = element.closest<HTMLElement>('[data-slot="drawer-popup"]')
   if (popup) {
     await expect

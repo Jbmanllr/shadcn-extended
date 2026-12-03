@@ -1,7 +1,11 @@
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
+
+import * as NavbarPublicExports from "@/components/ui/navbar"
+import * as ResponsiveNavMenuPublicExports from "@/components/ui/responsive-navigation-menu"
 
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
@@ -10,9 +14,10 @@ import {
 } from "../../../scripts/lib/capability-isolation.mjs"
 import {
   PRECUSTOMIZED_HOST_PRIMITIVES,
+  ZERO_DEP_BAR_HOOK_SPECS,
   buildIsolatedCapabilityFixtures,
-  buildResponsiveHeaderNavigationMenuSmokeSource,
-  buildResponsiveHeaderSmokeSource,
+  buildNavbarNavigationMenuSmokeSource,
+  buildNavbarSmokeSource,
   collectTargetRegistryItems,
   createFixtureConfig,
   findUnrewrittenAliasImports,
@@ -30,15 +35,20 @@ describe("verify-cli-install helpers", () => {
         { name: "responsive-dialog", type: "registry:ui", meta: { tier: 1 } },
         { name: "responsive-overlay", type: "registry:ui", meta: { tier: 1 } },
         { name: "selection-commit", type: "registry:ui", meta: { tier: 2 } },
-        { name: "responsive-header", type: "registry:ui", meta: { tier: 3 } },
+        { name: "navbar", type: "registry:ui", meta: { tier: 3 } },
         { name: "use-scroll-state", type: "registry:hook", meta: { tier: 3 } },
+        {
+          name: "use-virtual-keyboard",
+          type: "registry:hook",
+          meta: { tier: 3 },
+        },
         {
           name: "use-responsive-surface",
           type: "registry:hook",
           meta: { tier: 1 },
         },
         {
-          name: "responsive-header-demo",
+          name: "navbar-demo",
           type: "registry:component",
           meta: { tier: 3 },
         },
@@ -52,18 +62,16 @@ describe("verify-cli-install helpers", () => {
 
     const allTargets = collectTargetRegistryItems(syntheticRegistry)
     expect(allTargets.overlays).toEqual([
+      "navbar",
       "responsive-dialog",
-      "responsive-header",
       "responsive-sheet",
     ])
     expect(allTargets.hooks).toEqual([
       "use-responsive-surface",
       "use-scroll-state",
+      "use-virtual-keyboard",
     ])
-    expect(allTargets.demos).toEqual([
-      "responsive-dialog-demo",
-      "responsive-header-demo",
-    ])
+    expect(allTargets.demos).toEqual(["navbar-demo", "responsive-dialog-demo"])
     expect(allTargets.allTargetNames).toEqual([
       ...allTargets.overlays,
       ...allTargets.hooks,
@@ -73,9 +81,12 @@ describe("verify-cli-install helpers", () => {
     const tier3Targets = collectTargetRegistryItems(syntheticRegistry, {
       tier: 3,
     })
-    expect(tier3Targets.overlays).toEqual(["responsive-header"])
-    expect(tier3Targets.hooks).toEqual(["use-scroll-state"])
-    expect(tier3Targets.demos).toEqual(["responsive-header-demo"])
+    expect(tier3Targets.overlays).toEqual(["navbar"])
+    expect(tier3Targets.hooks).toEqual([
+      "use-scroll-state",
+      "use-virtual-keyboard",
+    ])
+    expect(tier3Targets.demos).toEqual(["navbar-demo"])
 
     expect(parseVerifyCliArgs([])).toEqual({ mode: "t2", tier: undefined })
     expect(parseVerifyCliArgs(["--multi-style", "--tier", "3"])).toEqual({
@@ -276,17 +287,24 @@ describe("verify-cli-install helpers", () => {
     }
   })
 
-  it("plans t2 vs multi-style isolated capability fixtures and interpolates custom ~/ aliases without @/ leaks", () => {
+  it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + responsive-navigation-menu without @/ leaks", () => {
+    expect(ZERO_DEP_BAR_HOOK_SPECS.map((spec) => spec.itemName)).toEqual([
+      "use-scroll-state",
+      "use-nav-indicator",
+      "use-virtual-keyboard",
+    ])
+
     const targets = {
-      overlays: ["responsive-header", "responsive-navigation-menu"],
-      hooks: ["use-nav-indicator", "use-scroll-state"],
-      demos: ["responsive-header-demo", "responsive-navigation-menu-demo"],
+      overlays: ["navbar", "responsive-navigation-menu"],
+      hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
+      demos: ["navbar-demo", "responsive-navigation-menu-demo"],
       allTargetNames: [
-        "responsive-header",
+        "navbar",
         "responsive-navigation-menu",
         "use-nav-indicator",
         "use-scroll-state",
-        "responsive-header-demo",
+        "use-virtual-keyboard",
+        "navbar-demo",
         "responsive-navigation-menu-demo",
       ],
     }
@@ -295,11 +313,89 @@ describe("verify-cli-install helpers", () => {
       targets,
       mode: "t2",
     })
-    expect(t2Fixtures.some((f) => f.aliasMode === "tilde")).toBe(true)
-    expect(t2Fixtures.some((f) => f.itemName === "use-scroll-state")).toBe(true)
-    expect(t2Fixtures.some((f) => f.itemName === "responsive-header")).toBe(
-      true,
-    )
+
+    // Zero-dep bar hooks: standard & tilde for use-scroll-state, use-nav-indicator, and use-virtual-keyboard
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const vkFixture = t2Fixtures.find(
+        (f) => f.name === `use-virtual-keyboard-${aliasMode}`,
+      )
+      expect(vkFixture).toBeDefined()
+      expect(vkFixture?.includeBaseShadcnDeps).toBe(false)
+      expect(vkFixture?.requiredBasenames).toEqual([
+        "use-virtual-keyboard.ts",
+        "virtual-keyboard.ts",
+      ])
+      expect(vkFixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "navbar.tsx",
+          "navbar-core.tsx",
+          "responsive-action-bar.tsx",
+          "use-scroll-state.ts",
+          "use-nav-indicator.ts",
+        ]),
+      )
+
+      // Isolated navbar (@/ and ~/)
+      const navbarFixture = t2Fixtures.find(
+        (f) => f.name === `navbar-${aliasMode}`,
+      )
+      expect(navbarFixture).toBeDefined()
+      expect(navbarFixture?.requiredBasenames).toEqual(
+        expect.arrayContaining([
+          "navbar.tsx",
+          "navbar-core.tsx",
+          "navbar-parts.tsx",
+          "bar-axis-engine.ts",
+          "bar-backdrop.ts",
+          "bar-hiding.ts",
+          "bar-scroll-padding.ts",
+          "navbar-handle.ts",
+          "use-bar-focus-guard.ts",
+          "keyboard-shortcut-store.ts",
+          "responsive-engine.ts",
+          "media-query-store.ts",
+          "use-responsive-surface.ts",
+          "use-scroll-state.ts",
+          "scroll-state-store.ts",
+          "bar-retraction-lock-context.ts",
+          "use-nav-indicator.ts",
+          "nav-indicator-engine.ts",
+          "use-virtual-keyboard.ts",
+          "virtual-keyboard.ts",
+        ]),
+      )
+      expect(navbarFixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "drawer.tsx",
+          "sheet.tsx",
+          "sidebar.tsx",
+          "navigation-menu.tsx",
+          "accordion.tsx",
+          "responsive-overlay.tsx",
+          "responsive-action-sheet.tsx",
+          "responsive-navigation-menu.tsx",
+          "use-input-capability.ts",
+        ]),
+      )
+      expect(navbarFixture?.forbidPackageJsonDeps).toContain("lucide-react")
+    }
+
+    // Combined navbar + responsive-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)
+    for (const expectedCombinedName of [
+      "navbar-nav-menu-base-nova-standard",
+      "navbar-nav-menu-base-nova-tilde",
+      "navbar-nav-menu-base-vega-standard",
+    ]) {
+      const combined = t2Fixtures.find((f) => f.name === expectedCombinedName)
+      expect(combined, `Missing ${expectedCombinedName}`).toBeDefined()
+      expect(combined?.itemNames).toEqual([
+        "navbar",
+        "responsive-navigation-menu",
+      ])
+      expect(combined?.forbiddenBasenames).toEqual(
+        expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
+      )
+    }
 
     const emptyTargets = {
       overlays: [],
@@ -319,25 +415,60 @@ describe("verify-cli-install helpers", () => {
       "base-nova",
       "base-vega",
     ])
+    for (const fixture of multiStyleFixtures) {
+      expect(fixture.itemNames).toEqual([
+        "navbar",
+        "responsive-navigation-menu",
+      ])
+      expect(fixture.forbiddenBasenames).toEqual(
+        expect.arrayContaining(["use-input-capability.ts", "sidebar.tsx"]),
+      )
+    }
 
     const tildeConfig = createFixtureConfig({
       style: "base-vega",
       aliasMode: "tilde",
     }).componentsJson
-    const headerSmoke = buildResponsiveHeaderSmokeSource(tildeConfig)
-    expect(headerSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/responsive-header"`,
-    )
-    expect(headerSmoke).not.toContain("@/")
+    const navbarSmoke = buildNavbarSmokeSource(tildeConfig)
+    expect(navbarSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
+    for (const requiredSymbol of [
+      "NavbarProvider",
+      "NavbarLayout",
+      "Navbar",
+      "NavbarContent",
+      "NavbarLabel",
+      "NavbarBadge",
+      "NavbarSeparator",
+      "NavbarAccessory",
+      "NavbarTrigger",
+      "createNavbarHandle",
+      "NavbarInset",
+    ]) {
+      expect(navbarSmoke).toContain(requiredSymbol)
+      expect(NavbarPublicExports).toHaveProperty(requiredSymbol)
+    }
+    expect(navbarSmoke).not.toContain("@/")
 
-    const combinedSmoke =
-      buildResponsiveHeaderNavigationMenuSmokeSource(tildeConfig)
-    expect(combinedSmoke).toContain(
-      `from "${tildeConfig.aliases.ui}/responsive-header"`,
-    )
+    const combinedSmoke = buildNavbarNavigationMenuSmokeSource(tildeConfig)
+    expect(combinedSmoke).toContain(`from "${tildeConfig.aliases.ui}/navbar"`)
     expect(combinedSmoke).toContain(
       `from "${tildeConfig.aliases.ui}/responsive-navigation-menu"`,
     )
     expect(combinedSmoke).not.toContain("@/")
+    expect(ResponsiveNavMenuPublicExports).toHaveProperty(
+      "ResponsiveNavigationMenu",
+    )
+
+    for (const source of [navbarSmoke, combinedSmoke]) {
+      const transpiled = ts.transpileModule(source, {
+        reportDiagnostics: true,
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
+      })
+      expect(transpiled.diagnostics ?? []).toEqual([])
+    }
   })
 })

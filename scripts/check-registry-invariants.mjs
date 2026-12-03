@@ -58,7 +58,7 @@ const OVERLAY_SHELL_TAG_NAMES = new Set([
   "ResponsiveSheetContent",
 ])
 
-const ADR_0010_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
+const ADR_0012_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
 const INTERNAL_SPLIT_UI_MODULE_RE = /-(?:core|parts|root|items)$/
 
 const BASE_UI_DATA_SELECTED_VARIANT_RE =
@@ -493,20 +493,25 @@ export function validateOverflowYAutoHorizontalClearance(
   return errors
 }
 
-const ADR_0010_HEADER_INDICATOR_FILES = new Set([
-  "registry/base/ui/navigation/responsive-header.tsx",
-  "registry/base/ui/navigation/responsive-header-core.tsx",
-  "registry/base/lib/navigation/responsive-header-engine.ts",
+export const ADR_0012_BAR_INDICATOR_FILES = new Set([
+  "registry/base/ui/navigation/navbar.tsx",
+  "registry/base/ui/navigation/navbar-core.tsx",
+  "registry/base/ui/navigation/navbar-parts.tsx",
+  "registry/base/lib/navigation/bar-axis-engine.ts",
+  "registry/base/lib/navigation/bar-backdrop.ts",
+  "registry/base/lib/navigation/bar-hiding.ts",
+  "registry/base/lib/navigation/bar-scroll-padding.ts",
+  "registry/base/lib/navigation/navbar-handle.ts",
   "registry/base/lib/navigation/nav-indicator-engine.ts",
 ])
 
-export function validateHeaderAndIndicatorCssInvariants(
+export function validateBarAndIndicatorCssInvariants(
   source,
   relPath,
   parsedSourceFile,
 ) {
   const relPosix = toPosixPath(relPath)
-  if (!ADR_0010_HEADER_INDICATOR_FILES.has(relPosix)) {
+  if (!ADR_0012_BAR_INDICATOR_FILES.has(relPosix)) {
     return []
   }
 
@@ -514,13 +519,13 @@ export function validateHeaderAndIndicatorCssInvariants(
   const errors = []
 
   for (const chunk of collectStringChunks(sourceFile)) {
-    ADR_0010_FORBIDDEN_CSS_RE.lastIndex = 0
+    ADR_0012_FORBIDDEN_CSS_RE.lastIndex = 0
     let match
-    while ((match = ADR_0010_FORBIDDEN_CSS_RE.exec(chunk.text)) !== null) {
+    while ((match = ADR_0012_FORBIDDEN_CSS_RE.exec(chunk.text)) !== null) {
       const token = match[0]
       const line = getLineNumber(sourceFile, chunk)
       errors.push(
-        `[adr-0010-header-css] Forbidden CSS token "${token}" in ${relPosix}:${line} — ADR-0010 requires explicit transition property lists (never transition-all) and true pixel width/height geometry (never scaleX/scaleY).`,
+        `[adr-0012-bar-css] Forbidden CSS token "${token}" in ${relPosix}:${line} — ADR-0012 requires explicit transition property lists (never transition-all) and true pixel width/height geometry (never scaleX/scaleY).`,
       )
     }
   }
@@ -1081,11 +1086,7 @@ function main() {
         ),
       )
       errors.push(
-        ...validateHeaderAndIndicatorCssInvariants(
-          content,
-          relPath,
-          parsedSource,
-        ),
+        ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),
       )
     }
   }

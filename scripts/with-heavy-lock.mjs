@@ -37,6 +37,7 @@ function safeRealpath(targetPath) {
 
 export function parseHeavyLockArgs(argv) {
   let checkChromium = false
+  let checkWebkit = false
   let commandIndex = -1
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -49,6 +50,10 @@ export function parseHeavyLockArgs(argv) {
       checkChromium = true
       continue
     }
+    if (arg === "--check-webkit") {
+      checkWebkit = true
+      continue
+    }
     if (arg.startsWith("-")) {
       throw new Error(`Unknown option for with-heavy-lock: ${arg}`)
     }
@@ -58,12 +63,13 @@ export function parseHeavyLockArgs(argv) {
 
   if (commandIndex < 0 || commandIndex >= argv.length) {
     throw new Error(
-      "Missing command. Usage: node scripts/with-heavy-lock.mjs [--check-chromium] [--] <command> [args...]",
+      "Missing command. Usage: node scripts/with-heavy-lock.mjs [--check-chromium] [--check-webkit] [--] <command> [args...]",
     )
   }
 
   return {
     checkChromium,
+    checkWebkit,
     command: argv[commandIndex],
     args: argv.slice(commandIndex + 1),
   }
@@ -306,10 +312,11 @@ async function acquireHeavyLock(
   return null
 }
 
-async function checkChromiumInstalled() {
+async function checkPlaywrightBrowserInstalled(browserKey, displayName) {
   try {
-    const { chromium } = await import("playwright")
-    const executablePath = chromium.executablePath()
+    const playwright = await import("playwright")
+    const browserType = playwright[browserKey]
+    const executablePath = browserType?.executablePath?.()
     if (typeof executablePath === "string" && fs.existsSync(executablePath)) {
       return { ok: true, executablePath }
     }
@@ -317,8 +324,8 @@ async function checkChromiumInstalled() {
       ok: false,
       executablePath: executablePath ?? "",
       message:
-        `error: Playwright Chromium browser binary not found${executablePath ? ` at ${executablePath}` : ""}.\n` +
-        "Run: pnpm exec playwright install chromium",
+        `error: Playwright ${displayName} browser binary not found${executablePath ? ` at ${executablePath}` : ""}.\n` +
+        `Run: pnpm exec playwright install ${browserKey}`,
     }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
@@ -326,8 +333,8 @@ async function checkChromiumInstalled() {
       ok: false,
       executablePath: "",
       message:
-        `error: Unable to verify Playwright Chromium installation (${detail}).\n` +
-        "Run: pnpm exec playwright install chromium",
+        `error: Unable to verify Playwright ${displayName} installation (${detail}).\n` +
+        `Run: pnpm exec playwright install ${browserKey}`,
     }
   }
 }
@@ -384,9 +391,23 @@ async function main() {
   }
 
   if (parsed.checkChromium) {
-    const chromiumCheck = await checkChromiumInstalled()
+    const chromiumCheck = await checkPlaywrightBrowserInstalled(
+      "chromium",
+      "Chromium",
+    )
     if (!chromiumCheck.ok) {
       console.error(chromiumCheck.message)
+      process.exit(1)
+    }
+  }
+
+  if (parsed.checkWebkit) {
+    const webkitCheck = await checkPlaywrightBrowserInstalled(
+      "webkit",
+      "WebKit",
+    )
+    if (!webkitCheck.ok) {
+      console.error(webkitCheck.message)
       process.exit(1)
     }
   }

@@ -1,6 +1,6 @@
 # ResponsiveActionBar
 
-Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolbar` across a **`"bar"` Native Surface** (hoisted zero-listener default), non-modal **Drawer**, and zero-backdrop non-modal **Sheet**, paired with a responsive `Overflow` menu (**DropdownMenu** | **Action Sheet** **Drawer** | **Action Sheet** **Sheet**). Installs zero standalone `toolbar`, zero `responsive-dropdown-menu`, and zero `use-input-capability`.
+Bulk-selection floating or sticky action bar encapsulating `@base-ui/react/toolbar` across a **`"bar"` Native Surface** (hoisted zero-listener default), non-modal **Drawer**, and zero-backdrop non-modal **Sheet**, paired with a responsive `Overflow` menu (**DropdownMenu** | **Action Sheet** **Drawer** | **Action Sheet** **Sheet**) and standalone zero-dependency `use-virtual-keyboard` tracking. Installs zero standalone `toolbar`, zero `responsive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
 
 ## Prerequisites
 
@@ -129,12 +129,13 @@ body {
 }
 ```
 
-- **Fixed bottom `visualViewport` tracking**: when `position="fixed"` and `anchor="bottom"` are active on `"bar"`, `ResponsiveActionBarContent` tracks `window.visualViewport` keyboard offsets via passive DOM-ref writes with zero React re-renders.
+- **Fixed bottom `visualViewport` tracking (`use-virtual-keyboard`)**: when `position="fixed"` and `anchor="bottom"` are active on `"bar"`, `ResponsiveActionBarContent` delegates virtual-keyboard tracking to the standalone zero-dependency `use-virtual-keyboard` hook configured with `--action-bar-keyboard-inset` (`subscribeKeyboardOpen` disabled), applying passive DOM-ref writes (`--action-bar-keyboard-inset` and `data-keyboard-open`) with pinch-zoom and orientation-change guards and zero React re-renders.
+- **Shared LIFO `Escape` dismissal (`keyboard-shortcut-store`)**: on the `"bar"` **Native Surface**, `Escape` dismissal registers on the shared `keyboard-shortcut-store` queue alongside `Navbar`, unwinding open surfaces in LIFO order while yielding to editable targets and already-handled (`defaultPrevented`) overlay keydowns.
 - **Base UI non-passive `touchmove` on persistent non-modal Drawers**: when opting `ResponsiveActionBar` into a persistent non-modal **Drawer**, Base UI attaches a non-passive `touchmove` listener to coordinate drag gestures against underlying scroll containers; keep touch-heavy drag regions outside the drawer popup or opt specific child drag controls out with `data-base-ui-swipe-ignore=""`.
 - **Android `CloseWatcher` behavior**: on Android Chrome hardware Back while open on **Drawer** or **Sheet**, `onOpenChange` receives `reason: "close-watcher"`; `details.cancel()` cancels a single Back gesture per Chromium's `CloseWatcher` activation rules.
 
 ## Inherited Host Primitive Boundaries
 
 - **Unmodified host wrapping**: wraps your project's host `@/components/ui/button`, `@/components/ui/badge`, `@/components/ui/input`, `@/components/ui/dropdown-menu`, `@/components/ui/drawer`, and `@/components/ui/sheet` untouched while encapsulating `@base-ui/react/toolbar` directly.
-- **Capability isolation**: installs zero standalone `toolbar`, zero `responsive-dropdown-menu`, and zero `use-input-capability`.
+- **Capability isolation**: consumes only standalone zero-dependency `use-virtual-keyboard` for keyboard inset tracking; installs zero standalone `toolbar`, zero `responsive-dropdown-menu`, zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, zero `bar-retraction-lock-context`, and zero `use-nav-indicator`.
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

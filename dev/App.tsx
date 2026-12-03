@@ -35,6 +35,7 @@ import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 
 import { HybridTooltipDemo } from "../registry/base/examples/overlays/hybrid-tooltip-demo"
+import { NavbarDemo } from "../registry/base/examples/navigation/navbar-demo"
 import { ResponsiveActionBarDemo } from "../registry/base/examples/navigation/responsive-action-bar-demo"
 import { ResponsiveAlertDialogDemo } from "../registry/base/examples/overlays/responsive-alert-dialog-demo"
 import { ResponsiveBreadcrumbDemo } from "../registry/base/examples/navigation/responsive-breadcrumb-demo"
@@ -47,7 +48,6 @@ import { ResponsiveDialogDemo } from "../registry/base/examples/overlays/respons
 import { ResponsiveDropdownMenuDemo } from "../registry/base/examples/menus/responsive-dropdown-menu-demo"
 import { ResponsiveFacetedFilterDemo } from "../registry/base/examples/pickers/responsive-faceted-filter-demo"
 import { ResponsiveFiltersDemo } from "../registry/base/examples/pickers/responsive-filters-demo"
-import { ResponsiveHeaderDemo } from "../registry/base/examples/navigation/responsive-header-demo"
 import { ResponsiveHoverCardDemo } from "../registry/base/examples/overlays/responsive-hover-card-demo"
 import { ResponsiveInspectorDemo } from "../registry/base/examples/navigation/responsive-inspector-demo"
 import { ResponsiveMenubarDemo } from "../registry/base/examples/menus/responsive-menubar-demo"
@@ -56,18 +56,18 @@ import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/respon
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
-import { ResponsiveHeaderPlayground } from "./responsive-header-playground"
+import { NavbarPlayground } from "./navbar-playground"
 
-type ShowcaseRoute = "showcase" | "playground-responsive-header"
+type ShowcaseRoute = "showcase" | "playground-navbar"
 
-const RESPONSIVE_HEADER_PLAYGROUND_HASH = "#playground/responsive-header"
+const NAVBAR_PLAYGROUND_HASH = "#playground/navbar"
 
 function getShowcaseRouteSnapshot(): ShowcaseRoute {
   if (typeof window === "undefined") {
     return "showcase"
   }
-  return window.location.hash === RESPONSIVE_HEADER_PLAYGROUND_HASH
-    ? "playground-responsive-header"
+  return window.location.hash === NAVBAR_PLAYGROUND_HASH
+    ? "playground-navbar"
     : "showcase"
 }
 
@@ -368,11 +368,11 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         Demo: ResponsiveInspectorDemo,
       },
       {
-        id: "demo-responsive-header",
-        title: "ResponsiveHeader",
+        id: "demo-navbar",
+        title: "Navbar",
         description:
-          "Zero-CLS morphing header with 5 presets, Breakpoint × Scroll × Landmarks matrix, opt-in Header Density, native Nav Indicator, and automatic Retraction Lock with ResponsiveNavigationMenu.",
-        surfaces: "Header · Morph · Nav Indicator",
+          "Unified 4-edge navigation bar across top, bottom, left, and right with 6 presets, single-tree Breakpoint transitions, minimizable & toggleable lifecycles, Navigation Rails, 2D Nav Indicator, and detached handles.",
+        surfaces: "4-Edge · Presets · Rail · Pill",
         fullWidth: true,
         action: (
           <Button
@@ -380,13 +380,13 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
             size="sm"
             variant="outline"
             onClick={() => {
-              setShowcaseHash(RESPONSIVE_HEADER_PLAYGROUND_HASH)
+              setShowcaseHash(NAVBAR_PLAYGROUND_HASH)
             }}
           >
             Open Fullscreen Playground
           </Button>
         ),
-        Demo: ResponsiveHeaderDemo,
+        Demo: NavbarDemo,
       },
     ],
   },
@@ -481,10 +481,10 @@ export function App() {
   const [presetId, setPresetId] = useState<PresetId>("default")
   const activePreset = PRESET_BY_ID.get(presetId) ?? SHOWCASE_PRESETS[0]
 
-  if (route === "playground-responsive-header") {
+  if (route === "playground-navbar") {
     return (
       <ResponsiveProvider {...activePreset.providerProps}>
-        <ResponsiveHeaderPlayground
+        <NavbarPlayground
           onBackToShowcase={() => {
             setShowcaseHash("#showcase")
           }}

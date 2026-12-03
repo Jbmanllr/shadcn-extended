@@ -133,6 +133,21 @@ function rewriteBuiltOutput(outputDir, prefix) {
   }
 }
 
+export function cleanStaleRegistryOutputs(outputDir) {
+  fs.mkdirSync(outputDir, { recursive: true })
+  const staleJsonEntries = fs
+    .readdirSync(outputDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"))
+
+  const removed = []
+  for (const entry of staleJsonEntries) {
+    fs.rmSync(path.join(outputDir, entry.name), { force: true })
+    removed.push(entry.name)
+  }
+  return removed
+}
+
 function parseArgs(argv) {
   let syncOnly = false
   let outputDir = path.join(ROOT_DIR, "public", "r")
@@ -160,7 +175,7 @@ function main() {
     return
   }
 
-  fs.mkdirSync(outputDir, { recursive: true })
+  cleanStaleRegistryOutputs(outputDir)
   const result = spawnSync(
     "pnpm",
     ["exec", "shadcn", "build", "./registry.json", "--output", outputDir],

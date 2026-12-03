@@ -96,26 +96,55 @@ export function Example() {
 
 - **Roots**: `ResponsiveNavigationMenu` (Accordion on adapted **Surfaces**), `ResponsiveNavigationMenuDrilldown` (nested **Drawer** / single-portal **Sheet** drill-down). Both accept `render` (`ReactElement` or `(props, state) => ReactElement` with `{ open, nested }`) across **Native Surface** and adapted **Surfaces**.
 - **Mobile trigger & panel shell**: `ResponsiveNavigationMenuMobileTrigger` (renders `null` on `"navigation-menu"`), `ResponsiveNavigationMenuPanel`, `ResponsiveNavigationMenuHeader`, `ResponsiveNavigationMenuTitle`, `ResponsiveNavigationMenuDescription`, `ResponsiveNavigationMenuFooter`.
-- **Navigation parts & style helper**: `ResponsiveNavigationMenuList` (preserves `ref` and HTML/ARIA attributes with custom `render` on adapted Accordion **Surfaces**, and accepts opt-in `indicator`, `indicatorActivePolicy`, and `onIndicatorChange` restricted to top-level `"navigation-menu"`), `ResponsiveNavigationMenuItem` (preserves `ref` and HTML/ARIA attributes with custom `render`), `ResponsiveNavigationMenuTrigger` (supports `render` and `nativeButton` across all **Surfaces**), `ResponsiveNavigationMenuContent` (supports `keepMounted` on the `"navigation-menu"` **Native Surface** for SSR/SEO), `ResponsiveNavigationMenuLink` (preserves `active`, `render`, and auto-closes adapted overlays on click), `ResponsiveNavigationMenuIndicator`, `ResponsiveNavigationMenuPositioner` (inherits `positionMethod` from `HeaderRetractionLockContext` when omitted), and `navigationMenuTriggerStyle` (re-exported directly from `@/components/ui/navigation-menu`).
+- **Navigation parts & style helper**: `ResponsiveNavigationMenuList` (preserves `ref` and HTML/ARIA attributes with custom `render` on adapted Accordion **Surfaces**, switches to vertical column stretch layout when `orientation` resolves to `"vertical"`, and accepts opt-in `indicator`, `indicatorActivePolicy`, and `onIndicatorChange` restricted to top-level `"navigation-menu"`), `ResponsiveNavigationMenuItem` (preserves `ref` and HTML/ARIA attributes with custom `render`), `ResponsiveNavigationMenuTrigger` (supports `render`, `nativeButton`, and `<NavbarLabel>` **Bar Item Display** across all **Surfaces**), `ResponsiveNavigationMenuContent` (supports `keepMounted` on the `"navigation-menu"` **Native Surface** for SSR/SEO), `ResponsiveNavigationMenuLink` (preserves `active`, `render`, `<NavbarLabel>`, and auto-closes adapted overlays on click), `ResponsiveNavigationMenuIndicator`, `ResponsiveNavigationMenuPositioner` (inherits `positionMethod` and `side` from `BarRetractionLockContext` when omitted), and `navigationMenuTriggerStyle` (re-exported directly from `@/components/ui/navigation-menu`).
 
-## Composing Inside ResponsiveHeader
+## Composing Inside Navbar
 
-`ResponsiveNavigationMenu` integrates directly with `<ResponsiveHeader>` through two zero-dependency leaf modules (`header-retraction-lock-context` and `use-nav-indicator`; see [ADR-0010](../adr/0010-responsive-header-morphing-and-leaf-boundaries.md)) with zero dependency on `responsive-header` or `use-scroll-state`:
+`ResponsiveNavigationMenu` integrates directly with `<Navbar>` across all four **Edge Directions** (`top`, `bottom`, `left`, `right`) through two zero-dependency leaf modules (`bar-retraction-lock-context` and `use-nav-indicator`; see [ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) with zero dependency on `navbar`, `use-scroll-state`, `use-virtual-keyboard`, or `use-input-capability`:
 
-- **Automatic Retraction Lock (`HeaderRetractionLockContext`)**: `TopLevelNavigationMenuRoot` calls `useHeaderRetractionLock(surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen)`. Opening any desktop hover or click popup, moving focus into a portaled menu panel, or opening a **Drawer** or **Sheet** (Accordion or Drilldown) automatically prevents an enclosing retractable `<ResponsiveHeader>` from hiding—including across live **Surface** swaps. Outside `<ResponsiveHeader>` (including menus rendered inside `<main>`), `HeaderRetractionLockContext` is `null` and the hook is a strict no-op.
-- **Automatic `positionMethod="fixed"` & zero-remount swaps in headers**: `ResponsiveNavigationMenuPositioner` inherits `positionMethod` from `useHeaderRetractionLockContext()?.positionMethod` whenever `positionMethod` is omitted (preserving explicit consumer overrides) and registers via context so both direct and wrapper-component custom positioners suppress the default positioner cleanly. Inside any `<ResponsiveHeader>` (`"static"`, `"sticky"`, or `"retractable"`), `TopLevelNavigationMenuRoot` keeps a consistent `NavigationMenuPrimitive.Root` (reusing [ADR-0002](../adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) Exception #6) and mounts unmodified host `<NavigationMenuPositioner align={align} />` with the header's `positionMethod`—eliminating `0.35s` scroll lag in sticky/retractable headers and preserving DOM identity across `static ↔ sticky` **Breakpoint** transitions without subtree remounts. Outside headers, unmodified stock `<NavigationMenu>` delegation is preserved unchanged.
-- **Opt-in Nav Indicator on `ResponsiveNavigationMenuList`**:
+- **Automatic 4-Edge Retraction Lock (`BarRetractionLockContext`)**: `TopLevelNavigationMenuRoot` calls `useBarRetractionLock(surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen)`. Opening any hover or click popup, moving focus into a portaled menu panel, or opening an adapted **Drawer** or **Sheet** (Accordion or Drilldown) automatically holds a **Retraction Lock** on an enclosing `retractable`, `minimizable`, or landmark-hidden `<Navbar>`—including across live **Surface** swaps. Outside `<Navbar>` (including menus rendered inside `<main>`), `BarRetractionLockContext` is `null` and the hook is a strict no-op.
+- **Automatic `positionMethod`, inward `popupSide`, & vertical `orientation` propagation**:
+  - `BarRetractionLockContext` propagates `positionMethod` (`"fixed"` for non-static bars, `"absolute"` for static top bars), inward physical `popupSide` (`"bottom"` on `top`, `"top"` on `bottom`, `"right"` on `left`, `"left"` on `right`), `orientation` (`"horizontal"` on `top`/`bottom`, `"vertical"` on `left`/`right`), and `insideNavigationLandmark` (`true` when `<Navbar>` renders `landmark="navigation"`).
+  - Both the default positioner inside `TopLevelNavigationMenuRoot` and custom `<ResponsiveNavigationMenuPositioner />` instances inherit `side` (`barLock?.popupSide`) and `positionMethod` (`barLock?.positionMethod`) whenever omitted—preserving explicit consumer overrides, eliminating `0.35s` scroll lag in pinned/retractable bars, and keeping consistent `NavigationMenuPrimitive.Root` DOM identity across **Breakpoint** transitions without subtree remounts.
+  - `ResponsiveNavigationMenuStaticContext` resolves `orientation ?? barLock?.orientation ?? "horizontal"`, automatically switching `<ResponsiveNavigationMenuList>` to a vertical column stretch layout (`flex-col items-stretch`) inside `left` and `right` **Navigation Rails** (overridable via explicit `orientation="horizontal"`).
+- **Automatic nested `<nav>` landmark deduplication**: When `<Navbar>` uses `landmark="navigation"` (`barLock.insideNavigationLandmark === true`) and `render` is omitted on `<ResponsiveNavigationMenu>`, `NavigationMenuPrimitive.Root` renders a deduplicated `<div>` and omits its default `aria-label="Navigation"`. Strictly on that deduplicated `<div>` branch (never demoting standalone `<nav>` roots), supplying an explicit `aria-label` or `aria-labelledby` without an explicit `role` automatically applies `role="group"` so assistive technologies announce the group with zero `axe-core` `aria-prohibited-attr` violations.
+- **Bar Item Display (`NavbarLabel`) & Opt-in 2D Nav Indicator on `ResponsiveNavigationMenuList`**:
+  - Compose `<NavbarLabel>` inside `ResponsiveNavigationMenuTrigger` and `ResponsiveNavigationMenuLink` to adapt labels across **Bar Item Display** (`"icon-label"`, `"stacked"`, `"icon"`, and `"label"`—where `"label"` hides only a leading icon directly preceding `NavbarLabel`, preserving trailing `NavigationMenuTrigger` chevrons).
   - Pass `indicator` (`boolean`, default `false`), optional `indicatorActivePolicy` (`"separate" | "rest" | "none"`, default `"separate"`), and optional `onIndicatorChange` (`(state: NavIndicatorState) => void`) to `<ResponsiveNavigationMenuList>`.
   - Strictly gated to `indicator && surface === "navigation-menu" && !isNested`: zero listeners, observers, or CSS variables are attached on **Drawer**, **Sheet**, or nested submenus.
   - Renders via a CSS `::before` pseudo-element on `<ul>` (zero extra DOM nodes inside `<ul>`, preserving HTML5/`axe-core` `list` semantics), stays anchored to `[data-popup-open]` while traversing Base UI's `safePolygon` toward a portaled popup, and applies a scoped top-level trigger/link hover-background reset without affecting portaled `NavigationMenuContent` items.
 
 ```tsx
-<ResponsiveNavigationMenuList indicator indicatorActivePolicy="separate">
-  <ResponsiveNavigationMenuItem value="products">
-    <ResponsiveNavigationMenuTrigger>Products</ResponsiveNavigationMenuTrigger>
-    <ResponsiveNavigationMenuContent>...</ResponsiveNavigationMenuContent>
-  </ResponsiveNavigationMenuItem>
-</ResponsiveNavigationMenuList>
+<Navbar
+  edge={{ base: "bottom", md: "left" }}
+  preset={{ base: "floating-pill", md: "rail" }}
+  aria-label="Workspace"
+>
+  <NavbarContent>
+    <ResponsiveNavigationMenu
+      aria-label="Product sections"
+      responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
+    >
+      <ResponsiveNavigationMenuMobileTrigger
+        render={<Button variant="outline" size="sm" />}
+      >
+        Menu
+      </ResponsiveNavigationMenuMobileTrigger>
+      <ResponsiveNavigationMenuPanel>
+        <ResponsiveNavigationMenuList indicator>
+          <ResponsiveNavigationMenuItem value="products">
+            <ResponsiveNavigationMenuTrigger>
+              <NavbarLabel>Products</NavbarLabel>
+            </ResponsiveNavigationMenuTrigger>
+            <ResponsiveNavigationMenuContent>
+              ...
+            </ResponsiveNavigationMenuContent>
+          </ResponsiveNavigationMenuItem>
+        </ResponsiveNavigationMenuList>
+      </ResponsiveNavigationMenuPanel>
+    </ResponsiveNavigationMenu>
+  </NavbarContent>
+</Navbar>
 ```
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Mobile Drawer Hygiene
@@ -145,6 +174,6 @@ When resolved to **Drawer**, `ResponsiveNavigationMenu` unconditionally wraps ho
 
 ## Inherited Host Primitive Boundaries
 
-- **Unmodified host wrapping (with narrow ADR-0002 / ADR-0010 exception)**: default top-level `"navigation-menu"` usage outside headers and all adapted **Drawer**/**Sheet** surfaces wrap your project's host `@/components/ui/navigation-menu`, `@/components/ui/accordion`, `@/components/ui/drawer`, and `@/components/ui/sheet` files untouched. Per [ADR-0002](../adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) and [ADR-0010](../adr/0010-responsive-header-morphing-and-leaf-boundaries.md), custom-positioner (`<ResponsiveNavigationMenuPositioner />`), header-hosted (`HeaderRetractionLockContext !== null`), and nested `<ResponsiveNavigationMenu>` subtrees render `NavigationMenuPrimitive.Root` (and `NavigationMenuPrimitive.Viewport` for nested menus) directly because read-only stock `@/components/ui/navigation-menu` unconditionally renders its own `<NavigationMenuPositioner />`.
-- **Capability isolation**: Stage 1 **Breakpoint**-only component installing zero `use-input-capability`, zero `responsive-header`, and zero `use-scroll-state` dependencies (depends only on the zero-dependency `header-retraction-lock-context` and `use-nav-indicator` leaves).
+- **Unmodified host wrapping (with narrow ADR-0002 / ADR-0012 exception)**: default top-level `"navigation-menu"` usage outside navigation bars and all adapted **Drawer**/**Sheet** surfaces wrap your project's host `@/components/ui/navigation-menu`, `@/components/ui/accordion`, `@/components/ui/drawer`, and `@/components/ui/sheet` files untouched. Per [ADR-0002](../adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md) and [ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md), custom-positioner (`<ResponsiveNavigationMenuPositioner />`), bar-hosted (`BarRetractionLockContext !== null`), and nested `<ResponsiveNavigationMenu>` subtrees render `NavigationMenuPrimitive.Root` (and `NavigationMenuPrimitive.Viewport` for nested menus) directly because read-only stock `@/components/ui/navigation-menu` unconditionally renders its own `<NavigationMenuPositioner />`.
+- **Capability isolation**: Stage 1 **Breakpoint**-only component installing zero `use-input-capability`, zero `navbar`, zero `use-scroll-state`, and zero `use-virtual-keyboard` dependencies (depends only on the zero-dependency `bar-retraction-lock-context` and `use-nav-indicator` leaves).
 - **Drawer `snapPoints`**: guarded strictly to vertical **Edge Directions** (`"bottom"` | `"top"`) and stripped on horizontal edges (`"left"` | `"right"`).

@@ -96,11 +96,19 @@ export interface IsolatedCapabilityFixtureSpec {
     ((componentsJson: FixtureConfig["componentsJson"]) => string) | undefined
 }
 
-export function buildResponsiveHeaderSmokeSource(
+export interface ZeroDepBarHookSpec {
+  readonly itemName: string
+  readonly files: readonly string[]
+  readonly peerFiles: readonly string[]
+}
+
+export declare const ZERO_DEP_BAR_HOOK_SPECS: readonly ZeroDepBarHookSpec[]
+
+export function buildNavbarSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
-export function buildResponsiveHeaderNavigationMenuSmokeSource(
+export function buildNavbarNavigationMenuSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
