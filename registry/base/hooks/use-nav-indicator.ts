@@ -247,25 +247,7 @@ export function useNavIndicator(
     onIndicatorChangeRef.current = onIndicatorChange
 
     const prev = attachmentRef.current
-    if (!enabled) {
-      if (prev.controller !== null) {
-        const wasVisible = facade.detach(prev.controller)
-        attachmentRef.current = {
-          ...prev,
-          listElement: null,
-          measureContainer: null,
-          controller: null,
-        }
-        if (wasVisible) {
-          onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
-        }
-      }
-      return
-    }
-
-    const listElement = listRef.current
-    const measureContainer = measureContainerRef?.current ?? null
-
+    const listElement = enabled ? listRef.current : null
     if (listElement === null) {
       if (prev.controller !== null) {
         const wasVisible = facade.detach(prev.controller)
@@ -281,6 +263,8 @@ export function useNavIndicator(
       }
       return
     }
+
+    const measureContainer = measureContainerRef?.current ?? null
 
     if (
       prev.controller !== null &&

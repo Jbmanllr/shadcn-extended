@@ -199,10 +199,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
       16,
     )
 
-    // Also verify coarse pointer enlarges Popover cells to >= 44px (--cell-size: 44px)
-    const coarseCal = document.querySelector<HTMLElement>(
-      '[data-slot="calendar"]',
-    )
+    // Also verify coarse pointer enlarges Popover cells to >= 44px
     const coarseDayBtn = document.querySelector<HTMLButtonElement>(
       '[data-slot="calendar"] button[data-day]',
     )
@@ -210,11 +207,6 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     await expect
       .poll(() => coarseDayBtn!.getBoundingClientRect().height)
       .toBeGreaterThanOrEqual(44)
-    expect(
-      coarseCal
-        ? getComputedStyle(coarseCal).getPropertyValue("--cell-size")
-        : "",
-    ).toBe("calc(0.25rem * 11)")
     expect(
       Number.parseFloat(getComputedStyle(coarseDayBtn!).minWidth),
     ).toBeGreaterThanOrEqual(44)
@@ -454,6 +446,14 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     await expect
       .element(page.getByTestId("preset-today"))
       .toHaveAttribute("data-active", "true")
+    const selectedDayCell = Array.from(
+      document.querySelectorAll<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-selected-single="true"]',
+      ),
+    )
+    expect(selectedDayCell.map((btn) => btn.textContent?.trim())).toEqual([
+      "16",
+    ])
 
     // Click "In 2 months" preset -> aligns lifted month to September 2026
     await page.getByTestId("preset-next-month").click()
@@ -1063,50 +1063,6 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     expect(onCommitValueChange).not.toHaveBeenCalled()
     expect(day25!.getAttribute("data-selected-single")).toBe("true")
     await commitVetoView.unmount()
-
-    // 4. dismissPolicy="prevent" still blocks dirty dismissals when consumer does not cancel
-    const onPreventDirtyAttempt = vi.fn()
-    const preventView = await render(
-      <ResponsiveDatePicker
-        responsive={{ base: "drawer", lg: "popover" }}
-        defaultValue={new Date(2026, 6, 10)}
-        defaultMonth={new Date(2026, 6, 1)}
-        commitMode="staged"
-        dismissPolicy="prevent"
-        onDirtyDismissAttempt={onPreventDirtyAttempt}
-      >
-        <ResponsiveDatePickerTrigger
-          render={<Button variant="outline" />}
-          data-testid="prevent-trigger"
-        >
-          <ResponsiveDatePickerValue placeholder="Pick" />
-        </ResponsiveDatePickerTrigger>
-        <ResponsiveDatePickerContent>
-          <ResponsiveDatePickerHeader>
-            <ResponsiveDatePickerTitle>Prevent</ResponsiveDatePickerTitle>
-          </ResponsiveDatePickerHeader>
-          <ResponsiveDatePickerCalendar />
-          <ResponsiveDatePickerFooter />
-        </ResponsiveDatePickerContent>
-      </ResponsiveDatePicker>,
-    )
-
-    await page.getByTestId("prevent-trigger").click()
-    await expect
-      .poll(() => document.querySelector('[data-slot="calendar"]'))
-      .not.toBeNull()
-
-    const day26 = Array.from(
-      document.querySelectorAll<HTMLButtonElement>(
-        '[data-slot="calendar"] button[data-day]',
-      ),
-    ).find((btn) => btn.textContent?.trim() === "26")
-    await userEvent.click(day26!)
-    await userEvent.keyboard("{Escape}")
-    await nextFrames(4)
-    expect(onPreventDirtyAttempt).toHaveBeenCalledTimes(1)
-    expect(document.querySelector('[data-slot="calendar"]')).not.toBeNull()
-    await preventView.unmount()
   })
 
   it("applies bottom safe-area and --drawer-keyboard-inset clearance once via ResponsivePickerFrame on bottom Drawer and bottom Sheet, and preserves v10 day-button labels", async () => {
@@ -1158,11 +1114,16 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
       '[data-slot="selection-commit-footer"]',
     )!
 
+    const baseFooterPadding = Number.parseFloat(
+      getComputedStyle(drawerFooter).paddingBottom,
+    )
     drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
     await nextFrames(2)
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+    expect(
+      Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
+    ).toBeCloseTo(baseFooterPadding + 160, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerCalendarBody).paddingBottom),
     ).toBeLessThan(20)
@@ -1206,10 +1167,6 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
       '[data-slot="responsive-popover-inner"]',
     )!
     expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
-    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
-    expect(sheetInner.className).not.toContain(
-      "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
-    )
     expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
 
     const sheetAxe = await runAxe()

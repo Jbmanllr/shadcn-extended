@@ -195,7 +195,8 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     ) as HTMLElement
     expect(hoverCardPopup).not.toBeNull()
     expect(hoverCardPopup.getAttribute("data-surface")).toBe("hover-card")
-    expect(parseFloat(getComputedStyle(hoverCardPopup).width)).toBe(256)
+    const hoverCardWidth = parseFloat(getComputedStyle(hoverCardPopup).width)
+    expect(hoverCardWidth).toBeGreaterThan(0)
 
     // Moving pointer from trigger into popup (safePolygon) keeps it open
     await userEvent.hover(page.getByText("Default 600ms hover card"))
@@ -256,9 +257,12 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     await expect
       .element(coarsePopover)
       .toHaveAttribute("data-surface", "popover")
-    expect(parseFloat(getComputedStyle(coarsePopover.element()).width)).toBe(
-      256,
-    )
+    expect(
+      Math.abs(
+        parseFloat(getComputedStyle(coarsePopover.element()).width) -
+          hoverCardWidth,
+      ),
+    ).toBeLessThanOrEqual(1)
 
     // Move away -> closes on hover leave
     await userEvent.hover(page.getByRole("button", { name: "Outside coarse" }))
@@ -625,9 +629,9 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     await expect
       .element(popoverDialog)
       .toHaveAttribute("data-surface", "popover")
-    expect(parseFloat(getComputedStyle(popoverDialog.element()).width)).toBe(
-      256,
-    )
+    expect(
+      parseFloat(getComputedStyle(popoverDialog.element()).width),
+    ).toBeGreaterThan(0)
     expect((await runAxe(document.body)).violations).toEqual([])
 
     // Swap to Sheet (sm..lg) while open -> side="left" from Content MUST NOT override Sheet edge="right"

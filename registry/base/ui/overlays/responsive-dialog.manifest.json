@@ -6,9 +6,6 @@
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "dialog",
-    "drawer",
-    "sheet",
-    "button",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-engine"
   ],

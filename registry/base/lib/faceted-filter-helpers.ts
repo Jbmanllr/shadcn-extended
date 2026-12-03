@@ -38,7 +38,7 @@ export function isDevEnvironment(): boolean {
 export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
-export function mergeRefs<T>(
+function mergeRefs<T>(
   ...refs: ReadonlyArray<Ref<T> | undefined>
 ): (value: T | null) => () => void {
   return (value: T | null) => {
@@ -514,7 +514,6 @@ export function buildOrderedFacetData(params: {
     }
   }
 
-  // selectedOrder === "pinned-on-open"
   if (pinnedSnapshot.length === 0) {
     return toNaturalOrderedFacetData(collection)
   }
@@ -789,6 +788,31 @@ export interface FacetedFilterPublicMeta {
   readonly resolveLabel: (value: string) => string
   readonly scrollContainerRef: RefObject<HTMLDivElement | null>
   readonly getScrollElement: () => HTMLDivElement | null
+}
+
+export function findCyclicTypeaheadMatchIndex<T>(
+  items: readonly T[],
+  currentIndex: number,
+  query: string,
+  getLabel: (item: T) => string,
+  startsWith: (label: string, query: string) => boolean,
+): number {
+  if (items.length === 0) {
+    return -1
+  }
+  const startIndex =
+    query.length === 1 && currentIndex >= 0
+      ? (currentIndex + 1) % items.length
+      : Math.max(0, currentIndex)
+
+  for (let offset = 0; offset < items.length; offset += 1) {
+    const candidateIndex = (startIndex + offset) % items.length
+    const candidate = items[candidateIndex]
+    if (candidate !== undefined && startsWith(getLabel(candidate), query)) {
+      return candidateIndex
+    }
+  }
+  return -1
 }
 
 export interface FacetedFilterContextValue {

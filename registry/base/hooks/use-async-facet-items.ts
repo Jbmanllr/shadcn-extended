@@ -208,7 +208,7 @@ export interface UseAsyncFacetItemsResult<
   readonly filterProps: AsyncFacetFilterProps<TItem>
 }
 
-export interface NormalizedAsyncFacetPage<
+interface NormalizedAsyncFacetPage<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > {
@@ -218,7 +218,7 @@ export interface NormalizedAsyncFacetPage<
   readonly totalCount: number | undefined
 }
 
-export interface AsyncFacetCacheEntry<
+interface AsyncFacetCacheEntry<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > {
@@ -229,11 +229,11 @@ export interface AsyncFacetCacheEntry<
   readonly cachedAt: number
 }
 
-export interface AsyncFacetCacheOptions {
+interface AsyncFacetCacheOptions {
   readonly maxEntries?: number | undefined
 }
 
-export interface AsyncFacetCache<
+interface AsyncFacetCache<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > {
@@ -291,21 +291,11 @@ function normalizeCacheTtlMs(value: number | undefined): number {
   return value
 }
 
-/**
- * Normalizes a raw search string according to `trimQuery` (defaults to `true`).
- */
-export function normalizeAsyncFacetQuery(
-  rawQuery: string,
-  trimQuery = true,
-): string {
+function normalizeAsyncFacetQuery(rawQuery: string, trimQuery = true): string {
   return trimQuery ? rawQuery.trim() : rawQuery
 }
 
-/**
- * Returns `true` when `error` represents an `AbortError` (`DOMException`,
- * `Error`, or error-like object with `name === "AbortError"`).
- */
-export function isAsyncFacetAbortError(error: unknown): boolean {
+function isAsyncFacetAbortError(error: unknown): boolean {
   return (
     typeof error === "object" &&
     error !== null &&
@@ -314,11 +304,7 @@ export function isAsyncFacetAbortError(error: unknown): boolean {
   )
 }
 
-/**
- * Normalizes a fetcher return value (either an `AsyncFacetPage` object or a
- * plain flat/grouped option array) into a canonical page structure.
- */
-export function normalizeAsyncFacetPage<
+function normalizeAsyncFacetPage<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 >(
@@ -346,11 +332,7 @@ export function normalizeAsyncFacetPage<
   }
 }
 
-/**
- * Creates a per-instance SSR-safe LRU cache with TTL freshness checks.
- * Maintains zero module-level mutable state.
- */
-export function createAsyncFacetCache<
+function createAsyncFacetCache<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 >(options?: AsyncFacetCacheOptions): AsyncFacetCache<TItem, TCursor> {
@@ -380,7 +362,6 @@ export function createAsyncFacetCache<
       if (existing === undefined) {
         return undefined
       }
-      // Refresh LRU recency
       entries.delete(key)
       entries.set(key, existing)
       return existing
@@ -430,7 +411,7 @@ interface AsyncFacetStateBase<TItem extends FacetOption<string>, TCursor> {
   readonly activeRawQuery: string
 }
 
-export type AsyncFacetState<
+type AsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > =
@@ -477,7 +458,7 @@ export type AsyncFacetState<
       readonly loadMoreError: null
     })
 
-export type AsyncFacetAction<
+type AsyncFacetAction<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 > =
@@ -493,7 +474,6 @@ export type AsyncFacetAction<
       readonly query: string
       readonly rawQuery: string
       readonly pages: readonly AsyncFacetPageItems<TItem>[]
-      readonly itemCount?: number | undefined
       readonly hasMore: boolean
       readonly nextCursor: TCursor | null
       readonly totalCount: number | undefined
@@ -512,7 +492,6 @@ export type AsyncFacetAction<
       readonly hasMore: boolean
       readonly nextCursor: TCursor | null
       readonly totalCount: number | undefined
-      readonly totalItemCount?: number | undefined
     }
   | {
       readonly type: "LOAD_MORE_ERROR"
@@ -561,7 +540,7 @@ function hasAnyLeafItems<TItem extends FacetOption<string>>(
   return false
 }
 
-export function createInitialAsyncFacetState<
+function createInitialAsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 >(): AsyncFacetState<TItem, TCursor> {
@@ -579,7 +558,7 @@ export function createInitialAsyncFacetState<
   }
 }
 
-export function reduceAsyncFacetState<
+function reduceAsyncFacetState<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
 >(
@@ -634,10 +613,7 @@ export function reduceAsyncFacetState<
     }
 
     case "FETCH_SUCCESS": {
-      const hasItems =
-        action.itemCount !== undefined
-          ? action.itemCount > 0
-          : hasAnyLeafItems(action.pages)
+      const hasItems = hasAnyLeafItems(action.pages)
       return {
         status: hasItems ? "success" : "empty",
         pages: action.pages,
@@ -686,10 +662,7 @@ export function reduceAsyncFacetState<
         return state
       }
       const nextPages = Object.freeze([...state.pages, action.pageItems])
-      const hasItems =
-        action.totalItemCount !== undefined
-          ? action.totalItemCount > 0
-          : hasAnyLeafItems(nextPages)
+      const hasItems = hasAnyLeafItems(nextPages)
       return {
         status: hasItems ? "success" : "empty",
         pages: nextPages,
@@ -708,7 +681,6 @@ export function reduceAsyncFacetState<
       if (state.status !== "success" && state.status !== "empty") {
         return state
       }
-      // Preserves `status`, `pages`, `hasMore`, `nextCursor`, and `totalCount`
       return {
         ...state,
         isLoadingMore: false,
@@ -842,7 +814,6 @@ export function useAsyncFacetItems<
   if (enabled !== prevEnabled) {
     setPrevEnabled(enabled)
     if (enabled) {
-      // Lazy open bypasses debounce
       setTrigger((prev) => ({
         inputValue: prev.inputValue,
         mode: "immediate",
@@ -899,7 +870,6 @@ export function useAsyncFacetItems<
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const appliedCacheRevisionRef = useRef(0)
 
-  // Always sync latest callbacks/config before downstream effects run
   useEffect(() => {
     latestRef.current = {
       fetcher,
@@ -919,7 +889,6 @@ export function useAsyncFacetItems<
     cache.setMaxEntries(resolvedMaxCacheEntries)
   }, [cache, resolvedMaxCacheEntries])
 
-  // Primary query synchronization effect (debounced, cached, race-guarded)
   useEffect(() => {
     const abortInFlightRequests = (): void => {
       if (primaryAbortRef.current !== null) {

@@ -225,7 +225,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
   })
 
   it("renders single-mode badges, hides SelectAll in single mode, and supports custom render trigger with useFacetedFilter", () => {
-    const html = renderToString(
+    const triggerHtml = renderToString(
       <FacetedFilter
         title="Priority"
         selectionMode="single"
@@ -234,7 +234,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       >
         <CustomTriggerProbe />
         <FacetedFilterContent>
-          <FacetedFilterSelectAll />
           <FacetedFilterList>
             {(item) => (
               <FacetedFilterItem key={item.value} value={item.value}>
@@ -246,9 +245,28 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       </FacetedFilter>,
     )
 
-    expect(html).toContain("data-custom-trigger")
-    expect(html).toContain("Priority")
-    expect(html).toContain("High")
+    expect(triggerHtml).toContain("data-custom-trigger")
+    expect(triggerHtml).toContain("Priority")
+    expect(triggerHtml).toContain("High")
+
+    const inlineHtml = renderToString(
+      <FacetedFilterInline
+        title="Priority"
+        selectionMode="single"
+        items={PRIORITY_ITEMS}
+        defaultValue="high"
+      >
+        <FacetedFilterSelectAll />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(inlineHtml).not.toContain('data-slot="faceted-filter-select-all"')
   })
 
   it("renders sober default footer Reset when minSelection > 0 and valid reset target, and omits Reset when invalid", () => {
@@ -299,7 +317,7 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
   })
 
   it("renders async loading/error/retry/status outside listbox and resolves out-of-window labels via 5-step chain", () => {
-    const html = renderToString(
+    const triggerHtml = renderToString(
       <FacetedFilter
         title="Assignees"
         filter={null}
@@ -307,26 +325,51 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
         value={["u-42", "u-99"]}
         selectedOptions={[{ value: "u-42", label: "Ada Lovelace" }]}
         formatSelectedLabel={(val) => `User ${val}`}
+      >
+        <FacetedFilterTrigger />
+      </FacetedFilter>,
+    )
+    expect(triggerHtml).toContain("Ada Lovelace")
+    expect(triggerHtml).toContain("User u-99")
+
+    const inlineHtml = renderToString(
+      <FacetedFilterInline
+        title="Assignees"
+        filter={null}
+        items={[]}
         isLoading
         error={new Error("Network error")}
         onRetry={() => {}}
       >
-        <FacetedFilterTrigger />
-        <FacetedFilterContent>
-          <FacetedFilterInput />
-          <FacetedFilterLoading>Searching...</FacetedFilterLoading>
-          <FacetedFilterError>
-            Failed to load
-            <FacetedFilterRetry />
-          </FacetedFilterError>
-          <FacetedFilterStatus>0 loaded</FacetedFilterStatus>
-          <FacetedFilterEmpty>No matches</FacetedFilterEmpty>
-        </FacetedFilterContent>
-      </FacetedFilter>,
+        <FacetedFilterInput />
+        <FacetedFilterLoading>Searching...</FacetedFilterLoading>
+        <FacetedFilterError>
+          Failed to load
+          <FacetedFilterRetry />
+        </FacetedFilterError>
+        <FacetedFilterList>{() => null}</FacetedFilterList>
+        <FacetedFilterStatus>0 loaded</FacetedFilterStatus>
+        <FacetedFilterEmpty>No matches</FacetedFilterEmpty>
+      </FacetedFilterInline>,
     )
-
-    expect(html).toContain("Ada Lovelace")
-    expect(html).toContain("User u-99")
+    expect(inlineHtml).toContain("Searching...")
+    expect(inlineHtml).toContain("Failed to load")
+    expect(inlineHtml).toContain('data-slot="faceted-filter-retry"')
+    expect(inlineHtml).toContain("0 loaded")
+    // Empty state is suppressed while isLoading || hasError
+    expect(inlineHtml).not.toContain("No matches")
+    // Loading/error/status render outside role="listbox"
+    const listboxIndex = inlineHtml.indexOf('role="listbox"')
+    expect(listboxIndex).toBeGreaterThan(-1)
+    expect(
+      inlineHtml.indexOf('data-slot="faceted-filter-loading"'),
+    ).toBeLessThan(listboxIndex)
+    expect(inlineHtml.indexOf('data-slot="faceted-filter-error"')).toBeLessThan(
+      listboxIndex,
+    )
+    expect(
+      inlineHtml.indexOf('data-slot="faceted-filter-status"'),
+    ).toBeGreaterThan(listboxIndex)
   })
 
   it("re-exports facet-items helpers cleanly and normalizes bounds safely", () => {
@@ -400,31 +443,6 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect((searchingUnmatched.data as readonly FacetGroup[])[0]?.value).toBe(
       "active",
     )
-  })
-
-  it("emits aria-setsize and aria-posinset on SSR when virtualized or hasMore with explicit item index", () => {
-    const html = renderToString(
-      <FacetedFilterInline
-        title="Large"
-        items={STATUS_ITEMS}
-        virtualized
-        hasMore
-        totalCount={100}
-      >
-        <FacetedFilterList>
-          {STATUS_OPTIONS.map((item, idx) => (
-            <FacetedFilterItem key={item.value} value={item.value} index={idx}>
-              {item.label}
-            </FacetedFilterItem>
-          ))}
-        </FacetedFilterList>
-      </FacetedFilterInline>,
-    )
-
-    expect(html).toContain('aria-setsize="100"')
-    expect(html).toContain('aria-posinset="1"')
-    expect(html).toContain('aria-posinset="4"')
-    expect(html).not.toContain("[content-visibility:auto]")
   })
 
   it("enforces compile-time discriminated selectionMode and overlay-only prop contracts", () => {

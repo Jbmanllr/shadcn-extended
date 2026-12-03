@@ -7,41 +7,42 @@ import { defineConfig, type Plugin } from "vite"
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url))
 
+interface TsconfigPathsShape {
+  readonly compilerOptions?: {
+    readonly paths?: Record<string, readonly string[]>
+  }
+}
+
+function loadAliasRootsFromTsconfig(): ReadonlyArray<{
+  readonly prefix: string
+  readonly directories: readonly string[]
+}> {
+  const tsconfigPath = path.resolve(rootDir, "tsconfig.json")
+  const tsconfig = JSON.parse(
+    fs.readFileSync(tsconfigPath, "utf8"),
+  ) as TsconfigPathsShape
+  const paths = tsconfig.compilerOptions?.paths ?? {}
+
+  return Object.entries(paths)
+    .filter(([pattern]) => pattern.endsWith("*"))
+    .map(([pattern, targets]) => ({
+      prefix: pattern.slice(0, -1),
+      directories: targets.map((target) =>
+        path.resolve(
+          rootDir,
+          target.endsWith("/*")
+            ? target.slice(0, -2)
+            : target.replace(/\*$/, ""),
+        ),
+      ),
+    }))
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+}
+
 export const ALIAS_ROOTS: ReadonlyArray<{
-  prefix: string
-  directories: readonly string[]
-}> = [
-  {
-    prefix: "@/components/ui/",
-    directories: [
-      path.resolve(rootDir, "src/components/ui"),
-      path.resolve(rootDir, "registry/base/ui/foundation"),
-      path.resolve(rootDir, "registry/base/ui/overlays"),
-      path.resolve(rootDir, "registry/base/ui/menus"),
-      path.resolve(rootDir, "registry/base/ui/pickers"),
-      path.resolve(rootDir, "registry/base/ui/navigation"),
-    ],
-  },
-  {
-    prefix: "@/lib/",
-    directories: [
-      path.resolve(rootDir, "src/lib"),
-      path.resolve(rootDir, "registry/base/lib"),
-      path.resolve(rootDir, "registry/base/lib/navigation"),
-    ],
-  },
-  {
-    prefix: "@/hooks/",
-    directories: [
-      path.resolve(rootDir, "src/hooks"),
-      path.resolve(rootDir, "registry/base/hooks"),
-    ],
-  },
-  {
-    prefix: "@/",
-    directories: [path.resolve(rootDir, "src")],
-  },
-]
+  readonly prefix: string
+  readonly directories: readonly string[]
+}> = loadAliasRootsFromTsconfig()
 
 const EXTENSIONS = ["", ".tsx", ".ts", ".jsx", ".js", ".mjs", ".css"]
 

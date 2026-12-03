@@ -42,14 +42,14 @@ import type { Breakpoint } from "@/lib/responsive-config"
 
 import type { ScrollContainerChoice } from "./responsive-header-playground-sections"
 
-export type PresetOr<T extends string> = "preset" | T
-export type DensityChoice = "neutral" | HeaderDensity
+type PresetOr<T extends string> = "preset" | T
+type DensityChoice = "neutral" | HeaderDensity
 export type ContainerSizeChoice = "default" | "tall" | "narrow"
 export type NavigationChoice = "links" | "menu"
-export type ScrollPhaseScope = "both" | "atTop" | "scrolled"
+type ScrollPhaseScope = "both" | "atTop" | "scrolled"
 export type PlaygroundLandmark = "hero" | "pricing"
 
-export interface LabeledOption<TValue extends string> {
+interface LabeledOption<TValue extends string> {
   readonly value: TValue
   readonly label: string
 }
@@ -80,7 +80,7 @@ export interface PlaygroundConfig {
   readonly activePolicy: NavIndicatorActivePolicy
 }
 
-export interface DomRenderCounter {
+interface DomRenderCounter {
   readonly bind: (element: HTMLSpanElement | null) => void
   readonly increment: () => void
   readonly reset: () => void
@@ -382,6 +382,10 @@ function InspectorDefinitionGrid({
   )
 }
 
+function formatPresence(present: boolean): string {
+  return present ? '"" (present)' : "absent"
+}
+
 function PlaygroundInspector({
   headerCounter,
   insetCounter,
@@ -397,21 +401,18 @@ function PlaygroundInspector({
   const heroPhase = scroll.landmarks.hero ?? "upcoming"
   const pricingPhase = scroll.landmarks.pricing ?? "upcoming"
 
-  const setHeaderCountRef = useCallback(
-    (element: HTMLSpanElement | null) => {
-      headerCounter.bind(element)
+  const bindHeaderCount = useCallback(
+    (node: HTMLSpanElement | null) => {
+      headerCounter.bind(node)
     },
     [headerCounter],
   )
-  const setInsetCountRef = useCallback(
-    (element: HTMLSpanElement | null) => {
-      insetCounter.bind(element)
+  const bindInsetCount = useCallback(
+    (node: HTMLSpanElement | null) => {
+      insetCounter.bind(node)
     },
     [insetCounter],
   )
-
-  const formatPresence = (present: boolean) =>
-    present ? '"" (present)' : "absent"
 
   const scrollRows = [
     {
@@ -490,7 +491,7 @@ function PlaygroundInspector({
           </div>
           <div className="font-mono text-sm font-semibold text-foreground">
             <span
-              ref={setHeaderCountRef}
+              ref={bindHeaderCount}
               data-testid="playground-header-render-count"
             >
               0
@@ -503,7 +504,7 @@ function PlaygroundInspector({
           </div>
           <div className="font-mono text-sm font-semibold text-foreground">
             <span
-              ref={setInsetCountRef}
+              ref={bindInsetCount}
               data-testid="playground-inset-render-count"
             >
               0
@@ -542,7 +543,7 @@ function DockSection({
   )
 }
 
-export interface PlaygroundControlDockProps {
+interface PlaygroundControlDockProps {
   readonly config: PlaygroundConfig
   readonly dockOpen: boolean
   readonly onToggleDock: () => void

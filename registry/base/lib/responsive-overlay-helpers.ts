@@ -383,21 +383,6 @@ export function isVerticalEdge(edge: EdgeDirection): boolean {
   return edge === "bottom" || edge === "top"
 }
 
-export function hasVerticalDrawerInTable<S extends string>(
-  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
-): boolean {
-  for (const variant of Object.values(compiled.table)) {
-    if (
-      variant.surface === "drawer" &&
-      "edge" in variant &&
-      isVerticalEdge(variant.edge)
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
 function isVerticalDrawerVariant(
   variant: ResolvedSurfaceVariant<string>,
 ): boolean {
@@ -409,6 +394,12 @@ function isVerticalDrawerVariant(
   )
 }
 
+export function hasVerticalDrawerInTable<S extends string>(
+  compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
+): boolean {
+  return Object.values(compiled.table).some(isVerticalDrawerVariant)
+}
+
 function hasVerticalDrawer<S extends string>(
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
   extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
@@ -416,6 +407,17 @@ function hasVerticalDrawer<S extends string>(
   return (
     hasVerticalDrawerInTable(compiled) ||
     (extraSurfaces?.some(isVerticalDrawerVariant) ?? false)
+  )
+}
+
+function hasConfiguredSnapPoints(
+  drawerSnapConfig: DrawerSnapPointsConfig | undefined,
+): drawerSnapConfig is DrawerSnapPointsConfig & {
+  readonly snapPoints: readonly DrawerSnapPoint[]
+} {
+  return (
+    drawerSnapConfig?.snapPoints != null &&
+    drawerSnapConfig.snapPoints.length > 0
   )
 }
 
@@ -429,11 +431,7 @@ export function resolveVerticalSnapPointsForEdge(
   edge: EdgeDirection,
   hasAnyVerticalDrawer: boolean,
 ): DrawerSnapPointsConfig {
-  const hasConfiguredSnapPoints =
-    drawerSnapConfig?.snapPoints != null &&
-    drawerSnapConfig.snapPoints.length > 0
-
-  if (!hasConfiguredSnapPoints) {
+  if (!hasConfiguredSnapPoints(drawerSnapConfig)) {
     return EMPTY_SNAP_POINTS_PROPS
   }
 
@@ -464,12 +462,9 @@ export function resolveDrawerSnapPoints<S extends string>(
   compiled: CompiledResponsiveTable<S, Readonly<Record<string, string>>>,
   extraSurfaces?: readonly ResolvedSurfaceVariant<string>[] | undefined,
 ): ResolvedDrawerSnapPointsResult {
-  const hasConfiguredSnapPoints =
-    drawerSnapConfig?.snapPoints != null &&
-    drawerSnapConfig.snapPoints.length > 0
   const hasVertical = hasVerticalDrawer(compiled, extraSurfaces)
 
-  if (!hasConfiguredSnapPoints) {
+  if (!hasConfiguredSnapPoints(drawerSnapConfig)) {
     return {
       snapPointsProps: EMPTY_SNAP_POINTS_PROPS,
       hasVerticalDrawerBreakpoint: hasVertical,

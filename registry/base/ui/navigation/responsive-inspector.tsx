@@ -23,21 +23,18 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
   DEFAULT_OVERLAY_CLOSE_ICON,
   RESPONSIVE_OVERLAY_INNER_CLASS,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
+  ResponsiveOverlayCloseButton,
   ResponsiveSheetContentShell,
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
   resolveFinalFocusTarget,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
@@ -48,14 +45,8 @@ import {
   useResponsiveOverlay,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
-import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
+import { SheetFooter, SheetHeader } from "@/components/ui/sheet"
+import { resolveSurfaceEdge } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayHandle,
@@ -146,14 +137,6 @@ const PANEL_CLOSE_BUTTON_RENDER = (
     variant="ghost"
     size="icon-sm"
     className="absolute top-3 right-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
-  />
-)
-
-const DRAWER_CLOSE_BUTTON_RENDER = (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    className="absolute top-3 right-3 group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:-inset-2"
   />
 )
 
@@ -336,28 +319,14 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedTriggerRef}
-        id={resolvedId}
-        handle={getDrawerPrimitiveHandle(handle, true)}
-        payload={payload}
-        data-surface="drawer"
-        data-edge={edge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={surface}
+      edge={edge}
       ref={mergedTriggerRef}
       id={resolvedId}
-      handle={getSheetPrimitiveHandle(handle, true)}
+      handle={handle}
       payload={payload}
-      data-surface="sheet"
-      data-edge={edge}
       {...props}
     />
   )
@@ -618,13 +587,12 @@ function ResponsiveInspectorContent({
   }
 
   const isNonModal = overlayState.modal === false
+  const effectiveInitialFocus = initialFocus ?? (isNonModal ? false : undefined)
+  const effectiveFinalFocus =
+    finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
 
   if (surface === "drawer") {
-    const resolvedEdge = edge ?? "bottom"
-    const effectiveInitialFocus =
-      initialFocus ?? (isNonModal ? false : undefined)
-    const effectiveFinalFocus =
-      finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
+    const resolvedEdge = resolveSurfaceEdge("drawer", edge)
 
     return (
       <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
@@ -643,20 +611,17 @@ function ResponsiveInspectorContent({
         >
           {children}
           {resolvedShowClose ? (
-            <DrawerClose render={DRAWER_CLOSE_BUTTON_RENDER}>
-              {DEFAULT_OVERLAY_CLOSE_ICON}
-              <span className="sr-only">Close</span>
-            </DrawerClose>
+            <ResponsiveOverlayCloseButton
+              surface="drawer"
+              className="group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:-inset-2"
+            />
           ) : null}
         </ResponsiveDrawerContentShell>
       </ResponsiveInspectorHasCloseButtonContext>
     )
   }
 
-  const resolvedEdge = edge ?? "right"
-  const effectiveInitialFocus = initialFocus ?? (isNonModal ? false : undefined)
-  const effectiveFinalFocus =
-    finalFocus ?? (isNonModal ? nonModalFinalFocus : undefined)
+  const resolvedEdge = resolveSurfaceEdge("sheet", edge)
 
   return (
     <ResponsiveInspectorHasCloseButtonContext value={resolvedShowClose}>
@@ -707,60 +672,52 @@ function ResponsiveInspectorHeader({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        className={className}
-        {...props}
-      >
-        {clearanceChildren}
-      </DrawerHeader>
-    )
-  }
-
   return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
-      className={cn("shrink-0", className)}
+    <ResponsiveAdaptedOverlayHeader
+      surface={surface}
+      edge={resolveSurfaceEdge(surface, edge)}
+      className={cn(surface === "sheet" && "shrink-0", className)}
       {...props}
     >
       {clearanceChildren}
-    </SheetHeader>
+    </ResponsiveAdaptedOverlayHeader>
   )
 }
 
-function ResponsiveInspectorPanelTitle({
+function ResponsiveInspectorPanelText({
+  defaultTagName,
+  dataSlot,
+  baseClassName,
+  registerId,
   id: idProp,
   render,
   className,
   style,
   ...props
-}: ResponsiveInspectorTitleProps) {
+}: ResponsiveInspectorTitleProps & {
+  readonly defaultTagName: "h2" | "p"
+  readonly dataSlot: string
+  readonly baseClassName: string
+  readonly registerId: (id: string) => () => void
+}) {
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
-  const { registerPanelTitleId } = useResponsiveInspectorInternalActions()
 
   useIsomorphicLayoutEffect(() => {
-    return registerPanelTitleId(resolvedId)
-  }, [registerPanelTitleId, resolvedId])
+    return registerId(resolvedId)
+  }, [registerId, resolvedId])
 
   const resolvedStyle =
     typeof style === "function" ? style({}) : (style ?? undefined)
 
   return useRender({
-    defaultTagName: "h2",
+    defaultTagName,
     render,
     props: {
       id: resolvedId,
-      "data-slot": "responsive-inspector-title",
+      "data-slot": dataSlot,
       "data-surface": "panel",
-      className: cn(
-        "font-heading text-base font-medium text-foreground",
-        className,
-      ),
+      className: cn(baseClassName, className),
       style: resolvedStyle,
       ...props,
     },
@@ -769,81 +726,47 @@ function ResponsiveInspectorPanelTitle({
 
 function ResponsiveInspectorTitle(props: ResponsiveInspectorTitleProps) {
   const { surface, edge } = useResponsiveInspectorSurface()
+  const { registerPanelTitleId } = useResponsiveInspectorInternalActions()
 
   if (surface === "panel") {
-    return <ResponsiveInspectorPanelTitle {...props} />
-  }
-
-  if (surface === "drawer") {
     return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
+      <ResponsiveInspectorPanelText
+        defaultTagName="h2"
+        dataSlot="responsive-inspector-title"
+        baseClassName="font-heading text-base font-medium text-foreground"
+        registerId={registerPanelTitleId}
         {...props}
       />
     )
   }
 
   return (
-    <SheetTitle data-surface="sheet" data-edge={edge ?? "right"} {...props} />
+    <ResponsiveAdaptedOverlayTitle surface={surface} edge={edge} {...props} />
   )
-}
-
-function ResponsiveInspectorPanelDescription({
-  id: idProp,
-  render,
-  className,
-  style,
-  ...props
-}: ResponsiveInspectorDescriptionProps) {
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
-  const { registerPanelDescriptionId } = useResponsiveInspectorInternalActions()
-
-  useIsomorphicLayoutEffect(() => {
-    return registerPanelDescriptionId(resolvedId)
-  }, [registerPanelDescriptionId, resolvedId])
-
-  const resolvedStyle =
-    typeof style === "function" ? style({}) : (style ?? undefined)
-
-  return useRender({
-    defaultTagName: "p",
-    render,
-    props: {
-      id: resolvedId,
-      "data-slot": "responsive-inspector-description",
-      "data-surface": "panel",
-      className: cn("text-sm text-muted-foreground", className),
-      style: resolvedStyle,
-      ...props,
-    },
-  })
 }
 
 function ResponsiveInspectorDescription(
   props: ResponsiveInspectorDescriptionProps,
 ) {
   const { surface, edge } = useResponsiveInspectorSurface()
+  const { registerPanelDescriptionId } = useResponsiveInspectorInternalActions()
 
   if (surface === "panel") {
-    return <ResponsiveInspectorPanelDescription {...props} />
-  }
-
-  if (surface === "drawer") {
     return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
+      <ResponsiveInspectorPanelText
+        defaultTagName="p"
+        dataSlot="responsive-inspector-description"
+        baseClassName="text-sm text-muted-foreground"
+        registerId={registerPanelDescriptionId}
         {...props}
       />
     )
   }
 
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={surface}
+      edge={edge}
       {...props}
     />
   )
@@ -869,25 +792,15 @@ function ResponsiveInspectorBody({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <ResponsiveOverlayBody
-        dataSlot="responsive-inspector-body"
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        className={cn("px-4 py-2", className)}
-        {...props}
-      />
-    )
-  }
-
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-inspector-body"
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
+      data-surface={surface}
+      data-edge={resolveSurfaceEdge(surface, edge)}
       className={cn(
-        "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        surface === "drawer"
+          ? "px-4 py-2"
+          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
         className,
       )}
       {...props}
@@ -911,22 +824,11 @@ function ResponsiveInspectorFooter({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
-      className={cn("shrink-0", className)}
+    <ResponsiveAdaptedOverlayFooter
+      surface={surface}
+      edge={edge}
+      className={surface === "sheet" ? cn("shrink-0", className) : className}
       {...props}
     />
   )
@@ -971,18 +873,8 @@ function ResponsiveInspectorClose(props: ResponsiveInspectorCloseProps) {
     return <ResponsiveInspectorPanelClose {...props} />
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerClose
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetClose data-surface="sheet" data-edge={edge ?? "right"} {...props} />
+    <ResponsiveAdaptedOverlayClose surface={surface} edge={edge} {...props} />
   )
 }
 

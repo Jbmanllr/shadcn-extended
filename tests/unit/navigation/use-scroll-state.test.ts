@@ -1357,4 +1357,32 @@ describe("scroll-state-store pipeline ordering, custom IO roots, and StrictMode 
     ctrl.dispose()
     lateCtrl.dispose()
   })
+
+  it("continues flushing consecutive scroll events when requestAnimationFrame is unavailable", () => {
+    const { win } = createFakeWindow({ scrollHeight: 2000, innerHeight: 800 })
+    const noRafWin = Object.assign(Object.create(null), win, {
+      requestAnimationFrame: undefined,
+      cancelAnimationFrame: undefined,
+    }) as typeof win
+    vi.stubGlobal("window", noRafWin)
+    vi.stubGlobal("requestAnimationFrame", undefined)
+    vi.stubGlobal("cancelAnimationFrame", undefined)
+
+    const ctrl = createScrollStateController<never, never>(
+      createInitialScrollSnapshot([], []),
+    )
+    ctrl.sync({ enabled: true, threshold: { enter: 10, exit: 2 } })
+    expect(ctrl.getSnapshot().scrolled).toBe(false)
+
+    noRafWin.scrollY = 25
+    noRafWin.dispatchScroll()
+    expect(ctrl.getSnapshot().scrolled).toBe(true)
+
+    // Subsequent scroll event must still flush rather than stalling on a stale rafId
+    noRafWin.scrollY = 0
+    noRafWin.dispatchScroll()
+    expect(ctrl.getSnapshot().scrolled).toBe(false)
+
+    ctrl.dispose()
+  })
 })

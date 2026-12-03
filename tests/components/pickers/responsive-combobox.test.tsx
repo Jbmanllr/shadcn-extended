@@ -988,7 +988,7 @@ describe("ResponsiveCombobox inline fixes and scale ergonomics", () => {
     const firstItem = document.querySelector(
       '[data-slot="combobox-item"]',
     ) as HTMLElement
-    expect(firstItem.className).toContain("[content-visibility:auto]")
+    expect(getComputedStyle(firstItem).contentVisibility).toBe("auto")
 
     const asyncAxe = await runAxe(document.body)
     expect(asyncAxe.violations).toEqual([])
@@ -1007,7 +1007,7 @@ describe("ResponsiveCombobox inline fixes and scale ergonomics", () => {
     const virtualItem = document.querySelector(
       '[data-slot="combobox-item"]',
     ) as HTMLElement
-    expect(virtualItem.className).not.toContain("[content-visibility:auto]")
+    expect(getComputedStyle(virtualItem).contentVisibility).not.toBe("auto")
 
     ;(view.getByTestId("read-list-ref").element() as HTMLButtonElement).click()
     await expect
@@ -1591,8 +1591,10 @@ describe("ResponsiveCombobox input cancelation, post-exit reset, and valid trigg
         .element() as HTMLButtonElement
       expect(clearBtn.getAttribute("aria-disabled")).toBe("true")
       expect(clearBtn.tabIndex).toBe(-1)
-      expect(clearBtn.className).toContain("aria-disabled:opacity-50")
-      expect(clearBtn.className).toContain("aria-disabled:pointer-events-none")
+      expect(getComputedStyle(clearBtn).pointerEvents).toBe("none")
+      expect(
+        Number.parseFloat(getComputedStyle(clearBtn).opacity),
+      ).toBeLessThan(1)
       clearBtn.click()
       expect(inputTriggerEl.textContent).toContain("Vite")
 

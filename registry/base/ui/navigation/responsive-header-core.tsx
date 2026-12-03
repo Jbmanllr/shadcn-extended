@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -21,7 +22,6 @@ import {
   getHeaderTopOffsetValue,
   getHeaderTrackHeight,
   resolveHeaderVisualAxes,
-  warnHeaderOnce,
   type HeaderAxisConfigInput,
   type HeaderBehavior,
   type HeaderBorder,
@@ -39,7 +39,6 @@ import {
   type ScrollContainerInput,
   type ScrollCssVarsConfig,
   type ScrollDirection,
-  type ScrollElementRef,
   type ScrollLandmarkInput,
   type ScrollLandmarkPhase,
   type ScrollMetrics,
@@ -56,7 +55,7 @@ import {
 } from "@/lib/header-retraction-lock-context"
 import type { Breakpoint } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
-import { isDevEnvironment } from "@/lib/responsive-engine"
+import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 
 export type ResponsiveHeaderScrollCssVarsOption =
   | boolean
@@ -192,25 +191,6 @@ function useResponsiveHeaderRuntime(): ResponsiveHeaderRuntimeContextValue {
   return runtime
 }
 
-interface HeaderElementTarget {
-  readonly ref: ScrollElementRef<HTMLElement>
-  readonly setElement: (element: HTMLElement | null) => void
-}
-
-function createHeaderElementTarget(): HeaderElementTarget {
-  let current: HTMLElement | null = null
-  return Object.freeze({
-    ref: {
-      get current() {
-        return current
-      },
-    },
-    setElement(element: HTMLElement | null) {
-      current = element
-    },
-  })
-}
-
 function resolveDefaultSafeAreaTop(container: ScrollContainerInput): boolean {
   return (
     container === undefined ||
@@ -222,12 +202,6 @@ type HeaderTokenStyle = CSSProperties & {
   readonly [key: `--header-${string}`]: string
 }
 
-/**
- * Shared local CSS custom property tokens (`--header-track-height`,
- * `--header-safe-area-top`, and `--header-scroll-padding-top`) computed from
- * the canonical engine helpers and applied identically on `<ResponsiveHeader>`
- * and `<ResponsiveHeaderInset>` without mutating `<html>`.
- */
 export function getHeaderLayoutTokenStyle(
   layout: ResponsiveHeaderLayoutContextValue,
 ): HeaderTokenStyle {
@@ -252,7 +226,7 @@ function warnIgnoredNestedConfigProps(propNames: readonly string[]): void {
   if (propNames.length === 0) {
     return
   }
-  warnHeaderOnce(
+  warnDevOnce(
     warnedIgnoredHeaderProps,
     propNames.join(","),
     `[shadcn-extended] <ResponsiveHeader> ignored config prop(s) (${propNames.join(", ")}) because it is rendered inside <ResponsiveHeaderProvider>. Pass configuration props on <ResponsiveHeaderProvider> instead.`,
@@ -372,14 +346,16 @@ export function ResponsiveHeaderProvider<
     setHasFocusWithinState((prev) => (prev === active ? prev : active))
   }, [])
 
-  const [headerTarget] = useState(createHeaderElementTarget)
-  const setHeaderElement = headerTarget.setElement
+  const headerElementRef = useRef<HTMLElement | null>(null)
+  const setHeaderElement = useCallback((element: HTMLElement | null) => {
+    headerElementRef.current = element
+  }, [])
 
   useEffect(() => {
     if (!hasFocusWithin || typeof document === "undefined") {
       return
     }
-    const headerEl = headerTarget.ref.current
+    const headerEl = headerElementRef.current
     if (headerEl === null) {
       return
     }
@@ -412,7 +388,7 @@ export function ResponsiveHeaderProvider<
       document.removeEventListener("focusin", syncFocusWithin, true)
       observer?.disconnect()
     }
-  }, [hasFocusWithin, headerTarget.ref, setHasFocusWithin])
+  }, [hasFocusWithin, setHasFocusWithin])
 
   const positionMethod: HeaderPositionMethod =
     tier.behavior === "static" ? "absolute" : "fixed"
@@ -431,17 +407,17 @@ export function ResponsiveHeaderProvider<
     }
     if (scrollCssVars === true) {
       return {
-        element: headerTarget.ref,
+        element: headerElementRef,
         prefix: "header-scroll",
       }
     }
     return {
-      element: scrollCssVars.element ?? headerTarget.ref,
+      element: scrollCssVars.element ?? headerElementRef,
       prefix: scrollCssVars.prefix ?? "header-scroll",
       writeY: scrollCssVars.writeY,
       writeProgress: scrollCssVars.writeProgress,
     }
-  }, [headerTarget.ref, scrollCssVars])
+  }, [headerElementRef, scrollCssVars])
 
   const effectiveRetract =
     tier.behavior === "retractable" ? (retract ?? true) : false
@@ -515,13 +491,12 @@ export function ResponsiveHeaderProvider<
   )
 
   const runtimeValue = useMemo<ResponsiveHeaderRuntimeContextValue>(
-    () =>
-      Object.freeze({
-        tierUsesGlass: tier.tierUsesGlass,
-        headerLockController,
-        setHasFocusWithin,
-        setHeaderElement,
-      }),
+    () => ({
+      tierUsesGlass: tier.tierUsesGlass,
+      headerLockController,
+      setHasFocusWithin,
+      setHeaderElement,
+    }),
     [
       tier.tierUsesGlass,
       headerLockController,
@@ -656,7 +631,21 @@ function ResponsiveHeaderLandmark({
       retracted: scroll.retracted,
       locked: scroll.locked,
     }),
-    [layout.behavior, layout.flow, scroll],
+    [
+      layout.behavior,
+      layout.flow,
+      scroll.activeLandmark,
+      scroll.border,
+      scroll.chrome,
+      scroll.density,
+      scroll.fill,
+      scroll.locked,
+      scroll.preset,
+      scroll.retracted,
+      scroll.scrolled,
+      scroll.shadow,
+      scroll.topOffset,
+    ],
   )
 
   const mergedStyle = useMemo<CSSProperties>(
@@ -842,7 +831,16 @@ export function ResponsiveHeaderBar({
       scrolled: scroll.scrolled,
       retracted: scroll.retracted,
     }),
-    [scroll],
+    [
+      scroll.border,
+      scroll.chrome,
+      scroll.density,
+      scroll.fill,
+      scroll.retracted,
+      scroll.scrolled,
+      scroll.shadow,
+      scroll.topOffset,
+    ],
   )
 
   const mergedStyle = useMemo<HeaderTokenStyle>(

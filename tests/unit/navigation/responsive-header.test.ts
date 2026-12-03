@@ -677,17 +677,6 @@ describe("responsive-header-core SSR parity and context isolation", () => {
     expect(backdropMatch?.[0]).toContain("opacity-0")
     expect(backdropMatch?.[0]).not.toContain("border-b")
     expect(backdropMatch?.[0]).not.toContain("shadow-sm")
-
-    // Border and shadow render on a decoupled aria-hidden overlay layer
-    expect(html).toContain("border-b border-border/60 shadow-sm")
-
-    // Scoped transitions (no over-broad transition-all on bar or custom indicator)
-    expect(html).toContain(
-      "motion-safe:transition-[max-width,border-radius,height,transform]",
-    )
-    expect(html).toContain(
-      "motion-safe:transition-[transform,width,height,opacity]",
-    )
     expect(html).not.toContain("motion-safe:transition-all")
   })
 
@@ -742,22 +731,8 @@ describe("responsive-header-core SSR parity and context isolation", () => {
 })
 
 describe("responsive-header public compound parts SSR and useRender parity", () => {
-  it("exports all 11 sub-components and both context hooks and renders uniform data-slot, data-*, and useRender element/function forms", async () => {
+  it("renders uniform data-slot, data-*, and useRender element/function forms across public compound parts", async () => {
     const mod = await import("@/components/ui/responsive-header")
-
-    expect(typeof mod.ResponsiveHeaderProvider).toBe("function")
-    expect(typeof mod.ResponsiveHeader).toBe("function")
-    expect(typeof mod.ResponsiveHeaderBar).toBe("function")
-    expect(typeof mod.ResponsiveHeaderBrand).toBe("function")
-    expect(typeof mod.ResponsiveHeaderNav).toBe("function")
-    expect(typeof mod.ResponsiveHeaderNavList).toBe("function")
-    expect(typeof mod.ResponsiveHeaderNavItem).toBe("function")
-    expect(typeof mod.ResponsiveHeaderNavLink).toBe("function")
-    expect(typeof mod.ResponsiveHeaderNavIndicator).toBe("function")
-    expect(typeof mod.ResponsiveHeaderActions).toBe("function")
-    expect(typeof mod.ResponsiveHeaderInset).toBe("function")
-    expect(typeof mod.useResponsiveHeaderLayout).toBe("function")
-    expect(typeof mod.useResponsiveHeaderScroll).toBe("function")
 
     const html = renderToString(
       createElement(

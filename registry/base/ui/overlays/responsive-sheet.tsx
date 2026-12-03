@@ -5,7 +5,6 @@ import {
   type CSSProperties,
   type ReactElement,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
@@ -13,47 +12,34 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
 import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
-  DEFAULT_OVERLAY_CLOSE_ICON,
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
+  ResponsiveOverlayCloseButton,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
   resolveOverlayTriggerSurface,
   useDetachedOverlayTrigger,
   useOptionalResponsiveOverlay,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  ResponsiveInput,
-  ResponsiveModalProp,
+  resolveSurfaceEdge,
+  type Breakpoint,
+  type ResponsiveInput,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -109,7 +95,6 @@ export interface ResponsiveSheetTriggerProps<Payload = unknown> extends Omit<
   "handle"
 > {
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
-  readonly ref?: Ref<HTMLButtonElement> | undefined
 }
 
 export interface ResponsiveSheetContentProps extends Omit<
@@ -124,7 +109,6 @@ export interface ResponsiveSheetContentProps extends Omit<
     | ((state: ResponsiveSheetPopupState) => CSSProperties | undefined)
     | undefined
   readonly render?: ResponsiveSheetPopupRenderProp | undefined
-  readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
 export type ResponsiveSheetHeaderProps = ComponentProps<"div">
@@ -185,18 +169,11 @@ export function ResponsiveSheet<
   const { resolved } = controller
   const renderedChildren = controller.renderPayloadChildren(children)
 
-  const drawerHandle = getDrawerPrimitiveHandle(
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
     handle,
-    resolved.surface === "drawer",
-  )
-  const sheetHandle = getSheetPrimitiveHandle(
-    handle,
-    resolved.surface === "sheet",
-  )
-
-  const activePrimitiveHandle = drawerHandle ?? sheetHandle ?? null
-
-  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle)
+    bridge: primitiveHandleBridge,
+    surface: resolved.surface,
+  })
 
   const drawerDisablePointerDismissal =
     drawerProps?.disablePointerDismissal ?? disablePointerDismissal
@@ -266,28 +243,14 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
       fallbackSurface: "sheet",
     })
 
-  if (activeSurface === "drawer") {
-    return (
-      <DrawerTrigger
-        id={resolvedId}
-        ref={setTriggerRef}
-        handle={getDrawerPrimitiveHandle(handle, true)}
-        payload={payload}
-        data-surface="drawer"
-        data-edge={activeEdge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={activeSurface}
+      edge={activeEdge}
       id={resolvedId}
       ref={setTriggerRef}
-      handle={getSheetPrimitiveHandle(handle, true)}
+      handle={handle}
       payload={payload}
-      data-surface="sheet"
-      data-edge={activeEdge}
       {...props}
     />
   )
@@ -304,7 +267,7 @@ export function ResponsiveSheetContent({
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
   if (state.surface === "drawer") {
-    const edge = state.edge ?? "bottom"
+    const edge = resolveSurfaceEdge("drawer", state.edge)
     const showDrawerCloseButton = showCloseButton === true
 
     return (
@@ -319,25 +282,18 @@ export function ResponsiveSheetContent({
       >
         {children}
         {showDrawerCloseButton ? (
-          <DrawerClose
-            render={
-              // Extra right offset on left-swipe drawers clears stock DrawerContent's right-edge swipe handle.
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="absolute top-3 right-3 group-data-[swipe-direction=left]/drawer-popup:right-5"
-              />
-            }
-          >
-            {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
-            <span className="sr-only">Close</span>
-          </DrawerClose>
+          // Extra right offset on left-swipe drawers clears stock DrawerContent's right-edge swipe handle.
+          <ResponsiveOverlayCloseButton
+            surface="drawer"
+            closeIcon={closeIcon}
+            className="group-data-[swipe-direction=left]/drawer-popup:right-5"
+          />
         ) : null}
       </ResponsiveDrawerContentShell>
     )
   }
 
-  const edge = state.edge ?? "right"
+  const edge = resolveSurfaceEdge("sheet", state.edge)
   const showSheetCloseButton = showCloseButton ?? true
 
   return (
@@ -364,22 +320,13 @@ export function ResponsiveSheetHeader({
 }: ResponsiveSheetHeaderProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={cn("shrink-0", className)}
+    <ResponsiveAdaptedOverlayHeader
+      surface={state.surface}
+      edge={state.edge}
+      className={
+        state.surface === "sheet" ? cn("shrink-0", className) : className
+      }
       {...props}
     />
   )
@@ -388,20 +335,10 @@ export function ResponsiveSheetHeader({
 export function ResponsiveSheetTitle(props: ResponsiveSheetTitleProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTitle
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayTitle
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )
@@ -412,20 +349,10 @@ export function ResponsiveSheetDescription(
 ) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )
@@ -436,8 +363,7 @@ export function ResponsiveSheetBody({
   ...props
 }: ResponsiveSheetBodyProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
+  const edge = resolveSurfaceEdge(state.surface, state.edge)
 
   return (
     <ResponsiveOverlayBody
@@ -456,22 +382,13 @@ export function ResponsiveSheetFooter({
 }: ResponsiveSheetFooterProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
-      className={cn("shrink-0", className)}
+    <ResponsiveAdaptedOverlayFooter
+      surface={state.surface}
+      edge={state.edge}
+      className={
+        state.surface === "sheet" ? cn("shrink-0", className) : className
+      }
       {...props}
     />
   )
@@ -480,20 +397,10 @@ export function ResponsiveSheetFooter({
 export function ResponsiveSheetClose(props: ResponsiveSheetCloseProps) {
   const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerClose
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetClose
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayClose
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )

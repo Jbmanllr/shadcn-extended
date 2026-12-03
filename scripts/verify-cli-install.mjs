@@ -14,6 +14,7 @@ import {
 import {
   BARREL_FILENAMES,
   extractImportSpecifiers,
+  FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
   ROOT_DIR,
@@ -615,15 +616,7 @@ async function verifyFixture({
 
     const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
-
-    if (aliasMode === "tilde") {
-      const violations = findUnrewrittenAliasImports(srcDir, "@/")
-      if (violations.length > 0) {
-        throw new Error(
-          `Found unrewritten "@/" imports in custom "~/" fixture:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
-        )
-      }
-    }
+    assertNoUnrewrittenTildeAliases(srcDir, aliasMode, 'custom "~/" fixture')
 
     for (const [sentinelPath, expectedContent] of sentinels.entries()) {
       const actualContent = fs.readFileSync(sentinelPath, "utf8")
@@ -648,6 +641,18 @@ async function verifyFixture({
     console.log(`[verify-cli] PASS: ${name}`)
   } finally {
     fs.rmSync(fixtureDir, { recursive: true, force: true })
+  }
+}
+
+function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
+  if (aliasMode !== "tilde") {
+    return
+  }
+  const violations = findUnrewrittenAliasImports(srcDir, "@/")
+  if (violations.length > 0) {
+    throw new Error(
+      `Found unrewritten "@/" imports in ${label}:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
+    )
   }
 }
 
@@ -754,7 +759,7 @@ export function buildResponsiveHeaderNavigationMenuSmokeSource(componentsJson) {
   ].join("\n")
 }
 
-export async function verifyIsolatedCapabilityInstall({
+async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
   itemNames,
@@ -830,15 +835,11 @@ export async function verifyIsolatedCapabilityInstall({
 
     const srcDir = path.join(fixtureDir, "src")
     assertNoBarrelFiles(srcDir)
-
-    if (aliasMode === "tilde") {
-      const violations = findUnrewrittenAliasImports(srcDir, "@/")
-      if (violations.length > 0) {
-        throw new Error(
-          `Found unrewritten "@/" imports in isolated "${itemLabel}" ("~/") fixture:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
-        )
-      }
-    }
+    assertNoUnrewrittenTildeAliases(
+      srcDir,
+      aliasMode,
+      `isolated "${itemLabel}" ("~/") fixture`,
+    )
 
     const installedFiles = walkFiles(srcDir)
     const installedByBase = new Map(
@@ -962,10 +963,9 @@ const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
   "@tanstack/react-virtual",
   "swr",
-  "vaul",
-  "cmdk",
-  "motion",
-  "framer-motion",
+  ...FORBIDDEN_PACKAGES.filter(
+    (pkg) => !pkg.endsWith("/") && pkg !== "motion/react",
+  ),
 ]
 
 const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [

@@ -243,8 +243,8 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     expect(initialOptions.length).toBeLessThan(40)
     expect(initialOptions[0]?.getAttribute("aria-setsize")).toBe("1200")
     expect(initialOptions[0]?.getAttribute("aria-posinset")).toBe("1")
-    expect(initialOptions[0]?.className).not.toContain(
-      "[content-visibility:auto]",
+    expect(getComputedStyle(initialOptions[0]!).contentVisibility).not.toBe(
+      "auto",
     )
 
     // Portal axe audit in open virtualized state.
@@ -817,7 +817,14 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await vi.waitFor(() => {
       expect(onLoadMoreSpy).toHaveBeenCalledTimes(1)
     })
-    await nextFrames(4)
+    await expect
+      .poll(() =>
+        container
+          .querySelector('[data-slot="faceted-filter-load-more"]')
+          ?.getAttribute("data-state"),
+      )
+      .toBe("idle")
+    await nextFrames(2)
     // Scroll away and back to bottom with same (loadedCount=25, inputValue="") -> MUST NOT re-trigger!
     loopViewport.scrollTop = 0
     await nextFrames(3)
@@ -961,7 +968,14 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     await vi.waitFor(() => {
       expect(onLoadMoreSpy).toHaveBeenCalledTimes(3)
     })
-    await nextFrames(4)
+    await expect
+      .poll(() =>
+        container
+          .querySelector('[data-slot="faceted-filter-load-more"]')
+          ?.getAttribute("data-state"),
+      )
+      .toBe("idle")
+    await nextFrames(2)
 
     // Scrolling again with same (loadedCount=100, inputValue="") MUST NOT loop!
     viewport.scrollTop = 2800

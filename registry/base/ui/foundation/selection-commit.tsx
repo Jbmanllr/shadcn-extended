@@ -95,7 +95,6 @@ export interface UseSelectionCommitOptions<T> {
   readonly isEmpty?: ((value: T) => boolean) | undefined
   readonly isDraftValid?: ((value: T) => boolean) | undefined
   readonly canClear?: boolean | undefined
-  readonly canReset?: boolean | undefined
   readonly closeOnCommit?: boolean | undefined
   readonly closeOnImmediateSelect?: boolean | undefined
   readonly requestClose?: (() => void) | undefined
@@ -136,7 +135,6 @@ interface DeriveCommitSnapshotInput<T> {
   readonly isEmptyProp: ((value: T) => boolean) | undefined
   readonly isDraftValid: ((value: T) => boolean) | undefined
   readonly canClearOption: boolean | undefined
-  readonly canResetOption: boolean | undefined
 }
 
 function deriveCommitSnapshot<T>({
@@ -149,7 +147,6 @@ function deriveCommitSnapshot<T>({
   isEmptyProp,
   isDraftValid,
   canClearOption,
-  canResetOption,
 }: DeriveCommitSnapshotInput<T>) {
   const value: T = draft.active ? draft.value : committed
   const isDirty = draft.active && !isEqual(draft.value, committed)
@@ -158,8 +155,7 @@ function deriveCommitSnapshot<T>({
   const isEmptyValid = isDraftValid ? isDraftValid(emptyValue) : true
   const isResetValid = isDraftValid ? isDraftValid(resetValue) : true
   const canClear = (canClearOption ?? true) && !isEmpty && isEmptyValid
-  const canReset =
-    (canResetOption ?? true) && !isEqual(value, resetValue) && isResetValid
+  const canReset = !isEqual(value, resetValue) && isResetValid
   const mode: SelectionCommitMode =
     draft.active && draft.staged && isDirty ? "staged" : resolvedMode
 
@@ -197,7 +193,6 @@ export function useSelectionCommit<T>({
   isEmpty: isEmptyProp,
   isDraftValid,
   canClear: canClearOption,
-  canReset: canResetOption,
   closeOnCommit = true,
   closeOnImmediateSelect = false,
   requestClose,
@@ -249,7 +244,6 @@ export function useSelectionCommit<T>({
       isEmptyProp,
       isDraftValid,
       canClearOption,
-      canResetOption,
     })
 
   const latestConfigRef = useRef({
@@ -263,7 +257,6 @@ export function useSelectionCommit<T>({
     isEmptyProp,
     isDraftValid,
     canClearOption,
-    canResetOption,
     closeOnCommit,
     closeOnImmediateSelect,
     requestClose,
@@ -273,25 +266,23 @@ export function useSelectionCommit<T>({
   })
 
   useIsomorphicLayoutEffect(() => {
-    latestConfigRef.current = {
-      isControlled,
-      controlledCommittedValue,
-      emptyValue,
-      resolvedResetValue,
-      resolvedMode,
-      dismissPolicy,
-      isEqual,
-      isEmptyProp,
-      isDraftValid,
-      canClearOption,
-      canResetOption,
-      closeOnCommit,
-      closeOnImmediateSelect,
-      requestClose,
-      onValueChange,
-      onCancel,
-      onDirtyDismissAttempt,
-    }
+    const cfg = latestConfigRef.current
+    cfg.isControlled = isControlled
+    cfg.controlledCommittedValue = controlledCommittedValue
+    cfg.emptyValue = emptyValue
+    cfg.resolvedResetValue = resolvedResetValue
+    cfg.resolvedMode = resolvedMode
+    cfg.dismissPolicy = dismissPolicy
+    cfg.isEqual = isEqual
+    cfg.isEmptyProp = isEmptyProp
+    cfg.isDraftValid = isDraftValid
+    cfg.canClearOption = canClearOption
+    cfg.closeOnCommit = closeOnCommit
+    cfg.closeOnImmediateSelect = closeOnImmediateSelect
+    cfg.requestClose = requestClose
+    cfg.onValueChange = onValueChange
+    cfg.onCancel = onCancel
+    cfg.onDirtyDismissAttempt = onDirtyDismissAttempt
   })
 
   const updateDraftBuffer = useCallback((next: DraftBuffer<T>) => {
@@ -337,7 +328,6 @@ export function useSelectionCommit<T>({
         isEmptyProp: config.isEmptyProp,
         isDraftValid: config.isDraftValid,
         canClearOption: config.canClearOption,
-        canResetOption: config.canResetOption,
       }),
     }
   }, [])
@@ -598,11 +588,12 @@ export function useSelectionCommit<T>({
 export const SelectionCommitContext =
   createContext<SelectionCommitContextValue | null>(null)
 
-export const SelectionCommitActionsContext =
+const SelectionCommitActionsContext =
   createContext<SelectionCommitActions | null>(null)
 
-export const SelectionCommitMetaContext =
-  createContext<SelectionCommitMeta | null>(null)
+const SelectionCommitMetaContext = createContext<SelectionCommitMeta | null>(
+  null,
+)
 
 const SelectionCommitModeContext = createContext<SelectionCommitMode | null>(
   null,
@@ -686,7 +677,7 @@ function useSelectionCommitMode(): SelectionCommitMode {
   const context = use(SelectionCommitContext)
   if (context === null) {
     throw new Error(
-      "SelectionCommitFooter must be used within a SelectionCommitProvider.",
+      "useSelectionCommitMode must be used within a SelectionCommitProvider.",
     )
   }
   return context.state.mode

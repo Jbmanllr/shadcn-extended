@@ -300,11 +300,15 @@ describe("ResponsiveDialog in Playwright Chromium", () => {
     expect(getComputedStyle(unstructuredDrawerInner).overscrollBehaviorY).toBe(
       "contain",
     )
-    unstructuredViewport.style.setProperty("--drawer-keyboard-inset", "100px")
-    // 1rem (16px) + 100px keyboard inset when no DrawerFooter is mounted
-    expect(getComputedStyle(unstructuredDrawerInner).paddingBottom).toBe(
-      "116px",
+    const baseDrawerPadding = Number.parseFloat(
+      getComputedStyle(unstructuredDrawerInner).paddingBottom,
     )
+    unstructuredViewport.style.setProperty("--drawer-keyboard-inset", "100px")
+    expect(
+      Number.parseFloat(
+        getComputedStyle(unstructuredDrawerInner).paddingBottom,
+      ),
+    ).toBeCloseTo(baseDrawerPadding + 100, 1)
 
     await page.viewport(900, 844)
     await expect

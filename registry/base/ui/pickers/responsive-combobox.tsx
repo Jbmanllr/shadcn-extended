@@ -231,7 +231,6 @@ export function ResponsiveComboboxInput({
     )
   }
 
-  // Pattern A adapted page trigger on Drawer/Sheet: non-nested sibling Button + clear.
   const showAdaptedClear = showClear && !state.isCommittedEmpty
   const displayText = state.isCommittedEmpty
     ? (placeholder ?? "")

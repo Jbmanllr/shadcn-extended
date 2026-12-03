@@ -21,7 +21,6 @@ import { cn } from "cn"
 import { MenuIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   Menubar,
   MenubarCheckboxItem,
@@ -68,6 +67,7 @@ import {
 import {
   partitionElementChildren,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveOverlayProvider,
   toBooleanModal,
   useAccessibleDialogNameWarning,
@@ -79,12 +79,11 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { SheetTrigger } from "@/components/ui/sheet"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  ResponsiveInput,
-  ResponsiveModalProp,
+import {
+  resolveSurfaceEdge,
+  type Breakpoint,
+  type ResponsiveInput,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveMenubarSurface = "menubar" | "drawer" | "sheet"
@@ -108,20 +107,12 @@ const ResponsiveMenubarMenuLabelContext = createContext<string>("Menu")
 export type ResponsiveMenubarMobileTriggerState = DrawerPrimitive.Trigger.State
 
 export interface ResponsiveMenubarMobileTriggerProps extends Omit<
-  ComponentProps<typeof DrawerTrigger>,
+  DrawerPrimitive.Trigger.Props,
   "handle" | "payload" | "className"
 > {
   readonly className?: string | undefined
 }
 
-/**
- * Composable mobile launcher trigger for `ResponsiveMenubar`:
- * - Returns `null` on `"menubar"` Native Surface.
- * - Renders host `DrawerTrigger` / `SheetTrigger` outside
- *   `ActionSheetSurfaceContent` on Drawer and Sheet with `render`,
- *   `nativeButton`, cascaded `disabled`, merged `setTriggerElement` ref for
- *   `finalFocus`, and a default host `Button` fallback using `menuLabel`.
- */
 export function ResponsiveMenubarMobileTrigger({
   disabled,
   nativeButton,
@@ -142,8 +133,7 @@ export function ResponsiveMenubarMobileTrigger({
 
   const effectiveDisabled = parentDisabled || Boolean(disabled)
   const triggerDisabledProp = effectiveDisabled ? true : undefined
-  const adaptedEdge: EdgeDirection =
-    state.edge ?? (state.surface === "sheet" ? "right" : "bottom")
+  const adaptedEdge = resolveSurfaceEdge(state.surface, state.edge)
   const resolvedRender = render ?? DEFAULT_MOBILE_TRIGGER_BUTTON
   let resolvedChildren = children
   if (resolvedChildren === undefined && render === undefined) {
@@ -157,31 +147,14 @@ export function ResponsiveMenubarMobileTrigger({
   const childrenProps =
     resolvedChildren !== undefined ? { children: resolvedChildren } : {}
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedRef}
-        disabled={triggerDisabledProp}
-        nativeButton={nativeButton}
-        data-menubar-part="mobile-trigger"
-        data-surface="drawer"
-        data-edge={adaptedEdge}
-        render={resolvedRender}
-        className={render === undefined ? cn("min-h-11", className) : className}
-        {...props}
-        {...childrenProps}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={state.surface}
+      edge={adaptedEdge}
       ref={mergedRef}
       disabled={triggerDisabledProp}
       nativeButton={nativeButton}
       data-menubar-part="mobile-trigger"
-      data-surface="sheet"
-      data-edge={adaptedEdge}
       render={resolvedRender}
       className={render === undefined ? cn("min-h-11", className) : className}
       {...props}
@@ -328,8 +301,10 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       onOpenChange: controllerOnOpenChange,
     })
 
-  const adaptedEdge: EdgeDirection =
-    edge ?? (surface === "sheet" ? "right" : "bottom")
+  const adaptedEdge = resolveSurfaceEdge(
+    surface === "sheet" ? "sheet" : "drawer",
+    edge,
+  )
 
   const menubarAriaProps = {
     ...(effectiveAriaLabel !== undefined
@@ -716,16 +691,11 @@ export function ResponsiveMenubarContent({
   )
 }
 
-function useMenubarParentDisabled(): boolean {
-  return use(ResponsiveMenubarDisabledContext)
-}
-
 const menubarParts = createResponsiveMenuParts({
   nativeSurface: "menubar",
-  useParentDisabled: useMenubarParentDisabled,
+  useParentDisabled: () => use(ResponsiveMenubarDisabledContext),
   DisabledProvider: ResponsiveMenubarDisabledContext,
   nativeItemClassName: "pointer-coarse:min-h-11",
-  defaultSubContentAlignOffset: -3,
   primitives: {
     Group: MenubarGroup,
     Label: MenubarLabel,

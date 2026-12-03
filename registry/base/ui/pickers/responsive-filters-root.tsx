@@ -55,7 +55,6 @@ import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitProvider,
   useSelectionCommit,
-  type SelectionCommitContextValue,
   type SelectionCommitInput,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitOpenChangeHandler,
@@ -1394,38 +1393,22 @@ export function ResponsiveFilters<
     ],
   )
 
-  const selectionCommitActions = selectionCommit.actions
-  const selectionCommitMeta = selectionCommit.meta
-
-  // Keep `hubMeta` referentially stable across filter value edits so slice
-  // consumers reading `ResponsiveFiltersMetaContext` (e.g. `HubFacetShell` or
-  // `hasHubState`) never re-render when sibling facets toggle.
-  const hubMeta = useMemo<ResponsiveFiltersMeta<TFilters>>(() => {
-    const stableSelectionCommit: SelectionCommitContextValue<TFilters> = {
-      get state() {
-        return filtersStore.getSnapshot()
-      },
-      actions: selectionCommitActions,
-      meta: selectionCommitMeta,
-    }
-    return {
+  const hubMeta = useMemo<ResponsiveFiltersMeta<TFilters>>(
+    () => ({
       HubFacetShell,
-      selectionCommit: stableSelectionCommit,
       hasHubState,
       emptyFilters: resolvedEmptyValue,
       resetFilters: resolvedResetFilters,
       dismissPolicy,
-    }
-  }, [
-    HubFacetShell,
-    dismissPolicy,
-    filtersStore,
-    hasHubState,
-    resolvedEmptyValue,
-    resolvedResetFilters,
-    selectionCommitActions,
-    selectionCommitMeta,
-  ])
+    }),
+    [
+      HubFacetShell,
+      dismissPolicy,
+      hasHubState,
+      resolvedEmptyValue,
+      resolvedResetFilters,
+    ],
+  )
 
   const hubContextValue = useMemo<ResponsiveFiltersContextValue<TFilters>>(
     () => ({

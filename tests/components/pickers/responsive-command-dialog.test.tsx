@@ -667,11 +667,6 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     const touchSheetListEl = page
       .getByTestId("palette-list")
       .element() as HTMLElement
-    const expectedSafeAreaClass =
-      "[@media(any-hover:none)]:group-[[data-surface=sheet]:has([data-slot=responsive-command-footer])]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
-    expect(touchSheetListEl.classList.contains(expectedSafeAreaClass)).toBe(
-      true,
-    )
     const hasMatchingSafeAreaRule = Array.from(document.styleSheets).some(
       (sheet) => {
         try {

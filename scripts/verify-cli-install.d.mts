@@ -118,10 +118,6 @@ export function buildIsolatedCapabilityFixtures(options: {
   readonly authoredBasenames?: readonly string[] | undefined
 }): IsolatedCapabilityFixtureSpec[]
 
-export function verifyIsolatedCapabilityInstall(
-  options: VerifyIsolatedCapabilityInstallOptions,
-): Promise<void>
-
 export function startLoopbackRegistryServer(
   outputDir: string,
 ): Promise<LoopbackRegistryServer>

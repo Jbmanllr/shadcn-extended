@@ -7,10 +7,7 @@ import {
   InputCapabilityContext,
   ssrInputCapability,
 } from "@/lib/input-capability-context"
-import {
-  responsiveConfig,
-  ssrInputCapability as reExportedSsrInputCapability,
-} from "@/lib/responsive-config"
+import { responsiveConfig } from "@/lib/responsive-config"
 
 function ContextProbe() {
   const value = use(InputCapabilityContext)
@@ -24,7 +21,6 @@ function ContextProbe() {
 describe("input-capability-context", () => {
   it("exports default ssrInputCapability 'fine' and frozen default context shared with responsiveConfig", () => {
     expect(ssrInputCapability).toBe("fine")
-    expect(reExportedSsrInputCapability).toBe(ssrInputCapability)
     expect(responsiveConfig.ssrInputCapability).toBe(ssrInputCapability)
     expect(defaultInputCapabilityContext).toEqual({
       ssrInputCapability: "fine",

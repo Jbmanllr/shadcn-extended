@@ -107,6 +107,7 @@ function NodeInspectorControls({
               {node.opacity}%
             </span>
           </div>
+          {/* Remount Slider across surface/node changes so Base UI re-measures track width in the new portal. */}
           <Slider
             key={`${state.surface}-${node.id}`}
             aria-labelledby={opacityLabelId}

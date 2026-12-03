@@ -1382,8 +1382,8 @@ describe("responsive-action-sheet in Chromium", () => {
     // List is named by the mounted Title ID (not hardcoded "Menu")
     expect(menuEl.getAttribute("aria-labelledby")).toBe(titleEl.id)
     expect(menuEl.getAttribute("aria-label")).toBeNull()
-    // Because Header is mounted, Sheet close clearance pt-12 is not added
-    expect(menuEl.classList.contains("pt-12")).toBe(false)
+    // Because Header is mounted, Sheet close clearance is not stacked onto the menu list
+    expect(parseFloat(getComputedStyle(menuEl).paddingTop)).toBeLessThan(32)
 
     const sheetAxe = await runAxe(document.body)
     expect(sheetAxe.violations).toEqual([])

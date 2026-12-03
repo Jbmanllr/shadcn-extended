@@ -533,7 +533,6 @@
         "button",
         "drawer",
         "separator",
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/use-responsive-surface"
@@ -582,8 +581,6 @@
       ],
       "registryDependencies": [
         "alert-dialog",
-        "drawer",
-        "sheet",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
@@ -846,9 +843,6 @@
       ],
       "registryDependencies": [
         "dialog",
-        "drawer",
-        "sheet",
-        "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -881,8 +875,6 @@
       ],
       "registryDependencies": [
         "dropdown-menu",
-        "drawer",
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/responsive-engine"
@@ -1046,8 +1038,6 @@
       "registryDependencies": [
         "hover-card",
         "popover",
-        "drawer",
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1081,7 +1071,6 @@
         "cn"
       ],
       "registryDependencies": [
-        "drawer",
         "sheet",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
@@ -1122,8 +1111,6 @@
       ],
       "registryDependencies": [
         "menubar",
-        "drawer",
-        "sheet",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
@@ -1162,7 +1149,6 @@
         "navigation-menu",
         "accordion",
         "drawer",
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1277,8 +1263,6 @@
       ],
       "registryDependencies": [
         "popover",
-        "drawer",
-        "sheet",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1353,9 +1337,6 @@
         "cn"
       ],
       "registryDependencies": [
-        "sheet",
-        "drawer",
-        "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],

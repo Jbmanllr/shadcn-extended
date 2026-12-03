@@ -17,14 +17,11 @@ import {
   resolveOverlayTriggerSurface,
   resolveSurfaceModal,
   toBooleanModal,
-  useInlineTriggerRegistry,
   useOverlayPrimitiveHandleBridge,
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useSyncOverlayPrimitiveHandle,
   useTitleRegistry,
-  type InlineTriggerRegistry,
-  type ResponsiveAdaptedOverlayRootProps,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
@@ -547,42 +544,6 @@ describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygien
     expect(html).toContain('data-has-title="false"')
     expect(html).toContain('data-title-id="none"')
     expect(html).toContain('data-has-adapter="true"')
-  })
-
-  it("omits dead inlineTriggerIdsRef from InlineTriggerRegistry and drawerRestProps/sheetRestProps from ResponsiveAdaptedOverlayRootProps", () => {
-    function InlineRegistryProbe() {
-      const registry = useInlineTriggerRegistry()
-      const keys = Object.keys(registry).sort().join(",")
-      return (
-        <output
-          data-count={String(registry.inlineTriggerIds.length)}
-          data-keys={keys}
-        />
-      )
-    }
-
-    const html = renderToString(<InlineRegistryProbe />)
-    expect(html).toContain('data-count="0"')
-    expect(html).toContain('data-keys="inlineTriggerIds,registerInlineTrigger"')
-    expect(html).not.toContain("inlineTriggerIdsRef")
-
-    // Compile-time assertions that dead keys are removed from public interfaces
-    type HasInlineRef =
-      "inlineTriggerIdsRef" extends keyof InlineTriggerRegistry ? true : false
-    type HasDrawerRest =
-      "drawerRestProps" extends keyof ResponsiveAdaptedOverlayRootProps
-        ? true
-        : false
-    type HasSheetRest =
-      "sheetRestProps" extends keyof ResponsiveAdaptedOverlayRootProps
-        ? true
-        : false
-    const assertions: readonly [HasInlineRef, HasDrawerRest, HasSheetRest] = [
-      false,
-      false,
-      false,
-    ]
-    expect(assertions).toEqual([false, false, false])
   })
 })
 

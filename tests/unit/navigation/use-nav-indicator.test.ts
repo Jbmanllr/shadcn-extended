@@ -2,20 +2,11 @@ import { createElement, useRef, useSyncExternalStore } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import {
-  IDLE_NAV_INDICATOR_STATE as HOOK_IDLE_STATE,
-  NAV_INDICATOR_ELEMENT_CLASS as HOOK_ELEMENT_CLASS,
-  NAV_INDICATOR_PSEUDO_CLASS as HOOK_PSEUDO_CLASS,
-  NAV_INDICATOR_TRIGGER_RESET_CLASS as HOOK_TRIGGER_RESET_CLASS,
-  useNavIndicator,
-} from "@/hooks/use-nav-indicator"
+import { useNavIndicator } from "@/hooks/use-nav-indicator"
 import {
   createNavIndicatorController,
   IDLE_NAV_INDICATOR_STATE,
   measureNavIndicatorRect,
-  NAV_INDICATOR_ELEMENT_CLASS,
-  NAV_INDICATOR_PSEUDO_CLASS,
-  NAV_INDICATOR_TRIGGER_RESET_CLASS,
   resolveNavIndicatorTarget,
   type MeasurableRect,
   type NavIndicatorState,
@@ -504,29 +495,6 @@ describe("nav-indicator-engine priority state machine", () => {
   })
 })
 
-describe("nav-indicator-engine shared Tailwind class constants", () => {
-  it("uses physical left-0/top-0, translate3d, explicit width/height, instant opacity transition, and reduced-motion reset without scaleX/scaleY", () => {
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("before:top-0")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("before:left-0")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("translate3d(")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("--nav-indicator-w")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("--nav-indicator-h")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("data-[indicator-visible]")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("data-[indicator-instant]")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("motion-reduce:")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).not.toContain("scaleX")
-    expect(NAV_INDICATOR_PSEUDO_CLASS).not.toContain("scaleY")
-
-    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
-      "navigation-menu-trigger",
-    )
-    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain("navigation-menu-link")
-    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
-      "responsive-header-nav-link",
-    )
-  })
-})
-
 describe("createNavIndicatorController", () => {
   it("applies data-indicator-instant on first appearance, clears after double rAF, transitions smoothly on retarget, and holds CSS vars on fade-out", () => {
     const env = installFakeDomEnvironment()
@@ -854,17 +822,8 @@ describe("useNavIndicator SSR", () => {
     )
   }
 
-  it("produces deterministic idle SSR output and re-exports shared constants", () => {
+  it("produces deterministic idle SSR output", () => {
     expect(typeof window).toBe("undefined")
-    expect(HOOK_IDLE_STATE).toBe(IDLE_NAV_INDICATOR_STATE)
-    expect(HOOK_PSEUDO_CLASS).toBe(NAV_INDICATOR_PSEUDO_CLASS)
-    expect(HOOK_ELEMENT_CLASS).toBe(NAV_INDICATOR_ELEMENT_CLASS)
-    expect(HOOK_TRIGGER_RESET_CLASS).toBe(NAV_INDICATOR_TRIGGER_RESET_CLASS)
-    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain("w-(--nav-indicator-w,0px)")
-    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain("h-(--nav-indicator-h,0px)")
-    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("transition-all")
-    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("scaleX")
-    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("scaleY")
 
     const htmlA = renderToString(createElement(SsrProbe))
     const htmlB = renderToString(createElement(SsrProbe))

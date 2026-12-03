@@ -73,7 +73,6 @@ export {
   type ResponsiveNavigationMenuSurface,
   type NavigationPresentation,
   type ResponsiveNavigationMenuChangeEventDetails,
-  type ResponsiveNavigationMenuContextValue,
   type NavigationRenderProp,
   type ResponsiveNavigationMenuRootState,
   type NavigationRootRenderProp,
@@ -666,28 +665,10 @@ function NavigationDrilldownContent({
   )
 }
 
-/**
- * Explicit tree-shakable drill-down root sharing 100% of child parts with
- * `ResponsiveNavigationMenu`. Renders React-tree-nested host Drawers on Drawer
- * and Tier 1 single-portal `ActionSheetDrilldownProvider` on Sheet.
- */
-export function ResponsiveNavigationMenuDrilldown<
+function TopLevelNavigationMenuDrilldown<
   TBreakpoint extends string = Breakpoint,
 >(props: ResponsiveNavigationMenuProps<TBreakpoint>) {
-  const parentStatic = use(ResponsiveNavigationMenuStaticContext)
-  const parentState = use(ResponsiveNavigationMenuStateContext)
   const controller = useActionSheetDrilldownController()
-  const isNestedInAccordion =
-    parentStatic !== null && parentStatic.presentation === "accordion"
-  const warnDrilldownInAccordion = parentStatic?.warnDrilldownInAccordion
-
-  useEffect(() => {
-    if (!isNestedInAccordion || warnDrilldownInAccordion === undefined) {
-      return
-    }
-    warnDrilldownInAccordion()
-  }, [isNestedInAccordion, warnDrilldownInAccordion])
-
   const strategy = useMemo<NavigationDrilldownStrategy>(
     () => ({
       controller,
@@ -699,6 +680,31 @@ export function ResponsiveNavigationMenuDrilldown<
     [controller],
   )
 
+  return (
+    <TopLevelNavigationMenuRoot
+      {...props}
+      presentation="drilldown"
+      drilldown={strategy}
+    />
+  )
+}
+
+export function ResponsiveNavigationMenuDrilldown<
+  TBreakpoint extends string = Breakpoint,
+>(props: ResponsiveNavigationMenuProps<TBreakpoint>) {
+  const parentStatic = use(ResponsiveNavigationMenuStaticContext)
+  const parentState = use(ResponsiveNavigationMenuStateContext)
+  const isNestedInAccordion =
+    parentStatic !== null && parentStatic.presentation === "accordion"
+  const warnDrilldownInAccordion = parentStatic?.warnDrilldownInAccordion
+
+  useEffect(() => {
+    if (!isNestedInAccordion || warnDrilldownInAccordion === undefined) {
+      return
+    }
+    warnDrilldownInAccordion()
+  }, [isNestedInAccordion, warnDrilldownInAccordion])
+
   if (parentStatic !== null && parentState !== null) {
     return (
       <NestedNavigationMenuRoot
@@ -709,11 +715,5 @@ export function ResponsiveNavigationMenuDrilldown<
     )
   }
 
-  return (
-    <TopLevelNavigationMenuRoot
-      {...props}
-      presentation="drilldown"
-      drilldown={strategy}
-    />
-  )
+  return <TopLevelNavigationMenuDrilldown {...props} />
 }

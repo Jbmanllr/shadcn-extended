@@ -2,10 +2,11 @@ import fs from "node:fs"
 import path from "node:path"
 
 import {
+  ALLOWED_REACT_PACKAGES,
   extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
-  INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
+  normalizeRegistryDependencyName,
 } from "./registry-scan.mjs"
 
 export const ICON_LIBRARY_PACKAGES = [
@@ -123,8 +124,6 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
-const ALLOWED_REACT_PACKAGES = ["react", "react-dom"]
-
 function isInternalAliasOrRelativeSpecifier(specifier) {
   return (
     specifier.startsWith("@/") ||
@@ -212,33 +211,6 @@ const ALL_CAPABILITY_ISOLATION_RULES = {
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-function normalizeRegistryDependencyName(dep) {
-  if (typeof dep !== "string") {
-    return ""
-  }
-  let normalized = dep.trim()
-  if (normalized.startsWith(INTERNAL_GITHUB_PREFIX)) {
-    normalized = normalized.slice(INTERNAL_GITHUB_PREFIX.length)
-  } else if (
-    normalized.startsWith("http://") ||
-    normalized.startsWith("https://")
-  ) {
-    try {
-      const parsed = new URL(normalized)
-      normalized = path.posix.basename(parsed.pathname)
-    } catch {
-      // Keep original string if malformed URL.
-    }
-  } else if (normalized.includes("/")) {
-    normalized = path.posix.basename(normalized)
-  }
-
-  if (normalized.endsWith(".json")) {
-    normalized = normalized.slice(0, -".json".length)
-  }
-  return normalized
-}
-
 function collectItemSourceSpecifiers(item, rootDir) {
   const specifiers = new Set()
   for (const file of item.files ?? []) {
@@ -281,17 +253,6 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
     }
   }
 
-  for (const depField of ["dependencies", "devDependencies"]) {
-    for (const dep of rootItem[depField] ?? []) {
-      directDependencies.add(dep)
-      transitiveDependencies.add(dep)
-    }
-  }
-  for (const spec of collectItemSourceSpecifiers(rootItem, rootDir)) {
-    directDependencies.add(spec)
-    transitiveDependencies.add(spec)
-  }
-
   const queue = [itemName]
   visitedInternal.add(itemName)
 
@@ -302,12 +263,19 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
       continue
     }
 
+    const isRoot = currentName === itemName
     for (const depField of ["dependencies", "devDependencies"]) {
       for (const dep of currentItem[depField] ?? []) {
+        if (isRoot) {
+          directDependencies.add(dep)
+        }
         transitiveDependencies.add(dep)
       }
     }
     for (const spec of collectItemSourceSpecifiers(currentItem, rootDir)) {
+      if (isRoot) {
+        directDependencies.add(spec)
+      }
       transitiveDependencies.add(spec)
     }
 

@@ -264,12 +264,10 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
 
     // Resolve the active (non-aborted) initial StrictMode mount request
     const initialRequests = deferredByQuery.get("") ?? []
-    expect(initialRequests.length).toBeGreaterThanOrEqual(1)
-    // First StrictMode probe should have been aborted
-    if (signals.length >= 2) {
-      expect(signals[0]?.aborted).toBe(true)
-      initialRequests[0]?.reject(new DOMException("Aborted", "AbortError"))
-    }
+    expect(initialRequests.length).toBeGreaterThanOrEqual(2)
+    expect(signals.length).toBeGreaterThanOrEqual(2)
+    expect(signals[0]?.aborted).toBe(true)
+    initialRequests[0]?.reject(new DOMException("Aborted", "AbortError"))
     initialRequests.at(-1)?.resolve({ items: [makeOption("init")] })
     await expect.element(root).toHaveAttribute("data-items", "init")
 

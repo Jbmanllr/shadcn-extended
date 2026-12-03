@@ -19,8 +19,6 @@ import {
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
   hasVerticalDrawerInTable,
   isDevEnvironment,
   isVerticalEdge,
@@ -31,8 +29,8 @@ import {
   useIsomorphicLayoutEffect,
   useNativeOverlayLifecycle,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type DrawerSnapPointsConfig,
   type OverlayPrimitiveHandleLike,
   type ResponsiveDrawerOptions,
@@ -571,9 +569,6 @@ export function ResponsiveInspector<
           focusInsideContentRef.current
         focusWasInsideOnCloseRef.current = currentlyInside
         focusInsideContentRef.current = false
-        if (!latest.isSnapPointControlled) {
-          setUncontrolledSnapPoint(latest.initialSnapPoint)
-        }
         if (latest.surface === "panel" && currentlyInside) {
           restorePanelTriggerFocus(true)
         }
@@ -726,22 +721,13 @@ export function ResponsiveInspector<
     [],
   )
 
-  const drawerHandle = getDrawerPrimitiveHandle(
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
     handle,
-    resolved.surface === "drawer",
-  )
-
-  const sheetHandle = getSheetPrimitiveHandle(
-    handle,
-    resolved.surface === "sheet",
-  )
-
-  const activePrimitiveHandle: OverlayPrimitiveHandleLike<Payload> | null =
-    resolved.surface === "panel"
-      ? panelPrimitiveHandle
-      : (drawerHandle ?? sheetHandle ?? null)
-
-  useSyncOverlayPrimitiveHandle(handleBridge, activePrimitiveHandle)
+    bridge: handleBridge,
+    surface: resolved.surface,
+    nativeHandle:
+      resolved.surface === "panel" ? panelPrimitiveHandle : undefined,
+  })
 
   useIsomorphicLayoutEffect(() => {
     latestRef.current = {

@@ -824,9 +824,6 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     expect(
       fileTrigger.element().getBoundingClientRect().height,
     ).toBeGreaterThanOrEqual(44)
-    expect(
-      fileTrigger.element().classList.contains("pointer-coarse:min-h-11"),
-    ).toBe(true)
     await fileTrigger.click()
 
     const newTabItem = page.getByRole("menuitem", { name: /New Tab/ })
@@ -834,9 +831,6 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     await expect
       .poll(() => newTabItem.element().getBoundingClientRect().height)
       .toBeGreaterThanOrEqual(44)
-    expect(
-      newTabItem.element().classList.contains("pointer-coarse:min-h-11"),
-    ).toBe(true)
     const autoSaveItem = page.getByRole("menuitemcheckbox", {
       name: "Auto Save",
     })
@@ -847,9 +841,6 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       '[data-slot="menubar-shortcut"]',
     )
     expect(menubarShortcut).not.toBeNull()
-    expect(
-      menubarShortcut!.classList.contains("[@media(any-hover:none)]:hidden"),
-    ).toBe(true)
     expect(getComputedStyle(menubarShortcut!).display).toBe("none")
 
     // 2. Hybrid touch + hover (any-hover: hover, e.g. iPad + Magic Keyboard) on "menubar" -> Shortcut VISIBLE!
@@ -862,10 +853,6 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     await nextFrames(2)
     expect(window.matchMedia("(any-hover: hover)").matches).toBe(true)
     expect(getComputedStyle(menubarShortcut!).display).not.toBe("none")
-    // Rows retain pointer-coarse:min-h-11 class (not gated on any-hover) so coarse+hover hardware gets >=44px rows alongside visible shortcuts
-    expect(
-      newTabItem.element().classList.contains("pointer-coarse:min-h-11"),
-    ).toBe(true)
     await pureTouchMenubarView.unmount()
 
     // 3. Sheet Surface: pure touch hides Shortcut, hybrid keeps Shortcut visible, rows >= 44px

@@ -107,10 +107,6 @@ function isKnownBreakpoint(
   return tier === "base" || Object.hasOwn(breakpoints, tier)
 }
 
-/**
- * Emits a deduplicated development-only `console.warn` backed by a bounded
- * FIFO `Set<string>` so runtime warnings never spam or leak unbounded memory.
- */
 export function warnDevOnce(
   cache: Set<string>,
   key: string,
@@ -164,11 +160,6 @@ function warnUnknownBreakpointsInInput(
   }
 }
 
-/**
- * Emits deduplicated dev-only warnings when `defaultResponsive` or
- * `ssrBreakpoint` references a Breakpoint tier absent from `config.breakpoints`
- * (excluding `"base"`).
- */
 export function warnUnknownResponsiveConfig(
   config: ResponsiveConfig<Readonly<Record<string, string>>>,
 ): void {
@@ -308,11 +299,6 @@ export function isEdgeDirection(value: unknown): value is EdgeDirection {
   )
 }
 
-/**
- * Normalizes any resolved Surface name (including concrete Native Surface
- * literals such as `"popover"`, `"dialog"`, `"combobox"`, `"select"`, or
- * `"bar"`) into the canonical 3-way surface kind (`"native" | "drawer" | "sheet"`).
- */
 export function normalizeSurfaceKind(surface: string): SurfaceKind {
   if (surface === "drawer") {
     return "drawer"
@@ -321,6 +307,14 @@ export function normalizeSurfaceKind(surface: string): SurfaceKind {
     return "sheet"
   }
   return "native"
+}
+
+export function resolveSurfaceEdge(
+  surface: "drawer" | "sheet",
+  edge: EdgeDirection | undefined,
+  defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,
+): EdgeDirection {
+  return edge ?? (surface === "drawer" ? defaultEdge.drawer : defaultEdge.sheet)
 }
 
 const ADAPTED_SURFACE_VARIANTS: Readonly<
@@ -367,11 +361,6 @@ const ADAPTED_SURFACE_VARIANTS: Readonly<
   } as const),
 })
 
-/**
- * Resolves an adapted `"drawer" | "sheet"` `SurfaceEntry` to a referentially
- * stable frozen `ResolvedSurfaceVariant` using `defaultEdge` when no explicit
- * edge is provided.
- */
 export function resolveAdaptedSurfaceVariant(
   entry: SurfaceEntry<"drawer" | "sheet">,
   defaultEdge: ResponsiveConfig["defaultEdge"] = responsiveConfig.defaultEdge,

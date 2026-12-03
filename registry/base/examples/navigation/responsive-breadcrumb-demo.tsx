@@ -39,8 +39,11 @@ function DemoRouterLink({
   ...props
 }: DemoRouterLinkProps) {
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault()
     onClick?.(event)
+    if (event.defaultPrevented) {
+      return
+    }
+    event.preventDefault()
     onNavigate?.(to)
   }
 

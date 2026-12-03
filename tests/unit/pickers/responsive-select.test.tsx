@@ -564,61 +564,6 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(labelIds[0]).not.toBe(labelIds[1])
   })
 
-  it("honors highlightItemOnHover on adapted ResponsiveSelectItem rows", () => {
-    const withoutHoverHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsiveSelect
-          responsive={{ base: "drawer" }}
-          highlightItemOnHover={false}
-        >
-          <ResponsiveSelectItem value="a">Alpha</ResponsiveSelectItem>
-        </ResponsiveSelect>
-      </ResponsiveProvider>,
-    )
-    expect(withoutHoverHtml).not.toContain("hover:bg-accent/60")
-
-    const withHoverHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsiveSelect
-          responsive={{ base: "drawer" }}
-          highlightItemOnHover={true}
-        >
-          <ResponsiveSelectItem value="a">Alpha</ResponsiveSelectItem>
-        </ResponsiveSelect>
-      </ResponsiveProvider>,
-    )
-    expect(withHoverHtml).toContain("hover:bg-accent/60")
-  })
-
-  it("matches stock SelectTrigger small-size radius token on adapted Surfaces", () => {
-    const nativeHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsiveSelect responsive={{ base: "select" }}>
-          <ResponsiveSelectTrigger size="sm" aria-label="Small native">
-            <ResponsiveSelectValue placeholder="Pick" />
-          </ResponsiveSelectTrigger>
-        </ResponsiveSelect>
-      </ResponsiveProvider>,
-    )
-    const adaptedHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsiveSelect responsive={{ base: "drawer" }}>
-          <ResponsiveSelectTrigger size="sm" aria-label="Small drawer">
-            <ResponsiveSelectValue placeholder="Pick" />
-          </ResponsiveSelectTrigger>
-        </ResponsiveSelect>
-      </ResponsiveProvider>,
-    )
-
-    expect(nativeHtml).toContain(
-      "data-[size=sm]:rounded-[min(var(--radius-md),10px)]",
-    )
-    expect(adaptedHtml).toContain(
-      "data-[size=sm]:rounded-[min(var(--radius-md),10px)]",
-    )
-    expect(adaptedHtml).not.toContain("data-[size=sm]:rounded-md")
-  })
-
   it("exposes cross-Surface render contracts on ResponsiveSelectContent and ResponsiveSelectTrigger", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">

@@ -902,10 +902,15 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
     const drawerFooter = document.querySelector<HTMLElement>(
       '[data-slot="selection-commit-footer"]',
     )!
+    const baseFooterPadding = Number.parseFloat(
+      getComputedStyle(drawerFooter).paddingBottom,
+    )
     drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
     await nextFrames(2)
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+    expect(
+      Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
+    ).toBeCloseTo(baseFooterPadding + 160, 1)
 
     // Modify staged draft and press Escape while consumer vetoes close:
     // Drawer stays open and dirty draft is neither discarded nor committed
@@ -941,7 +946,6 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
       '[data-slot="responsive-popover-inner"]',
     )!
     expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
-    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
     expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
 
     const sheetAxe = await runAxe()

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 
 import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
 
-import { navigationMenuTriggerStyle as hostNavigationMenuTriggerStyle } from "@/components/ui/navigation-menu"
 import {
   ResponsiveNavigationMenu,
   ResponsiveNavigationMenuContent,
@@ -20,7 +19,6 @@ import {
   ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
-  navigationMenuTriggerStyle,
 } from "@/components/ui/responsive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
@@ -253,12 +251,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     expect(html).not.toMatch(/\bsheetprops=/i)
   })
 
-  it("re-exports navigationMenuTriggerStyle and wires Root render, Trigger nativeButton, and Content keepMounted on Native Surface SSR", () => {
-    expect(navigationMenuTriggerStyle).toBe(hostNavigationMenuTriggerStyle)
-    expect(navigationMenuTriggerStyle()).toContain(
-      "group/navigation-menu-trigger",
-    )
-
+  it("wires Root render, Trigger nativeButton, and Content keepMounted on Native Surface SSR", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
         <ResponsiveNavigationMenu

@@ -224,9 +224,7 @@ describe("ResponsiveMenubar SSR", () => {
       </ResponsiveProvider>,
     )
 
-    expect(mobileHtml).toContain("h-9")
     expect(mobileHtml).toContain("min-h-11")
-    expect(mobileHtml).not.toContain("h-7")
     expect(mobileHtml).toContain('disabled=""')
 
     const labelledByHtml = renderToString(

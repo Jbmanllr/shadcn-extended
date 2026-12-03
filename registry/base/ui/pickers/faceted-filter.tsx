@@ -82,6 +82,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import {
   extractFacetLeafItems,
+  findCyclicTypeaheadMatchIndex,
   scheduleFacetSyncFrames,
   useIsomorphicLayoutEffect,
   type FacetedFilterContextValue,
@@ -359,6 +360,36 @@ export type FacetedFilterInlineProps<
   | FacetedFilterInlineMultipleProps<TItem>
   | FacetedFilterInlineSingleProps<TItem>
 
+type FacetedFilterModeChangeProps =
+  | {
+      readonly selectionMode: "single"
+      readonly onValueChange?: ((value: string | null) => void) | undefined
+    }
+  | {
+      readonly selectionMode?: "multiple" | undefined
+      readonly onValueChange?: ((value: string[]) => void) | undefined
+    }
+
+function useFacetedFilterModeValueChange(props: FacetedFilterModeChangeProps) {
+  const selectionMode: FacetedFilterSelectionMode =
+    props.selectionMode ?? "multiple"
+  const singleOnValueChange =
+    props.selectionMode === "single" ? props.onValueChange : undefined
+  const multipleOnValueChange =
+    props.selectionMode === "single" ? undefined : props.onValueChange
+
+  return useCallback(
+    (nextValues: string[]) => {
+      if (selectionMode === "single") {
+        singleOnValueChange?.(nextValues[0] ?? null)
+      } else {
+        multipleOnValueChange?.(nextValues)
+      }
+    },
+    [multipleOnValueChange, selectionMode, singleOnValueChange],
+  )
+}
+
 /**
  * Standalone, non-responsive Popover faceted filter built on host `Popover`
  * and `<Combobox.Root multiple inline open>` with zero responsive/Drawer/Sheet/
@@ -411,21 +442,7 @@ export function FacetedFilter<
     }
   }, [effectiveActionsRef, isOpenControlled])
 
-  const singleOnValueChange =
-    props.selectionMode === "single" ? props.onValueChange : undefined
-  const multipleOnValueChange =
-    props.selectionMode === "single" ? undefined : props.onValueChange
-
-  const handleCoreValueChange = useCallback(
-    (nextValues: string[]) => {
-      if (selectionMode === "single") {
-        singleOnValueChange?.(nextValues[0] ?? null)
-      } else {
-        multipleOnValueChange?.(nextValues)
-      }
-    },
-    [multipleOnValueChange, selectionMode, singleOnValueChange],
-  )
+  const handleCoreValueChange = useFacetedFilterModeValueChange(props)
 
   const adapter = useMemo<FacetedFilterAdapter>(
     () => ({
@@ -583,21 +600,7 @@ export function FacetedFilterInline<
   const selectionMode: FacetedFilterSelectionMode =
     modeProps.selectionMode ?? "multiple"
 
-  const singleOnValueChange =
-    modeProps.selectionMode === "single" ? modeProps.onValueChange : undefined
-  const multipleOnValueChange =
-    modeProps.selectionMode === "single" ? undefined : modeProps.onValueChange
-
-  const handleCoreValueChange = useCallback(
-    (nextValues: string[]) => {
-      if (selectionMode === "single") {
-        singleOnValueChange?.(nextValues[0] ?? null)
-      } else {
-        multipleOnValueChange?.(nextValues)
-      }
-    },
-    [multipleOnValueChange, selectionMode, singleOnValueChange],
-  )
+  const handleCoreValueChange = useFacetedFilterModeValueChange(modeProps)
 
   const adapter = useMemo<FacetedFilterAdapter>(
     () => ({
@@ -1298,14 +1301,12 @@ export function useFacetedFilterVirtualSync<
     }
   }, [])
 
-  // 1. Register virtual scroller for post-Load-more scroll to firstNewIndex.
   useEffect(() => {
     return bridge.registerVirtualScroller((leafIndex, align) => {
       scrollToIndexRef.current(leafIndex, align)
     })
   }, [bridge])
 
-  // 2. Keyboard/"none" onItemHighlighted -> microtask scrollToIndex (never on pointer hover).
   useEffect(() => {
     let active = true
     const unsubscribe = registerHighlightListener(
@@ -1337,7 +1338,6 @@ export function useFacetedFilterVirtualSync<
     }
   }, [registerHighlightListener])
 
-  // 3. Query-change scrollTop = 0 reset.
   const prevInputValueRef = useRef(state.inputValue)
   useEffect(() => {
     if (prevInputValueRef.current === state.inputValue) {
@@ -1351,7 +1351,6 @@ export function useFacetedFilterVirtualSync<
     }
   }, [bridge, state.inputValue])
 
-  // 4. PageDown/PageUp (and empty-input Home/End) without scrolling the host page.
   useEffect(() => {
     return bridge.registerVirtualKeyDown((event, source) => {
       if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -1415,7 +1414,6 @@ export function useFacetedFilterVirtualSync<
     })
   }, [bridge, jumpToLeafIndex])
 
-  // 5. Searchless virtualized typeahead scanning all in-memory filtered items.
   useEffect(() => {
     return bridge.registerSearchlessTypeahead((query) => {
       const items = leafItemsRef.current
@@ -1423,23 +1421,13 @@ export function useFacetedFilterVirtualSync<
         return true
       }
       const currentIndex = bridge.getActiveIndex()
-      const startIndex =
-        query.length === 1 && currentIndex >= 0
-          ? (currentIndex + 1) % items.length
-          : Math.max(0, currentIndex)
-
-      let matchIndex = -1
-      for (let offset = 0; offset < items.length; offset += 1) {
-        const candidateIndex = (startIndex + offset) % items.length
-        const candidate = items[candidateIndex]
-        if (
-          candidate !== undefined &&
-          collatorFilter.startsWith(candidate.label, query)
-        ) {
-          matchIndex = candidateIndex
-          break
-        }
-      }
+      const matchIndex = findCyclicTypeaheadMatchIndex(
+        items,
+        currentIndex,
+        query,
+        (candidate) => candidate.label,
+        (label, prefix) => collatorFilter.startsWith(label, prefix),
+      )
 
       if (matchIndex !== -1) {
         jumpToLeafIndex(matchIndex, "auto", "keyboard")
@@ -1448,7 +1436,6 @@ export function useFacetedFilterVirtualSync<
     })
   }, [bridge, collatorFilter, jumpToLeafIndex])
 
-  // 6. Report virtual window for virtualized mode="infinite" threshold triggers.
   useIsomorphicLayoutEffect(() => {
     if (lastRenderedLeafIndex === undefined) {
       return

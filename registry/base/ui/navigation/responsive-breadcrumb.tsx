@@ -181,18 +181,11 @@ export function ResponsiveBreadcrumbMenu<
   ...props
 }: ResponsiveBreadcrumbMenuProps<Payload, TBreakpoint>) {
   const breadcrumbContext = use(ResponsiveBreadcrumbContext)
-
-  if (responsive !== undefined) {
-    return (
-      <ResponsiveDropdownMenu responsive={responsive} {...props}>
-        {children}
-      </ResponsiveDropdownMenu>
-    )
-  }
+  const effectiveResponsive = responsive ?? breadcrumbContext.responsive
 
   return (
     <ResponsiveDropdownMenu<Payload, string>
-      responsive={breadcrumbContext.responsive}
+      responsive={effectiveResponsive}
       {...props}
     >
       {children}

@@ -5,19 +5,18 @@ import { fileURLToPath } from "node:url"
 
 import {
   INTERNAL_GITHUB_PREFIX,
+  REGISTRY_BASE_DIR,
   ROOT_DIR,
+  ROOT_REGISTRY_PATH,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
-const rootDir = ROOT_DIR
-const registryBaseDir = path.join(rootDir, "registry", "base")
-const rootRegistryPath = path.join(rootDir, "registry.json")
 const CATEGORY_ORDER = ["lib", "hooks", "ui", "examples"]
 
 export function discoverManifestPaths() {
   const manifestPaths = []
   for (const category of CATEGORY_ORDER) {
-    const categoryDir = path.join(registryBaseDir, category)
+    const categoryDir = path.join(REGISTRY_BASE_DIR, category)
     if (!fs.existsSync(categoryDir)) {
       continue
     }
@@ -96,7 +95,10 @@ function rewriteItemRegistryDependencies(target, prefix) {
   const next = target.registryDependencies.map((dep) =>
     rewriteDependency(dep, prefix),
   )
-  if (JSON.stringify(next) === JSON.stringify(target.registryDependencies)) {
+  if (
+    next.length === target.registryDependencies.length &&
+    next.every((dep, idx) => dep === target.registryDependencies[idx])
+  ) {
     return false
   }
   target.registryDependencies = next
@@ -133,14 +135,14 @@ function rewriteBuiltOutput(outputDir, prefix) {
 
 function parseArgs(argv) {
   let syncOnly = false
-  let outputDir = path.join(rootDir, "public", "r")
+  let outputDir = path.join(ROOT_DIR, "public", "r")
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === "--sync-only") {
       syncOnly = true
     } else if (arg === "--output" && argv[i + 1]) {
-      outputDir = path.resolve(rootDir, argv[i + 1])
+      outputDir = path.resolve(ROOT_DIR, argv[i + 1])
       i += 1
     }
   }
@@ -152,7 +154,7 @@ function main() {
   const { syncOnly, outputDir } = parseArgs(process.argv.slice(2))
   const registryObj = assembleRegistryObject()
   const serialized = serializeRegistry(registryObj)
-  fs.writeFileSync(rootRegistryPath, serialized, "utf8")
+  fs.writeFileSync(ROOT_REGISTRY_PATH, serialized, "utf8")
 
   if (syncOnly) {
     return
@@ -163,7 +165,7 @@ function main() {
     "pnpm",
     ["exec", "shadcn", "build", "./registry.json", "--output", outputDir],
     {
-      cwd: rootDir,
+      cwd: ROOT_DIR,
       stdio: "inherit",
     },
   )

@@ -9,7 +9,6 @@ import {
   ResponsiveNavigationMenuLink,
   ResponsiveNavigationMenuList,
   ResponsiveNavigationMenuMobileTrigger,
-  ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
@@ -116,60 +115,6 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator SSR", () =
     }
   })
 
-  it("renders cleanly with explicit ResponsiveNavigationMenuPositioner inside a fixed HeaderRetractionLockContext", () => {
-    const controller = createHeaderRetractionLockController({
-      positionMethod: "fixed",
-    })
-
-    const inheritedHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <HeaderRetractionLockContext value={controller}>
-          <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-            <ResponsiveNavigationMenuList>
-              <ResponsiveNavigationMenuItem value="products">
-                <ResponsiveNavigationMenuTrigger>
-                  Products
-                </ResponsiveNavigationMenuTrigger>
-                <ResponsiveNavigationMenuContent>
-                  <ResponsiveNavigationMenuLink href="#analytics">
-                    Analytics
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuContent>
-              </ResponsiveNavigationMenuItem>
-            </ResponsiveNavigationMenuList>
-            <ResponsiveNavigationMenuPositioner />
-          </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
-      </ResponsiveProvider>,
-    )
-
-    const overrideHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
-        <HeaderRetractionLockContext value={controller}>
-          <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
-            <ResponsiveNavigationMenuList>
-              <ResponsiveNavigationMenuItem value="products">
-                <ResponsiveNavigationMenuTrigger>
-                  Products
-                </ResponsiveNavigationMenuTrigger>
-                <ResponsiveNavigationMenuContent>
-                  <ResponsiveNavigationMenuLink href="#analytics">
-                    Analytics
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuContent>
-              </ResponsiveNavigationMenuItem>
-            </ResponsiveNavigationMenuList>
-            <ResponsiveNavigationMenuPositioner positionMethod="absolute" />
-          </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
-      </ResponsiveProvider>,
-    )
-
-    expect(inheritedHtml).toContain('data-slot="navigation-menu"')
-    expect(overrideHtml).toContain('data-slot="navigation-menu"')
-    expect(controller.isLocked()).toBe(false)
-  })
-
   it("preserves explicit aria-current values when active is true on the Native Surface", () => {
     const html = renderToString(
       <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
@@ -274,41 +219,5 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator SSR", () =
     expect(nativeHtml).not.toMatch(/\bonindicatorchange=/i)
     expect(nativeHtml).not.toContain("data-indicator-visible")
     expect(nativeHtml).not.toContain("data-indicator-instant")
-
-    for (const ssrBreakpoint of ["base", "sm"] as const) {
-      for (const Root of [
-        ResponsiveNavigationMenu,
-        ResponsiveNavigationMenuDrilldown,
-      ]) {
-        const adaptedHtml = renderToString(
-          <ResponsiveProvider
-            ssrBreakpoint={ssrBreakpoint}
-            ssrInputCapability="fine"
-          >
-            <Root responsive={THREE_WAY_RESPONSIVE}>
-              <ResponsiveNavigationMenuMobileTrigger>
-                Open Nav
-              </ResponsiveNavigationMenuMobileTrigger>
-              <ResponsiveNavigationMenuList
-                indicator
-                indicatorActivePolicy="rest"
-                onIndicatorChange={onIndicatorChange}
-              >
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink href="#pricing">
-                    Pricing
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-              </ResponsiveNavigationMenuList>
-            </Root>
-          </ResponsiveProvider>,
-        )
-
-        expect(adaptedHtml).not.toContain("before:w-(--nav-indicator-w,0px)")
-        expect(adaptedHtml).not.toMatch(/\bindicator(?:=|\s|>)/i)
-        expect(adaptedHtml).not.toMatch(/\bindicatoractivepolicy=/i)
-        expect(adaptedHtml).not.toMatch(/\bonindicatorchange=/i)
-      }
-    }
   })
 })

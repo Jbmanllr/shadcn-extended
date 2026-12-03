@@ -410,10 +410,8 @@ export function ResponsiveActionBarOverflow<
               sheetDisablePointerDismissal={sheetProps?.disablePointerDismissal}
               onDrawerOpenChange={handleDrawerOpenChange}
               onSheetOpenChange={handleSheetOpenChange}
-              onDrawerOpenChangeComplete={onOpenChangeComplete}
-              onSheetOpenChangeComplete={onOpenChangeComplete}
-              drawerActionsRef={controller.actionsRef}
-              sheetActionsRef={controller.actionsRef}
+              onOpenChangeComplete={onOpenChangeComplete}
+              actionsRef={controller.actionsRef}
               snapPointsProps={controller.snapPointsProps}
             >
               {children}

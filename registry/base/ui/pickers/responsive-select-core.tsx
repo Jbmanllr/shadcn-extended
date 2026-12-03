@@ -282,17 +282,14 @@ function resolveSingleSelectLabel<Value>(
   itemToStringLabel: ((v: Value) => string) | undefined,
   isItemEqualToValue: ((a: Value, b: Value) => boolean) | undefined,
 ): ReactNode {
-  // Tier 4: itemToStringLabel
   if (itemToStringLabel !== undefined && itemValue != null) {
     return itemToStringLabel(itemValue)
   }
 
-  // Tier 5: explicit object `value.label`
   if (hasLabelProp(itemValue)) {
     return itemValue.label
   }
 
-  // Tier 6: items lookup (`Object.hasOwn` Record or `O(1)` Map-indexed array)
   if (items !== undefined && !Array.isArray(items)) {
     const key = String(itemValue)
     if (Object.hasOwn(items, key)) {
@@ -326,7 +323,6 @@ function resolveSingleSelectLabel<Value>(
     }
   }
 
-  // Tier 7: serialized value fallback
   return stringifySelectLabel(itemValue, itemToStringLabel)
 }
 
@@ -372,17 +368,14 @@ export function resolveSelectValueLabel<Value = unknown>({
     console.warn(MISSING_SELECT_LABEL_WARNING)
   }
 
-  // Tier 1: children render function
   if (typeof children === "function") {
     return children(value)
   }
 
-  // Tier 2: static children
   if (children != null) {
     return children
   }
 
-  // Tier 3: placeholder unless items defines a null-valued option label
   const hasSelected = hasSelectValue(value, multiple, itemToStringValue)
   if (
     !hasSelected &&
@@ -392,7 +385,6 @@ export function resolveSelectValueLabel<Value = unknown>({
     return placeholder
   }
 
-  // Tiers 4–7 (multiple): resolve each item and join with ", "
   if (Array.isArray(value)) {
     if (value.length === 0) {
       return ""
@@ -420,7 +412,6 @@ export function resolveSelectValueLabel<Value = unknown>({
     return nodes
   }
 
-  // Tiers 4–7 (single)
   return resolveSingleSelectLabel(
     value as Value,
     items,

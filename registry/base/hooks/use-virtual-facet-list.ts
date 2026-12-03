@@ -96,17 +96,14 @@ export interface UseVirtualFacetListResult<
   readonly lastRenderedLeafIndex: number
 }
 
-export interface VirtualFacetLayoutOptions {
+interface VirtualFacetLayoutOptions {
   readonly estimateItemHeight?: number | undefined
   readonly estimateGroupHeight?: number | undefined
 }
 
-export interface VirtualFacetLayout {
-  /** Monotonic prefix-sum offsets of length `rowCount + 1` (`offsets[0] = 0`, `offsets[rowCount] = totalSize`). */
+interface VirtualFacetLayout {
   readonly offsets: Float64Array
-  /** Number of rows indexed by `offsets`. */
   readonly rowCount: number
-  /** Total height of all rows in pixels (`offsets[rowCount]`). */
   readonly totalSize: number
 }
 
@@ -129,11 +126,7 @@ function normalizePositiveHeight(
   return value
 }
 
-/**
- * Builds an O(N) prefix-sum offset table for flat or grouped virtual facet rows,
- * supporting uniform or distinct leaf-item and group-header heights.
- */
-export function createVirtualFacetLayout<
+function createVirtualFacetLayout<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(
   model: FacetVirtualModel<TItem>,
@@ -166,21 +159,6 @@ export function createVirtualFacetLayout<
     rowCount,
     totalSize: runningOffset,
   })
-}
-
-export interface VirtualFacetWindowOptions {
-  readonly scrollOffset: number
-  readonly viewportHeight: number
-  readonly overscan?: number | undefined
-}
-
-export interface VirtualFacetWindowResult<
-  TItem extends FacetOption<string> = FacetOption<string>,
-> {
-  readonly virtualRows: readonly VirtualFacetRowEntry<TItem>[]
-  readonly startIndex: number
-  readonly endIndex: number
-  readonly lastRenderedLeafIndex: number
 }
 
 function normalizeOverscan(overscan: number | undefined): number {
@@ -333,52 +311,14 @@ function buildVirtualRowSlice<
   }
 }
 
-/**
- * Computes the visible virtual row slice using O(log N) binary search over the
- * prefix-sum layout with bounded `overscan` and exact `lastRenderedLeafIndex`.
- */
-export function computeVirtualFacetWindow<
-  TItem extends FacetOption<string> = FacetOption<string>,
->(
-  model: FacetVirtualModel<TItem>,
-  layout: VirtualFacetLayout,
-  options: VirtualFacetWindowOptions,
-): VirtualFacetWindowResult<TItem> {
-  const overscan = normalizeOverscan(options.overscan)
-  const { startIndex, endIndex } = computeVisibleRowBounds(
-    layout,
-    options.scrollOffset,
-    options.viewportHeight,
-    overscan,
-  )
-  const { virtualRows, lastRenderedLeafIndex } = buildVirtualRowSlice(
-    model,
-    layout,
-    startIndex,
-    endIndex,
-  )
-
-  return Object.freeze({
-    virtualRows,
-    startIndex,
-    endIndex,
-    lastRenderedLeafIndex,
-  })
-}
-
-export interface ResolveVirtualFacetScrollOptions {
+interface ResolveVirtualFacetScrollOptions {
   readonly leafIndex: number
   readonly align?: VirtualFacetAlign | undefined
   readonly currentScrollOffset: number
   readonly viewportHeight: number
 }
 
-/**
- * Resolves the clamped pixel scroll offset needed to bring `leafIndex` (mapped
- * through `model.leafToRow`) into view according to `align`, or `null` when
- * `leafIndex` is out of bounds.
- */
-export function resolveVirtualFacetScrollOffset<
+function resolveVirtualFacetScrollOffset<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(
   model: FacetVirtualModel<TItem>,

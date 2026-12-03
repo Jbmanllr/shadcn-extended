@@ -17,7 +17,7 @@ import { Separator } from "@/components/ui/separator"
 export type SectionId = "hero" | "features" | "pricing" | "footer"
 export type ScrollContainerChoice = "window" | "custom"
 
-export interface SectionLinkItem {
+interface SectionLinkItem {
   readonly value: SectionId
   readonly label: string
 }
@@ -107,7 +107,7 @@ const PRICING_TIERS = [
   },
 ] as const
 
-export interface PlaygroundPageSectionsProps {
+interface PlaygroundPageSectionsProps {
   readonly heroRef: RefObject<HTMLElement | null>
   readonly pricingRef: RefObject<HTMLElement | null>
   readonly heroBadgeRef: RefObject<HTMLSpanElement | null>

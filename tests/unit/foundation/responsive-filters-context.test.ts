@@ -2,24 +2,16 @@ import { createElement } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
-import * as facetItemsModule from "@/lib/facet-items"
-import * as filtersContextModule from "@/lib/responsive-filters-context"
 import {
-  ResponsiveFilterSliceItemContext,
   ResponsiveFilterSliceItemProvider,
-  ResponsiveFiltersActionsContext,
   ResponsiveFiltersContext,
-  ResponsiveFiltersMetaContext,
   ResponsiveFiltersProvider,
-  ResponsiveFiltersStoreContext,
   areFilterRecordsEqual,
   areFilterSliceValuesEqual,
   countActiveFilters,
   countFilterSlice,
-  createFacetItems,
   createResponsiveFiltersStore,
   deriveEmptyFilters,
-  isFacetItemCollection,
   resolveSliceEmptyValue,
   useOptionalResponsiveFilterSlice,
   useOptionalResponsiveFiltersMeta,
@@ -29,97 +21,11 @@ import {
   useResponsiveFiltersActions,
   useResponsiveFiltersMeta,
   useResponsiveFiltersSelector,
-  type FacetOption,
   type FilterRecord,
   type HubFacetShellProps,
   type ResponsiveFiltersContextValue,
-  type UseResponsiveFilterSliceOptions,
 } from "@/lib/responsive-filters-context"
-import {
-  STAGED_ADAPTED_COMMIT_DEFAULTS,
-  type SelectionCommitContextValue,
-} from "@/components/ui/selection-commit"
-
-const STATUS_OPTIONS: readonly FacetOption<string>[] = [
-  { value: "backlog", label: "Backlog", count: 12 },
-  { value: "todo", label: "Todo", count: 8 },
-  { value: "in-progress", label: "In Progress", count: 5 },
-  { value: "done", label: "Done", count: 21 },
-]
-
-describe("createFacetItems", () => {
-  it("pre-indexes facet items into O(1) Maps with deterministic label fallbacks", () => {
-    const collection = createFacetItems(STATUS_OPTIONS)
-
-    expect(isFacetItemCollection(collection)).toBe(true)
-    expect(isFacetItemCollection(STATUS_OPTIONS)).toBe(false)
-    expect(collection.size).toBe(4)
-    expect(collection.items).toEqual(STATUS_OPTIONS)
-    expect(collection.values).toEqual([
-      "backlog",
-      "todo",
-      "in-progress",
-      "done",
-    ])
-    expect(collection.byValue.get("in-progress")).toEqual(STATUS_OPTIONS[2])
-    expect(collection.labelByValue.get("in-progress")).toBe("In Progress")
-    expect(collection.getItem("todo")).toEqual(STATUS_OPTIONS[1])
-    expect(collection.getItem("unknown")).toBeUndefined()
-    expect(collection.getLabel("backlog")).toBe("Backlog")
-    expect(collection.getLabel("unknown-status")).toBe("unknown-status")
-    expect(collection.has("done")).toBe(true)
-    expect(collection.has("archived")).toBe(false)
-  })
-
-  it("keeps first occurrence on duplicate values and supports custom accessors", () => {
-    const deduped = createFacetItems([
-      { value: "open", label: "Open (Primary)" },
-      { value: "open", label: "Open (Duplicate)" },
-    ])
-    expect(deduped.size).toBe(1)
-    expect(deduped.getLabel("open")).toBe("Open (Primary)")
-
-    interface CustomTag {
-      readonly id: string
-      readonly name: string
-    }
-    const tags: readonly CustomTag[] = [
-      { id: "bug", name: "Bug" },
-      { id: "feat", name: "Feature" },
-    ]
-    const indexed = createFacetItems(tags, {
-      getValue: (tag) => tag.id,
-      getLabel: (tag) => tag.name,
-    })
-    expect(indexed.size).toBe(2)
-    expect(indexed.getLabel("bug")).toBe("Bug")
-    expect(indexed.getItem("feat")).toEqual({
-      value: "feat",
-      label: "Feature",
-    })
-  })
-
-  it("re-exports all shared facet-items runtime helpers directly from @/lib/facet-items", () => {
-    expect(filtersContextModule.createFacetItems).toBe(
-      facetItemsModule.createFacetItems,
-    )
-    expect(filtersContextModule.isFacetItemCollection).toBe(
-      facetItemsModule.isFacetItemCollection,
-    )
-    expect(filtersContextModule.isGroupedFacetItems).toBe(
-      facetItemsModule.isGroupedFacetItems,
-    )
-    expect(filtersContextModule.groupFacetOptions).toBe(
-      facetItemsModule.groupFacetOptions,
-    )
-    expect(filtersContextModule.mergeFacetPages).toBe(
-      facetItemsModule.mergeFacetPages,
-    )
-    expect(filtersContextModule.flattenFacetVirtualRows).toBe(
-      facetItemsModule.flattenFacetVirtualRows,
-    )
-  })
-})
+import type { SelectionCommitContextValue } from "@/components/ui/selection-commit"
 
 describe("areFilterRecordsEqual", () => {
   it("compares records in O(k + n) across arrays, dates, date ranges, scalars, and undefined keys", () => {
@@ -230,32 +136,6 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
     const registerSliceConstraint = vi.fn(() => () => {})
 
     const isEmpty = countActiveFilters(value) === 0
-    const selectionCommit: SelectionCommitContextValue<DemoFilters> = {
-      state: {
-        value,
-        committedValue,
-        resetValue,
-        mode: overrides?.mode ?? STAGED_ADAPTED_COMMIT_DEFAULTS.drawer,
-        isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty,
-        canCommit: true,
-        canClear: !isEmpty,
-        canReset: !areFilterRecordsEqual(value, resetValue),
-      },
-      actions: {
-        select: vi.fn(),
-        commit,
-        clear: clearAll,
-        reset: resetAll,
-        discard: discardAll,
-        cancel,
-      },
-      meta: {
-        activeSurface: overrides?.surface === "bar" ? "native" : "drawer",
-        edge: overrides?.surface === "bar" ? undefined : "bottom",
-      },
-    }
-
     const StubShell = (_props: HubFacetShellProps) => null
 
     const hub: ResponsiveFiltersContextValue<DemoFilters> = {
@@ -292,7 +172,6 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
       },
       meta: {
         HubFacetShell: StubShell,
-        selectionCommit,
         hasHubState: true,
         emptyFilters: { status: [], priority: null },
         resetFilters: resetValue,
@@ -350,17 +229,7 @@ describe("useResponsiveFilterSlice via ResponsiveFiltersProvider", () => {
     expect(slice.state.canCommit).toBe(true)
     expect(slice.state.canClear).toBe(true)
     expect(slice.state.canReset).toBe(true)
-    expect(Object.keys(slice.meta).sort()).toEqual(["activeSurface", "edge"])
     expect(slice.meta).toEqual({ activeSurface: "drawer", edge: "bottom" })
-
-    const invalidSliceOptions: UseResponsiveFilterSliceOptions<
-      readonly string[]
-    > = {
-      emptyValue: [],
-      // @ts-expect-error filter-slice options no longer accept initialFocusRef or popupRef
-      initialFocusRef: { current: null },
-    }
-    expect(invalidSliceOptions.emptyValue).toEqual([])
 
     slice.actions.select(["done"])
     expect(spies.setFilter).toHaveBeenCalledTimes(1)
@@ -545,32 +414,6 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     const emptyFilters: HubModel = { status: [], minScore: null }
     const isEmpty = countActiveFilters(value) === 0
 
-    const selectionCommit: SelectionCommitContextValue<HubModel> = {
-      state: {
-        value,
-        committedValue,
-        resetValue: emptyFilters,
-        mode: "staged",
-        isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty,
-        canCommit: true,
-        canClear: !isEmpty,
-        canReset: !areFilterRecordsEqual(value, emptyFilters),
-      },
-      actions: {
-        select: vi.fn(),
-        commit,
-        clear: clearAll,
-        reset: resetAll,
-        discard: discardAll,
-        cancel,
-      },
-      meta: {
-        activeSurface: "drawer",
-        edge: "bottom",
-      },
-    }
-
     const hub: ResponsiveFiltersContextValue<HubModel> = {
       state: {
         value,
@@ -605,7 +448,6 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
       },
       meta: {
         HubFacetShell: StubShell,
-        selectionCommit,
         hasHubState: true,
         emptyFilters,
         resetFilters: emptyFilters,
@@ -702,15 +544,9 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     expect(actionsMatched).toBe(true)
     expect(metaMatched).toBe(true)
     expect(spies.clearFilter).toHaveBeenCalledWith("minScore", null)
-    expect(ResponsiveFilterSliceItemContext).toBeDefined()
-    expect(ResponsiveFiltersActionsContext).toBeDefined()
-    expect(ResponsiveFiltersMetaContext).toBeDefined()
-    expect(ResponsiveFiltersStoreContext).toBeDefined()
   })
 
-  it("removes createFilterSliceAdapter and legacyHub raw-context fallbacks while keeping ResponsiveFiltersContext strictly for useResponsiveFilters()", () => {
-    expect("createFilterSliceAdapter" in filtersContextModule).toBe(false)
-
+  it("keeps ResponsiveFiltersContext strictly for useResponsiveFilters() without raw-context slice fallbacks", () => {
     const { hub } = makeHub(
       { status: ["todo", "done"], minScore: null },
       { status: ["todo"], minScore: null },

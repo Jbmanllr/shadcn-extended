@@ -28,14 +28,6 @@ import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -49,12 +41,16 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
   isDevEnvironment,
   resolveAndFocusTarget,
   resolveOverlayTriggerSurface,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
@@ -67,8 +63,8 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type OverlayPrimitiveHandleLike,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayContextValue,
@@ -77,14 +73,6 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import {
   useInputCapability,
   type InputCapability,
 } from "@/hooks/use-input-capability"
@@ -92,6 +80,7 @@ import { responsiveConfig } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   resolveAdaptedSurfaceVariant,
+  resolveSurfaceEdge,
   type Breakpoint,
   type EdgeDirection,
   type OverlayModalMode,
@@ -417,13 +406,12 @@ function ResponsiveHoverCardRoot<
           PopoverPrimitive.createHandle(),
         )
       : undefined
-  const drawerHandle = getDrawerPrimitiveHandle(handle, surface === "drawer")
-  const sheetHandle = getSheetPrimitiveHandle(handle, surface === "sheet")
-
-  const activePrimitiveHandle: OverlayPrimitiveHandleLike<Payload> | null =
-    previewCardHandle ?? popoverHandle ?? drawerHandle ?? sheetHandle ?? null
-
-  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle, {
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
+    handle,
+    bridge: primitiveHandleBridge,
+    surface,
+    nativeHandle: (previewCardHandle ?? popoverHandle) as
+      OverlayPrimitiveHandleLike<Payload> | undefined,
     anchored: isAnchoredSurface,
     inlineTriggerIds,
   })
@@ -952,36 +940,18 @@ function HoverCardAdaptedTrigger<Payload>({
     )
   }
 
-  if (activeSurface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedRef}
-        id={effectiveId}
-        handle={getDrawerPrimitiveHandle(handleProp, true)}
-        payload={payload}
-        disabled={disabled}
-        nativeButton={resolvedNativeButton}
-        render={resolvedRender}
-        onClick={resolvedOnClick}
-        data-surface="drawer"
-        data-edge={activeEdge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={activeSurface}
+      edge={activeEdge}
       ref={mergedRef}
       id={effectiveId}
-      handle={getSheetPrimitiveHandle(handleProp, true)}
+      handle={handleProp}
       payload={payload}
       disabled={disabled}
       nativeButton={resolvedNativeButton}
       render={resolvedRender}
       onClick={resolvedOnClick}
-      data-surface="sheet"
-      data-edge={activeEdge}
       {...props}
     />
   )
@@ -1285,21 +1255,10 @@ export function ResponsiveHoverCardHeader({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
+    <ResponsiveAdaptedOverlayHeader
+      surface={surface}
+      edge={edge}
       className={className}
       {...props}
     />
@@ -1308,25 +1267,32 @@ export function ResponsiveHoverCardHeader({
 
 export type ResponsiveHoverCardTitleProps = PopoverPrimitive.Title.Props
 
-function HoverCardNativeTitle({
+function HoverCardNativeText({
+  defaultTagName,
+  dataSlot,
+  baseClassName,
   className,
   style,
   render,
   ref,
   ...props
-}: ResponsiveHoverCardTitleProps) {
+}: ResponsiveHoverCardTitleProps & {
+  readonly defaultTagName: "div" | "p"
+  readonly dataSlot: string
+  readonly baseClassName: string
+}) {
   const resolvedClassName =
     typeof className === "function" ? className({}) : className
   const resolvedStyle = typeof style === "function" ? style({}) : style
 
   return useRender({
-    defaultTagName: "div",
+    defaultTagName,
     render,
     ref,
     props: {
-      "data-slot": "responsive-hover-card-title",
+      "data-slot": dataSlot,
       "data-surface": "hover-card",
-      className: cn("font-medium", resolvedClassName),
+      className: cn(baseClassName, resolvedClassName),
       style: resolvedStyle,
       ...props,
     },
@@ -1339,55 +1305,27 @@ export function ResponsiveHoverCardTitle(props: ResponsiveHoverCardTitleProps) {
   )
 
   if (surface === "hover-card") {
-    return <HoverCardNativeTitle {...props} />
+    return (
+      <HoverCardNativeText
+        defaultTagName="div"
+        dataSlot="responsive-hover-card-title"
+        baseClassName="font-medium"
+        {...props}
+      />
+    )
   }
 
   if (surface === "popover") {
     return <PopoverTitle data-surface="popover" {...props} />
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTitle data-surface="sheet" data-edge={edge ?? "right"} {...props} />
+    <ResponsiveAdaptedOverlayTitle surface={surface} edge={edge} {...props} />
   )
 }
 
 export type ResponsiveHoverCardDescriptionProps =
   PopoverPrimitive.Description.Props
-
-function HoverCardNativeDescription({
-  className,
-  style,
-  render,
-  ref,
-  ...props
-}: ResponsiveHoverCardDescriptionProps) {
-  const resolvedClassName =
-    typeof className === "function" ? className({}) : className
-  const resolvedStyle = typeof style === "function" ? style({}) : style
-
-  return useRender({
-    defaultTagName: "p",
-    render,
-    ref,
-    props: {
-      "data-slot": "responsive-hover-card-description",
-      "data-surface": "hover-card",
-      className: cn("text-muted-foreground", resolvedClassName),
-      style: resolvedStyle,
-      ...props,
-    },
-  })
-}
 
 export function ResponsiveHoverCardDescription(
   props: ResponsiveHoverCardDescriptionProps,
@@ -1397,27 +1335,24 @@ export function ResponsiveHoverCardDescription(
   )
 
   if (surface === "hover-card") {
-    return <HoverCardNativeDescription {...props} />
+    return (
+      <HoverCardNativeText
+        defaultTagName="p"
+        dataSlot="responsive-hover-card-description"
+        baseClassName="text-muted-foreground"
+        {...props}
+      />
+    )
   }
 
   if (surface === "popover") {
     return <PopoverDescription data-surface="popover" {...props} />
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={surface}
+      edge={edge}
       {...props}
     />
   )
@@ -1447,14 +1382,11 @@ export function ResponsiveHoverCardBody({
     )
   }
 
-  const resolvedEdge: EdgeDirection =
-    edge ?? (surface === "drawer" ? "bottom" : "right")
-
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-hover-card-body"
       data-surface={surface}
-      data-edge={resolvedEdge}
+      data-edge={resolveSurfaceEdge(surface, edge)}
       className={cn("px-4 py-4", className)}
       {...props}
     />
@@ -1482,21 +1414,10 @@ export function ResponsiveHoverCardFooter({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={edge ?? "right"}
+    <ResponsiveAdaptedOverlayFooter
+      surface={surface}
+      edge={edge}
       className={className}
       {...props}
     />
@@ -1565,17 +1486,7 @@ export function ResponsiveHoverCardClose(props: ResponsiveHoverCardCloseProps) {
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerClose
-        data-surface="drawer"
-        data-edge={edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetClose data-surface="sheet" data-edge={edge ?? "right"} {...props} />
+    <ResponsiveAdaptedOverlayClose surface={surface} edge={edge} {...props} />
   )
 }

@@ -69,11 +69,11 @@ export function parseHeavyLockArgs(argv) {
   }
 }
 
-export function isCiEnvironment(env = process.env) {
+function isCiEnvironment(env = process.env) {
   return env.CI === "true" || env.CI === "1"
 }
 
-export function resolveRepoIdentity(cwd = process.cwd()) {
+function resolveRepoIdentity(cwd = process.cwd()) {
   try {
     const gitCommonDir = execFileSync(
       "git",
@@ -90,7 +90,7 @@ export function resolveRepoIdentity(cwd = process.cwd()) {
       return safeRealpath(path.resolve(cwd, gitCommonDir))
     }
   } catch {
-    // Fall back to canonical cwd when invoked outside a git repository.
+    // Non-git directories fall back to canonical cwd below.
   }
 
   return safeRealpath(cwd)
@@ -106,7 +106,7 @@ export function resolveLockFilePath(cwd = process.cwd(), tmpDir = os.tmpdir()) {
   return path.join(tmpDir, `shadcn-extended-heavy-${hash}.lock`)
 }
 
-export function isProcessAlive(pid) {
+function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) {
     return false
   }
@@ -168,6 +168,14 @@ function tryReclaimStaleLock(lockFile) {
     fs.closeSync(reclaimFd)
     reclaimFd = undefined
   } catch (error) {
+    if (reclaimFd !== undefined) {
+      try {
+        fs.closeSync(reclaimFd)
+      } catch {
+        // Best-effort fd cleanup after write failure.
+      }
+      fs.rmSync(reclaimFile, { force: true })
+    }
     if (error && typeof error === "object" && "code" in error) {
       if (error.code === "EEXIST") {
         try {
@@ -176,7 +184,7 @@ function tryReclaimStaleLock(lockFile) {
             fs.rmSync(reclaimFile, { force: true })
           }
         } catch {
-          // Ignore race if reclaim file disappeared.
+          // Concurrent process may have already removed the reclaim file.
         }
         return false
       }
@@ -194,13 +202,6 @@ function tryReclaimStaleLock(lockFile) {
     }
     return false
   } finally {
-    if (reclaimFd !== undefined) {
-      try {
-        fs.closeSync(reclaimFd)
-      } catch {
-        // Ignore close failure during cleanup.
-      }
-    }
     fs.rmSync(reclaimFile, { force: true })
   }
 }
@@ -223,7 +224,7 @@ function sleep(ms, signal) {
   })
 }
 
-export async function acquireHeavyLock(
+async function acquireHeavyLock(
   lockFile,
   {
     command = "",
@@ -273,7 +274,7 @@ export async function acquireHeavyLock(
         try {
           fs.closeSync(fd)
         } catch {
-          // Ignore close error.
+          // Best-effort fd cleanup after write failure.
         }
       }
 
@@ -305,7 +306,7 @@ export async function acquireHeavyLock(
   return null
 }
 
-export async function checkChromiumInstalled() {
+async function checkChromiumInstalled() {
   try {
     const { chromium } = await import("playwright")
     const executablePath = chromium.executablePath()

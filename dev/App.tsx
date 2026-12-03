@@ -164,7 +164,7 @@ interface DemoCatalogEntry {
   readonly description: string
   readonly surfaces: string
   readonly fullWidth?: boolean
-  readonly playgroundHash?: string
+  readonly action?: ReactNode
   readonly Demo: ComponentType
 }
 
@@ -374,7 +374,18 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Zero-CLS morphing header with 5 presets, Breakpoint × Scroll × Landmarks matrix, opt-in Header Density, native Nav Indicator, and automatic Retraction Lock with ResponsiveNavigationMenu.",
         surfaces: "Header · Morph · Nav Indicator",
         fullWidth: true,
-        playgroundHash: RESPONSIVE_HEADER_PLAYGROUND_HASH,
+        action: (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setShowcaseHash(RESPONSIVE_HEADER_PLAYGROUND_HASH)
+            }}
+          >
+            Open Fullscreen Playground
+          </Button>
+        ),
         Demo: ResponsiveHeaderDemo,
       },
     ],
@@ -416,7 +427,7 @@ interface DemoCardProps {
   readonly description: string
   readonly surfaces: string
   readonly fullWidth?: boolean
-  readonly playgroundHash?: string
+  readonly action?: ReactNode
   readonly children: ReactNode
 }
 
@@ -426,7 +437,7 @@ function DemoCard({
   description,
   surfaces,
   fullWidth = false,
-  playgroundHash,
+  action,
   children,
 }: DemoCardProps) {
   const headingId = `${id}-heading`
@@ -443,26 +454,17 @@ function DemoCard({
           </CardTitle>
           <CardAction>
             <div className="flex flex-wrap items-center justify-end gap-2">
-              {playgroundHash !== undefined ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setShowcaseHash(playgroundHash)
-                  }}
-                >
-                  Open Fullscreen Playground
-                </Button>
-              ) : null}
+              {action}
               <Badge variant="outline">{surfaces}</Badge>
             </div>
           </CardAction>
           <CardDescription>{description}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex w-full items-center gap-2">
-            {fullWidth ? <div className="w-full">{children}</div> : children}
+          <div
+            className={cn("w-full", !fullWidth && "flex items-center gap-2")}
+          >
+            {children}
           </div>
         </CardContent>
       </Card>
@@ -583,7 +585,7 @@ export function App() {
                         description,
                         surfaces,
                         fullWidth,
-                        playgroundHash,
+                        action,
                         Demo,
                       }) => (
                         <DemoCard
@@ -593,7 +595,7 @@ export function App() {
                           description={description}
                           surfaces={surfaces}
                           fullWidth={fullWidth}
-                          playgroundHash={playgroundHash}
+                          action={action}
                         >
                           <Demo />
                         </DemoCard>

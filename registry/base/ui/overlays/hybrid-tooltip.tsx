@@ -93,49 +93,6 @@ function hasPreventBaseUIHandler(
   )
 }
 
-function createTriggerRefAssigner<T extends HTMLElement>(
-  ref: Ref<HTMLElement> | undefined,
-  mirrorRef?: RefObject<HTMLElement | null>,
-): (node: T | null) => (() => void) | undefined {
-  return (node) => {
-    if (mirrorRef !== undefined) {
-      mirrorRef.current = node
-    }
-    if (typeof ref === "function") {
-      const cleanup = ref(node)
-      if (typeof cleanup === "function") {
-        return () => {
-          if (mirrorRef !== undefined) {
-            mirrorRef.current = null
-          }
-          cleanup()
-        }
-      }
-      if (node !== null) {
-        return () => {
-          if (mirrorRef !== undefined) {
-            mirrorRef.current = null
-          }
-          ref(null)
-        }
-      }
-      return undefined
-    }
-    if (ref != null) {
-      ref.current = node
-      if (node !== null) {
-        return () => {
-          if (mirrorRef !== undefined) {
-            mirrorRef.current = null
-          }
-          ref.current = null
-        }
-      }
-    }
-    return undefined
-  }
-}
-
 interface HybridTooltipProviderContextValue {
   readonly delay: number | undefined
   readonly closeDelay: number | undefined
@@ -432,13 +389,11 @@ export function HybridActionTooltipTrigger<Payload = unknown>({
     handle === undefined
   ) {
     return (
-      <PopoverTrigger
-        id={idProp ?? context.triggerId}
+      <HybridTooltipTrigger
+        id={idProp}
         delay={delay}
         closeDelay={closeDelay}
-        openOnHover={!effectiveDisabled}
-        data-surface="popover"
-        data-trigger-disabled={effectiveDisabled ? "" : undefined}
+        disabled={disabledProp}
         {...props}
       />
     )
@@ -555,13 +510,46 @@ export function HybridTooltipTrigger({
     }
   }, [staticInteractiveTarget, surface])
 
-  const assignPopoverRef = useMemo(
-    () => createTriggerRefAssigner<HTMLElement>(ref, triggerElementRef),
-    [ref],
-  )
-  const assignTooltipRef = useMemo(
-    () => createTriggerRefAssigner<HTMLButtonElement>(ref),
-    [ref],
+  const assignTriggerRef = useCallback(
+    (node: HTMLElement | null): (() => void) | undefined => {
+      const mirrorPopoverElement = surface === "popover"
+      if (mirrorPopoverElement) {
+        triggerElementRef.current = node
+      }
+      if (typeof ref === "function") {
+        const cleanup = ref(node)
+        if (typeof cleanup === "function") {
+          return () => {
+            if (mirrorPopoverElement) {
+              triggerElementRef.current = null
+            }
+            cleanup()
+          }
+        }
+        if (node !== null) {
+          return () => {
+            if (mirrorPopoverElement) {
+              triggerElementRef.current = null
+            }
+            ref(null)
+          }
+        }
+        return undefined
+      }
+      if (ref != null) {
+        ref.current = node
+        if (node !== null) {
+          return () => {
+            if (mirrorPopoverElement) {
+              triggerElementRef.current = null
+            }
+            ref.current = null
+          }
+        }
+      }
+      return undefined
+    },
+    [ref, surface],
   )
 
   const isTriggerDisabled = disabledProp ?? context.disabled
@@ -585,7 +573,7 @@ export function HybridTooltipTrigger({
 
     return (
       <PopoverTrigger
-        ref={assignPopoverRef}
+        ref={assignTriggerRef}
         id={idProp ?? context.triggerId}
         nativeButton={nativeButton}
         openOnHover={isPopupDisabled ? false : openOnHover}
@@ -602,7 +590,7 @@ export function HybridTooltipTrigger({
 
   return (
     <TooltipTrigger
-      ref={assignTooltipRef}
+      ref={assignTriggerRef}
       id={idProp}
       delay={delay}
       closeDelay={closeDelay}

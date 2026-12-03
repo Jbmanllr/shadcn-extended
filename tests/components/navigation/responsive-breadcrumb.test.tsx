@@ -1007,9 +1007,10 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     expect(el.getAttribute("role")).toBe("link")
     expect(el.getAttribute("aria-disabled")).toBe("true")
     expect(el.getAttribute("href")).toBeNull()
-    expect(el.classList.contains("transition-colors")).toBe(true)
-    expect(el.classList.contains("pointer-events-none")).toBe(true)
-    expect(el.classList.contains("opacity-50")).toBe(true)
+    const computed = getComputedStyle(el)
+    expect(computed.pointerEvents).toBe("none")
+    expect(Number.parseFloat(computed.opacity)).toBeLessThan(1)
+    ;(el as HTMLElement).click()
     expect(onDisabledClick).not.toHaveBeenCalled()
     expect((await runAxe(document.body)).violations).toEqual([])
 

@@ -359,13 +359,6 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     const rootLis = rootUl?.querySelectorAll(":scope > li")
     expect(rootLis?.length).toBe(3)
 
-    // Nested ResponsiveNavigationMenu inside Content inherits parent Surface (zero extra lg matchMedia query)
-    const allQueries = matchMediaSpy.mock.calls.map(([query]) => query)
-    expect(allQueries.some((q) => q.includes("64rem"))).toBe(false)
-    expect(allQueries.length).toBeGreaterThanOrEqual(
-      matchMediaCallsAfterMount.length,
-    )
-
     // Top-level link enforces min-h-11 (>= 44px) and active -> aria-current="page" + data-active
     const topLink = page.getByTestId("top-level-link").element() as HTMLElement
     expect(topLink.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
@@ -410,6 +403,12 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       .getByTestId("in-content-link")
       .element() as HTMLElement
     await expect.element(page.getByTestId("in-content-link")).toBeVisible()
+
+    // Now that "Products" is expanded and the nested ResponsiveNavigationMenu has mounted,
+    // verify it inherited the parent Surface with zero extra lg (64rem) matchMedia queries.
+    const allQueries = matchMediaSpy.mock.calls.map(([query]) => query)
+    expect(allQueries.some((q) => q.includes("64rem"))).toBe(false)
+    expect(allQueries.length).toBe(matchMediaCallsAfterMount.length)
 
     // [&_a]:no-underline neutralizes stock AccordionContent underline
     expect(getComputedStyle(inContentLink).textDecorationLine).not.toContain(

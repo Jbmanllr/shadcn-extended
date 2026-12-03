@@ -86,36 +86,25 @@ function normalizeCollapseRule(
     return UNCOLLAPSED_RULE
   }
 
-  if (typeof rule === "number") {
-    if (!Number.isFinite(rule)) {
-      return UNCOLLAPSED_RULE
-    }
-    const maxItems = Math.max(0, Math.floor(rule))
-    const itemsBeforeCollapse = maxItems <= 1 ? 0 : 1
-    const itemsAfterCollapse = Math.max(1, maxItems - itemsBeforeCollapse)
-    return Object.freeze({
-      maxItems,
-      itemsBeforeCollapse,
-      itemsAfterCollapse,
-    })
-  }
-
-  if (!Number.isFinite(rule.maxItems)) {
+  const rawMaxItems = typeof rule === "number" ? rule : rule.maxItems
+  if (!Number.isFinite(rawMaxItems)) {
     return UNCOLLAPSED_RULE
   }
 
-  const maxItems = Math.max(0, Math.floor(rule.maxItems))
+  const maxItems = Math.max(0, Math.floor(rawMaxItems))
+  const rawBefore =
+    typeof rule === "object" ? rule.itemsBeforeCollapse : undefined
+  const rawAfter =
+    typeof rule === "object" ? rule.itemsAfterCollapse : undefined
   const itemsBeforeCollapse =
-    rule.itemsBeforeCollapse !== undefined &&
-    Number.isFinite(rule.itemsBeforeCollapse)
-      ? Math.max(0, Math.floor(rule.itemsBeforeCollapse))
+    rawBefore !== undefined && Number.isFinite(rawBefore)
+      ? Math.max(0, Math.floor(rawBefore))
       : maxItems <= 1
         ? 0
         : 1
   const itemsAfterCollapse =
-    rule.itemsAfterCollapse !== undefined &&
-    Number.isFinite(rule.itemsAfterCollapse)
-      ? Math.max(0, Math.floor(rule.itemsAfterCollapse))
+    rawAfter !== undefined && Number.isFinite(rawAfter)
+      ? Math.max(0, Math.floor(rawAfter))
       : Math.max(1, maxItems - itemsBeforeCollapse)
 
   return Object.freeze({

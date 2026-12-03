@@ -6,6 +6,7 @@ import {
   ActionSheetClose,
   ActionSheetDrilldownProvider,
   ActionSheetGroup,
+  ActionSheetHeader,
   ActionSheetItem,
   ActionSheetLabel,
   ActionSheetList,
@@ -20,7 +21,6 @@ import {
   ResponsiveMenuProvider,
   interceptActionSheetEscapeDismiss,
   useResponsiveMenu,
-  type ActionSheetSubTriggerProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveOverlayProvider,
@@ -29,7 +29,6 @@ import {
 } from "@/components/ui/responsive-overlay"
 import {
   createResponsiveMenuParts,
-  type CreateResponsiveMenuPartsOptions,
   type ResponsiveMenuPrimitivesMap,
 } from "@/components/ui/responsive-menu-parts"
 
@@ -435,17 +434,6 @@ describe("responsive-action-sheet unit contract", () => {
       SubContent: StubPrimitive,
     } satisfies ResponsiveMenuPrimitivesMap
 
-    const invalidOptions: CreateResponsiveMenuPartsOptions<
-      "dropdown",
-      typeof primitives
-    > = {
-      nativeSurface: "dropdown",
-      primitives,
-      // @ts-expect-error useIsNativeSurface was removed in favor of useResponsiveOverlay()
-      useIsNativeSurface: () => true,
-    }
-    expect(invalidOptions.nativeSurface).toBe("dropdown")
-
     const parts = createResponsiveMenuParts({
       nativeSurface: "dropdown",
       primitives,
@@ -483,16 +471,7 @@ describe("responsive-action-sheet unit contract", () => {
     expect(adaptedHtml).toContain('data-surface="drawer"')
   })
 
-  it("forwards explicit button type on ActionSheetSubTrigger across Drawer and Sheet and excludes inset from ActionSheetSubTriggerState", () => {
-    const invalidSubTriggerStyle: ActionSheetSubTriggerProps["style"] = (
-      state,
-    ) => {
-      // @ts-expect-error inset is omitted from ActionSheetSubTriggerState for DrawerTrigger parity
-      void state.inset
-      return { opacity: state.open || !state.disabled ? 1 : 0.5 }
-    }
-    expect(invalidSubTriggerStyle).toBeTypeOf("function")
-
+  it("forwards explicit button type on ActionSheetSubTrigger across Drawer and Sheet", () => {
     for (const surface of ["drawer", "sheet"] as const) {
       const html = renderToString(
         <ResponsiveMenuProvider
@@ -512,5 +491,29 @@ describe("responsive-action-sheet unit contract", () => {
       expect(html).toContain('type="reset"')
       expect(html).toContain('data-inset=""')
     }
+  })
+
+  it("lets inner ResponsiveMenuProvider surface take precedence over an enclosing Sheet overlay for ActionSheet chrome", () => {
+    const outerSheetCtx = createMockOverlayContext({
+      resolved: {
+        surface: "sheet",
+        edge: "right",
+      },
+      surface: "sheet",
+      edge: "right",
+      swipeDirection: undefined,
+    })
+
+    const html = renderToString(
+      <ResponsiveOverlayProvider value={outerSheetCtx}>
+        <ResponsiveMenuProvider surface="drawer" edge="bottom">
+          <ActionSheetHeader>Nested drawer header</ActionSheetHeader>
+        </ResponsiveMenuProvider>
+      </ResponsiveOverlayProvider>,
+    )
+
+    expect(html).toContain('data-slot="drawer-header"')
+    expect(html).toContain('data-surface="drawer"')
+    expect(html).not.toContain('data-surface="sheet"')
   })
 })

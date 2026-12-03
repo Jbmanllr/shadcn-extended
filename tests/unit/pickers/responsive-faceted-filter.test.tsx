@@ -2,74 +2,27 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
-  FacetedFilterClear,
-  FacetedFilterCollection,
-  FacetedFilterEmpty,
-  FacetedFilterError,
   FacetedFilterFooter,
-  FacetedFilterGroup,
-  FacetedFilterGroupLabel,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
-  FacetedFilterLoadMore,
-  FacetedFilterLoading,
-  FacetedFilterReset,
-  FacetedFilterRetry,
-  FacetedFilterSelectAll,
-  FacetedFilterSeparator,
-  FacetedFilterStatus,
   FacetedFilterTrigger,
-  FacetedFilterTriggerBadges,
-  FacetedFilterTriggerClear,
-  FacetedFilterTriggerGroup,
   FacetedFilterViewport,
-  flattenFacetVirtualRows as facetedFlattenFacetVirtualRows,
-  groupFacetOptions as facetedGroupFacetOptions,
-  isFacetItemCollection as facetedIsFacetItemCollection,
-  isGroupedFacetItems as facetedIsGroupedFacetItems,
-  mergeFacetPages as facetedMergeFacetPages,
-  useFacetedFilter as facetedUseFacetedFilter,
-  useFacetedFilterFilteredItems as facetedUseFacetedFilterFilteredItems,
-  useFacetedFilterVirtualSync as facetedUseFacetedFilterVirtualSync,
 } from "@/components/ui/faceted-filter"
 import {
   ResponsiveFacetedFilter,
-  ResponsiveFacetedFilterClear,
-  ResponsiveFacetedFilterCollection,
   ResponsiveFacetedFilterContent,
   ResponsiveFacetedFilterEmpty,
-  ResponsiveFacetedFilterError,
   ResponsiveFacetedFilterFooter,
-  ResponsiveFacetedFilterGroup,
-  ResponsiveFacetedFilterGroupLabel,
   ResponsiveFacetedFilterInput,
   ResponsiveFacetedFilterItem,
   ResponsiveFacetedFilterList,
-  ResponsiveFacetedFilterLoadMore,
-  ResponsiveFacetedFilterLoading,
-  ResponsiveFacetedFilterReset,
-  ResponsiveFacetedFilterRetry,
-  ResponsiveFacetedFilterSelectAll,
-  ResponsiveFacetedFilterSeparator,
-  ResponsiveFacetedFilterStatus,
   ResponsiveFacetedFilterTrigger,
-  ResponsiveFacetedFilterTriggerBadges,
   ResponsiveFacetedFilterTriggerClear,
   ResponsiveFacetedFilterTriggerGroup,
-  ResponsiveFacetedFilterViewport,
   createFacetItems,
-  flattenFacetVirtualRows,
-  groupFacetOptions,
-  isFacetItemCollection,
-  isGroupedFacetItems,
-  mergeFacetPages,
-  useFacetedFilter,
-  useFacetedFilterFilteredItems,
-  useFacetedFilterVirtualSync,
 } from "@/components/ui/responsive-faceted-filter"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import type { SelectionCommitContextValue } from "@/components/ui/selection-commit"
 import {
   ResponsiveFiltersProvider,
   areFilterRecordsEqual,
@@ -135,32 +88,6 @@ function createMockHub(options?: {
     )
   }
 
-  const selectionCommit: SelectionCommitContextValue<HubDemoFilters> = {
-    state: {
-      value,
-      committedValue,
-      resetValue,
-      mode: surface === "bar" ? "immediate" : "staged",
-      isDirty: !areFilterRecordsEqual(value, committedValue),
-      isEmpty: countActiveFilters(value) === 0,
-      canCommit: true,
-      canClear: countActiveFilters(value) > 0,
-      canReset: !areFilterRecordsEqual(value, resetValue),
-    },
-    actions: {
-      select: vi.fn(),
-      commit: vi.fn(() => true),
-      clear: vi.fn(),
-      reset: vi.fn(),
-      discard: vi.fn(),
-      cancel: vi.fn(),
-    },
-    meta: {
-      activeSurface: surface === "bar" ? "native" : surface,
-      edge: surface === "bar" ? undefined : "bottom",
-    },
-  }
-
   return {
     state: {
       value,
@@ -195,7 +122,6 @@ function createMockHub(options?: {
     },
     meta: {
       HubFacetShell: PassthroughShell,
-      selectionCommit,
       hasHubState: true,
       emptyFilters: { status: [], priority: null },
       resetFilters: resetValue,
@@ -204,44 +130,7 @@ function createMockHub(options?: {
   }
 }
 
-describe("ResponsiveFacetedFilter DRY exports & SSR", () => {
-  it("directly aliases all shared FacetedFilter sub-modules, hooks, and facet-items helpers", () => {
-    expect(ResponsiveFacetedFilterTrigger).toBe(FacetedFilterTrigger)
-    expect(ResponsiveFacetedFilterTriggerGroup).toBe(FacetedFilterTriggerGroup)
-    expect(ResponsiveFacetedFilterTriggerClear).toBe(FacetedFilterTriggerClear)
-    expect(ResponsiveFacetedFilterTriggerBadges).toBe(
-      FacetedFilterTriggerBadges,
-    )
-    expect(ResponsiveFacetedFilterInput).toBe(FacetedFilterInput)
-    expect(ResponsiveFacetedFilterViewport).toBe(FacetedFilterViewport)
-    expect(ResponsiveFacetedFilterList).toBe(FacetedFilterList)
-    expect(ResponsiveFacetedFilterItem).toBe(FacetedFilterItem)
-    expect(ResponsiveFacetedFilterGroup).toBe(FacetedFilterGroup)
-    expect(ResponsiveFacetedFilterGroupLabel).toBe(FacetedFilterGroupLabel)
-    expect(ResponsiveFacetedFilterCollection).toBe(FacetedFilterCollection)
-    expect(ResponsiveFacetedFilterSeparator).toBe(FacetedFilterSeparator)
-    expect(ResponsiveFacetedFilterEmpty).toBe(FacetedFilterEmpty)
-    expect(ResponsiveFacetedFilterLoading).toBe(FacetedFilterLoading)
-    expect(ResponsiveFacetedFilterStatus).toBe(FacetedFilterStatus)
-    expect(ResponsiveFacetedFilterError).toBe(FacetedFilterError)
-    expect(ResponsiveFacetedFilterRetry).toBe(FacetedFilterRetry)
-    expect(ResponsiveFacetedFilterSelectAll).toBe(FacetedFilterSelectAll)
-    expect(ResponsiveFacetedFilterLoadMore).toBe(FacetedFilterLoadMore)
-    expect(ResponsiveFacetedFilterClear).toBe(FacetedFilterClear)
-    expect(ResponsiveFacetedFilterReset).toBe(FacetedFilterReset)
-
-    expect(useFacetedFilter).toBe(facetedUseFacetedFilter)
-    expect(useFacetedFilterFilteredItems).toBe(
-      facetedUseFacetedFilterFilteredItems,
-    )
-    expect(useFacetedFilterVirtualSync).toBe(facetedUseFacetedFilterVirtualSync)
-    expect(groupFacetOptions).toBe(facetedGroupFacetOptions)
-    expect(mergeFacetPages).toBe(facetedMergeFacetPages)
-    expect(flattenFacetVirtualRows).toBe(facetedFlattenFacetVirtualRows)
-    expect(isFacetItemCollection).toBe(facetedIsFacetItemCollection)
-    expect(isGroupedFacetItems).toBe(facetedIsGroupedFacetItems)
-  })
-
+describe("ResponsiveFacetedFilter SSR", () => {
   it("renders searchable multiple-select trigger badges & split-button quick clear deterministically via O(1) collection on the server", () => {
     const html = renderToString(
       <ResponsiveFacetedFilter

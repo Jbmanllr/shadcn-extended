@@ -7,8 +7,6 @@
   "registryDependencies": [
     "hover-card",
     "popover",
-    "drawer",
-    "sheet",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/use-input-capability",
     "Jbmanllr/shadcn-extended/responsive-engine",

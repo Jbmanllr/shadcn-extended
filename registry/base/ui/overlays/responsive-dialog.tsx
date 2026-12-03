@@ -13,7 +13,6 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
-import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
@@ -25,17 +24,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
@@ -46,24 +41,17 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import type {
-  Breakpoint,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+  resolveSurfaceEdge,
+  type Breakpoint,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -234,19 +222,12 @@ function ResponsiveDialog<
         )
       : undefined
 
-  const drawerHandle = getDrawerPrimitiveHandle(
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
     handle,
-    resolved.surface === "drawer",
-  )
-  const sheetHandle = getSheetPrimitiveHandle(
-    handle,
-    resolved.surface === "sheet",
-  )
-
-  const activePrimitiveHandle =
-    dialogHandle ?? drawerHandle ?? sheetHandle ?? null
-
-  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle)
+    bridge: primitiveHandleBridge,
+    surface: resolved.surface,
+    nativeHandle: dialogHandle,
+  })
 
   const drawerDisablePointerDismissal =
     drawerProps?.disablePointerDismissal ?? disablePointerDismissal
@@ -350,28 +331,14 @@ function ResponsiveDialogTrigger<Payload = unknown>({
     )
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedTriggerRef}
-        id={resolvedId}
-        handle={getDrawerPrimitiveHandle(handle, true)}
-        payload={payload}
-        data-surface="drawer"
-        data-edge={edge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={surface}
+      edge={edge}
       ref={mergedTriggerRef}
       id={resolvedId}
-      handle={getSheetPrimitiveHandle(handle, true)}
+      handle={handle}
       payload={payload}
-      data-surface="sheet"
-      data-edge={edge}
       {...props}
     />
   )
@@ -457,19 +424,10 @@ function ResponsiveDialogHeader(props: ResponsiveDialogHeaderProps) {
   if (state.surface === "dialog") {
     return <DialogHeader data-surface="dialog" {...props} />
   }
-  if (state.surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayHeader
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )
@@ -495,25 +453,16 @@ function ResponsiveDialogBody({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <ResponsiveOverlayBody
-        dataSlot="responsive-dialog-body"
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={cn("px-4 py-4", className)}
-        {...props}
-      />
-    )
-  }
-
+  const edge = resolveSurfaceEdge(state.surface, state.edge)
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-dialog-body"
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+      data-surface={state.surface}
+      data-edge={edge}
       className={cn(
-        "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        state.surface === "drawer"
+          ? "px-4 py-4"
+          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
         className,
       )}
       {...props}
@@ -540,32 +489,15 @@ function ResponsiveDialogFooter({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      >
-        {children}
-        {showCloseButton ? (
-          <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>
-        ) : null}
-      </DrawerFooter>
-    )
-  }
-
   return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayFooter
+      surface={state.surface}
+      edge={state.edge}
+      showCloseButton={showCloseButton}
       {...props}
     >
       {children}
-      {showCloseButton ? (
-        <SheetClose render={<Button variant="outline" />}>Close</SheetClose>
-      ) : null}
-    </SheetFooter>
+    </ResponsiveAdaptedOverlayFooter>
   )
 }
 
@@ -575,19 +507,10 @@ function ResponsiveDialogTitle(props: ResponsiveDialogTitleProps) {
   if (state.surface === "dialog") {
     return <DialogTitle data-surface="dialog" {...props} />
   }
-  if (state.surface === "drawer") {
-    return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetTitle
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayTitle
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )
@@ -599,19 +522,10 @@ function ResponsiveDialogDescription(props: ResponsiveDialogDescriptionProps) {
   if (state.surface === "dialog") {
     return <DialogDescription data-surface="dialog" {...props} />
   }
-  if (state.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )
@@ -623,19 +537,10 @@ function ResponsiveDialogClose(props: ResponsiveDialogCloseProps) {
   if (state.surface === "dialog") {
     return <DialogClose data-surface="dialog" {...props} />
   }
-  if (state.surface === "drawer") {
-    return (
-      <DrawerClose
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetClose
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayClose
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )

@@ -6,8 +6,6 @@
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "dropdown-menu",
-    "drawer",
-    "sheet",
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
     "Jbmanllr/shadcn-extended/responsive-engine"

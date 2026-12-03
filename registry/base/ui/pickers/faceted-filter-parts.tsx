@@ -47,6 +47,7 @@ import {
   extractFacetLeafItems,
   isDevEnvironment,
   resolveFacetItemLock,
+  findCyclicTypeaheadMatchIndex,
   scheduleFacetSyncFrames,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -269,12 +270,6 @@ export function FacetedFilterList({
   const meta = useFacetedFilterMeta()
   const isInsideViewport = use(FacetedFilterViewportContext)
   const { attachList, attachScrollContainer } = meta
-  const attachScrollCallback = useCallback(
-    (element: HTMLDivElement | null) => {
-      attachScrollContainer(element)
-    },
-    [attachScrollContainer],
-  )
   const mergedListRef = useMergedRefs(attachList, ref)
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
@@ -361,24 +356,16 @@ export function FacetedFilterList({
       const currentIndex = options.findIndex((el) =>
         el.hasAttribute("data-highlighted"),
       )
-      const startIndex =
-        nextBuffer.length === 1 && currentIndex >= 0
-          ? (currentIndex + 1) % options.length
-          : Math.max(0, currentIndex)
-
-      let matchIndex = -1
-      for (let offset = 0; offset < options.length; offset += 1) {
-        const candidateIndex = (startIndex + offset) % options.length
-        const candidate = options[candidateIndex]
-        const labelText =
-          candidate?.getAttribute("data-label") ??
-          candidate?.textContent?.trim() ??
-          ""
-        if (collatorFilter.startsWith(labelText, nextBuffer)) {
-          matchIndex = candidateIndex
-          break
-        }
-      }
+      const matchIndex = findCyclicTypeaheadMatchIndex(
+        options,
+        currentIndex,
+        nextBuffer,
+        (candidate) =>
+          candidate.getAttribute("data-label") ??
+          candidate.textContent?.trim() ??
+          "",
+        (label, query) => collatorFilter.startsWith(label, query),
+      )
 
       if (matchIndex !== -1) {
         navigateListToIndex(
@@ -418,7 +405,7 @@ export function FacetedFilterList({
 
   return renderFacetedFilterScrollContainer({
     adapter: meta.adapter,
-    scrollRef: attachScrollCallback,
+    scrollRef: attachScrollContainer,
     children: listElement,
   })
 }
@@ -1414,7 +1401,6 @@ export function FacetedFilterLoadMore({
     }
   }, [])
 
-  // Announce load-more errors politely when loadMoreError appears or changes.
   const prevLoadMoreErrorRef = useRef<unknown>(undefined)
   const announceLoadMoreError = useEffectEvent((error: unknown) => {
     actions.announce(extractFacetErrorAnnouncement(error, errorLabel))
@@ -1431,7 +1417,6 @@ export function FacetedFilterLoadMore({
       : undefined
   }, [state.hasLoadMoreError, state.loadMoreError])
 
-  // Keyboard activation focus & highlight transfer upon page arrival / completion.
   useEffect(() => {
     const pending = pendingKeyboardTransferRef.current
     if (pending === null) {
@@ -1536,7 +1521,6 @@ export function FacetedFilterLoadMore({
     [loadMore],
   )
 
-  // Non-virtualized infinite scroll via IntersectionObserver scoped to FacetedFilterViewport.
   useEffect(() => {
     if (
       effectiveMode !== "infinite" ||
@@ -1584,7 +1568,6 @@ export function FacetedFilterLoadMore({
     triggerAutoLoad,
   ])
 
-  // Virtualized infinite scroll via lastRenderedLeafIndex threshold.
   useEffect(() => {
     if (
       effectiveMode !== "infinite" ||
@@ -1633,7 +1616,6 @@ export function FacetedFilterLoadMore({
     triggerAutoLoad,
   ])
 
-  // Optional keyboard-near-end preload in mode="infinite".
   useEffect(() => {
     if (
       effectiveMode !== "infinite" ||

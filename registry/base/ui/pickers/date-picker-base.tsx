@@ -1072,6 +1072,15 @@ export interface DatePickerTriggerBaseProps extends ResponsivePopoverTriggerProp
   readonly mode?: DatePickerMode | undefined
 }
 
+function getDatePickerPartAttr(
+  mode: DatePickerMode,
+  part: "trigger" | "content" | "title" | "description" | "close",
+): Readonly<Record<string, string>> {
+  return {
+    [`data-date-${mode === "range" ? "range-" : ""}picker-${part}`]: "",
+  }
+}
+
 export function DatePickerTriggerBase({
   mode,
   ...props
@@ -1080,9 +1089,7 @@ export function DatePickerTriggerBase({
 
   return (
     <ResponsivePopoverTrigger
-      {...(meta.mode === "range"
-        ? { "data-date-range-picker-trigger": "" }
-        : { "data-date-picker-trigger": "" })}
+      {...getDatePickerPartAttr(meta.mode, "trigger")}
       {...props}
     />
   )
@@ -1194,9 +1201,7 @@ export function DatePickerContentBase({
   return (
     <ResponsivePopoverContent
       ref={mergedPopupRef}
-      {...(meta.mode === "range"
-        ? { "data-date-range-picker-content": "" }
-        : { "data-date-picker-content": "" })}
+      {...getDatePickerPartAttr(meta.mode, "content")}
       align={align}
       sideOffset={sideOffset}
       initialFocus={initialFocus ?? meta.initialFocus}
@@ -1254,9 +1259,7 @@ export function DatePickerTitleBase({
 
   return (
     <ResponsivePopoverTitle
-      {...(meta.mode === "range"
-        ? { "data-date-range-picker-title": "" }
-        : { "data-date-picker-title": "" })}
+      {...getDatePickerPartAttr(meta.mode, "title")}
       {...props}
     />
   )
@@ -1274,9 +1277,7 @@ export function DatePickerDescriptionBase({
 
   return (
     <ResponsivePopoverDescription
-      {...(meta.mode === "range"
-        ? { "data-date-range-picker-description": "" }
-        : { "data-date-picker-description": "" })}
+      {...getDatePickerPartAttr(meta.mode, "description")}
       {...props}
     />
   )
@@ -1294,9 +1295,7 @@ export function DatePickerCloseBase({
 
   return (
     <ResponsivePopoverClose
-      {...(meta.mode === "range"
-        ? { "data-date-range-picker-close": "" }
-        : { "data-date-picker-close": "" })}
+      {...getDatePickerPartAttr(meta.mode, "close")}
       {...props}
     />
   )

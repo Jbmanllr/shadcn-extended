@@ -88,19 +88,10 @@ export interface ResponsiveProviderProps<
   readonly defaultEdge?: Partial<ResponsiveConfig["defaultEdge"]>
   readonly ssrBreakpoint?: "base" | Extract<keyof TBreakpoints, string>
   readonly ssrInputCapability?: InputCapability
-  /**
-   * Optional deterministic Input Capability override (`"fine"` | `"coarse"`)
-   * propagated to `InputCapabilityContext` for previews and tests without
-   * mocking browser globals.
-   */
   readonly inputCapability?: InputCapability
   readonly children: ReactNode
 }
 
-/**
- * Optional subtree configuration provider that merges partial responsive
- * defaults and Input Capability overrides without mutating global config.
- */
 export function ResponsiveProvider<
   TBreakpoints extends Readonly<Record<string, string>> =
     typeof responsiveBreakpoints,
@@ -185,6 +176,7 @@ export function ResponsiveProvider<
     stableDefaultResponsive,
   ])
 
+  // Run synchronously so SSR renders also surface misconfigured Breakpoints.
   warnUnknownResponsiveConfig(mergedConfig)
 
   const mergedInputCapabilityValue =

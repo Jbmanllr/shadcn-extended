@@ -10,30 +10,33 @@ import {
 } from "./build-registry.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
+  ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
   extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
   getNpmPackageName,
-  getScriptKind,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
+  parseSourceFile,
+  REGISTRY_BASE_DIR,
   ROOT_DIR,
+  ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
   walkFiles,
 } from "./lib/registry-scan.mjs"
 
 const rootDir = ROOT_DIR
-const registryBaseDir = path.join(rootDir, "registry", "base")
+const registryBaseDir = REGISTRY_BASE_DIR
 const devDir = path.join(rootDir, "dev")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
-const rootRegistryPath = path.join(rootDir, "registry.json")
+const rootRegistryPath = ROOT_REGISTRY_PATH
 const packageJsonPath = path.join(rootDir, "package.json")
 
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
 
-const IMPLICIT_PEER_PACKAGES = new Set(["react", "react-dom"])
+const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
 
 const OVERLAY_SHELL_TAG_NAMES = new Set([
   "DrawerContent",
@@ -56,7 +59,7 @@ const OVERLAY_SHELL_TAG_NAMES = new Set([
 ])
 
 const ADR_0010_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
-const INTERNAL_SPLIT_UI_MODULE_RE = /-(?:core|parts|root)$/
+const INTERNAL_SPLIT_UI_MODULE_RE = /-(?:core|parts|root|items)$/
 
 const BASE_UI_DATA_SELECTED_VARIANT_RE =
   /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
@@ -84,14 +87,8 @@ const PADDING_RIGHT_RE = new RegExp(
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
 
-function parseSourceFile(source, relPosix) {
-  return ts.createSourceFile(
-    relPosix,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-    getScriptKind(relPosix),
-  )
+function parseWithParents(source, relPosix) {
+  return parseSourceFile(source, relPosix, true)
 }
 
 function getLineNumber(sourceFile, node) {
@@ -299,17 +296,22 @@ function getEffectiveClassTextForChunk(chunk) {
   return baseText
 }
 
-export function validateNoBaseUiDataSelectedVariant(source, relPath) {
+export function validateNoBaseUiDataSelectedVariant(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
   const relPosix = toPosixPath(relPath)
   if (
     (!relPosix.startsWith("registry/base/ui/") &&
       !relPosix.startsWith("registry/base/lib/")) ||
+    // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
     path.posix.basename(relPosix) === "date-picker-base.tsx"
   ) {
     return []
   }
 
-  const sourceFile = parseSourceFile(source, relPosix)
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
   for (const chunk of collectStringChunks(sourceFile)) {
@@ -329,13 +331,17 @@ export function validateNoBaseUiDataSelectedVariant(source, relPath) {
   return errors
 }
 
-export function validateNoOverlayShellDataSlotOverride(source, relPath) {
+export function validateNoOverlayShellDataSlotOverride(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
   const relPosix = toPosixPath(relPath)
   if (!relPosix.startsWith("registry/base/")) {
     return []
   }
 
-  const sourceFile = parseSourceFile(source, relPosix)
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
   function visit(node) {
@@ -362,13 +368,17 @@ export function validateNoOverlayShellDataSlotOverride(source, relPath) {
   return errors
 }
 
-export function validateVerticalSeparatorAlignment(source, relPath) {
+export function validateVerticalSeparatorAlignment(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
   const relPosix = toPosixPath(relPath)
   if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
     return []
   }
 
-  const sourceFile = parseSourceFile(source, relPosix)
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
   function visit(node) {
@@ -446,13 +456,17 @@ export function validateVerticalSeparatorAlignment(source, relPath) {
   return errors
 }
 
-export function validateOverflowYAutoHorizontalClearance(source, relPath) {
+export function validateOverflowYAutoHorizontalClearance(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
   const relPosix = toPosixPath(relPath)
   if (!relPosix.startsWith("registry/base/ui/")) {
     return []
   }
 
-  const sourceFile = parseSourceFile(source, relPosix)
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const lines = source.split(/\r?\n/)
   const errors = []
 
@@ -486,13 +500,17 @@ const ADR_0010_HEADER_INDICATOR_FILES = new Set([
   "registry/base/lib/navigation/nav-indicator-engine.ts",
 ])
 
-export function validateHeaderAndIndicatorCssInvariants(source, relPath) {
+export function validateHeaderAndIndicatorCssInvariants(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
   const relPosix = toPosixPath(relPath)
   if (!ADR_0010_HEADER_INDICATOR_FILES.has(relPosix)) {
     return []
   }
 
-  const sourceFile = parseSourceFile(source, relPosix)
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
 
   for (const chunk of collectStringChunks(sourceFile)) {
@@ -1026,7 +1044,8 @@ function main() {
       }
 
       const content = fs.readFileSync(filePath, "utf8")
-      const specifiers = extractImportSpecifiers(content, relPath)
+      const parsedSource = parseWithParents(content, relPath)
+      const specifiers = extractImportSpecifiers(parsedSource)
       for (const spec of specifiers) {
         const importError = validateImportSpecifier(spec, relPath)
         if (importError !== null) {
@@ -1041,11 +1060,33 @@ function main() {
         }
       }
 
-      errors.push(...validateNoBaseUiDataSelectedVariant(content, relPath))
-      errors.push(...validateNoOverlayShellDataSlotOverride(content, relPath))
-      errors.push(...validateVerticalSeparatorAlignment(content, relPath))
-      errors.push(...validateOverflowYAutoHorizontalClearance(content, relPath))
-      errors.push(...validateHeaderAndIndicatorCssInvariants(content, relPath))
+      errors.push(
+        ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validateNoOverlayShellDataSlotOverride(
+          content,
+          relPath,
+          parsedSource,
+        ),
+      )
+      errors.push(
+        ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validateOverflowYAutoHorizontalClearance(
+          content,
+          relPath,
+          parsedSource,
+        ),
+      )
+      errors.push(
+        ...validateHeaderAndIndicatorCssInvariants(
+          content,
+          relPath,
+          parsedSource,
+        ),
+      )
     }
   }
 
@@ -1105,7 +1146,7 @@ function main() {
         )
       }
 
-      if (/\.(ts|tsx)$/.test(file.path)) {
+      if (SOURCE_EXTENSIONS_RE.test(file.path)) {
         if (file.type === "registry:file" || file.type === "registry:item") {
           errors.push(
             `Forbidden type "${file.type}" on TypeScript/React file "${file.path}" in ${relManifest}`,

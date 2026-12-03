@@ -73,7 +73,7 @@ import {
   type SectionId,
 } from "./responsive-header-playground-sections"
 
-export interface ResponsiveHeaderPlaygroundProps {
+interface ResponsiveHeaderPlaygroundProps {
   readonly onBackToShowcase: () => void
 }
 

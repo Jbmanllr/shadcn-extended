@@ -165,10 +165,7 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
     expect(html).toContain('data-same-config="true"')
   })
 
-  it("stabilizes ResponsiveProvider without JSON.stringify or JSON.parse and preserves parentConfig for structurally equal maps", () => {
-    const stringifySpy = vi.spyOn(JSON, "stringify")
-    const parseSpy = vi.spyOn(JSON, "parse")
-
+  it("preserves parentConfig reference for structurally equal ResponsiveProvider maps", () => {
     const captured: Array<ReturnType<typeof useResponsiveConfig>> = []
 
     function CaptureConfig({
@@ -207,8 +204,6 @@ describe("use-responsive-surface and ResponsiveProvider SSR", () => {
       </ResponsiveProvider>,
     )
 
-    expect(stringifySpy).not.toHaveBeenCalled()
-    expect(parseSpy).not.toHaveBeenCalled()
     expect(captured).toHaveLength(2)
     expect(captured[1]).toBe(captured[0])
   })

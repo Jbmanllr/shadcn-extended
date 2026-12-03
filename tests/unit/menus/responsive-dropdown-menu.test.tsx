@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
@@ -347,23 +347,5 @@ describe("ResponsiveDropdownMenu SSR", () => {
 
     // Close renders null inside native role="menu" on "dropdown"
     expect(closeHtml).toBe("")
-  })
-
-  it("skips handle.getTriggerIds() on Drawer/Sheet and uses w-auto and ActionSheetSurfaceContent", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
-    const getTriggerIdsSpy = vi.spyOn(handle, "getTriggerIds")
-
-    renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsiveDropdownMenu handle={handle}>
-          <ResponsiveDropdownMenuContent>
-            <ResponsiveDropdownMenuItem>Item</ResponsiveDropdownMenuItem>
-          </ResponsiveDropdownMenuContent>
-        </ResponsiveDropdownMenu>
-      </ResponsiveProvider>,
-    )
-
-    expect(getTriggerIdsSpy).not.toHaveBeenCalled()
-    getTriggerIdsSpy.mockRestore()
   })
 })

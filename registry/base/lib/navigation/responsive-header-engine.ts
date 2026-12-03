@@ -278,8 +278,6 @@ const warnedInvalidTopOffsets = new Set<string>()
 const warnedUnknownHeaderBreakpoints = new Set<string>()
 const warnedInvalidHeaderPresets = new Set<string>()
 
-export const warnHeaderOnce = warnDevOnce
-
 function resolveValidHeaderPreset(preset: HeaderPreset): HeaderPreset {
   if (Object.hasOwn(HEADER_PRESET_DEFINITIONS, preset)) {
     return preset
@@ -321,7 +319,7 @@ function warnUnknownAxisBreakpoints(
       !Object.hasOwn(breakpoints, key)
     ) {
       const available = allTiers.map((tier) => `"${tier}"`).join(", ")
-      warnHeaderOnce(
+      warnDevOnce(
         warnedUnknownHeaderBreakpoints,
         `${field}:${key}:${allTiers.join(",")}`,
         `[shadcn-extended] Unknown Breakpoint "${key}" in ResponsiveHeader \`${field}\`. Known Breakpoints: ${available}.`,
@@ -369,11 +367,46 @@ function resolveBreakpointAxis<TOut>(params: {
   return result
 }
 
+const HEADER_BEHAVIOR_VALUES = new Set<HeaderBehavior>([
+  "static",
+  "sticky",
+  "retractable",
+])
+const HEADER_FLOW_VALUES = new Set<HeaderFlow>(["inline", "overlay"])
+const HEADER_CHROME_VALUES = new Set<HeaderChrome>([
+  "full",
+  "contained",
+  "pill",
+])
+const HEADER_FILL_VALUES = new Set<HeaderFill>([
+  "transparent",
+  "solid",
+  "glass",
+])
+const HEADER_BORDER_VALUES = new Set<HeaderBorder>(["none", "hairline"])
+const HEADER_SHADOW_VALUES = new Set<HeaderShadow>(["none", "sm", "md"])
+const HEADER_TOP_OFFSET_VALUES = new Set<HeaderTopOffset>(["none", "sm", "md"])
+const HEADER_DENSITY_VALUES = new Set<HeaderDensity>(["xs", "sm", "md", "lg"])
+
+function parseAxisValue<TValue extends string>(
+  raw: unknown,
+  validValues?: ReadonlySet<TValue>,
+): TValue | undefined {
+  if (typeof raw !== "string") {
+    return undefined
+  }
+  if (validValues !== undefined && !validValues.has(raw as TValue)) {
+    return undefined
+  }
+  return raw as TValue
+}
+
 function resolveBreakpointScalar<TValue extends string>(
   input: HeaderBreakpointValue<TValue, string> | undefined,
   field: string,
   allTiers: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
+  validValues?: ReadonlySet<TValue>,
 ): ReadonlyMap<string, TValue> {
   return resolveBreakpointAxis<TValue>({
     input,
@@ -381,39 +414,42 @@ function resolveBreakpointScalar<TValue extends string>(
     allTiers,
     breakpoints,
     isFlat: (value) => typeof value === "string",
-    parseEntry: (raw) =>
-      typeof raw === "string" ? (raw as TValue) : undefined,
+    parseEntry: (raw) => parseAxisValue(raw, validValues),
   })
 }
 
 function normalizeScrollAxisEntry<TValue extends string>(
   raw: unknown,
+  validValues: ReadonlySet<TValue>,
 ): NormalizedScrollAxis<TValue> | undefined {
   if (raw === undefined) {
     return undefined
   }
   if (typeof raw === "string") {
+    const parsed = parseAxisValue(raw, validValues)
+    if (parsed === undefined) {
+      return undefined
+    }
     return {
-      atTop: raw as TValue,
-      scrolled: raw as TValue,
+      atTop: parsed,
+      scrolled: parsed,
       landmarks: null,
     }
   }
   if (!isPlainRecord(raw)) {
     return undefined
   }
-  const atTop =
-    typeof raw.atTop === "string" ? (raw.atTop as TValue) : undefined
-  const scrolled =
-    typeof raw.scrolled === "string" ? (raw.scrolled as TValue) : undefined
+  const atTop = parseAxisValue(raw.atTop, validValues)
+  const scrolled = parseAxisValue(raw.scrolled, validValues)
   let landmarks: Record<string, TValue> | null = null
   if (isPlainRecord(raw.landmarks)) {
     for (const [name, value] of Object.entries(raw.landmarks)) {
-      if (typeof value === "string") {
+      const parsed = parseAxisValue(value, validValues)
+      if (parsed !== undefined) {
         if (landmarks === null) {
           landmarks = {}
         }
-        landmarks[name] = value as TValue
+        landmarks[name] = parsed
       }
     }
   }
@@ -432,6 +468,7 @@ function resolveBreakpointVisualAxis<TValue extends string>(
   field: string,
   allTiers: readonly string[],
   breakpoints: Readonly<Record<string, string>>,
+  validValues: ReadonlySet<TValue>,
 ): ReadonlyMap<string, NormalizedScrollAxis<TValue>> {
   return resolveBreakpointAxis<NormalizedScrollAxis<TValue>>({
     input,
@@ -439,7 +476,7 @@ function resolveBreakpointVisualAxis<TValue extends string>(
     allTiers,
     breakpoints,
     isFlat: (value) => typeof value === "string" || isScrollAxisMap(value),
-    parseEntry: normalizeScrollAxisEntry<TValue>,
+    parseEntry: (raw) => normalizeScrollAxisEntry(raw, validValues),
   })
 }
 
@@ -462,11 +499,10 @@ function normalizeVisualState(params: {
     hasExplicitTopOffset,
   } = params
 
-  // Anti-impossible-state guard 1: topOffset normalization & chrome="full" clamp.
   let topOffset: HeaderTopOffset
   if (hasExplicitTopOffset && params.topOffset !== undefined) {
     if (chrome === "full" && params.topOffset !== "none") {
-      warnHeaderOnce(
+      warnDevOnce(
         warnedInvalidTopOffsets,
         `full:${params.topOffset}`,
         `[shadcn-extended] ResponsiveHeader clamped \`topOffset="${params.topOffset}"\` to \`"none"\` because \`chrome="full"\` spans edge-to-edge without a top gap.`,
@@ -479,7 +515,6 @@ function normalizeVisualState(params: {
     topOffset = chrome === "pill" ? "md" : "none"
   }
 
-  // Anti-impossible-state guard 2: cancel preset-inherited shadow on transparent fill.
   const shadow: HeaderShadow =
     fill === "transparent" && !hasExplicitShadow ? "none" : params.shadow
 
@@ -704,48 +739,56 @@ export function compileResponsiveHeaderTable(
     "behavior",
     allTiers,
     config.breakpoints,
+    HEADER_BEHAVIOR_VALUES,
   )
   const flowByTier = resolveBreakpointScalar(
     input.flow,
     "flow",
     allTiers,
     config.breakpoints,
+    HEADER_FLOW_VALUES,
   )
   const chromeByTier = resolveBreakpointVisualAxis(
     input.chrome,
     "chrome",
     allTiers,
     config.breakpoints,
+    HEADER_CHROME_VALUES,
   )
   const fillByTier = resolveBreakpointVisualAxis(
     input.fill,
     "fill",
     allTiers,
     config.breakpoints,
+    HEADER_FILL_VALUES,
   )
   const borderByTier = resolveBreakpointVisualAxis(
     input.border,
     "border",
     allTiers,
     config.breakpoints,
+    HEADER_BORDER_VALUES,
   )
   const shadowByTier = resolveBreakpointVisualAxis(
     input.shadow,
     "shadow",
     allTiers,
     config.breakpoints,
+    HEADER_SHADOW_VALUES,
   )
   const topOffsetByTier = resolveBreakpointVisualAxis(
     input.topOffset,
     "topOffset",
     allTiers,
     config.breakpoints,
+    HEADER_TOP_OFFSET_VALUES,
   )
   const densityByTier = resolveBreakpointVisualAxis(
     input.density,
     "density",
     allTiers,
     config.breakpoints,
+    HEADER_DENSITY_VALUES,
   )
 
   let cacheKey = ""

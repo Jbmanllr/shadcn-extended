@@ -173,8 +173,15 @@ export function ResponsiveHeaderDemo() {
       `[data-preview-section="${sectionId}"]`,
     )
     if (section !== null) {
+      const scrollPaddingTop = Number.parseFloat(
+        getComputedStyle(section).scrollMarginTop || "0",
+      )
       container.scrollTo({
-        top: Math.max(0, section.offsetTop - 72),
+        top: Math.max(
+          0,
+          section.offsetTop -
+            (Number.isFinite(scrollPaddingTop) ? scrollPaddingTop : 0),
+        ),
         behavior: "smooth",
       })
     }

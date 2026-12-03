@@ -394,7 +394,6 @@ export interface ResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 > {
   readonly HubFacetShell: HubFacetShellComponent
-  readonly selectionCommit: SelectionCommitContextValue<TFilters>
   readonly hasHubState: boolean
   readonly emptyFilters: TFilters
   readonly resetFilters: TFilters
@@ -454,29 +453,17 @@ export function createResponsiveFiltersStore<
   }
 }
 
-export const ResponsiveFiltersContext = createContext<
-  | ResponsiveFiltersContextValue<FilterRecord>
-  | ResponsiveFiltersContextValue<Record<string, unknown>>
-  | null
->(null)
+export const ResponsiveFiltersContext =
+  createContext<ResponsiveFiltersContextValue<FilterRecord> | null>(null)
 
-export const ResponsiveFiltersStoreContext = createContext<
-  | ResponsiveFiltersStore<FilterRecord>
-  | ResponsiveFiltersStore<Record<string, unknown>>
-  | null
->(null)
+const ResponsiveFiltersStoreContext =
+  createContext<ResponsiveFiltersStore<FilterRecord> | null>(null)
 
-export const ResponsiveFiltersActionsContext = createContext<
-  | ResponsiveFiltersActions<FilterRecord>
-  | ResponsiveFiltersActions<Record<string, unknown>>
-  | null
->(null)
+const ResponsiveFiltersActionsContext =
+  createContext<ResponsiveFiltersActions<FilterRecord> | null>(null)
 
-export const ResponsiveFiltersMetaContext = createContext<
-  | ResponsiveFiltersMeta<FilterRecord>
-  | ResponsiveFiltersMeta<Record<string, unknown>>
-  | null
->(null)
+const ResponsiveFiltersMetaContext =
+  createContext<ResponsiveFiltersMeta<FilterRecord> | null>(null)
 
 interface ResponsiveFiltersStructuralState {
   readonly surface: ResponsiveFiltersSurface
@@ -521,52 +508,6 @@ export function ResponsiveFiltersProvider<
   }, [store, value.state])
 
   const {
-    setFilter,
-    clearFilter,
-    resetFilter,
-    discardFilter,
-    commit,
-    clearAll,
-    resetAll,
-    discardAll,
-    cancel,
-    openFacet,
-    closeFacet,
-    registerSliceConstraint,
-  } = value.actions
-
-  const stableActions = useMemo<ResponsiveFiltersActions<TFilters>>(
-    () => ({
-      setFilter,
-      clearFilter,
-      resetFilter,
-      discardFilter,
-      commit,
-      clearAll,
-      resetAll,
-      discardAll,
-      cancel,
-      openFacet,
-      closeFacet,
-      registerSliceConstraint,
-    }),
-    [
-      cancel,
-      clearAll,
-      clearFilter,
-      closeFacet,
-      commit,
-      discardAll,
-      discardFilter,
-      openFacet,
-      registerSliceConstraint,
-      resetAll,
-      resetFilter,
-      setFilter,
-    ],
-  )
-
-  const {
     surface: currentSurface,
     edge: currentEdge,
     open: currentOpen,
@@ -593,13 +534,11 @@ export function ResponsiveFiltersProvider<
         ResponsiveFiltersActionsContext,
         {
           value:
-            stableActions as unknown as ResponsiveFiltersActions<FilterRecord>,
+            value.actions as unknown as ResponsiveFiltersActions<FilterRecord>,
         },
         createElement(
           ResponsiveFiltersMetaContext,
-          {
-            value: value.meta as unknown as ResponsiveFiltersMeta<FilterRecord>,
-          },
+          { value: value.meta },
           createElement(
             ResponsiveFiltersStructuralContext,
             { value: structuralState },
@@ -773,6 +712,10 @@ export function useResponsiveFiltersActions<
   return actions as unknown as ResponsiveFiltersActions<TFilters>
 }
 
+export function useHasResponsiveFiltersHub(): boolean {
+  return use(ResponsiveFiltersStoreContext) !== null
+}
+
 export function useResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersMeta<TFilters> {
@@ -782,16 +725,14 @@ export function useResponsiveFiltersMeta<
       "useResponsiveFiltersMeta must be used within a ResponsiveFilters hub.",
     )
   }
-  return meta as unknown as ResponsiveFiltersMeta<TFilters>
+  return meta as ResponsiveFiltersMeta<TFilters>
 }
 
 export function useOptionalResponsiveFiltersMeta<
   TFilters extends FilterRecord = Record<string, unknown>,
 >(): ResponsiveFiltersMeta<TFilters> | null {
   const meta = use(ResponsiveFiltersMetaContext)
-  return meta !== null
-    ? (meta as unknown as ResponsiveFiltersMeta<TFilters>)
-    : null
+  return meta as ResponsiveFiltersMeta<TFilters> | null
 }
 
 type SelectorCache<TState, TSelected> =
@@ -1309,9 +1250,9 @@ export function useResponsiveFilterSlice<TValue = unknown>(
 }
 
 /**
- * Nullable variant of `useResponsiveFilterSlice` for dual-mode facets (such as
- * `ResponsiveFacetedFilter`) that render either standalone or inside a
- * `ResponsiveFilters` hub without subscribing to unrelated sibling slices.
+ * Nullable variant of `useResponsiveFilterSlice` for dual-mode facets that may
+ * render either standalone or inside a `ResponsiveFilters` hub without
+ * subscribing to unrelated sibling slices.
  */
 export function useOptionalResponsiveFilterSlice<
   TFilters extends FilterRecord = Record<string, unknown>,

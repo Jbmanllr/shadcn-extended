@@ -1,4 +1,3 @@
-import type { Combobox } from "@base-ui/react/combobox"
 import { describe, expect, it } from "vitest"
 
 import {
@@ -9,10 +8,6 @@ import {
   isGroupedFacetItems,
   mergeFacetPages,
   type FacetGroup,
-  type FacetHighlightDetails,
-  type FacetHighlightReason,
-  type FacetInputChangeDetails,
-  type FacetInputChangeReason,
   type FacetOption,
   type FacetVirtualModel,
   type FacetVirtualRow,
@@ -566,42 +561,5 @@ describe("flattenFacetVirtualRows", () => {
 
     const fromCollection = flattenFacetVirtualRows(createFacetItems(groups))
     expect(fromCollection).toEqual(model)
-  })
-})
-
-describe("shared facet-items type contracts", () => {
-  it("aligns FacetGroup, input-change, and highlight types with Base UI Combobox contracts", () => {
-    const groups: readonly FacetGroup<FacetOption<string>>[] = [
-      { value: "g1", label: "G1", items: [{ value: "a", label: "A" }] },
-    ]
-    // Verify FacetGroup[] is assignable to Base UI Combobox filteredItems without casts.
-    const filteredItems: Combobox.Root.Props<
-      string,
-      true,
-      FacetOption<string>
-    >["filteredItems"] = groups
-    expect(filteredItems).toBe(groups)
-
-    const reasons: readonly FacetInputChangeReason[] = [
-      "input-change",
-      "clear-button",
-      "escape",
-      "close-reset",
-      "programmatic",
-      "none",
-    ]
-    const details: FacetInputChangeDetails = { reason: reasons[1]! }
-    expect(details.reason).toBe("clear-button")
-
-    const highlightReasons: readonly FacetHighlightReason[] = [
-      "keyboard",
-      "pointer",
-      "none",
-    ]
-    const highlight: FacetHighlightDetails = {
-      reason: highlightReasons[0]!,
-      index: 3,
-    }
-    expect(highlight.index).toBe(3)
   })
 })

@@ -280,7 +280,9 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     )
     expect(countEl?.getAttribute("role")).toBe("status")
     expect(countEl?.getAttribute("aria-live")).toBe("polite")
-    expect(countEl?.className).toContain("tabular-nums")
+    expect(getComputedStyle(countEl!).fontVariantNumeric).toContain(
+      "tabular-nums",
+    )
 
     await view.unmount()
 
@@ -896,13 +898,9 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     expect(outerPopup).not.toBeNull()
     expect(outerPopup?.getAttribute("data-edge")).toBe("top")
     expect(outerPopup?.hasAttribute("data-snap-points")).toBe(true)
-    // Dynamic snap-point negated padding-top attached directly to DrawerContent (Drawer.Popup)
-    expect(outerPopup?.className).toContain(
-      "data-[edge=top]:data-snap-points:pt-[max(0px,calc(-1*var(--drawer-snap-point-offset,0px)-var(--drawer-swipe-movement-y,0px)))]",
-    )
-    expect(outerPopup?.className).toContain(
-      "data-[edge=bottom]:data-snap-points:pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
-    )
+    await expect
+      .poll(() => Number.parseFloat(getComputedStyle(outerPopup!).paddingTop))
+      .toBeGreaterThan(0)
 
     // Opening Overflow inside outer top Drawer inherits edge="top" / swipeDirection="up"
     await page.getByRole("button", { name: "More actions" }).click()
@@ -1175,14 +1173,6 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     try {
       const shortcut = page.getByTestId("overflow-shortcut")
       await expect.element(shortcut).toBeVisible()
-      expect(
-        shortcut
-          .element()
-          .classList.contains("[@media(any-hover:none)]:hidden"),
-      ).toBe(true)
-      expect(
-        shortcut.element().classList.contains("pointer-coarse:hidden"),
-      ).toBe(false)
 
       // Hybrid hardware (touch + hover capability -> any-hover: hover): stays visible
       await session.send("Emulation.setEmitTouchEventsForMouse", {

@@ -24,15 +24,13 @@ import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
 import { buttonVariants } from "@/components/ui/button"
-import {
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer"
+import { DrawerHeader } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import {
   DEFAULT_OVERLAY_CLOSE_ICON,
+  ResponsiveAdaptedOverlayDescription,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
@@ -53,11 +51,7 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { SheetHeader } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -477,12 +471,9 @@ export function ResponsiveActionBar<TBreakpoint extends string = Breakpoint>({
                 sheetDisablePointerDismissal={
                   resolvedSheetDisablePointerDismissal
                 }
-                onDrawerOpenChange={controller.onOpenChange}
-                onSheetOpenChange={controller.onOpenChange}
-                onDrawerOpenChangeComplete={onOpenChangeComplete}
-                onSheetOpenChangeComplete={onOpenChangeComplete}
-                drawerActionsRef={controller.actionsRef}
-                sheetActionsRef={controller.actionsRef}
+                onOpenChange={controller.onOpenChange}
+                onOpenChangeComplete={onOpenChangeComplete}
+                actionsRef={controller.actionsRef}
                 snapPointsProps={controller.snapPointsProps}
               >
                 {children}
@@ -603,7 +594,6 @@ export function ResponsiveActionBarContent({
     }
   }, [config.surface, hasOpenOverflow, isOpen])
 
-  // Restore focus on `"bar"` dismissal when focus was inside the unmounted bar.
   const prevOpenForFocusRef = useRef(isOpen)
   useIsomorphicLayoutEffect(() => {
     const wasOpen = prevOpenForFocusRef.current
@@ -643,8 +633,6 @@ export function ResponsiveActionBarContent({
     return target !== null && target.isConnected ? target : true
   }, [])
 
-  // Scoped "bar" Escape listener on `window` ignoring `defaultPrevented`,
-  // `isComposing`, open Overflow overlays, and external editable inputs.
   const handleEscapeKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
       event.key !== "Escape" ||
@@ -671,8 +659,6 @@ export function ResponsiveActionBarContent({
     }
   }, [config.surface, isOpen])
 
-  // Passive `visualViewport` DOM-ref writes for fixed bottom `"bar"` (zero
-  // React re-renders, layout-effect initial sync, pinch-zoom `scale > 1.01` guard).
   useIsomorphicLayoutEffect(() => {
     const trackedNode = barElementRef.current
     const isTracked =
@@ -1133,21 +1119,11 @@ export function ResponsiveActionBarTitle({
   if (config.surface === "bar") {
     return null
   }
-  if (config.surface === "drawer") {
-    return (
-      <DrawerTitle
-        id={resolvedId}
-        data-surface="drawer"
-        data-edge={config.edge}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetTitle
+    <ResponsiveAdaptedOverlayTitle
+      surface={config.surface}
+      edge={config.edge}
       id={resolvedId}
-      data-surface="sheet"
-      data-edge={config.edge}
       {...props}
     />
   )
@@ -1167,16 +1143,11 @@ export function ResponsiveActionBarDescription(
   if (config.surface === "bar") {
     return null
   }
-  if (config.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={config.edge}
-        {...props}
-      />
-    )
-  }
   return (
-    <SheetDescription data-surface="sheet" data-edge={config.edge} {...props} />
+    <ResponsiveAdaptedOverlayDescription
+      surface={config.surface}
+      edge={config.edge}
+      {...props}
+    />
   )
 }

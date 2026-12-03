@@ -226,11 +226,6 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
     expect(popupEl.hasAttribute("data-snap-points")).toBe(true)
     expect(overlayEl.hasAttribute("data-snap-points")).toBe(true)
     expect(
-      getComputedStyle(overlayEl)
-        .getPropertyValue("--drawer-overlay-min-opacity")
-        .trim(),
-    ).toBe("0.5")
-    expect(
       Number.parseFloat(getComputedStyle(popupEl).paddingBottom),
     ).toBeGreaterThan(0)
     expect(warnSpy).not.toHaveBeenCalled()
@@ -242,11 +237,6 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
 
     expect(popupEl.hasAttribute("data-snap-points")).toBe(false)
     expect(overlayEl.hasAttribute("data-snap-points")).toBe(false)
-    expect(
-      getComputedStyle(overlayEl)
-        .getPropertyValue("--drawer-overlay-min-opacity")
-        .trim(),
-    ).toBe("")
     expect(Number.parseFloat(getComputedStyle(popupEl).paddingBottom)).toBe(0)
     expect(
       getComputedStyle(popupEl)

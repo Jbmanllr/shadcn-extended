@@ -94,8 +94,8 @@ export interface FacetedFilterCoreActions {
 
 /**
  * Internal adapter seam injected by `FacetedFilter`, `FacetedFilterInline`,
- * and `ResponsiveFacetedFilter` (#104) so one Combobox engine serves every
- * surface without importing `responsive-overlay` or `selection-commit`.
+ * and `ResponsiveFacetedFilter` so one Combobox engine serves every surface
+ * without importing `responsive-overlay` or `selection-commit`.
  */
 export interface FacetedFilterAdapter {
   readonly surface?: FacetedFilterSurfaceKind | undefined
@@ -364,8 +364,8 @@ function useFacetedFilterInternal(): FacetedFilterInternalContextValue {
 }
 
 /**
- * Synchronous flag set by `<FacetedFilterViewport>` (#103) so
- * `<FacetedFilterList>` avoids creating a nested scroll container.
+ * Synchronous flag set by `<FacetedFilterViewport>` so `<FacetedFilterList>`
+ * avoids creating a nested scroll container.
  */
 export const FacetedFilterViewportContext = createContext<boolean>(false)
 
@@ -662,9 +662,7 @@ export function FacetedFilterCore<
   )
 
   const isEmpty = draftValues.length === 0
-  const canClear =
-    adapter.canClearOverride ??
-    (!isEmpty && bounds.min === 0 && isFacetValueValidForBounds([], bounds))
+  const canClear = adapter.canClearOverride ?? (!isEmpty && bounds.min === 0)
   const canReset =
     transientValues !== null
       ? !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
@@ -1293,9 +1291,7 @@ export function FacetedFilterCore<
 
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
-  const [scrollContainerRef] = useState<RefObject<HTMLDivElement | null>>(
-    () => ({ current: null }),
-  )
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const [scrollContainerElement, setScrollContainerElement] =
     useState<HTMLDivElement | null>(null)
   const activeIndexRef = useRef<number>(-1)
@@ -1846,12 +1842,6 @@ function FacetedFilterFilteredCountBridge({
   )
 }
 
-/**
- * Mounts the single `<Combobox.Root multiple inline open>` engine and the
- * permanently mounted `sr-only` polite live region for bound announcements.
- * Shared by `FacetedFilterContent`, `FacetedFilterInline`, and
- * `ResponsiveFacetedFilter` (#104).
- */
 export function FacetedFilterComboboxEngine({
   children,
 }: {
@@ -1865,9 +1855,7 @@ export function FacetedFilterComboboxEngine({
       return null
     }
     if (typeof meta.filter === "function") {
-      const customFilter = meta.filter
-      return (item: FacetOption<string>, query: string) =>
-        customFilter(item, query)
+      return meta.filter
     }
     return (item: FacetOption<string>, query: string) => {
       if (!query) {

@@ -17,7 +17,6 @@ import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
-import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -55,9 +54,8 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveOverlayProvider,
   resolveOverlayTriggerSurface,
   toBooleanModal,
@@ -66,15 +64,14 @@ import {
   useInlineTriggerRegistry,
   useOptionalResponsiveOverlay,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { SheetTrigger } from "@/components/ui/sheet"
 import type {
   Breakpoint,
   ResponsiveModalProp,
@@ -104,9 +101,6 @@ export type ResponsiveDropdownMenuActions = ResponsiveOverlayPrimitiveActions
 export type ResponsiveDropdownMenuDrawerProps = ResponsiveDrawerOptions
 
 export type ResponsiveDropdownMenuSheetProps = ResponsiveSheetOptions
-
-export type ResponsiveDropdownMenuTransitionStatus =
-  MenuPrimitive.Popup.State["transitionStatus"]
 
 export type ResponsiveDropdownMenuPopupState = ActionSheetPopupState
 
@@ -230,13 +224,11 @@ export function ResponsiveDropdownMenu<
           MenuPrimitive.createHandle(),
         )
       : undefined
-  const drawerHandle = getDrawerPrimitiveHandle(handle, surface === "drawer")
-  const sheetHandle = getSheetPrimitiveHandle(handle, surface === "sheet")
-
-  const activePrimitiveHandle =
-    menuHandle ?? drawerHandle ?? sheetHandle ?? null
-
-  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle, {
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
+    handle,
+    bridge: primitiveHandleBridge,
+    surface,
+    nativeHandle: menuHandle,
     anchored: surface === "dropdown",
     inlineTriggerIds,
   })
@@ -458,30 +450,15 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     )
   }
 
-  if (activeSurface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedRef}
-        id={effectiveId}
-        handle={getDrawerPrimitiveHandle(handleProp, true)}
-        payload={payload}
-        disabled={effectiveDisabled}
-        data-surface="drawer"
-        data-edge={activeEdge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={activeSurface}
+      edge={activeEdge}
       ref={mergedRef}
       id={effectiveId}
-      handle={getSheetPrimitiveHandle(handleProp, true)}
+      handle={handleProp}
       payload={payload}
       disabled={effectiveDisabled}
-      data-surface="sheet"
-      data-edge={activeEdge}
       {...props}
     />
   )
@@ -580,7 +557,6 @@ export function ResponsiveDropdownMenuContent({
 
 const dropdownMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
-  defaultSubContentAlignOffset: -3,
   primitives: {
     Group: DropdownMenuGroup,
     Label: DropdownMenuLabel,

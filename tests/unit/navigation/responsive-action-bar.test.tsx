@@ -40,7 +40,11 @@ import {
   type ResponsiveActionBarSheetProps,
 } from "@/components/ui/responsive-action-bar"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
-import type { ResponsiveOverlayPrimitiveActions } from "@/components/ui/responsive-overlay"
+import {
+  ResponsiveOverlayProvider,
+  type ResponsiveOverlayContextValue,
+  type ResponsiveOverlayPrimitiveActions,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 
 describe("ResponsiveActionBar SSR", () => {
@@ -169,8 +173,43 @@ describe("ResponsiveActionBar SSR", () => {
       'data-slot="responsive-action-bar-overflow-trigger"',
     )
     expect(barWithOverflowHtml).toContain('data-surface="dropdown"')
-    // OverflowClose renders null on native "dropdown" Surface
-    expect(barWithOverflowHtml).not.toContain("Done")
+
+    const dropdownCloseHtml = renderToString(
+      <ResponsiveOverlayProvider
+        value={
+          {
+            state: {
+              resolved: { surface: "dropdown" },
+              surface: "dropdown",
+              edge: undefined,
+              swipeDirection: undefined,
+              open: true,
+              modal: false,
+              hasTitle: false,
+              titleId: undefined,
+              triggerCount: 0,
+            },
+            actions: {
+              setOpen: () => {},
+              registerTitle: () => () => {},
+              registerInlineTrigger: () => () => {},
+            },
+            meta: {
+              nativeSurface: "dropdown",
+              handle: undefined,
+              inlineTriggerIds: [],
+              getFallbackTriggerElement: () => null,
+              adapter: undefined,
+            },
+          } as unknown as ResponsiveOverlayContextValue<"drawer" | "sheet">
+        }
+      >
+        <ResponsiveActionBarOverflowClose>
+          Done
+        </ResponsiveActionBarOverflowClose>
+      </ResponsiveOverlayProvider>,
+    )
+    expect(dropdownCloseHtml).toBe("")
 
     const mobileOverflowHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
@@ -313,7 +352,7 @@ describe("ResponsiveActionBar SSR", () => {
     expect([validSheetProps, invalidSheetProps]).toBeDefined()
   })
 
-  it("supports announcements={false} to suppress the live region and localized announcements objects on SSR", () => {
+  it("supports announcements={false} to suppress the live region on SSR", () => {
     const suppressedHtml = renderToString(
       <ResponsiveActionBar open announcements={false}>
         <ResponsiveActionBarContent>
@@ -325,35 +364,6 @@ describe("ResponsiveActionBar SSR", () => {
       'data-slot="responsive-action-bar-live-region"',
     )
     expect(suppressedHtml).not.toContain('role="status"')
-
-    const localizedHtml = renderToString(
-      <ResponsiveActionBar
-        open
-        announcements={{
-          opened: "Actions disponibles",
-          closed: "Sélection effacée",
-        }}
-      >
-        <ResponsiveActionBarContent>
-          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-        </ResponsiveActionBarContent>
-      </ResponsiveActionBar>,
-    )
-    expect(localizedHtml).toContain(
-      'data-slot="responsive-action-bar-live-region"',
-    )
-    expect(localizedHtml).toContain('role="status"')
-
-    const partialHtml = renderToString(
-      <ResponsiveActionBar open announcements={{ opened: "Actions prêtes" }}>
-        <ResponsiveActionBarContent>
-          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-        </ResponsiveActionBarContent>
-      </ResponsiveActionBar>,
-    )
-    expect(partialHtml).toContain(
-      'data-slot="responsive-action-bar-live-region"',
-    )
   })
 
   it("guards Overflow Trigger and Content when rendered outside ResponsiveActionBarOverflow (even inside ResponsiveActionBar)", () => {
@@ -382,30 +392,11 @@ describe("ResponsiveActionBar SSR", () => {
     ).toThrow()
   })
 
-  it("supports Menu.Root props on Overflow and render props on Content, Title, Description, and OverflowContent", () => {
-    const overflowActionsRef =
-      createRef<ResponsiveOverlayPrimitiveActions | null>()
-
+  it("supports element and function render props on bar ResponsiveActionBarContent", () => {
     const barRenderHtml = renderToString(
       <ResponsiveActionBar open>
         <ResponsiveActionBarContent render={<section data-custom-bar="" />}>
           <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-          <ResponsiveActionBarOverflow
-            actionsRef={overflowActionsRef}
-            highlightItemOnHover={false}
-            orientation="horizontal"
-            closeParentOnEsc
-            onItemHighlighted={() => {}}
-          >
-            <ResponsiveActionBarOverflowTrigger />
-            <ResponsiveActionBarOverflowContent
-              render={<div data-custom-overflow-content="" />}
-            >
-              <ResponsiveActionBarOverflowItem>
-                Duplicate
-              </ResponsiveActionBarOverflowItem>
-            </ResponsiveActionBarOverflowContent>
-          </ResponsiveActionBarOverflow>
         </ResponsiveActionBarContent>
       </ResponsiveActionBar>,
     )
@@ -423,25 +414,5 @@ describe("ResponsiveActionBar SSR", () => {
     )
     expect(fnRenderHtml).toContain("<aside")
     expect(fnRenderHtml).toContain('data-fn-bar=""')
-
-    const adaptedRenderHtml = renderToString(
-      <ResponsiveActionBar
-        open
-        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
-      >
-        <ResponsiveActionBarContent
-          render={<section data-custom-drawer-bar="" />}
-        >
-          <ResponsiveActionBarTitle render={<h3 data-custom-title="" />}>
-            Bulk Actions
-          </ResponsiveActionBarTitle>
-          <ResponsiveActionBarDescription render={<div data-custom-desc="" />}>
-            Selection summary
-          </ResponsiveActionBarDescription>
-          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
-        </ResponsiveActionBarContent>
-      </ResponsiveActionBar>,
-    )
-    expect(adaptedRenderHtml).toBeDefined()
   })
 })

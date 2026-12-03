@@ -140,70 +140,63 @@ type ExtractSubChangeEventDetails<TSub extends MenuPrimitiveComponent> =
     ? TDetails
     : ResponsiveOverlayChangeEventDetails
 
-export type ResponsiveMenuGroupProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["Group"]>>
+type ResponsiveMenuGroupProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
+  WithStringClassName<HostProps<TPrimitives["Group"]>>
 
-export type ResponsiveMenuLabelProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["Label"]>>
+type ResponsiveMenuLabelProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
+  WithStringClassName<HostProps<TPrimitives["Label"]>>
 
-export type ResponsiveMenuItemProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithCrossSurfaceState<
-  HostProps<TPrimitives["Item"]>,
-  ResponsiveMenuItemState
->
+type ResponsiveMenuItemProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
+  WithCrossSurfaceState<HostProps<TPrimitives["Item"]>, ResponsiveMenuItemState>
 
-export type ResponsiveMenuCheckboxItemProps<
+type ResponsiveMenuCheckboxItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithCrossSurfaceState<
   HostProps<TPrimitives["CheckboxItem"]>,
   ResponsiveMenuSelectableItemState
 >
 
-export type ResponsiveMenuRadioGroupProps<
+type ResponsiveMenuRadioGroupProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithStringClassName<HostProps<TPrimitives["RadioGroup"]>>
 
-export type ResponsiveMenuRadioItemProps<
+type ResponsiveMenuRadioItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithCrossSurfaceState<
   HostProps<TPrimitives["RadioItem"]>,
   ResponsiveMenuSelectableItemState
 >
 
-export type ResponsiveMenuSeparatorProps<
+type ResponsiveMenuSeparatorProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithStringClassName<HostProps<TPrimitives["Separator"]>>
 
-export type ResponsiveMenuShortcutProps<
+type ResponsiveMenuShortcutProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithStringClassName<HostProps<TPrimitives["Shortcut"]>>
 
-export type ResponsiveMenuSubProps<
-  TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = Omit<HostProps<TPrimitives["Sub"]>, "onOpenChange"> & {
-  readonly id?: string | undefined
-  readonly title?: ReactNode | undefined
-  readonly onOpenChange?:
-    | ((
-        open: boolean,
-        eventDetails:
-          | ExtractSubChangeEventDetails<TPrimitives["Sub"]>
-          | ActionSheetSubChangeEventDetails,
-      ) => void)
-    | undefined
-}
+type ResponsiveMenuSubProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
+  Omit<HostProps<TPrimitives["Sub"]>, "onOpenChange"> & {
+    readonly id?: string | undefined
+    readonly title?: ReactNode | undefined
+    readonly onOpenChange?:
+      | ((
+          open: boolean,
+          eventDetails:
+            | ExtractSubChangeEventDetails<TPrimitives["Sub"]>
+            | ActionSheetSubChangeEventDetails,
+        ) => void)
+      | undefined
+  }
 
-export type ResponsiveMenuSubTriggerProps<
+type ResponsiveMenuSubTriggerProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = WithCrossSurfaceState<
   HostProps<TPrimitives["SubTrigger"]>,
   ResponsiveMenuSubTriggerState
 >
 
-export type ResponsiveMenuSubContentProps<
+type ResponsiveMenuSubContentProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
 > = Omit<
   WithCrossSurfaceState<
@@ -233,8 +226,6 @@ export interface CreateResponsiveMenuPartsOptions<
   readonly nativeItemClassName?: string | undefined
   readonly nativeSubContentClassName?: string | undefined
   readonly defaultSubContentAlignOffset?: number | undefined
-  readonly nativeCloseSlot?: string | undefined
-  readonly nativeCloseBehavior?: "action-sheet" | "null" | undefined
 }
 
 interface InternalLabelRestProps extends Record<string, unknown> {
@@ -364,8 +355,6 @@ export function createResponsiveMenuParts<
   nativeItemClassName,
   nativeSubContentClassName,
   defaultSubContentAlignOffset = -3,
-  nativeCloseSlot,
-  nativeCloseBehavior = "null",
 }: CreateResponsiveMenuPartsOptions<TNativeSurface, TPrimitives>) {
   const NativeGroup = primitives.Group as RuntimePrimitiveComponent
   const NativeLabel = primitives.Label as RuntimePrimitiveComponent
@@ -972,16 +961,7 @@ export function createResponsiveMenuParts<
 
   function Close(props: ResponsiveMenuCloseProps) {
     if (useIsNative()) {
-      if (nativeCloseBehavior === "null") {
-        return null
-      }
-      return (
-        <ActionSheetClose
-          surface={nativeSurface}
-          data-slot={nativeCloseSlot}
-          {...props}
-        />
-      )
+      return null
     }
     return <ActionSheetClose {...props} />
   }

@@ -9,7 +9,12 @@ export const ROOT_DIR = path.resolve(
   "..",
 )
 
+export const REGISTRY_BASE_DIR = path.join(ROOT_DIR, "registry", "base")
+export const ROOT_REGISTRY_PATH = path.join(ROOT_DIR, "registry.json")
+
 export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
+
+export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
 export const BARREL_FILENAMES = new Set([
   "index.ts",
@@ -75,7 +80,7 @@ export function walkFiles(dir) {
   return results
 }
 
-export function getScriptKind(fileName) {
+function getScriptKind(fileName) {
   if (fileName.endsWith(".tsx")) {
     return ts.ScriptKind.TSX
   }
@@ -92,14 +97,52 @@ export function getScriptKind(fileName) {
   return ts.ScriptKind.TS
 }
 
-export function extractImportSpecifiers(source, fileName = "module.tsx") {
-  const sourceFile = ts.createSourceFile(
+export function normalizeRegistryDependencyName(dep) {
+  if (typeof dep !== "string") {
+    return ""
+  }
+  let normalized = dep.trim()
+  if (normalized.startsWith(INTERNAL_GITHUB_PREFIX)) {
+    normalized = normalized.slice(INTERNAL_GITHUB_PREFIX.length)
+  } else if (
+    normalized.startsWith("http://") ||
+    normalized.startsWith("https://")
+  ) {
+    try {
+      const parsed = new URL(normalized)
+      normalized = path.posix.basename(parsed.pathname)
+    } catch {
+      // Malformed URL strings fall back to raw basename normalization below.
+    }
+  } else if (normalized.includes("/")) {
+    normalized = path.posix.basename(normalized)
+  }
+
+  if (normalized.endsWith(".json")) {
+    normalized = normalized.slice(0, -".json".length)
+  }
+  return normalized
+}
+
+export function parseSourceFile(
+  source,
+  fileName = "module.tsx",
+  setParentNodes = false,
+) {
+  return ts.createSourceFile(
     fileName,
     source,
     ts.ScriptTarget.Latest,
-    false,
+    setParentNodes,
     getScriptKind(fileName),
   )
+}
+
+export function extractImportSpecifiers(sourceOrFile, fileName = "module.tsx") {
+  const sourceFile =
+    typeof sourceOrFile === "string"
+      ? parseSourceFile(sourceOrFile, fileName, false)
+      : sourceOrFile
   const specifiers = []
 
   function visit(node) {

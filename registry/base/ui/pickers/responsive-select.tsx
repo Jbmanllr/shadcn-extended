@@ -17,12 +17,10 @@ import { createPortal } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { DrawerHeader } from "@/components/ui/drawer"
 import {
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer"
-import {
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveNonModalSheetContent,
   useIsomorphicLayoutEffect,
@@ -55,13 +53,10 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
+import { SheetHeader } from "@/components/ui/sheet"
 import {
   normalizeSurfaceKind,
+  resolveSurfaceEdge,
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 import {
@@ -1032,8 +1027,8 @@ export function ResponsiveSelectHeader({
 }
 
 export interface ResponsiveSelectTitleProps extends Omit<
-  ComponentProps<typeof DrawerTitle>,
-  "className"
+  ComponentProps<typeof ResponsiveAdaptedOverlayTitle>,
+  "className" | "surface" | "edge"
 > {
   readonly className?: string | undefined
 }
@@ -1060,23 +1055,11 @@ export function ResponsiveSelectTitle({
     return null
   }
 
-  if (select.state.surface === "drawer") {
-    return (
-      <DrawerTitle
-        id={resolvedId}
-        data-surface="drawer"
-        data-edge={select.state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTitle
+    <ResponsiveAdaptedOverlayTitle
+      surface={select.state.surface}
+      edge={resolveSurfaceEdge(select.state.surface, select.state.edge)}
       id={resolvedId}
-      data-surface="sheet"
-      data-edge={select.state.edge ?? "right"}
       className={className}
       {...props}
     />
@@ -1084,8 +1067,8 @@ export function ResponsiveSelectTitle({
 }
 
 export interface ResponsiveSelectDescriptionProps extends Omit<
-  ComponentProps<typeof DrawerDescription>,
-  "className"
+  ComponentProps<typeof ResponsiveAdaptedOverlayDescription>,
+  "className" | "surface" | "edge"
 > {
   readonly className?: string | undefined
 }
@@ -1100,21 +1083,10 @@ export function ResponsiveSelectDescription({
     return null
   }
 
-  if (select.state.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={select.state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={select.state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={select.state.surface}
+      edge={resolveSurfaceEdge(select.state.surface, select.state.edge)}
       className={className}
       {...props}
     />

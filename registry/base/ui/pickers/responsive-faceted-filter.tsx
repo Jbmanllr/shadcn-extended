@@ -168,10 +168,10 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  ResponsiveFiltersActionsContext,
-  ResponsiveFiltersStoreContext,
+  useHasResponsiveFiltersHub,
   useOptionalResponsiveFiltersMeta,
   useResponsiveFilterSlice,
+  useResponsiveFiltersActions,
   useResponsiveFiltersSelector,
   type HubFacetShellComponent,
   type ResponsiveFiltersState,
@@ -858,7 +858,7 @@ function HubResponsiveFacetedFilter<
     areFacetHubShellSnapshotsEqual,
   )
   const hubMeta = useOptionalResponsiveFiltersMeta()
-  const hubActions = use(ResponsiveFiltersActionsContext)
+  const hubActions = useResponsiveFiltersActions()
 
   const hubSurface = hubSnapshot.surface
   const isHubAdapted = hubSurface === "drawer" || hubSurface === "sheet"
@@ -1080,7 +1080,7 @@ function StandaloneResponsiveFacetedFilter<
 export function ResponsiveFacetedFilter<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(props: ResponsiveFacetedFilterProps<TItem>) {
-  const hasHub = use(ResponsiveFiltersStoreContext) !== null
+  const hasHub = useHasResponsiveFiltersHub()
 
   if (hasHub && props.name !== undefined) {
     return <HubResponsiveFacetedFilter<TItem> props={props} name={props.name} />

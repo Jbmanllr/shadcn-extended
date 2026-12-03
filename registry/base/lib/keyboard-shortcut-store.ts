@@ -348,7 +348,6 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       continue
     }
 
-    // LIFO dispatch: the most recently subscribed eligible handler wins.
     const snapshot = [...entries]
     for (let i = snapshot.length - 1; i >= 0; i -= 1) {
       const entry = snapshot[i]

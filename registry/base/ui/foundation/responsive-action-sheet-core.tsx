@@ -19,7 +19,7 @@ import {
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
-import type { EdgeDirection } from "@/lib/responsive-engine"
+import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
 
 function noop(): void {}
 
@@ -118,14 +118,10 @@ export function resolveMenuSurfaceAttrs(
     return {}
   }
   const { surface, edge } = menuContext.state
-  let resolvedEdge = edge
-  if (resolvedEdge === undefined) {
-    if (surface === "drawer") {
-      resolvedEdge = "bottom"
-    } else if (surface === "sheet") {
-      resolvedEdge = "right"
-    }
-  }
+  const resolvedEdge =
+    surface === "drawer" || surface === "sheet"
+      ? resolveSurfaceEdge(surface, edge)
+      : edge
   return {
     "data-surface": surface,
     ...(resolvedEdge !== undefined ? { "data-edge": resolvedEdge } : {}),
@@ -565,17 +561,6 @@ export function useOptionalActionSheetDrilldown(): ActionSheetDrilldownContextVa
 const EMPTY_DRILLDOWN_PATH: readonly ActionSheetDrilldownEntry[] =
   Object.freeze([])
 
-interface StoredDrilldownEntry {
-  readonly id: string
-  readonly title: string
-  readonly onRequestClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
-  readonly onBeforeClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
-  readonly onAfterClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
-}
-
 export interface ActionSheetDrilldownProviderProps {
   readonly controlledSectionId?: string | null | undefined
   readonly initialSectionId?: string | null | undefined
@@ -586,13 +571,6 @@ export interface ActionSheetDrilldownProviderProps {
   readonly children: ReactNode
 }
 
-/**
- * Single-portal drill-down stack mounted inside `<SheetContent>` (zero nested
- * `Sheet` portals or double backdrops). Marks inactive ancestor panels `hidden`
- * to keep React subtrees and checkbox/radio state alive across arbitrary depth,
- * portals active `SubContent` panels into an internal slot, coordinates Back /
- * `SubTrigger` focus handoff, and supports optional root-section sync props.
- */
 export function ActionSheetDrilldownProvider({
   controlledSectionId,
   initialSectionId,
@@ -606,10 +584,10 @@ export function ActionSheetDrilldownProvider({
   const isControlled = controlledSectionId !== undefined
 
   const [internalPath, setInternalPath] = useState<
-    readonly StoredDrilldownEntry[]
+    readonly ActionSheetDrilldownEntry[]
   >(() =>
     initialSectionId != null && initialSectionId.length > 0
-      ? [{ id: initialSectionId, title: "" }]
+      ? [{ id: initialSectionId, title: "", triggerElement: null }]
       : EMPTY_DRILLDOWN_PATH,
   )
   const [entryTitles, setEntryTitles] = useState<
@@ -617,8 +595,6 @@ export function ActionSheetDrilldownProvider({
   >({})
   const [slotElement, setSlotElement] = useState<HTMLDivElement | null>(null)
 
-  // Clear stale nested internalPath when controlledSectionId changes to null
-  // or switches to a different root section.
   const [prevControlledSectionId, setPrevControlledSectionId] =
     useState(controlledSectionId)
   if (isControlled && prevControlledSectionId !== controlledSectionId) {
@@ -631,7 +607,7 @@ export function ActionSheetDrilldownProvider({
     }
   }
 
-  const effectiveStoredPath = useMemo<readonly StoredDrilldownEntry[]>(() => {
+  const effectivePath = useMemo<readonly ActionSheetDrilldownEntry[]>(() => {
     if (!isControlled) {
       return internalPath
     }
@@ -645,27 +621,15 @@ export function ActionSheetDrilldownProvider({
       {
         id: controlledSectionId,
         title: entryTitles[controlledSectionId] ?? "",
+        triggerElement: null,
       },
     ]
   }, [controlledSectionId, entryTitles, internalPath, isControlled])
 
-  const effectivePath = useMemo<readonly ActionSheetDrilldownEntry[]>(
-    () =>
-      effectiveStoredPath.map((entry) => ({
-        id: entry.id,
-        title: entry.title,
-        triggerElement: null,
-        onRequestClose: entry.onRequestClose,
-        onBeforeClose: entry.onBeforeClose,
-        onAfterClose: entry.onAfterClose,
-      })),
-    [effectiveStoredPath],
-  )
-
   const effectivePathRef =
-    useRef<readonly StoredDrilldownEntry[]>(effectiveStoredPath)
+    useRef<readonly ActionSheetDrilldownEntry[]>(effectivePath)
   const prevPathRef =
-    useRef<readonly StoredDrilldownEntry[]>(EMPTY_DRILLDOWN_PATH)
+    useRef<readonly ActionSheetDrilldownEntry[]>(EMPTY_DRILLDOWN_PATH)
   const pendingPopFocusRef = useRef<HTMLElement | null>(null)
   const pendingPushFocusIdRef = useRef<string | null>(null)
   const backButtonsRef = useRef<Map<string, HTMLButtonElement>>(new Map())
@@ -678,8 +642,8 @@ export function ActionSheetDrilldownProvider({
   }, [onRootSectionChange])
 
   useIsomorphicLayoutEffect(() => {
-    effectivePathRef.current = effectiveStoredPath
-  }, [effectiveStoredPath])
+    effectivePathRef.current = effectivePath
+  }, [effectivePath])
 
   useIsomorphicLayoutEffect(() => {
     isMountedRef.current = true
@@ -692,13 +656,11 @@ export function ActionSheetDrilldownProvider({
     }
   }, [])
 
-  // Coordinate Back button & SubTrigger focus handoff, including initial mount
-  // with `initialSectionId` / `controlledSectionId` once `slotElement` mounts.
   useIsomorphicLayoutEffect(() => {
     const prevPath = prevPathRef.current
-    prevPathRef.current = effectiveStoredPath
+    prevPathRef.current = effectivePath
 
-    if (effectiveStoredPath.length < prevPath.length) {
+    if (effectivePath.length < prevPath.length) {
       pendingPushFocusIdRef.current = null
       const poppedEntry = prevPath[prevPath.length - 1]
       const target =
@@ -713,12 +675,11 @@ export function ActionSheetDrilldownProvider({
       return
     }
 
-    const nextTop = effectiveStoredPath[effectiveStoredPath.length - 1]
+    const nextTop = effectivePath[effectivePath.length - 1]
     const prevTop = prevPath[prevPath.length - 1]
     const pushedOrChanged =
       nextTop !== undefined &&
-      (effectiveStoredPath.length > prevPath.length ||
-        nextTop.id !== prevTop?.id)
+      (effectivePath.length > prevPath.length || nextTop.id !== prevTop?.id)
 
     if (pushedOrChanged) {
       pendingPopFocusRef.current = null
@@ -737,7 +698,7 @@ export function ActionSheetDrilldownProvider({
         backButton.focus()
       }
     }
-  }, [effectiveStoredPath, slotElement])
+  }, [effectivePath, slotElement])
 
   const setTriggerElement = useCallback(
     (id: string, element: HTMLElement | null) => {
@@ -776,9 +737,10 @@ export function ActionSheetDrilldownProvider({
         triggerElementsRef.current.set(entry.id, entry.triggerElement)
       }
 
-      const stored: StoredDrilldownEntry = {
+      const stored: ActionSheetDrilldownEntry = {
         id: entry.id,
         title: entry.title,
+        triggerElement: null,
         onRequestClose: entry.onRequestClose,
         onBeforeClose: entry.onBeforeClose,
         onAfterClose: entry.onAfterClose,

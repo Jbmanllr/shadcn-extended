@@ -537,7 +537,7 @@ function getMonotonicNow(): DOMHighResTimeStamp {
     : 0
 }
 
-function scheduleAnimationFrame(callback: FrameRequestCallback): number {
+function scheduleAnimationFrame(callback: FrameRequestCallback): number | null {
   if (typeof requestAnimationFrame === "function") {
     return requestAnimationFrame(callback)
   }
@@ -548,7 +548,7 @@ function scheduleAnimationFrame(callback: FrameRequestCallback): number {
     return window.requestAnimationFrame(callback)
   }
   callback(getMonotonicNow())
-  return 0
+  return null
 }
 
 function cancelScheduledFrame(id: number): void {
@@ -695,7 +695,6 @@ function flushContainerStore(
 ): void {
   store.rafId = null
 
-  // Phase 1: Read (single DOM read per frame, unconditionally clamped to [0, maxScroll])
   const { y, maxScroll } = readClampedPosition(store.container)
   const deltaY = y - store.lastY
   const dt =
@@ -711,7 +710,6 @@ function flushContainerStore(
 
   const reading: ContainerFrameReading = { y, maxScroll, deltaY, dt, velocity }
 
-  // Phase 2: Discrete Compute
   const pendingNotifications: Array<() => void> = []
   for (const subscriber of [...store.discreteSubscribers]) {
     if (
@@ -722,14 +720,12 @@ function flushContainerStore(
     }
   }
 
-  // Phase 3: Imperative Progress Write
   for (const subscriber of [...store.progressSubscribers]) {
     if (store.progressSubscribers.has(subscriber)) {
       subscriber.onFrame(reading)
     }
   }
 
-  // Phase 4: Notify
   for (const notify of pendingNotifications) {
     notify()
   }

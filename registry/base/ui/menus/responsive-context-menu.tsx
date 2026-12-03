@@ -63,14 +63,11 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  EMPTY_SNAP_POINTS_PROPS,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
-  hasVerticalDrawerInTable,
-  isVerticalEdge,
+  resolveDrawerSnapPoints,
   resolveSurfaceModal,
-  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -87,6 +84,7 @@ import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   resolveAdaptedSurfaceVariant,
+  resolveSurfaceEdge,
   type Breakpoint,
   type InputCapability,
   type OverlayModalMode,
@@ -406,26 +404,15 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     true,
   )
 
-  const hasAnyVerticalDrawer =
-    hasVerticalDrawerInTable(compiled) ||
-    (fallbackResolved.surface === "drawer" &&
-      isVerticalEdge(fallbackResolved.edge))
-
-  const fallbackSnapPointsProps = useMemo(
+  const { snapPointsProps: fallbackSnapPointsProps } = useMemo(
     () =>
-      fallbackResolved.surface === "drawer"
-        ? resolveVerticalSnapPointsForEdge(
-            drawerProps,
-            fallbackResolved.edge,
-            hasAnyVerticalDrawer,
-          )
-        : EMPTY_SNAP_POINTS_PROPS,
-    [
-      drawerProps,
-      fallbackResolved.edge,
-      fallbackResolved.surface,
-      hasAnyVerticalDrawer,
-    ],
+      resolveDrawerSnapPoints(
+        drawerProps,
+        fallbackResolved,
+        compiled,
+        extraSnapSurfaces,
+      ),
+    [compiled, drawerProps, extraSnapSurfaces, fallbackResolved],
   )
 
   const effectiveOpen = disabled ? false : controllerOpen
@@ -869,16 +856,6 @@ export interface ResponsiveContextMenuTriggerProps extends Omit<
     | undefined
 }
 
-/**
- * Context menu trigger area across all 3 Surfaces:
- * - Zero long-press by default (no `enableLongPress` boolean prop).
- * - On `"context-menu"`: wraps unmodified host `ContextMenuTrigger`,
- *   neutralizes Base UI's 500ms `onTouchStart` long-press timer via
- *   `event.preventBaseUIHandler()`, and restores `cn("select-auto", className)`.
- * - On `"drawer"` and `"sheet"`: renders a neutral `useRender` container with
- *   `onContextMenu` preventing the browser default menu and opening the Action
- *   Sheet without moving focus to `MobileTrigger` on dismissal.
- */
 export function ResponsiveContextMenuTrigger({
   className,
   style,
@@ -917,7 +894,9 @@ export function ResponsiveContextMenuTrigger({
       "data-slot": "context-menu-trigger",
       "data-surface": state.surface,
       "data-edge":
-        state.edge ?? (state.surface === "drawer" ? "bottom" : "right"),
+        state.surface === "context-menu"
+          ? undefined
+          : resolveSurfaceEdge(state.surface, state.edge),
       "data-popup-open": state.open ? "" : undefined,
       className: cn("select-auto", className),
       style,
@@ -940,6 +919,7 @@ export function ResponsiveContextMenuTrigger({
       render={render}
       onTouchStart={(event) => {
         onTouchStart?.(event)
+        // Neutralize Base UI's 500ms touch long-press timer; mobile access uses MobileTrigger.
         event.preventBaseUIHandler()
       }}
       onContextMenu={onContextMenu}

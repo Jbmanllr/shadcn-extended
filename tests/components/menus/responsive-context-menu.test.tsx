@@ -774,14 +774,11 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     expect(document.querySelector('[data-slot="drawer-title"]')).toBeNull()
     expect(document.querySelector('[data-slot="sheet-title"]')).toBeNull()
 
-    // Shortcut visible on hover-capable desktop and carries CSS any-hover:none hiding class.
+    // Shortcut visible on hover-capable desktop.
     const nativeShortcut = document.querySelector<HTMLElement>(
       '[data-slot="context-menu-shortcut"]',
     )!
     expect(nativeShortcut).not.toBeNull()
-    expect(
-      nativeShortcut.classList.contains("[@media(any-hover:none)]:hidden"),
-    ).toBe(true)
     expect(window.getComputedStyle(nativeShortcut).display).not.toBe("none")
 
     const axeNative = await runPortalAxe()
@@ -1003,23 +1000,22 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     await view.unmount()
   })
 
-  it("forwards closeParentOnEsc to host ContextMenu on 'context-menu' without warnings or axe violations", async () => {
+  it("forwards closeParentOnEsc on ResponsiveContextMenuSub without warnings or axe violations", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     await emulateFineDesktop(1200, 800)
 
-    const view = await render(
+    const renderMenu = (closeParentOnEsc: boolean) => (
       <main>
         <ResponsiveContextMenu
           responsive={{ base: "drawer", lg: "context-menu" }}
-          closeParentOnEsc
         >
           <ResponsiveContextMenuTrigger>
             <div className="p-6">Context target with closeParentOnEsc</div>
           </ResponsiveContextMenuTrigger>
           <ResponsiveContextMenuContent>
             <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
-            <ResponsiveContextMenuSub>
+            <ResponsiveContextMenuSub closeParentOnEsc={closeParentOnEsc}>
               <ResponsiveContextMenuSubTrigger>
                 Export
               </ResponsiveContextMenuSubTrigger>
@@ -1029,9 +1025,11 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
             </ResponsiveContextMenuSub>
           </ResponsiveContextMenuContent>
         </ResponsiveContextMenu>
-      </main>,
+      </main>
     )
 
+    // 1. closeParentOnEsc={false}: Escape from inside the submenu closes ONLY the submenu
+    const view = await render(renderMenu(false))
     const trigger = document.querySelector<HTMLElement>(
       '[data-slot="context-menu-trigger"]',
     )!
@@ -1039,9 +1037,37 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     await expect
       .element(page.getByRole("menuitem", { name: "Rename" }))
       .toBeVisible()
+    const exportSubTrigger = page.getByRole("menuitem", { name: "Export" })
+    await userEvent.hover(exportSubTrigger)
+    const csvItem = page.getByRole("menuitem", { name: "CSV" })
+    await expect.element(csvItem).toBeVisible()
+    await userEvent.hover(csvItem)
+    ;(csvItem.element() as HTMLElement).focus()
 
     const axe = await runPortalAxe()
     expect(axe.violations).toEqual([])
+
+    await userEvent.keyboard("{Escape}")
+    await expect.element(csvItem).not.toBeInTheDocument()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() => document.querySelector('[data-slot="context-menu-content"]'))
+      .toBeNull()
+
+    // 2. closeParentOnEsc={true}: single Escape from inside the submenu closes BOTH submenu and parent
+    await view.rerender(renderMenu(true))
+    await rightClickElement(trigger)
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+    await userEvent.hover(page.getByRole("menuitem", { name: "Export" }))
+    const csvItemCloseAll = page.getByRole("menuitem", { name: "CSV" })
+    await expect.element(csvItemCloseAll).toBeVisible()
+    await userEvent.hover(csvItemCloseAll)
+    ;(csvItemCloseAll.element() as HTMLElement).focus()
 
     await userEvent.keyboard("{Escape}")
     await expect

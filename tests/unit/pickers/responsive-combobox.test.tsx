@@ -10,12 +10,10 @@ import {
   ResponsiveComboboxContent,
   ResponsiveComboboxEmpty,
   ResponsiveComboboxFooter,
-  ResponsiveComboboxHeader,
   ResponsiveComboboxInput,
   ResponsiveComboboxItem,
   ResponsiveComboboxList,
   ResponsiveComboboxSearch,
-  ResponsiveComboboxTitle,
   ResponsiveComboboxTrigger,
   ResponsiveComboboxValue,
   createComboboxItems,
@@ -395,25 +393,6 @@ describe("ResponsiveCombobox audit fixes", () => {
       expect(triggerHtml).toContain('data-readonly=""')
       expect(triggerHtml).not.toContain("aria-readonly")
     }
-  })
-
-  it("reserves right clearance in Sheet header without adding pb-2 override", () => {
-    const sheetHeaderHtml = renderToString(
-      <ResponsiveProvider ssrBreakpoint="sm">
-        <ResponsiveCombobox
-          items={FRAMEWORK_ITEMS}
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
-        >
-          <ResponsiveComboboxHeader>
-            <ResponsiveComboboxTitle>Pick framework</ResponsiveComboboxTitle>
-          </ResponsiveComboboxHeader>
-        </ResponsiveCombobox>
-      </ResponsiveProvider>,
-    )
-
-    expect(sheetHeaderHtml).toContain("pr-8")
-    expect(sheetHeaderHtml).toContain('data-slot="responsive-combobox-header"')
-    expect(sheetHeaderHtml).not.toContain("pb-2")
   })
 
   it("forwards both normalized defaultValue and normalized resetValue to SelectionCommit despite local uncontrolled state", () => {

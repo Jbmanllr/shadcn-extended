@@ -18,14 +18,6 @@ import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
-import {
   Popover,
   PopoverContent,
   PopoverDescription,
@@ -34,9 +26,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  getDrawerPrimitiveHandle,
-  getSheetPrimitiveHandle,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
@@ -49,27 +45,19 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  OverlayModalMode,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+  resolveSurfaceEdge,
+  type Breakpoint,
+  type OverlayModalMode,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -104,9 +92,6 @@ export type ResponsivePopoverDrawerProps = ResponsiveDrawerOptions
 
 export type ResponsivePopoverSheetProps = ResponsiveSheetOptions
 
-export type ResponsivePopoverTransitionStatus =
-  PopoverPrimitive.Popup.State["transitionStatus"]
-
 export type ResponsivePopoverPopupState = Pick<
   PopoverPrimitive.Popup.State,
   "open" | "transitionStatus"
@@ -117,11 +102,6 @@ export type ResponsivePopoverTriggerState = PopoverPrimitive.Trigger.State
 export type ResponsivePopoverPositioningProps = Pick<
   PopoverPrimitive.Positioner.Props,
   "align" | "alignOffset" | "side" | "sideOffset"
->
-
-export type ResponsivePopoverHoverProps = Pick<
-  PopoverPrimitive.Trigger.Props,
-  "openOnHover" | "delay" | "closeDelay"
 >
 
 interface ResponsivePopoverInternalContextValue {
@@ -211,13 +191,11 @@ export function ResponsivePopover<
           PopoverPrimitive.createHandle(),
         )
       : undefined
-  const drawerHandle = getDrawerPrimitiveHandle(handle, surface === "drawer")
-  const sheetHandle = getSheetPrimitiveHandle(handle, surface === "sheet")
-
-  const activePrimitiveHandle =
-    popoverHandle ?? drawerHandle ?? sheetHandle ?? null
-
-  useSyncOverlayPrimitiveHandle(primitiveHandleBridge, activePrimitiveHandle, {
+  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
+    handle,
+    bridge: primitiveHandleBridge,
+    surface,
+    nativeHandle: popoverHandle,
     anchored: surface === "popover",
     inlineTriggerIds,
   })
@@ -372,28 +350,14 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
     )
   }
 
-  if (activeSurface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedRef}
-        id={effectiveId}
-        handle={getDrawerPrimitiveHandle(handleProp, true)}
-        payload={payload}
-        data-surface="drawer"
-        data-edge={activeEdge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={activeSurface}
+      edge={activeEdge}
       ref={mergedRef}
       id={effectiveId}
-      handle={getSheetPrimitiveHandle(handleProp, true)}
+      handle={handleProp}
       payload={payload}
-      data-surface="sheet"
-      data-edge={activeEdge}
       {...props}
     />
   )
@@ -468,7 +432,7 @@ export function ResponsivePopoverContent({
   }
 
   if (state.surface === "drawer") {
-    const edge: EdgeDirection = state.edge ?? "bottom"
+    const edge = resolveSurfaceEdge("drawer", state.edge)
     return (
       <ResponsiveDrawerContentShell
         ref={ref}
@@ -489,7 +453,7 @@ export function ResponsivePopoverContent({
     )
   }
 
-  const edge: EdgeDirection = state.edge ?? "right"
+  const edge = resolveSurfaceEdge("sheet", state.edge)
   return (
     <ResponsiveSheetContentShell
       ref={ref}
@@ -526,21 +490,10 @@ export function ResponsivePopoverHeader({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetHeader
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayHeader
+      surface={state.surface}
+      edge={state.edge}
       className={className}
       {...props}
     />
@@ -561,21 +514,10 @@ export function ResponsivePopoverTitle({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerTitle
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTitle
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayTitle
+      surface={state.surface}
+      edge={state.edge}
       className={className}
       {...props}
     />
@@ -601,21 +543,10 @@ export function ResponsivePopoverDescription({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetDescription
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayDescription
+      surface={state.surface}
+      edge={state.edge}
       className={className}
       {...props}
     />
@@ -644,8 +575,7 @@ export function ResponsivePopoverBody({
     )
   }
 
-  const edge: EdgeDirection =
-    state.edge ?? (state.surface === "drawer" ? "bottom" : "right")
+  const edge = resolveSurfaceEdge(state.surface, state.edge)
 
   return (
     <ResponsiveOverlayBody
@@ -677,21 +607,10 @@ export function ResponsivePopoverFooter({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerFooter
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetFooter
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayFooter
+      surface={state.surface}
+      edge={state.edge}
       className={className}
       {...props}
     />
@@ -715,20 +634,10 @@ export function ResponsivePopoverClose({
     )
   }
 
-  if (state.surface === "drawer") {
-    return (
-      <DrawerClose
-        data-surface="drawer"
-        data-edge={state.edge ?? "bottom"}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetClose
-      data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+    <ResponsiveAdaptedOverlayClose
+      surface={state.surface}
+      edge={state.edge}
       {...props}
     />
   )

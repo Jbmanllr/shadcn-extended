@@ -33,7 +33,6 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion"
-import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -54,6 +53,7 @@ import {
 } from "@/components/ui/responsive-action-sheet"
 import {
   ResponsiveAdaptedOverlayRoot,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
@@ -71,7 +71,6 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import { SheetTrigger } from "@/components/ui/sheet"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
@@ -106,25 +105,16 @@ export type ResponsiveNavigationMenuChangeEventDetails =
   | DialogPrimitive.Root.ChangeEventDetails
   | ResponsiveOverlayChangeEventDetails
 
-export interface ResponsiveNavigationMenuContextValue {
-  readonly state: {
-    readonly resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>
-    readonly presentation: NavigationPresentation
-    readonly open: boolean
-    readonly value: string | null
-    readonly isNested: boolean
-  }
-  readonly actions: {
-    setOpen(
-      next: boolean,
-      details: ResponsiveNavigationMenuChangeEventDetails,
-    ): void
-    setValue(
-      next: string | null,
-      details: ResponsiveNavigationMenuChangeEventDetails,
-    ): void
-    closeAll(details?: ResponsiveNavigationMenuChangeEventDetails): void
-  }
+interface ResponsiveNavigationMenuActions {
+  setOpen(
+    next: boolean,
+    details: ResponsiveNavigationMenuChangeEventDetails,
+  ): void
+  setValue(
+    next: string | null,
+    details: ResponsiveNavigationMenuChangeEventDetails,
+  ): void
+  closeAll(details?: ResponsiveNavigationMenuChangeEventDetails): void
 }
 
 export type NavigationRenderProp =
@@ -212,7 +202,7 @@ interface ResponsiveNavigationMenuStaticContextValue {
   readonly resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>
   readonly presentation: NavigationPresentation
   readonly isNested: boolean
-  readonly actions: ResponsiveNavigationMenuContextValue["actions"]
+  readonly actions: ResponsiveNavigationMenuActions
   readonly navAriaLabel: string
   readonly explicitNavAriaLabel: string | undefined
   readonly navAriaLabelledBy: string | undefined
@@ -663,7 +653,7 @@ export function TopLevelNavigationMenuRoot<
     }
   }, [])
 
-  const actions = useMemo<ResponsiveNavigationMenuContextValue["actions"]>(
+  const actions = useMemo<ResponsiveNavigationMenuActions>(
     () => ({ setOpen: controllerOnOpenChange, setValue, closeAll }),
     [closeAll, controllerOnOpenChange, setValue],
   )
@@ -890,7 +880,6 @@ export function NestedNavigationMenuRoot<
   readonly parentStatic: ResponsiveNavigationMenuStaticContextValue
   readonly parentState: ResponsiveNavigationMenuStateContextValue
 }) {
-  // Inherit parent Surface and presentation directly (zero extra matchMedia listeners).
   const resolved = parentStatic.resolved
   const surface = resolved.surface
   const inheritedDrilldown = parentStatic.drilldown
@@ -922,7 +911,7 @@ export function NestedNavigationMenuRoot<
     [isValueControlled, parentCloseAll, setUncontrolledValue],
   )
 
-  const actions = useMemo<ResponsiveNavigationMenuContextValue["actions"]>(
+  const actions = useMemo<ResponsiveNavigationMenuActions>(
     () => ({ setOpen: parentSetOpen, setValue, closeAll }),
     [closeAll, parentSetOpen, setValue],
   )
@@ -1060,24 +1049,12 @@ export function ResponsiveNavigationMenuMobileTrigger({
     return null
   }
 
-  if (staticCtx.resolved.surface === "drawer") {
-    return (
-      <DrawerTrigger
-        ref={mergedRef}
-        data-navigation-menu-part="mobile-trigger"
-        data-surface="drawer"
-        data-edge={staticCtx.resolved.edge}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTrigger
+    <ResponsiveAdaptedOverlayTrigger
+      surface={staticCtx.resolved.surface}
+      edge={staticCtx.resolved.edge}
       ref={mergedRef}
       data-navigation-menu-part="mobile-trigger"
-      data-surface="sheet"
-      data-edge={staticCtx.resolved.edge}
       {...props}
     />
   )

@@ -389,11 +389,6 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     await nextFrames(2)
     const dropdownShortcut = page.getByTestId("shortcut-hint")
     expect(window.matchMedia("(any-hover: hover)").matches).toBe(true)
-    expect(
-      dropdownShortcut
-        .element()
-        .classList.contains("[@media(any-hover:none)]:hidden"),
-    ).toBe(true)
     expect(getComputedStyle(dropdownShortcut.element()).display).not.toBe(
       "none",
     )
@@ -518,12 +513,13 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     expect(warnSpy.mock.calls[0]?.[0]).toContain("snapPoints")
     await horizontalSnapView.unmount()
 
-    // 2. Vertical Drawer snapPoints active without warning
+    // 2. Vertical Drawer snapPoints active without warning + Sheet sheetProps forwarding
     warnSpy.mockClear()
     const verticalSnapView = await render(
       <ResponsiveDropdownMenu
         responsive={{
           base: { surface: "drawer", edge: "bottom" },
+          sm: "sheet",
           lg: "dropdown",
         }}
         drawerProps={{ snapPoints: [0.5, 1] }}
@@ -545,6 +541,22 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
         ?.hasAttribute("data-snap-points"),
     ).toBe(true)
     expect(warnSpy).not.toHaveBeenCalled()
+
+    // Resize to Sheet and verify sheetProps.disablePointerDismissal keeps Sheet open on backdrop click
+    await page.viewport(720, 800)
+    await expect
+      .poll(() => document.querySelector('[data-slot="sheet-content"]'))
+      .not.toBeNull()
+    const sheetOverlay = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-overlay"]',
+    )
+    expect(sheetOverlay).not.toBeNull()
+    sheetOverlay!.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, cancelable: true }),
+    )
+    sheetOverlay!.click()
+    await nextFrames(2)
+    expect(document.querySelector('[data-slot="sheet-content"]')).not.toBeNull()
     await verticalSnapView.unmount()
 
     // 3. Multi-trigger detached handle across Dropdown -> Sheet -> Drawer -> Dropdown + unanchored guard

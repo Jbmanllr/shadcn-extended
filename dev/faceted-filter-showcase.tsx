@@ -257,10 +257,47 @@ async function fetchLiveDummyJsonProducts(
   }
 }
 
-function VirtualFacetBody({
-  inResponsive = false,
+function ShowcaseOptionGroup<TValue extends string>({
+  ariaLabel,
+  value,
+  options,
+  onValueChange,
 }: {
-  readonly inResponsive?: boolean
+  readonly ariaLabel: string
+  readonly value: TValue
+  readonly options: ReadonlyArray<{
+    readonly value: TValue
+    readonly label: string
+  }>
+  readonly onValueChange: (next: TValue) => void
+}) {
+  return (
+    <ToggleGroup
+      variant="outline"
+      size="sm"
+      spacing={0}
+      aria-label={ariaLabel}
+      value={[value]}
+      onValueChange={(next) => {
+        const picked = next[0]
+        if (options.some((opt) => opt.value === picked)) {
+          onValueChange(picked as TValue)
+        }
+      }}
+    >
+      {options.map((opt) => (
+        <ToggleGroupItem key={opt.value} value={opt.value}>
+          {opt.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+function VirtualFacetBody({
+  viewportClassName,
+}: {
+  readonly viewportClassName?: string
 }) {
   const { meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
@@ -278,7 +315,7 @@ function VirtualFacetBody({
   })
 
   return (
-    <FacetedFilterViewport className={inResponsive ? undefined : "h-64"}>
+    <FacetedFilterViewport className={viewportClassName}>
       <FacetedFilterList className="block">
         <div
           role="presentation"
@@ -396,41 +433,25 @@ function AsyncRemoteSearchShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Async data source"
-          value={[source]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked === "live" || picked === "local") {
-              setSource(picked)
-            }
-          }}
-        >
-          <ToggleGroupItem value="live">
-            Live API (dummyjson.com)
-          </ToggleGroupItem>
-          <ToggleGroupItem value="local">Local Simulated API</ToggleGroupItem>
-        </ToggleGroup>
+        <ShowcaseOptionGroup
+          ariaLabel="Async data source"
+          value={source}
+          options={[
+            { value: "live", label: "Live API (dummyjson.com)" },
+            { value: "local", label: "Local Simulated API" },
+          ]}
+          onValueChange={setSource}
+        />
 
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Pagination mode"
-          value={[paginationMode]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked === "load-more" || picked === "infinite") {
-              setPaginationMode(picked)
-            }
-          }}
-        >
-          <ToggleGroupItem value="load-more">Load More</ToggleGroupItem>
-          <ToggleGroupItem value="infinite">Infinite Scroll</ToggleGroupItem>
-        </ToggleGroup>
+        <ShowcaseOptionGroup
+          ariaLabel="Pagination mode"
+          value={paginationMode}
+          options={[
+            { value: "load-more", label: "Load More" },
+            { value: "infinite", label: "Infinite Scroll" },
+          ]}
+          onValueChange={setPaginationMode}
+        />
 
         <Toggle
           variant="outline"
@@ -572,24 +593,19 @@ function VirtualizationShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Virtualized dataset shape"
-          value={[dataset]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked === "flat" || picked === "grouped") {
-              setDataset(picked)
-              setStandaloneSelected([])
-              setResponsiveSelected([])
-            }
+        <ShowcaseOptionGroup
+          ariaLabel="Virtualized dataset shape"
+          value={dataset}
+          options={[
+            { value: "flat", label: "Flat (1,200)" },
+            { value: "grouped", label: "Grouped (1,000)" },
+          ]}
+          onValueChange={(picked) => {
+            setDataset(picked)
+            setStandaloneSelected([])
+            setResponsiveSelected([])
           }}
-        >
-          <ToggleGroupItem value="flat">Flat (1,200)</ToggleGroupItem>
-          <ToggleGroupItem value="grouped">Grouped (1,000)</ToggleGroupItem>
-        </ToggleGroup>
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -612,7 +628,7 @@ function VirtualizationShowcase() {
               </FacetedFilterTitle>
             </FacetedFilterHeader>
             <FacetedFilterInput placeholder="Filter 1,000+ items..." />
-            <VirtualFacetBody />
+            <VirtualFacetBody viewportClassName="h-64" />
             <FacetedFilterEmpty>No matching items.</FacetedFilterEmpty>
             <FacetedFilterFooter />
           </FacetedFilterContent>
@@ -638,7 +654,7 @@ function VirtualizationShowcase() {
               </ResponsiveFacetedFilterDescription>
             </ResponsiveFacetedFilterHeader>
             <ResponsiveFacetedFilterInput placeholder="Filter 1,000+ items..." />
-            <VirtualFacetBody inResponsive />
+            <VirtualFacetBody />
             <ResponsiveFacetedFilterEmpty>
               No matching items.
             </ResponsiveFacetedFilterEmpty>
@@ -698,51 +714,29 @@ function SelectionBoundsShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Selection commit mode"
-          value={[surfaceMode]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (picked === "immediate" || picked === "staged") {
-              setSurfaceMode(picked)
-            }
-          }}
-        >
-          <ToggleGroupItem value="immediate">
-            Immediate (FacetedFilter)
-          </ToggleGroupItem>
-          <ToggleGroupItem value="staged">
-            Staged (ResponsiveFacetedFilter)
-          </ToggleGroupItem>
-        </ToggleGroup>
+        <ShowcaseOptionGroup
+          ariaLabel="Selection commit mode"
+          value={surfaceMode}
+          options={[
+            { value: "immediate", label: "Immediate (FacetedFilter)" },
+            { value: "staged", label: "Staged (ResponsiveFacetedFilter)" },
+          ]}
+          onValueChange={setSurfaceMode}
+        />
 
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          spacing={0}
-          aria-label="Selection bounds preset"
-          value={[preset]}
-          onValueChange={(next) => {
-            const picked = next[0]
-            if (
-              picked === "exact-2" ||
-              picked === "range-1-3" ||
-              picked === "unbounded"
-            ) {
-              setPreset(picked)
-              setLastLimitNote(null)
-            }
+        <ShowcaseOptionGroup
+          ariaLabel="Selection bounds preset"
+          value={preset}
+          options={[
+            { value: "exact-2", label: "Exact 2 (min=2, max=2)" },
+            { value: "range-1-3", label: "Range 1–3" },
+            { value: "unbounded", label: "Unbounded" },
+          ]}
+          onValueChange={(picked) => {
+            setPreset(picked)
+            setLastLimitNote(null)
           }}
-        >
-          <ToggleGroupItem value="exact-2">
-            Exact 2 (min=2, max=2)
-          </ToggleGroupItem>
-          <ToggleGroupItem value="range-1-3">Range 1–3</ToggleGroupItem>
-          <ToggleGroupItem value="unbounded">Unbounded</ToggleGroupItem>
-        </ToggleGroup>
+        />
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

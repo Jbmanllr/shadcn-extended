@@ -18,7 +18,6 @@ import {
   type Ref,
 } from "react"
 import { createPortal } from "react-dom"
-import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
@@ -27,17 +26,19 @@ import { Button } from "@/components/ui/button"
 import {
   Drawer,
   DrawerClose,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
-  createOverlayChangeEventDetails,
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
   ResponsiveSheetContentShell,
+  createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlay,
@@ -46,15 +47,9 @@ import {
   type ResponsiveOverlayFinalFocus,
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
-import {
-  SheetClose,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
+  resolveSurfaceEdge,
   toDrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
@@ -354,9 +349,11 @@ export function ActionSheetSub({
     (menuContext === null && drilldown !== null)
       ? "sheet"
       : "drawer"
-  const resolvedEdge: EdgeDirection =
-    menuContext?.state.edge ??
-    (resolvedSurface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
+  const resolvedEdge = resolveSurfaceEdge(
+    resolvedSurface,
+    menuContext?.state.edge,
+    defaultEdge,
+  )
 
   const isControlled = openProp !== undefined
   const [uncontrolledDrawerOpen, setUncontrolledDrawerOpen] = useState<boolean>(
@@ -446,7 +443,6 @@ export function ActionSheetSub({
     }
   }, [drilldownRemove, drilldownSetTrigger, resolvedSurface, subId])
 
-  // Uncontrolled defaultOpen synchronization on Sheet (Strict Mode safe).
   useIsomorphicLayoutEffect(() => {
     if (
       resolvedSurface !== "sheet" ||
@@ -485,7 +481,6 @@ export function ActionSheetSub({
     subId,
   ])
 
-  // Controlled `open` synchronization on Sheet.
   useIsomorphicLayoutEffect(() => {
     if (
       resolvedSurface !== "sheet" ||
@@ -1426,17 +1421,17 @@ function useResolvedActionSheetChromeSurface(
   const menuContext = useOptionalResponsiveMenu()
   const overlayContext = useOptionalResponsiveOverlay()
 
+  const inheritedSurface =
+    menuContext !== null
+      ? menuContext.state.surface
+      : overlayContext?.state.surface
   const surface: "drawer" | "sheet" =
-    surfaceProp ??
-    (menuContext?.state.surface === "sheet" ||
-    overlayContext?.state.surface === "sheet"
-      ? "sheet"
-      : "drawer")
-  const edge: EdgeDirection =
-    edgeProp ??
-    menuContext?.state.edge ??
-    overlayContext?.state.edge ??
-    (surface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
+    surfaceProp ?? (inheritedSurface === "sheet" ? "sheet" : "drawer")
+  const edge = resolveSurfaceEdge(
+    surface,
+    edgeProp ?? menuContext?.state.edge ?? overlayContext?.state.edge,
+    defaultEdge,
+  )
 
   return { surface, edge }
 }
@@ -1469,25 +1464,14 @@ export function ActionSheetHeader({
 
   const content = (
     <ActionSheetInsideHeaderContext value={true}>
-      {surface === "drawer" ? (
-        <DrawerHeader
-          data-surface="drawer"
-          data-edge={edge}
-          className={className}
-          {...props}
-        >
-          {children}
-        </DrawerHeader>
-      ) : (
-        <SheetHeader
-          data-surface="sheet"
-          data-edge={edge}
-          className={className}
-          {...props}
-        >
-          {children}
-        </SheetHeader>
-      )}
+      <ResponsiveAdaptedOverlayHeader
+        surface={surface}
+        edge={edge}
+        className={className}
+        {...props}
+      >
+        {children}
+      </ResponsiveAdaptedOverlayHeader>
     </ActionSheetInsideHeaderContext>
   )
 
@@ -1536,24 +1520,15 @@ export function ActionSheetTitle({
     return registerLeading()
   }, [insideHeader, registerLeading])
 
-  const content =
-    surface === "drawer" ? (
-      <DrawerTitle
-        id={resolvedId}
-        data-surface="drawer"
-        data-edge={edge}
-        className={className}
-        {...props}
-      />
-    ) : (
-      <SheetTitle
-        id={resolvedId}
-        data-surface="sheet"
-        data-edge={edge}
-        className={className}
-        {...(props as DialogPrimitive.Title.Props)}
-      />
-    )
+  const content = (
+    <ResponsiveAdaptedOverlayTitle
+      surface={surface}
+      edge={edge}
+      id={resolvedId}
+      className={className}
+      {...props}
+    />
+  )
 
   if (!insideHeader && slots !== null && slots.leadingSlot !== null) {
     return createPortal(content, slots.leadingSlot)
@@ -1589,22 +1564,14 @@ export function ActionSheetDescription({
     return registerLeading()
   }, [insideHeader, registerLeading])
 
-  const content =
-    surface === "drawer" ? (
-      <DrawerDescription
-        data-surface="drawer"
-        data-edge={edge}
-        className={className}
-        {...props}
-      />
-    ) : (
-      <SheetDescription
-        data-surface="sheet"
-        data-edge={edge}
-        className={className}
-        {...(props as DialogPrimitive.Description.Props)}
-      />
-    )
+  const content = (
+    <ResponsiveAdaptedOverlayDescription
+      surface={surface}
+      edge={edge}
+      className={className}
+      {...props}
+    />
+  )
 
   if (!insideHeader && slots !== null && slots.leadingSlot !== null) {
     return createPortal(content, slots.leadingSlot)
@@ -1633,25 +1600,14 @@ export function ActionSheetFooter({
 
   const content = (
     <ActionSheetInsideFooterContext value={true}>
-      {surface === "drawer" ? (
-        <DrawerFooter
-          data-surface="drawer"
-          data-edge={edge}
-          className={className}
-          {...props}
-        >
-          {children}
-        </DrawerFooter>
-      ) : (
-        <SheetFooter
-          data-surface="sheet"
-          data-edge={edge}
-          className={className}
-          {...props}
-        >
-          {children}
-        </SheetFooter>
-      )}
+      <ResponsiveAdaptedOverlayFooter
+        surface={surface}
+        edge={edge}
+        className={className}
+        {...props}
+      >
+        {children}
+      </ResponsiveAdaptedOverlayFooter>
     </ActionSheetInsideFooterContext>
   )
 
@@ -1791,10 +1747,13 @@ export function ActionSheetClose({
     overlayContext?.state.surface ??
     "drawer"
   const resolvedEdge =
-    edgeProp ??
-    menuContext?.state.edge ??
-    overlayContext?.state.edge ??
-    (resolvedSurface === "sheet" ? defaultEdge.sheet : defaultEdge.drawer)
+    resolvedSurface === "drawer" || resolvedSurface === "sheet"
+      ? resolveSurfaceEdge(
+          resolvedSurface,
+          edgeProp ?? menuContext?.state.edge ?? overlayContext?.state.edge,
+          defaultEdge,
+        )
+      : undefined
 
   if (resolvedSurface !== "drawer" && resolvedSurface !== "sheet") {
     return (
@@ -1811,32 +1770,19 @@ export function ActionSheetClose({
     )
   }
 
-  const content =
-    resolvedSurface === "drawer" ? (
-      <DrawerClose
-        ref={ref}
-        disabled={disabled}
-        onClick={onClick}
-        render={render}
-        nativeButton={nativeButton}
-        type={type}
-        data-surface="drawer"
-        data-edge={resolvedEdge}
-        {...props}
-      />
-    ) : (
-      <SheetClose
-        ref={ref}
-        disabled={disabled}
-        onClick={onClick}
-        render={render}
-        nativeButton={nativeButton}
-        type={type}
-        data-surface="sheet"
-        data-edge={resolvedEdge}
-        {...(props as DialogPrimitive.Close.Props)}
-      />
-    )
+  const content = (
+    <ResponsiveAdaptedOverlayClose
+      surface={resolvedSurface}
+      edge={resolvedEdge}
+      ref={ref}
+      disabled={disabled}
+      onClick={onClick}
+      render={render}
+      nativeButton={nativeButton}
+      type={type}
+      {...props}
+    />
+  )
 
   if (
     !insideHeader &&

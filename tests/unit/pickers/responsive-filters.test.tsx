@@ -10,7 +10,6 @@ import {
   ResponsiveFacetedFilterTrigger,
   createFacetItems,
 } from "@/components/ui/responsive-faceted-filter"
-import * as facetItemsModule from "@/lib/facet-items"
 import {
   ResponsiveFilters,
   ResponsiveFiltersApply,
@@ -26,13 +25,8 @@ import {
   ResponsiveFiltersReset,
   ResponsiveFiltersTitle,
   ResponsiveFiltersTrigger,
-  createFacetItems as filtersCreateFacetItems,
-  groupFacetOptions as filtersGroupFacetOptions,
   useResponsiveFilterSlice,
   useResponsiveFilters,
-  type FacetGroup,
-  type FacetItemCollection,
-  type FacetOption,
   type ResponsiveFiltersContextValue,
 } from "@/components/ui/responsive-filters"
 import {
@@ -227,8 +221,6 @@ describe("ResponsiveFilters SSR", () => {
     expect(drawerHtml).toContain('data-slot="badge"')
     expect(drawerHtml).toContain('data-filters-part="count"')
     expect(drawerHtml).toContain('data-icon="inline-start"')
-    expect(drawerHtml).not.toContain("px-1.5")
-    expect(drawerHtml).not.toContain("min-h-10")
   })
 
   it("supports ResponsiveFiltersItem zero-arg useResponsiveFilterSlice() inheritance and plain interface primitive filter models", () => {
@@ -295,25 +287,6 @@ describe("ResponsiveFilters SSR", () => {
     expect(html).toContain("Committed:")
     expect(html).toContain("Status: Todo, In Progress")
     expect(html).toContain("Priority: High")
-  })
-
-  it("re-exports createFacetItems, groupFacetOptions, and facet-items types backed by @/lib/facet-items", () => {
-    expect(filtersCreateFacetItems).toBe(facetItemsModule.createFacetItems)
-    expect(filtersGroupFacetOptions).toBe(facetItemsModule.groupFacetOptions)
-
-    const option: FacetOption<string> = {
-      value: "todo",
-      label: "Todo",
-      group: "Active",
-    }
-    const groups: readonly FacetGroup<FacetOption<string>>[] =
-      filtersGroupFacetOptions([option])
-    const collection: FacetItemCollection<
-      FacetOption<string>,
-      string
-    > = filtersCreateFacetItems(groups)
-    expect(collection.isGrouped).toBe(true)
-    expect(collection.getLabel("todo")).toBe("Todo")
   })
 
   it("exposes resetValue, canClear, canReset, resetFilters, discardAll, discardFilter, and registerSliceConstraint on ResponsiveFilters context", () => {

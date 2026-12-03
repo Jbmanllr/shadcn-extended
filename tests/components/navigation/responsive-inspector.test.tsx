@@ -1136,6 +1136,27 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
         Number(page.getByTestId("slider-val").element().textContent),
       ).toBeGreaterThan(50)
       expect(popup.hasAttribute("data-swiping")).toBe(false)
+
+      // Dragging the header (without swipe-ignore) still moves the Drawer snap gesture
+      const headerEl = page
+        .getByTestId("draggable-header")
+        .element() as HTMLElement
+      const headerRect = headerEl.getBoundingClientRect()
+      let maxHeaderSwipeY = 0
+      const sampleHeaderSwipeY = () => {
+        const movement = parseCssPx(
+          getComputedStyle(popup).getPropertyValue("--drawer-swipe-movement-y"),
+        )
+        maxHeaderSwipeY = Math.max(maxHeaderSwipeY, Math.abs(movement))
+      }
+      await dispatchTouchDragFromPoint(
+        headerRect.left + headerRect.width / 2,
+        headerRect.top + headerRect.height / 2,
+        0,
+        90,
+        { onMidDrag: sampleHeaderSwipeY },
+      )
+      expect(maxHeaderSwipeY).toBeGreaterThan(0)
     } finally {
       await view.unmount()
     }
@@ -1233,13 +1254,18 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(aside.hidden).toBe(false)
       expect(aside.hasAttribute("aria-labelledby")).toBe(false)
       expect(aside.hasAttribute("aria-describedby")).toBe(false)
-      // Panel Header delegates to unmodified host SheetHeader with shrink-0 and inner pe-8 clearance wrapper
       const panelHeader = aside.querySelector(
         '[data-slot="sheet-header"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(panelHeader).not.toBeNull()
-      expect(panelHeader?.className).toContain("shrink-0")
-      expect(panelHeader?.querySelector(".pe-8")).not.toBeNull()
+      expect(getComputedStyle(panelHeader!).flexShrink).toBe("0")
+      const headerInnerWithClose = panelHeader!
+        .firstElementChild as HTMLElement | null
+      const clearanceWithClose =
+        headerInnerWithClose !== null
+          ? parseCssPx(getComputedStyle(headerInnerWithClose).paddingInlineEnd)
+          : 0
+      expect(clearanceWithClose).toBeGreaterThan(0)
       // Default showCloseButton on panel is true
       await expect
         .element(page.getByRole("button", { name: "Close" }))
@@ -1266,17 +1292,24 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
       expect(document.getElementById(describedBy!)?.textContent).toBe(
         "Panel Description",
       )
-      // Panel Header omits inner pe-8 clearance wrapper when showCloseButton={false}; Footer delegates to host SheetFooter with shrink-0
       const updatedPanelHeader = aside.querySelector(
         '[data-slot="sheet-header"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(updatedPanelHeader).not.toBeNull()
-      expect(updatedPanelHeader?.querySelector(".pe-8")).toBeNull()
+      const headerInnerWithoutClose = updatedPanelHeader!
+        .firstElementChild as HTMLElement | null
+      const clearanceWithoutClose =
+        headerInnerWithoutClose !== null
+          ? parseCssPx(
+              getComputedStyle(headerInnerWithoutClose).paddingInlineEnd,
+            )
+          : 0
+      expect(clearanceWithoutClose).toBeLessThan(clearanceWithClose)
       const panelFooter = aside.querySelector(
         '[data-slot="sheet-footer"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(panelFooter).not.toBeNull()
-      expect(panelFooter?.className).toContain("shrink-0")
+      expect(getComputedStyle(panelFooter!).flexShrink).toBe("0")
       // Explicit showCloseButton={false} hides close button on panel
       expect(
         aside.querySelector('[data-slot="responsive-inspector-close"]'),

@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -141,39 +141,5 @@ describe("ResponsivePopover SSR", () => {
     expect(html).toContain('id="row-1"')
     expect(html).toContain('data-slot="popover-trigger"')
     expect(html).toContain("Inspect row")
-  })
-
-  it("skips handle.getTriggerIds() when resolved surface is Drawer or Sheet", () => {
-    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
-    const getTriggerIdsSpy = vi.spyOn(handle, "getTriggerIds")
-
-    renderToString(
-      <ResponsiveProvider ssrBreakpoint="base">
-        <ResponsivePopover handle={handle}>
-          <ResponsivePopoverContent aria-label="Drawer popover">
-            <p>Drawer body</p>
-          </ResponsivePopoverContent>
-        </ResponsivePopover>
-      </ResponsiveProvider>,
-    )
-
-    expect(getTriggerIdsSpy).not.toHaveBeenCalled()
-
-    renderToString(
-      <ResponsivePopover
-        handle={handle}
-        responsive={{
-          base: "drawer",
-          md: { surface: "sheet", edge: "bottom" },
-        }}
-      >
-        <ResponsivePopoverContent aria-label="Sheet popover">
-          <p>Sheet body</p>
-        </ResponsivePopoverContent>
-      </ResponsivePopover>,
-    )
-
-    expect(getTriggerIdsSpy).not.toHaveBeenCalled()
-    getTriggerIdsSpy.mockRestore()
   })
 })

@@ -56,10 +56,7 @@ import {
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
-import type {
-  SelectionCommitContextValue,
-  StagedDismissPolicy,
-} from "@/components/ui/selection-commit"
+import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -683,33 +680,6 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
 
     const emptyFilters: Record<string, unknown> = { status: [] }
     const isEmpty = countActiveFilters(value) === 0
-    const selectionCommit: SelectionCommitContextValue<
-      Record<string, unknown>
-    > = {
-      state: {
-        value,
-        committedValue,
-        resetValue: emptyFilters,
-        mode: options.surface === "bar" ? "immediate" : "staged",
-        isDirty: !areFilterRecordsEqual(value, committedValue),
-        isEmpty,
-        canCommit: true,
-        canClear: !isEmpty,
-        canReset: !areFilterRecordsEqual(value, emptyFilters),
-      },
-      actions: {
-        select: vi.fn(),
-        commit: vi.fn(() => true),
-        clear: vi.fn(),
-        reset: vi.fn(),
-        discard: vi.fn(),
-        cancel: vi.fn(),
-      },
-      meta: {
-        activeSurface: options.surface === "bar" ? "native" : options.surface,
-        edge: options.surface === "bar" ? undefined : "bottom",
-      },
-    }
 
     return {
       state: {
@@ -754,7 +724,6 @@ describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
       },
       meta: {
         HubFacetShell: StubHubFacetShell,
-        selectionCommit,
         hasHubState: options.hasHubState,
         emptyFilters,
         resetFilters: emptyFilters,
@@ -1023,11 +992,16 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-slot="responsive-faceted-filter-footer"]',
     )!
 
+    const baseFooterPadding = Number.parseFloat(
+      getComputedStyle(drawerFooter).paddingBottom,
+    )
     drawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
     await nextFrames(2)
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(drawerFooter).paddingBottom).toBe("170px")
+    expect(
+      Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
+    ).toBeCloseTo(baseFooterPadding + 160, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerScrollBody).paddingBottom),
     ).toBeLessThan(20)
@@ -1050,10 +1024,6 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
       '[data-slot="responsive-popover-inner"]',
     )!
     expect(sheetInner.getAttribute("data-edge")).toBe("bottom")
-    expect(sheetInner.className).toContain("data-[edge=bottom]:pb-0")
-    expect(sheetInner.className).not.toContain(
-      "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
-    )
     expect(getComputedStyle(sheetInner).paddingBottom).toBe("0px")
 
     const sheetAxe = await runAxe(document.body)

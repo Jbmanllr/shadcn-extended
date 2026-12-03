@@ -483,16 +483,20 @@ describe("ResponsivePopover in Playwright Chromium", () => {
       '[data-slot="responsive-popover-body"]',
     ) as HTMLElement
     const bodyItem = popoverBody.querySelector("p") as HTMLElement
-    const bodyStyle = getComputedStyle(popoverBody)
+    const contentStyle = getComputedStyle(popoverContent)
+    const contentRect = popoverContent.getBoundingClientRect()
     const bodyRect = popoverBody.getBoundingClientRect()
     const itemRect = bodyItem.getBoundingClientRect()
-    expect(getComputedStyle(popoverContent).paddingLeft).toBe("10px")
-    // Negative-margin + padding scrollport expands into PopoverContent's p-2.5
-    // so ring-3 focus rings never clip while net child alignment adds 0px double-padding.
-    expect(bodyStyle.marginLeft).toBe("-10px")
-    expect(bodyStyle.paddingLeft).toBe("10px")
-    expect(bodyStyle.marginTop).toBe("-4px")
-    expect(bodyStyle.paddingTop).toBe("4px")
+    // Zero double-padding: body child aligns with PopoverContent's inner content edge
+    // while scrollport keeps >= 3px clearance around focus rings.
+    expect(
+      Math.abs(
+        itemRect.left -
+          (contentRect.left +
+            parseFloat(contentStyle.borderLeftWidth) +
+            parseFloat(contentStyle.paddingLeft)),
+      ),
+    ).toBeLessThanOrEqual(1)
     expect(itemRect.left - bodyRect.left).toBeGreaterThanOrEqual(3)
     expect(itemRect.top - bodyRect.top).toBeGreaterThanOrEqual(3)
     await popoverView.unmount()
@@ -552,7 +556,12 @@ describe("ResponsivePopover in Playwright Chromium", () => {
       '[data-slot="responsive-popover-inner"]',
     ) as HTMLElement
     expect(getComputedStyle(drawerInnerUnstructured).overflowY).toBe("auto")
-    expect(getComputedStyle(drawerInnerUnstructured).paddingLeft).toBe("16px")
+    expect(
+      parseFloat(getComputedStyle(drawerInnerUnstructured).paddingLeft),
+    ).toBeGreaterThan(0)
+    const baseUnstructuredPaddingBottom = parseFloat(
+      getComputedStyle(drawerInnerUnstructured).paddingBottom,
+    )
     drawerInnerUnstructured.style.setProperty(
       "--drawer-keyboard-inset",
       "180px",
@@ -560,7 +569,7 @@ describe("ResponsivePopover in Playwright Chromium", () => {
     await nextFrames(2)
     expect(
       parseFloat(getComputedStyle(drawerInnerUnstructured).paddingBottom),
-    ).toBeGreaterThanOrEqual(196)
+    ).toBeCloseTo(baseUnstructuredPaddingBottom + 180, 1)
     await unstructuredDrawerView.unmount()
   })
 

@@ -4,13 +4,11 @@ import { describe, expect, it } from "vitest"
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
-  SelectionCommitActionsContext,
   SelectionCommitApply,
   SelectionCommitCancel,
   SelectionCommitClear,
   SelectionCommitContext,
   SelectionCommitFooter,
-  SelectionCommitMetaContext,
   SelectionCommitProvider,
   SelectionCommitReset,
   areDateRangesEqual,
@@ -22,8 +20,6 @@ import {
   useSelectionCommitActions,
   useSelectionCommitMeta,
   type SelectionCommitContextValue,
-  type SelectionCommitMeta,
-  type UseSelectionCommitOptions,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 
@@ -227,32 +223,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(html).toContain("Appliquer")
   })
 
-  it("applies 44px coarse-pointer touch targets across all four action buttons even on native surfaces", () => {
-    const base = createContext("staged")
-    const nativeCtx: SelectionCommitContextValue<string[]> = {
-      ...base,
-      meta: {
-        ...base.meta,
-        activeSurface: "native",
-        edge: undefined,
-      },
-    }
-
-    const html = renderToString(
-      <SelectionCommitProvider value={nativeCtx}>
-        <SelectionCommitFooter>
-          <SelectionCommitClear />
-          <SelectionCommitReset />
-          <SelectionCommitCancel />
-          <SelectionCommitApply />
-        </SelectionCommitFooter>
-      </SelectionCommitProvider>,
-    )
-
-    const coarseMinHeightMatches = html.match(/any-pointer-coarse:min-h-11/g)
-    expect(coarseMinHeightMatches).toHaveLength(4)
-  })
-
   it("safely falls back to emptyValue when isControlled is true and value is undefined, and exposes setCommittedValue + split contexts", () => {
     let captured: UseSelectionCommitResult<string[]> | null = null
     let splitActionsMatches = false
@@ -300,36 +270,6 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(typeof captured!.setCommittedValue).toBe("function")
     expect(splitActionsMatches).toBe(true)
     expect(splitMetaMatches).toBe(true)
-    expect(Object.keys(captured!.meta).sort()).toEqual([
-      "activeSurface",
-      "edge",
-    ])
-    expect(SelectionCommitActionsContext).toBeDefined()
-    expect(SelectionCommitMetaContext).toBeDefined()
-  })
-
-  it("narrows SelectionCommitMeta to { activeSurface, edge } and omits initialFocusRef/popupRef from UseSelectionCommitOptions", () => {
-    const validMeta: SelectionCommitMeta = {
-      activeSurface: "drawer",
-      edge: "bottom",
-    }
-    const invalidMeta: SelectionCommitMeta = {
-      activeSurface: "drawer",
-      edge: "bottom",
-      // @ts-expect-error SelectionCommitMeta only exposes activeSurface and edge
-      hasVirtualKeyboardProvider: true,
-    }
-    const invalidOptions: UseSelectionCommitOptions<string[]> = {
-      emptyValue: [],
-      surface: "drawer",
-      dismissPolicy: "discard",
-      // @ts-expect-error UseSelectionCommitOptions no longer accepts initialFocusRef or popupRef
-      popupRef: { current: null },
-    }
-
-    expect(validMeta).toEqual({ activeSurface: "drawer", edge: "bottom" })
-    expect(invalidMeta.activeSurface).toBe("drawer")
-    expect(invalidOptions.dismissPolicy).toBe("discard")
   })
 
   it("falls back cleanly to raw SelectionCommitContext when split contexts are not mounted", () => {
