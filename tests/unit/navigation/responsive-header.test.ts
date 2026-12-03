@@ -20,7 +20,7 @@ import {
   type HeaderPreset,
 } from "@/lib/responsive-header-engine"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { useHeaderRetractionLockContext } from "@/lib/header-retraction-lock-context"
+import { useBarRetractionLockContext } from "@/lib/bar-retraction-lock-context"
 import {
   responsiveConfig,
   type ResponsiveConfig,
@@ -435,11 +435,14 @@ describe("responsive-header-engine track height and scroll-padding-top helpers",
 
 describe("responsive-header-core SSR parity and context isolation", () => {
   function LockScopeProbe({ label }: { readonly label: string }) {
-    const lock = useHeaderRetractionLockContext()
+    const lock = useBarRetractionLockContext()
     return createElement("span", {
       "data-probe": label,
       "data-has-lock": String(lock !== null),
       "data-position-method": lock?.positionMethod ?? "none",
+      "data-popup-side": lock?.popupSide ?? "none",
+      "data-orientation": lock?.orientation ?? "none",
+      "data-inside-nav": String(lock?.insideNavigationLandmark ?? "none"),
     })
   }
 
@@ -537,7 +540,7 @@ describe("responsive-header-core SSR parity and context isolation", () => {
     expect(desktopHtml).toContain('data-layout-flow="overlay"')
   })
 
-  it("provides HeaderRetractionLockContext ONLY to <ResponsiveHeader> subtree (never provider siblings) and sets positionMethod from Header Behavior", () => {
+  it("provides BarRetractionLockContext ONLY to <ResponsiveHeader> subtree (never provider siblings) with 4-edge top-banner metadata", () => {
     const stickyHtml = renderToString(
       createElement(
         ResponsiveHeaderProvider,
@@ -556,10 +559,10 @@ describe("responsive-header-core SSR parity and context isolation", () => {
     )
 
     expect(stickyHtml).toContain(
-      'data-probe="inside" data-has-lock="true" data-position-method="fixed"',
+      'data-probe="inside" data-has-lock="true" data-position-method="fixed" data-popup-side="bottom" data-orientation="horizontal" data-inside-nav="false"',
     )
     expect(stickyHtml).toContain(
-      'data-probe="sibling" data-has-lock="false" data-position-method="none"',
+      'data-probe="sibling" data-has-lock="false" data-position-method="none" data-popup-side="none" data-orientation="none" data-inside-nav="none"',
     )
 
     const staticHtml = renderToString(
@@ -575,7 +578,7 @@ describe("responsive-header-core SSR parity and context isolation", () => {
     )
 
     expect(staticHtml).toContain(
-      'data-probe="static-inside" data-has-lock="true" data-position-method="absolute"',
+      'data-probe="static-inside" data-has-lock="true" data-position-method="absolute" data-popup-side="bottom" data-orientation="horizontal" data-inside-nav="false"',
     )
   })
 

@@ -23,9 +23,9 @@ import {
   type NavIndicatorState,
 } from "@/components/ui/responsive-header"
 import {
-  useHeaderRetractionLock,
-  useHeaderRetractionLockContext,
-} from "@/lib/header-retraction-lock-context"
+  useBarRetractionLock,
+  useBarRetractionLockContext,
+} from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../setup/axe"
 import {
   emulateCoarseTouch,
@@ -470,10 +470,10 @@ describe("ResponsiveHeader in Playwright Chromium", () => {
     expect(parsePx(afterStyle.minWidth)).toBeGreaterThanOrEqual(44)
   })
 
-  it("coordinates accessible retraction (inert without aria-hidden), hasFocusWithin, HeaderRetractionLockContext, and explicit retractionLocked", async () => {
+  it("coordinates accessible retraction (inert without aria-hidden), hasFocusWithin, BarRetractionLockContext, and explicit retractionLocked", async () => {
     function LockChild({ active }: { readonly active: boolean }) {
-      useHeaderRetractionLock(active)
-      const lockCtx = useHeaderRetractionLockContext()
+      useBarRetractionLock(active)
+      const lockCtx = useBarRetractionLockContext()
       return (
         <span
           data-testid="inside-lock-probe"
@@ -483,7 +483,7 @@ describe("ResponsiveHeader in Playwright Chromium", () => {
     }
 
     function SiblingLockProbe() {
-      const lockCtx = useHeaderRetractionLockContext()
+      const lockCtx = useBarRetractionLockContext()
       return (
         <span
           data-testid="sibling-lock-probe"
@@ -562,7 +562,7 @@ describe("ResponsiveHeader in Playwright Chromium", () => {
     const header = page.getByTestId("header").element() as HTMLElement
     const bar = page.getByTestId("bar").element() as HTMLElement
 
-    // HeaderRetractionLockContext is provided only inside <ResponsiveHeader> with positionMethod="fixed"
+    // BarRetractionLockContext is provided only inside <ResponsiveHeader> with positionMethod="fixed"
     expect(
       page
         .getByTestId("inside-lock-probe")

@@ -1093,20 +1093,40 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     )
     expect(navMenuGraph.found).toBe(true)
     expect(
-      navMenuGraph.registryDependencies.has("header-retraction-lock-context"),
+      navMenuGraph.registryDependencies.has("bar-retraction-lock-context"),
     ).toBe(true)
+    expect(
+      navMenuGraph.registryDependencies.has("header-retraction-lock-context"),
+    ).toBe(false)
     expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
       true,
     )
+    expect(navMenuGraph.registryDependencies.has("navbar")).toBe(false)
     expect(navMenuGraph.registryDependencies.has("responsive-header")).toBe(
       false,
     )
     expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
       false,
     )
+    expect(navMenuGraph.registryDependencies.has("use-virtual-keyboard")).toBe(
+      false,
+    )
     expect(navMenuGraph.registryDependencies.has("use-input-capability")).toBe(
       false,
     )
+
+    const headerGraph = resolveTransitiveRegistryGraph(
+      "responsive-header",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(headerGraph.found).toBe(true)
+    expect(
+      headerGraph.registryDependencies.has("bar-retraction-lock-context"),
+    ).toBe(true)
+    expect(
+      headerGraph.registryDependencies.has("header-retraction-lock-context"),
+    ).toBe(false)
 
     // Clean synthetic responsive-header graph passes all capability isolation rules.
     const cleanHeaderGraph = [
@@ -1118,7 +1138,7 @@ describe("check-registry-invariants Tier 2 static rules", () => {
           "Jbmanllr/shadcn-extended/responsive-engine",
           "Jbmanllr/shadcn-extended/use-responsive-surface",
           "Jbmanllr/shadcn-extended/use-scroll-state",
-          "Jbmanllr/shadcn-extended/header-retraction-lock-context",
+          "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
           "Jbmanllr/shadcn-extended/use-nav-indicator",
         ],
         files: [
@@ -1154,7 +1174,7 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         files: [],
       },
       {
-        name: "header-retraction-lock-context",
+        name: "bar-retraction-lock-context",
         type: "registry:lib",
         dependencies: [],
         registryDependencies: [],
@@ -1227,8 +1247,10 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         dependencies: [],
         registryDependencies: [
           "Jbmanllr/shadcn-extended/use-input-capability",
+          "Jbmanllr/shadcn-extended/navbar",
           "Jbmanllr/shadcn-extended/responsive-header",
           "Jbmanllr/shadcn-extended/use-scroll-state",
+          "Jbmanllr/shadcn-extended/use-virtual-keyboard",
         ],
         files: [],
       },
@@ -1275,8 +1297,10 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       ["responsive-header", "motion"],
       ["responsive-header", "framer-motion"],
       ["responsive-navigation-menu", "use-input-capability"],
+      ["responsive-navigation-menu", "navbar"],
       ["responsive-navigation-menu", "responsive-header"],
       ["responsive-navigation-menu", "use-scroll-state"],
+      ["responsive-navigation-menu", "use-virtual-keyboard"],
     ] as const) {
       expect(
         errors.some((e) => e.includes(itemName) && e.includes(forbidden)),

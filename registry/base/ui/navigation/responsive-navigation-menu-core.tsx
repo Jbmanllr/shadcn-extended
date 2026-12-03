@@ -79,9 +79,10 @@ import {
   type NavIndicatorState,
 } from "@/hooks/use-nav-indicator"
 import {
-  useHeaderRetractionLock,
-  useHeaderRetractionLockContext,
-} from "@/lib/header-retraction-lock-context"
+  useBarRetractionLock,
+  useBarRetractionLockContext,
+  type BarOrientation,
+} from "@/lib/bar-retraction-lock-context"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -172,6 +173,7 @@ const NOOP_REGISTER_CUSTOM_POSITIONER = () => NOOP
 
 const DEFAULT_ACCORDION_LIST_ELEMENT = <ul />
 const DEFAULT_ACCORDION_ITEM_ELEMENT = <li />
+const DEDUPLICATED_NAV_ROOT_ELEMENT = <div />
 
 export interface NavigationDrilldownStrategy {
   readonly controller: ActionSheetDrilldownController
@@ -201,6 +203,7 @@ export interface NavigationDrilldownStrategy {
 interface ResponsiveNavigationMenuStaticContextValue {
   readonly resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>
   readonly presentation: NavigationPresentation
+  readonly orientation: BarOrientation
   readonly isNested: boolean
   readonly actions: ResponsiveNavigationMenuActions
   readonly navAriaLabel: string
@@ -592,8 +595,10 @@ export function TopLevelNavigationMenuRoot<
       resetOnNative: true,
     })
 
-  const headerLock = useHeaderRetractionLockContext()
-  useHeaderRetractionLock(
+  const barLock = useBarRetractionLockContext()
+  const resolvedOrientation: BarOrientation =
+    orientation ?? barLock?.orientation ?? "horizontal"
+  useBarRetractionLock(
     surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen,
   )
 
@@ -663,6 +668,7 @@ export function TopLevelNavigationMenuRoot<
       () => ({
         resolved,
         presentation,
+        orientation: resolvedOrientation,
         isNested: false,
         actions,
         navAriaLabel: ariaLabel ?? "Navigation",
@@ -686,6 +692,7 @@ export function TopLevelNavigationMenuRoot<
         registerCustomPositioner,
         resolveFinalFocus,
         resolved,
+        resolvedOrientation,
         setTriggerElement,
         warnDrilldownInAccordion,
       ],
@@ -705,20 +712,39 @@ export function TopLevelNavigationMenuRoot<
     )
     const hasCustomPositioner =
       hasDirectCustomPositioner || customPositionerCount > 0
-    // Inside any ResponsiveHeader (static, sticky, or retractable), keep a
-    // consistent NavigationMenuPrimitive.Root so Breakpoint transitions across
-    // `static <-> sticky` update positionMethod in place without remounting the
-    // menu subtree. Outside headers, delegate default usage to unmodified host
+    // Inside any navigation bar (static, pinned, retractable, minimizable, or
+    // toggleable), keep a consistent NavigationMenuPrimitive.Root so Breakpoint
+    // transitions update positionMethod/side in place without remounting the
+    // menu subtree. Outside bars, delegate default usage to unmodified host
     // `<NavigationMenu>` unless a direct or wrapped custom positioner mounts.
     const usePrimitiveRoot =
-      headerLock !== null || hasCustomPositioner || hadWrappedCustomPositioner
+      barLock !== null || hasCustomPositioner || hadWrappedCustomPositioner
+    const deduplicateLandmark =
+      barLock?.insideNavigationLandmark === true && render === undefined
+    const hasExplicitAriaName =
+      ariaLabel !== undefined || ariaLabelledBy !== undefined
+    const deduplicatedRole =
+      deduplicateLandmark && hasExplicitAriaName && navProps.role === undefined
+        ? "group"
+        : undefined
+    const resolvedRootAriaLabel = deduplicateLandmark
+      ? ariaLabelledBy === undefined
+        ? ariaLabel
+        : undefined
+      : ariaLabelledBy === undefined
+        ? (ariaLabel ?? "Navigation")
+        : undefined
     const nativeRootProps = {
       ref,
-      render,
+      render: deduplicateLandmark ? DEDUPLICATED_NAV_ROOT_ELEMENT : render,
       "data-surface": "navigation-menu" as const,
-      "aria-label":
-        ariaLabelledBy === undefined ? (ariaLabel ?? "Navigation") : undefined,
-      "aria-labelledby": ariaLabelledBy,
+      ...(deduplicatedRole !== undefined ? { role: deduplicatedRole } : {}),
+      ...(resolvedRootAriaLabel !== undefined
+        ? { "aria-label": resolvedRootAriaLabel }
+        : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
       value: effectiveValue,
       onValueChange: (
         next: unknown,
@@ -726,7 +752,7 @@ export function TopLevelNavigationMenuRoot<
       ) => {
         setValue(normalizeScalarValue(next), details)
       },
-      orientation,
+      orientation: resolvedOrientation,
       delay,
       closeDelay,
       actionsRef: overlayActionsRef,
@@ -738,6 +764,8 @@ export function TopLevelNavigationMenuRoot<
         data-slot="navigation-menu"
         className={cn(
           "group/navigation-menu relative flex max-w-max flex-1 items-center justify-center",
+          resolvedOrientation === "vertical" &&
+            "w-full max-w-none flex-col items-stretch",
           className,
         )}
         {...nativeRootProps}
@@ -746,14 +774,25 @@ export function TopLevelNavigationMenuRoot<
         {!hasCustomPositioner ? (
           <NavigationMenuPositioner
             align={align}
-            {...(headerLock?.positionMethod !== undefined
-              ? { positionMethod: headerLock.positionMethod }
+            {...(barLock?.popupSide !== undefined
+              ? { side: barLock.popupSide }
+              : {})}
+            {...(barLock?.positionMethod !== undefined
+              ? { positionMethod: barLock.positionMethod }
               : {})}
           />
         ) : null}
       </NavigationMenuPrimitive.Root>
     ) : (
-      <NavigationMenu align={align} className={className} {...nativeRootProps}>
+      <NavigationMenu
+        align={align}
+        className={
+          resolvedOrientation === "vertical"
+            ? cn("w-full max-w-none flex-col items-stretch", className)
+            : className
+        }
+        {...nativeRootProps}
+      >
         {children}
       </NavigationMenu>
     )
@@ -922,6 +961,7 @@ export function NestedNavigationMenuRoot<
         ...parentStatic,
         resolved,
         presentation,
+        orientation: orientation ?? "horizontal",
         isNested: true,
         actions,
         navAriaLabel: ariaLabel ?? parentStatic.navAriaLabel,
@@ -935,6 +975,7 @@ export function NestedNavigationMenuRoot<
         ariaLabel,
         ariaLabelledBy,
         inheritedDrilldown,
+        orientation,
         parentStatic,
         presentation,
         resolved,
@@ -1391,16 +1432,18 @@ export function ResponsiveNavigationMenuList({
   })
 
   if (surface === "navigation-menu") {
+    const isVertical = staticCtx.orientation === "vertical"
     return (
       <NavigationMenuList
         ref={mergedListRef}
         render={render}
         data-surface="navigation-menu"
         className={
-          indicatorActive
+          isVertical || indicatorActive
             ? cn(
-                NAV_INDICATOR_PSEUDO_CLASS,
-                NAV_INDICATOR_TRIGGER_RESET_CLASS,
+                isVertical && "flex-col items-stretch",
+                indicatorActive && NAV_INDICATOR_PSEUDO_CLASS,
+                indicatorActive && NAV_INDICATOR_TRIGGER_RESET_CLASS,
                 className,
               )
             : className
@@ -1862,13 +1905,14 @@ export type ResponsiveNavigationMenuPositionerProps =
 
 export function ResponsiveNavigationMenuPositioner({
   positionMethod,
+  side,
   ...props
 }: ResponsiveNavigationMenuPositionerProps) {
   const staticCtx = useRequiredContext(
     ResponsiveNavigationMenuStaticContext,
     "ResponsiveNavigationMenuPositioner",
   )
-  const headerLock = useHeaderRetractionLockContext()
+  const barLock = useBarRetractionLockContext()
   const isNativeSurface = staticCtx.resolved.surface === "navigation-menu"
   const registerCustomPositioner = staticCtx.registerCustomPositioner
 
@@ -1882,9 +1926,11 @@ export function ResponsiveNavigationMenuPositioner({
   if (!isNativeSurface) {
     return null
   }
-  const resolvedPositionMethod = positionMethod ?? headerLock?.positionMethod
+  const resolvedSide = side ?? barLock?.popupSide
+  const resolvedPositionMethod = positionMethod ?? barLock?.positionMethod
   return (
     <NavigationMenuPositioner
+      {...(resolvedSide !== undefined ? { side: resolvedSide } : {})}
       {...(resolvedPositionMethod !== undefined
         ? { positionMethod: resolvedPositionMethod }
         : {})}

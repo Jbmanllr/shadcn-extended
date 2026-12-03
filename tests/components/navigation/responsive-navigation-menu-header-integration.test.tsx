@@ -27,9 +27,10 @@ import {
   type NavIndicatorState,
 } from "@/hooks/use-nav-indicator"
 import {
-  HeaderRetractionLockContext,
-  createHeaderRetractionLockController,
-} from "@/lib/header-retraction-lock-context"
+  BarRetractionLockContext,
+  createBarRetractionLockController,
+  type BarPopupSide,
+} from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../setup/axe"
 import { nextFrames, parsePx } from "../../setup/browser-helpers"
 
@@ -65,7 +66,7 @@ afterEach(async () => {
 })
 
 describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromium", () => {
-  it("preserves standalone behavior unchanged outside HeaderRetractionLockContext with absolute Positioner, zero indicator overhead, and zero axe violations", async () => {
+  it("preserves standalone behavior unchanged outside BarRetractionLockContext with absolute Positioner, zero indicator overhead, and zero axe violations", async () => {
     await page.viewport(1024, 768)
 
     await render(
@@ -121,10 +122,10 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     expect(axeResults.violations).toEqual([])
   })
 
-  it("acquires portal-safe and hover-safe Retraction Lock inside HeaderRetractionLockContext while keeping sibling menus inside <main> isolated", async () => {
+  it("acquires portal-safe and hover-safe Retraction Lock inside BarRetractionLockContext while keeping sibling menus inside <main> isolated", async () => {
     await page.viewport(1024, 768)
 
-    const controller = createHeaderRetractionLockController({
+    const controller = createBarRetractionLockController({
       positionMethod: "fixed",
     })
     const lockTransitions: boolean[] = []
@@ -139,7 +140,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
             data-testid="site-header"
             className="border-b border-border bg-background p-4"
           >
-            <HeaderRetractionLockContext value={controller}>
+            <BarRetractionLockContext value={controller}>
               <ResponsiveNavigationMenu
                 aria-label="Header navigation"
                 responsive={THREE_WAY}
@@ -170,7 +171,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
                   </ResponsiveNavigationMenuItem>
                 </ResponsiveNavigationMenuList>
               </ResponsiveNavigationMenu>
-            </HeaderRetractionLockContext>
+            </BarRetractionLockContext>
           </header>
           <main className="p-6">
             <div className="mb-48 flex justify-end">
@@ -252,7 +253,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
         presentation === "drilldown"
           ? ResponsiveNavigationMenuDrilldown
           : ResponsiveNavigationMenu
-      const controller = createHeaderRetractionLockController({
+      const controller = createBarRetractionLockController({
         positionMethod: "fixed",
       })
       let transientUnlocks = 0
@@ -265,7 +266,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
       const view = await render(
         <div>
           <header className="border-b border-border bg-background p-4">
-            <HeaderRetractionLockContext value={controller}>
+            <BarRetractionLockContext value={controller}>
               <Root responsive={THREE_WAY}>
                 <ResponsiveNavigationMenuMobileTrigger
                   render={<Button variant="outline" />}
@@ -288,7 +289,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
                   </ResponsiveNavigationMenuItem>
                 </ResponsiveNavigationMenuList>
               </Root>
-            </HeaderRetractionLockContext>
+            </BarRetractionLockContext>
           </header>
           <main className="p-4">Content</main>
         </div>,
@@ -383,13 +384,13 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     await page.viewport(1024, 768)
 
     // 1. Fixed header WITHOUT custom positioner -> auto-mounts single fixed positioner with zero scroll drift
-    const fixedController = createHeaderRetractionLockController({
+    const fixedController = createBarRetractionLockController({
       positionMethod: "fixed",
     })
     const autoFixedView = await render(
       <div>
         <header className="sticky top-0 z-40 border-b border-border bg-background p-3">
-          <HeaderRetractionLockContext value={fixedController}>
+          <BarRetractionLockContext value={fixedController}>
             <ResponsiveNavigationMenu responsive={THREE_WAY}>
               <ResponsiveNavigationMenuList>
                 <ResponsiveNavigationMenuItem value="products">
@@ -409,7 +410,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
                 </ResponsiveNavigationMenuItem>
               </ResponsiveNavigationMenuList>
             </ResponsiveNavigationMenu>
-          </HeaderRetractionLockContext>
+          </BarRetractionLockContext>
         </header>
         <main className="h-[2400px] p-6">Tall page content</main>
       </div>,
@@ -447,7 +448,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     // 2. Fixed header WITH explicit <ResponsiveNavigationMenuPositioner /> (omitted positionMethod) -> inherits "fixed", never double-mounted
     const customInheritedView = await render(
       <header className="p-3">
-        <HeaderRetractionLockContext value={fixedController}>
+        <BarRetractionLockContext value={fixedController}>
           <ResponsiveNavigationMenu responsive={THREE_WAY}>
             <ResponsiveNavigationMenuList>
               <ResponsiveNavigationMenuItem value="products">
@@ -468,7 +469,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
             </ResponsiveNavigationMenuList>
             <ResponsiveNavigationMenuPositioner />
           </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
+        </BarRetractionLockContext>
       </header>,
     )
 
@@ -485,7 +486,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     // 3. Fixed header WITH explicit <ResponsiveNavigationMenuPositioner positionMethod="absolute" /> -> explicit override preserved, single positioner
     const customOverrideView = await render(
       <header className="p-3">
-        <HeaderRetractionLockContext value={fixedController}>
+        <BarRetractionLockContext value={fixedController}>
           <ResponsiveNavigationMenu responsive={THREE_WAY}>
             <ResponsiveNavigationMenuList>
               <ResponsiveNavigationMenuItem value="products">
@@ -506,7 +507,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
             </ResponsiveNavigationMenuList>
             <ResponsiveNavigationMenuPositioner positionMethod="absolute" />
           </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
+        </BarRetractionLockContext>
       </header>,
     )
 
@@ -521,12 +522,12 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
     await expect.poll(() => getMountedPositioners().length).toBe(0)
 
     // 4. Static header (positionMethod="absolute") without custom positioner -> preserves stock absolute delegation
-    const staticController = createHeaderRetractionLockController({
+    const staticController = createBarRetractionLockController({
       positionMethod: "absolute",
     })
     const staticView = await render(
       <header className="p-3">
-        <HeaderRetractionLockContext value={staticController}>
+        <BarRetractionLockContext value={staticController}>
           <ResponsiveNavigationMenu responsive={THREE_WAY}>
             <ResponsiveNavigationMenuList>
               <ResponsiveNavigationMenuItem value="products">
@@ -546,7 +547,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
               </ResponsiveNavigationMenuItem>
             </ResponsiveNavigationMenuList>
           </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
+        </BarRetractionLockContext>
       </header>,
     )
 
@@ -565,7 +566,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
 
     const topEvents: NavIndicatorState[] = []
     const nestedEvents: NavIndicatorState[] = []
-    const controller = createHeaderRetractionLockController({
+    const controller = createBarRetractionLockController({
       positionMethod: "fixed",
     })
 
@@ -586,7 +587,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
               <button type="button" data-testid="before-nav">
                 Before Nav
               </button>
-              <HeaderRetractionLockContext value={controller}>
+              <BarRetractionLockContext value={controller}>
                 <ResponsiveNavigationMenu responsive={THREE_WAY}>
                   <ResponsiveNavigationMenuMobileTrigger
                     render={<Button variant="outline" />}
@@ -647,7 +648,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
                     </ResponsiveNavigationMenuItem>
                   </ResponsiveNavigationMenuList>
                 </ResponsiveNavigationMenu>
-              </HeaderRetractionLockContext>
+              </BarRetractionLockContext>
             </div>
           </header>
           <main className="p-6">Page Body</main>
@@ -801,12 +802,12 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
       return <ResponsiveNavigationMenuPositioner data-testid="wrapped-pos" />
     }
 
-    const fixedController = createHeaderRetractionLockController({
+    const fixedController = createBarRetractionLockController({
       positionMethod: "fixed",
     })
     const wrappedView = await render(
       <header className="p-3">
-        <HeaderRetractionLockContext value={fixedController}>
+        <BarRetractionLockContext value={fixedController}>
           <ResponsiveNavigationMenu responsive={THREE_WAY}>
             <ResponsiveNavigationMenuList>
               <ResponsiveNavigationMenuItem value="products">
@@ -827,7 +828,7 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
             </ResponsiveNavigationMenuList>
             <WrappedPositioner />
           </ResponsiveNavigationMenu>
-        </HeaderRetractionLockContext>
+        </BarRetractionLockContext>
       </header>,
     )
 
@@ -991,5 +992,187 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
 
     window.scrollTo(0, 0)
     await e2eView.unmount()
+  })
+
+  it("propagates 4-edge popupSide and positionMethod to default and custom positioners, switches list to vertical column stretch, and deduplicates landmarks with zero axe violations", async () => {
+    await page.viewport(1024, 768)
+
+    const edges: ReadonlyArray<{
+      readonly popupSide: BarPopupSide
+      readonly orientation: "horizontal" | "vertical"
+    }> = [
+      { popupSide: "bottom", orientation: "horizontal" },
+      { popupSide: "top", orientation: "horizontal" },
+      { popupSide: "right", orientation: "vertical" },
+      { popupSide: "left", orientation: "vertical" },
+    ]
+
+    for (const { popupSide, orientation } of edges) {
+      for (const mode of ["default", "custom"] as const) {
+        const controller = createBarRetractionLockController({
+          positionMethod: "fixed",
+          popupSide,
+          orientation,
+          insideNavigationLandmark: true,
+        })
+
+        // Place menu in viewport center so Floating UI has ample room on all 4 sides without auto-flipping.
+        const view = await render(
+          <div className="flex h-screen w-screen items-center justify-center">
+            <nav aria-label="Primary" className="w-48">
+              <BarRetractionLockContext value={controller}>
+                <ResponsiveNavigationMenu
+                  data-testid="edge-nav-root"
+                  responsive={THREE_WAY}
+                >
+                  <ResponsiveNavigationMenuList data-testid="edge-nav-list">
+                    <ResponsiveNavigationMenuItem value="products">
+                      <ResponsiveNavigationMenuTrigger>
+                        Products
+                      </ResponsiveNavigationMenuTrigger>
+                      <ResponsiveNavigationMenuContent>
+                        <div className="w-40 p-2">
+                          <ResponsiveNavigationMenuLink
+                            href="#analytics"
+                            onClick={(event) => event.preventDefault()}
+                          >
+                            Analytics
+                          </ResponsiveNavigationMenuLink>
+                        </div>
+                      </ResponsiveNavigationMenuContent>
+                    </ResponsiveNavigationMenuItem>
+                    <ResponsiveNavigationMenuItem>
+                      <ResponsiveNavigationMenuLink
+                        href="#pricing"
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        Pricing
+                      </ResponsiveNavigationMenuLink>
+                    </ResponsiveNavigationMenuItem>
+                  </ResponsiveNavigationMenuList>
+                  {mode === "custom" ? (
+                    <ResponsiveNavigationMenuPositioner />
+                  ) : null}
+                </ResponsiveNavigationMenu>
+              </BarRetractionLockContext>
+            </nav>
+          </div>,
+        )
+
+        const rootEl = page
+          .getByTestId("edge-nav-root")
+          .element() as HTMLElement
+        const listEl = page
+          .getByTestId("edge-nav-list")
+          .element() as HTMLElement
+        expect(rootEl.tagName).toBe("DIV")
+        expect(rootEl.hasAttribute("aria-label")).toBe(false)
+        expect(rootEl.hasAttribute("role")).toBe(false)
+
+        const listStyle = getComputedStyle(listEl)
+        if (orientation === "vertical") {
+          expect(listStyle.flexDirection).toBe("column")
+          expect(listStyle.alignItems).toBe("stretch")
+        } else {
+          expect(listStyle.flexDirection).toBe("row")
+        }
+
+        await page.getByRole("button", { name: "Products" }).click()
+        await expect
+          .element(page.getByRole("link", { name: "Analytics" }))
+          .toBeVisible()
+
+        const positioners = getMountedPositioners()
+        expect(positioners).toHaveLength(1)
+        expect(positioners[0].getAttribute("data-side")).toBe(popupSide)
+        expect(getComputedStyle(positioners[0]).position).toBe("fixed")
+        expect(controller.isLocked()).toBe(true)
+
+        await view.unmount()
+        await expect.poll(() => getMountedPositioners().length).toBe(0)
+      }
+    }
+
+    // Explicit side override on custom positioner + labelled deduplicated <div> with role="group" + vertical ArrowDown roving + axe-core
+    const verticalController = createBarRetractionLockController({
+      positionMethod: "fixed",
+      popupSide: "right",
+      orientation: "vertical",
+      insideNavigationLandmark: true,
+    })
+
+    const verticalView = await render(
+      <div className="flex h-screen w-screen items-center justify-center">
+        <nav aria-label="Workspace rail" className="w-48">
+          <BarRetractionLockContext value={verticalController}>
+            <ResponsiveNavigationMenu
+              data-testid="labelled-dedup-root"
+              aria-label="Product sections"
+              responsive={THREE_WAY}
+            >
+              <ResponsiveNavigationMenuList data-testid="vertical-rail-list">
+                <ResponsiveNavigationMenuItem value="products">
+                  <ResponsiveNavigationMenuTrigger>
+                    Products
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <div className="w-40 p-2">
+                      <ResponsiveNavigationMenuLink
+                        href="#analytics"
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        Analytics
+                      </ResponsiveNavigationMenuLink>
+                    </div>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuItem>
+                  <ResponsiveNavigationMenuLink
+                    href="#pricing"
+                    onClick={(event) => event.preventDefault()}
+                  >
+                    Pricing
+                  </ResponsiveNavigationMenuLink>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuPositioner side="left" />
+            </ResponsiveNavigationMenu>
+          </BarRetractionLockContext>
+        </nav>
+      </div>,
+    )
+
+    const dedupRoot = page
+      .getByTestId("labelled-dedup-root")
+      .element() as HTMLElement
+    expect(dedupRoot.tagName).toBe("DIV")
+    expect(dedupRoot.getAttribute("role")).toBe("group")
+    expect(dedupRoot.getAttribute("aria-label")).toBe("Product sections")
+    expect(document.querySelectorAll("nav")).toHaveLength(1)
+
+    // ArrowDown navigates vertically from Products trigger to Pricing link
+    const productsTriggerEl = page
+      .getByRole("button", { name: "Products" })
+      .element() as HTMLElement
+    const pricingLinkEl = page
+      .getByRole("link", { name: "Pricing" })
+      .element() as HTMLElement
+    productsTriggerEl.focus()
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).toBe(pricingLinkEl)
+
+    // Explicit side="left" overrides barLock.popupSide="right"
+    await page.getByRole("button", { name: "Products" }).click()
+    await expect
+      .element(page.getByRole("link", { name: "Analytics" }))
+      .toBeVisible()
+    const overridePos = getMountedPositioners()
+    expect(overridePos).toHaveLength(1)
+    expect(overridePos[0].getAttribute("data-side")).toBe("left")
+
+    const axeResults = await runAxe(document.body)
+    expect(axeResults.violations).toEqual([])
+
+    await verticalView.unmount()
   })
 })
