@@ -1,0 +1,828 @@
+import { createElement, useRef, useSyncExternalStore } from "react"
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  IDLE_NAV_INDICATOR_STATE as HOOK_IDLE_STATE,
+  NAV_INDICATOR_PSEUDO_CLASS as HOOK_PSEUDO_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS as HOOK_TRIGGER_RESET_CLASS,
+  useNavIndicator,
+} from "@/hooks/use-nav-indicator"
+import {
+  createNavIndicatorController,
+  IDLE_NAV_INDICATOR_STATE,
+  measureNavIndicatorRect,
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+  resolveNavIndicatorTarget,
+  type MeasurableRect,
+  type NavIndicatorState,
+} from "@/lib/nav-indicator-engine"
+
+class FakeNode {
+  parentNode: FakeNode | null = null
+  readonly children: FakeElement[] = []
+
+  contains(other: unknown): boolean {
+    let current = other as FakeNode | null
+    while (current !== null) {
+      if (current === this) {
+        return true
+      }
+      current = current.parentNode
+    }
+    return false
+  }
+}
+
+class FakeElement extends FakeNode {
+  readonly tagName: string
+  readonly attributes = new Map<string, string>()
+  readonly styleMap = new Map<string, string>()
+  readonly listeners = new Map<string, Set<(event: unknown) => void>>()
+  rect: MeasurableRect
+  clientLeft = 0
+  clientTop = 0
+  scrollLeft = 0
+  scrollTop = 0
+  focusVisible = false
+
+  readonly style = {
+    setProperty: (name: string, value: string) => {
+      this.styleMap.set(name, value)
+    },
+    getPropertyValue: (name: string) => this.styleMap.get(name) ?? "",
+    removeProperty: (name: string) => {
+      const prev = this.styleMap.get(name) ?? ""
+      this.styleMap.delete(name)
+      return prev
+    },
+  }
+
+  constructor(
+    tagName: string,
+    rect: MeasurableRect,
+    attrs: Record<string, string> = {},
+  ) {
+    super()
+    this.tagName = tagName.toUpperCase()
+    this.rect = rect
+    for (const [key, value] of Object.entries(attrs)) {
+      this.attributes.set(key, value)
+    }
+  }
+
+  appendChild(child: FakeElement): FakeElement {
+    child.parentNode = this
+    this.children.push(child)
+    return child
+  }
+
+  getBoundingClientRect(): MeasurableRect {
+    return this.rect
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name)
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value)
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name)
+  }
+
+  addEventListener(type: string, listener: (event: unknown) => void): void {
+    let set = this.listeners.get(type)
+    if (set === undefined) {
+      set = new Set()
+      this.listeners.set(type, set)
+    }
+    set.add(listener)
+  }
+
+  removeEventListener(type: string, listener: (event: unknown) => void): void {
+    this.listeners.get(type)?.delete(listener)
+  }
+
+  dispatch(type: string, event: Record<string, unknown>): void {
+    const set = this.listeners.get(type)
+    if (set === undefined) {
+      return
+    }
+    for (const listener of [...set]) {
+      listener(event)
+    }
+  }
+
+  matches(selector: string): boolean {
+    if (selector === ":focus-visible") {
+      return this.focusVisible
+    }
+    const parts = selector.split(",").map((part) => part.trim())
+    return parts.some((part) => this.matchesSingle(part))
+  }
+
+  private matchesSingle(part: string): boolean {
+    if (part.includes(":not([disabled])") && this.hasAttribute("disabled")) {
+      return false
+    }
+    if (
+      part.includes(":not([data-disabled])") &&
+      this.hasAttribute("data-disabled")
+    ) {
+      return false
+    }
+    if (
+      part.includes(':not([aria-disabled="true"])') &&
+      this.getAttribute("aria-disabled") === "true"
+    ) {
+      return false
+    }
+    if (part.startsWith("[data-popup-open]")) {
+      return (
+        this.hasAttribute("data-popup-open") &&
+        this.getAttribute("data-popup-open") !== "false"
+      )
+    }
+    if (part.startsWith("[data-active]")) {
+      return (
+        this.hasAttribute("data-active") &&
+        this.getAttribute("data-active") !== "false"
+      )
+    }
+    if (part.startsWith("[aria-current]")) {
+      return (
+        this.hasAttribute("aria-current") &&
+        this.getAttribute("aria-current") !== "false"
+      )
+    }
+    if (part.startsWith('[data-slot="navigation-menu-trigger"]')) {
+      return this.getAttribute("data-slot") === "navigation-menu-trigger"
+    }
+    if (part.startsWith('[data-slot="navigation-menu-link"]')) {
+      return this.getAttribute("data-slot") === "navigation-menu-link"
+    }
+    if (part.startsWith('[data-slot="responsive-header-nav-link"]')) {
+      return this.getAttribute("data-slot") === "responsive-header-nav-link"
+    }
+    if (part.startsWith("a[href]")) {
+      return this.tagName === "A" && this.hasAttribute("href")
+    }
+    if (part.startsWith("button")) {
+      return this.tagName === "BUTTON"
+    }
+    return false
+  }
+
+  closest(selector: string): FakeElement | null {
+    if (this.matches(selector)) {
+      return this
+    }
+    let current: FakeNode | null = this.parentNode
+    while (current instanceof FakeElement) {
+      if (current.matches(selector)) {
+        return current
+      }
+      current = current.parentNode
+    }
+    return null
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    const result: FakeElement[] = []
+    const visit = (node: FakeElement): void => {
+      for (const child of node.children) {
+        if (child.matches(selector)) {
+          result.push(child)
+        }
+        visit(child)
+      }
+    }
+    visit(this)
+    return result
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    return this.querySelectorAll(selector)[0] ?? null
+  }
+}
+
+interface FakeEnvironment {
+  readonly flushRaf: () => void
+  readonly triggerResize: () => void
+  readonly triggerMutation: () => void
+  readonly resolveFonts: () => Promise<void>
+  readonly getObservedResizeTargets: () => readonly unknown[]
+  readonly getPendingRafCount: () => number
+}
+
+function installFakeDomEnvironment(): FakeEnvironment {
+  let nextRafId = 1
+  const rafQueue = new Map<number, () => void>()
+  const resizeCallbacks: Array<() => void> = []
+  const mutationCallbacks: Array<() => void> = []
+  const observedResizeTargets = new Set<unknown>()
+
+  let resolveFontsPromise: (() => void) | null = null
+  const fontsReady = new Promise<void>((resolve) => {
+    resolveFontsPromise = resolve
+  })
+
+  vi.stubGlobal("Node", FakeNode)
+  vi.stubGlobal("Element", FakeElement)
+  vi.stubGlobal("HTMLElement", FakeElement)
+  vi.stubGlobal("document", {
+    activeElement: null,
+    fonts: { ready: fontsReady },
+  })
+  vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+    const id = nextRafId++
+    rafQueue.set(id, cb)
+    return id
+  })
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => {
+    rafQueue.delete(id)
+  })
+
+  class FakeResizeObserver {
+    private readonly callback: () => void
+    constructor(callback: () => void) {
+      this.callback = callback
+      resizeCallbacks.push(callback)
+    }
+    observe(target: unknown): void {
+      observedResizeTargets.add(target)
+    }
+    unobserve(target: unknown): void {
+      observedResizeTargets.delete(target)
+    }
+    disconnect(): void {
+      observedResizeTargets.clear()
+      const idx = resizeCallbacks.indexOf(this.callback)
+      if (idx !== -1) {
+        resizeCallbacks.splice(idx, 1)
+      }
+    }
+  }
+
+  class FakeMutationObserver {
+    private readonly callback: () => void
+    constructor(callback: () => void) {
+      this.callback = callback
+      mutationCallbacks.push(callback)
+    }
+    observe(): void {}
+    disconnect(): void {
+      const idx = mutationCallbacks.indexOf(this.callback)
+      if (idx !== -1) {
+        mutationCallbacks.splice(idx, 1)
+      }
+    }
+  }
+
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+  vi.stubGlobal("MutationObserver", FakeMutationObserver)
+
+  return {
+    flushRaf() {
+      const batch = [...rafQueue.entries()]
+      rafQueue.clear()
+      for (const [, cb] of batch) {
+        cb()
+      }
+    },
+    triggerResize() {
+      for (const cb of [...resizeCallbacks]) {
+        cb()
+      }
+    },
+    triggerMutation() {
+      for (const cb of [...mutationCallbacks]) {
+        cb()
+      }
+    },
+    async resolveFonts() {
+      resolveFontsPromise?.()
+      await Promise.resolve()
+      await Promise.resolve()
+    },
+    getObservedResizeTargets() {
+      return [...observedResizeTargets]
+    },
+    getPendingRafCount() {
+      return rafQueue.size
+    },
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe("nav-indicator-engine geometry", () => {
+  it("measures subpixel coordinates relative to the container padding-box accounting for clientLeft/clientTop and scrollLeft/scrollTop", () => {
+    const container = {
+      getBoundingClientRect: () => ({
+        left: 100.25,
+        top: 40.5,
+        width: 400,
+        height: 48,
+      }),
+      clientLeft: 2,
+      clientTop: 1,
+      scrollLeft: 18.5,
+      scrollTop: 4.25,
+    }
+    const item = {
+      getBoundingClientRect: () => ({
+        left: 152.75,
+        top: 47.25,
+        width: 84.5,
+        height: 36.25,
+      }),
+    }
+
+    const rect = measureNavIndicatorRect(item, container)
+
+    expect(rect).toEqual({
+      x: 69,
+      y: 10,
+      width: 84.5,
+      height: 36.25,
+    })
+    expect(Object.isFrozen(rect)).toBe(true)
+  })
+
+  it("returns null when item width or height is zero", () => {
+    const container = {
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 300,
+        height: 40,
+      }),
+      clientLeft: 0,
+      clientTop: 0,
+      scrollLeft: 0,
+      scrollTop: 0,
+    }
+
+    expect(
+      measureNavIndicatorRect(
+        {
+          getBoundingClientRect: () => ({
+            left: 10,
+            top: 4,
+            width: 0,
+            height: 32,
+          }),
+        },
+        container,
+      ),
+    ).toBeNull()
+
+    expect(
+      measureNavIndicatorRect(
+        {
+          getBoundingClientRect: () => ({
+            left: 10,
+            top: 4,
+            width: 80,
+            height: 0,
+          }),
+        },
+        container,
+      ),
+    ).toBeNull()
+  })
+})
+
+describe("nav-indicator-engine priority state machine", () => {
+  const pointerEl = { id: "pointer" }
+  const focusEl = { id: "focus" }
+  const popupEl = { id: "popup" }
+  const activeEl = { id: "active" }
+
+  it("exposes a frozen deterministic idle state", () => {
+    expect(IDLE_NAV_INDICATOR_STATE).toEqual({
+      visible: false,
+      instant: false,
+      rect: null,
+      reason: "idle",
+    })
+    expect(Object.isFrozen(IDLE_NAV_INDICATOR_STATE)).toBe(true)
+  })
+
+  it("resolves strict priority: pointer > focus > popup > active (rest) > idle", () => {
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: pointerEl,
+        focusItem: focusEl,
+        popupItem: popupEl,
+        activeItem: activeEl,
+        activePolicy: "rest",
+      }),
+    ).toEqual({ item: pointerEl, reason: "pointer" })
+
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: focusEl,
+        popupItem: popupEl,
+        activeItem: activeEl,
+        activePolicy: "rest",
+      }),
+    ).toEqual({ item: focusEl, reason: "focus" })
+
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: null,
+        popupItem: popupEl,
+        activeItem: activeEl,
+        activePolicy: "rest",
+      }),
+    ).toEqual({ item: popupEl, reason: "popup" })
+
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: null,
+        popupItem: null,
+        activeItem: activeEl,
+        activePolicy: "rest",
+      }),
+    ).toEqual({ item: activeEl, reason: "active" })
+
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: null,
+        popupItem: null,
+        activeItem: null,
+        activePolicy: "rest",
+      }),
+    ).toEqual({ item: null, reason: "idle" })
+  })
+
+  it("treats active item as idle under 'separate' and 'none' active policies", () => {
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: null,
+        popupItem: null,
+        activeItem: activeEl,
+        activePolicy: "separate",
+      }),
+    ).toEqual({ item: null, reason: "idle" })
+
+    expect(
+      resolveNavIndicatorTarget({
+        pointerItem: null,
+        focusItem: null,
+        popupItem: null,
+        activeItem: activeEl,
+        activePolicy: "none",
+      }),
+    ).toEqual({ item: null, reason: "idle" })
+  })
+})
+
+describe("nav-indicator-engine shared Tailwind class constants", () => {
+  it("uses physical left-0/top-0, translate3d, explicit width/height, instant opacity transition, and reduced-motion reset without scaleX/scaleY", () => {
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("before:top-0")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("before:left-0")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("translate3d(")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("--nav-indicator-w")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("--nav-indicator-h")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("data-[indicator-visible]")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("data-[indicator-instant]")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).toContain("motion-reduce:")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).not.toContain("scaleX")
+    expect(NAV_INDICATOR_PSEUDO_CLASS).not.toContain("scaleY")
+
+    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
+      "navigation-menu-trigger",
+    )
+    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain("navigation-menu-link")
+    expect(NAV_INDICATOR_TRIGGER_RESET_CLASS).toContain(
+      "responsive-header-nav-link",
+    )
+  })
+})
+
+describe("createNavIndicatorController", () => {
+  it("applies data-indicator-instant on first appearance, clears after double rAF, transitions smoothly on retarget, and holds CSS vars on fade-out", () => {
+    const env = installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 100,
+      top: 20,
+      width: 400,
+      height: 40,
+    })
+    list.clientLeft = 2
+    list.clientTop = 1
+
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 112.5, top: 23, width: 80.5, height: 34 },
+        { href: "#a" },
+      ),
+    )
+    const itemB = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 210, top: 23, width: 96, height: 34 },
+        { href: "#b" },
+      ),
+    )
+
+    const states: NavIndicatorState[] = []
+    const storeListener = vi.fn()
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      onIndicatorChange: (s) => states.push(s),
+    })
+    const unsubscribe = controller.subscribe(storeListener)
+
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(controller.getServerSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+
+    // Touch pointer is ignored
+    list.dispatch("pointerover", { pointerType: "touch", target: itemA })
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+
+    // First mouse pointer appearance -> instant = true
+    list.dispatch("pointerover", { pointerType: "mouse", target: itemA })
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 10.5, y: 2, width: 80.5, height: 34 },
+      reason: "pointer",
+    })
+    expect(list.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(list.hasAttribute("data-indicator-instant")).toBe(true)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("10.5px")
+    expect(list.style.getPropertyValue("--nav-indicator-y")).toBe("2px")
+    expect(list.style.getPropertyValue("--nav-indicator-w")).toBe("80.5px")
+    expect(list.style.getPropertyValue("--nav-indicator-h")).toBe("34px")
+
+    // First rAF does NOT clear instant yet (requires double rAF)
+    env.flushRaf()
+    expect(list.hasAttribute("data-indicator-instant")).toBe(true)
+    expect(controller.getSnapshot().instant).toBe(true)
+
+    // Second rAF clears instant
+    env.flushRaf()
+    expect(list.hasAttribute("data-indicator-instant")).toBe(false)
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // Retargeting while visible does NOT re-apply instant
+    list.dispatch("pointerover", { pointerType: "mouse", target: itemB })
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: false,
+      rect: { x: 108, y: 2, width: 96, height: 34 },
+      reason: "pointer",
+    })
+    expect(list.hasAttribute("data-indicator-instant")).toBe(false)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("108px")
+    expect(list.style.getPropertyValue("--nav-indicator-w")).toBe("96px")
+
+    // Pointer leave hides indicator while holding last CSS vars & rect during fade-out
+    list.dispatch("pointerleave", { pointerType: "mouse" })
+    expect(controller.getSnapshot()).toEqual({
+      visible: false,
+      instant: false,
+      rect: { x: 108, y: 2, width: 96, height: 34 },
+      reason: "idle",
+    })
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("108px")
+    expect(list.style.getPropertyValue("--nav-indicator-w")).toBe("96px")
+
+    expect(storeListener).toHaveBeenCalledTimes(states.length)
+    unsubscribe()
+
+    // Destroy cleans up CSS vars and attributes
+    controller.destroy()
+    expect(list.style.getPropertyValue("--nav-indicator-x")).toBe("")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(list.hasAttribute("data-indicator-instant")).toBe(false)
+  })
+
+  it("supports custom measureContainer, activePolicy 'rest', MutationObserver, ResizeObserver, and cancelable document.fonts.ready", async () => {
+    const env = installFakeDomEnvironment()
+    const nav = new FakeElement("nav", {
+      left: 40,
+      top: 10,
+      width: 600,
+      height: 56,
+    })
+    const list = nav.appendChild(
+      new FakeElement("ul", { left: 100, top: 18, width: 400, height: 40 }),
+    )
+    const itemA = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 120, top: 20, width: 70, height: 36 },
+        { href: "#a", "aria-current": "page" },
+      ),
+    )
+    const itemB = list.appendChild(
+      new FakeElement(
+        "button",
+        { left: 200, top: 20, width: 90, height: 36 },
+        { "data-slot": "navigation-menu-trigger" },
+      ),
+    )
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      measureContainer: nav as unknown as HTMLElement,
+      activePolicy: "rest",
+    })
+
+    // Immediately snaps to active item measured relative to `nav` (120 - 40 = 80, 20 - 10 = 10)
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 80, y: 10, width: 70, height: 36 },
+      reason: "active",
+    })
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(nav.style.getPropertyValue("--nav-indicator-x")).toBe("80px")
+    expect(list.hasAttribute("data-indicator-visible")).toBe(false)
+
+    // Clear initial instant
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // Popup opens on itemB -> MutationObserver switches target to popup
+    itemB.setAttribute("data-popup-open", "")
+    env.triggerMutation()
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: false,
+      rect: { x: 160, y: 10, width: 90, height: 36 },
+      reason: "popup",
+    })
+
+    // ResizeObserver with unchanged rect does NOT toggle instant
+    env.triggerResize()
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // ResizeObserver with changed rect re-measures with instant = true
+    itemB.rect = { left: 215, top: 20, width: 95, height: 36 }
+    env.triggerResize()
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 175, y: 10, width: 95, height: 36 },
+      reason: "popup",
+    })
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // Popup closes -> falls back to active itemA
+    itemB.removeAttribute("data-popup-open")
+    env.triggerMutation()
+    expect(controller.getSnapshot().reason).toBe("active")
+    expect(controller.getSnapshot().rect?.x).toBe(80)
+
+    // hide() explicitly hides indicator
+    controller.hide()
+    expect(controller.getSnapshot().visible).toBe(false)
+    expect(controller.getSnapshot().reason).toBe("idle")
+
+    // sync() restores resting active item
+    controller.sync()
+    expect(controller.getSnapshot().visible).toBe(true)
+    expect(controller.getSnapshot().reason).toBe("active")
+
+    // Destroy cancels pending fonts.ready re-measurement and pending rAFs
+    controller.destroy()
+    expect(env.getPendingRafCount()).toBe(0)
+    itemA.rect = { left: 300, top: 20, width: 70, height: 36 }
+    await env.resolveFonts()
+    expect(controller.getSnapshot()).toBe(IDLE_NAV_INDICATOR_STATE)
+  })
+
+  it("re-measures with instant=true when document.fonts.ready resolves while visible and handles focus-visible priority", async () => {
+    const env = installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 40,
+    })
+    const itemA = list.appendChild(
+      new FakeElement(
+        "button",
+        { left: 10, top: 2, width: 80, height: 36 },
+        { "data-slot": "navigation-menu-trigger", "data-popup-open": "" },
+      ),
+    )
+    const itemB = list.appendChild(
+      new FakeElement(
+        "a",
+        { left: 100, top: 2, width: 90, height: 36 },
+        { href: "#b" },
+      ),
+    )
+
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+    })
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().reason).toBe("popup")
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // Keyboard focus-visible overrides popup
+    itemB.focusVisible = true
+    list.dispatch("focusin", { target: itemB })
+    expect(controller.getSnapshot().reason).toBe("focus")
+    expect(controller.getSnapshot().rect?.x).toBe(100)
+
+    // document.fonts.ready re-measures with instant = true when geometry shifts
+    itemB.rect = { left: 104, top: 2, width: 96, height: 36 }
+    await env.resolveFonts()
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 104, y: 2, width: 96, height: 36 },
+      reason: "focus",
+    })
+    env.flushRaf()
+    env.flushRaf()
+    expect(controller.getSnapshot().instant).toBe(false)
+
+    // Non-focus-visible focus (e.g. click) clears focus target and falls back to popup
+    itemB.focusVisible = false
+    list.dispatch("focusin", { target: itemB })
+    expect(controller.getSnapshot().reason).toBe("popup")
+    expect(controller.getSnapshot().rect?.x).toBe(10)
+
+    // Leaving focus on itemA also keeps popup while data-popup-open stays present
+    list.dispatch("focusout", { relatedTarget: null })
+    expect(controller.getSnapshot().reason).toBe("popup")
+    expect(itemA.hasAttribute("data-popup-open")).toBe(true)
+
+    controller.destroy()
+  })
+})
+
+describe("useNavIndicator SSR", () => {
+  function SsrProbe() {
+    const listRef = useRef<HTMLUListElement | null>(null)
+    const indicator = useNavIndicator({ listRef, activePolicy: "rest" })
+    const snapshot = useSyncExternalStore(
+      indicator.subscribe,
+      indicator.getSnapshot,
+      indicator.getServerSnapshot,
+    )
+
+    return createElement(
+      "output",
+      {
+        "data-visible": String(snapshot.visible),
+        "data-instant": String(snapshot.instant),
+        "data-reason": snapshot.reason,
+        "data-rect": snapshot.rect === null ? "null" : "present",
+        "data-store-match": String(
+          indicator.store.getServerSnapshot() === IDLE_NAV_INDICATOR_STATE,
+        ),
+      },
+      snapshot.reason,
+    )
+  }
+
+  it("produces deterministic idle SSR output and re-exports shared constants", () => {
+    expect(typeof window).toBe("undefined")
+    expect(HOOK_IDLE_STATE).toBe(IDLE_NAV_INDICATOR_STATE)
+    expect(HOOK_PSEUDO_CLASS).toBe(NAV_INDICATOR_PSEUDO_CLASS)
+    expect(HOOK_TRIGGER_RESET_CLASS).toBe(NAV_INDICATOR_TRIGGER_RESET_CLASS)
+
+    const htmlA = renderToString(createElement(SsrProbe))
+    const htmlB = renderToString(createElement(SsrProbe))
+
+    expect(htmlA).toBe(htmlB)
+    expect(htmlA).toContain('data-visible="false"')
+    expect(htmlA).toContain('data-instant="false"')
+    expect(htmlA).toContain('data-reason="idle"')
+    expect(htmlA).toContain('data-rect="null"')
+    expect(htmlA).toContain('data-store-match="true"')
+  })
+})
