@@ -1371,9 +1371,8 @@ export function ResponsiveNavigationMenuList({
   )
   const insidePanel = use(ResponsiveNavigationMenuPanelPresenceContext)
   const surface = staticCtx.resolved.surface
-  const indicatorActive = Boolean(
-    indicator && surface === "navigation-menu" && !staticCtx.isNested,
-  )
+  const indicatorActive =
+    indicator && surface === "navigation-menu" && !staticCtx.isNested
   const localListRef = useRef<HTMLUListElement | null>(null)
   const mergedListRef = useMergedRefs<HTMLUListElement>(localListRef, ref)
 

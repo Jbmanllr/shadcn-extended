@@ -104,6 +104,7 @@ const CSS_VAR_X = "--nav-indicator-x"
 const CSS_VAR_Y = "--nav-indicator-y"
 const CSS_VAR_W = "--nav-indicator-w"
 const CSS_VAR_H = "--nav-indicator-h"
+const CSS_VAR_PROPS = [CSS_VAR_X, CSS_VAR_Y, CSS_VAR_W, CSS_VAR_H] as const
 const ATTR_VISIBLE = "data-indicator-visible"
 const ATTR_INSTANT = "data-indicator-instant"
 
@@ -211,6 +212,18 @@ function isFocusVisibleElement(element: HTMLElement): boolean {
   }
 }
 
+function isContainedHtmlElement(
+  node: unknown,
+  listElement: HTMLElement,
+): node is HTMLElement {
+  return (
+    typeof HTMLElement !== "undefined" &&
+    node instanceof HTMLElement &&
+    node !== listElement &&
+    listElement.contains(node)
+  )
+}
+
 function resolveNavItem(
   target: EventTarget | null,
   listElement: HTMLElement,
@@ -220,38 +233,26 @@ function resolveNavItem(
     return null
   }
   const matched = target.closest(itemSelector)
-  if (
-    typeof HTMLElement === "undefined" ||
-    !(matched instanceof HTMLElement) ||
-    matched === listElement ||
-    !listElement.contains(matched)
-  ) {
-    return null
-  }
-  return matched
+  return isContainedHtmlElement(matched, listElement) ? matched : null
 }
 
 function findPopupOpenItem(
   listElement: HTMLElement,
   itemSelector: string,
 ): HTMLElement | null {
+  if (typeof HTMLElement === "undefined") {
+    return null
+  }
   const candidates = listElement.querySelectorAll(POPUP_OPEN_SELECTOR)
   for (const candidate of candidates) {
-    if (
-      typeof HTMLElement === "undefined" ||
-      !(candidate instanceof HTMLElement)
-    ) {
+    if (!(candidate instanceof HTMLElement)) {
       continue
     }
     if (candidate.matches(itemSelector)) {
       return candidate
     }
     const closest = candidate.closest(itemSelector)
-    if (
-      closest instanceof HTMLElement &&
-      closest !== listElement &&
-      listElement.contains(closest)
-    ) {
+    if (isContainedHtmlElement(closest, listElement)) {
       return closest
     }
   }
@@ -263,23 +264,19 @@ function findActiveItem(
   itemSelector: string,
   activeSelector: string,
 ): HTMLElement | null {
+  if (typeof HTMLElement === "undefined") {
+    return null
+  }
   const candidates = listElement.querySelectorAll(activeSelector)
   for (const candidate of candidates) {
-    if (
-      typeof HTMLElement === "undefined" ||
-      !(candidate instanceof HTMLElement)
-    ) {
+    if (!(candidate instanceof HTMLElement)) {
       continue
     }
     if (candidate.matches(itemSelector)) {
       return candidate
     }
     const nested = candidate.querySelector(itemSelector)
-    if (
-      nested instanceof HTMLElement &&
-      nested !== listElement &&
-      listElement.contains(nested)
-    ) {
+    if (isContainedHtmlElement(nested, listElement)) {
       return nested
     }
   }
@@ -320,10 +317,7 @@ export function createNavIndicatorController(
   let observedItem: HTMLElement | null = null
   let state: NavIndicatorState = IDLE_NAV_INDICATOR_STATE
 
-  let lastCssX: string | null = null
-  let lastCssY: string | null = null
-  let lastCssW: string | null = null
-  let lastCssH: string | null = null
+  const writtenCssVars = new Map<string, string>()
   let wroteDomState = false
 
   let raf1: number | null = null
@@ -353,31 +347,32 @@ export function createNavIndicatorController(
     }
   }
 
+  function setCssVar(prop: string, value: string): void {
+    if (writtenCssVars.get(prop) !== value) {
+      measureElement.style.setProperty(prop, value)
+      writtenCssVars.set(prop, value)
+    }
+  }
+
+  function setBoolAttribute(attr: string, active: boolean): void {
+    if (active) {
+      if (!measureElement.hasAttribute(attr)) {
+        measureElement.setAttribute(attr, "")
+      }
+      wroteDomState = true
+    } else if (measureElement.hasAttribute(attr)) {
+      measureElement.removeAttribute(attr)
+    }
+  }
+
   function applyDomRect(rect: NavIndicatorRect): void {
     if (!writeCssVars) {
       return
     }
-    const nextX = `${rect.x}px`
-    const nextY = `${rect.y}px`
-    const nextW = `${rect.width}px`
-    const nextH = `${rect.height}px`
-
-    if (lastCssX !== nextX) {
-      measureElement.style.setProperty(CSS_VAR_X, nextX)
-      lastCssX = nextX
-    }
-    if (lastCssY !== nextY) {
-      measureElement.style.setProperty(CSS_VAR_Y, nextY)
-      lastCssY = nextY
-    }
-    if (lastCssW !== nextW) {
-      measureElement.style.setProperty(CSS_VAR_W, nextW)
-      lastCssW = nextW
-    }
-    if (lastCssH !== nextH) {
-      measureElement.style.setProperty(CSS_VAR_H, nextH)
-      lastCssH = nextH
-    }
+    setCssVar(CSS_VAR_X, `${rect.x}px`)
+    setCssVar(CSS_VAR_Y, `${rect.y}px`)
+    setCssVar(CSS_VAR_W, `${rect.width}px`)
+    setCssVar(CSS_VAR_H, `${rect.height}px`)
     wroteDomState = true
   }
 
@@ -385,23 +380,8 @@ export function createNavIndicatorController(
     if (!writeCssVars) {
       return
     }
-    if (instant) {
-      if (!measureElement.hasAttribute(ATTR_INSTANT)) {
-        measureElement.setAttribute(ATTR_INSTANT, "")
-      }
-      wroteDomState = true
-    } else if (measureElement.hasAttribute(ATTR_INSTANT)) {
-      measureElement.removeAttribute(ATTR_INSTANT)
-    }
-
-    if (visible) {
-      if (!measureElement.hasAttribute(ATTR_VISIBLE)) {
-        measureElement.setAttribute(ATTR_VISIBLE, "")
-      }
-      wroteDomState = true
-    } else if (measureElement.hasAttribute(ATTR_VISIBLE)) {
-      measureElement.removeAttribute(ATTR_VISIBLE)
-    }
+    setBoolAttribute(ATTR_INSTANT, instant)
+    setBoolAttribute(ATTR_VISIBLE, visible)
   }
 
   function clearInstantAfterPaint(): void {
@@ -531,6 +511,7 @@ export function createNavIndicatorController(
 
     const isFirstAppearance = !state.visible
     const shouldBeInstant = isFirstAppearance || forceInstant
+    const nextInstant = shouldBeInstant ? true : state.instant
 
     currentTargetItem = target.item
     syncObservedItem(target.item)
@@ -539,29 +520,28 @@ export function createNavIndicatorController(
       // Set data-indicator-instant BEFORE updating coordinates and visibility
       // so the browser commits snapped geometry with opacity-only transition.
       applyDomAttributes(state.visible, true)
-      applyDomRect(rect)
-      applyDomAttributes(true, true)
-      emitState(
-        Object.freeze({
-          visible: true,
-          instant: true,
-          rect,
-          reason: target.reason,
-        }),
-      )
-      scheduleClearInstant()
-    } else {
-      applyDomRect(rect)
-      applyDomAttributes(true, state.instant)
-      emitState(
-        Object.freeze({
-          visible: true,
-          instant: state.instant,
-          rect,
-          reason: target.reason,
-        }),
-      )
     }
+    applyDomRect(rect)
+    applyDomAttributes(true, nextInstant)
+    emitState(
+      Object.freeze({
+        visible: true,
+        instant: nextInstant,
+        rect,
+        reason: target.reason,
+      }),
+    )
+    if (shouldBeInstant) {
+      scheduleClearInstant()
+    }
+  }
+
+  function clearPointerItem(): void {
+    if (pointerItem === null) {
+      return
+    }
+    pointerItem = null
+    evaluate(false)
   }
 
   function handlePointerOver(event: PointerEvent): void {
@@ -580,19 +560,7 @@ export function createNavIndicatorController(
     if (event.pointerType === "touch") {
       return
     }
-    if (pointerItem === null) {
-      return
-    }
-    pointerItem = null
-    evaluate(false)
-  }
-
-  function handlePointerCancel(): void {
-    if (pointerItem === null) {
-      return
-    }
-    pointerItem = null
-    evaluate(false)
+    clearPointerItem()
   }
 
   function handleFocusIn(event: FocusEvent): void {
@@ -664,7 +632,7 @@ export function createNavIndicatorController(
 
   listElement.addEventListener("pointerover", handlePointerOver)
   listElement.addEventListener("pointerleave", handlePointerLeave)
-  listElement.addEventListener("pointercancel", handlePointerCancel)
+  listElement.addEventListener("pointercancel", clearPointerItem)
   listElement.addEventListener("focusin", handleFocusIn)
   listElement.addEventListener("focusout", handleFocusOut)
 
@@ -732,7 +700,7 @@ export function createNavIndicatorController(
 
       listElement.removeEventListener("pointerover", handlePointerOver)
       listElement.removeEventListener("pointerleave", handlePointerLeave)
-      listElement.removeEventListener("pointercancel", handlePointerCancel)
+      listElement.removeEventListener("pointercancel", clearPointerItem)
       listElement.removeEventListener("focusin", handleFocusIn)
       listElement.removeEventListener("focusout", handleFocusOut)
 
@@ -744,18 +712,14 @@ export function createNavIndicatorController(
       focusItem = null
 
       if (writeCssVars && wroteDomState) {
-        measureElement.style.removeProperty(CSS_VAR_X)
-        measureElement.style.removeProperty(CSS_VAR_Y)
-        measureElement.style.removeProperty(CSS_VAR_W)
-        measureElement.style.removeProperty(CSS_VAR_H)
+        for (const prop of CSS_VAR_PROPS) {
+          measureElement.style.removeProperty(prop)
+        }
         measureElement.removeAttribute(ATTR_VISIBLE)
         measureElement.removeAttribute(ATTR_INSTANT)
       }
 
-      lastCssX = null
-      lastCssY = null
-      lastCssW = null
-      lastCssH = null
+      writtenCssVars.clear()
       wroteDomState = false
       listeners.clear()
       state = IDLE_NAV_INDICATOR_STATE

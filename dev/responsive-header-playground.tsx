@@ -26,10 +26,12 @@ import {
   type HeaderBorder,
   type HeaderBreakpointValue,
   type HeaderChrome,
+  type HeaderDensity,
   type HeaderFill,
   type HeaderPreset,
   type HeaderShadow,
   type HeaderTopOffset,
+  type HeaderVisualAxisValue,
   type NavIndicatorActivePolicy,
 } from "@/components/ui/responsive-header"
 import {
@@ -112,7 +114,7 @@ function PlaygroundHeaderContent({
       )}
     >
       <ResponsiveHeaderBrand>
-        <CompassIcon aria-hidden="true" className="size-5 text-primary" />
+        <CompassIcon aria-hidden="true" className="text-primary" />
         <span className="tracking-tight">shadcn-extended</span>
       </ResponsiveHeaderBrand>
 
@@ -361,6 +363,14 @@ export function ResponsiveHeaderPlayground({
         : config.preset
     const scope = config.scrollPhaseScope
     const ov = config.overrides
+    let density:
+      | HeaderVisualAxisValue<HeaderDensity, Breakpoint, PlaygroundLandmark>
+      | undefined
+    if (config.scrollMorphDensity) {
+      density = SCROLL_MORPH_DENSITY
+    } else if (config.densityChoice !== "neutral") {
+      density = config.densityChoice
+    }
     return {
       preset,
       behavior: ov.behavior === "preset" ? undefined : ov.behavior,
@@ -378,11 +388,7 @@ export function ResponsiveHeaderPlayground({
       border: buildVisualAxisProp<HeaderBorder>(ov.border, scope),
       shadow: buildVisualAxisProp<HeaderShadow>(ov.shadow, scope),
       topOffset: buildVisualAxisProp<HeaderTopOffset>(ov.topOffset, scope),
-      density: config.scrollMorphDensity
-        ? SCROLL_MORPH_DENSITY
-        : config.densityChoice === "neutral"
-          ? undefined
-          : config.densityChoice,
+      density,
     }
   }, [config])
 

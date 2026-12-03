@@ -8,6 +8,7 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type Ref,
 } from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
@@ -314,12 +315,11 @@ export function ResponsiveHeaderNavList({
     navCtx !== null && navCtx.indicatorEnabled && !navCtx.hasCustomIndicator
   const resetTriggerBg = navCtx !== null && navCtx.indicatorEnabled
 
-  const refs =
-    navCtx !== null
-      ? ref !== undefined
-        ? [navCtx.setListElement, ref]
-        : navCtx.setListElement
-      : ref
+  let refs: Ref<HTMLUListElement> | Ref<HTMLUListElement>[] | undefined = ref
+  if (navCtx !== null) {
+    refs =
+      ref !== undefined ? [navCtx.setListElement, ref] : navCtx.setListElement
+  }
 
   return useRender<ResponsiveHeaderNavListState, HTMLUListElement>({
     defaultTagName: "ul",
