@@ -27,6 +27,7 @@ export const ALIAS_ROOTS: ReadonlyArray<{
     directories: [
       path.resolve(rootDir, "src/lib"),
       path.resolve(rootDir, "registry/base/lib"),
+      path.resolve(rootDir, "registry/base/lib/navigation"),
     ],
   },
   {

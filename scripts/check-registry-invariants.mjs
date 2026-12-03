@@ -718,6 +718,16 @@ export function validateManifestFilesCoverage(
           )
         }
       }
+
+      const libMatch = /^registry\/base\/lib\/.+\/([^/]+)$/.exec(filePosix)
+      if (libMatch) {
+        const expectedTarget = `@lib/${libMatch[1]}`
+        if (file.target !== expectedTarget) {
+          errors.push(
+            `Manifest ${relManifest} nested lib file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+          )
+        }
+      }
     }
   }
 

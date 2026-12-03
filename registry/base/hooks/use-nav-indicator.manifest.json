@@ -7,8 +7,9 @@
   "registryDependencies": [],
   "files": [
     {
-      "path": "registry/base/lib/nav-indicator-engine.ts",
-      "type": "registry:lib"
+      "path": "registry/base/lib/navigation/nav-indicator-engine.ts",
+      "type": "registry:lib",
+      "target": "@lib/nav-indicator-engine.ts"
     },
     {
       "path": "registry/base/hooks/use-nav-indicator.ts",

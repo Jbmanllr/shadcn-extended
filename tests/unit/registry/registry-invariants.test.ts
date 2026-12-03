@@ -672,6 +672,7 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     expect(libAlias?.directories).toEqual([
       path.resolve(ROOT_DIR, "src/lib"),
       path.resolve(ROOT_DIR, "registry/base/lib"),
+      path.resolve(ROOT_DIR, "registry/base/lib/navigation"),
     ])
   })
 

@@ -24,7 +24,11 @@
         "./registry/base/ui/pickers/*",
         "./registry/base/ui/navigation/*"
       ],
-      "@/lib/*": ["./src/lib/*", "./registry/base/lib/*"],
+      "@/lib/*": [
+        "./src/lib/*",
+        "./registry/base/lib/*",
+        "./registry/base/lib/navigation/*"
+      ],
       "@/hooks/*": ["./src/hooks/*", "./registry/base/hooks/*"],
       "@/*": ["./src/*"]
     }

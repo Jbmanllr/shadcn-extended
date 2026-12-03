@@ -36,8 +36,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/header-retraction-lock-context.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/navigation/header-retraction-lock-context.ts",
+          "type": "registry:lib",
+          "target": "@lib/header-retraction-lock-context.ts"
         }
       ],
       "categories": [
@@ -239,8 +240,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/nav-indicator-engine.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/navigation/nav-indicator-engine.ts",
+          "type": "registry:lib",
+          "target": "@lib/nav-indicator-engine.ts"
         },
         {
           "path": "registry/base/hooks/use-nav-indicator.ts",
@@ -303,8 +305,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/scroll-state-store.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/navigation/scroll-state-store.ts",
+          "type": "registry:lib",
+          "target": "@lib/scroll-state-store.ts"
         },
         {
           "path": "registry/base/hooks/use-scroll-state.ts",
