@@ -6,7 +6,7 @@ An open-source responsive component registry for shadcn/ui that adapts overlay a
 
 **Surface**:
 The presentation form rendered for a responsive component at a given **Breakpoint**: its **Native Surface**, a **Drawer**, or a **Sheet**.
-_Avoid_: Mode, variant, target
+_Avoid_: Mode (for **Surface** and **Bar Behavior**; see **Navigation Rail** for `railMode`), variant, target
 
 **Native Surface**:
 A component's original, unadapted presentation—such as a dialog, popover, menu, or docked panel—independent of screen size.
@@ -25,7 +25,7 @@ A named viewport-width tier used as an input to resolve a component's active **S
 _Avoid_: Screen size, viewport tier
 
 **Edge Direction**:
-The viewport edge to which a **Drawer** or **Sheet** is anchored and the axis along which it opens and dismisses.
+The viewport edge (`top`, `bottom`, `left`, or `right`) to which a **Drawer**, **Sheet**, or navigation bar is anchored and the axis along which it opens, retracts, or dismisses.
 _Avoid_: Side (when used interchangeably with direction), placement
 
 **Resolution Cascade**:
@@ -64,34 +64,42 @@ _Avoid_: Clear (when a default baseline is configured), cancel, revert draft
 The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and nested drill-down navigation.
 _Avoid_: Mobile menu, drawer menu, menu list
 
-**Header Behavior**:
-The scroll-tracking policy of a responsive header—whether it stays stationary in document flow, pins to the viewport top, or retracts off-screen on downward scroll and reveals on upward scroll.
-_Avoid_: Scroll mode, header mode, auto-hide mode
+**Bar Behavior**:
+The lifecycle and scroll-tracking policy of a navigation bar along its **Edge Direction**—whether it stays stationary in document flow, pins to a viewport edge, retracts outward off-screen on scroll, minimizes into a compact pill on scroll, or toggles visibility on demand.
+_Avoid_: Scroll mode, header mode, bar mode, auto-hide mode
 
-**Header Flow**:
-The layout relationship between a responsive header and the document content beneath it—either occupying vertical space in normal flow or overlaying the top of a hero section without reserving space.
-_Avoid_: Placement, position mode, hero mode
+**Bar Flow**:
+The layout relationship between a navigation bar and the document content beside or beneath it—either occupying layout space in normal flow (`top`, `left`, `right`) or overlaying content without reserving space (mandatory on `bottom`).
+_Avoid_: Header flow, placement, position mode, hero mode
 
-**Header Chrome**:
-The outer-to-inner shell geometry of a responsive header—edge-to-edge full width, max-width contained, or inset floating pill.
-_Avoid_: Variant, shape, container mode, style
+**Bar Chrome**:
+The outer-to-inner shell geometry of a navigation bar—edge-to-edge full width or height, max-width contained, or inset floating pill.
+_Avoid_: Variant, shape, container mode, style, chrome runtime
 
-**Header Fill**:
-The backdrop fill treatment rendered on a responsive header's background layer—transparent, solid opaque, or translucent glass.
+**Bar Fill**:
+The backdrop fill treatment rendered on a navigation bar's background layer—transparent, solid opaque, or translucent glass.
 _Avoid_: Background variant, surface, theme, blur mode
 
-**Header Density**:
-An opt-in proportional internal sizing scale governing a responsive header's height, spacing, typography, and controls, independent of explicit container dimensions.
+**Bar Density**:
+An opt-in proportional internal sizing scale governing a navigation bar's track size, spacing, typography, and controls, independent of explicit container dimensions.
 _Avoid_: Scale, zoom, compact mode
 
+**Bar Item Display**:
+The presentation policy governing how icons and text labels appear on controls inside a navigation bar—icon and label side by side, icon stacked above label, icon only with screen-reader-only label, or text label only—resolved across **Breakpoints**, scroll state, and minimized state.
+_Avoid_: Label visibility, icon-only mode, collapsed label
+
+**Navigation Rail**:
+A compact vertical navigation bar anchored to the `left` or `right` **Edge Direction**, presenting top-level destinations across configurable width and layout states (`icon`, `collapsed`, or `expanded`) without expanding into a full sidebar. Unlike **Surface** and **Bar Behavior** (which avoid "mode"), **Navigation Rail** explicitly defines `railMode`, `defaultRailMode`, and `data-rail-mode` as its canonical layout density/width state prop and attribute family.
+_Avoid_: Sidebar, side nav, rail variant, drawer rail
+
 **Scroll Landmark**:
-A tracked page element or viewport threshold observed to trigger discrete scroll state transitions, such as scrolling past a hero section.
+A tracked page element or viewport threshold observed to trigger discrete scroll state transitions, such as scrolling past a hero section or reaching a footer.
 _Avoid_: Scroll target, waypoint, trigger element, sentinel
 
 **Nav Indicator**:
-A sliding visual highlight that tracks pointer hover, keyboard focus, or active state across top-level navigation items.
+A sliding 2D visual highlight that tracks pointer hover, keyboard focus, open popups, or active state across horizontal or vertical navigation items.
 _Avoid_: Hover pill, magic line, sliding tab
 
 **Retraction Lock**:
-A re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a header with retractable **Header Behavior** from hiding while an interaction is active.
+A re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a navigation bar with retractable, minimizable, or landmark-hidden state from hiding or collapsing while an interaction is active.
 _Avoid_: Focus lock, pin lock, hide block

@@ -149,6 +149,7 @@
 
 ### Internal Tier 3 Foundation (`registry:lib`)
 
+- `bar-retraction-lock-context` (`registry:lib`): Zero-dependency leaf React context (`BarRetractionLockContext`, `createBarRetractionLockController`, `useBarRetractionLockContext`, `useBarRetractionLock`) coordinating re-entrant `Set<symbol>` **Retraction Lock** holds (`0 <-> 1` notifications) and 4-edge metadata (`positionMethod`, `popupSide`, `orientation`, `insideNavigationLandmark`) without coupling `navbar` and `responsive-navigation-menu`.
 - `header-retraction-lock-context` (`registry:lib`): Zero-dependency leaf React context (`HeaderRetractionLockContext`, `createHeaderRetractionLockController`, `useHeaderRetractionLockContext`, `useHeaderRetractionLock`) coordinating re-entrant `Set<symbol>` **Retraction Lock** holds (`0 <-> 1` notifications) and anchored popup `positionMethod` defaults without coupling `responsive-header` and `responsive-navigation-menu`.
 
 ## Domain Glossary & Architecture Decisions
