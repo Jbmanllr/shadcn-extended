@@ -63,3 +63,35 @@ _Avoid_: Clear (when a default baseline is configured), cancel, revert draft
 **Action Sheet**:
 The touch-friendly vertical list presentation that menu components render inside a **Drawer** or **Sheet** when leaving their **Native Surface**, replacing floating menu items with full-width rows and nested drill-down navigation.
 _Avoid_: Mobile menu, drawer menu, menu list
+
+**Header Behavior**:
+The scroll-tracking policy of a responsive header—whether it stays stationary in document flow, pins to the viewport top, or retracts off-screen on downward scroll and reveals on upward scroll.
+_Avoid_: Scroll mode, header mode, auto-hide mode
+
+**Header Flow**:
+The layout relationship between a responsive header and the document content beneath it—either occupying vertical space in normal flow or overlaying the top of a hero section without reserving space.
+_Avoid_: Placement, position mode, hero mode
+
+**Header Chrome**:
+The outer-to-inner shell geometry of a responsive header—edge-to-edge full width, max-width contained, or inset floating pill.
+_Avoid_: Variant, shape, container mode, style
+
+**Header Fill**:
+The backdrop fill treatment rendered on a responsive header's background layer—transparent, solid opaque, or translucent glass.
+_Avoid_: Background variant, surface, theme, blur mode
+
+**Header Density**:
+An opt-in proportional internal sizing scale governing a responsive header's height, spacing, typography, and controls, independent of explicit container dimensions.
+_Avoid_: Scale, zoom, compact mode
+
+**Scroll Landmark**:
+A tracked page element or viewport threshold observed to trigger discrete scroll state transitions, such as scrolling past a hero section.
+_Avoid_: Scroll target, waypoint, trigger element, sentinel
+
+**Nav Indicator**:
+A sliding visual highlight that tracks pointer hover, keyboard focus, or active state across top-level navigation items.
+_Avoid_: Hover pill, magic line, sliding tab
+
+**Retraction Lock**:
+A re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a header with retractable **Header Behavior** from hiding while an interaction is active.
+_Avoid_: Focus lock, pin lock, hide block
