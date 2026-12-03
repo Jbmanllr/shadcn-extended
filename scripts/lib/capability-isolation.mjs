@@ -137,6 +137,10 @@ function isAllowedReactPackage(specifier) {
 }
 
 const TIER3_CAPABILITY_ISOLATION_RULES = {
+  "bar-retraction-lock-context": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "header-retraction-lock-context": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,

@@ -881,6 +881,75 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     ).toEqual([])
   })
 
+  it("enforces zero-dependency capability isolation on bar-retraction-lock-context", () => {
+    const registry = assembleRegistryObject()
+    const itemsByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemsByName.set(item.name, item)
+      }
+    }
+
+    const lockGraph = resolveTransitiveRegistryGraph(
+      "bar-retraction-lock-context",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(lockGraph.found).toBe(true)
+    expect(Array.from(lockGraph.registryDependencies)).toEqual([])
+    expect(Array.from(lockGraph.transitiveDependencies)).toEqual(["react"])
+    expect(
+      validateCapabilityIsolation(registry.items, {
+        rootDir: ROOT_DIR,
+        strictRuleKeys: true,
+      }),
+    ).toEqual([])
+
+    const poisonedLockItems = [
+      {
+        name: "bar-retraction-lock-context",
+        type: "registry:lib",
+        dependencies: ["cn", "lucide-react@^1.0.0"],
+        devDependencies: ["clsx"],
+        registryDependencies: [
+          "drawer",
+          "Jbmanllr/shadcn-extended/responsive-engine",
+        ],
+        files: [
+          {
+            path: "registry/base/lib/navigation/bar-retraction-lock-context.ts",
+            content: [
+              'import { createContext } from "react"',
+              'import { flushSync } from "react-dom"',
+              'import { useRender } from "@base-ui/react/use-render"',
+              'import { FiLock } from "react-icons/fi"',
+              "export { createContext, flushSync, useRender, FiLock }",
+            ].join("\n"),
+          },
+        ],
+      },
+    ]
+
+    const errors = validateCapabilityIsolation(poisonedLockItems)
+    for (const forbidden of [
+      "drawer",
+      "responsive-engine",
+      "cn",
+      "lucide-react@^1.0.0",
+      "clsx",
+      "@base-ui/react/use-render",
+      "react-icons/fi",
+    ]) {
+      expect(
+        errors.some(
+          (e) =>
+            e.includes("bar-retraction-lock-context") && e.includes(forbidden),
+        ),
+        `Expected bar-retraction-lock-context isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+  })
+
   it("enforces zero-dependency capability isolation on header-retraction-lock-context", () => {
     const registry = assembleRegistryObject()
     const itemsByName = new Map<string, Record<string, unknown>>()
