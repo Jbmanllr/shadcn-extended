@@ -22,17 +22,27 @@ import { cn } from "cn"
 
 import {
   getNavbarOffsetTokenStyle,
+  NavbarContentScopeContext,
   NavbarLayoutScopeContext,
+  NavbarMinimizedContext,
   useNavbarLayout,
+  useNavbarRuntime,
   useNavbarScroll,
   warnRedundantNavigationLabel,
 } from "@/components/ui/navbar-core"
-import type {
-  BarBehavior,
-  BarFlow,
-  BarOrientation,
-  BarRailMode,
+import {
+  getBarEdgeOffsetValue,
+  type BarBehavior,
+  type BarChrome,
+  type BarFlow,
+  type BarOrientation,
+  type BarRailMode,
 } from "@/lib/bar-axis-engine"
+import {
+  getBarBackdropClasses,
+  getNavbarSurfaceTransformClass,
+} from "@/lib/bar-backdrop"
+import { useBarHidingLifecycle } from "@/lib/bar-hiding"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
@@ -52,6 +62,12 @@ const useIsomorphicLayoutEffect =
 const EMPTY_STATE: Readonly<Record<string, never>> = Object.freeze({})
 const MAX_WARNED_LINK_ENTRIES = 64
 const warnedUnnamedLinks = new Set<string>()
+
+export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
+
+const NAVBAR_MINIMIZABLE_PART_STATE_MAPPING = {
+  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
+}
 
 interface NavbarNavContextValue {
   readonly indicatorEnabled: boolean
@@ -256,28 +272,45 @@ export function NavbarInset({
   })
 }
 
-export type NavbarBrandState = Readonly<Record<string, never>>
-export type NavbarBrandProps = useRender.ComponentProps<"div", NavbarBrandState>
+export type NavbarBrandState = {
+  readonly minimized: boolean
+}
+
+export interface NavbarBrandProps extends useRender.ComponentProps<
+  "div",
+  NavbarBrandState
+> {
+  /** Controls visibility when `<Navbar>` is minimized (`"auto"` hides, `"keep"` stays visible, `"hide"` hides). Defaults to `"auto"`. */
+  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
+}
 
 /**
  * Brand slot inside `<NavbarContent>`. Leaves typography and logo dimensions
- * untouched unless opt-in **Bar Density** is active.
+ * untouched unless opt-in **Bar Density** is active, and honors per-slot
+ * `minimizeBehavior`.
  */
 export function NavbarBrand({
+  minimizeBehavior = "auto",
   className,
   render,
   ref,
   ...props
 }: NavbarBrandProps) {
+  const minimized = use(NavbarMinimizedContext)
+  const state = useMemo<NavbarBrandState>(() => ({ minimized }), [minimized])
+
   return useRender<NavbarBrandState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref,
-    state: EMPTY_STATE,
+    state,
+    stateAttributesMapping: NAVBAR_MINIMIZABLE_PART_STATE_MAPPING,
     props: {
       "data-slot": "navbar-brand",
+      "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-brand-height)",
+        minimizeBehavior !== "keep" && "data-[minimized]:hidden",
         className,
       ),
       ...props,
@@ -447,7 +480,7 @@ export function NavbarNav({
       itemDisplay: scroll.itemDisplay,
       minimized: scroll.minimized,
     }
-    if (indicator && !scroll.minimized) {
+    if (indicator) {
       indicatorHandle.sync({ instant: true })
     }
   }, [
@@ -517,7 +550,8 @@ export function NavbarNav({
         layout.orientation === "vertical" &&
           hasCustomIndicator &&
           "overflow-hidden",
-        layout.edge === "bottom" && "w-full justify-center",
+        layout.edge === "bottom" &&
+          "w-full justify-center group-data-[minimized]/navbar:w-auto",
         className,
       ),
       ...props,
@@ -530,10 +564,12 @@ export function NavbarNav({
 
 export type NavbarListState = {
   readonly orientation: BarOrientation
+  readonly minimized: boolean
 }
 
 const NAVBAR_LIST_STATE_MAPPING = {
   orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
 }
 
 export type NavbarListProps = useRender.ComponentProps<"ul", NavbarListState>
@@ -541,11 +577,19 @@ export type NavbarListProps = useRender.ComponentProps<"ul", NavbarListState>
 const REST_ACTIVE_BG_RESET_CLASS =
   "**:data-[slot=navbar-link]:data-[active]:bg-transparent"
 
+const NAVBAR_LIST_MINIMIZED_ITEM_CLASSES = [
+  "data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[data-active])>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has([data-active])):not(:has([aria-current=page]))]:hidden",
+  "data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[aria-current=page])>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has([data-active])):not(:has([aria-current=page]))]:hidden",
+  "data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[data-active])):not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[aria-current=page]))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:first-child)]:hidden",
+].join(" ")
+
 /**
  * Navigation `<ul>` container. Renders the 2D `::before` **Nav Indicator** by
- * default, disables `::before` when a custom `<NavbarIndicator>` registers,
- * resets active link backgrounds under `"rest"` policy, and serves as the sole
- * vertical scroll container (`overflow-y-auto px-1.5`) on vertical rails.
+ * default, disables `::before` when a custom `<NavbarIndicator>` registers or
+ * while minimized, selects visible items in `data-minimized` strictly via CSS
+ * `:has()` with a `:first-child` fallback, resets active link backgrounds under
+ * `"rest"` policy, and serves as the sole vertical scroll container
+ * (`overflow-y-auto px-1.5`) on vertical rails.
  */
 export function NavbarList({
   className,
@@ -554,6 +598,7 @@ export function NavbarList({
   ...props
 }: NavbarListProps) {
   const layout = useNavbarLayout()
+  const minimized = use(NavbarMinimizedContext)
   const navCtx = use(NavbarNavContext)
   const usePseudoIndicator =
     navCtx !== null && navCtx.indicatorEnabled && !navCtx.hasCustomIndicator
@@ -568,8 +613,8 @@ export function NavbarList({
   }
 
   const state = useMemo<NavbarListState>(
-    () => ({ orientation: layout.orientation }),
-    [layout.orientation],
+    () => ({ orientation: layout.orientation, minimized }),
+    [layout.orientation, minimized],
   )
 
   return useRender<NavbarListState, HTMLUListElement>({
@@ -585,7 +630,9 @@ export function NavbarList({
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col overflow-y-auto scroll-py-1 px-1.5 py-1"
           : "items-center p-0",
-        layout.edge === "bottom" && "w-full justify-around",
+        layout.edge === "bottom" &&
+          "w-full justify-around group-data-[minimized]/navbar:w-auto group-data-[minimized]/navbar:justify-center",
+        NAVBAR_LIST_MINIMIZED_ITEM_CLASSES,
         usePseudoIndicator && NAV_INDICATOR_PSEUDO_CLASS,
         resetTriggerBg && NAV_INDICATOR_TRIGGER_RESET_CLASS,
         resetActiveBg && REST_ACTIVE_BG_RESET_CLASS,
@@ -596,27 +643,43 @@ export function NavbarList({
   })
 }
 
-export type NavbarItemState = Readonly<Record<string, never>>
-export type NavbarItemProps = useRender.ComponentProps<"li", NavbarItemState>
+export type NavbarItemState = {
+  readonly minimized: boolean
+}
+
+export interface NavbarItemProps extends useRender.ComponentProps<
+  "li",
+  NavbarItemState
+> {
+  /** Controls visibility when `<Navbar>` is minimized (`"auto"` keeps active item or `:first-child` fallback, `"keep"` stays visible, `"hide"` hides). Defaults to `"auto"`. */
+  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
+}
 
 /**
  * List item wrapper (`<li>`) inside `<NavbarList>`.
  */
 export function NavbarItem({
+  minimizeBehavior = "auto",
   className,
   render,
   ref,
   ...props
 }: NavbarItemProps) {
+  const minimized = use(NavbarMinimizedContext)
+  const state = useMemo<NavbarItemState>(() => ({ minimized }), [minimized])
+
   return useRender<NavbarItemState, HTMLLIElement>({
     defaultTagName: "li",
     render,
     ref,
-    state: EMPTY_STATE,
+    state,
+    stateAttributesMapping: NAVBAR_MINIMIZABLE_PART_STATE_MAPPING,
     props: {
       "data-slot": "navbar-item",
+      "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "relative flex min-w-0 items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
+        minimizeBehavior === "hide" && "data-[minimized]:hidden",
         className,
       ),
       ...props,
@@ -805,6 +868,8 @@ export function NavbarLink({
         "group/nav-link relative inline-flex h-(--navbar-control-h,calc(var(--spacing)*9)) items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*1.5)) rounded-lg px-(--navbar-control-px,calc(var(--spacing)*3)) text-(length:--navbar-text,var(--text-sm)) font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[active]:bg-muted/50 data-[active]:text-foreground data-[active]:forced-colors:bg-[Highlight] data-[active]:forced-colors:text-[HighlightText] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--navbar-icon-size,calc(var(--spacing)*4))",
         "group-data-[item-display=stacked]/navbar:h-auto group-data-[item-display=stacked]/navbar:flex-col group-data-[item-display=stacked]/navbar:gap-0.5 group-data-[item-display=stacked]/navbar:px-2 group-data-[item-display=stacked]/navbar:py-1.5",
         "group-data-[item-display=icon]/navbar:px-2.5",
+        "group-[[data-minimized][data-item-display=stacked]]/navbar:h-(--navbar-control-h,calc(var(--spacing)*9)) group-[[data-minimized][data-item-display=stacked]]/navbar:flex-row group-[[data-minimized][data-item-display=stacked]]/navbar:px-2.5 group-[[data-minimized][data-item-display=stacked]]/navbar:py-0",
+        "group-[[data-minimized][data-item-display=icon-label]]/navbar:px-2.5",
         "group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full",
         "group-data-[rail-mode=expanded]/navbar:w-full group-data-[rail-mode=expanded]/navbar:justify-start",
         NAVBAR_LINK_COARSE_HIT_AREA_CLASS,
@@ -909,31 +974,45 @@ export function NavbarIndicator({
   })
 }
 
-export type NavbarActionsState = Readonly<Record<string, never>>
-export type NavbarActionsProps = useRender.ComponentProps<
+export type NavbarActionsState = {
+  readonly minimized: boolean
+}
+
+export interface NavbarActionsProps extends useRender.ComponentProps<
   "div",
   NavbarActionsState
->
+> {
+  /** Controls visibility when `<Navbar>` is minimized (`"auto"` hides, `"keep"` stays visible, `"hide"` hides). Defaults to `"auto"`. */
+  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
+}
 
 /**
  * Trailing actions slot inside `<NavbarContent>`. Adapts to vertical rail
- * placement (`mt-auto flex-col`) and opt-in **Bar Density** tokens.
+ * placement (`mt-auto flex-col`), opt-in **Bar Density** tokens, and per-slot
+ * `minimizeBehavior`.
  */
 export function NavbarActions({
+  minimizeBehavior = "auto",
   className,
   render,
   ref,
   ...props
 }: NavbarActionsProps) {
+  const minimized = use(NavbarMinimizedContext)
+  const state = useMemo<NavbarActionsState>(() => ({ minimized }), [minimized])
+
   return useRender<NavbarActionsState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref,
-    state: EMPTY_STATE,
+    state,
+    stateAttributesMapping: NAVBAR_MINIMIZABLE_PART_STATE_MAPPING,
     props: {
       "data-slot": "navbar-actions",
+      "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
+        minimizeBehavior !== "keep" && "data-[minimized]:hidden",
         className,
       ),
       ...props,
@@ -1081,4 +1160,321 @@ export function NavbarSeparator({
       {...props}
     />
   )
+}
+
+export type NavbarAccessoryPlacement =
+  "trailing" | "leading" | "above" | "below"
+
+export type NavbarAccessoryState = {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly placement: NavbarAccessoryPlacement
+  readonly minimizeBehavior: NavbarMinimizeBehavior
+  readonly inContent: boolean
+  readonly railMode: BarRailMode | undefined
+  readonly minimized: boolean
+  readonly hidden: boolean
+}
+
+const NAVBAR_ACCESSORY_STATE_MAPPING = {
+  edge: (value: EdgeDirection) => ({ "data-edge": value }),
+  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+  placement: (value: NavbarAccessoryPlacement) => ({
+    "data-placement": value,
+  }),
+  minimizeBehavior: (value: NavbarMinimizeBehavior) => ({
+    "data-minimize-behavior": value,
+  }),
+  inContent: (value: boolean) => ({
+    "data-scope": value ? "content" : "sibling",
+  }),
+  railMode: (value: BarRailMode | undefined) =>
+    value !== undefined ? { "data-rail-mode": value } : null,
+  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
+  hidden: (value: boolean) => (value ? { "data-hidden": "" } : null),
+}
+
+export interface NavbarAccessoryProps extends useRender.ComponentProps<
+  "div",
+  NavbarAccessoryState
+> {
+  /**
+   * Relative placement when `<NavbarAccessory>` is rendered as a sibling of
+   * `<NavbarContent>`. Defaults to `"trailing"`.
+   */
+  readonly placement?: NavbarAccessoryPlacement | undefined
+  /**
+   * Controls minimized behavior (`"auto"` collapses bottom `"above"` inline
+   * beside the pill and keeps `"trailing"`/`"leading"`, `"keep"` keeps
+   * `"above"` stacked, `"hide"` hides). Defaults to `"auto"`.
+   */
+  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
+}
+
+function getSiblingAccessoryPlacementClass(
+  edge: EdgeDirection,
+  orientation: BarOrientation,
+  flow: BarFlow,
+  placement: NavbarAccessoryPlacement,
+  minimizeBehavior: NavbarMinimizeBehavior,
+): string {
+  const inlineVerticalRailOrderClass =
+    placement !== "below"
+      ? "group-[[data-orientation=vertical][data-flow=inline]]/navbar:order-first"
+      : ""
+
+  if (orientation === "vertical") {
+    if (flow === "inline") {
+      return placement === "below"
+        ? "w-full justify-center px-2 pt-1 pb-3"
+        : "order-first w-full justify-center px-2 pt-3 pb-1"
+    }
+    if (placement === "above") {
+      return `row-start-1 col-start-2 mb-2 justify-self-center ${inlineVerticalRailOrderClass}`.trim()
+    }
+    if (placement === "below") {
+      return "row-start-3 col-start-2 mt-2 justify-self-center"
+    }
+    if (placement === "leading") {
+      return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+    }
+    return `row-start-2 col-start-3 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+  }
+
+  // Horizontal orientation (top / bottom)
+  if (placement === "leading") {
+    return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+  }
+  if (placement === "trailing") {
+    return `row-start-2 col-start-4 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
+  }
+  if (placement === "below") {
+    return "row-start-3 col-span-full mt-2"
+  }
+
+  // placement === "above"
+  const inlineCollapseClass =
+    edge === "bottom" && minimizeBehavior === "auto"
+      ? "data-[minimized]:row-start-2 data-[minimized]:col-start-3 data-[minimized]:col-end-4 data-[minimized]:mb-0 data-[minimized]:ms-2 data-[minimized]:w-auto data-[minimized]:self-center"
+      : ""
+
+  return `row-start-1 col-span-full mb-2 ${inlineCollapseClass} ${inlineVerticalRailOrderClass}`.trim()
+}
+
+type AccessoryTokenStyle = CSSProperties & {
+  [key: `--navbar-${string}`]: string
+}
+
+/**
+ * Dual-scope 4-edge companion slot (`data-slot="navbar-accessory"`).
+ *
+ * Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`,
+ * rendering its own double-layer backdrop, safe-area/retraction/`inert`/post-transition
+ * `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom
+ * `above -> inline` minimized grid collapse, and single-tree `bottom <-> left`
+ * `order-first` repositioning) from inside-`<NavbarContent>` **Navigation Rail**
+ * placement (`inContent === true`, rendering without a double backdrop and
+ * exposing `data-rail-mode` and `state.railMode`).
+ */
+export function NavbarAccessory({
+  placement = "trailing",
+  minimizeBehavior = "auto",
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarAccessoryProps) {
+  const inContent = use(NavbarContentScopeContext)
+  const layout = useNavbarLayout()
+  const scroll = useNavbarScroll()
+  const runtime = useNavbarRuntime()
+  const { registerAccessoryElement } = runtime
+
+  const accessoryRef = useRef<HTMLDivElement | null>(null)
+  const setAccessoryElement = useCallback((el: HTMLDivElement | null) => {
+    accessoryRef.current = el
+  }, [])
+
+  useEffect(() => {
+    if (inContent) {
+      return
+    }
+    const el = accessoryRef.current
+    if (el === null) {
+      return
+    }
+    return registerAccessoryElement(el)
+  }, [inContent, registerAccessoryElement])
+
+  const siblingHidden = !inContent && scroll.hidden
+  const hiding = useBarHidingLifecycle({
+    hidden: siblingHidden,
+    elementRef: accessoryRef,
+  })
+
+  const state = useMemo<NavbarAccessoryState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      placement,
+      minimizeBehavior,
+      inContent,
+      railMode: layout.railMode,
+      minimized: scroll.minimized,
+      hidden: siblingHidden,
+    }),
+    [
+      inContent,
+      layout.edge,
+      layout.orientation,
+      layout.railMode,
+      minimizeBehavior,
+      placement,
+      scroll.minimized,
+      siblingHidden,
+    ],
+  )
+
+  const refs =
+    ref !== undefined ? [setAccessoryElement, ref] : setAccessoryElement
+
+  const mergedStyle = useMemo<AccessoryTokenStyle>(
+    () =>
+      inContent
+        ? ({ ...style } as AccessoryTokenStyle)
+        : {
+            "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
+            ...style,
+          },
+    [inContent, scroll.edgeOffset, style],
+  )
+
+  let accessoryClassName: string
+  let renderedChildren: ReactNode = children
+
+  if (inContent) {
+    accessoryClassName = cn(
+      "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+      "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
+      minimizeBehavior === "hide" && "data-[minimized]:hidden",
+      className,
+    )
+  } else {
+    const isInlineVerticalRail =
+      layout.orientation === "vertical" && layout.flow === "inline"
+    const isFullHorizontalBand =
+      layout.orientation === "horizontal" &&
+      scroll.chrome === "full" &&
+      !scroll.minimized &&
+      (placement === "above" || placement === "below")
+
+    const effectiveChrome: BarChrome =
+      (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
+        ? "full"
+        : "pill"
+
+    const radiusClass =
+      effectiveChrome === "pill"
+        ? "rounded-(--navbar-pill-radius)"
+        : "rounded-none"
+
+    const isOffscreen =
+      siblingHidden || hiding.startingStyle || hiding.endingStyle
+    const stackedCompanion =
+      (layout.edge === "bottom" && placement === "above") ||
+      (layout.edge === "top" && placement === "below")
+
+    const transformClass = getNavbarSurfaceTransformClass(
+      layout.edge,
+      layout.flow,
+      effectiveChrome,
+      layout.safeArea,
+      isOffscreen,
+      stackedCompanion,
+    )
+
+    const transitionClass =
+      layout.orientation === "horizontal"
+        ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
+        : "motion-safe:transition-[width,max-height,border-radius,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
+
+    const sizingClass = isInlineVerticalRail
+      ? layout.edge === "left" && layout.safeArea.left
+        ? "ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2"
+        : layout.edge === "right" && layout.safeArea.right
+          ? "pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2"
+          : ""
+      : isFullHorizontalBand
+        ? "w-full min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
+        : placement === "above" && layout.edge === "bottom" && !scroll.minimized
+          ? "w-full min-h-12 px-3"
+          : "min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5"
+
+    const backdrop = getBarBackdropClasses({
+      edge: layout.edge,
+      chrome: effectiveChrome,
+      fill: scroll.fill,
+      border: scroll.border,
+      shadow: scroll.shadow,
+      tierUsesGlass: runtime.tierUsesGlass,
+      radiusClass,
+    })
+
+    accessoryClassName = cn(
+      "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+      siblingHidden ? "pointer-events-none" : "pointer-events-auto",
+      getSiblingAccessoryPlacementClass(
+        layout.edge,
+        layout.orientation,
+        layout.flow,
+        placement,
+        minimizeBehavior,
+      ),
+      sizingClass,
+      radiusClass,
+      transformClass,
+      transitionClass,
+      minimizeBehavior === "hide" && "data-[minimized]:hidden",
+      className,
+    )
+
+    renderedChildren = (
+      <>
+        <div
+          data-slot="navbar-backdrop"
+          aria-hidden="true"
+          className={backdrop.backdropClassName}
+        />
+        {backdrop.hasFrameDecoration ? (
+          <div aria-hidden="true" className={backdrop.frameClassName} />
+        ) : null}
+        {children}
+      </>
+    )
+  }
+
+  return useRender<NavbarAccessoryState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_ACCESSORY_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-accessory",
+      ...(!inContent
+        ? {
+            inert: siblingHidden ? true : undefined,
+            hidden: hiding.domHidden || undefined,
+            ...(hiding.startingStyle ? { "data-starting-style": "" } : {}),
+            ...(hiding.endingStyle ? { "data-ending-style": "" } : {}),
+          }
+        : {}),
+      className: accessoryClassName,
+      style: mergedStyle,
+      ...props,
+      children: renderedChildren,
+    },
+  })
 }

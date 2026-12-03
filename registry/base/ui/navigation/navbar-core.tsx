@@ -13,6 +13,7 @@ import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react"
@@ -36,6 +37,7 @@ import {
   type BarFill,
   type BarFlow,
   type BarItemDisplay,
+  type BarKeyboardBehavior,
   type BarLandmark,
   type BarOrientation,
   type BarPopupSide,
@@ -46,7 +48,12 @@ import {
   type BarVisibility,
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
-import { getBarBackdropClasses } from "@/lib/bar-backdrop"
+import {
+  getBarBackdropClasses,
+  getNavbarSafeAreaTokenClasses,
+  getNavbarSurfaceTransformClass,
+  getNavbarTrackLayoutClasses,
+} from "@/lib/bar-backdrop"
 import { useBarHidingLifecycle } from "@/lib/bar-hiding"
 import {
   BarRetractionLockContext,
@@ -60,6 +67,7 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
   useBarFocusGuard,
+  useBarKeyboardBehavior,
   type UseBarFocusGuardReturn,
 } from "@/hooks/use-bar-focus-guard"
 import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
@@ -122,6 +130,8 @@ export interface NavbarConfigProps<
   readonly directionDeadband?: number | undefined
   /** Fine-tuning for retractable **Bar Behavior** (`threshold`, `revealAtTop`, `hideDelta`, `showDelta`, `minVelocity`, `showOnScrollUp`). */
   readonly retract?: ScrollRetractConfig | undefined
+  /** Fine-tuning for minimizable **Bar Behavior** on `edge="bottom"`. Defaults to iOS 26 thresholds (`threshold: 64`, `revealAtTop: 32`, `hideDelta: 16`, `showDelta: 10`, `minVelocity: 0`, `showOnScrollUp: true`). */
+  readonly minimize?: ScrollRetractConfig | undefined
   /** Explicit external **Retraction Lock**. Combines with `BarRetractionLockContext` and keyboard-aware `hasFocusWithin`. */
   readonly retractionLocked?: boolean | undefined
   /** Continuous scroll range `{ start?, end? }` used when `scrollCssVars` or `onScrollProgress` is opted in. */
@@ -147,6 +157,7 @@ export interface NavbarLayoutContextValue {
   readonly popupSide: BarPopupSide
   readonly behavior: BarBehavior
   readonly flow: BarFlow
+  readonly keyboardBehavior: BarKeyboardBehavior
   readonly landmark: BarLandmark
   readonly railMode: BarRailMode | undefined
   readonly container: ScrollContainerInput
@@ -207,6 +218,8 @@ export interface NavbarRuntimeContextValue {
   readonly focusGuard: UseBarFocusGuardReturn
   readonly navbarElementRef: { current: HTMLElement | null }
   readonly setNavbarElement: (element: HTMLElement | null) => void
+  readonly accessoryElementsRef: { current: ReadonlySet<HTMLElement> }
+  readonly registerAccessoryElement: (element: HTMLElement) => () => void
 }
 
 const NavbarLayoutContext = createContext<NavbarLayoutContextValue | null>(null)
@@ -222,6 +235,7 @@ const NavbarRuntimeContext = createContext<NavbarRuntimeContextValue | null>(
 
 export const NavbarLayoutScopeContext = createContext<boolean>(false)
 export const NavbarContentScopeContext = createContext<boolean>(false)
+export const NavbarMinimizedContext = createContext<boolean>(false)
 
 /**
  * Reads scroll-invariant 4-edge layout metadata (`edge`, `orientation`,
@@ -286,7 +300,7 @@ export function useNavbarScroll<
   return scroll as NavbarScrollContextValue<TThresholds, TLandmarks>
 }
 
-function useNavbarRuntime(): NavbarRuntimeContextValue {
+export function useNavbarRuntime(): NavbarRuntimeContextValue {
   const runtime = use(NavbarRuntimeContext)
   if (runtime === null) {
     throw new Error(
@@ -368,18 +382,6 @@ function getNavbarTrackTokenStyle(
       layout.trackDensity,
       undefined,
     ),
-    "--navbar-safe-area-top": layout.safeArea.top
-      ? "env(safe-area-inset-top, 0px)"
-      : "0px",
-    "--navbar-safe-area-bottom": layout.safeArea.bottom
-      ? "env(safe-area-inset-bottom, 0px)"
-      : "0px",
-    "--navbar-safe-area-left": layout.safeArea.left
-      ? "env(safe-area-inset-left, 0px)"
-      : "0px",
-    "--navbar-safe-area-right": layout.safeArea.right
-      ? "env(safe-area-inset-right, 0px)"
-      : "0px",
   }
 
   if (layout.parentSameEdgeOffset !== undefined) {
@@ -484,13 +486,23 @@ const HORIZONTAL_CHROME_WIDTH_CLASS: Readonly<Record<BarChrome, string>> =
   Object.freeze({
     full: "max-w-full",
     contained: "max-w-[min(var(--navbar-contained-max-width),100%)]",
-    pill: "max-w-[min(var(--navbar-pill-max-width),calc(100%-2*var(--navbar-pill-gutter)))]",
+    pill: "max-w-(--navbar-pill-max-width)",
   })
+
+const DEFAULT_MINIMIZE_SCROLL_CONFIG: ScrollRetractConfig = Object.freeze({
+  threshold: 64,
+  revealAtTop: 32,
+  hideDelta: 16,
+  showDelta: 10,
+  minVelocity: 0,
+  showOnScrollUp: true,
+})
 
 function getScrollSignature(
   scrolled: boolean,
   direction: ScrollDirection,
   activeLandmark: string | null,
+  passedLandmarks: readonly string[],
   thresholds: Readonly<Record<string, boolean>>,
 ): string {
   let thresholdPart = ""
@@ -499,7 +511,7 @@ function getScrollSignature(
       thresholdPart += `${key},`
     }
   }
-  return `${scrolled ? "1" : "0"}|${direction}|${activeLandmark ?? ""}|${thresholdPart}`
+  return `${scrolled ? "1" : "0"}|${direction}|${activeLandmark ?? ""}|${passedLandmarks.join(",")}|${thresholdPart}`
 }
 
 export interface NavbarProviderProps<
@@ -568,6 +580,7 @@ export function NavbarProvider<
   trackDirection,
   directionDeadband,
   retract,
+  minimize,
   retractionLocked = false,
   range,
   scrollCssVars,
@@ -653,6 +666,14 @@ export function NavbarProvider<
     navbarElementRef.current = element
   }, [])
 
+  const accessoryElementsRef = useRef<Set<HTMLElement>>(new Set())
+  const registerAccessoryElement = useCallback((element: HTMLElement) => {
+    accessoryElementsRef.current.add(element)
+    return () => {
+      accessoryElementsRef.current.delete(element)
+    }
+  }, [])
+
   const focusGuard = useBarFocusGuard(navbarElementRef)
 
   const positionMethod: BarPositionMethod =
@@ -698,10 +719,36 @@ export function NavbarProvider<
     }
   }, [scrollCssVars])
 
-  const effectiveRetract =
-    tier.behavior === "retractable" ? (retract ?? true) : false
+  const effectiveMinimizeConfig = useMemo<ScrollRetractConfig>(
+    () =>
+      minimize === undefined
+        ? DEFAULT_MINIMIZE_SCROLL_CONFIG
+        : {
+            threshold: minimize.threshold ?? 64,
+            revealAtTop: minimize.revealAtTop ?? 32,
+            hideDelta: minimize.hideDelta ?? 16,
+            showDelta: minimize.showDelta ?? 10,
+            minVelocity: minimize.minVelocity ?? 0,
+            showOnScrollUp: minimize.showOnScrollUp ?? true,
+          },
+    [minimize],
+  )
+
+  const [manualRevealState, setManualRevealState] = useState<{
+    readonly active: boolean
+    readonly signature: string
+  }>({ active: false, signature: "" })
+
+  const effectiveRetract: boolean | ScrollRetractConfig =
+    tier.behavior === "retractable"
+      ? (retract ?? true)
+      : tier.behavior === "minimizable"
+        ? effectiveMinimizeConfig
+        : false
   const effectiveTrackDirection =
-    Boolean(trackDirection) || tier.tierUsesDirection
+    Boolean(trackDirection) ||
+    tier.tierUsesDirection ||
+    manualRevealState.active
 
   const scrollSnapshot = useScrollState<TThresholds, TLandmarks>({
     container,
@@ -726,16 +773,12 @@ export function NavbarProvider<
     scrollSnapshot.scrolled,
     scrollSnapshot.direction,
     scrollSnapshot.activeLandmark,
+    scrollSnapshot.passedLandmarks,
     scrollSnapshot.thresholds,
   )
 
   // Transient manual reveal override clears automatically on the next discrete
   // scroll, direction, threshold, or landmark transition.
-  const [manualRevealState, setManualRevealState] = useState<{
-    readonly active: boolean
-    readonly signature: string
-  }>({ active: false, signature: scrollSignature })
-
   let manualRevealActive = manualRevealState.active
   if (
     manualRevealState.active &&
@@ -767,6 +810,12 @@ export function NavbarProvider<
     ],
   )
 
+  const keyboardHidden = useBarKeyboardBehavior({
+    keyboardBehavior: tier.edge === "bottom" ? tier.keyboardBehavior : "none",
+    navbarElementRef,
+    accessoryElementsRef,
+  })
+
   const toggleable = tier.behavior === "toggleable"
   const effectiveOpen = true
 
@@ -787,7 +836,7 @@ export function NavbarProvider<
   }
 
   const retracted = rawRetracted && !effectiveLocked
-  const effectivelyHidden = !effectiveOpen || retracted
+  const effectivelyHidden = !effectiveOpen || retracted || keyboardHidden
   const minimized = !effectivelyHidden && rawMinimized && !effectiveLocked
 
   const ownEdgeOffset = getBarEdgeOffsetToken({
@@ -859,6 +908,7 @@ export function NavbarProvider<
         popupSide: tier.popupSide,
         behavior: tier.behavior,
         flow: tier.flow,
+        keyboardBehavior: tier.keyboardBehavior,
         landmark,
         railMode: tier.railMode,
         container,
@@ -883,6 +933,7 @@ export function NavbarProvider<
       tier.behavior,
       tier.edge,
       tier.flow,
+      tier.keyboardBehavior,
       tier.maxScrollEdgeOffset,
       tier.orientation,
       tier.popupSide,
@@ -969,8 +1020,16 @@ export function NavbarProvider<
       focusGuard,
       navbarElementRef,
       setNavbarElement,
+      accessoryElementsRef,
+      registerAccessoryElement,
     }),
-    [barLockController, focusGuard, setNavbarElement, tier.tierUsesGlass],
+    [
+      barLockController,
+      focusGuard,
+      registerAccessoryElement,
+      setNavbarElement,
+      tier.tierUsesGlass,
+    ],
   )
 
   return (
@@ -981,7 +1040,9 @@ export function NavbarProvider<
             <NavbarScrollContext
               value={scrollValue as NavbarScrollContextValue}
             >
-              {children}
+              <NavbarMinimizedContext value={minimized}>
+                {children}
+              </NavbarMinimizedContext>
             </NavbarScrollContext>
           </NavbarActionsContext>
         </NavbarDisclosureContext>
@@ -996,6 +1057,7 @@ export type NavbarState = {
   readonly preset: BarPreset
   readonly behavior: BarBehavior
   readonly flow: BarFlow
+  readonly keyboardBehavior: BarKeyboardBehavior | undefined
   readonly chrome: BarChrome
   readonly fill: BarFill
   readonly border: BarBorder
@@ -1037,6 +1099,8 @@ const NAVBAR_STATE_MAPPING = {
   preset: (value: BarPreset) => ({ "data-preset": value }),
   behavior: (value: BarBehavior) => ({ "data-behavior": value }),
   flow: (value: BarFlow) => ({ "data-flow": value }),
+  keyboardBehavior: (value: BarKeyboardBehavior | undefined) =>
+    value !== undefined ? { "data-keyboard-behavior": value } : null,
   visibility: (value: BarVisibility) => ({ "data-visibility": value }),
   landmark: (value: string | null) =>
     value !== null ? { "data-landmark": value } : null,
@@ -1078,62 +1142,6 @@ export type NavbarProps<
       TBehavior
     >
   >
-
-function getNavbarTrackLayoutClasses(
-  layout: NavbarLayoutContextValue,
-  inNavbarLayout: boolean,
-): string {
-  const { edge, behavior, flow, isCustomScrollContainer, safeArea } = layout
-  const useCustomSticky = isCustomScrollContainer && inNavbarLayout
-
-  if (edge === "top") {
-    const pos =
-      behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
-    if (flow === "overlay") {
-      return inNavbarLayout
-        ? `${pos} col-start-1 row-start-1 self-start h-0 overflow-visible`
-        : `${pos} h-0 overflow-visible`
-    }
-    return safeArea.top
-      ? `${pos} h-[calc(var(--navbar-track-height)+var(--navbar-safe-area-top))]`
-      : `${pos} h-(--navbar-track-height)`
-  }
-
-  if (edge === "bottom") {
-    return useCustomSticky
-      ? "sticky bottom-0 self-end col-start-1 row-start-1 w-full h-0 overflow-visible flex flex-col justify-end"
-      : "fixed inset-x-0 bottom-0 h-0 overflow-visible flex flex-col justify-end"
-  }
-
-  // Vertical edges: left / right
-  if (flow === "overlay") {
-    if (edge === "left") {
-      return useCustomSticky
-        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 h-(--navbar-scrollport-height,100%) overflow-visible flex items-center"
-        : "fixed inset-y-0 left-0 w-0 overflow-visible flex items-center"
-    }
-    return useCustomSticky
-      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible flex items-center justify-end"
-      : "fixed inset-y-0 right-0 w-0 overflow-visible flex items-center justify-end"
-  }
-
-  // Vertical inline rail
-  const heightClass = isCustomScrollContainer
-    ? "h-(--navbar-scrollport-height,100%)"
-    : layout.parentTopOffset !== undefined
-      ? "h-[calc(100dvh-var(--navbar-offset-top,0px))]"
-      : "h-dvh"
-  const pos =
-    behavior === "static"
-      ? "relative self-stretch"
-      : `sticky top-0 self-start ${heightClass}`
-  const placement = edge === "right" ? "col-start-2 row-start-1" : ""
-  const widthClass = safeArea[edge]
-    ? `w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-${edge}))]`
-    : "w-(--navbar-track-width)"
-
-  return `${placement} ${pos} ${widthClass}`.trim()
-}
 
 function NavbarLandmarkShell({
   id,
@@ -1213,6 +1221,8 @@ function NavbarLandmarkShell({
       preset: scroll.preset,
       behavior: layout.behavior,
       flow: layout.flow,
+      keyboardBehavior:
+        layout.edge === "bottom" ? layout.keyboardBehavior : undefined,
       chrome: scroll.chrome,
       fill: scroll.fill,
       border: scroll.border,
@@ -1300,8 +1310,14 @@ function NavbarLandmarkShell({
         : {}),
       className: cn(
         "group/navbar pointer-events-none z-40",
-        getNavbarTrackLayoutClasses(layout, inNavbarLayout),
+        getNavbarTrackLayoutClasses(
+          layout,
+          scroll.chrome,
+          scroll.minimized,
+          inNavbarLayout,
+        ),
         NAVBAR_BASE_TOKEN_CLASSES,
+        getNavbarSafeAreaTokenClasses(layout.safeArea),
         NAVBAR_RAIL_TOKEN_CLASSES,
         NAVBAR_DENSITY_TOKEN_CLASSES,
         NAVBAR_ITEM_DISPLAY_CLASSES,
@@ -1364,6 +1380,7 @@ export function Navbar<
   trackDirection,
   directionDeadband,
   retract,
+  minimize,
   retractionLocked,
   range,
   scrollCssVars,
@@ -1405,6 +1422,7 @@ export function Navbar<
     trackDirection,
     directionDeadband,
     retract,
+    minimize,
     retractionLocked,
     range,
     scrollCssVars,
@@ -1462,57 +1480,6 @@ export type NavbarContentProps = useRender.ComponentProps<
   NavbarContentState
 >
 
-function getNavbarContentTransformClass(
-  edge: EdgeDirection,
-  flow: BarFlow,
-  chrome: BarChrome,
-  safeArea: Readonly<Record<EdgeDirection, boolean>>,
-  isOffscreen: boolean,
-): string {
-  if (edge === "top") {
-    if (isOffscreen) {
-      return "[transform:translate3d(0,calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1rem),0)]"
-    }
-    if (safeArea.top && chrome === "pill") {
-      return "[transform:translate3d(0,max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-top,0px)),0)]"
-    }
-    return "[transform:translate3d(0,var(--navbar-edge-offset,0px),0)]"
-  }
-
-  if (edge === "bottom") {
-    if (isOffscreen) {
-      return "[transform:translate3d(0,calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1rem),0)]"
-    }
-    if (safeArea.bottom && chrome === "pill") {
-      return "[transform:translate3d(0,calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-bottom,0px))),0)]"
-    }
-    return "[transform:translate3d(0,calc(-1*var(--navbar-edge-offset,0px)),0)]"
-  }
-
-  if (flow === "inline") {
-    return "[transform:translate3d(0,0,0)]"
-  }
-
-  if (edge === "left") {
-    if (isOffscreen) {
-      return "[transform:translate3d(calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-left,0px)-1rem),0,0)]"
-    }
-    if (safeArea.left && chrome === "pill") {
-      return "[transform:translate3d(max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-left,0px)),0,0)]"
-    }
-    return "[transform:translate3d(var(--navbar-edge-offset,0px),0,0)]"
-  }
-
-  // right overlay
-  if (isOffscreen) {
-    return "[transform:translate3d(calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-right,0px)+1rem),0,0)]"
-  }
-  if (safeArea.right && chrome === "pill") {
-    return "[transform:translate3d(calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-right,0px))),0,0)]"
-  }
-  return "[transform:translate3d(calc(-1*var(--navbar-edge-offset,0px)),0,0)]"
-}
-
 /**
  * Inner morphing navigation bar shell (`isolation: isolate`,
  * `pointer-events-auto` when visible) with double-layer `aria-hidden`
@@ -1524,17 +1491,65 @@ export function NavbarContent({
   style,
   render,
   ref,
+  onPointerDownCapture,
+  onPointerCancel,
+  onKeyDownCapture,
+  onClickCapture,
   children,
   ...props
 }: NavbarContentProps) {
   const layout = useNavbarLayout()
   const scroll = useNavbarScroll()
+  const actions = useNavbarActions()
   const runtime = useNavbarRuntime()
 
   const contentRef = useRef<HTMLDivElement | null>(null)
   const setContentElement = useCallback((el: HTMLDivElement | null) => {
     contentRef.current = el
   }, [])
+
+  const wasMinimizedOnPointerDownRef = useRef(false)
+
+  const handlePointerDownCapture = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      wasMinimizedOnPointerDownRef.current = scroll.minimized
+      onPointerDownCapture?.(event)
+    },
+    [onPointerDownCapture, scroll.minimized],
+  )
+
+  const handlePointerCancel = useCallback(
+    (event: PointerEvent<HTMLDivElement>) => {
+      wasMinimizedOnPointerDownRef.current = false
+      onPointerCancel?.(event)
+    },
+    [onPointerCancel],
+  )
+
+  const handleKeyDownCapture = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      wasMinimizedOnPointerDownRef.current = false
+      onKeyDownCapture?.(event)
+    },
+    [onKeyDownCapture],
+  )
+
+  const handleClickCapture = useCallback(
+    (event: MouseEvent<HTMLDivElement>) => {
+      const shouldIntercept =
+        wasMinimizedOnPointerDownRef.current || scroll.minimized
+      wasMinimizedOnPointerDownRef.current = false
+      if (shouldIntercept) {
+        event.preventDefault()
+        event.stopPropagation()
+        actions.expand()
+        onClickCapture?.(event)
+        return
+      }
+      onClickCapture?.(event)
+    },
+    [actions, onClickCapture, scroll.minimized],
+  )
 
   const hiding = useBarHidingLifecycle({
     hidden: scroll.hidden,
@@ -1570,7 +1585,7 @@ export function NavbarContent({
   )
 
   let radiusClass = "rounded-none"
-  if (scroll.chrome === "pill") {
+  if (scroll.chrome === "pill" || scroll.minimized) {
     radiusClass = "rounded-(--navbar-pill-radius)"
   } else if (scroll.chrome === "contained" && scroll.edgeOffset !== "none") {
     radiusClass = "rounded-xl"
@@ -1582,24 +1597,27 @@ export function NavbarContent({
 
   let geometryClass: string
   if (isHorizontal) {
+    const effectiveChrome: BarChrome = scroll.minimized ? "pill" : scroll.chrome
     const safeHeightClass =
-      layout.edge === "top" && layout.safeArea.top && scroll.chrome !== "pill"
+      layout.edge === "top" && layout.safeArea.top && effectiveChrome !== "pill"
         ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-top,0px))] pt-(--navbar-safe-area-top)"
         : layout.edge === "bottom" &&
             layout.safeArea.bottom &&
-            scroll.chrome !== "pill"
+            effectiveChrome !== "pill"
           ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-bottom,0px))] pb-(--navbar-safe-area-bottom)"
           : "h-(--navbar-bar-height)"
 
-    const horizontalSafePadding =
-      scroll.chrome === "full" &&
-      (layout.safeArea.left || layout.safeArea.right)
+    const horizontalSafePadding = scroll.minimized
+      ? "px-2"
+      : effectiveChrome === "full" &&
+          (layout.safeArea.left || layout.safeArea.right)
         ? "ps-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pe-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
         : "px-(--navbar-px,calc(var(--spacing)*4))"
 
     geometryClass = cn(
-      "mx-auto flex w-full shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
-      HORIZONTAL_CHROME_WIDTH_CLASS[scroll.chrome],
+      "row-start-2 col-start-2 mx-auto flex shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
+      scroll.minimized ? "w-auto" : "w-full",
+      HORIZONTAL_CHROME_WIDTH_CLASS[effectiveChrome],
       safeHeightClass,
       horizontalSafePadding,
     )
@@ -1614,14 +1632,16 @@ export function NavbarContent({
           : "w-(--navbar-track-width)"
     const fullWidthClass =
       layout.flow === "overlay" ? overlayFullWidthClass : "w-full"
+    const verticalHeightFill =
+      layout.flow === "overlay" ? "h-full" : "min-h-0 flex-1"
     const verticalSizingClass =
       scroll.chrome === "pill"
-        ? "w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
+        ? "row-start-2 col-start-2 w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
         : layout.edge === "left" && layout.safeArea.left
-          ? `h-full ${fullWidthClass} ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2 py-3`
+          ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2 py-3`
           : layout.edge === "right" && layout.safeArea.right
-            ? `h-full ${fullWidthClass} pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2 py-3`
-            : `h-full ${fullWidthClass} py-3 px-2`
+            ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2 py-3`
+            : `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} py-3 px-2`
 
     geometryClass = cn(
       "flex shrink-0 flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
@@ -1631,20 +1651,24 @@ export function NavbarContent({
   }
 
   const transitionClass = isHorizontal
-    ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
+    ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
     : "motion-safe:transition-[width,max-height,border-radius,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
 
-  const transformClass = getNavbarContentTransformClass(
+  const effectiveBackdropChrome: BarChrome = scroll.minimized
+    ? "pill"
+    : scroll.chrome
+
+  const transformClass = getNavbarSurfaceTransformClass(
     layout.edge,
     layout.flow,
-    scroll.chrome,
+    effectiveBackdropChrome,
     layout.safeArea,
     isOffscreen,
   )
 
   const backdrop = getBarBackdropClasses({
     edge: layout.edge,
-    chrome: scroll.chrome,
+    chrome: effectiveBackdropChrome,
     fill: scroll.fill,
     border: scroll.border,
     shadow: scroll.shadow,
@@ -1676,6 +1700,10 @@ export function NavbarContent({
       ),
       style: mergedStyle,
       ...props,
+      onPointerDownCapture: handlePointerDownCapture,
+      onPointerCancel: handlePointerCancel,
+      onKeyDownCapture: handleKeyDownCapture,
+      onClickCapture: handleClickCapture,
       children: (
         <NavbarContentScopeContext value={true}>
           <div

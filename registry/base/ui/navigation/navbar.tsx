@@ -23,6 +23,7 @@ export {
 } from "@/components/ui/navbar-core"
 
 export {
+  NavbarAccessory,
   NavbarActions,
   NavbarBadge,
   NavbarBrand,
@@ -35,6 +36,9 @@ export {
   NavbarList,
   NavbarNav,
   NavbarSeparator,
+  type NavbarAccessoryPlacement,
+  type NavbarAccessoryProps,
+  type NavbarAccessoryState,
   type NavbarActionsProps,
   type NavbarActionsState,
   type NavbarBadgeProps,
@@ -55,6 +59,7 @@ export {
   type NavbarLinkState,
   type NavbarListProps,
   type NavbarListState,
+  type NavbarMinimizeBehavior,
   type NavbarNavProps,
   type NavbarNavState,
   type NavbarSeparatorProps,

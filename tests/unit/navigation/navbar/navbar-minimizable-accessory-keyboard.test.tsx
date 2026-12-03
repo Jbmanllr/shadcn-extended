@@ -1,0 +1,330 @@
+import { renderToString } from "react-dom/server"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { Button } from "@/components/ui/button"
+import {
+  Navbar,
+  NavbarAccessory,
+  NavbarActions,
+  NavbarBadge,
+  NavbarBrand,
+  NavbarContent,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarProvider,
+  NavbarSeparator,
+} from "@/components/ui/navbar"
+import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
+import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot minimizeBehavior", () => {
+  it("accepts behavior='minimizable' and minimize config on edge='bottom' without applying inert or hidden when minimized", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const html = renderToString(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        behavior="minimizable"
+        minimize={{
+          threshold: 48,
+          revealAtTop: 24,
+          hideDelta: 12,
+          showDelta: 8,
+        }}
+        visibility={{ atTop: "minimized", scrolled: "minimized" }}
+      >
+        <Navbar aria-label="Primary tabs">
+          <NavbarContent>
+            <NavbarBrand
+              render={(props, state) => (
+                <div {...props} data-brand-min={String(state.minimized)} />
+              )}
+            >
+              Acme
+            </NavbarBrand>
+            <NavbarSeparator />
+            <NavbarNav>
+              <NavbarList>
+                <NavbarItem
+                  render={(props, state) => (
+                    <li {...props} data-item-min={String(state.minimized)} />
+                  )}
+                >
+                  <NavbarLink href="/feed" active>
+                    <svg aria-hidden="true" />
+                    <NavbarLabel>Feed</NavbarLabel>
+                    <NavbarBadge count={4} />
+                  </NavbarLink>
+                </NavbarItem>
+                <NavbarItem minimizeBehavior="keep">
+                  <NavbarLink href="/live">
+                    <svg aria-hidden="true" />
+                    <NavbarLabel>Live</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+                <NavbarItem minimizeBehavior="hide">
+                  <NavbarLink href="/more">
+                    <svg aria-hidden="true" />
+                    <NavbarLabel>More</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+              </NavbarList>
+            </NavbarNav>
+            <NavbarActions
+              minimizeBehavior="keep"
+              render={(props, state) => (
+                <div {...props} data-actions-min={String(state.minimized)} />
+              )}
+            >
+              <Button size="icon-sm" aria-label="Compose">
+                +
+              </Button>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Minimized state sets data-minimized on Navbar, NavbarContent, and minimizable slots, NEVER inert or hidden
+    const navTag = /<nav [^>]*data-slot="navbar"[^>]*>/.exec(html)?.[0] ?? ""
+    const contentTag =
+      /<div [^>]*data-slot="navbar-content"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(navTag).toContain('data-behavior="minimizable"')
+    expect(navTag).toContain('data-minimized=""')
+    expect(navTag).not.toContain("inert")
+    expect(navTag).not.toMatch(/ hidden=""/)
+    expect(contentTag).toContain('data-minimized=""')
+    expect(contentTag).not.toMatch(/ hidden=""/)
+
+    // Per-slot state.minimized + data-minimized + data-minimize-behavior
+    expect(html).toContain('data-brand-min="true"')
+    expect(html).toContain('data-item-min="true"')
+    expect(html).toContain('data-actions-min="true"')
+
+    const brandTag =
+      /<div [^>]*data-slot="navbar-brand"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(brandTag).toContain('data-minimized=""')
+    expect(brandTag).toContain('data-minimize-behavior="auto"')
+    expect(brandTag).toContain("data-[minimized]:hidden")
+
+    const actionsTag =
+      /<div [^>]*data-slot="navbar-actions"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(actionsTag).toContain('data-minimized=""')
+    expect(actionsTag).toContain('data-minimize-behavior="keep"')
+    expect(actionsTag).not.toContain("data-[minimized]:hidden")
+
+    // NavbarList carries pure CSS :has() active-item + :first-child fallback rules (zero JSX child inspection)
+    const listTag =
+      /<ul [^>]*data-slot="navbar-list"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(listTag).toContain(
+      ":not(:has([data-active])):not(:has([aria-current=page]))",
+    )
+    expect(listTag).toContain(":not(:first-child)")
+    // Internal pseudo-element indicator is omitted while minimized
+    expect(listTag).not.toContain("before:content-['']")
+
+    // Item minimizeBehavior="hide" gets data-[minimized]:hidden; "keep" does not
+    const itemTags = html.match(/<li [^>]*data-slot="navbar-item"[^>]*>/g) ?? []
+    expect(itemTags).toHaveLength(3)
+    expect(itemTags[0]).toContain('data-minimize-behavior="auto"')
+    expect(itemTags[1]).toContain('data-minimize-behavior="keep"')
+    expect(itemTags[1]).not.toContain("data-[minimized]:hidden")
+    expect(itemTags[2]).toContain('data-minimize-behavior="hide"')
+    expect(itemTags[2]).toContain("data-[minimized]:hidden")
+  })
+})
+
+describe("NavbarAccessory 4-edge dual-scope detection (sibling vs inner Navigation Rail)", () => {
+  it("detects sibling vs inner content scope automatically via NavbarContentScopeContext, renders backdrop only on siblings, and exposes railMode & minimized state", () => {
+    // 1. Sibling scope on bottom minimizable bar (above mini-player + trailing search + hidden leading)
+    const bottomHtml = renderToString(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        behavior="minimizable"
+        visibility={{ atTop: "minimized", scrolled: "minimized" }}
+      >
+        <Navbar aria-label="Media tabs">
+          <NavbarContent>
+            <NavbarNav>
+              <NavbarList>
+                <NavbarItem>
+                  <NavbarLink href="/listen" active>
+                    <NavbarLabel>Listen</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+              </NavbarList>
+            </NavbarNav>
+          </NavbarContent>
+          <NavbarAccessory
+            placement="above"
+            render={(props, state) => (
+              <div
+                {...props}
+                data-probe="above-acc"
+                data-in-content={String(state.inContent)}
+                data-acc-min={String(state.minimized)}
+              />
+            )}
+          >
+            <span>Mini player</span>
+          </NavbarAccessory>
+          <NavbarAccessory
+            placement="trailing"
+            render={<div data-probe="trailing-acc" />}
+          >
+            <input aria-label="Quick filter" />
+          </NavbarAccessory>
+          <NavbarAccessory placement="leading" minimizeBehavior="hide">
+            <span>Hidden leading</span>
+          </NavbarAccessory>
+        </Navbar>
+      </NavbarProvider>,
+    )
+
+    // NavbarContent + 3 sibling accessories = 4 backdrop layers
+    const bottomBackdrops =
+      bottomHtml.match(/data-slot="navbar-backdrop"/g) ?? []
+    expect(bottomBackdrops).toHaveLength(4)
+    expect(bottomHtml).toContain('data-probe="above-acc"')
+    expect(bottomHtml).toContain('data-in-content="false"')
+    expect(bottomHtml).toContain('data-acc-min="true"')
+    expect(bottomHtml).toContain('data-probe="trailing-acc"')
+    expect(bottomHtml).toContain('data-placement="above"')
+    expect(bottomHtml).toContain('data-placement="trailing"')
+    expect(bottomHtml).toContain('data-placement="leading"')
+    // >= 16px input text sizing + inline collapse on minimized above + order-first on vertical inline rail
+    expect(bottomHtml).toContain("[&amp;_input]:text-base")
+    expect(bottomHtml).toContain("data-[minimized]:row-start-2")
+    expect(bottomHtml).toContain("order-first")
+
+    // 2. Initial hidden mount on sibling NavbarAccessory starts directly with inert + hidden
+    const hiddenAccHtml = renderToString(
+      <Navbar
+        edge="right"
+        flow="overlay"
+        chrome="pill"
+        visibility={{ atTop: "retracted", scrolled: "visible" }}
+        aria-label="Floating rail"
+      >
+        <NavbarContent>
+          <NavbarBrand>Logo</NavbarBrand>
+        </NavbarContent>
+        <NavbarAccessory placement="above">
+          <Button size="icon-sm" aria-label="Quick add">
+            +
+          </Button>
+        </NavbarAccessory>
+      </Navbar>,
+    )
+    const hiddenAccTag =
+      /<div [^>]*data-slot="navbar-accessory"[^>]*>/.exec(hiddenAccHtml)?.[0] ??
+      ""
+    expect(hiddenAccTag).toMatch(/ hidden=""/)
+    expect(hiddenAccTag).toContain("inert")
+
+    // 3. Inner Navigation Rail scope (inside NavbarContent between NavbarBrand and NavbarNav): NO double backdrop, exposes data-rail-mode & state.railMode
+    const innerRailHtml = renderToString(
+      <Navbar edge="left" preset="rail" railMode="expanded" aria-label="Rail">
+        <NavbarContent>
+          <NavbarBrand>Acme</NavbarBrand>
+          <NavbarAccessory
+            render={(props, state) => (
+              <div
+                {...props}
+                data-inner-probe="rail-fab"
+                data-state-rail={state.railMode ?? "none"}
+                data-state-in-content={String(state.inContent)}
+              />
+            )}
+          >
+            <Button size="sm">Compose</Button>
+          </NavbarAccessory>
+          <NavbarNav>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="/inbox" active>
+                  <NavbarLabel>Inbox</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+
+    // Only 1 backdrop (NavbarContent's own backdrop — inner NavbarAccessory has zero backdrop!)
+    const innerBackdrops =
+      innerRailHtml.match(/data-slot="navbar-backdrop"/g) ?? []
+    expect(innerBackdrops).toHaveLength(1)
+    expect(innerRailHtml).toContain('data-inner-probe="rail-fab"')
+    expect(innerRailHtml).toContain('data-rail-mode="expanded"')
+    expect(innerRailHtml).toContain('data-state-rail="expanded"')
+    expect(innerRailHtml).toContain('data-state-in-content="true"')
+    expect(innerRailHtml).toContain('data-scope="content"')
+  })
+})
+
+describe("Navbar virtual-keyboard integration (use-virtual-keyboard manifest & safe-area cancellation)", () => {
+  it("declares use-virtual-keyboard in navbar.manifest.json and wires keyboardBehavior & safe-area cancellation classes on bottom bars", () => {
+    const assembled = assembleRegistryObject()
+    const itemsByName = new Map(
+      assembled.items.map((item) => [String(item.name), item]),
+    )
+    const navbarGraph = resolveTransitiveRegistryGraph(
+      "navbar",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(navbarGraph.found).toBe(true)
+    expect(navbarGraph.registryDependencies.has("use-virtual-keyboard")).toBe(
+      true,
+    )
+
+    const defaultBottomHtml = renderToString(
+      <Navbar edge="bottom" preset="floating-pill" aria-label="Bottom tabs">
+        <NavbarContent>
+          <NavbarBrand>Tabs</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const navTag =
+      /<nav [^>]*data-slot="navbar"[^>]*>/.exec(defaultBottomHtml)?.[0] ?? ""
+    const navStyleAttr = /style="([^"]*)"/.exec(navTag)?.[1] ?? ""
+
+    expect(navTag).toContain('data-keyboard-behavior="hide"')
+    // Bottom safe-area token is declared via CSS class (never inline style) so passive `data-keyboard-open` overrides it to 0px
+    expect(navStyleAttr).not.toContain("--navbar-safe-area-bottom:")
+    expect(navTag).toContain(
+      "[--navbar-safe-area-bottom:env(safe-area-inset-bottom,0px)]",
+    )
+    expect(navTag).toContain(
+      "data-[keyboard-open]:[--navbar-safe-area-bottom:0px]",
+    )
+
+    const liftBottomHtml = renderToString(
+      <Navbar
+        edge="bottom"
+        chrome="full"
+        keyboardBehavior="lift"
+        aria-label="Lift bar"
+      >
+        <NavbarContent>
+          <NavbarBrand>Lift</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    expect(liftBottomHtml).toContain('data-keyboard-behavior="lift"')
+  })
+})

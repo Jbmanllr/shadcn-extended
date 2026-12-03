@@ -359,6 +359,7 @@ export interface CompiledBarTier {
   readonly flow: BarFlow
   readonly railMode: BarRailMode | undefined
   readonly scrollBehavior: BarToggleableScrollBehavior
+  readonly keyboardBehavior: BarKeyboardBehavior
   readonly atTop: ResolvedBarVisualAxes
   readonly scrolled: ResolvedBarVisualAxes
   readonly trackDensity: BarDensity | undefined
@@ -601,6 +602,11 @@ const BAR_VISIBILITY_VALUES = new Set<BarVisibility>([
   "retracted",
   "minimized",
   "auto",
+])
+const BAR_KEYBOARD_BEHAVIOR_VALUES = new Set<BarKeyboardBehavior>([
+  "hide",
+  "lift",
+  "none",
 ])
 
 const warnedInvalidBarConfigs = new Set<string>()
@@ -1112,6 +1118,7 @@ function serializeCompiledTier(tier: CompiledBarTier): string {
     tier.flow,
     tier.railMode ?? "",
     tier.scrollBehavior,
+    tier.keyboardBehavior,
     serializeVisualAxes(tier.atTop),
     serializeVisualAxes(tier.scrolled),
     tier.tierUsesGlass ? "1" : "0",
@@ -1170,6 +1177,8 @@ function buildCompiledBarTier(params: {
   readonly flowOverride: BarFlow | undefined
   readonly railModeOverride: BarRailMode | undefined
   readonly scrollBehaviorOverride: BarToggleableScrollBehavior | undefined
+  readonly keyboardBehaviorOverride: BarKeyboardBehavior | undefined
+  readonly hasAnyBottomTier: boolean
   readonly chromeOverride: NormalizedBarScrollAxis<BarChrome> | undefined
   readonly fillOverride: NormalizedBarScrollAxis<BarFill> | undefined
   readonly borderOverride: NormalizedBarScrollAxis<BarBorder> | undefined
@@ -1266,6 +1275,23 @@ function buildCompiledBarTier(params: {
     } else {
       scrollBehavior = params.scrollBehaviorOverride
     }
+  }
+
+  let keyboardBehavior: BarKeyboardBehavior = "none"
+  if (edge === "bottom") {
+    keyboardBehavior =
+      parseAxisValue(
+        params.keyboardBehaviorOverride,
+        BAR_KEYBOARD_BEHAVIOR_VALUES,
+      ) ?? "hide"
+  } else if (
+    params.keyboardBehaviorOverride !== undefined &&
+    !params.hasAnyBottomTier
+  ) {
+    warnConfigMismatch(
+      `keyboardBehavior:non-bottom:${edge}:${params.keyboardBehaviorOverride}`,
+      `Navbar ignored \`keyboardBehavior="${params.keyboardBehaviorOverride}"\` because virtual-keyboard behavior applies only on \`edge="bottom"\` (received \`edge="${edge}"\`).`,
+    )
   }
 
   const rawAtTopChrome = params.chromeOverride?.atTop ?? baseDef.atTop.chrome
@@ -1442,6 +1468,7 @@ function buildCompiledBarTier(params: {
     flow,
     railMode,
     scrollBehavior,
+    keyboardBehavior,
     atTop,
     scrolled,
     trackDensity: atTop.density,
@@ -1572,8 +1599,17 @@ export function compileBarTable(
     BAR_VISIBILITY_VALUES,
   )
 
-  let cacheKey = `sb=${input.scrollBehavior ?? ""};`
+  let cacheKey = `sb=${input.scrollBehavior ?? ""};kb=${input.keyboardBehavior ?? ""};`
+  let hasAnyBottomTier = false
   for (const tier of allTiers) {
+    const tierPreset = resolveValidBarPreset(presetByTier.get(tier) ?? "solid")
+    const effectiveTierEdge =
+      edgeByTier.get(tier) ??
+      BAR_PRESET_DEFINITIONS[tierPreset].defaultEdge ??
+      "top"
+    if (effectiveTierEdge === "bottom") {
+      hasAnyBottomTier = true
+    }
     cacheKey +=
       `${tier}=` +
       `${edgeByTier.get(tier) ?? ""},` +
@@ -1604,6 +1640,8 @@ export function compileBarTable(
       flowOverride: flowByTier.get(tier),
       railModeOverride: railModeByTier.get(tier),
       scrollBehaviorOverride: input.scrollBehavior,
+      keyboardBehaviorOverride: input.keyboardBehavior,
+      hasAnyBottomTier,
       chromeOverride: chromeByTier.get(tier),
       fillOverride: fillByTier.get(tier),
       borderOverride: borderByTier.get(tier),

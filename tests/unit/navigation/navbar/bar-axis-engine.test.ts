@@ -265,6 +265,37 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     })
     expect(fullOffset.table.base.atTop.edgeOffset).toBe("none")
     expect(warnSpy).toHaveBeenCalledTimes(9)
+
+    // keyboardBehavior defaults to "hide" on bottom, "none" off bottom, normalizes silently across responsive bottom <-> left, and warns once on non-bottom static edges
+    expect(
+      compileBarTable({ edge: "bottom" }).table.base.keyboardBehavior,
+    ).toBe("hide")
+    expect(
+      compileBarTable({ edge: "bottom", keyboardBehavior: "lift" }).table.base
+        .keyboardBehavior,
+    ).toBe("lift")
+    expect(
+      compileBarTable({ edge: "bottom", keyboardBehavior: "none" }).table.base
+        .keyboardBehavior,
+    ).toBe("none")
+    expect(compileBarTable({ edge: "top" }).table.base.keyboardBehavior).toBe(
+      "none",
+    )
+
+    const adaptiveKeyboard = compileBarTable({
+      edge: { base: "bottom", md: "left" },
+      keyboardBehavior: "lift",
+    })
+    expect(adaptiveKeyboard.table.base.keyboardBehavior).toBe("lift")
+    expect(adaptiveKeyboard.table.md.keyboardBehavior).toBe("none")
+    expect(warnSpy).toHaveBeenCalledTimes(9)
+
+    const invalidTopKeyboard = compileBarTable({
+      edge: "top",
+      keyboardBehavior: "lift" as never,
+    })
+    expect(invalidTopKeyboard.table.base.keyboardBehavior).toBe("none")
+    expect(warnSpy).toHaveBeenCalledTimes(10)
   })
 
   it("supports Breakpoint-mappable edge and preset on the canonical Resolution Cascade", () => {

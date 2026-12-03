@@ -1,7 +1,9 @@
 import type {
+  BarBehavior,
   BarBorder,
   BarChrome,
   BarFill,
+  BarFlow,
   BarShadow,
 } from "@/lib/bar-axis-engine"
 import type { EdgeDirection } from "@/lib/responsive-config"
@@ -127,4 +129,158 @@ export function getBarBackdropClasses(
     frameClassName,
     hasFrameDecoration,
   })
+}
+
+export interface BarTrackLayoutOptions {
+  readonly edge: EdgeDirection
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+  readonly isCustomScrollContainer: boolean
+  readonly safeArea: Readonly<Record<EdgeDirection, boolean>>
+  readonly parentTopOffset: string | undefined
+}
+
+export function getNavbarSafeAreaTokenClasses(
+  safeArea: Readonly<Record<EdgeDirection, boolean>>,
+): string {
+  return joinClasses(
+    safeArea.top
+      ? "[--navbar-safe-area-top:env(safe-area-inset-top,0px)]"
+      : "[--navbar-safe-area-top:0px]",
+    safeArea.bottom
+      ? "[--navbar-safe-area-bottom:env(safe-area-inset-bottom,0px)] data-[keyboard-open]:[--navbar-safe-area-bottom:0px]"
+      : "[--navbar-safe-area-bottom:0px]",
+    safeArea.left
+      ? "[--navbar-safe-area-left:env(safe-area-inset-left,0px)]"
+      : "[--navbar-safe-area-left:0px]",
+    safeArea.right
+      ? "[--navbar-safe-area-right:env(safe-area-inset-right,0px)]"
+      : "[--navbar-safe-area-right:0px]",
+  )
+}
+
+export function getNavbarTrackLayoutClasses(
+  layout: BarTrackLayoutOptions,
+  chrome: BarChrome,
+  minimized: boolean,
+  inNavbarLayout: boolean,
+): string {
+  const { edge, behavior, flow, isCustomScrollContainer, safeArea } = layout
+  const useCustomSticky = isCustomScrollContainer && inNavbarLayout
+
+  if (edge === "top") {
+    const pos =
+      behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
+    const gridCols =
+      chrome === "pill"
+        ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]"
+        : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+    if (flow === "overlay") {
+      return inNavbarLayout
+        ? `${pos} col-start-1 row-start-1 self-start h-0 overflow-visible grid gap-0 content-start ${gridCols}`
+        : `${pos} h-0 overflow-visible grid gap-0 content-start ${gridCols}`
+    }
+    const heightClass = safeArea.top
+      ? "h-[calc(var(--navbar-track-height)+var(--navbar-safe-area-top))]"
+      : "h-(--navbar-track-height)"
+    return `${pos} ${heightClass} overflow-visible grid gap-0 content-start ${gridCols}`
+  }
+
+  if (edge === "bottom") {
+    const pos = useCustomSticky
+      ? "sticky bottom-0 self-end col-start-1 row-start-1 w-full h-0 overflow-visible"
+      : "fixed inset-x-0 bottom-0 h-0 overflow-visible"
+    const gridCols = minimized
+      ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_auto_auto_auto]"
+      : chrome === "pill"
+        ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]"
+        : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
+    return `${pos} grid gap-0 content-end ${gridCols}`
+  }
+
+  if (flow === "overlay") {
+    if (edge === "left") {
+      return useCustomSticky
+        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-start"
+        : "fixed inset-y-0 left-0 w-0 overflow-visible grid gap-0 content-center justify-start"
+    }
+    return useCustomSticky
+      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible grid gap-0 content-center justify-end"
+      : "fixed inset-y-0 right-0 w-0 overflow-visible grid gap-0 content-center justify-end"
+  }
+
+  const heightClass = isCustomScrollContainer
+    ? "h-(--navbar-scrollport-height,100%)"
+    : layout.parentTopOffset !== undefined
+      ? "h-[calc(100dvh-var(--navbar-offset-top,0px))]"
+      : "h-dvh"
+  const pos =
+    behavior === "static"
+      ? "relative self-stretch"
+      : `sticky top-0 self-start ${heightClass}`
+  const placement = edge === "right" ? "col-start-2 row-start-1" : ""
+  const widthClass = safeArea[edge]
+    ? `w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-${edge}))]`
+    : "w-(--navbar-track-width)"
+
+  return `${placement} ${pos} ${widthClass} flex flex-col`.trim()
+}
+
+export function getNavbarSurfaceTransformClass(
+  edge: EdgeDirection,
+  flow: BarFlow,
+  chrome: BarChrome,
+  safeArea: Readonly<Record<EdgeDirection, boolean>>,
+  isOffscreen: boolean,
+  stackedCompanion = false,
+): string {
+  if (edge === "top") {
+    if (isOffscreen) {
+      return stackedCompanion
+        ? "[transform:translate3d(0,calc(-100%-var(--navbar-bar-height,3.5rem)-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1.5rem),0)]"
+        : "[transform:translate3d(0,calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1rem),0)]"
+    }
+    if (safeArea.top && chrome === "pill") {
+      return "[transform:translate3d(0,max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-top,0px)),0)]"
+    }
+    return "[transform:translate3d(0,var(--navbar-edge-offset,0px),0)]"
+  }
+
+  if (edge === "bottom") {
+    if (isOffscreen) {
+      return stackedCompanion
+        ? "[transform:translate3d(0,calc(100%+var(--navbar-bar-height,3.5rem)+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1.5rem),0)]"
+        : "[transform:translate3d(0,calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1rem),0)]"
+    }
+    if (safeArea.bottom && chrome === "pill") {
+      return "[transform:translate3d(0,calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-bottom,0px))-var(--navbar-keyboard-inset,0px)),0)]"
+    }
+    return "[transform:translate3d(0,calc(-1*var(--navbar-edge-offset,0px)-var(--navbar-keyboard-inset,0px)),0)]"
+  }
+
+  if (flow === "inline") {
+    return isOffscreen
+      ? edge === "left"
+        ? "[transform:translate3d(calc(-100%-1rem),0,0)]"
+        : "[transform:translate3d(calc(100%+1rem),0,0)]"
+      : "[transform:translate3d(0,0,0)]"
+  }
+
+  if (edge === "left") {
+    if (isOffscreen) {
+      return "[transform:translate3d(calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-left,0px)-1rem),0,0)]"
+    }
+    if (safeArea.left && chrome === "pill") {
+      return "[transform:translate3d(max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-left,0px)),0,0)]"
+    }
+    return "[transform:translate3d(var(--navbar-edge-offset,0px),0,0)]"
+  }
+
+  if (isOffscreen) {
+    return "[transform:translate3d(calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-right,0px)+1rem),0,0)]"
+  }
+  if (safeArea.right && chrome === "pill") {
+    return "[transform:translate3d(calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-right,0px))),0,0)]"
+  }
+  return "[transform:translate3d(calc(-1*var(--navbar-edge-offset,0px)),0,0)]"
 }
