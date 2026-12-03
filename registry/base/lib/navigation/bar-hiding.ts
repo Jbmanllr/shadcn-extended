@@ -88,7 +88,7 @@ export function parseTransformTransitionMs(
   return maxMs
 }
 
-export function prefersReducedMotion(): boolean {
+function prefersReducedMotion(): boolean {
   if (
     typeof window === "undefined" ||
     typeof window.matchMedia !== "function"

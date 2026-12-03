@@ -1,6 +1,6 @@
 # Coding Standards
 
-Judgement-based review criteria for `code-review` / `review-standards`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here.
+Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here.
 
 ## 1. Cancelable veto ordering & stable reset effects
 

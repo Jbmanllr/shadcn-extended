@@ -22,10 +22,10 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 ## Repository layout
 
 - `registry/base/lib/` — pure utilities and state primitives (leaf layer).
-- `registry/base/hooks/` — reactive hooks depending only on `lib/`.
+- `registry/base/hooks/` — reactive hooks depending only on `lib/` and other `hooks/`.
 - `registry/base/ui/{foundation,overlays,menus,navigation,pickers}/` — shared and public adaptive components.
 - `registry/base/examples/` — registry demo components (top registry layer).
-- `src/components/ui/` — read-only stock `shadcn/ui` CLI output; never edit directly.
+- `src/components/ui/` — stock `shadcn/ui` CLI output (read-only).
 - `dev/` — local showcase app (`dev/ -> registry/ -> src/`).
 
 Plan `-core` / `-parts` / `-root` / `-items` module splits once a UI file approaches ~1,500 lines — ahead of the blocking 2,000-line `deslop-please` limit.

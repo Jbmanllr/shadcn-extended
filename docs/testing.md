@@ -11,7 +11,7 @@ Canonical test tiers, role gates, CI policy, and visual verification rules for `
 
 ## Role gates
 
-- **Implementer done:** run `pnpm registry:sync` (when `registry/base/` changed) and `pnpm check:t1`. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change, always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm verify:cli`, and `pnpm verify:cli:multi-style` automatically across worktrees and checks that Playwright's Chromium binary exists before launch; skipped when `CI=true`). Leave full `check:t2` and `check:t3` to the ready gate.
+- **Implementer done:** run `pnpm registry:sync` (when `registry/base/` changed) and `pnpm check:t1`. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change, always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, and `pnpm verify:cli:multi-style` automatically across worktrees and checks that Playwright's Chromium or WebKit binary exists before launch; skipped when `CI=true`). Leave full `check:t2` and `check:t3` to the ready gate.
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
 
@@ -23,7 +23,7 @@ With `.github/workflows/ci.yml` enabled, run heavy suites (`pnpm check:t2` / `pn
 2. **Watch CI immediately:** locate the triggered run (`gh run list --branch <branch> --limit 1 --json databaseId`) and attach `gh run watch <run-id> --exit-status --compact`. On failure, inspect logs with `gh run view <run-id> --log-failed`, fix the root cause, push, and watch again. Never leave a red CI run unaddressed.
 3. **Automatic local fallback on credit exhaustion (do not block or ask the user):** if GitHub Actions fails to start or errors due to exhausted credits, minutes, spending limit, or billing (for example, an instant 0 s failure with a billing/spending-limit annotation, or Actions unavailable/disabled), immediately fall back to running `pnpm check:t2` (and `pnpm verify:cli:multi-style` when `registry/` or `scripts/` changed) locally under `scripts/with-heavy-lock.mjs`. Report the fallback clearly in the PR/handoff and continue delivery without stalling.
 
-If the Chromium preflight fails locally, install the browser once with `pnpm exec playwright install chromium`.
+If the Chromium or WebKit preflight fails locally, install the missing browser once with `pnpm exec playwright install chromium` or `pnpm exec playwright install webkit`.
 
 ## Visual verification hygiene
 

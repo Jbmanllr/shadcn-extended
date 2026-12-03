@@ -9,11 +9,11 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 ## Orientation
 
 - Before exploring the codebase, naming domain concepts, or proposing architectural changes, read `GLOSSARY.md` and relevant ADRs in `docs/adr/` per [docs/agents/domain.md](docs/agents/domain.md).
-- When reviewing changes (`code-review` / `review-standards`), enforce the judgement rules in [CODING_STANDARDS.md](CODING_STANDARDS.md).
+- When reviewing changes (including `code-review`), enforce the judgement rules in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 
 ## Boundaries
 
-- Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
+- Target `@base-ui/react` exclusively for all primitives and drawers; do not introduce `@radix-ui/*`, `vaul`, `motion`, `framer-motion`, or `cmdk` dependencies.
 - Author registry code under `registry/base/` by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
 - Treat `src/components/ui/` as read-only stock `shadcn/ui` CLI output; never edit files there directly.
 
@@ -33,13 +33,9 @@ When creating, reading, triaging, or tracking issues or specs in `Jbmanllr/shadc
 
 When applying or mapping triage labels, use the default five-role vocabulary in [docs/agents/triage-labels.md](docs/agents/triage-labels.md).
 
-### Swarm
-
-When coordinating or working in a swarm, follow [docs/agents/swarm.md](docs/agents/swarm.md).
-
 ## TypeScript
 
-- Before creating, editing, or reviewing `.ts` or `.tsx` files, read and follow [typescript-best-practices](~/.agents/skills/typescript-best-practices/SKILL.md).
+- Before reading or editing `.ts` or `.tsx` files, read and follow [typescript-best-practices](~/.agents/skills/typescript-best-practices/SKILL.md).
 
 ## React
 

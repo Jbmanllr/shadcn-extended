@@ -125,7 +125,7 @@ function isElementRenderedVisible(
  * When `skipEditable` is `true` (touch tap with `focusOnOpen="first"`), skips
  * editable controls so mobile browsers do not unexpectedly open the OSK.
  */
-export function findFirstTabbableInBar(
+function findFirstTabbableInBar(
   container: HTMLElement,
   options?: { readonly skipEditable?: boolean | undefined },
 ): HTMLElement | null {
@@ -208,7 +208,7 @@ export function restoreFocusToTrigger(
   return true
 }
 
-export function isFocusInsideBar(
+function isFocusInsideBar(
   navbarEl: HTMLElement | null,
   accessoryEls: ReadonlySet<HTMLElement>,
   hasFocusWithin: boolean,
