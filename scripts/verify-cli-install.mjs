@@ -993,6 +993,7 @@ const ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES = [
   "responsive-engine.ts",
   "use-responsive-surface.ts",
   "use-input-capability.ts",
+  "bar-retraction-lock-context.ts",
   "header-retraction-lock-context.ts",
 ]
 
@@ -1005,7 +1006,7 @@ const RESPONSIVE_HEADER_REQUIRED_BASENAMES = [
   "use-responsive-surface.ts",
   "use-scroll-state.ts",
   "scroll-state-store.ts",
-  "header-retraction-lock-context.ts",
+  "bar-retraction-lock-context.ts",
   "use-nav-indicator.ts",
   "nav-indicator-engine.ts",
 ]

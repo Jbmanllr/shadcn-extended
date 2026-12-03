@@ -209,8 +209,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "responsive-navigation-menu": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
+      "navbar",
       "responsive-header",
       "use-scroll-state",
+      "use-virtual-keyboard",
     ],
   },
   "responsive-menubar": {

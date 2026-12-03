@@ -48,11 +48,11 @@ import {
   type ScrollThresholdConfig,
 } from "@/hooks/use-scroll-state"
 import {
-  createHeaderRetractionLockController,
-  HeaderRetractionLockContext,
-  type HeaderPositionMethod,
-  type HeaderRetractionLockController,
-} from "@/lib/header-retraction-lock-context"
+  BarRetractionLockContext,
+  createBarRetractionLockController,
+  type BarPositionMethod,
+  type BarRetractionLockController,
+} from "@/lib/bar-retraction-lock-context"
 import type { Breakpoint } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
@@ -84,7 +84,7 @@ export interface ResponsiveHeaderConfigProps<
   readonly directionDeadband?: number | undefined
   /** Optional fine-tuning for retractable Header Behavior (`threshold`, `revealAtTop`, `hideDelta`, `showDelta`, `minVelocity`, `showOnScrollUp`). */
   readonly retract?: ScrollRetractConfig | undefined
-  /** Explicit external Retraction Lock. Combines with `HeaderRetractionLockContext` and internal `hasFocusWithin`. */
+  /** Explicit external Retraction Lock. Combines with `BarRetractionLockContext` and internal `hasFocusWithin`. */
   readonly retractionLocked?: boolean | undefined
   /** Continuous scroll range `{ start?, end? }` used when `scrollCssVars` or `onScrollProgress` is opted in. */
   readonly range?: ScrollRange | undefined
@@ -135,7 +135,7 @@ export interface ResponsiveHeaderScrollContextValue<
 
 interface ResponsiveHeaderRuntimeContextValue {
   readonly tierUsesGlass: boolean
-  readonly headerLockController: HeaderRetractionLockController
+  readonly headerLockController: BarRetractionLockController
   readonly setHasFocusWithin: (active: boolean) => void
   readonly setHeaderElement: (element: HTMLElement | null) => void
 }
@@ -334,7 +334,7 @@ export function ResponsiveHeaderProvider<
   const safeAreaTop = safeAreaTopProp ?? resolveDefaultSafeAreaTop(container)
 
   const [baseLockController] = useState(() =>
-    createHeaderRetractionLockController(),
+    createBarRetractionLockController(),
   )
   const contextLocked = useSyncExternalStore(
     baseLockController.subscribe,
@@ -390,11 +390,18 @@ export function ResponsiveHeaderProvider<
     }
   }, [hasFocusWithin, setHasFocusWithin])
 
-  const positionMethod: HeaderPositionMethod =
+  const positionMethod: BarPositionMethod =
     tier.behavior === "static" ? "absolute" : "fixed"
 
-  const headerLockController = useMemo<HeaderRetractionLockController>(
-    () => Object.freeze({ ...baseLockController, positionMethod }),
+  const headerLockController = useMemo<BarRetractionLockController>(
+    () =>
+      Object.freeze({
+        ...baseLockController,
+        positionMethod,
+        popupSide: "bottom",
+        orientation: "horizontal",
+        insideNavigationLandmark: false,
+      }),
     [baseLockController, positionMethod],
   )
 
@@ -698,9 +705,9 @@ function ResponsiveHeaderLandmark({
       onFocus: handleFocus,
       onBlur: handleBlur,
       children: (
-        <HeaderRetractionLockContext value={runtime.headerLockController}>
+        <BarRetractionLockContext value={runtime.headerLockController}>
           {children}
-        </HeaderRetractionLockContext>
+        </BarRetractionLockContext>
       ),
     },
   })
@@ -710,7 +717,7 @@ function ResponsiveHeaderLandmark({
  * Outer `<header>` landmark track (`z-40`, `pointer-events-none`, free of
  * `transform`/`backdrop-filter`/`will-change`/`contain`). Automatically wraps
  * itself in `<ResponsiveHeaderProvider>` when rendered standalone and provides
- * `HeaderRetractionLockContext` exclusively to its own subtree.
+ * `BarRetractionLockContext` exclusively to its own subtree.
  */
 export function ResponsiveHeader<
   TBreakpoint extends string = Breakpoint,
