@@ -228,10 +228,12 @@ export function NavbarInset({
     }
   }, [layout, style])
 
-  const rightInlinePlacement =
-    layout.edge === "right" && layout.flow === "inline"
+  const insetPlacementClass =
+    layout.flow === "overlay"
       ? "col-start-1 row-start-1"
-      : ""
+      : layout.edge === "right" && layout.flow === "inline"
+        ? "col-start-1 row-start-1"
+        : ""
 
   return useRender<NavbarInsetState, HTMLDivElement>({
     defaultTagName: "div",
@@ -243,7 +245,7 @@ export function NavbarInset({
       "data-slot": "navbar-inset",
       className: cn(
         "min-w-0 pb-(--navbar-offset-bottom,0px)",
-        rightInlinePlacement,
+        insetPlacementClass,
         className,
       ),
       style: mergedStyle,
@@ -762,7 +764,12 @@ export function NavbarLink({
       el.getAttribute("title")?.trim() ||
       el.textContent?.trim() ||
       ""
-    if (domLabel.length === 0) {
+    const hasAccessibleDescendant =
+      domLabel.length > 0 ||
+      el.querySelector(
+        '[aria-label]:not([aria-label=""]), [aria-labelledby]:not([aria-labelledby=""]), img[alt]:not([alt=""]), svg title',
+      ) !== null
+    if (!hasAccessibleDescendant) {
       warnUnnamedIconOnlyLink(`dom:${href ?? "no-href"}`)
     }
   }, [hasExplicitName, href, children])

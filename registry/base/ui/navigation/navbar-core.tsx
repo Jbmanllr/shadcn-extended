@@ -989,7 +989,9 @@ function getNavbarTrackLayoutClasses(
     const pos =
       behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
     if (flow === "overlay") {
-      return `${pos} h-0 overflow-visible`
+      return inNavbarLayout
+        ? `${pos} col-start-1 row-start-1 self-start h-0 overflow-visible`
+        : `${pos} h-0 overflow-visible`
     }
     return safeArea.top
       ? `${pos} h-[calc(var(--navbar-track-height)+var(--navbar-safe-area-top))]`
@@ -998,7 +1000,7 @@ function getNavbarTrackLayoutClasses(
 
   if (edge === "bottom") {
     return useCustomSticky
-      ? "sticky bottom-0 self-end row-span-full col-start-1 w-full h-0 overflow-visible flex flex-col justify-end"
+      ? "sticky bottom-0 self-end col-start-1 row-start-1 w-full h-0 overflow-visible flex flex-col justify-end"
       : "fixed inset-x-0 bottom-0 h-0 overflow-visible flex flex-col justify-end"
   }
 
@@ -1006,11 +1008,11 @@ function getNavbarTrackLayoutClasses(
   if (flow === "overlay") {
     if (edge === "left") {
       return useCustomSticky
-        ? "sticky top-0 self-start row-span-full col-start-1 h-full w-0 overflow-visible flex items-center"
+        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 overflow-visible flex items-start py-4"
         : "fixed inset-y-0 left-0 w-0 overflow-visible flex items-center"
     }
     return useCustomSticky
-      ? "sticky top-0 self-start row-span-full col-start-1 justify-self-end h-full w-0 overflow-visible flex items-center justify-end"
+      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 overflow-visible flex items-start justify-end py-4"
       : "fixed inset-y-0 right-0 w-0 overflow-visible flex items-center justify-end"
   }
 
@@ -1459,7 +1461,7 @@ export function NavbarContent({
         : "px-(--navbar-px,calc(var(--spacing)*4))"
 
     geometryClass = cn(
-      "mx-auto flex w-full items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
+      "mx-auto flex w-full shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
       HORIZONTAL_CHROME_WIDTH_CLASS[scroll.chrome],
       safeHeightClass,
       horizontalSafePadding,
@@ -1467,17 +1469,25 @@ export function NavbarContent({
   } else {
     const railAlignClass =
       layout.railMode === "expanded" ? "items-stretch" : "items-center"
+    const overlayFullWidthClass =
+      layout.edge === "left" && layout.safeArea.left
+        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left,0px))]"
+        : layout.edge === "right" && layout.safeArea.right
+          ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right,0px))]"
+          : "w-(--navbar-track-width)"
+    const fullWidthClass =
+      layout.flow === "overlay" ? overlayFullWidthClass : "w-full"
     const verticalSizingClass =
       scroll.chrome === "pill"
         ? "w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
         : layout.edge === "left" && layout.safeArea.left
-          ? "h-full w-full ps-(--navbar-safe-area-left) py-3 px-2"
+          ? `h-full ${fullWidthClass} ps-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pe-2 py-3`
           : layout.edge === "right" && layout.safeArea.right
-            ? "h-full w-full pe-(--navbar-safe-area-right) py-3 px-2"
-            : "h-full w-full py-3 px-2"
+            ? `h-full ${fullWidthClass} pe-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] ps-2 py-3`
+            : `h-full ${fullWidthClass} py-3 px-2`
 
     geometryClass = cn(
-      "flex flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
+      "flex shrink-0 flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
       railAlignClass,
       verticalSizingClass,
     )

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 
 export interface BarHidingElementRef {
   readonly current: HTMLElement | null
@@ -169,6 +169,26 @@ export function useBarHidingLifecycle({
   const notifyComplete = useEffectEvent((nextHidden: boolean) => {
     onTransitionComplete?.(nextHidden)
   })
+  const lastSettledHiddenRef = useRef(hidden)
+
+  useEffect(() => {
+    const isSettled =
+      !effectiveState.startingStyle &&
+      !effectiveState.endingStyle &&
+      effectiveState.domHidden === effectiveState.prevHidden
+    if (
+      isSettled &&
+      lastSettledHiddenRef.current !== effectiveState.prevHidden
+    ) {
+      lastSettledHiddenRef.current = effectiveState.prevHidden
+      notifyComplete(effectiveState.prevHidden)
+    }
+  }, [
+    effectiveState.domHidden,
+    effectiveState.endingStyle,
+    effectiveState.prevHidden,
+    effectiveState.startingStyle,
+  ])
 
   // Exit lifecycle: wait for filtered `transform` transitionend or computed-style-bounded fallback.
   useEffect(() => {
@@ -193,7 +213,6 @@ export function useBarHidingLifecycle({
             }
           : prev,
       )
-      notifyComplete(true)
     }
 
     if (

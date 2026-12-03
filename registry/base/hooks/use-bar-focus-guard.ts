@@ -39,10 +39,13 @@ function shouldLockFocusTarget(
   if (isEditableFocusTarget(target)) {
     return true
   }
+  if (pointerOrigin) {
+    return false
+  }
   try {
     return target.matches(":focus-visible")
   } catch {
-    return !pointerOrigin
+    return true
   }
 }
 
@@ -80,10 +83,9 @@ export function useBarFocusGuard(
 
   const onFocus = useCallback(
     (event: FocusEvent<HTMLElement>) => {
-      const shouldLock = shouldLockFocusTarget(
-        event.target,
-        pointerOriginRef.current,
-      )
+      const wasPointer = pointerOriginRef.current
+      pointerOriginRef.current = false
+      const shouldLock = shouldLockFocusTarget(event.target, wasPointer)
       setHasFocusWithin(shouldLock)
     },
     [setHasFocusWithin],
@@ -97,6 +99,7 @@ export function useBarFocusGuard(
         !(nextTarget instanceof Node) ||
         !event.currentTarget.contains(nextTarget)
       ) {
+        pointerOriginRef.current = false
         setHasFocusWithin(false)
       }
     },
