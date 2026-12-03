@@ -141,6 +141,49 @@ export default defineConfig(
     },
   },
   {
+    // `Navbar` core preserves safe-area padding expressions alongside both
+    // orientation-scoped morphing transition lists (ADR-0012).
+    files: ["registry/base/ui/navigation/navbar-core.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+            "p*-[*var(--navbar-safe-area-*)*]",
+            "transition-[max-width,border-radius,height,transform]",
+            "transition-[width,max-height,border-radius,transform]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // `Navbar` structural parts preserve safe-area padding expressions,
+    // `forced-colors` system active-link highlights, and orientation-scoped
+    // transition lists (ADR-0012).
+    files: ["registry/base/ui/navigation/navbar-parts.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[*env(safe-area-inset-*)*]",
+            "p*-[env(safe-area-inset-*)]",
+            "p*-[*var(--navbar-safe-area-*)*]",
+            "bg-[Highlight]",
+            "text-[HighlightText]",
+            "transition-[max-width,border-radius,height,transform]",
+            "transition-[width,max-height,border-radius,transform]",
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

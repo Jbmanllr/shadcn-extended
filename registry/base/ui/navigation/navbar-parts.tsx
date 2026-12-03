@@ -1,0 +1,929 @@
+"use client"
+
+import {
+  Children,
+  createContext,
+  isValidElement,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+} from "react"
+import { useRender } from "@base-ui/react/use-render"
+import { cn } from "cn"
+
+import {
+  getNavbarOffsetTokenStyle,
+  NavbarLayoutScopeContext,
+  useNavbarLayout,
+  useNavbarScroll,
+  warnRedundantNavigationLabel,
+} from "@/components/ui/navbar-core"
+import type {
+  BarBehavior,
+  BarFlow,
+  BarOrientation,
+  BarRailMode,
+} from "@/lib/bar-axis-engine"
+import type { EdgeDirection } from "@/lib/responsive-config"
+import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
+import {
+  NAV_INDICATOR_ELEMENT_CLASS,
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+  useNavIndicator,
+  type NavIndicatorActivePolicy,
+  type NavIndicatorReason,
+  type NavIndicatorState,
+  type NavIndicatorStore,
+} from "@/hooks/use-nav-indicator"
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
+const EMPTY_STATE: Readonly<Record<string, never>> = Object.freeze({})
+const MAX_WARNED_LINK_ENTRIES = 64
+const warnedUnnamedLinks = new Set<string>()
+
+interface NavbarNavContextValue {
+  readonly indicatorEnabled: boolean
+  readonly activePolicy: NavIndicatorActivePolicy
+  readonly hasCustomIndicator: boolean
+  readonly setListElement: (element: HTMLUListElement | null) => void
+  readonly registerCustomIndicator: () => () => void
+  readonly indicatorStore: NavIndicatorStore
+}
+
+const NavbarNavContext = createContext<NavbarNavContextValue | null>(null)
+
+function useNavbarNavContext(partName: string): NavbarNavContextValue {
+  const ctx = use(NavbarNavContext)
+  if (ctx === null) {
+    throw new Error(`${partName} must be used within <NavbarNav>.`)
+  }
+  return ctx
+}
+
+export type NavbarLayoutState = {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+  readonly railMode: BarRailMode | undefined
+}
+
+const NAVBAR_LAYOUT_STATE_MAPPING = {
+  edge: (value: EdgeDirection) => ({ "data-edge": value }),
+  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+  behavior: (value: BarBehavior) => ({ "data-behavior": value }),
+  flow: (value: BarFlow) => ({ "data-flow": value }),
+  railMode: (value: BarRailMode | undefined) =>
+    value !== undefined ? { "data-rail-mode": value } : null,
+}
+
+export type NavbarLayoutProps = useRender.ComponentProps<
+  "div",
+  NavbarLayoutState
+>
+
+function getNavbarLayoutGridClass(edge: EdgeDirection, flow: BarFlow): string {
+  if (flow === "overlay") {
+    return "relative grid grid-cols-[minmax(0,1fr)]"
+  }
+  if (edge === "left") {
+    return "relative grid grid-cols-[auto_minmax(0,1fr)]"
+  }
+  if (edge === "right") {
+    return "relative grid grid-cols-[minmax(0,1fr)_auto]"
+  }
+  return "relative grid grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]"
+}
+
+/**
+ * Scroll-invariant 4-edge 0-CLS CSS Grid shell pairing `<Navbar>` and
+ * `<NavbarInset>` in constant DOM order (`Navbar` then `NavbarInset`) across
+ * all Breakpoints and custom scroll containers. Zero scroll re-renders.
+ */
+export function NavbarLayout({
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarLayoutProps) {
+  const layout = useNavbarLayout()
+
+  const state = useMemo<NavbarLayoutState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      behavior: layout.behavior,
+      flow: layout.flow,
+      railMode: layout.railMode,
+    }),
+    [
+      layout.behavior,
+      layout.edge,
+      layout.flow,
+      layout.orientation,
+      layout.railMode,
+    ],
+  )
+
+  const mergedStyle = useMemo<CSSProperties>(
+    () => ({
+      ...getNavbarOffsetTokenStyle(layout),
+      ...style,
+    }),
+    [layout, style],
+  )
+
+  return useRender<NavbarLayoutState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_LAYOUT_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-layout",
+      className: cn(
+        getNavbarLayoutGridClass(layout.edge, layout.flow),
+        className,
+      ),
+      style: mergedStyle,
+      ...props,
+      children: (
+        <NavbarLayoutScopeContext value={true}>
+          {children}
+        </NavbarLayoutScopeContext>
+      ),
+    },
+  })
+}
+
+export type NavbarInsetState = {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+}
+
+const NAVBAR_INSET_STATE_MAPPING = {
+  edge: (value: EdgeDirection) => ({ "data-navbar-edge": value }),
+  orientation: (value: BarOrientation) => ({
+    "data-navbar-orientation": value,
+  }),
+  behavior: (value: BarBehavior) => ({ "data-navbar-behavior": value }),
+  flow: (value: BarFlow) => ({ "data-navbar-flow": value }),
+}
+
+export type NavbarInsetProps = useRender.ComponentProps<"div", NavbarInsetState>
+
+/**
+ * Scroll-invariant content wrapper paired with `<NavbarProvider>` /
+ * `<NavbarLayout>`. Subscribes exclusively to `useNavbarLayout()` (zero
+ * scroll re-renders), emits merged `--navbar-offset-*` tokens, reserves bottom
+ * clearance (`pb-(--navbar-offset-bottom,0px)`), and applies local
+ * `scroll-padding` inside custom scroll containers.
+ */
+export function NavbarInset({
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: NavbarInsetProps) {
+  const layout = useNavbarLayout()
+
+  const state = useMemo<NavbarInsetState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      behavior: layout.behavior,
+      flow: layout.flow,
+    }),
+    [layout.behavior, layout.edge, layout.flow, layout.orientation],
+  )
+
+  const mergedStyle = useMemo<CSSProperties>(() => {
+    const offsetTokens = getNavbarOffsetTokenStyle(layout)
+    if (!layout.isCustomScrollContainer) {
+      return { ...offsetTokens, ...style }
+    }
+    return {
+      ...offsetTokens,
+      scrollPaddingTop: "var(--navbar-offset-top, 0px)",
+      scrollPaddingBottom: "var(--navbar-offset-bottom, 0px)",
+      scrollPaddingLeft: "var(--navbar-offset-left, 0px)",
+      scrollPaddingRight: "var(--navbar-offset-right, 0px)",
+      ...style,
+    }
+  }, [layout, style])
+
+  const rightInlinePlacement =
+    layout.edge === "right" && layout.flow === "inline"
+      ? "col-start-1 row-start-1"
+      : ""
+
+  return useRender<NavbarInsetState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_INSET_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-inset",
+      className: cn(
+        "min-w-0 pb-(--navbar-offset-bottom,0px)",
+        rightInlinePlacement,
+        className,
+      ),
+      style: mergedStyle,
+      ...props,
+    },
+  })
+}
+
+export type NavbarBrandState = Readonly<Record<string, never>>
+export type NavbarBrandProps = useRender.ComponentProps<"div", NavbarBrandState>
+
+/**
+ * Brand slot inside `<NavbarContent>`. Leaves typography and logo dimensions
+ * untouched unless opt-in **Bar Density** is active.
+ */
+export function NavbarBrand({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarBrandProps) {
+  return useRender<NavbarBrandState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: EMPTY_STATE,
+    props: {
+      "data-slot": "navbar-brand",
+      className: cn(
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-brand-height)",
+        className,
+      ),
+      ...props,
+    },
+  })
+}
+
+export type NavbarNavState = {
+  readonly indicator: boolean
+  readonly orientation: BarOrientation
+}
+
+const NAVBAR_NAV_STATE_MAPPING = {
+  indicator: (value: boolean) => (value ? { "data-indicator": "" } : null),
+  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+}
+
+export interface NavbarNavProps extends Omit<
+  useRender.ComponentProps<"nav", NavbarNavState>,
+  "indicator"
+> {
+  /** Enables the 2D CSS/DOM **Nav Indicator** on `<NavbarList>`. Defaults to `true`. */
+  readonly indicator?: boolean | undefined
+  /**
+   * Controls how the **Nav Indicator** interacts with active links.
+   * Defaults to `"separate"` on `edge="top"` and `"rest"` on `bottom`, `left`, and `right`.
+   */
+  readonly indicatorActivePolicy?: NavIndicatorActivePolicy | undefined
+  /** Optional key (e.g. pathname) that triggers an animated **Nav Indicator** re-sync when changed. */
+  readonly indicatorSyncKey?: unknown
+  /** Optional ref-stabilized imperative callback invoked on **Nav Indicator** state changes at zero re-renders. */
+  readonly onIndicatorChange?: ((state: NavIndicatorState) => void) | undefined
+}
+
+/**
+ * Navigation container inside `<NavbarContent>`. Automatically deduplicates
+ * `<nav>` to `<div>` when `<Navbar>` already uses `landmark="navigation"`
+ * (adding `role="group"` strictly on that deduplicated `<div>` when an
+ * explicit `aria-label` or `aria-labelledby` is supplied without an explicit
+ * `role`), coordinates the 2D **Nav Indicator**, and snaps instantaneously on
+ * structural layout changes.
+ */
+export function NavbarNav({
+  indicator = true,
+  indicatorActivePolicy,
+  indicatorSyncKey,
+  onIndicatorChange,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  role,
+  className,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarNavProps) {
+  const layout = useNavbarLayout()
+  const scroll = useNavbarScroll()
+
+  const resolvedActivePolicy: NavIndicatorActivePolicy =
+    indicatorActivePolicy ?? (layout.edge === "top" ? "separate" : "rest")
+
+  const deduplicateLandmark = layout.landmark === "navigation"
+
+  if (
+    isDevEnvironment() &&
+    !deduplicateLandmark &&
+    ariaLabel !== undefined &&
+    ariaLabel.trim().length > 0
+  ) {
+    warnRedundantNavigationLabel("NavbarNav", ariaLabel)
+  }
+
+  const navRef = useRef<HTMLElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const mountedRef = useRef(false)
+  const [, setElementVersion] = useState(0)
+  const [customIndicatorCount, setCustomIndicatorCount] = useState(0)
+
+  useIsomorphicLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const setNavElement = useCallback((element: HTMLElement | null) => {
+    if (navRef.current === element) {
+      return
+    }
+    navRef.current = element
+    if (mountedRef.current) {
+      setElementVersion((v) => v + 1)
+    }
+  }, [])
+
+  const setListElement = useCallback((element: HTMLUListElement | null) => {
+    if (listRef.current === element) {
+      return
+    }
+    listRef.current = element
+    if (mountedRef.current) {
+      setElementVersion((v) => v + 1)
+    }
+  }, [])
+
+  const registerCustomIndicator = useCallback(() => {
+    setCustomIndicatorCount((count) => count + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      setCustomIndicatorCount((count) => Math.max(0, count - 1))
+    }
+  }, [])
+
+  const hasCustomIndicator = customIndicatorCount > 0
+
+  const indicatorHandle = useNavIndicator({
+    listRef,
+    measureContainerRef: hasCustomIndicator ? navRef : undefined,
+    enabled: indicator && !scroll.minimized,
+    activePolicy: resolvedActivePolicy,
+    syncKey: indicatorSyncKey,
+    onIndicatorChange,
+    writeCssVars: true,
+  })
+
+  // Structural layout transitions snap instantaneously without diagonal sliding.
+  const hasMountedStructuralRef = useRef(false)
+  const prevStructuralRef = useRef({
+    edge: layout.edge,
+    orientation: layout.orientation,
+    railMode: layout.railMode,
+    itemDisplay: scroll.itemDisplay,
+    minimized: scroll.minimized,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const prev = prevStructuralRef.current
+    if (!hasMountedStructuralRef.current) {
+      hasMountedStructuralRef.current = true
+      prevStructuralRef.current = {
+        edge: layout.edge,
+        orientation: layout.orientation,
+        railMode: layout.railMode,
+        itemDisplay: scroll.itemDisplay,
+        minimized: scroll.minimized,
+      }
+      return
+    }
+    const changed =
+      prev.edge !== layout.edge ||
+      prev.orientation !== layout.orientation ||
+      prev.railMode !== layout.railMode ||
+      prev.itemDisplay !== scroll.itemDisplay ||
+      prev.minimized !== scroll.minimized
+    if (!changed) {
+      return
+    }
+    prevStructuralRef.current = {
+      edge: layout.edge,
+      orientation: layout.orientation,
+      railMode: layout.railMode,
+      itemDisplay: scroll.itemDisplay,
+      minimized: scroll.minimized,
+    }
+    if (indicator && !scroll.minimized) {
+      indicatorHandle.sync({ instant: true })
+    }
+  }, [
+    indicator,
+    indicatorHandle,
+    layout.edge,
+    layout.orientation,
+    layout.railMode,
+    scroll.itemDisplay,
+    scroll.minimized,
+  ])
+
+  const navContextValue = useMemo<NavbarNavContextValue>(
+    () => ({
+      indicatorEnabled: indicator && !scroll.minimized,
+      activePolicy: resolvedActivePolicy,
+      hasCustomIndicator,
+      setListElement,
+      registerCustomIndicator,
+      indicatorStore: indicatorHandle.store,
+    }),
+    [
+      hasCustomIndicator,
+      indicator,
+      indicatorHandle.store,
+      registerCustomIndicator,
+      resolvedActivePolicy,
+      scroll.minimized,
+      setListElement,
+    ],
+  )
+
+  const state = useMemo<NavbarNavState>(
+    () => ({
+      indicator,
+      orientation: layout.orientation,
+    }),
+    [indicator, layout.orientation],
+  )
+
+  const hasExplicitLabel =
+    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
+    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
+  const resolvedRole =
+    role ?? (deduplicateLandmark && hasExplicitLabel ? "group" : undefined)
+
+  const refs = ref !== undefined ? [setNavElement, ref] : setNavElement
+
+  return useRender<NavbarNavState, HTMLElement>({
+    defaultTagName: deduplicateLandmark ? "div" : "nav",
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_NAV_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-nav",
+      ...(resolvedRole !== undefined ? { role: resolvedRole } : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+      className: cn(
+        "relative isolate flex",
+        layout.orientation === "vertical"
+          ? "min-h-0 w-full flex-1 flex-col items-stretch"
+          : "items-center",
+        layout.edge === "bottom" && "w-full justify-center",
+        className,
+      ),
+      ...props,
+      children: (
+        <NavbarNavContext value={navContextValue}>{children}</NavbarNavContext>
+      ),
+    },
+  })
+}
+
+export type NavbarListState = {
+  readonly orientation: BarOrientation
+}
+
+const NAVBAR_LIST_STATE_MAPPING = {
+  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+}
+
+export type NavbarListProps = useRender.ComponentProps<"ul", NavbarListState>
+
+const REST_ACTIVE_BG_RESET_CLASS =
+  "**:data-[slot=navbar-link]:data-[active]:bg-transparent"
+
+/**
+ * Navigation `<ul>` container. Renders the 2D `::before` **Nav Indicator** by
+ * default, disables `::before` when a custom `<NavbarIndicator>` registers,
+ * resets active link backgrounds under `"rest"` policy, and serves as the sole
+ * vertical scroll container (`overflow-y-auto px-1.5`) on vertical rails.
+ */
+export function NavbarList({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarListProps) {
+  const layout = useNavbarLayout()
+  const navCtx = use(NavbarNavContext)
+  const usePseudoIndicator =
+    navCtx !== null && navCtx.indicatorEnabled && !navCtx.hasCustomIndicator
+  const resetTriggerBg = navCtx !== null && navCtx.indicatorEnabled
+  const resetActiveBg =
+    navCtx !== null && navCtx.indicatorEnabled && navCtx.activePolicy === "rest"
+
+  let refs: Ref<HTMLUListElement> | Ref<HTMLUListElement>[] | undefined = ref
+  if (navCtx !== null) {
+    refs =
+      ref !== undefined ? [navCtx.setListElement, ref] : navCtx.setListElement
+  }
+
+  const state = useMemo<NavbarListState>(
+    () => ({ orientation: layout.orientation }),
+    [layout.orientation],
+  )
+
+  return useRender<NavbarListState, HTMLUListElement>({
+    defaultTagName: "ul",
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_LIST_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-list",
+      className: cn(
+        "m-0 flex list-none gap-(--navbar-gap,calc(var(--spacing)*1))",
+        layout.orientation === "vertical"
+          ? "min-h-0 w-full flex-1 flex-col overflow-y-auto px-1.5 py-0.5"
+          : "items-center p-0",
+        layout.edge === "bottom" && "w-full justify-around",
+        usePseudoIndicator && NAV_INDICATOR_PSEUDO_CLASS,
+        resetTriggerBg && NAV_INDICATOR_TRIGGER_RESET_CLASS,
+        resetActiveBg && REST_ACTIVE_BG_RESET_CLASS,
+        className,
+      ),
+      ...props,
+    },
+  })
+}
+
+export type NavbarItemState = Readonly<Record<string, never>>
+export type NavbarItemProps = useRender.ComponentProps<"li", NavbarItemState>
+
+/**
+ * List item wrapper (`<li>`) inside `<NavbarList>`.
+ */
+export function NavbarItem({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarItemProps) {
+  return useRender<NavbarItemState, HTMLLIElement>({
+    defaultTagName: "li",
+    render,
+    ref,
+    state: EMPTY_STATE,
+    props: {
+      "data-slot": "navbar-item",
+      className: cn(
+        "relative flex items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
+        className,
+      ),
+      ...props,
+    },
+  })
+}
+
+export type NavbarLinkState = {
+  readonly active: boolean
+}
+
+const NAVBAR_LINK_STATE_MAPPING = {
+  active: (value: boolean) => (value ? { "data-active": "" } : null),
+}
+
+export interface NavbarLinkProps extends useRender.ComponentProps<
+  "a",
+  NavbarLinkState
+> {
+  /** Marks the link as representing the current destination (`data-active` + `aria-current="page"`). */
+  readonly active?: boolean | undefined
+}
+
+const NAVBAR_LINK_COARSE_HIT_AREA_CLASS =
+  "pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:size-full pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
+
+function hasLikelyAccessibleChildContent(node: ReactNode): boolean {
+  let found = false
+  Children.forEach(node, (child) => {
+    if (
+      found ||
+      child === null ||
+      child === undefined ||
+      typeof child === "boolean"
+    ) {
+      return
+    }
+    if (typeof child === "string") {
+      if (child.trim().length > 0) {
+        found = true
+      }
+      return
+    }
+    if (typeof child === "number") {
+      found = true
+      return
+    }
+    if (!isValidElement(child)) {
+      return
+    }
+    const elementProps = child.props as {
+      readonly children?: ReactNode
+      readonly "aria-label"?: string
+      readonly alt?: string
+      readonly title?: string
+    }
+    if (
+      (typeof elementProps["aria-label"] === "string" &&
+        elementProps["aria-label"].trim().length > 0) ||
+      (typeof elementProps.alt === "string" &&
+        elementProps.alt.trim().length > 0) ||
+      (typeof elementProps.title === "string" &&
+        elementProps.title.trim().length > 0)
+    ) {
+      found = true
+      return
+    }
+    if (typeof child.type === "string") {
+      if (elementProps.children !== undefined) {
+        found = hasLikelyAccessibleChildContent(elementProps.children)
+      }
+      return
+    }
+    // Custom React components (e.g. NavbarLabel or router/icon wrappers) may
+    // render accessible text internally; treat conservatively in SSR and
+    // verify rendered textContent on the client.
+    if (elementProps.children !== undefined) {
+      found = hasLikelyAccessibleChildContent(elementProps.children)
+    } else {
+      found = true
+    }
+  })
+  return found
+}
+
+function warnUnnamedIconOnlyLink(key: string): void {
+  warnDevOnce(
+    warnedUnnamedLinks,
+    key,
+    "[shadcn-extended] <NavbarLink> appears to render without an accessible name. Provide a `<NavbarLabel>` child, text content, `aria-label`, or `aria-labelledby`.",
+    MAX_WARNED_LINK_ENTRIES,
+  )
+}
+
+/**
+ * Navigation link (`<a>`) inside `<NavbarItem>` supporting Base UI `useRender`,
+ * `active`/`aria-current`, **Bar Item Display**, `>= 44x44px` coarse-pointer
+ * hit targets, `forced-colors` system active highlight styling, and zero scroll
+ * re-renders.
+ */
+export function NavbarLink({
+  active = false,
+  "aria-current": ariaCurrent,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  title,
+  href,
+  className,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarLinkProps) {
+  const linkRef = useRef<HTMLAnchorElement | null>(null)
+  const setLinkElement = useCallback((el: HTMLAnchorElement | null) => {
+    linkRef.current = el
+  }, [])
+
+  const isActive =
+    active ||
+    (ariaCurrent !== undefined &&
+      ariaCurrent !== false &&
+      ariaCurrent !== "false")
+
+  const hasExplicitName =
+    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
+    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0) ||
+    (title !== undefined && title.trim().length > 0)
+
+  if (
+    isDevEnvironment() &&
+    !hasExplicitName &&
+    render === undefined &&
+    !hasLikelyAccessibleChildContent(children)
+  ) {
+    warnUnnamedIconOnlyLink(`ssr:${href ?? "no-href"}`)
+  }
+
+  useEffect(() => {
+    if (!isDevEnvironment() || hasExplicitName) {
+      return
+    }
+    const el = linkRef.current
+    if (el === null) {
+      return
+    }
+    const domLabel =
+      el.getAttribute("aria-label")?.trim() ||
+      el.getAttribute("aria-labelledby")?.trim() ||
+      el.getAttribute("title")?.trim() ||
+      el.textContent?.trim() ||
+      ""
+    if (domLabel.length === 0) {
+      warnUnnamedIconOnlyLink(`dom:${href ?? "no-href"}`)
+    }
+  }, [hasExplicitName, href, children])
+
+  const state = useMemo<NavbarLinkState>(
+    () => ({ active: isActive }),
+    [isActive],
+  )
+
+  const refs = ref !== undefined ? [setLinkElement, ref] : setLinkElement
+
+  return useRender<NavbarLinkState, HTMLAnchorElement>({
+    defaultTagName: "a",
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_LINK_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-link",
+      ...(href !== undefined ? { href } : {}),
+      "aria-current": ariaCurrent ?? (active ? "page" : undefined),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+      ...(title !== undefined ? { title } : {}),
+      className: cn(
+        "group/nav-link relative inline-flex h-(--navbar-control-h,calc(var(--spacing)*9)) items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*1.5)) rounded-lg px-(--navbar-control-px,calc(var(--spacing)*3)) text-(length:--navbar-text,var(--text-sm)) font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[active]:bg-muted/50 data-[active]:text-foreground data-[active]:forced-colors:bg-[Highlight] data-[active]:forced-colors:text-[HighlightText] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--navbar-icon-size,calc(var(--spacing)*4))",
+        "group-data-[item-display=stacked]/navbar:h-auto group-data-[item-display=stacked]/navbar:flex-col group-data-[item-display=stacked]/navbar:gap-0.5 group-data-[item-display=stacked]/navbar:px-2 group-data-[item-display=stacked]/navbar:py-1.5",
+        "group-data-[item-display=icon]/navbar:px-2.5",
+        "group-data-[rail-mode=expanded]/navbar:w-full group-data-[rail-mode=expanded]/navbar:justify-start",
+        NAVBAR_LINK_COARSE_HIT_AREA_CLASS,
+        className,
+      ),
+      ...props,
+      children,
+    },
+  })
+}
+
+export type NavbarLabelState = Readonly<Record<string, never>>
+export type NavbarLabelProps = useRender.ComponentProps<
+  "span",
+  NavbarLabelState
+>
+
+/**
+ * Lightweight text label (`<span>`, `data-slot="navbar-label"`) that adapts
+ * cleanly to **Bar Item Display** (`icon-label`, `stacked`, `icon`, `label`)
+ * and minimized states across `<NavbarLink>`, stock `Button`, stock
+ * `NavigationMenu`, and `ResponsiveNavigationMenu` without JSX inspection.
+ */
+export function NavbarLabel({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarLabelProps) {
+  return useRender<NavbarLabelState, HTMLSpanElement>({
+    defaultTagName: "span",
+    render,
+    ref,
+    state: EMPTY_STATE,
+    props: {
+      "data-slot": "navbar-label",
+      className: cn(
+        "truncate",
+        "group-data-[item-display=icon]/navbar:sr-only",
+        "group-data-[item-display=stacked]/navbar:text-xs group-data-[item-display=stacked]/navbar:leading-tight",
+        "group-[[data-minimized][data-item-display=icon-label]]/navbar:sr-only",
+        "group-[[data-minimized][data-item-display=stacked]]/navbar:sr-only",
+        className,
+      ),
+      ...props,
+    },
+  })
+}
+
+export type NavbarIndicatorState = NavIndicatorState
+
+const NAVBAR_INDICATOR_STATE_MAPPING = {
+  visible: (value: boolean) => (value ? { "data-visible": "" } : null),
+  instant: (value: boolean) => (value ? { "data-instant": "" } : null),
+  rect: () => null,
+  reason: (value: NavIndicatorReason) => ({ "data-reason": value }),
+}
+
+export type NavbarIndicatorProps = useRender.ComponentProps<
+  "span",
+  NavbarIndicatorState
+>
+
+/**
+ * Optional custom 2D **Nav Indicator** renderer mounted inside `<NavbarNav>`
+ * outside `<NavbarList>`. Registers via layout effect to disable `::before` on
+ * `<NavbarList>`, switches the measurement reference frame to `<NavbarNav>`,
+ * subscribes via `useSyncExternalStore`, and exposes `{ visible, instant, rect,
+ * reason }` to `useRender`.
+ */
+export function NavbarIndicator({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarIndicatorProps) {
+  const navCtx = useNavbarNavContext("NavbarIndicator")
+  const { registerCustomIndicator, indicatorStore } = navCtx
+
+  useIsomorphicLayoutEffect(() => {
+    return registerCustomIndicator()
+  }, [registerCustomIndicator])
+
+  const indicatorState = useSyncExternalStore(
+    indicatorStore.subscribe,
+    indicatorStore.getSnapshot,
+    indicatorStore.getServerSnapshot,
+  )
+
+  return useRender<NavbarIndicatorState, HTMLSpanElement>({
+    defaultTagName: "span",
+    render,
+    ref,
+    state: indicatorState,
+    stateAttributesMapping: NAVBAR_INDICATOR_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-indicator",
+      "aria-hidden": true,
+      className: cn(NAV_INDICATOR_ELEMENT_CLASS, className),
+      ...props,
+    },
+  })
+}
+
+export type NavbarActionsState = Readonly<Record<string, never>>
+export type NavbarActionsProps = useRender.ComponentProps<
+  "div",
+  NavbarActionsState
+>
+
+/**
+ * Trailing actions slot inside `<NavbarContent>`. Adapts to vertical rail
+ * placement (`mt-auto flex-col`) and opt-in **Bar Density** tokens.
+ */
+export function NavbarActions({
+  className,
+  render,
+  ref,
+  ...props
+}: NavbarActionsProps) {
+  return useRender<NavbarActionsState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: EMPTY_STATE,
+    props: {
+      "data-slot": "navbar-actions",
+      className: cn(
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
+        className,
+      ),
+      ...props,
+    },
+  })
+}

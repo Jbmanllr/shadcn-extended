@@ -1,0 +1,109 @@
+# Navbar
+
+Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) built on `@base-ui/react/use-render` with 6 opinionated presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** axis resolution, a zero-CLS double-layer opacity-only backdrop, **Bar Item Display**, static landmark deduplication, 2D **Nav Indicator**, Safari 26 post-transition hiding, and **Retraction Lock** coordination.
+
+## Prerequisites
+
+- Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
+- `Navbar` does not overwrite any stock host primitive ([ADR-0012](../adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md)) and installs zero `drawer`, `sheet`, `sidebar`, `navigation-menu`, `accordion`, `responsive-navigation-menu`, `use-input-capability`, `motion/react`, or icon-library dependencies.
+
+## Installation
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/navbar
+```
+
+Standalone zero-dependency shared hooks and leaves:
+
+```bash
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-scroll-state
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-nav-indicator
+pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/bar-retraction-lock-context
+```
+
+## Usage
+
+`<Navbar>` works standalone (auto-wrapping its internal split contexts) or inside `<NavbarProvider>` + `<NavbarLayout>` + `<NavbarInset>` for 4-edge 0-CLS grids, custom scroll containers, and zero scroll re-renders on page content:
+
+```tsx
+import { Button } from "@/components/ui/button"
+import {
+  Navbar,
+  NavbarActions,
+  NavbarBrand,
+  NavbarContent,
+  NavbarInset,
+  NavbarItem,
+  NavbarLabel,
+  NavbarLayout,
+  NavbarLink,
+  NavbarList,
+  NavbarNav,
+  NavbarProvider,
+} from "@/components/ui/navbar"
+
+export function Example() {
+  return (
+    <NavbarProvider
+      edge={{ base: "bottom", md: "left" }}
+      preset={{ base: "floating-pill", md: "rail" }}
+      landmark="navigation"
+    >
+      <NavbarLayout>
+        <Navbar aria-label="Primary">
+          <NavbarContent>
+            <NavbarBrand>Acme</NavbarBrand>
+            <NavbarNav>
+              <NavbarList>
+                <NavbarItem>
+                  <NavbarLink href="/home" active>
+                    <NavbarLabel>Home</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+                <NavbarItem>
+                  <NavbarLink href="/projects">
+                    <NavbarLabel>Projects</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+              </NavbarList>
+            </NavbarNav>
+            <NavbarActions>
+              <Button size="sm">New</Button>
+            </NavbarActions>
+          </NavbarContent>
+        </Navbar>
+        <NavbarInset>
+          <main>Page content</main>
+        </NavbarInset>
+      </NavbarLayout>
+    </NavbarProvider>
+  )
+}
+```
+
+## 4-Edge × 6-Preset Matrix & Effective-Edge Narrowing
+
+| Preset                | Default Edge | **Bar Behavior** | **Bar Flow** | **Bar Chrome** (`atTop` → `scrolled`) | **Bar Fill** (`atTop` → `scrolled`) | `border` (`atTop` → `scrolled`) | `shadow` (`atTop` → `scrolled`) |
+| --------------------- | ------------ | ---------------- | ------------ | ------------------------------------- | ----------------------------------- | ------------------------------- | ------------------------------- |
+| `"solid"` _(default)_ | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
+| `"glass"`             | `"top"`      | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
+| `"morph-pill"`        | `"top"`      | `"pinned"`       | `"overlay"`  | `"full"` → `"pill"`                   | `"transparent"` → `"glass"`         | `"none"` → `"hairline"`         | `"none"` → `"md"`               |
+| `"floating-pill"`     | `"top"`      | `"pinned"`       | `"overlay"`  | `"pill"` → `"pill"`                   | `"glass"` → `"glass"`               | `"hairline"` → `"hairline"`     | `"sm"` → `"md"`                 |
+| `"minimal"`           | `"top"`      | `"retractable"`  | `"inline"`   | `"full"` → `"full"`                   | `"transparent"` → `"solid"`         | `"none"` → `"hairline"`         | `"none"` → `"none"`             |
+| `"rail"`              | `"left"`     | `"pinned"`       | `"inline"`   | `"full"` → `"full"`                   | `"solid"` → `"solid"`               | `"hairline"` → `"hairline"`     | `"none"` → `"none"`             |
+
+- **Effective-edge narrowing (`edge ?? preset.defaultEdge ?? "top"`):** Static effective edges reject impossible combinations at compile time (for example, `preset="rail"` with `railMode="expanded"` compiles cleanly when `edge` is omitted, while `railMode` on `"top"`/`"bottom"`, `flow="inline"` / `behavior="static"` / `chrome="contained"` on `"bottom"`, `behavior="minimizable"` / `visibility="minimized"` off `"bottom"`, `behavior="retractable"` on inline `"left"`/`"right"`, and `flow="inline"` with `behavior="toggleable"` fail typechecking).
+- **Responsive Breakpoint maps:** Both `edge` and `preset` accept **Breakpoint** maps on the canonical **Resolution Cascade**. Preset-originated edge coercions apply silently; explicit contradictory consumer props emit a deduplicated development warning before normalizing.
+
+## Scroll Visibility Precedence, Landmarks & Safari 26 Hiding
+
+- **Deterministic axis precedence:** `landmarks` (last passed **Scroll Landmark**) → `thresholds` (last passed named threshold in declared order) → `scrollingDown` / `scrollingUp` (auto-enabling direction tracking) → `scrolled` → `atTop`.
+- **`BarVisibility` (`"visible" | "retracted" | "minimized" | "auto"`):** `"auto"` defers to automatic **Bar Behavior**; explicit values supersede directional retraction while still respecting **Retraction Lock** (`retractionLocked || BarRetractionLockContext || hasFocusWithin`).
+- **Static `landmark` (`"navigation" | "banner" | "none"`):** Emits zero hardcoded `aria-label="Navigation"` defaults, warns once in development if a navigation landmark lacks an accessible name or includes `"navigation"`, and automatically deduplicates nested `<nav>` in `NavbarNav` (adding `role="group"` on the deduplicated `<div>` strictly when an explicit label is supplied without an explicit `role`).
+- **Safari 26 Liquid Glass hiding lifecycle:** Retracted and hidden bars apply `inert` on the outer `Navbar` track immediately and post-transition HTML `hidden` (`display: none`) strictly on `NavbarContent` (and sibling accessories) after filtered `transform` `transitionend` or a computed-style-bounded fallback timeout—starting directly with `inert` + `hidden` on initial hidden mounts and clearing `data-starting-style` on the next animation frame on re-entry (`prefers-reduced-motion: reduce` completes immediately).
+
+## Split Contexts, Bar Item Display & 2D Nav Indicator
+
+- **Four public contexts:** `useNavbarLayout()`, `useNavbarDisclosure()`, `useNavbarActions()`, and `useNavbarScroll()` isolate scroll updates so `NavbarLayout` and `NavbarInset` incur zero re-renders on scroll.
+- **Bar Item Display (`itemDisplay`) & `NavbarLabel`:** `"icon-label"`, `"stacked"`, `"icon"` (`sr-only` label), and `"label"` (hiding only the leading icon directly preceding `NavbarLabel`, preserving trailing chevrons) work uniformly across `NavbarLink`, stock `Button`, stock `NavigationMenu`, and `ResponsiveNavigationMenu`.
+- **2D Nav Indicator:** Defaults `indicatorActivePolicy` to `"separate"` on `top` and `"rest"` on `bottom`/`left`/`right` (resetting active `NavbarLink` background under `"rest"`), snaps instantaneously (`sync({ instant: true })`) on structural transitions (`edge`, `orientation`, `railMode`, `itemDisplay`, `minimized`), and supports custom `<NavbarIndicator>` renderers.

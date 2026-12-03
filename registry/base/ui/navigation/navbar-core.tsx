@@ -1,0 +1,1547 @@
+"use client"
+
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from "react"
+import { useRender } from "@base-ui/react/use-render"
+import { cn } from "cn"
+
+import {
+  compileBarTable,
+  getBarEdgeOffsetToken,
+  getBarEdgeOffsetValue,
+  getBarTrackSize,
+  resolveBarSafeArea,
+  resolveBarVisualAxes,
+  type BarAxisConfigInput,
+  type BarBehavior,
+  type BarBorder,
+  type BarBreakpointValue,
+  type BarChrome,
+  type BarDensity,
+  type BarEdgeOffset,
+  type BarFill,
+  type BarFlow,
+  type BarItemDisplay,
+  type BarLandmark,
+  type BarOrientation,
+  type BarPopupSide,
+  type BarPreset,
+  type BarRailMode,
+  type BarSafeAreaConfig,
+  type BarShadow,
+  type BarVisibility,
+  type UntypedBarAxisConfigInput,
+} from "@/lib/bar-axis-engine"
+import { getBarBackdropClasses } from "@/lib/bar-backdrop"
+import { useBarHidingLifecycle } from "@/lib/bar-hiding"
+import {
+  BarRetractionLockContext,
+  createBarRetractionLockController,
+  type BarPositionMethod,
+  type BarRetractionLockController,
+} from "@/lib/bar-retraction-lock-context"
+import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
+import {
+  useBarFocusGuard,
+  type UseBarFocusGuardReturn,
+} from "@/hooks/use-bar-focus-guard"
+import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
+import {
+  useScrollState,
+  type ScrollContainerInput,
+  type ScrollCssVarsConfig,
+  type ScrollDirection,
+  type ScrollLandmarkInput,
+  type ScrollLandmarkPhase,
+  type ScrollMetrics,
+  type ScrollPrimaryThresholdOption,
+  type ScrollRange,
+  type ScrollRetractConfig,
+  type ScrollThresholdConfig,
+} from "@/hooks/use-scroll-state"
+
+export type NavbarScrollCssVarsOption =
+  | boolean
+  | (Omit<ScrollCssVarsConfig, "element"> & {
+      readonly element?: ScrollCssVarsConfig["element"] | undefined
+    })
+
+export interface NavbarConfigProps<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+> extends BarAxisConfigInput<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  TEdge,
+  TPreset,
+  TFlow,
+  TBehavior
+> {
+  /** Static HTML landmark element for `<Navbar>` (`"navigation"` -> `<nav>`, `"banner"` -> `<header>`, `"none"` -> `<div>`). Defaults to `"navigation"`. */
+  readonly landmark?: BarLandmark | undefined
+  /** Scroll container (`undefined` -> `window`, `null` or `.current === null` -> idle). */
+  readonly container?: ScrollContainerInput
+  /** Primary scroll threshold (`number | { enter, exit } | false`). Defaults to `{ enter: 8, exit: 0 }`. */
+  readonly scrollThreshold?: ScrollPrimaryThresholdOption | undefined
+  /** Optional named pixel thresholds with optional hysteresis. */
+  readonly thresholds?:
+    Readonly<Record<TThresholds, ScrollThresholdConfig>> | undefined
+  /** Optional named Scroll Landmarks observed via pooled `IntersectionObserver` instances. */
+  readonly landmarks?:
+    Readonly<Record<TLandmarks, ScrollLandmarkInput>> | undefined
+  /** Whether to track scroll direction (`"idle" | "up" | "down"`). Auto-enabled when any tier uses `scrollingDown` or `scrollingUp`. */
+  readonly trackDirection?: boolean | undefined
+  /** Cumulative pixel deadband before `direction` transitions. Defaults to `8`. */
+  readonly directionDeadband?: number | undefined
+  /** Fine-tuning for retractable **Bar Behavior** (`threshold`, `revealAtTop`, `hideDelta`, `showDelta`, `minVelocity`, `showOnScrollUp`). */
+  readonly retract?: ScrollRetractConfig | undefined
+  /** Explicit external **Retraction Lock**. Combines with `BarRetractionLockContext` and keyboard-aware `hasFocusWithin`. */
+  readonly retractionLocked?: boolean | undefined
+  /** Continuous scroll range `{ start?, end? }` used when `scrollCssVars` or `onScrollProgress` is opted in. */
+  readonly range?: ScrollRange | undefined
+  /** Opt-in imperative CSS custom properties (`--navbar-scroll-y`, `--navbar-scroll-progress`) written directly onto `<Navbar>` with zero React re-renders. */
+  readonly scrollCssVars?: NavbarScrollCssVarsOption | undefined
+  /** Opt-in imperative scroll progress callback invoked inside the store rAF pipeline. */
+  readonly onScrollProgress?: ((metrics: ScrollMetrics) => void) | undefined
+  /** Single-owner 4-edge safe-area clearance. Defaults to `true` on `window` and `false` on custom scroll containers. */
+  readonly safeArea?: BarSafeAreaConfig | undefined
+}
+
+export interface NavbarLayoutContextValue {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly popupSide: BarPopupSide
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+  readonly landmark: BarLandmark
+  readonly railMode: BarRailMode | undefined
+  readonly container: ScrollContainerInput
+  readonly isCustomScrollContainer: boolean
+  readonly trackDensity: BarDensity | undefined
+  readonly maxScrollEdgeOffset: BarEdgeOffset
+  readonly safeArea: Readonly<Record<EdgeDirection, boolean>>
+  readonly barId: string
+  readonly offsets: Readonly<Record<EdgeDirection, string>>
+  readonly parentSameEdgeOffset: string | undefined
+}
+
+export interface NavbarDisclosureContextValue {
+  readonly open: boolean
+  readonly toggleable: boolean
+}
+
+export interface NavbarActionsContextValue {
+  readonly open: () => void
+  readonly close: () => void
+  readonly toggle: () => void
+  readonly setOpen: (next: boolean) => void
+  readonly reveal: () => void
+  readonly retract: () => void
+  readonly expand: () => void
+  readonly minimize: () => void
+}
+
+export interface NavbarScrollContextValue<
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+> {
+  readonly preset: BarPreset
+  readonly scrolled: boolean
+  readonly retracted: boolean
+  readonly minimized: boolean
+  readonly hidden: boolean
+  readonly locked: boolean
+  readonly direction: ScrollDirection
+  readonly thresholds: Readonly<Record<TThresholds, boolean>>
+  readonly landmarks: Readonly<Record<TLandmarks, ScrollLandmarkPhase>>
+  readonly passedLandmarks: readonly TLandmarks[]
+  readonly activeLandmark: TLandmarks | null
+  readonly chrome: BarChrome
+  readonly fill: BarFill
+  readonly border: BarBorder
+  readonly shadow: BarShadow
+  readonly edgeOffset: BarEdgeOffset
+  readonly density: BarDensity | undefined
+  readonly itemDisplay: BarItemDisplay
+  readonly visibility: BarVisibility
+}
+
+export interface NavbarRuntimeContextValue {
+  readonly tierUsesGlass: boolean
+  readonly barLockController: BarRetractionLockController
+  readonly focusGuard: UseBarFocusGuardReturn
+  readonly setNavbarElement: (element: HTMLElement | null) => void
+}
+
+const NavbarLayoutContext = createContext<NavbarLayoutContextValue | null>(null)
+const NavbarDisclosureContext =
+  createContext<NavbarDisclosureContextValue | null>(null)
+const NavbarActionsContext = createContext<NavbarActionsContextValue | null>(
+  null,
+)
+const NavbarScrollContext = createContext<NavbarScrollContextValue | null>(null)
+const NavbarRuntimeContext = createContext<NavbarRuntimeContextValue | null>(
+  null,
+)
+
+export const NavbarLayoutScopeContext = createContext<boolean>(false)
+export const NavbarContentScopeContext = createContext<boolean>(false)
+
+/**
+ * Reads scroll-invariant 4-edge layout metadata (`edge`, `orientation`,
+ * `popupSide`, `behavior`, `flow`, `landmark`, `railMode`, `safeArea`,
+ * `offsets`). Consumers such as `<NavbarLayout>` and `<NavbarInset>` incur
+ * zero re-renders on scroll.
+ */
+export function useNavbarLayout(): NavbarLayoutContextValue {
+  const layout = use(NavbarLayoutContext)
+  if (layout === null) {
+    throw new Error(
+      "useNavbarLayout must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return layout
+}
+
+/**
+ * Reads disclosure state (`open`, `toggleable`). Re-renders strictly on open
+ * or toggleable-tier transitions.
+ */
+export function useNavbarDisclosure(): NavbarDisclosureContextValue {
+  const disclosure = use(NavbarDisclosureContext)
+  if (disclosure === null) {
+    throw new Error(
+      "useNavbarDisclosure must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return disclosure
+}
+
+/**
+ * Reads referentially stable imperative actions (`open`, `close`, `toggle`,
+ * `setOpen`, `reveal`, `retract`, `expand`, `minimize`). Causes zero
+ * re-renders on triggers and controls.
+ */
+export function useNavbarActions(): NavbarActionsContextValue {
+  const actions = use(NavbarActionsContext)
+  if (actions === null) {
+    throw new Error(
+      "useNavbarActions must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return actions
+}
+
+/**
+ * Reads discrete scroll state, Retraction Lock state, and resolved visual
+ * axes (`chrome`, `fill`, `border`, `shadow`, `edgeOffset`, `density`,
+ * `itemDisplay`, `visibility`, `retracted`, `minimized`, `hidden`).
+ */
+export function useNavbarScroll<
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+>(): NavbarScrollContextValue<TThresholds, TLandmarks> {
+  const scroll = use(NavbarScrollContext)
+  if (scroll === null) {
+    throw new Error(
+      "useNavbarScroll must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return scroll as NavbarScrollContextValue<TThresholds, TLandmarks>
+}
+
+function useNavbarRuntime(): NavbarRuntimeContextValue {
+  const runtime = use(NavbarRuntimeContext)
+  if (runtime === null) {
+    throw new Error(
+      "Navbar parts must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return runtime
+}
+
+function isWindowScrollContainer(container: ScrollContainerInput): boolean {
+  return (
+    container === undefined ||
+    (typeof window !== "undefined" && container === window)
+  )
+}
+
+function addCssOffsetValues(parentOffset: string, ownOffset: string): string {
+  if (parentOffset === "0px") {
+    return ownOffset
+  }
+  if (ownOffset === "0px") {
+    return parentOffset
+  }
+  return `calc(${parentOffset} + ${ownOffset})`
+}
+
+type NavbarTokenStyle = CSSProperties & {
+  [key: `--navbar-${string}`]: string
+}
+
+export function getNavbarOffsetTokenStyle(
+  layout: NavbarLayoutContextValue,
+): NavbarTokenStyle {
+  const style: NavbarTokenStyle = {}
+  const edges: readonly EdgeDirection[] = ["top", "bottom", "left", "right"]
+  for (const edge of edges) {
+    const value = layout.offsets[edge]
+    if (value !== "0px") {
+      style[`--navbar-offset-${edge}`] = value
+    }
+  }
+  return style
+}
+
+function getNavbarTrackTokenStyle(
+  layout: NavbarLayoutContextValue,
+): NavbarTokenStyle {
+  const style: NavbarTokenStyle = {
+    ...getNavbarOffsetTokenStyle(layout),
+    "--navbar-track-height": getBarTrackSize(
+      "top",
+      layout.trackDensity,
+      undefined,
+    ),
+    "--navbar-track-width": getBarTrackSize("left", undefined, layout.railMode),
+    "--navbar-safe-area-top": layout.safeArea.top
+      ? "env(safe-area-inset-top, 0px)"
+      : "0px",
+    "--navbar-safe-area-bottom": layout.safeArea.bottom
+      ? "env(safe-area-inset-bottom, 0px)"
+      : "0px",
+    "--navbar-safe-area-left": layout.safeArea.left
+      ? "env(safe-area-inset-left, 0px)"
+      : "0px",
+    "--navbar-safe-area-right": layout.safeArea.right
+      ? "env(safe-area-inset-right, 0px)"
+      : "0px",
+  }
+
+  if (layout.parentSameEdgeOffset !== undefined) {
+    style["--navbar-parent-offset"] = layout.parentSameEdgeOffset
+    if (layout.edge === "top") {
+      style.top = layout.parentSameEdgeOffset
+    } else if (layout.edge === "bottom") {
+      style.bottom = layout.parentSameEdgeOffset
+    } else if (layout.edge === "left") {
+      style.left = layout.parentSameEdgeOffset
+    } else {
+      style.right = layout.parentSameEdgeOffset
+    }
+  }
+
+  return style
+}
+
+const MAX_WARNED_ENTRIES = 64
+const warnedIgnoredNavbarProps = new Set<string>()
+const warnedNavbarLandmarks = new Set<string>()
+const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
+
+function warnIgnoredNestedConfigProps(propNames: readonly string[]): void {
+  if (propNames.length === 0) {
+    return
+  }
+  warnDevOnce(
+    warnedIgnoredNavbarProps,
+    propNames.join(","),
+    `[shadcn-extended] <Navbar> ignored config prop(s) (${propNames.join(", ")}) because it is rendered inside <NavbarProvider>. Pass configuration props on <NavbarProvider> instead.`,
+    MAX_WARNED_ENTRIES,
+  )
+}
+
+export function warnRedundantNavigationLabel(
+  componentName: string,
+  ariaLabel: string,
+): void {
+  if (!REDUNDANT_NAVIGATION_WORD_RE.test(ariaLabel)) {
+    return
+  }
+  warnDevOnce(
+    warnedNavbarLandmarks,
+    `redundant:${componentName}:${ariaLabel.toLowerCase()}`,
+    `[shadcn-extended] <${componentName}> \`aria-label="${ariaLabel}"\` contains the redundant word "navigation"; assistive technologies already announce the navigation landmark role.`,
+    MAX_WARNED_ENTRIES,
+  )
+}
+
+function warnMissingNavigationLandmarkName(): void {
+  warnDevOnce(
+    warnedNavbarLandmarks,
+    "missing:Navbar:navigation",
+    '[shadcn-extended] <Navbar landmark="navigation"> should provide an accessible name via `aria-label` or `aria-labelledby` (e.g. `aria-label="Primary"`).',
+    MAX_WARNED_ENTRIES,
+  )
+}
+
+const NAVBAR_BASE_TOKEN_CLASSES =
+  "[--navbar-bar-height:calc(var(--spacing)*14)] [--navbar-contained-max-width:80rem] [--navbar-pill-max-width:64rem] [--navbar-pill-gutter:1rem] [--navbar-pill-radius:1.5rem] [--navbar-rail-icon-width:calc(var(--spacing)*16)] [--navbar-rail-collapsed-width:calc(var(--spacing)*20)] [--navbar-rail-expanded-width:calc(var(--spacing)*60)]"
+
+const NAVBAR_DENSITY_TOKEN_CLASSES = [
+  "data-[density=xs]:[--navbar-bar-height:calc(var(--spacing)*11)] data-[density=xs]:[--navbar-px:calc(var(--spacing)*2.5)] data-[density=xs]:[--navbar-gap:calc(var(--spacing)*1)] data-[density=xs]:[--navbar-text:var(--text-xs)] data-[density=xs]:[--navbar-control-h:calc(var(--spacing)*7)] data-[density=xs]:[--navbar-control-px:calc(var(--spacing)*2)] data-[density=xs]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=xs]:[--navbar-brand-height:calc(var(--spacing)*5)]",
+  "data-[density=sm]:[--navbar-bar-height:calc(var(--spacing)*12)] data-[density=sm]:[--navbar-px:calc(var(--spacing)*3)] data-[density=sm]:[--navbar-gap:calc(var(--spacing)*1.5)] data-[density=sm]:[--navbar-text:0.8125rem] data-[density=sm]:[--navbar-control-h:calc(var(--spacing)*8)] data-[density=sm]:[--navbar-control-px:calc(var(--spacing)*2.5)] data-[density=sm]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=sm]:[--navbar-brand-height:calc(var(--spacing)*6)]",
+  "data-[density=md]:[--navbar-bar-height:calc(var(--spacing)*14)] data-[density=md]:[--navbar-px:calc(var(--spacing)*4)] data-[density=md]:[--navbar-gap:calc(var(--spacing)*2)] data-[density=md]:[--navbar-text:var(--text-sm)] data-[density=md]:[--navbar-control-h:calc(var(--spacing)*9)] data-[density=md]:[--navbar-control-px:calc(var(--spacing)*3)] data-[density=md]:[--navbar-icon-size:calc(var(--spacing)*4)] data-[density=md]:[--navbar-brand-height:calc(var(--spacing)*7)]",
+  "data-[density=lg]:[--navbar-bar-height:calc(var(--spacing)*16)] data-[density=lg]:[--navbar-px:calc(var(--spacing)*6)] data-[density=lg]:[--navbar-gap:calc(var(--spacing)*3)] data-[density=lg]:[--navbar-text:var(--text-base)] data-[density=lg]:[--navbar-control-h:calc(var(--spacing)*10)] data-[density=lg]:[--navbar-control-px:calc(var(--spacing)*3.5)] data-[density=lg]:[--navbar-icon-size:calc(var(--spacing)*4.5)] data-[density=lg]:[--navbar-brand-height:calc(var(--spacing)*8)]",
+].join(" ")
+
+// In `itemDisplay="label"`, hide only the leading icon directly preceding `NavbarLabel`
+// so trailing indicators (e.g. NavigationMenuTrigger chevrons) remain visible.
+const NAVBAR_ITEM_DISPLAY_CLASSES =
+  "data-[item-display=label]:[&_svg:has(+[data-slot=navbar-label])]:hidden"
+
+const HORIZONTAL_CHROME_WIDTH_CLASS: Readonly<Record<BarChrome, string>> =
+  Object.freeze({
+    full: "max-w-full",
+    contained: "max-w-[min(var(--navbar-contained-max-width),100%)]",
+    pill: "max-w-[min(var(--navbar-pill-max-width),calc(100%-2*var(--navbar-pill-gutter)))]",
+  })
+
+function getScrollSignature(
+  scrolled: boolean,
+  direction: ScrollDirection,
+  activeLandmark: string | null,
+  thresholds: Readonly<Record<string, boolean>>,
+): string {
+  let thresholdPart = ""
+  for (const [key, passed] of Object.entries(thresholds)) {
+    if (passed) {
+      thresholdPart += `${key},`
+    }
+  }
+  return `${scrolled ? "1" : "0"}|${direction}|${activeLandmark ?? ""}|${thresholdPart}`
+}
+
+export interface NavbarProviderProps<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+> extends NavbarConfigProps<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  TEdge,
+  TPreset,
+  TFlow,
+  TBehavior
+> {
+  readonly children?: ReactNode | undefined
+}
+
+/**
+ * Split-context provider sharing scroll-invariant layout metadata with
+ * `<NavbarLayout>` and `<NavbarInset>` (zero scroll re-renders), disclosure
+ * state, stable actions, and discrete scroll state with `<Navbar>` and its
+ * descendants. Supports nested multi-bar offset merging across all 4 edges.
+ */
+export function NavbarProvider<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+>({
+  edge,
+  preset,
+  behavior,
+  flow,
+  chrome,
+  fill,
+  border,
+  shadow,
+  edgeOffset,
+  density,
+  itemDisplay,
+  visibility,
+  railMode,
+  scrollBehavior,
+  keyboardBehavior,
+  landmark = "navigation",
+  container,
+  scrollThreshold,
+  thresholds,
+  landmarks,
+  trackDirection,
+  directionDeadband,
+  retract,
+  retractionLocked = false,
+  range,
+  scrollCssVars,
+  onScrollProgress,
+  safeArea: safeAreaProp,
+  children,
+}: NavbarProviderProps<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  TEdge,
+  TPreset,
+  TFlow,
+  TBehavior
+>) {
+  const responsiveConfig = useResponsiveConfig()
+  const parentLayout = use(NavbarLayoutContext)
+  const reactId = useId()
+  const barId = `navbar-${reactId}`
+
+  const compiledTable = useMemo(
+    () =>
+      compileBarTable(
+        {
+          edge,
+          preset,
+          behavior,
+          flow,
+          chrome,
+          fill,
+          border,
+          shadow,
+          edgeOffset,
+          density,
+          itemDisplay,
+          visibility,
+          railMode,
+          scrollBehavior,
+          keyboardBehavior,
+        } as UntypedBarAxisConfigInput,
+        responsiveConfig,
+      ),
+    [
+      behavior,
+      border,
+      chrome,
+      density,
+      edge,
+      edgeOffset,
+      fill,
+      flow,
+      itemDisplay,
+      keyboardBehavior,
+      preset,
+      railMode,
+      responsiveConfig,
+      scrollBehavior,
+      shadow,
+      visibility,
+    ],
+  )
+
+  const tier = useCompiledBreakpointValue(compiledTable)
+  const isWindowContainer = isWindowScrollContainer(container)
+  const isCustomScrollContainer = !isWindowContainer
+  const safeArea = useMemo(
+    () => resolveBarSafeArea(safeAreaProp, isWindowContainer),
+    [isWindowContainer, safeAreaProp],
+  )
+
+  const [baseLockController] = useState(() =>
+    createBarRetractionLockController(),
+  )
+  const contextLocked = useSyncExternalStore(
+    baseLockController.subscribe,
+    baseLockController.getSnapshot,
+    baseLockController.getServerSnapshot,
+  )
+
+  const navbarElementRef = useRef<HTMLElement | null>(null)
+  const setNavbarElement = useCallback((element: HTMLElement | null) => {
+    navbarElementRef.current = element
+  }, [])
+
+  const focusGuard = useBarFocusGuard(navbarElementRef)
+
+  const positionMethod: BarPositionMethod =
+    tier.behavior === "static" ? "absolute" : "fixed"
+  const insideNavigationLandmark = landmark === "navigation"
+
+  const barLockController = useMemo<BarRetractionLockController>(
+    () =>
+      Object.freeze({
+        ...baseLockController,
+        positionMethod,
+        popupSide: tier.popupSide,
+        orientation: tier.orientation,
+        insideNavigationLandmark,
+      }),
+    [
+      baseLockController,
+      insideNavigationLandmark,
+      positionMethod,
+      tier.orientation,
+      tier.popupSide,
+    ],
+  )
+
+  const effectiveLocked =
+    Boolean(retractionLocked) || contextLocked || focusGuard.hasFocusWithin
+
+  const effectiveCssVars = useMemo<ScrollCssVarsConfig | undefined>(() => {
+    if (!scrollCssVars) {
+      return undefined
+    }
+    if (scrollCssVars === true) {
+      return {
+        element: navbarElementRef,
+        prefix: "navbar-scroll",
+      }
+    }
+    return {
+      element: scrollCssVars.element ?? navbarElementRef,
+      prefix: scrollCssVars.prefix ?? "navbar-scroll",
+      writeY: scrollCssVars.writeY,
+      writeProgress: scrollCssVars.writeProgress,
+    }
+  }, [scrollCssVars])
+
+  const effectiveRetract =
+    tier.behavior === "retractable" ? (retract ?? true) : false
+  const effectiveTrackDirection =
+    Boolean(trackDirection) || tier.tierUsesDirection
+
+  const scrollSnapshot = useScrollState<TThresholds, TLandmarks>({
+    container,
+    threshold: scrollThreshold,
+    thresholds,
+    landmarks,
+    trackDirection: effectiveTrackDirection,
+    directionDeadband,
+    retract: effectiveRetract,
+    locked: effectiveLocked,
+    range,
+    cssVars: effectiveCssVars,
+    onProgress: onScrollProgress,
+  })
+
+  const scrollSnapshotRef = useRef(scrollSnapshot)
+  useEffect(() => {
+    scrollSnapshotRef.current = scrollSnapshot
+  }, [scrollSnapshot])
+
+  const scrollSignature = getScrollSignature(
+    scrollSnapshot.scrolled,
+    scrollSnapshot.direction,
+    scrollSnapshot.activeLandmark,
+    scrollSnapshot.thresholds,
+  )
+
+  // Transient manual reveal override clears automatically on the next discrete
+  // scroll, direction, threshold, or landmark transition.
+  const [manualRevealState, setManualRevealState] = useState<{
+    readonly active: boolean
+    readonly signature: string
+  }>({ active: false, signature: scrollSignature })
+
+  let manualRevealActive = manualRevealState.active
+  if (
+    manualRevealState.active &&
+    manualRevealState.signature !== scrollSignature
+  ) {
+    manualRevealActive = false
+    setManualRevealState({ active: false, signature: scrollSignature })
+  }
+
+  const scrollSignatureRef = useRef(scrollSignature)
+  useEffect(() => {
+    scrollSignatureRef.current = scrollSignature
+  }, [scrollSignature])
+
+  const visualAxes = useMemo(
+    () =>
+      resolveBarVisualAxes(tier, {
+        scrolled: scrollSnapshot.scrolled,
+        direction: scrollSnapshot.direction,
+        thresholds: scrollSnapshot.thresholds,
+        passedLandmarks: scrollSnapshot.passedLandmarks,
+      }),
+    [
+      tier,
+      scrollSnapshot.scrolled,
+      scrollSnapshot.direction,
+      scrollSnapshot.thresholds,
+      scrollSnapshot.passedLandmarks,
+    ],
+  )
+
+  const toggleable = tier.behavior === "toggleable"
+  const effectiveOpen = true
+
+  let rawRetracted = false
+  if (visualAxes.visibility === "retracted") {
+    rawRetracted = !manualRevealActive
+  } else if (visualAxes.visibility === "auto") {
+    rawRetracted = tier.behavior === "retractable" && scrollSnapshot.retracted
+  }
+
+  let rawMinimized = false
+  if (tier.edge === "bottom") {
+    if (visualAxes.visibility === "minimized") {
+      rawMinimized = !manualRevealActive
+    } else if (visualAxes.visibility === "auto") {
+      rawMinimized = tier.behavior === "minimizable" && scrollSnapshot.retracted
+    }
+  }
+
+  const retracted = rawRetracted && !effectiveLocked
+  const effectivelyHidden = !effectiveOpen || retracted
+  const minimized = !effectivelyHidden && rawMinimized && !effectiveLocked
+
+  const ownEdgeOffset = getBarEdgeOffsetToken({
+    edge: tier.edge,
+    behavior: tier.behavior,
+    open: effectiveOpen,
+    trackDensity: tier.trackDensity,
+    railMode: tier.railMode,
+    maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
+    safeArea: safeArea[tier.edge],
+  })
+
+  const mergedOffsets = useMemo<Readonly<Record<EdgeDirection, string>>>(() => {
+    const base: Record<EdgeDirection, string> = {
+      top: parentLayout?.offsets.top ?? "0px",
+      bottom: parentLayout?.offsets.bottom ?? "0px",
+      left: parentLayout?.offsets.left ?? "0px",
+      right: parentLayout?.offsets.right ?? "0px",
+    }
+    base[tier.edge] = addCssOffsetValues(base[tier.edge], ownEdgeOffset)
+    return Object.freeze(base)
+  }, [parentLayout?.offsets, tier.edge, ownEdgeOffset])
+
+  const parentSameEdgeOffset =
+    parentLayout !== null && parentLayout.offsets[tier.edge] !== "0px"
+      ? parentLayout.offsets[tier.edge]
+      : undefined
+
+  const layoutValue = useMemo<NavbarLayoutContextValue>(
+    () =>
+      Object.freeze({
+        edge: tier.edge,
+        orientation: tier.orientation,
+        popupSide: tier.popupSide,
+        behavior: tier.behavior,
+        flow: tier.flow,
+        landmark,
+        railMode: tier.railMode,
+        container,
+        isCustomScrollContainer,
+        trackDensity: tier.trackDensity,
+        maxScrollEdgeOffset: tier.maxScrollEdgeOffset,
+        safeArea,
+        barId,
+        offsets: mergedOffsets,
+        parentSameEdgeOffset,
+      }),
+    [
+      barId,
+      container,
+      isCustomScrollContainer,
+      landmark,
+      mergedOffsets,
+      parentSameEdgeOffset,
+      safeArea,
+      tier.behavior,
+      tier.edge,
+      tier.flow,
+      tier.maxScrollEdgeOffset,
+      tier.orientation,
+      tier.popupSide,
+      tier.railMode,
+      tier.trackDensity,
+    ],
+  )
+
+  const disclosureValue = useMemo<NavbarDisclosureContextValue>(
+    () => Object.freeze({ open: effectiveOpen, toggleable }),
+    [effectiveOpen, toggleable],
+  )
+
+  const revealAction = useCallback(() => {
+    scrollSnapshotRef.current.reveal()
+    setManualRevealState({
+      active: true,
+      signature: scrollSignatureRef.current,
+    })
+  }, [])
+
+  const retractAction = useCallback(() => {
+    setManualRevealState({
+      active: false,
+      signature: scrollSignatureRef.current,
+    })
+    scrollSnapshotRef.current.retract()
+  }, [])
+
+  const actionsValue = useMemo<NavbarActionsContextValue>(() => {
+    const noop = () => {}
+    return {
+      open: noop,
+      close: noop,
+      toggle: noop,
+      setOpen: noop,
+      reveal: revealAction,
+      retract: retractAction,
+      expand: revealAction,
+      minimize: retractAction,
+    }
+  }, [retractAction, revealAction])
+
+  const scrollValue = useMemo<
+    NavbarScrollContextValue<TThresholds, TLandmarks>
+  >(
+    () =>
+      Object.freeze({
+        preset: tier.preset,
+        scrolled: scrollSnapshot.scrolled,
+        retracted,
+        minimized,
+        hidden: effectivelyHidden,
+        locked: effectiveLocked,
+        direction: scrollSnapshot.direction,
+        thresholds: scrollSnapshot.thresholds,
+        landmarks: scrollSnapshot.landmarks,
+        passedLandmarks: scrollSnapshot.passedLandmarks,
+        activeLandmark: scrollSnapshot.activeLandmark,
+        chrome: visualAxes.chrome,
+        fill: visualAxes.fill,
+        border: visualAxes.border,
+        shadow: visualAxes.shadow,
+        edgeOffset: visualAxes.edgeOffset,
+        density: visualAxes.density,
+        itemDisplay: visualAxes.itemDisplay,
+        visibility: visualAxes.visibility,
+      }),
+    [
+      effectiveLocked,
+      effectivelyHidden,
+      minimized,
+      retracted,
+      scrollSnapshot,
+      tier.preset,
+      visualAxes,
+    ],
+  )
+
+  const runtimeValue = useMemo<NavbarRuntimeContextValue>(
+    () => ({
+      tierUsesGlass: tier.tierUsesGlass,
+      barLockController,
+      focusGuard,
+      setNavbarElement,
+    }),
+    [barLockController, focusGuard, setNavbarElement, tier.tierUsesGlass],
+  )
+
+  return (
+    <NavbarRuntimeContext value={runtimeValue}>
+      <NavbarLayoutContext value={layoutValue}>
+        <NavbarDisclosureContext value={disclosureValue}>
+          <NavbarActionsContext value={actionsValue}>
+            <NavbarScrollContext
+              value={scrollValue as NavbarScrollContextValue}
+            >
+              {children}
+            </NavbarScrollContext>
+          </NavbarActionsContext>
+        </NavbarDisclosureContext>
+      </NavbarLayoutContext>
+    </NavbarRuntimeContext>
+  )
+}
+
+export type NavbarState = {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly preset: BarPreset
+  readonly behavior: BarBehavior
+  readonly flow: BarFlow
+  readonly chrome: BarChrome
+  readonly fill: BarFill
+  readonly border: BarBorder
+  readonly shadow: BarShadow
+  readonly edgeOffset: BarEdgeOffset
+  readonly density: BarDensity | undefined
+  readonly itemDisplay: BarItemDisplay
+  readonly railMode: BarRailMode | undefined
+  readonly visibility: BarVisibility
+  readonly landmark: string | null
+  readonly scrolled: boolean
+  readonly retracted: boolean
+  readonly minimized: boolean
+  readonly hidden: boolean
+  readonly locked: boolean
+}
+
+const NAVBAR_CONTENT_STATE_MAPPING = {
+  edge: (value: EdgeDirection) => ({ "data-edge": value }),
+  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
+  chrome: (value: BarChrome) => ({ "data-chrome": value }),
+  fill: (value: BarFill) => ({ "data-fill": value }),
+  border: (value: BarBorder) => ({ "data-border": value }),
+  shadow: (value: BarShadow) => ({ "data-shadow": value }),
+  edgeOffset: (value: BarEdgeOffset) => ({ "data-edge-offset": value }),
+  density: (value: BarDensity | undefined) =>
+    value !== undefined ? { "data-density": value } : null,
+  itemDisplay: (value: BarItemDisplay) => ({ "data-item-display": value }),
+  railMode: (value: BarRailMode | undefined) =>
+    value !== undefined ? { "data-rail-mode": value } : null,
+  scrolled: (value: boolean) => (value ? { "data-scrolled": "" } : null),
+  retracted: (value: boolean) => (value ? { "data-retracted": "" } : null),
+  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
+  hidden: (value: boolean) => (value ? { "data-hidden": "" } : null),
+}
+
+const NAVBAR_STATE_MAPPING = {
+  ...NAVBAR_CONTENT_STATE_MAPPING,
+  preset: (value: BarPreset) => ({ "data-preset": value }),
+  behavior: (value: BarBehavior) => ({ "data-behavior": value }),
+  flow: (value: BarFlow) => ({ "data-flow": value }),
+  visibility: (value: BarVisibility) => ({ "data-visibility": value }),
+  landmark: (value: string | null) =>
+    value !== null ? { "data-landmark": value } : null,
+  locked: (value: boolean) => (value ? { "data-locked": "" } : null),
+}
+
+export type NavbarDomProps = useRender.ComponentProps<"nav", NavbarState>
+
+export type NavbarProps<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+> = NavbarConfigProps<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  TEdge,
+  TPreset,
+  TFlow,
+  TBehavior
+> &
+  Omit<
+    NavbarDomProps,
+    keyof NavbarConfigProps<
+      TBreakpoint,
+      TThresholds,
+      TLandmarks,
+      TEdge,
+      TPreset,
+      TFlow,
+      TBehavior
+    >
+  >
+
+function getNavbarTrackLayoutClasses(
+  layout: NavbarLayoutContextValue,
+  inNavbarLayout: boolean,
+): string {
+  const { edge, behavior, flow, isCustomScrollContainer, safeArea } = layout
+  const useCustomSticky = isCustomScrollContainer && inNavbarLayout
+
+  if (edge === "top") {
+    const pos =
+      behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
+    if (flow === "overlay") {
+      return `${pos} h-0 overflow-visible`
+    }
+    return safeArea.top
+      ? `${pos} h-[calc(var(--navbar-track-height)+var(--navbar-safe-area-top))]`
+      : `${pos} h-(--navbar-track-height)`
+  }
+
+  if (edge === "bottom") {
+    return useCustomSticky
+      ? "sticky bottom-0 self-end row-span-full col-start-1 w-full h-0 overflow-visible flex flex-col justify-end"
+      : "fixed inset-x-0 bottom-0 h-0 overflow-visible flex flex-col justify-end"
+  }
+
+  // Vertical edges: left / right
+  if (flow === "overlay") {
+    if (edge === "left") {
+      return useCustomSticky
+        ? "sticky top-0 self-start row-span-full col-start-1 h-full w-0 overflow-visible flex items-center"
+        : "fixed inset-y-0 left-0 w-0 overflow-visible flex items-center"
+    }
+    return useCustomSticky
+      ? "sticky top-0 self-start row-span-full col-start-1 justify-self-end h-full w-0 overflow-visible flex items-center justify-end"
+      : "fixed inset-y-0 right-0 w-0 overflow-visible flex items-center justify-end"
+  }
+
+  // Vertical inline rail
+  const heightClass = isCustomScrollContainer ? "h-full" : "h-dvh"
+  const pos =
+    behavior === "static"
+      ? "relative self-stretch"
+      : `sticky top-0 self-start ${heightClass}`
+  const placement = edge === "right" ? "col-start-2 row-start-1" : ""
+  const widthClass = safeArea[edge]
+    ? `w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-${edge}))]`
+    : "w-(--navbar-track-width)"
+
+  return `${placement} ${pos} ${widthClass}`.trim()
+}
+
+function NavbarLandmarkShell({
+  id,
+  className,
+  style,
+  render,
+  ref,
+  onPointerDownCapture,
+  onKeyDownCapture,
+  onFocus,
+  onBlur,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  children,
+  ...props
+}: NavbarDomProps) {
+  const layout = useNavbarLayout()
+  const scroll = useNavbarScroll()
+  const runtime = useNavbarRuntime()
+  const inNavbarLayout = use(NavbarLayoutScopeContext)
+  const { focusGuard } = runtime
+  const { clearFocusWithin } = focusGuard
+
+  if (isDevEnvironment() && layout.landmark === "navigation") {
+    if (
+      (ariaLabel === undefined || ariaLabel.trim().length === 0) &&
+      (ariaLabelledBy === undefined || ariaLabelledBy.trim().length === 0)
+    ) {
+      warnMissingNavigationLandmarkName()
+    } else if (ariaLabel !== undefined) {
+      warnRedundantNavigationLabel("Navbar", ariaLabel)
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      clearFocusWithin()
+    }
+  }, [clearFocusWithin])
+
+  const handlePointerDownCapture = useCallback(
+    (event: PointerEvent<HTMLElement>) => {
+      focusGuard.onPointerDownCapture()
+      onPointerDownCapture?.(event)
+    },
+    [focusGuard, onPointerDownCapture],
+  )
+
+  const handleKeyDownCapture = useCallback(
+    (event: KeyboardEvent<HTMLElement>) => {
+      focusGuard.onKeyDownCapture()
+      onKeyDownCapture?.(event)
+    },
+    [focusGuard, onKeyDownCapture],
+  )
+
+  const handleFocus = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      focusGuard.onFocus(event)
+      onFocus?.(event)
+    },
+    [focusGuard, onFocus],
+  )
+
+  const handleBlur = useCallback(
+    (event: FocusEvent<HTMLElement>) => {
+      focusGuard.onBlur(event)
+      onBlur?.(event)
+    },
+    [focusGuard, onBlur],
+  )
+
+  const state = useMemo<NavbarState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      preset: scroll.preset,
+      behavior: layout.behavior,
+      flow: layout.flow,
+      chrome: scroll.chrome,
+      fill: scroll.fill,
+      border: scroll.border,
+      shadow: scroll.shadow,
+      edgeOffset: scroll.edgeOffset,
+      density: scroll.density,
+      itemDisplay: scroll.itemDisplay,
+      railMode: layout.railMode,
+      visibility: scroll.visibility,
+      landmark: scroll.activeLandmark,
+      scrolled: scroll.scrolled,
+      retracted: scroll.retracted,
+      minimized: scroll.minimized,
+      hidden: scroll.hidden,
+      locked: scroll.locked,
+    }),
+    [layout, scroll],
+  )
+
+  const mergedStyle = useMemo<CSSProperties>(
+    () => ({
+      ...getNavbarTrackTokenStyle(layout),
+      ...style,
+    }),
+    [layout, style],
+  )
+
+  const defaultTagName: "nav" | "header" | "div" =
+    layout.landmark === "navigation"
+      ? "nav"
+      : layout.landmark === "banner"
+        ? "header"
+        : "div"
+
+  const refs =
+    ref !== undefined
+      ? [runtime.setNavbarElement, ref]
+      : runtime.setNavbarElement
+
+  // Outer landmark track stays free of transform, backdrop-filter, will-change,
+  // contain, and `hidden` so inline track dimensions keep 0 CLS and nested
+  // Base UI portals never suffer containing-block or Backdrop Root bugs.
+  return useRender<NavbarState, HTMLElement>({
+    defaultTagName,
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_STATE_MAPPING,
+    props: {
+      id: id ?? layout.barId,
+      "data-slot": "navbar",
+      inert: scroll.hidden ? true : undefined,
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+      className: cn(
+        "group/navbar pointer-events-none z-40",
+        getNavbarTrackLayoutClasses(layout, inNavbarLayout),
+        NAVBAR_BASE_TOKEN_CLASSES,
+        NAVBAR_DENSITY_TOKEN_CLASSES,
+        NAVBAR_ITEM_DISPLAY_CLASSES,
+        className,
+      ),
+      style: mergedStyle,
+      ...props,
+      onPointerDownCapture: handlePointerDownCapture,
+      onKeyDownCapture: handleKeyDownCapture,
+      onFocus: handleFocus,
+      onBlur: handleBlur,
+      children: (
+        <BarRetractionLockContext value={runtime.barLockController}>
+          {children}
+        </BarRetractionLockContext>
+      ),
+    },
+  })
+}
+
+/**
+ * Outer 4-edge navigation bar landmark track (`z-40`, `pointer-events-none`,
+ * free of `transform`/`backdrop-filter`/`will-change`/`contain`). Automatically
+ * wraps itself in `<NavbarProvider>` when rendered standalone and provides
+ * `BarRetractionLockContext` exclusively to its own subtree.
+ */
+export function Navbar<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+>({
+  edge,
+  preset,
+  behavior,
+  flow,
+  chrome,
+  fill,
+  border,
+  shadow,
+  edgeOffset,
+  density,
+  itemDisplay,
+  visibility,
+  railMode,
+  scrollBehavior,
+  keyboardBehavior,
+  landmark,
+  container,
+  scrollThreshold,
+  thresholds,
+  landmarks,
+  trackDirection,
+  directionDeadband,
+  retract,
+  retractionLocked,
+  range,
+  scrollCssVars,
+  onScrollProgress,
+  safeArea,
+  ...domProps
+}: NavbarProps<
+  TBreakpoint,
+  TThresholds,
+  TLandmarks,
+  TEdge,
+  TPreset,
+  TFlow,
+  TBehavior
+>) {
+  const existingLayout = use(NavbarLayoutContext)
+  const configProps = {
+    edge,
+    preset,
+    behavior,
+    flow,
+    chrome,
+    fill,
+    border,
+    shadow,
+    edgeOffset,
+    density,
+    itemDisplay,
+    visibility,
+    railMode,
+    scrollBehavior,
+    keyboardBehavior,
+    landmark,
+    container,
+    scrollThreshold,
+    thresholds,
+    landmarks,
+    trackDirection,
+    directionDeadband,
+    retract,
+    retractionLocked,
+    range,
+    scrollCssVars,
+    onScrollProgress,
+    safeArea,
+  }
+
+  if (existingLayout !== null) {
+    if (isDevEnvironment()) {
+      const ignored = Object.entries(configProps)
+        .filter(([, value]) => value !== undefined)
+        .map(([name]) => name)
+      warnIgnoredNestedConfigProps(ignored)
+    }
+    return <NavbarLandmarkShell {...domProps} />
+  }
+
+  return (
+    <NavbarProvider
+      {...(configProps as unknown as NavbarProviderProps<
+        string,
+        string,
+        string,
+        BarBreakpointValue<EdgeDirection, string>,
+        BarBreakpointValue<BarPreset, string>,
+        BarBreakpointValue<BarFlow, string>,
+        BarBreakpointValue<BarBehavior, string>
+      >)}
+    >
+      <NavbarLandmarkShell {...domProps} />
+    </NavbarProvider>
+  )
+}
+
+export type NavbarContentState = {
+  readonly edge: EdgeDirection
+  readonly orientation: BarOrientation
+  readonly chrome: BarChrome
+  readonly fill: BarFill
+  readonly border: BarBorder
+  readonly shadow: BarShadow
+  readonly edgeOffset: BarEdgeOffset
+  readonly density: BarDensity | undefined
+  readonly itemDisplay: BarItemDisplay
+  readonly railMode: BarRailMode | undefined
+  readonly scrolled: boolean
+  readonly retracted: boolean
+  readonly minimized: boolean
+  readonly hidden: boolean
+}
+
+export type NavbarContentProps = useRender.ComponentProps<
+  "div",
+  NavbarContentState
+>
+
+function getNavbarContentTransformClass(
+  edge: EdgeDirection,
+  flow: BarFlow,
+  chrome: BarChrome,
+  safeArea: Readonly<Record<EdgeDirection, boolean>>,
+  isOffscreen: boolean,
+): string {
+  if (edge === "top") {
+    if (isOffscreen) {
+      return "[transform:translate3d(0,calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-top,0px)-1rem),0)]"
+    }
+    if (safeArea.top && chrome === "pill") {
+      return "[transform:translate3d(0,max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-top,0px)),0)]"
+    }
+    return "[transform:translate3d(0,var(--navbar-edge-offset,0px),0)]"
+  }
+
+  if (edge === "bottom") {
+    if (isOffscreen) {
+      return "[transform:translate3d(0,calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-bottom,0px)+1rem),0)]"
+    }
+    if (safeArea.bottom && chrome === "pill") {
+      return "[transform:translate3d(0,calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-bottom,0px))),0)]"
+    }
+    return "[transform:translate3d(0,calc(-1*var(--navbar-edge-offset,0px)),0)]"
+  }
+
+  if (flow === "inline") {
+    return "[transform:translate3d(0,0,0)]"
+  }
+
+  if (edge === "left") {
+    if (isOffscreen) {
+      return "[transform:translate3d(calc(-100%-var(--navbar-edge-offset,0px)-var(--navbar-safe-area-left,0px)-1rem),0,0)]"
+    }
+    if (safeArea.left && chrome === "pill") {
+      return "[transform:translate3d(max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-left,0px)),0,0)]"
+    }
+    return "[transform:translate3d(var(--navbar-edge-offset,0px),0,0)]"
+  }
+
+  // right overlay
+  if (isOffscreen) {
+    return "[transform:translate3d(calc(100%+var(--navbar-edge-offset,0px)+var(--navbar-safe-area-right,0px)+1rem),0,0)]"
+  }
+  if (safeArea.right && chrome === "pill") {
+    return "[transform:translate3d(calc(-1*max(var(--navbar-edge-offset,0px),var(--navbar-safe-area-right,0px))),0,0)]"
+  }
+  return "[transform:translate3d(calc(-1*var(--navbar-edge-offset,0px)),0,0)]"
+}
+
+/**
+ * Inner morphing navigation bar shell (`isolation: isolate`,
+ * `pointer-events-auto` when visible) with double-layer `aria-hidden`
+ * backdrop, orientation-scoped CSS transitions, 4-edge safe-area padding,
+ * and Safari 26 post-transition `hidden` lifecycle.
+ */
+export function NavbarContent({
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarContentProps) {
+  const layout = useNavbarLayout()
+  const scroll = useNavbarScroll()
+  const runtime = useNavbarRuntime()
+
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const setContentElement = useCallback((el: HTMLDivElement | null) => {
+    contentRef.current = el
+  }, [])
+
+  const hiding = useBarHidingLifecycle({
+    hidden: scroll.hidden,
+    elementRef: contentRef,
+  })
+
+  const state = useMemo<NavbarContentState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      chrome: scroll.chrome,
+      fill: scroll.fill,
+      border: scroll.border,
+      shadow: scroll.shadow,
+      edgeOffset: scroll.edgeOffset,
+      density: scroll.density,
+      itemDisplay: scroll.itemDisplay,
+      railMode: layout.railMode,
+      scrolled: scroll.scrolled,
+      retracted: scroll.retracted,
+      minimized: scroll.minimized,
+      hidden: scroll.hidden,
+    }),
+    [layout, scroll],
+  )
+
+  const mergedStyle = useMemo<NavbarTokenStyle>(
+    () => ({
+      "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
+      ...style,
+    }),
+    [scroll.edgeOffset, style],
+  )
+
+  let radiusClass = "rounded-none"
+  if (scroll.chrome === "pill") {
+    radiusClass = "rounded-(--navbar-pill-radius)"
+  } else if (scroll.chrome === "contained" && scroll.edgeOffset !== "none") {
+    radiusClass = "rounded-xl"
+  }
+
+  const isHorizontal = layout.orientation === "horizontal"
+  const isOffscreen =
+    scroll.hidden || hiding.startingStyle || hiding.endingStyle
+
+  let geometryClass: string
+  if (isHorizontal) {
+    const safeHeightClass =
+      layout.edge === "top" && layout.safeArea.top && scroll.chrome !== "pill"
+        ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-top,0px))] pt-(--navbar-safe-area-top)"
+        : layout.edge === "bottom" &&
+            layout.safeArea.bottom &&
+            scroll.chrome !== "pill"
+          ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-bottom,0px))] pb-(--navbar-safe-area-bottom)"
+          : "h-(--navbar-bar-height)"
+
+    const horizontalSafePadding =
+      scroll.chrome === "full" &&
+      (layout.safeArea.left || layout.safeArea.right)
+        ? "ps-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pe-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
+        : "px-(--navbar-px,calc(var(--spacing)*4))"
+
+    geometryClass = cn(
+      "mx-auto flex w-full items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
+      HORIZONTAL_CHROME_WIDTH_CLASS[scroll.chrome],
+      safeHeightClass,
+      horizontalSafePadding,
+    )
+  } else {
+    const railAlignClass =
+      layout.railMode === "expanded" ? "items-stretch" : "items-center"
+    const verticalSizingClass =
+      scroll.chrome === "pill"
+        ? "w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
+        : layout.edge === "left" && layout.safeArea.left
+          ? "h-full w-full ps-(--navbar-safe-area-left) py-3 px-2"
+          : layout.edge === "right" && layout.safeArea.right
+            ? "h-full w-full pe-(--navbar-safe-area-right) py-3 px-2"
+            : "h-full w-full py-3 px-2"
+
+    geometryClass = cn(
+      "flex flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
+      railAlignClass,
+      verticalSizingClass,
+    )
+  }
+
+  const transitionClass = isHorizontal
+    ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
+    : "motion-safe:transition-[width,max-height,border-radius,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
+
+  const transformClass = getNavbarContentTransformClass(
+    layout.edge,
+    layout.flow,
+    scroll.chrome,
+    layout.safeArea,
+    isOffscreen,
+  )
+
+  const backdrop = getBarBackdropClasses({
+    edge: layout.edge,
+    chrome: scroll.chrome,
+    fill: scroll.fill,
+    border: scroll.border,
+    shadow: scroll.shadow,
+    tierUsesGlass: runtime.tierUsesGlass,
+    radiusClass,
+  })
+
+  const refs = ref !== undefined ? [setContentElement, ref] : setContentElement
+
+  return useRender<NavbarContentState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref: refs,
+    state,
+    stateAttributesMapping: NAVBAR_CONTENT_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-content",
+      hidden: hiding.domHidden || undefined,
+      ...(hiding.startingStyle ? { "data-starting-style": "" } : {}),
+      ...(hiding.endingStyle ? { "data-ending-style": "" } : {}),
+      className: cn(
+        "relative isolate",
+        scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
+        geometryClass,
+        radiusClass,
+        transformClass,
+        transitionClass,
+        className,
+      ),
+      style: mergedStyle,
+      ...props,
+      children: (
+        <NavbarContentScopeContext value={true}>
+          <div
+            data-slot="navbar-backdrop"
+            aria-hidden="true"
+            className={backdrop.backdropClassName}
+          />
+          {backdrop.hasFrameDecoration ? (
+            <div aria-hidden="true" className={backdrop.frameClassName} />
+          ) : null}
+          {children}
+        </NavbarContentScopeContext>
+      ),
+    },
+  })
+}

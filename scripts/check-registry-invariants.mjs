@@ -497,6 +497,12 @@ const ADR_0010_HEADER_INDICATOR_FILES = new Set([
   "registry/base/ui/navigation/responsive-header.tsx",
   "registry/base/ui/navigation/responsive-header-core.tsx",
   "registry/base/lib/navigation/responsive-header-engine.ts",
+  "registry/base/ui/navigation/navbar.tsx",
+  "registry/base/ui/navigation/navbar-core.tsx",
+  "registry/base/ui/navigation/navbar-parts.tsx",
+  "registry/base/lib/navigation/bar-axis-engine.ts",
+  "registry/base/lib/navigation/bar-backdrop.ts",
+  "registry/base/lib/navigation/bar-hiding.ts",
   "registry/base/lib/navigation/nav-indicator-engine.ts",
 ])
 

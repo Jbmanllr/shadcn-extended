@@ -1,0 +1,56 @@
+{
+  "name": "navbar",
+  "type": "registry:ui",
+  "title": "Navbar",
+  "description": "Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
+    "Jbmanllr/shadcn-extended/use-scroll-state",
+    "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+    "Jbmanllr/shadcn-extended/use-nav-indicator"
+  ],
+  "files": [
+    {
+      "path": "registry/base/lib/navigation/bar-axis-engine.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-axis-engine.ts"
+    },
+    {
+      "path": "registry/base/lib/navigation/bar-backdrop.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-backdrop.ts"
+    },
+    {
+      "path": "registry/base/lib/navigation/bar-hiding.ts",
+      "type": "registry:lib",
+      "target": "@lib/bar-hiding.ts"
+    },
+    {
+      "path": "registry/base/hooks/use-bar-focus-guard.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/base/ui/navigation/navbar-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/navigation/navbar-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-parts.tsx"
+    },
+    {
+      "path": "registry/base/ui/navigation/navbar.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar.tsx"
+    }
+  ],
+  "categories": ["responsive", "navigation", "navbar"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
+  "meta": {
+    "base": "base",
+    "tier": 3
+  }
+}

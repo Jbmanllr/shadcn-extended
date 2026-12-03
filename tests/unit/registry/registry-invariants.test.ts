@@ -1376,6 +1376,18 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     ).toHaveLength(1)
     expect(
       validateHeaderAndIndicatorCssInvariants(
+        'export const BAD = "transition-all scaleY(0.8)"',
+        "registry/base/ui/navigation/navbar-core.tsx",
+      ),
+    ).toHaveLength(2)
+    expect(
+      validateHeaderAndIndicatorCssInvariants(
+        'export const BAD = "scaleX(1.1)"',
+        "registry/base/lib/navigation/bar-backdrop.ts",
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateHeaderAndIndicatorCssInvariants(
         'export const OK = "transition-all scaleX(1)"',
         "registry/base/ui/overlays/responsive-dialog.tsx",
       ),
@@ -1520,6 +1532,73 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       expect(
         errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
         `Expected ${itemName} isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+  })
+
+  it("enforces Tier 3 capability isolation on navbar (forbidding overlays, menus, sidebar, input-capability, and icon libraries)", () => {
+    const assembled = assembleRegistryObject()
+    const itemsByName = new Map(
+      assembled.items.map((item) => [String(item.name), item]),
+    )
+    const navbarGraph = resolveTransitiveRegistryGraph(
+      "navbar",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(navbarGraph.found).toBe(true)
+    for (const forbidden of [
+      "drawer",
+      "sheet",
+      "sidebar",
+      "navigation-menu",
+      "accordion",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "responsive-navigation-menu",
+      "use-input-capability",
+    ]) {
+      expect(navbarGraph.registryDependencies.has(forbidden)).toBe(false)
+    }
+
+    const poisonedNavbar = [
+      {
+        name: "navbar",
+        type: "registry:ui",
+        dependencies: ["lucide-react", "vaul", "motion"],
+        registryDependencies: [
+          "drawer",
+          "sheet",
+          "sidebar",
+          "navigation-menu",
+          "accordion",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/responsive-action-sheet",
+          "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+          "Jbmanllr/shadcn-extended/use-input-capability",
+        ],
+        files: [],
+      },
+    ]
+
+    const errors = validateCapabilityIsolation(poisonedNavbar)
+    for (const forbidden of [
+      "drawer",
+      "sheet",
+      "sidebar",
+      "navigation-menu",
+      "accordion",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "responsive-navigation-menu",
+      "use-input-capability",
+      "lucide-react",
+      "vaul",
+      "motion",
+    ]) {
+      expect(
+        errors.some((e) => e.includes("navbar") && e.includes(forbidden)),
+        `Expected navbar isolation error for "${forbidden}"`,
       ).toBe(true)
     }
   })

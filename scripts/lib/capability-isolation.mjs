@@ -157,6 +157,23 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  navbar: {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "sidebar",
+      "navigation-menu",
+      "accordion",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "responsive-navigation-menu",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "responsive-header": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",

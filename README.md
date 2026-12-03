@@ -50,6 +50,7 @@ pnpm dev
 - [ResponsiveMenubar](./docs/components/responsive-menubar.md) (`responsive-menubar`)
 - [ResponsiveActionBar](./docs/components/responsive-action-bar.md) (`responsive-action-bar`)
 - [ResponsiveInspector](./docs/components/responsive-inspector.md) (`responsive-inspector`)
+- [Navbar](./docs/components/navbar.md) (`navbar`, `bar-retraction-lock-context`, `use-scroll-state`, `use-nav-indicator`, `use-virtual-keyboard`)
 - [ResponsiveHeader, useScrollState & useNavIndicator](./docs/components/responsive-header.md) (`responsive-header`, `responsive-header-demo`, `use-scroll-state`, `use-nav-indicator`, `header-retraction-lock-context`)
 
 ### Public Hooks (6 hooks)
@@ -66,7 +67,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0011](./docs/adr/0011-facet-filter-and-header-architectural-normalization.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0012](./docs/adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md))
 
 ## Verification
 
