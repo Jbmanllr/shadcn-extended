@@ -17,9 +17,47 @@ const REPO_ROOT = path.resolve(
   "..",
 )
 const SCRIPT_PATH = path.join(REPO_ROOT, "scripts", "with-heavy-lock.mjs")
+const PRE_PUSH_HOOK_PATH = path.join(REPO_ROOT, ".githooks", "pre-push")
+
+const GIT_REPO_ENV_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+] as const
 
 const createdTempDirs: string[] = []
 const createdLockFiles: string[] = []
+
+function createCleanGitEnv(
+  overrides: NodeJS.ProcessEnv = {},
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  for (const key of GIT_REPO_ENV_VARS) {
+    delete env[key]
+  }
+  return { ...env, ...overrides }
+}
+
+function runGit(args: readonly string[], cwd: string): void {
+  execFileSync("git", args, {
+    cwd,
+    env: createCleanGitEnv(),
+  })
+}
+
+function initTempGitRepo(repoDir: string): void {
+  fs.mkdirSync(repoDir, { recursive: true })
+  runGit(["init", "-b", "main"], repoDir)
+  runGit(["config", "user.email", "test@example.com"], repoDir)
+  runGit(["config", "user.name", "Test User"], repoDir)
+  fs.writeFileSync(path.join(repoDir, "README.md"), "hello\n", "utf8")
+  runGit(["add", "README.md"], repoDir)
+  runGit(["commit", "-m", "init"], repoDir)
+}
 
 function makeTempDir(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
@@ -113,29 +151,104 @@ describe("with-heavy-lock", () => {
     const baseDir = makeTempDir("heavy-lock-git-")
     const mainRepo = path.join(baseDir, "main")
     const worktreeDir = path.join(baseDir, "wt")
-    fs.mkdirSync(mainRepo)
 
-    execFileSync("git", ["init", "-b", "main"], { cwd: mainRepo })
-    execFileSync("git", ["config", "user.email", "test@example.com"], {
-      cwd: mainRepo,
-    })
-    execFileSync("git", ["config", "user.name", "Test User"], {
-      cwd: mainRepo,
-    })
-    fs.writeFileSync(path.join(mainRepo, "README.md"), "hello\n", "utf8")
-    execFileSync("git", ["add", "README.md"], { cwd: mainRepo })
-    execFileSync("git", ["commit", "-m", "init"], { cwd: mainRepo })
-    execFileSync(
-      "git",
-      ["worktree", "add", "-b", "feature", worktreeDir, "main"],
-      { cwd: mainRepo },
-    )
+    initTempGitRepo(mainRepo)
+    runGit(["worktree", "add", "-b", "feature", worktreeDir, "main"], mainRepo)
 
     const mainLock = resolveLockFilePath(mainRepo)
     const worktreeLock = resolveLockFilePath(worktreeDir)
 
     expect(mainLock).toBe(worktreeLock)
     expect(path.dirname(mainLock)).toBe(os.tmpdir())
+  })
+
+  it("ignores inherited GIT_* repository variables when resolving lockfile paths for another cwd", () => {
+    const baseDir = makeTempDir("heavy-lock-git-env-")
+    const hostRepo = path.join(baseDir, "host")
+    const otherRepo = path.join(baseDir, "other")
+    const otherWorktree = path.join(baseDir, "other-wt")
+    const nonGitDir = path.join(baseDir, "non-git")
+
+    initTempGitRepo(hostRepo)
+    initTempGitRepo(otherRepo)
+    runGit(
+      ["worktree", "add", "-b", "feature", otherWorktree, "main"],
+      otherRepo,
+    )
+    fs.mkdirSync(nonGitDir, { recursive: true })
+
+    const hostGitDir = path.join(hostRepo, ".git")
+    const previousEnv = new Map<string, string | undefined>()
+    for (const key of GIT_REPO_ENV_VARS) {
+      previousEnv.set(key, process.env[key])
+    }
+
+    try {
+      process.env.GIT_DIR = hostGitDir
+      process.env.GIT_COMMON_DIR = hostGitDir
+      process.env.GIT_WORK_TREE = hostRepo
+      process.env.GIT_INDEX_FILE = path.join(hostGitDir, "index")
+
+      const hostLock = resolveLockFilePath(hostRepo)
+      const otherLock = resolveLockFilePath(otherRepo)
+      const otherWorktreeLock = resolveLockFilePath(otherWorktree)
+      const nonGitLock = resolveLockFilePath(nonGitDir)
+
+      expect(otherLock).toBe(otherWorktreeLock)
+      expect(otherLock).not.toBe(hostLock)
+      expect(nonGitLock).not.toBe(hostLock)
+    } finally {
+      for (const [key, value] of previousEnv) {
+        if (value === undefined) {
+          delete process.env[key]
+        } else {
+          process.env[key] = value
+        }
+      }
+    }
+  })
+
+  it("unsets inherited GIT_* repository variables in .githooks/pre-push before running pnpm check:t1", () => {
+    const stubBinDir = makeTempDir("pre-push-stub-bin-")
+    const stubPnpmPath = path.join(stubBinDir, "pnpm")
+    const resultFile = path.join(stubBinDir, "result.json")
+
+    fs.writeFileSync(
+      stubPnpmPath,
+      [
+        `#!${process.execPath}`,
+        'const fs = require("node:fs");',
+        `const keys = ${JSON.stringify(GIT_REPO_ENV_VARS)};`,
+        "const gitEnv = Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]));",
+        `fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ args: process.argv.slice(2), gitEnv }), "utf8");`,
+      ].join("\n"),
+      { mode: 0o755 },
+    )
+
+    execFileSync("bash", [PRE_PUSH_HOOK_PATH], {
+      cwd: REPO_ROOT,
+      input:
+        "refs/heads/test 1111111111111111111111111111111111111111 refs/heads/test 0000000000000000000000000000000000000000\n",
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: `${stubBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
+        GIT_DIR: "/tmp/leaked-host/.git/worktrees/subagent",
+        GIT_WORK_TREE: "/tmp/leaked-host",
+        GIT_COMMON_DIR: "/tmp/leaked-host/.git",
+        GIT_INDEX_FILE: "/tmp/leaked-host/.git/index",
+        GIT_OBJECT_DIRECTORY: "/tmp/leaked-host/.git/objects",
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/leaked-host/.git/alt",
+        GIT_PREFIX: "nested/",
+      },
+    })
+
+    const captured: unknown = JSON.parse(fs.readFileSync(resultFile, "utf8"))
+
+    expect(captured).toEqual({
+      args: ["check:t1"],
+      gitEnv: Object.fromEntries(GIT_REPO_ENV_VARS.map((key) => [key, null])),
+    })
   })
 
   it("executes commands normally and propagates exact exit codes", async () => {
