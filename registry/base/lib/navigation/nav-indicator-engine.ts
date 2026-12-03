@@ -87,7 +87,7 @@ export const IDLE_NAV_INDICATOR_STATE: NavIndicatorState = Object.freeze({
 })
 
 export const DEFAULT_NAV_INDICATOR_ITEM_SELECTOR =
-  '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="responsive-header-nav-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])'
+  '[data-slot="navigation-menu-trigger"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navigation-menu-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="navbar-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), [data-slot="responsive-header-nav-link"]:not([disabled]):not([data-disabled]):not([aria-disabled="true"]), a[href]:not([data-disabled]):not([aria-disabled="true"]), button:not([disabled]):not([data-disabled]):not([aria-disabled="true"])'
 
 export const DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR =
   '[data-active]:not([data-active="false"]), [aria-current]:not([aria-current="false"])'
@@ -117,15 +117,15 @@ const ATTR_INSTANT = "data-indicator-instant"
  * (never `scaleX`/`scaleY`) for uniform LTR/RTL geometry and crisp border radius.
  */
 export const NAV_INDICATOR_PSEUDO_CLASS =
-  "relative isolate before:pointer-events-none before:absolute before:top-0 before:left-0 before:-z-1 before:h-(--nav-indicator-h,0px) before:w-(--nav-indicator-w,0px) before:rounded-lg before:bg-muted before:opacity-0 before:content-[''] before:[transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:before:transition-[transform,width,height,opacity] motion-safe:before:duration-200 motion-safe:before:ease-out data-[indicator-visible]:before:opacity-100 motion-safe:data-[indicator-instant]:before:transition-opacity motion-reduce:before:transition-none"
+  "relative isolate before:pointer-events-none before:absolute before:top-0 before:left-0 before:-z-1 before:h-(--nav-indicator-h,0px) before:w-(--nav-indicator-w,0px) before:rounded-lg before:bg-muted before:opacity-0 before:content-[''] before:[transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:before:transition-[transform,width,height,opacity] motion-safe:before:duration-200 motion-safe:before:ease-out data-[indicator-visible]:before:opacity-100 motion-safe:data-[indicator-instant]:before:transition-opacity motion-reduce:before:transition-none forced-colors:before:border forced-colors:before:border-[Highlight]"
 
 /**
  * Shared Tailwind v4 element classes for custom Nav Indicator elements
- * (such as `<ResponsiveHeaderNavIndicator>`), mirroring
+ * (such as `<NavbarIndicator>` / `<ResponsiveHeaderNavIndicator>`), mirroring
  * `NAV_INDICATOR_PSEUDO_CLASS` geometry, transform, and scoped transitions.
  */
 export const NAV_INDICATOR_ELEMENT_CLASS =
-  "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-[transform,width,height,opacity] motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none"
+  "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-[transform,width,height,opacity] motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none forced-colors:border forced-colors:border-[Highlight]"
 
 /**
  * Scoped hover/focus/popup-open background reset for top-level navigation
@@ -134,7 +134,7 @@ export const NAV_INDICATOR_ELEMENT_CLASS =
  * unaffected.
  */
 export const NAV_INDICATOR_TRIGGER_RESET_CLASS =
-  "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:focus:bg-transparent"
+  "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=navbar-link]:hover:bg-transparent **:data-[slot=navbar-link]:focus:bg-transparent **:data-[slot=navbar-link]:data-active:hover:bg-transparent **:data-[slot=navbar-link]:data-active:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:focus:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:hover:bg-transparent **:data-[slot=responsive-header-nav-link]:data-active:focus:bg-transparent"
 
 /**
  * Measures an item's subpixel bounding box relative to `container`'s
@@ -639,11 +639,21 @@ export function createNavIndicatorController(
     })
   }
 
+  function handleListScroll(): void {
+    if (destroyed || !state.visible) {
+      return
+    }
+    evaluate(true, true)
+  }
+
   listElement.addEventListener("pointerover", handlePointerOver)
   listElement.addEventListener("pointerleave", handlePointerLeave)
   listElement.addEventListener("pointercancel", clearPointerItem)
   listElement.addEventListener("focusin", handleFocusIn)
   listElement.addEventListener("focusout", handleFocusOut)
+  if (measureElement !== listElement) {
+    listElement.addEventListener("scroll", handleListScroll, { passive: true })
+  }
 
   if (typeof document !== "undefined") {
     const activeEl = document.activeElement
@@ -712,6 +722,9 @@ export function createNavIndicatorController(
       listElement.removeEventListener("pointercancel", clearPointerItem)
       listElement.removeEventListener("focusin", handleFocusIn)
       listElement.removeEventListener("focusout", handleFocusOut)
+      if (measureElement !== listElement) {
+        listElement.removeEventListener("scroll", handleListScroll)
+      }
 
       resizeObserver?.disconnect()
       mutationObserver?.disconnect()

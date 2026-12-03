@@ -598,4 +598,144 @@ describe("keyboard-shortcut-store", () => {
     expect(linuxCtrlK).toHaveBeenCalledTimes(3)
     unsubLinux()
   })
+
+  it("falls through stacked Escape subscribers in LIFO order strictly when preventDefault is false and event.defaultPrevented remains false", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const calls: string[] = []
+    let topConsumes = false
+    let middleConsumes = false
+
+    const uFloor = subscribeCommandShortcut(
+      "escape",
+      (event) => {
+        calls.push("floor")
+        event.preventDefault()
+      },
+      { preventDefault: false },
+    )
+    const uBottom = subscribeCommandShortcut(
+      "escape",
+      (event) => {
+        calls.push("bottom")
+        event.preventDefault()
+      },
+      { preventDefault: false },
+    )
+    const uMiddle = subscribeCommandShortcut(
+      "escape",
+      (event) => {
+        calls.push("middle")
+        if (middleConsumes) {
+          event.preventDefault()
+        }
+      },
+      { preventDefault: false },
+    )
+    const uTop = subscribeCommandShortcut(
+      "escape",
+      (event) => {
+        calls.push("top")
+        if (topConsumes) {
+          event.preventDefault()
+        }
+      },
+      { preventDefault: false },
+    )
+
+    try {
+      // Top and middle decline (leave defaultPrevented === false) -> falls through LIFO to bottom, stops before floor.
+      const res1 = fake.dispatchKeyDown({ key: "Escape" })
+      expect(calls).toEqual(["top", "middle", "bottom"])
+      expect(res1.getDefaultPrevented()).toBe(true)
+
+      // Middle consumes -> stops before bottom and floor.
+      calls.length = 0
+      middleConsumes = true
+      const res2 = fake.dispatchKeyDown({ key: "Escape" })
+      expect(calls).toEqual(["top", "middle"])
+      expect(res2.getDefaultPrevented()).toBe(true)
+
+      // Top consumes -> only top runs.
+      calls.length = 0
+      topConsumes = true
+      const res3 = fake.dispatchKeyDown({ key: "Escape" })
+      expect(calls).toEqual(["top"])
+      expect(res3.getDefaultPrevented()).toBe(true)
+    } finally {
+      uTop()
+      uMiddle()
+      uBottom()
+      uFloor()
+    }
+    expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("preserves single-dispatch LIFO behavior for preventDefault: true shortcuts (including ResponsiveCommand mod+k) and non-Escape shortcuts", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const calls: string[] = []
+
+    // Stacked preventDefault: true Escape stops at top subscriber without falling through.
+    const uEscLower = subscribeCommandShortcut(
+      "escape",
+      () => {
+        calls.push("esc-lower")
+      },
+      { preventDefault: false },
+    )
+    const uEscUpper = subscribeCommandShortcut(
+      "escape",
+      () => {
+        calls.push("esc-upper")
+      },
+      { preventDefault: true },
+    )
+    const escRes = fake.dispatchKeyDown({ key: "Escape" })
+    expect(calls).toEqual(["esc-upper"])
+    expect(escRes.getDefaultPrevented()).toBe(true)
+    uEscUpper()
+    uEscLower()
+
+    // Stacked mod+k command shortcuts (e.g. ResponsiveCommand) preserve single-dispatch under default preventDefault: true.
+    calls.length = 0
+    const uCmdLower = subscribeCommandShortcut("mod+k", () => {
+      calls.push("cmd-lower")
+    })
+    const uCmdUpper = subscribeCommandShortcut("mod+k", () => {
+      calls.push("cmd-upper")
+    })
+    const cmdRes = fake.dispatchKeyDown({ key: "k", metaKey: true })
+    expect(calls).toEqual(["cmd-upper"])
+    expect(cmdRes.getDefaultPrevented()).toBe(true)
+    uCmdUpper()
+    uCmdLower()
+
+    // Non-Escape shortcut with preventDefault: false still single-dispatches (no fallthrough outside Escape).
+    calls.length = 0
+    const uSlashLower = subscribeCommandShortcut(
+      "/",
+      () => {
+        calls.push("slash-lower")
+      },
+      { preventDefault: false },
+    )
+    const uSlashUpper = subscribeCommandShortcut(
+      "/",
+      () => {
+        calls.push("slash-upper")
+      },
+      { preventDefault: false },
+    )
+    const slashRes = fake.dispatchKeyDown({ key: "/", code: "Slash" })
+    expect(calls).toEqual(["slash-upper"])
+    expect(slashRes.getDefaultPrevented()).toBe(false)
+    uSlashUpper()
+    uSlashLower()
+    expect(fake.activeListenerCount).toBe(0)
+  })
 })

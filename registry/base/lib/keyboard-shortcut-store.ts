@@ -362,9 +362,13 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       }
       if (entry.preventDefault) {
         event.preventDefault()
+        entry.handler(event)
+        return
       }
       entry.handler(event)
-      return
+      if (normalized !== "escape" || event.defaultPrevented) {
+        return
+      }
     }
   }
 }
