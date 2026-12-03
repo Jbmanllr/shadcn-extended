@@ -13,6 +13,9 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type KeyboardEvent,
+  type MouseEvent,
+  type PointerEvent,
   type ReactNode,
   type Ref,
 } from "react"
@@ -28,6 +31,9 @@ import {
   useNavbarLayout,
   useNavbarRuntime,
   useNavbarScroll,
+  useOptionalNavbarDisclosure,
+  useOptionalNavbarLayout,
+  useOptionalNavbarRuntime,
   warnRedundantNavigationLabel,
 } from "@/components/ui/navbar-core"
 import {
@@ -43,6 +49,11 @@ import {
   getNavbarSurfaceTransformClass,
 } from "@/lib/bar-backdrop"
 import { useBarHidingLifecycle } from "@/lib/bar-hiding"
+import {
+  useNavbarHandleSnapshot,
+  type BarOpenInteractionModality,
+  type NavbarHandle,
+} from "@/lib/navbar-handle"
 import type { EdgeDirection } from "@/lib/responsive-config"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
@@ -1477,4 +1488,427 @@ export function NavbarAccessory({
       children: renderedChildren,
     },
   })
+}
+
+export type NavbarTriggerState = {
+  readonly open: boolean
+  readonly toggleable: boolean
+}
+
+export type NavbarCloseState = {
+  readonly open: boolean
+  readonly toggleable: boolean
+}
+
+const NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING = {
+  open: (value: boolean): Record<string, string> =>
+    value ? { "data-open": "" } : { "data-closed": "" },
+  toggleable: (value: boolean): Record<string, string> | null =>
+    value ? { "data-toggleable": "" } : null,
+}
+
+const DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS =
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+
+function resolveControlButtonType(
+  explicitType: "button" | "submit" | "reset" | undefined,
+  render: unknown,
+): "button" | "submit" | "reset" | undefined {
+  if (explicitType !== undefined) {
+    return explicitType
+  }
+  if (
+    isValidElement(render) &&
+    typeof render.type === "string" &&
+    render.type !== "button"
+  ) {
+    return undefined
+  }
+  return "button"
+}
+
+function isNativeKeyboardActivableElement(element: Element): boolean {
+  if (element instanceof HTMLButtonElement) {
+    return true
+  }
+  if (element instanceof HTMLAnchorElement && element.hasAttribute("href")) {
+    return true
+  }
+  return false
+}
+
+export interface NavbarTriggerProps extends useRender.ComponentProps<
+  "button",
+  NavbarTriggerState
+> {
+  /**
+   * Optional detached `NavbarHandle` (`createNavbarHandle()`). Overrides any
+   * ambient `<NavbarProvider>` (enabling cross-bar triggers with zero scroll
+   * re-renders), stays mounted across SSR and hydration with `data-toggleable`,
+   * and executes safe no-op clicks when non-`toggleable` or unattached.
+   */
+  readonly handle?: NavbarHandle | undefined
+}
+
+interface NavbarTriggerViewProps extends Omit<NavbarTriggerProps, "handle"> {
+  readonly isDetached: boolean
+  readonly isOpen: boolean
+  readonly isToggleable: boolean
+  readonly resolvedBarId: string | null
+  readonly onActivate: (
+    triggerEl: HTMLElement | null,
+    nativeEvent: Event,
+    modality: BarOpenInteractionModality,
+  ) => void
+}
+
+function NavbarTriggerView({
+  isDetached,
+  isOpen,
+  isToggleable,
+  resolvedBarId,
+  onActivate,
+  type,
+  disabled,
+  "aria-expanded": ariaExpandedProp,
+  "aria-controls": ariaControlsProp,
+  className,
+  render,
+  ref,
+  onPointerDown,
+  onKeyDown,
+  onClick,
+  ...props
+}: NavbarTriggerViewProps) {
+  const lastPointerTypeRef = useRef<"mouse" | "touch" | null>(null)
+  const lastKeyboardTriggerRef = useRef(false)
+
+  const state = useMemo<NavbarTriggerState>(
+    () => ({ open: isOpen, toggleable: isToggleable }),
+    [isOpen, isToggleable],
+  )
+
+  const handlePointerDown = useCallback(
+    (event: PointerEvent<HTMLButtonElement>) => {
+      lastKeyboardTriggerRef.current = false
+      lastPointerTypeRef.current =
+        event.pointerType === "touch" ? "touch" : "mouse"
+      onPointerDown?.(event)
+    },
+    [onPointerDown],
+  )
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event)
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        lastKeyboardTriggerRef.current = true
+        lastPointerTypeRef.current = null
+        if (!isNativeKeyboardActivableElement(event.currentTarget)) {
+          event.preventDefault()
+          lastKeyboardTriggerRef.current = false
+          onActivate(event.currentTarget, event.nativeEvent, "keyboard")
+        }
+      }
+    },
+    [disabled, onActivate, onKeyDown],
+  )
+
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event)
+      const wasKeyboard = lastKeyboardTriggerRef.current
+      const pointerType = lastPointerTypeRef.current
+      lastKeyboardTriggerRef.current = false
+      lastPointerTypeRef.current = null
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      const modality: BarOpenInteractionModality =
+        wasKeyboard ||
+        (pointerType === null &&
+          event.nativeEvent.isTrusted &&
+          event.detail === 0)
+          ? "keyboard"
+          : pointerType === "touch"
+            ? "touch"
+            : "mouse"
+      onActivate(event.currentTarget, event.nativeEvent, modality)
+    },
+    [disabled, onActivate, onClick],
+  )
+
+  const renderedElement = useRender<NavbarTriggerState, HTMLButtonElement>({
+    defaultTagName: "button",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-trigger",
+      type: resolveControlButtonType(type, render),
+      disabled,
+      "aria-expanded": ariaExpandedProp ?? isOpen,
+      ...(ariaControlsProp !== undefined
+        ? { "aria-controls": ariaControlsProp }
+        : resolvedBarId !== null
+          ? { "aria-controls": resolvedBarId }
+          : {}),
+      className: cn(
+        render === undefined && DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS,
+        className,
+      ),
+      ...props,
+      onPointerDown: handlePointerDown,
+      onKeyDown: handleKeyDown,
+      onClick: handleClick,
+    },
+  })
+
+  if (!isDetached && !isToggleable) {
+    return null
+  }
+
+  return renderedElement
+}
+
+function NavbarDetachedTrigger({
+  handle,
+  ...props
+}: Omit<NavbarTriggerProps, "handle"> & { readonly handle: NavbarHandle }) {
+  const handleSnapshot = useNavbarHandleSnapshot(handle)
+  const activate = useCallback(
+    (
+      triggerEl: HTMLElement | null,
+      nativeEvent: Event,
+      modality: BarOpenInteractionModality,
+    ) => {
+      handle.dispatchTriggerPress(triggerEl, nativeEvent, modality)
+    },
+    [handle],
+  )
+  return (
+    <NavbarTriggerView
+      isDetached
+      isOpen={handleSnapshot.open}
+      isToggleable={handleSnapshot.toggleable}
+      resolvedBarId={handleSnapshot.barId}
+      onActivate={activate}
+      {...props}
+    />
+  )
+}
+
+function NavbarAmbientTrigger(props: Omit<NavbarTriggerProps, "handle">) {
+  const ambientLayout = useOptionalNavbarLayout()
+  const ambientDisclosure = useOptionalNavbarDisclosure()
+  const ambientRuntime = useOptionalNavbarRuntime()
+
+  if (
+    ambientLayout === null ||
+    ambientDisclosure === null ||
+    ambientRuntime === null
+  ) {
+    throw new Error(
+      "<NavbarTrigger> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+    )
+  }
+
+  const { dispatchTriggerPress } = ambientRuntime
+
+  return (
+    <NavbarTriggerView
+      isDetached={false}
+      isOpen={ambientDisclosure.open}
+      isToggleable={ambientDisclosure.toggleable}
+      resolvedBarId={ambientLayout.barId}
+      onActivate={dispatchTriggerPress}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Disclosure trigger (`<button type="button">`, `data-slot="navbar-trigger"`)
+ * for `<Navbar behavior="toggleable">`.
+ *
+ * - **Ambient context-wired (`handle` omitted):** resolves deterministically on
+ *   SSR via `ssrBreakpoint` and returns `null` on non-`toggleable` **Breakpoints**.
+ * - **Handle-wired (`handle` provided):** overrides any ambient `<NavbarProvider>`
+ *   with zero ambient context subscriptions, stays mounted across SSR and
+ *   hydration with `data-toggleable` when active, acts as a safe no-op when
+ *   non-`toggleable` or unattached, and pairs with CSS responsive utilities
+ *   (such as `md:hidden`) to avoid hydration CLS.
+ */
+export function NavbarTrigger({ handle, ...props }: NavbarTriggerProps) {
+  if (handle !== undefined) {
+    return <NavbarDetachedTrigger handle={handle} {...props} />
+  }
+  return <NavbarAmbientTrigger {...props} />
+}
+
+export interface NavbarCloseProps extends useRender.ComponentProps<
+  "button",
+  NavbarCloseState
+> {
+  /** Optional detached `NavbarHandle` overriding any ambient `<NavbarProvider>`. */
+  readonly handle?: NavbarHandle | undefined
+}
+
+interface NavbarCloseViewProps extends Omit<NavbarCloseProps, "handle"> {
+  readonly isDetached: boolean
+  readonly isOpen: boolean
+  readonly isToggleable: boolean
+  readonly resolvedBarId: string | null
+  readonly onActivateClose: (nativeEvent: Event) => void
+}
+
+function NavbarCloseView({
+  isDetached,
+  isOpen,
+  isToggleable,
+  resolvedBarId,
+  onActivateClose,
+  type,
+  disabled,
+  "aria-expanded": ariaExpandedProp,
+  "aria-controls": ariaControlsProp,
+  className,
+  render,
+  ref,
+  onKeyDown,
+  onClick,
+  ...props
+}: NavbarCloseViewProps) {
+  const state = useMemo<NavbarCloseState>(
+    () => ({ open: isOpen, toggleable: isToggleable }),
+    [isOpen, isToggleable],
+  )
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyDown?.(event)
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      if (
+        (event.key === "Enter" || event.key === " ") &&
+        !isNativeKeyboardActivableElement(event.currentTarget)
+      ) {
+        event.preventDefault()
+        onActivateClose(event.nativeEvent)
+      }
+    },
+    [disabled, onActivateClose, onKeyDown],
+  )
+
+  const handleClick = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      onClick?.(event)
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      onActivateClose(event.nativeEvent)
+    },
+    [disabled, onActivateClose, onClick],
+  )
+
+  const renderedElement = useRender<NavbarCloseState, HTMLButtonElement>({
+    defaultTagName: "button",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-close",
+      type: resolveControlButtonType(type, render),
+      disabled,
+      "aria-expanded": ariaExpandedProp ?? isOpen,
+      ...(ariaControlsProp !== undefined
+        ? { "aria-controls": ariaControlsProp }
+        : resolvedBarId !== null
+          ? { "aria-controls": resolvedBarId }
+          : {}),
+      className: cn(
+        render === undefined && DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS,
+        className,
+      ),
+      ...props,
+      onKeyDown: handleKeyDown,
+      onClick: handleClick,
+    },
+  })
+
+  if (!isDetached && !isToggleable) {
+    return null
+  }
+
+  return renderedElement
+}
+
+function NavbarDetachedClose({
+  handle,
+  ...props
+}: Omit<NavbarCloseProps, "handle"> & { readonly handle: NavbarHandle }) {
+  const handleSnapshot = useNavbarHandleSnapshot(handle)
+  const activate = useCallback(
+    (nativeEvent: Event) => {
+      handle.dispatchClosePress(nativeEvent)
+    },
+    [handle],
+  )
+  return (
+    <NavbarCloseView
+      isDetached
+      isOpen={handleSnapshot.open}
+      isToggleable={handleSnapshot.toggleable}
+      resolvedBarId={handleSnapshot.barId}
+      onActivateClose={activate}
+      {...props}
+    />
+  )
+}
+
+function NavbarAmbientClose(props: Omit<NavbarCloseProps, "handle">) {
+  const ambientLayout = useOptionalNavbarLayout()
+  const ambientDisclosure = useOptionalNavbarDisclosure()
+  const ambientRuntime = useOptionalNavbarRuntime()
+
+  if (
+    ambientLayout === null ||
+    ambientDisclosure === null ||
+    ambientRuntime === null
+  ) {
+    throw new Error(
+      "<NavbarClose> must be used within <NavbarProvider> or <Navbar>, or receive an explicit `handle` prop.",
+    )
+  }
+
+  const { dispatchClosePress } = ambientRuntime
+
+  return (
+    <NavbarCloseView
+      isDetached={false}
+      isOpen={ambientDisclosure.open}
+      isToggleable={ambientDisclosure.toggleable}
+      resolvedBarId={ambientLayout.barId}
+      onActivateClose={dispatchClosePress}
+      {...props}
+    />
+  )
+}
+
+/**
+ * Voluntary dismissal button (`<button type="button">`, `data-slot="navbar-close"`)
+ * for `<Navbar behavior="toggleable">`. Restores focus to the last activated
+ * `triggerRef` when focus was inside the bar prior to dismissal.
+ */
+export function NavbarClose({ handle, ...props }: NavbarCloseProps) {
+  if (handle !== undefined) {
+    return <NavbarDetachedClose handle={handle} {...props} />
+  }
+  return <NavbarAmbientClose {...props} />
 }

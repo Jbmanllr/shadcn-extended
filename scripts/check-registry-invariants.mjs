@@ -504,6 +504,7 @@ const ADR_0010_HEADER_INDICATOR_FILES = new Set([
   "registry/base/lib/navigation/bar-backdrop.ts",
   "registry/base/lib/navigation/bar-hiding.ts",
   "registry/base/lib/navigation/bar-scroll-padding.ts",
+  "registry/base/lib/navigation/navbar-handle.ts",
   "registry/base/lib/navigation/nav-indicator-engine.ts",
 ])
 

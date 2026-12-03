@@ -27,6 +27,7 @@ export {
   NavbarActions,
   NavbarBadge,
   NavbarBrand,
+  NavbarClose,
   NavbarIndicator,
   NavbarInset,
   NavbarItem,
@@ -36,6 +37,7 @@ export {
   NavbarList,
   NavbarNav,
   NavbarSeparator,
+  NavbarTrigger,
   type NavbarAccessoryPlacement,
   type NavbarAccessoryProps,
   type NavbarAccessoryState,
@@ -45,6 +47,8 @@ export {
   type NavbarBadgeState,
   type NavbarBrandProps,
   type NavbarBrandState,
+  type NavbarCloseProps,
+  type NavbarCloseState,
   type NavbarIndicatorProps,
   type NavbarIndicatorState,
   type NavbarInsetProps,
@@ -64,7 +68,23 @@ export {
   type NavbarNavState,
   type NavbarSeparatorProps,
   type NavbarSeparatorState,
+  type NavbarTriggerProps,
+  type NavbarTriggerState,
 } from "@/components/ui/navbar-parts"
+
+export {
+  createNavbarHandle,
+  type BarOpenInteractionModality,
+  type NavbarCloseOptions,
+  type NavbarHandle,
+  type NavbarHandleSnapshot,
+  type NavbarOpenChangeEventDetails,
+  type NavbarOpenChangeReason,
+} from "@/lib/navbar-handle"
+
+export type { BarFocusOnOpen } from "@/hooks/use-bar-focus-guard"
+
+export type { CommandShortcutOptions } from "@/lib/keyboard-shortcut-store"
 
 export type {
   BarAxisConfigInput,

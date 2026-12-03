@@ -26,6 +26,7 @@ export interface BarHidingLifecycleState {
 
 interface InternalHidingState extends BarHidingLifecycleState {
   readonly prevHidden: boolean
+  readonly entering: boolean
 }
 
 const FALLBACK_PADDING_MS = 80
@@ -122,6 +123,7 @@ export function useBarHidingLifecycle({
     domHidden: hidden,
     startingStyle: false,
     endingStyle: false,
+    entering: false,
   }))
 
   let effectiveState = state
@@ -134,12 +136,14 @@ export function useBarHidingLifecycle({
             domHidden: true,
             startingStyle: false,
             endingStyle: false,
+            entering: false,
           }
         : {
             prevHidden: true,
             domHidden: false,
             startingStyle: false,
             endingStyle: true,
+            entering: false,
           }
     } else if (state.domHidden) {
       effectiveState = reduced
@@ -148,20 +152,31 @@ export function useBarHidingLifecycle({
             domHidden: false,
             startingStyle: false,
             endingStyle: false,
+            entering: false,
           }
         : {
             prevHidden: false,
             domHidden: false,
             startingStyle: true,
             endingStyle: false,
+            entering: true,
           }
     } else {
-      effectiveState = {
-        prevHidden: false,
-        domHidden: false,
-        startingStyle: false,
-        endingStyle: false,
-      }
+      effectiveState = reduced
+        ? {
+            prevHidden: false,
+            domHidden: false,
+            startingStyle: false,
+            endingStyle: false,
+            entering: false,
+          }
+        : {
+            prevHidden: false,
+            domHidden: false,
+            startingStyle: false,
+            endingStyle: false,
+            entering: true,
+          }
     }
     setState(effectiveState)
   }
@@ -175,6 +190,7 @@ export function useBarHidingLifecycle({
     const isSettled =
       !effectiveState.startingStyle &&
       !effectiveState.endingStyle &&
+      !effectiveState.entering &&
       effectiveState.domHidden === effectiveState.prevHidden
     if (
       isSettled &&
@@ -186,6 +202,7 @@ export function useBarHidingLifecycle({
   }, [
     effectiveState.domHidden,
     effectiveState.endingStyle,
+    effectiveState.entering,
     effectiveState.prevHidden,
     effectiveState.startingStyle,
   ])
@@ -210,6 +227,7 @@ export function useBarHidingLifecycle({
               domHidden: true,
               startingStyle: false,
               endingStyle: false,
+              entering: false,
             }
           : prev,
       )
@@ -280,6 +298,7 @@ export function useBarHidingLifecycle({
               domHidden: false,
               startingStyle: false,
               endingStyle: false,
+              entering: prev.entering,
             }
           : prev,
       )
@@ -301,6 +320,73 @@ export function useBarHidingLifecycle({
       cancelAnimationFrame(rafId)
     }
   }, [effectiveState.startingStyle, elementRef])
+
+  // Entrance completion lifecycle: settle `entering` after `transform` transitionend or bounded fallback.
+  useEffect(() => {
+    if (effectiveState.startingStyle || !effectiveState.entering) {
+      return
+    }
+    const el = elementRef.current
+    let settled = false
+
+    const finishEnter = () => {
+      if (settled) {
+        return
+      }
+      settled = true
+      setState((prev) =>
+        !prev.prevHidden && prev.entering
+          ? {
+              prevHidden: false,
+              domHidden: false,
+              startingStyle: false,
+              endingStyle: false,
+              entering: false,
+            }
+          : prev,
+      )
+    }
+
+    if (
+      el === null ||
+      typeof window === "undefined" ||
+      prefersReducedMotion()
+    ) {
+      const microtaskTimer = setTimeout(finishEnter, 0)
+      return () => {
+        settled = true
+        clearTimeout(microtaskTimer)
+      }
+    }
+
+    const transformMs = parseTransformTransitionMs(window.getComputedStyle(el))
+    if (transformMs <= 0) {
+      const immediateTimer = setTimeout(finishEnter, 0)
+      return () => {
+        settled = true
+        clearTimeout(immediateTimer)
+      }
+    }
+
+    const handleTransitionEnd = (event: TransitionEvent) => {
+      if (event.target === el && event.propertyName === "transform") {
+        finishEnter()
+      }
+    }
+
+    const fallbackMs = Math.min(
+      Math.ceil(transformMs) + FALLBACK_PADDING_MS,
+      MAX_FALLBACK_TIMEOUT_MS,
+    )
+    el.addEventListener("transitionend", handleTransitionEnd)
+    const fallbackTimer = setTimeout(finishEnter, fallbackMs)
+
+    return () => {
+      settled = true
+      el.removeEventListener("transitionend", handleTransitionEnd)
+      clearTimeout(fallbackTimer)
+    }
+  }, [effectiveState.entering, effectiveState.startingStyle, elementRef])
 
   return {
     domHidden: effectiveState.domHidden,

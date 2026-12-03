@@ -529,7 +529,7 @@
       "name": "navbar",
       "type": "registry:ui",
       "title": "Navbar",
-      "description": "Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination.",
+      "description": "Unified 4-edge responsive navigation bar (top, bottom, left, right) with 6 presets, effective-edge TypeScript narrowing, Breakpoint x Scroll x Threshold x Direction x Scroll Landmark axis resolution, iOS 26 minimizable bottom pills, toggleable disclosure with detached cross-bar createNavbarHandle(), 4-edge dual-scope NavbarAccessory, virtual-keyboard handling (use-virtual-keyboard), double-layer opacity-only backdrop, Bar Item Display, static landmark deduplication, 2D Nav Indicator, Safari 26 post-transition hiding, and Retraction Lock coordination.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -540,7 +540,8 @@
         "Jbmanllr/shadcn-extended/use-scroll-state",
         "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
         "Jbmanllr/shadcn-extended/use-nav-indicator",
-        "Jbmanllr/shadcn-extended/use-virtual-keyboard"
+        "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+        "Jbmanllr/shadcn-extended/keyboard-shortcut-store"
       ],
       "files": [
         {
@@ -562,6 +563,11 @@
           "path": "registry/base/lib/navigation/bar-scroll-padding.ts",
           "type": "registry:lib",
           "target": "@lib/bar-scroll-padding.ts"
+        },
+        {
+          "path": "registry/base/lib/navigation/navbar-handle.ts",
+          "type": "registry:lib",
+          "target": "@lib/navbar-handle.ts"
         },
         {
           "path": "registry/base/hooks/use-bar-focus-guard.ts",
@@ -588,7 +594,7 @@
         "navigation",
         "navbar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarAccessory`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, iOS 26 scroll-minimizable bottom bars (`minimizable`), 4-edge dual-scope `NavbarAccessory`, bottom virtual-keyboard handling (`keyboardBehavior` via `use-virtual-keyboard`), Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarTrigger`, `NavbarClose`, `createNavbarHandle`, `NavbarAccessory`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, on-demand `toggleable` lifecycle with global LIFO `Escape` and opt-in shortcuts (`keyboard-shortcut-store`), iOS 26 scroll-minimizable bottom bars (`minimizable`), 4-edge dual-scope `NavbarAccessory`, bottom virtual-keyboard handling (`keyboardBehavior` via `use-virtual-keyboard`), Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
       "meta": {
         "base": "base",
         "tier": 3

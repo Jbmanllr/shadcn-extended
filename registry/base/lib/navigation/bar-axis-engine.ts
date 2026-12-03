@@ -1179,6 +1179,7 @@ function buildCompiledBarTier(params: {
   readonly scrollBehaviorOverride: BarToggleableScrollBehavior | undefined
   readonly keyboardBehaviorOverride: BarKeyboardBehavior | undefined
   readonly hasAnyBottomTier: boolean
+  readonly hasAnyToggleableTier: boolean
   readonly chromeOverride: NormalizedBarScrollAxis<BarChrome> | undefined
   readonly fillOverride: NormalizedBarScrollAxis<BarFill> | undefined
   readonly borderOverride: NormalizedBarScrollAxis<BarBorder> | undefined
@@ -1260,10 +1261,12 @@ function buildCompiledBarTier(params: {
   let scrollBehavior: BarToggleableScrollBehavior = "pinned"
   if (params.scrollBehaviorOverride !== undefined) {
     if (behavior !== "toggleable") {
-      warnConfigMismatch(
-        `scrollBehavior:non-toggleable:${behavior}`,
-        `Navbar ignored \`scrollBehavior="${params.scrollBehaviorOverride}"\` because \`scrollBehavior\` applies only when \`behavior="toggleable"\`.`,
-      )
+      if (!params.hasAnyToggleableTier) {
+        warnConfigMismatch(
+          `scrollBehavior:non-toggleable:${behavior}`,
+          `Navbar ignored \`scrollBehavior="${params.scrollBehaviorOverride}"\` because \`scrollBehavior\` applies only when \`behavior="toggleable"\`.`,
+        )
+      }
     } else if (
       params.scrollBehaviorOverride === "minimizable" &&
       edge !== "bottom"
@@ -1601,6 +1604,7 @@ export function compileBarTable(
 
   let cacheKey = `sb=${input.scrollBehavior ?? ""};kb=${input.keyboardBehavior ?? ""};`
   let hasAnyBottomTier = false
+  let hasAnyToggleableTier = false
   for (const tier of allTiers) {
     const tierPreset = resolveValidBarPreset(presetByTier.get(tier) ?? "solid")
     const effectiveTierEdge =
@@ -1609,6 +1613,11 @@ export function compileBarTable(
       "top"
     if (effectiveTierEdge === "bottom") {
       hasAnyBottomTier = true
+    }
+    const effectiveTierBehavior =
+      behaviorByTier.get(tier) ?? BAR_PRESET_DEFINITIONS[tierPreset].behavior
+    if (effectiveTierBehavior === "toggleable") {
+      hasAnyToggleableTier = true
     }
     cacheKey +=
       `${tier}=` +
@@ -1642,6 +1651,7 @@ export function compileBarTable(
       scrollBehaviorOverride: input.scrollBehavior,
       keyboardBehaviorOverride: input.keyboardBehavior,
       hasAnyBottomTier,
+      hasAnyToggleableTier,
       chromeOverride: chromeByTier.get(tier),
       fillOverride: fillByTier.get(tier),
       borderOverride: borderByTier.get(tier),
