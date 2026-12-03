@@ -23,16 +23,13 @@ import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
   useFacetedFilter,
+  useFacetedFilterActions,
   useFacetedFilterBridge,
-  useFacetedFilterInternal,
+  useFacetedFilterMeta,
+  useFacetedFilterState,
   type FacetedFilterActions,
   type FacetedFilterAdapter,
-  type FacetedFilterContextValue,
   type FacetedFilterOpenChangeDetails,
-  type FacetedFilterPublicActions,
-  type FacetedFilterPublicMeta,
-  type FacetedFilterPublicState,
-  type FacetedFilterVirtualScrollAlign,
 } from "@/components/ui/faceted-filter-core"
 import {
   FacetedFilterClear,
@@ -87,10 +84,15 @@ import {
   extractFacetLeafItems,
   scheduleFacetSyncFrames,
   useIsomorphicLayoutEffect,
+  type FacetedFilterContextValue,
+  type FacetedFilterPublicActions,
+  type FacetedFilterPublicMeta,
+  type FacetedFilterPublicState,
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
+  type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
 import {
   createFacetItems,
@@ -400,10 +402,13 @@ export function FacetedFilter<
   )
 
   const handleRequestClose = useCallback(() => {
+    if (effectiveActionsRef.current !== null) {
+      effectiveActionsRef.current.close()
+      return
+    }
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
     }
-    effectiveActionsRef.current?.close()
   }, [effectiveActionsRef, isOpenControlled])
 
   const singleOnValueChange =
@@ -498,7 +503,7 @@ function FacetedFilterInlinePanel({
   ref,
   children,
 }: FacetedFilterInlineContainerProps & { readonly children?: ReactNode }) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
 
   const resolvedAriaLabelledBy =
     ariaLabelledByProp ?? (state.titleId !== null ? state.titleId : undefined)
@@ -673,7 +678,7 @@ export function FacetedFilterTriggerGroup({
   className,
   ...props
 }: FacetedFilterTriggerGroupProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubAdapted) {
     return null
   }
@@ -710,7 +715,8 @@ export function FacetedFilterTriggerClear({
   children,
   ...props
 }: FacetedFilterTriggerClearProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
 
   if (!state.canClear || state.disabled || state.isHubAdapted) {
     return null
@@ -782,7 +788,8 @@ export function FacetedFilterTriggerBadges({
   showSeparator = true,
   className,
 }: FacetedFilterTriggerBadgesProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   const committed = state.committedValues
   const count = committed.length
 
@@ -885,7 +892,8 @@ export function FacetedFilterTrigger({
   children,
   ...props
 }: FacetedFilterTriggerProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
 
   if (state.isHubAdapted) {
     return null
@@ -977,7 +985,8 @@ export function FacetedFilterContent({
   "aria-labelledby": ariaLabelledByProp,
   ...props
 }: FacetedFilterContentProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
 
   const defaultInitialFocus = useCallback(
     () => meta.getInitialFocusTarget() ?? true,
@@ -1032,7 +1041,7 @@ export function FacetedFilterHeader({
   className,
   ...props
 }: FacetedFilterHeaderProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubAdapted) {
     return null
   }
@@ -1067,8 +1076,8 @@ export function FacetedFilterTitle({
   className,
   ...props
 }: FacetedFilterTitleProps) {
-  const { state, actions } = useFacetedFilterInternal()
-  const { registerTitle } = actions
+  const state = useFacetedFilterState()
+  const { registerTitle } = useFacetedFilterActions()
   const { isHubAdapted, isInline } = state
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
@@ -1112,7 +1121,7 @@ export function FacetedFilterDescription({
   className,
   ...props
 }: FacetedFilterDescriptionProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubAdapted) {
     return null
   }
@@ -1142,7 +1151,8 @@ export type FacetedFilterCloseProps = PopoverPrimitive.Close.Props
  * Returns `null` inside `<FacetedFilterInline>`.
  */
 export function FacetedFilterClose(props: FacetedFilterCloseProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   if (state.isInline) {
     return null
   }
@@ -1219,9 +1229,10 @@ export function useFacetedFilterVirtualSync<
     estimateItemHeight = DEFAULT_VIRTUAL_ITEM_HEIGHT,
   } = options
 
-  const { state, actions, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const { registerHighlightListener } = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
   const bridge = useFacetedFilterBridge()
-  const { registerHighlightListener } = actions
   const filteredItems = useFacetedFilterFilteredItems<TItem>()
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 

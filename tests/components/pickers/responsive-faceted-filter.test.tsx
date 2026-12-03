@@ -9,6 +9,7 @@ import {
   FacetedFilterClear,
   FacetedFilterCollection,
   FacetedFilterEmpty,
+  FacetedFilterFooter,
   FacetedFilterGroup,
   FacetedFilterGroupLabel,
   FacetedFilterInput,
@@ -1644,5 +1645,45 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     expect(
       document.querySelector('[data-slot="responsive-faceted-filter-content"]'),
     ).toBeNull()
+  })
+
+  it("preserves non-zero bottom padding on FacetedFilterFooter inside an adapted bottom Drawer", async () => {
+    await page.viewport(390, 844)
+    const view = await render(
+      <div className="p-4">
+        <ResponsiveFacetedFilter
+          title="Status"
+          items={STATUS_ITEMS}
+          defaultValue={["todo"]}
+          responsive={{ base: "drawer", lg: "popover" }}
+        >
+          <ResponsiveFacetedFilterTrigger data-testid="footer-pad-trigger" />
+          <ResponsiveFacetedFilterContent>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+            <FacetedFilterFooter data-testid="adapted-faceted-footer" />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </div>,
+    )
+
+    await userEvent.click(view.getByTestId("footer-pad-trigger"))
+    await expect
+      .element(page.getByTestId("adapted-faceted-footer"))
+      .toBeVisible()
+    const footerEl = page
+      .getByTestId("adapted-faceted-footer")
+      .element() as HTMLElement
+    expect(
+      Number.parseFloat(getComputedStyle(footerEl).paddingBottom),
+    ).toBeGreaterThanOrEqual(4)
   })
 })

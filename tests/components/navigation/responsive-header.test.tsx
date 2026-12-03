@@ -1117,4 +1117,44 @@ describe("ResponsiveHeader in Playwright Chromium", () => {
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
   })
+
+  it("releases focus-within retraction lock when a clicked header action disables itself in the same commit", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    function SelfDisablingActionHeader() {
+      const [disabled, setDisabled] = useState(false)
+      return (
+        <ResponsiveHeaderProvider behavior="retractable">
+          <ResponsiveHeader data-testid="self-disable-header">
+            <ResponsiveHeaderBar>
+              <ResponsiveHeaderBrand>Acme</ResponsiveHeaderBrand>
+              <ResponsiveHeaderActions>
+                <Button
+                  type="button"
+                  data-testid="self-disable-btn"
+                  disabled={disabled}
+                  onClick={() => setDisabled(true)}
+                >
+                  Submit
+                </Button>
+              </ResponsiveHeaderActions>
+            </ResponsiveHeaderBar>
+          </ResponsiveHeader>
+          <ResponsiveHeaderInset>
+            <main className="h-[2400px] p-6">Body</main>
+          </ResponsiveHeaderInset>
+        </ResponsiveHeaderProvider>
+      )
+    }
+
+    await render(<SelfDisablingActionHeader />)
+    const header = page
+      .getByTestId("self-disable-header")
+      .element() as HTMLElement
+
+    await userEvent.click(page.getByTestId("self-disable-btn"))
+    await nextFrames(3)
+
+    expect(header.hasAttribute("data-locked")).toBe(false)
+  })
 })

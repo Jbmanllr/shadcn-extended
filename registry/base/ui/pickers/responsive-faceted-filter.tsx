@@ -100,7 +100,9 @@ import {
 import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
-  useFacetedFilterInternal,
+  useFacetedFilterActions,
+  useFacetedFilterMeta,
+  useFacetedFilterState,
   type FacetedFilterAdapter,
   type FacetedFilterCoreActions,
   type FacetedFilterRenderFooterWrapperProps,
@@ -287,12 +289,10 @@ function renderResponsiveFooterWrapper({
   ...props
 }: FacetedFilterRenderFooterWrapperProps): ReactNode {
   return (
-    <ResponsivePickerFooter
-      data-slot="faceted-filter-footer"
-      className={className}
-      {...props}
-    >
-      {children}
+    <ResponsivePickerFooter>
+      <div data-slot="faceted-filter-footer" className={className} {...props}>
+        {children}
+      </div>
     </ResponsivePickerFooter>
   )
 }
@@ -422,7 +422,7 @@ export type ResponsiveFacetedFilterProps<
  *   and composes `ResponsivePopover` (`"popover" | "drawer" | "sheet"`),
  *   defaulting to `"immediate"` on `"popover"` and `"staged"` on Drawer/Sheet.
  * - Inside `<ResponsiveFilters>`: subscribes to its own slice via
- *   `useOptionalResponsiveFilterSlice` / `useOptionalResponsiveFiltersSelector`,
+ *   `useResponsiveFilterSlice` / `useResponsiveFiltersSelector`,
  *   registers `minSelection`/`maxSelection` constraints via `registerSliceConstraint`,
  *   locks `responsive` to `"popover"` on `"bar"`, and delegates to `HubFacetShell`
  *   on Drawer/Sheet.
@@ -791,10 +791,13 @@ function useResponsiveFacetedFilterPopoverState({
   const effectivePopoverActionsRef = actionsRef ?? internalPopoverActionsRef
 
   const requestClose = useCallback(() => {
+    if (effectivePopoverActionsRef.current !== null) {
+      effectivePopoverActionsRef.current.close()
+      return
+    }
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
     }
-    effectivePopoverActionsRef.current?.close()
   }, [effectivePopoverActionsRef, isOpenControlled])
 
   const commitOpenState = useCallback(
@@ -1045,19 +1048,10 @@ function StandaloneResponsiveFacetedFilter<
 
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      if (!isMissingHubName) {
-        handleStandaloneOpenChange(nextOpen, details, onOpenChange)
-      } else {
-        onOpenChange?.(nextOpen, details)
-      }
+      handleStandaloneOpenChange(nextOpen, details, onOpenChange)
       commitOpenState(nextOpen, details)
     },
-    [
-      commitOpenState,
-      handleStandaloneOpenChange,
-      isMissingHubName,
-      onOpenChange,
-    ],
+    [commitOpenState, handleStandaloneOpenChange, onOpenChange],
   )
 
   return (
@@ -1071,7 +1065,7 @@ function StandaloneResponsiveFacetedFilter<
       surface={resolvedSurface.surface}
       edge={edge}
       effectiveResponsive={effectiveResponsive}
-      isHubMode={isMissingHubName}
+      isHubMode={false}
       isHubAdapted={false}
       isHubFacetActive={false}
       HubFacetShell={null}
@@ -1139,7 +1133,9 @@ export function ResponsiveFacetedFilterContent({
   "aria-labelledby": ariaLabelledByProp,
   ...props
 }: ResponsiveFacetedFilterContentProps) {
-  const { state, actions, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
   const shell = useResponsiveFacetedFilterShell()
   const popupRef = useRef<HTMLDivElement | null>(null)
   const mergedPopupRef = useMergedRefs(popupRef, ref)
@@ -1234,7 +1230,7 @@ export function ResponsiveFacetedFilterHeader({
   className,
   ...props
 }: ResponsiveFacetedFilterHeaderProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubAdapted) {
     return null
   }
@@ -1254,8 +1250,8 @@ export function ResponsiveFacetedFilterTitle({
   className,
   ...props
 }: ResponsiveFacetedFilterTitleProps) {
-  const { state, actions } = useFacetedFilterInternal()
-  const { registerTitle } = actions
+  const state = useFacetedFilterState()
+  const { registerTitle } = useFacetedFilterActions()
   const { isHubAdapted } = state
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
@@ -1287,7 +1283,7 @@ export function ResponsiveFacetedFilterDescription({
   className,
   ...props
 }: ResponsiveFacetedFilterDescriptionProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubAdapted) {
     return null
   }
@@ -1363,7 +1359,7 @@ export function ResponsiveFacetedFilterFooter({
   children,
   ...props
 }: ResponsiveFacetedFilterFooterProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   if (state.isHubMode && visibility === "staged") {
     return null
   }

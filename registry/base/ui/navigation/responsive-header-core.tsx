@@ -383,12 +383,19 @@ export function ResponsiveHeaderProvider<
     if (headerEl === null) {
       return
     }
+    let cancelled = false
     const syncFocusWithin = () => {
+      if (cancelled) {
+        return
+      }
       const active = document.activeElement
       if (active === null || !headerEl.contains(active)) {
         setHasFocusWithin(false)
       }
     }
+    // Catch descendants that disabled or unmounted in the same commit as focusin
+    // before the passive effect attached the MutationObserver.
+    queueMicrotask(syncFocusWithin)
     document.addEventListener("focusin", syncFocusWithin, true)
     const observer =
       typeof MutationObserver === "function"
@@ -401,6 +408,7 @@ export function ResponsiveHeaderProvider<
       attributeFilter: ["disabled", "inert"],
     })
     return () => {
+      cancelled = true
       document.removeEventListener("focusin", syncFocusWithin, true)
       observer?.disconnect()
     }

@@ -157,12 +157,14 @@ function useActiveFacetState(
       : null
 
   const activeFacetRef = useRef<string | null>(activeFacet)
+  const onActiveFacetChangeRef = useRef(onActiveFacetChange)
   useIsomorphicLayoutEffect(() => {
     activeFacetRef.current = activeFacet
-  }, [activeFacet])
+    onActiveFacetChangeRef.current = onActiveFacetChange
+  }, [activeFacet, onActiveFacetChange])
 
   const notifySurfaceSwapFacetReset = useEffectEvent(() => {
-    onActiveFacetChange?.(null)
+    onActiveFacetChangeRef.current?.(null)
   })
 
   const prevSurfaceFacetRef = useRef<{
@@ -182,18 +184,15 @@ function useActiveFacetState(
     }
   }, [activeFacet, surface])
 
-  const setActiveFacet = useCallback(
-    (nextEntry: ActiveFacetEntry | null) => {
-      const nextFacetId = nextEntry?.facetId ?? null
-      const changed = activeFacetRef.current !== nextFacetId
-      activeFacetRef.current = nextFacetId
-      setActiveFacetEntry(nextEntry)
-      if (changed) {
-        onActiveFacetChange?.(nextFacetId)
-      }
-    },
-    [onActiveFacetChange],
-  )
+  const setActiveFacet = useCallback((nextEntry: ActiveFacetEntry | null) => {
+    const nextFacetId = nextEntry?.facetId ?? null
+    const changed = activeFacetRef.current !== nextFacetId
+    activeFacetRef.current = nextFacetId
+    setActiveFacetEntry(nextEntry)
+    if (changed) {
+      onActiveFacetChangeRef.current?.(nextFacetId)
+    }
+  }, [])
 
   return { activeFacet, setActiveFacet }
 }
@@ -1050,9 +1049,10 @@ export function ResponsiveFilters<
   )
 
   const requestClose = useCallback(() => {
-    applyActiveFacet(null)
-    drilldownController.reset()
-    closeOverlay()
+    if (closeOverlay() !== false) {
+      applyActiveFacet(null)
+      drilldownController.reset()
+    }
   }, [applyActiveFacet, closeOverlay, drilldownController])
 
   const [sliceConstraints, setSliceConstraints] = useState<

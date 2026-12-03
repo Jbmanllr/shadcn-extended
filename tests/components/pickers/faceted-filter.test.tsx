@@ -1300,4 +1300,104 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
     expect(document.activeElement).toBe(customTrigger)
     expect(customTrigger.hasAttribute("data-active")).toBe(false)
   })
+
+  it("preserves pinned-on-open out-of-window labels after immediate uncheck while open and honors cancelable onOpenChange on single closeOnSelect", async () => {
+    const pageOneItems = createFacetItems([
+      { value: "alpha", label: "Alpha Option" },
+      { value: "beta", label: "Beta Option" },
+    ])
+    const outOfWindowSelected = [
+      { value: "remote-1", label: "Remote Pinned Label" },
+    ]
+
+    function PinnedAndVetoHarness() {
+      const [multiVal, setMultiVal] = useState<string[]>(["remote-1"])
+      const [singleVal, setSingleVal] = useState<string | null>(null)
+      const [vetoCount, setVetoCount] = useState(0)
+
+      return (
+        <main className="flex gap-4 p-6">
+          <FacetedFilter
+            title="Remote"
+            items={pageOneItems}
+            selectedOptions={
+              multiVal.includes("remote-1") ? outOfWindowSelected : []
+            }
+            value={multiVal}
+            onValueChange={setMultiVal}
+            selectedOrder="pinned-on-open"
+          >
+            <FacetedFilterTrigger data-testid="pinned-trigger" />
+            <FacetedFilterContent>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+
+          <FacetedFilter
+            title="Veto"
+            selectionMode="single"
+            closeOnSelect
+            items={pageOneItems}
+            value={singleVal}
+            onValueChange={setSingleVal}
+            onOpenChange={(nextOpen, details) => {
+              if (!nextOpen) {
+                details.cancel()
+                setVetoCount((c) => c + 1)
+              }
+            }}
+          >
+            <FacetedFilterTrigger data-testid="veto-trigger" />
+            <FacetedFilterContent>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+          <output data-testid="veto-count">{vetoCount}</output>
+        </main>
+      )
+    }
+
+    const screen = await render(<PinnedAndVetoHarness />)
+
+    // 1. Open pinned-on-open filter with out-of-window item, uncheck it -> label stays "Remote Pinned Label" while open.
+    await userEvent.click(screen.getByTestId("pinned-trigger"))
+    await expect
+      .element(page.getByRole("option", { name: "Remote Pinned Label" }))
+      .toBeVisible()
+    await userEvent.click(
+      page.getByRole("option", { name: "Remote Pinned Label" }),
+    )
+    await nextFrames(2)
+    await expect
+      .element(page.getByRole("option", { name: "Remote Pinned Label" }))
+      .toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await waitForNoEndingOverlays()
+
+    // 2. Single-mode closeOnSelect respects cancelable onOpenChange on uncontrolled open state.
+    await userEvent.click(screen.getByTestId("veto-trigger"))
+    await expect
+      .element(page.getByRole("option", { name: "Alpha Option" }))
+      .toBeVisible()
+    await userEvent.click(page.getByRole("option", { name: "Alpha Option" }))
+    await nextFrames(3)
+    expect(
+      Number(screen.getByTestId("veto-count").element().textContent),
+    ).toBeGreaterThanOrEqual(1)
+    await expect
+      .element(page.getByRole("option", { name: "Alpha Option" }))
+      .toBeVisible()
+  })
 })

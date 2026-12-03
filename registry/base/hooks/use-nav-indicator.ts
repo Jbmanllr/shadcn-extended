@@ -268,12 +268,15 @@ export function useNavIndicator(
 
     if (listElement === null) {
       if (prev.controller !== null) {
-        facade.detach(prev.controller)
+        const wasVisible = facade.detach(prev.controller)
         attachmentRef.current = {
           ...prev,
           listElement: null,
           measureContainer: null,
           controller: null,
+        }
+        if (wasVisible) {
+          onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
         }
       }
       return

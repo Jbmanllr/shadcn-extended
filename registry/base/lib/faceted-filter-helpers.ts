@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
   type Ref,
+  type RefObject,
 } from "react"
 
 import {
@@ -731,4 +732,67 @@ export function extractFacetLeafItems<TItem extends FacetOption<string>>(
     return leaves
   }
   return filtered as readonly TItem[]
+}
+
+export type FacetedFilterVirtualScrollAlign =
+  "auto" | "start" | "center" | "end"
+
+export interface FacetedFilterPublicState {
+  readonly selectionMode: FacetedFilterSelectionMode
+  readonly open: boolean
+  readonly disabled: boolean
+  readonly virtualized: boolean
+  readonly values: readonly string[]
+  readonly committedValues: readonly string[]
+  readonly count: number
+  readonly isEmpty: boolean
+  readonly canClear: boolean
+  readonly canReset: boolean
+  readonly inputValue: string
+  readonly isLoading: boolean
+  readonly isInitialLoading: boolean
+  readonly isRefetching: boolean
+  readonly hasError: boolean
+  readonly error: unknown
+  readonly minSelection: number
+  readonly maxSelection: number | undefined
+  readonly hasMore: boolean
+  readonly isIncomplete: boolean
+  readonly isLoadingMore: boolean
+  readonly loadMoreError: unknown
+  readonly hasLoadMoreError: boolean
+  readonly totalCount: number | undefined
+  readonly ariaSetSize: number | undefined
+  readonly title: ReactNode | undefined
+  readonly icon: ReactNode | undefined
+}
+
+export interface FacetedFilterPublicActions {
+  readonly select: (nextValues: readonly string[]) => void
+  readonly toggle: (value: string) => void
+  readonly clear: () => void
+  readonly reset: () => void
+  readonly setInputValue: (
+    nextQuery: string,
+    reason?: FacetInputChangeReason,
+  ) => void
+  readonly clearInput: () => void
+  readonly retry: () => void
+  readonly loadMore: () => void
+  readonly retryLoadMore: () => void
+  readonly close: () => void
+}
+
+export interface FacetedFilterPublicMeta {
+  readonly collection: FacetItemCollection<FacetOption<string>, string> | null
+  readonly resolveItem: (value: string) => FacetOption<string> | undefined
+  readonly resolveLabel: (value: string) => string
+  readonly scrollContainerRef: RefObject<HTMLDivElement | null>
+  readonly getScrollElement: () => HTMLDivElement | null
+}
+
+export interface FacetedFilterContextValue {
+  readonly state: FacetedFilterPublicState
+  readonly actions: FacetedFilterPublicActions
+  readonly meta: FacetedFilterPublicMeta
 }

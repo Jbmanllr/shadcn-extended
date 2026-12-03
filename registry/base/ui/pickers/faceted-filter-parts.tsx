@@ -31,7 +31,7 @@ import {
   useFacetedFilterActions,
   useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
-  useFacetedFilterInternal,
+  useFacetedFilterMeta,
   useFacetedFilterState,
   type FacetedFilterAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -109,7 +109,9 @@ export function FacetedFilterInput({
   ref,
   ...props
 }: FacetedFilterInputProps) {
-  const { state, actions, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
+  const meta = useFacetedFilterMeta()
   const { registerInput } = actions
   const { attachInput } = meta
   const mergedInputRef = useMergedRefs(attachInput, ref)
@@ -263,7 +265,8 @@ export function FacetedFilterList({
   "aria-labelledby": ariaLabelledByProp,
   ...props
 }: FacetedFilterListProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   const isInsideViewport = use(FacetedFilterViewportContext)
   const { attachList, attachScrollContainer } = meta
   const attachScrollCallback = useCallback(
@@ -445,7 +448,8 @@ export function FacetedFilterItem({
   ref,
   ...props
 }: FacetedFilterItemProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
   const filteredLeafCount = useFacetedFilterFilteredCount()
 
   const isSelected = state.draftValues.includes(value)
@@ -671,7 +675,7 @@ export function FacetedFilterGroupLabel({
   className,
   ...props
 }: FacetedFilterGroupLabelProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   const isInsideGroup = use(FacetedFilterGroupContext)
 
   if (!isInsideGroup && state.virtualized) {
@@ -745,7 +749,7 @@ export function FacetedFilterEmpty({
   children,
   ...props
 }: FacetedFilterEmptyProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
 
   const shouldRenderContent = !state.isLoading && !state.hasError
   const resolvedChildren = shouldRenderContent
@@ -787,7 +791,7 @@ export function FacetedFilterLoading({
   children = "Loading...",
   ...props
 }: FacetedFilterLoadingProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
   const shouldShow = state.isLoadingControlled ? state.isLoading : true
 
   return (
@@ -844,7 +848,7 @@ export function FacetedFilterError({
   children,
   ...props
 }: FacetedFilterErrorProps) {
-  const { state } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
 
   const content = state.hasError
     ? typeof children === "function"
@@ -889,7 +893,8 @@ export function FacetedFilterRetry({
   children,
   ...props
 }: FacetedFilterRetryProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
 
   const handleClick = (event: ButtonClickEvent) => {
     onClick?.(event)
@@ -947,7 +952,8 @@ export function FacetedFilterSelectAll({
   children,
   ...props
 }: FacetedFilterSelectAllProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
   const rawFiltered = Combobox.useFilteredItems<
     FacetOption<string> | FacetGroup<FacetOption<string>>
   >()
@@ -1082,7 +1088,8 @@ function FacetedFilterFooterActionButton({
   children,
   ...props
 }: FacetedFilterFooterActionButtonProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   const resolvedDisabled = disabledProp ?? (state.disabled || !canAct)
 
   const handleClick = (event: ButtonClickEvent) => {
@@ -1132,7 +1139,8 @@ export function FacetedFilterClear({
   children = "Clear",
   ...props
 }: FacetedFilterClearProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-clear"
@@ -1161,7 +1169,8 @@ export function FacetedFilterReset({
   children = "Reset",
   ...props
 }: FacetedFilterResetProps) {
-  const { state, actions } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
   return (
     <FacetedFilterFooterActionButton
       dataSlot="faceted-filter-reset"
@@ -1188,7 +1197,8 @@ export function FacetedFilterFooter({
   children,
   ...props
 }: FacetedFilterFooterProps) {
-  const { state, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
 
   let defaultFooterContent: ReactNode = null
   if (children === undefined) {
@@ -1248,7 +1258,7 @@ export function FacetedFilterViewport({
   ref,
   ...props
 }: FacetedFilterViewportProps) {
-  const { meta } = useFacetedFilterInternal()
+  const meta = useFacetedFilterMeta()
   const { attachScrollContainer } = meta
   const mergedScrollRef = useMergedRefs(attachScrollContainer, ref)
 
