@@ -120,7 +120,7 @@ export function Example() {
 
 - **Full `FacetedFilter*` interoperability**: You can mix or mount `FacetedFilter*` sub-components (`FacetedFilterItem`, `FacetedFilterGroup`, `FacetedFilterViewport`, `FacetedFilterLoadMore`, `FacetedFilterSelectAll`, `FacetedFilterError`, `FacetedFilterRetry`, `FacetedFilterTriggerGroup`, `FacetedFilterTriggerClear`, etc.) directly inside `<ResponsiveFacetedFilter>` without wrapper duplication, making switching between standalone and responsive facets a root-only swap.
 - **Canonical `data-slot` convention**:
-  - Shared body, trigger, async, and pagination parts emit canonical `data-slot="faceted-filter-*"` (`list`, `item`, `group`, `group-label`, `collection`, `separator`, `empty`, `loading`, `status`, `error`, `retry`, `select-all`, `viewport`, `load-more`, `clear`, `reset`, `input-wrapper`, `trigger-group`, `trigger-clear`, `trigger-badges`).
+  - Shared body, trigger, async, pagination, and footer parts emit canonical `data-slot="faceted-filter-*"` (`list`, `item`, `group`, `group-label`, `collection`, `separator`, `empty`, `loading`, `status`, `error`, `retry`, `select-all`, `viewport`, `load-more`, `footer`, `clear`, `reset`, `input-wrapper`, `trigger-group`, `trigger-clear`, `trigger-badges`).
   - Responsive-only overlay shells emit `data-slot="responsive-faceted-filter-*"` (`frame`, `footer`, `apply`, `cancel`).
   - Preserved host primitive slots: `data-slot="popover-content"` / `data-slot="drawer-popup"` / `data-slot="sheet-content"` (`data-faceted-filter-part="content"`), `data-slot="popover-trigger"` (`data-faceted-filter-part="trigger"`), `data-slot="input-group-control"` (`data-faceted-filter-part="input"`), and `data-slot="badge"` (`data-faceted-filter-part="count-mobile"`).
 
@@ -173,6 +173,6 @@ When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits T
 
 ## Capability Isolation & Inherited Host Primitive Boundaries
 
-- **Strict capability isolation**: `responsive-faceted-filter` excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph.
+- **Strict capability isolation**: `responsive-faceted-filter` excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, and `use-virtual-facet-list` across its full transitive dependency graph (while inheriting Tier 1 `responsive-popover`, including `use-input-capability` for pointer-aware **Popover** behavior).
 - **Unmodified host wrapping**: wraps your project's host primitive files (`@/components/ui/popover`, `@/components/ui/drawer`, `@/components/ui/sheet`, `@/components/ui/badge`, `@/components/ui/button`, `@/components/ui/input-group`, `@/components/ui/separator`) untouched.
 - **State-agnostic**: zero coupling to TanStack Table, TanStack Query, TanStack Virtual, or URL routers; wire `value` and `onValueChange` to React state, URL search params, or table column filters as needed.

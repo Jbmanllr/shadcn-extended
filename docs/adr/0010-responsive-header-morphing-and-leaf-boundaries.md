@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-03
 - **Source:** [Issue #117](https://github.com/Jbmanllr/shadcn-extended/issues/117), [Issue #124](https://github.com/Jbmanllr/shadcn-extended/issues/124)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md)
 
 ## Context
 
@@ -35,10 +35,11 @@ Building a responsive header and scroll system in `shadcn-extended` under strict
    - Because stock `shadcn/ui` provides no `@/components/ui/header` host primitive, `ResponsiveHeader` is constructed directly on `@base-ui/react/use-render` (element and function `render` props with typed state, uniform `data-slot="responsive-header*"`, and presence-based Base UI `data-*` attributes) without introducing or overwriting any stock host primitive.
    - `ResponsiveHeader` inherits host Tailwind v4 / `shadcn/create` semantic tokens natively and delegates adaptive navigation to unmodified `ResponsiveNavigationMenu` or stock `NavigationMenu` composed inside `<ResponsiveHeaderBar>`.
 
-4. **Reuse of ADR-0002 Exception #6 (`ResponsiveNavigationMenu` Custom Positioner) for `positionMethod="fixed"`:**
-   - `ResponsiveNavigationMenuPositioner` inherits `positionMethod` from `useHeaderRetractionLockContext()?.positionMethod` whenever `positionMethod` is omitted (preserving explicit consumer overrides).
-   - When no explicit `<ResponsiveNavigationMenuPositioner />` child is present and `headerLock?.positionMethod === "fixed"`, `TopLevelNavigationMenuRoot` reuses [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md) Exception #6's custom-positioner branch (`NavigationMenuPrimitive.Root` + unmodified host `<NavigationMenuPositioner align={align} positionMethod="fixed" />`) to eliminate `0.35s` scroll lag without modifying read-only stock `@/components/ui/navigation-menu` and without double-mounting a positioner.
-   - Outside headers and inside `"static"` headers (`positionMethod` omitted or `"absolute"`), `TopLevelNavigationMenuRoot` continues delegating directly to unmodified host `<NavigationMenu>`.
+4. **Reuse of ADR-0002 Exception #6 (`ResponsiveNavigationMenu` Custom Positioner) Inside `<ResponsiveHeader>`:**
+   - `ResponsiveNavigationMenuPositioner` inherits `positionMethod` from `useHeaderRetractionLockContext()?.positionMethod` whenever `positionMethod` is omitted (preserving explicit consumer overrides) and registers its presence with `TopLevelNavigationMenuRoot` via context (supporting both direct and wrapper-component custom positioners without double-mounting).
+   - Inside any `<ResponsiveHeader>` (`headerLock !== null`, whether `"static"`, `"sticky"`, or `"retractable"`), `TopLevelNavigationMenuRoot` renders `NavigationMenuPrimitive.Root` consistently and mounts unmodified host `<NavigationMenuPositioner align={align} {...(headerLock.positionMethod !== undefined ? { positionMethod: headerLock.positionMethod } : {})} />` whenever no custom `<ResponsiveNavigationMenuPositioner />` is registered. This eliminates `0.35s` scroll lag in sticky/retractable headers without modifying read-only stock `@/components/ui/navigation-menu` and ensures **Breakpoint** transitions across `static ↔ sticky` update `positionMethod` in place without unmounting or remounting the menu subtree.
+   - Outside `<ResponsiveHeader>` (`headerLock === null`), default top-level `"navigation-menu"` usage continues delegating directly to unmodified host `<NavigationMenu>`.
+   - The pure header table compiler lives in `registry/base/lib/navigation/responsive-header-engine.ts` (`registry:lib` file targeted to `@lib/responsive-header-engine.ts`), preserving unidirectional layer boundaries (`lib/ <- hooks/ <- ui/ <- examples/`).
 
 ## Consequences
 

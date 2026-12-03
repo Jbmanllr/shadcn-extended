@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Source:** [Issue #10](https://github.com/Jbmanllr/shadcn-extended/issues/10), [Issue #5](https://github.com/Jbmanllr/shadcn-extended/issues/5)
-- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0003](0003-input-capability-and-breakpoint-pointer-arbitration.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md)
+- **Related:** [ADR-0001](0001-responsive-resolution-engine-and-api.md), [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0003](0003-input-capability-and-breakpoint-pointer-arbitration.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0009](0009-architectural-governance-and-layer-enforcement.md), [ADR-0010](0010-responsive-header-morphing-and-leaf-boundaries.md), [ADR-0011](0011-facet-filter-and-header-architectural-normalization.md)
 
 ## Context
 
@@ -25,15 +25,17 @@
    - `use-input-capability` (`registry:hook`): `hooks/use-input-capability.ts`
    - `responsive-overlay` (`registry:ui`, including `ResponsiveNonModalSheetContent` and `ResponsiveAdaptedOverlayRoot`): `ui/foundation/responsive-overlay.tsx`, `lib/responsive-overlay-handle.ts`, `lib/responsive-overlay-helpers.ts`
    - `responsive-action-sheet` (`registry:ui`, per [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md)): `ui/foundation/responsive-action-sheet-core.tsx`, `ui/foundation/responsive-action-sheet-items.tsx`, `ui/foundation/responsive-action-sheet.tsx`, `ui/foundation/responsive-menu-parts.tsx`
-   - **Tier 2–3 Foundational & Opt-In Addendum (57 total registry items across Tiers 1–3):**
+   - **Tier 2–3 Foundational & Opt-In Addendum (62 total registry items across Tiers 1–3):**
      - `facet-items` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/facet-items.ts` (O(1) flat/grouped indexing, explicit grouping, O(N) page merging, virtual-row flattening, and shared facet types)
      - `keyboard-shortcut-store` (`registry:lib`, zero dependencies): `lib/keyboard-shortcut-store.ts`
-     - `responsive-filters-context` (`registry:lib`): `lib/responsive-filters-context.ts`
+     - `responsive-filters-context` (`registry:lib`, zero UI dependencies): `lib/responsive-filters-context.ts`
+     - `header-retraction-lock-context` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/header-retraction-lock-context.ts`
      - `selection-commit` (`registry:ui`): `lib/selection-commit-core.ts`, `ui/foundation/selection-commit.tsx`
      - `responsive-picker-frame` (`registry:ui`): `lib/responsive-picker-focus.ts`, `ui/foundation/responsive-picker-frame.tsx`
      - `date-picker-base` (`registry:ui`): `ui/pickers/date-picker-base.tsx`
      - Standalone `faceted-filter` (`registry:ui`, strictly non-responsive): `lib/faceted-filter-helpers.ts`, `ui/pickers/faceted-filter-core.tsx`, `ui/pickers/faceted-filter-parts.tsx`, `ui/pickers/faceted-filter.tsx` (zero transitive responsive, **Drawer**, **Sheet**, `SelectionCommit`, or third-party data/virtualization dependencies; reused DRY as the engine beneath `responsive-faceted-filter`)
      - Opt-in zero-dependency facet hooks (`registry:hook`, depending only on `facet-items`): `use-async-facet-items` (`hooks/use-async-facet-items.ts`) and `use-virtual-facet-list` (`hooks/use-virtual-facet-list.ts`)
+     - Opt-in zero-dependency header/navigation hooks (`registry:hook`, zero registry dependencies, zero non-React npm dependencies): `use-scroll-state` (`hooks/use-scroll-state.ts`, `lib/navigation/scroll-state-store.ts`) and `use-nav-indicator` (`hooks/use-nav-indicator.ts`, `lib/navigation/nav-indicator-engine.ts`), consumed by `responsive-header` (`lib/navigation/responsive-header-engine.ts`, `ui/navigation/responsive-header-core.tsx`, `ui/navigation/responsive-header.tsx`)
    - Zero `index.ts` barrel files; subpath `@base-ui/react/*` imports only; never use `registry:file` or `registry:item` on `.ts`/`.tsx`; never emit stock `shadcn/ui` target filenames.
    - Runnable demos (`<component>-demo`) use `type: "registry:component"` (never `registry:example`, which fails public `shadcn registry validate`).
 3. **Internal `registryDependencies` & Build-Time Rewrite:**

@@ -5,7 +5,7 @@ Zero-CLS morphing responsive header system with 5 opinionated presets, orthogona
 ## Prerequisites
 
 - Requires a `shadcn/ui` **Base UI** project (`base-*` style in `components.json`, such as `base-nova` or `base-vega`) targeting `@base-ui/react`.
-- `ResponsiveHeader` does not require or overwrite any stock host primitive (stock `shadcn/ui` ships no `header` host primitive; see [ADR-0010](../adr/0010-responsive-header-morphing-and-leaf-boundaries.md)). When composing adaptive navigation with `ResponsiveNavigationMenu` or stock `NavigationMenu`, those host primitives (`navigation-menu`, `accordion`, `drawer`, `sheet`, `button`) are resolved from your project's configured `base-*` style and never overwritten.
+- `ResponsiveHeader` does not require or overwrite any stock host primitive (stock `shadcn/ui` ships no `header` host primitive; see [ADR-0010](../adr/0010-responsive-header-morphing-and-leaf-boundaries.md)). When composing adaptive navigation with `ResponsiveNavigationMenu` or stock `NavigationMenu`, those host primitives (`navigation-menu`, `accordion`, `drawer`, `sheet`) are resolved from your project's configured `base-*` style and never overwritten.
 
 ## Installation
 
@@ -369,11 +369,7 @@ Zero-dependency external scroll store and hook re-rendering React strictly on di
 ```tsx
 import { useRef } from "react"
 
-import {
-  readScrollMetrics,
-  subscribeScrollProgress,
-  useScrollState,
-} from "@/hooks/use-scroll-state"
+import { useScrollState } from "@/hooks/use-scroll-state"
 
 export function ScrollSpyBar() {
   const heroRef = useRef<HTMLElement>(null)
@@ -415,7 +411,7 @@ Key guarantees of `useScrollState`:
 
 ### `useNavIndicator` (`@/hooks/use-nav-indicator`)
 
-Zero-dependency sliding highlight hook exporting `useNavIndicator`, `NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, and `IDLE_NAV_INDICATOR_STATE`. Returns `{ sync, hide, store, subscribe, getSnapshot, getServerSnapshot }`, supporting custom `itemSelector`, `activeSelector`, `activePolicy` (`"separate" | "rest" | "none"`), `measureContainerRef`, `syncKey`, `writeCssVars`, and ref-stabilized `onIndicatorChange`.
+Zero-dependency sliding highlight hook exporting `useNavIndicator`, `NAV_INDICATOR_PSEUDO_CLASS`, `NAV_INDICATOR_ELEMENT_CLASS`, `NAV_INDICATOR_TRIGGER_RESET_CLASS`, `DEFAULT_NAV_INDICATOR_ITEM_SELECTOR`, `DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR`, and `IDLE_NAV_INDICATOR_STATE`. Returns `{ sync, hide, store, subscribe, getSnapshot, getServerSnapshot }`, supporting custom `itemSelector`, `activeSelector`, `activePolicy` (`"separate" | "rest" | "none"`), `measureContainerRef`, `syncKey`, `writeCssVars`, and ref-stabilized `onIndicatorChange`.
 
 ## Base UI Quick Start Peer CSS, Viewport Safe Area & Platform Notes
 

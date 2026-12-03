@@ -180,7 +180,7 @@ const { actions } = useResponsiveFilters()
 
 ## Composable Parts & Hooks
 
-Exports `ResponsiveFilters`, `ResponsiveFiltersTrigger`, `ResponsiveFiltersCount`, `ResponsiveFiltersContent`, `ResponsiveFiltersHeader`, `ResponsiveFiltersTitle`, `ResponsiveFiltersDescription`, `ResponsiveFiltersClose`, `ResponsiveFiltersList`, `ResponsiveFiltersItem`, `ResponsiveFiltersSeparator`, `ResponsiveFiltersFooter`, `ResponsiveFiltersApply`, `ResponsiveFiltersClear`, `ResponsiveFiltersReset`, `ResponsiveFiltersCancel`, plus `useResponsiveFilters`, `useResponsiveFilterSlice`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`, and `countFilterSlice`.
+Exports `ResponsiveFilters`, `ResponsiveFiltersTrigger`, `ResponsiveFiltersCount`, `ResponsiveFiltersContent`, `ResponsiveFiltersHeader`, `ResponsiveFiltersTitle`, `ResponsiveFiltersDescription`, `ResponsiveFiltersClose`, `ResponsiveFiltersList`, `ResponsiveFiltersItem`, `ResponsiveFiltersSeparator`, `ResponsiveFiltersFooter`, `ResponsiveFiltersApply`, `ResponsiveFiltersClear`, `ResponsiveFiltersReset`, `ResponsiveFiltersCancel`, plus `useResponsiveFilters`, `useResponsiveFilterSlice`, `createFacetItems`, `groupFacetOptions`, `areFilterRecordsEqual`, `countActiveFilters`, and `countFilterSlice`.
 
 ## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
 
