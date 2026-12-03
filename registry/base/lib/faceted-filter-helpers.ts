@@ -354,12 +354,74 @@ export function hasOptionMetadataChanged(
   )
 }
 
-export interface OrderedFacetDataResult {
-  readonly data:
-    readonly FacetOption<string>[] | readonly FacetGroup<FacetOption<string>>[]
-  readonly isGrouped: boolean
-  readonly pinnedOutOfWindowCount: number
-  readonly leafCount: number
+export type OrderedFacetDataResult =
+  | {
+      readonly data: readonly FacetGroup<FacetOption<string>>[]
+      readonly isGrouped: true
+      readonly pinnedOutOfWindowCount: number
+      readonly leafCount: number
+    }
+  | {
+      readonly data: readonly FacetOption<string>[]
+      readonly isGrouped: false
+      readonly pinnedOutOfWindowCount: number
+      readonly leafCount: number
+    }
+
+function toNaturalOrderedFacetData(
+  collection: FacetItemCollection<FacetOption<string>, string>,
+): OrderedFacetDataResult {
+  if (collection.isGrouped) {
+    return {
+      data: collection.groups,
+      isGrouped: true,
+      pinnedOutOfWindowCount: 0,
+      leafCount: collection.items.length,
+    }
+  }
+  return {
+    data: collection.items,
+    isGrouped: false,
+    pinnedOutOfWindowCount: 0,
+    leafCount: collection.items.length,
+  }
+}
+
+export function resolveFacetItemLock(params: {
+  readonly selectionMode: FacetedFilterSelectionMode
+  readonly minSelection: number
+  readonly maxSelection: number | undefined
+  readonly isExactCountMultiple: boolean
+  readonly selectedCount: number
+  readonly isSelected: boolean
+}): FacetedFilterItemLock {
+  const {
+    selectionMode,
+    minSelection,
+    maxSelection,
+    isExactCountMultiple,
+    selectedCount,
+    isSelected,
+  } = params
+  if (selectionMode === "single") {
+    return minSelection === 1 && isSelected ? "min" : undefined
+  }
+  if (
+    !isSelected &&
+    maxSelection !== undefined &&
+    selectedCount >= maxSelection
+  ) {
+    return "max"
+  }
+  if (
+    isSelected &&
+    !isExactCountMultiple &&
+    minSelection > 0 &&
+    selectedCount <= minSelection
+  ) {
+    return "min"
+  }
+  return undefined
 }
 
 export function buildOrderedFacetData(params: {
@@ -410,22 +472,12 @@ export function buildOrderedFacetData(params: {
   }
 
   if (selectedOrder === "natural") {
-    return {
-      data: collection.isGrouped ? collection.groups : collection.items,
-      isGrouped: collection.isGrouped,
-      pinnedOutOfWindowCount: 0,
-      leafCount: collection.items.length,
-    }
+    return toNaturalOrderedFacetData(collection)
   }
 
   if (selectedOrder === "pinned-unmatched") {
     if (!isEmptyQuery || draftValues.length === 0) {
-      return {
-        data: collection.isGrouped ? collection.groups : collection.items,
-        isGrouped: collection.isGrouped,
-        pinnedOutOfWindowCount: 0,
-        leafCount: collection.items.length,
-      }
+      return toNaturalOrderedFacetData(collection)
     }
 
     const unmatchedItems: FacetOption<string>[] = []
@@ -436,12 +488,7 @@ export function buildOrderedFacetData(params: {
     }
 
     if (unmatchedItems.length === 0) {
-      return {
-        data: collection.isGrouped ? collection.groups : collection.items,
-        isGrouped: collection.isGrouped,
-        pinnedOutOfWindowCount: 0,
-        leafCount: collection.items.length,
-      }
+      return toNaturalOrderedFacetData(collection)
     }
 
     if (collection.isGrouped) {
@@ -468,12 +515,7 @@ export function buildOrderedFacetData(params: {
 
   // selectedOrder === "pinned-on-open"
   if (pinnedSnapshot.length === 0) {
-    return {
-      data: collection.isGrouped ? collection.groups : collection.items,
-      isGrouped: collection.isGrouped,
-      pinnedOutOfWindowCount: 0,
-      leafCount: collection.items.length,
-    }
+    return toNaturalOrderedFacetData(collection)
   }
 
   const pinnedSet = new Set(pinnedSnapshot)

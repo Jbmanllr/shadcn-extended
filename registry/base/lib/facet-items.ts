@@ -99,7 +99,12 @@ export function isFacetItemCollection<
 export function isGroupedFacetItems<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(
-  items: readonly TItem[] | readonly FacetGroup<TItem>[] | null | undefined,
+  items:
+    | readonly TItem[]
+    | readonly FacetGroup<TItem>[]
+    | readonly (TItem | FacetGroup<TItem>)[]
+    | null
+    | undefined,
 ): items is readonly FacetGroup<TItem>[] {
   return Array.isArray(items) && items.length > 0 && isFacetGroupEntry(items[0])
 }

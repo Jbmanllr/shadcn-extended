@@ -6,6 +6,7 @@ import {
   FacetedFilterCollection,
   FacetedFilterEmpty,
   FacetedFilterError,
+  FacetedFilterFooter,
   FacetedFilterGroup,
   FacetedFilterGroupLabel,
   FacetedFilterInput,
@@ -67,6 +68,7 @@ import {
   useFacetedFilterFilteredItems,
   useFacetedFilterVirtualSync,
 } from "@/components/ui/responsive-faceted-filter"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { SelectionCommitContextValue } from "@/components/ui/selection-commit"
 import {
   ResponsiveFiltersProvider,
@@ -488,5 +490,56 @@ describe("ResponsiveFacetedFilter DRY exports & SSR", () => {
     expect(html).toContain("In Progress")
     expect(html).toContain("Priority")
     expect(html).toContain("High")
+  })
+
+  it("forwards className and props on custom-render ResponsiveFacetedFilterTrigger and stamps data-picker-zone=footer on FacetedFilterFooter in adapted Drawer", () => {
+    const triggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveFacetedFilter items={STATUS_ITEMS} title="Status">
+          <ResponsiveFacetedFilterTrigger
+            render={<button type="button" className="px-4" />}
+            className="uppercase"
+            aria-label="Responsive status filter"
+            data-testid="rff-custom-trigger"
+          />
+        </ResponsiveFacetedFilter>
+      </ResponsiveProvider>,
+    )
+
+    expect(triggerHtml).toContain("px-4")
+    expect(triggerHtml).toContain("uppercase")
+    expect(triggerHtml).toContain('aria-label="Responsive status filter"')
+    expect(triggerHtml).toContain('data-testid="rff-custom-trigger"')
+
+    const hub = createMockHub({
+      surface: "drawer",
+      activeFacet: "status",
+    })
+    const footerHtml = renderToString(
+      <ResponsiveFiltersProvider value={hub}>
+        <ResponsiveFacetedFilter
+          name="status"
+          title="Status"
+          items={STATUS_ITEMS}
+        >
+          <ResponsiveFacetedFilterContent>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+            <FacetedFilterFooter />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </ResponsiveFiltersProvider>,
+    )
+
+    expect(footerHtml).toContain('data-slot="faceted-filter-footer"')
+    expect(footerHtml).toContain('data-picker-zone="footer"')
   })
 })

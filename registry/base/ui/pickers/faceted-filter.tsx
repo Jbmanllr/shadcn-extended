@@ -23,8 +23,8 @@ import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
   useFacetedFilter,
+  useFacetedFilterBridge,
   useFacetedFilterInternal,
-  useIsomorphicLayoutEffect,
   type FacetedFilterActions,
   type FacetedFilterAdapter,
   type FacetedFilterContextValue,
@@ -32,10 +32,6 @@ import {
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
   type FacetedFilterPublicState,
-  type FacetedFilterSelectedOrder,
-  type FacetedFilterSelectionLimitEvent,
-  type FacetedFilterSelectionLimitReason,
-  type FacetedFilterSelectionMode,
   type FacetedFilterVirtualScrollAlign,
 } from "@/components/ui/faceted-filter-core"
 import {
@@ -90,6 +86,11 @@ import { Separator } from "@/components/ui/separator"
 import {
   extractFacetLeafItems,
   scheduleFacetSyncFrames,
+  useIsomorphicLayoutEffect,
+  type FacetedFilterSelectedOrder,
+  type FacetedFilterSelectionLimitEvent,
+  type FacetedFilterSelectionLimitReason,
+  type FacetedFilterSelectionMode,
 } from "@/lib/faceted-filter-helpers"
 import {
   createFacetItems,
@@ -880,6 +881,7 @@ export function FacetedFilterTrigger({
   render,
   nativeButton,
   className,
+  style,
   children,
   ...props
 }: FacetedFilterTriggerProps) {
@@ -904,12 +906,14 @@ export function FacetedFilterTrigger({
   )
 
   const isActive = count > 0
+  const hasCustomRender = render !== undefined
 
   const resolvedRender = render ?? (
     <Button
       variant={variant}
       size={size}
       disabled={resolvedDisabled}
+      style={style}
       className={cn(
         "relative border-dashed any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-2 any-pointer-coarse:after:inset-x-0",
         className,
@@ -918,12 +922,22 @@ export function FacetedFilterTrigger({
     />
   )
 
+  const customTriggerProps = hasCustomRender
+    ? {
+        ...props,
+        ...(typeof style === "object" ? { style } : {}),
+      }
+    : undefined
+
   if (meta.adapter.renderTriggerPrimitive !== undefined) {
     return meta.adapter.renderTriggerPrimitive({
       disabled: resolvedDisabled,
       active: isActive,
       render: resolvedRender,
       nativeButton,
+      ...(hasCustomRender
+        ? { className, triggerProps: customTriggerProps }
+        : {}),
       children: children ?? defaultContent,
     })
   }
@@ -935,6 +949,8 @@ export function FacetedFilterTrigger({
       disabled={resolvedDisabled}
       nativeButton={nativeButton}
       render={resolvedRender}
+      className={hasCustomRender ? className : undefined}
+      {...customTriggerProps}
     >
       {children ?? defaultContent}
     </PopoverTrigger>
@@ -1148,8 +1164,8 @@ export function useFacetedFilterFilteredItems<
   TItem extends FacetOption<string> = FacetOption<string>,
 >(): readonly TItem[] | readonly FacetGroup<TItem>[] {
   const raw = Combobox.useFilteredItems<TItem | FacetGroup<TItem>>()
-  if (isGroupedFacetItems(raw as readonly FacetGroup<TItem>[])) {
-    return raw as readonly FacetGroup<TItem>[]
+  if (isGroupedFacetItems<TItem>(raw)) {
+    return raw
   }
   return raw as readonly TItem[]
 }
@@ -1204,6 +1220,8 @@ export function useFacetedFilterVirtualSync<
   } = options
 
   const { state, actions, meta } = useFacetedFilterInternal()
+  const bridge = useFacetedFilterBridge()
+  const { registerHighlightListener } = actions
   const filteredItems = useFacetedFilterFilteredItems<TItem>()
   const collatorFilter = Combobox.useFilter({ locale: meta.locale })
 
@@ -1253,13 +1271,13 @@ export function useFacetedFilterVirtualSync<
       scrollToIndexRef.current(targetIndex, align)
       activeSyncCleanupRef.current?.()
       activeSyncCleanupRef.current = scheduleFacetSyncFrames(() =>
-        meta.syncActiveIndex(targetIndex, {
+        bridge.syncActiveIndex(targetIndex, {
           reason,
           suppressAutoScroll: true,
         }),
       )
     },
-    [meta],
+    [bridge],
   )
 
   useEffect(() => {
@@ -1271,15 +1289,15 @@ export function useFacetedFilterVirtualSync<
 
   // 1. Register virtual scroller for post-Load-more scroll to firstNewIndex.
   useEffect(() => {
-    return meta.registerVirtualScroller((leafIndex, align) => {
+    return bridge.registerVirtualScroller((leafIndex, align) => {
       scrollToIndexRef.current(leafIndex, align)
     })
-  }, [meta])
+  }, [bridge])
 
   // 2. Keyboard/"none" onItemHighlighted -> microtask scrollToIndex (never on pointer hover).
   useEffect(() => {
     let active = true
-    const unsubscribe = actions.registerHighlightListener(
+    const unsubscribe = registerHighlightListener(
       (_value, details, listenerMeta) => {
         if (
           details.reason === "pointer" ||
@@ -1306,7 +1324,7 @@ export function useFacetedFilterVirtualSync<
       active = false
       unsubscribe()
     }
-  }, [actions])
+  }, [registerHighlightListener])
 
   // 3. Query-change scrollTop = 0 reset.
   const prevInputValueRef = useRef(state.inputValue)
@@ -1316,15 +1334,15 @@ export function useFacetedFilterVirtualSync<
     }
     prevInputValueRef.current = state.inputValue
     scrollToOffsetRef.current?.(0)
-    const scrollEl = meta.getScrollElement()
+    const scrollEl = bridge.getScrollElement()
     if (scrollEl !== null && scrollEl.scrollTop !== 0) {
       scrollEl.scrollTop = 0
     }
-  }, [meta, state.inputValue])
+  }, [bridge, state.inputValue])
 
   // 4. PageDown/PageUp (and empty-input Home/End) without scrolling the host page.
   useEffect(() => {
-    return meta.registerVirtualKeyDown((event, source) => {
+    return bridge.registerVirtualKeyDown((event, source) => {
       if (event.ctrlKey || event.metaKey || event.altKey) {
         return false
       }
@@ -1339,7 +1357,7 @@ export function useFacetedFilterVirtualSync<
         if (configuredPageSize !== undefined && configuredPageSize > 0) {
           step = Math.floor(configuredPageSize)
         } else {
-          const scrollEl = meta.getScrollElement()
+          const scrollEl = bridge.getScrollElement()
           const viewportHeight = scrollEl?.clientHeight ?? 0
           const itemHeight =
             estimateItemHeightRef.current > 0
@@ -1350,7 +1368,7 @@ export function useFacetedFilterVirtualSync<
           }
         }
 
-        const currentIndex = meta.getActiveIndex()
+        const currentIndex = bridge.getActiveIndex()
         const targetIndex =
           event.key === "PageDown"
             ? currentIndex < 0
@@ -1384,16 +1402,16 @@ export function useFacetedFilterVirtualSync<
 
       return false
     })
-  }, [jumpToLeafIndex, meta])
+  }, [bridge, jumpToLeafIndex])
 
   // 5. Searchless virtualized typeahead scanning all in-memory filtered items.
   useEffect(() => {
-    return meta.registerSearchlessTypeahead((query) => {
+    return bridge.registerSearchlessTypeahead((query) => {
       const items = leafItemsRef.current
       if (items.length === 0) {
         return true
       }
-      const currentIndex = meta.getActiveIndex()
+      const currentIndex = bridge.getActiveIndex()
       const startIndex =
         query.length === 1 && currentIndex >= 0
           ? (currentIndex + 1) % items.length
@@ -1417,13 +1435,13 @@ export function useFacetedFilterVirtualSync<
       }
       return true
     })
-  }, [collatorFilter, jumpToLeafIndex, meta])
+  }, [bridge, collatorFilter, jumpToLeafIndex])
 
   // 6. Report virtual window for virtualized mode="infinite" threshold triggers.
   useIsomorphicLayoutEffect(() => {
     if (lastRenderedLeafIndex === undefined) {
       return
     }
-    meta.notifyVirtualWindow(lastRenderedLeafIndex, resolvedLeafCount)
-  }, [lastRenderedLeafIndex, meta, resolvedLeafCount])
+    bridge.notifyVirtualWindow(lastRenderedLeafIndex, resolvedLeafCount)
+  }, [bridge, lastRenderedLeafIndex, resolvedLeafCount])
 }

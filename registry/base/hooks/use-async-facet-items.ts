@@ -921,11 +921,7 @@ export function useAsyncFacetItems<
 
   // Primary query synchronization effect (debounced, cached, race-guarded)
   useEffect(() => {
-    const cancelAllPending = (): void => {
-      if (debounceTimerRef.current !== null) {
-        clearTimeout(debounceTimerRef.current)
-        debounceTimerRef.current = null
-      }
+    const abortInFlightRequests = (): void => {
       if (primaryAbortRef.current !== null) {
         primaryAbortRef.current.abort()
         primaryAbortRef.current = null
@@ -937,6 +933,14 @@ export function useAsyncFacetItems<
       loadMoreInFlightRef.current = false
       requestIdRef.current += 1
       loadMoreRequestIdRef.current += 1
+    }
+
+    const cancelAllPending = (): void => {
+      if (debounceTimerRef.current !== null) {
+        clearTimeout(debounceTimerRef.current)
+        debounceTimerRef.current = null
+      }
+      abortInFlightRequests()
     }
 
     if (appliedCacheRevisionRef.current !== cacheRevision) {
@@ -971,17 +975,7 @@ export function useAsyncFacetItems<
         cached !== undefined &&
         cache.isFresh(cached, cfg.cacheTtlMs)
       ) {
-        if (primaryAbortRef.current !== null) {
-          primaryAbortRef.current.abort()
-          primaryAbortRef.current = null
-        }
-        if (loadMoreAbortRef.current !== null) {
-          loadMoreAbortRef.current.abort()
-          loadMoreAbortRef.current = null
-        }
-        loadMoreInFlightRef.current = false
-        requestIdRef.current += 1
-        loadMoreRequestIdRef.current += 1
+        abortInFlightRequests()
 
         dispatch({
           type: "FETCH_SUCCESS",
@@ -995,18 +989,8 @@ export function useAsyncFacetItems<
         return
       }
 
-      if (primaryAbortRef.current !== null) {
-        primaryAbortRef.current.abort()
-      }
-      if (loadMoreAbortRef.current !== null) {
-        loadMoreAbortRef.current.abort()
-        loadMoreAbortRef.current = null
-      }
-      loadMoreInFlightRef.current = false
-
-      const currentRequestId = requestIdRef.current + 1
-      requestIdRef.current = currentRequestId
-      loadMoreRequestIdRef.current += 1
+      abortInFlightRequests()
+      const currentRequestId = requestIdRef.current
 
       const controller = new AbortController()
       primaryAbortRef.current = controller
@@ -1270,9 +1254,7 @@ export function useAsyncFacetItems<
     )
   }, [cache])
 
-  const retryLoadMore = useCallback((): void => {
-    loadMore()
-  }, [loadMore])
+  const retryLoadMore = loadMore
 
   const clearCache = useCallback((): void => {
     cache.clear()

@@ -562,4 +562,50 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(areFacetStringArraysEqual(["a", "a"], ["a", "b"])).toBe(false)
     expect(areFacetStringArraysEqual(["a", "a"], ["a", "a"])).toBe(true)
   })
+
+  it("preserves custom render (element and function) and function style on virtualized FacetedFilterGroupLabel", () => {
+    const html = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS} virtualized>
+        <FacetedFilterList>
+          <FacetedFilterGroupLabel
+            render={<h3 data-custom-heading="element" />}
+            style={() => ({ paddingLeft: 12 })}
+          >
+            Element Heading
+          </FacetedFilterGroupLabel>
+          <FacetedFilterGroupLabel
+            render={(props) => <h4 {...props} data-custom-heading="fn" />}
+          >
+            Function Heading
+          </FacetedFilterGroupLabel>
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+
+    expect(html).toContain("<h3")
+    expect(html).toContain('data-custom-heading="element"')
+    expect(html).toContain('data-slot="faceted-filter-group-label"')
+    expect(html).toContain("padding-left:12px")
+    expect(html).toContain("<h4")
+    expect(html).toContain('data-custom-heading="fn"')
+  })
+
+  it("forwards className and HTML props when FacetedFilterTrigger uses a custom render prop", () => {
+    const html = renderToString(
+      <FacetedFilter items={STATUS_ITEMS} title="Status">
+        <FacetedFilterTrigger
+          render={<button type="button" className="px-3" />}
+          className="tracking-wide"
+          aria-label="Filter by status"
+          data-testid="custom-facet-trigger"
+        />
+      </FacetedFilter>,
+    )
+
+    expect(html).toContain("px-3")
+    expect(html).toContain("tracking-wide")
+    expect(html).toContain('aria-label="Filter by status"')
+    expect(html).toContain('data-testid="custom-facet-trigger"')
+    expect(html).toContain('data-faceted-filter-part="trigger"')
+  })
 })

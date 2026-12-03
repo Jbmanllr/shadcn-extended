@@ -100,19 +100,15 @@ import {
 import {
   FacetedFilterComboboxEngine,
   FacetedFilterCore,
-  isDevEnvironment,
-  isFacetValueValidForBounds,
-  normalizeFacetSelectionBounds,
-  toFacetValuesArray,
   useFacetedFilterInternal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   type FacetedFilterAdapter,
   type FacetedFilterCoreActions,
+  type FacetedFilterRenderFooterWrapperProps,
   type FacetedFilterRenderScrollWrapperProps,
   type FacetedFilterRenderTriggerProps,
 } from "@/components/ui/faceted-filter-core"
 import {
+  ResponsivePickerFooter,
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
@@ -152,6 +148,15 @@ import {
   type SelectionCommitOpenChangeDetails,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
+import {
+  EMPTY_STRING_VALUES,
+  isDevEnvironment,
+  isFacetValueValidForBounds,
+  normalizeFacetSelectionBounds,
+  toFacetValuesArray,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+} from "@/lib/faceted-filter-helpers"
 import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
@@ -210,8 +215,6 @@ export type ResponsiveFacetedFilterSelectionMode = FacetedFilterSelectionMode
 export type ResponsiveFacetedFilterActions = ResponsivePopoverActions
 
 type FacetValue = readonly string[] | string | null
-
-const EMPTY_STRING_VALUES: readonly string[] = Object.freeze([])
 
 const LOCKED_POPOVER_RESPONSIVE: ResponsiveOverlayInput<"popover"> =
   Object.freeze({ base: "popover" })
@@ -276,11 +279,29 @@ function renderResponsiveScrollWrapper({
   )
 }
 
+function renderResponsiveFooterWrapper({
+  children,
+  className,
+  ...props
+}: FacetedFilterRenderFooterWrapperProps): ReactNode {
+  return (
+    <ResponsivePickerFooter
+      data-slot="faceted-filter-footer"
+      className={className}
+      {...props}
+    >
+      {children}
+    </ResponsivePickerFooter>
+  )
+}
+
 function renderResponsiveTriggerPrimitive({
   disabled,
   active,
   render,
   nativeButton,
+  className,
+  triggerProps,
   children,
 }: FacetedFilterRenderTriggerProps): ReactNode {
   return (
@@ -290,6 +311,8 @@ function renderResponsiveTriggerPrimitive({
       disabled={disabled}
       nativeButton={nativeButton}
       render={render}
+      className={className}
+      {...triggerProps}
     >
       {children}
     </ResponsivePopoverTrigger>
@@ -737,6 +760,7 @@ export function ResponsiveFacetedFilter<
       onRequestClose: requestClose,
       renderInputWrapper: renderResponsiveInputWrapper,
       renderScrollWrapper: renderResponsiveScrollWrapper,
+      renderFooterWrapper: renderResponsiveFooterWrapper,
       renderTriggerPrimitive: renderResponsiveTriggerPrimitive,
       renderClosePrimitive: isHubAdapted
         ? renderNullClosePrimitive

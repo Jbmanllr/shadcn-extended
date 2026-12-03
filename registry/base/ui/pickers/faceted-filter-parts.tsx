@@ -5,6 +5,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   type ComponentProps,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -12,6 +13,8 @@ import {
   type Ref,
 } from "react"
 import { Combobox } from "@base-ui/react/combobox"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import {
   CheckIcon,
@@ -25,12 +28,12 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   FacetedFilterViewportContext,
-  computeFacetAriaSetSize,
-  isDevEnvironment,
+  useFacetedFilterActions,
+  useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
   useFacetedFilterInternal,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
+  useFacetedFilterState,
+  type FacetedFilterAdapter,
 } from "@/components/ui/faceted-filter-core"
 import {
   InputGroup,
@@ -39,9 +42,14 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import {
+  computeFacetAriaSetSize,
   extractFacetErrorAnnouncement,
   extractFacetLeafItems,
+  isDevEnvironment,
+  resolveFacetItemLock,
   scheduleFacetSyncFrames,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
 } from "@/lib/faceted-filter-helpers"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
 
@@ -405,24 +413,11 @@ export function FacetedFilterList({
     return listElement
   }
 
-  if (meta.adapter.renderScrollWrapper !== undefined) {
-    return meta.adapter.renderScrollWrapper({
-      scrollRef: attachScrollCallback,
-      className: "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
-      children: listElement,
-    })
-  }
-
-  return (
-    <div
-      ref={attachScrollCallback}
-      data-slot="faceted-filter-viewport"
-      // overflow-y-auto: inner FacetedFilterList supplies p-1 horizontal clearance
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none"
-    >
-      {listElement}
-    </div>
-  )
+  return renderFacetedFilterScrollContainer({
+    adapter: meta.adapter,
+    scrollRef: attachScrollCallback,
+    children: listElement,
+  })
 }
 
 export interface FacetedFilterItemProps extends Omit<
@@ -454,7 +449,14 @@ export function FacetedFilterItem({
   const filteredLeafCount = useFacetedFilterFilteredCount()
 
   const isSelected = state.draftValues.includes(value)
-  const selectionLock = actions.getItemLock(value, isSelected)
+  const selectionLock = resolveFacetItemLock({
+    selectionMode: state.selectionMode,
+    minSelection: state.minSelection,
+    maxSelection: state.maxSelection,
+    isExactCountMultiple: state.isExactCountMultiple,
+    selectedCount: state.draftValues.length,
+    isSelected,
+  })
   const isSingleMinLock =
     selectionLock === "min" && state.selectionMode === "single"
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
@@ -556,6 +558,52 @@ export function FacetedFilterItem({
   )
 }
 
+const EMPTY_GROUP_LABEL_RENDER_STATE: Record<string, never> = Object.freeze({})
+
+function renderFacetedFilterScrollContainer({
+  adapter,
+  scrollRef,
+  className,
+  children,
+  restProps,
+}: {
+  readonly adapter: FacetedFilterAdapter
+  readonly scrollRef: Ref<HTMLDivElement>
+  readonly className?: string | undefined
+  readonly children: ReactNode
+  readonly restProps?: Omit<
+    ComponentProps<"div">,
+    "className" | "children" | "ref"
+  >
+}): ReactNode {
+  if (adapter.renderScrollWrapper !== undefined) {
+    return adapter.renderScrollWrapper({
+      ...restProps,
+      scrollRef,
+      className: cn(
+        "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
+        className,
+      ),
+      children,
+    })
+  }
+
+  return (
+    <div
+      ref={scrollRef}
+      data-slot="faceted-filter-viewport"
+      // overflow-y-auto: inner FacetedFilterList supplies p-1 horizontal clearance
+      className={cn(
+        "min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
+        className,
+      )}
+      {...restProps}
+    >
+      {children}
+    </div>
+  )
+}
+
 const FacetedFilterGroupContext = createContext<boolean>(false)
 
 export interface FacetedFilterGroupProps extends Omit<
@@ -590,6 +638,35 @@ export interface FacetedFilterGroupLabelProps extends Omit<
   readonly className?: string | undefined
 }
 
+function FacetedFilterVirtualizedGroupLabel({
+  className,
+  render,
+  style,
+  ...restProps
+}: FacetedFilterGroupLabelProps) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_GROUP_LABEL_RENDER_STATE) : style
+  return useRender({
+    defaultTagName: "div",
+    render,
+    state: EMPTY_GROUP_LABEL_RENDER_STATE,
+    props: {
+      "data-slot": "faceted-filter-group-label",
+      ...mergeProps<"div">(
+        {
+          role: "presentation",
+          className: cn(
+            "px-2 py-1 text-xs font-medium text-muted-foreground",
+            className,
+          ),
+          style: resolvedStyle,
+        },
+        restProps,
+      ),
+    },
+  })
+}
+
 export function FacetedFilterGroupLabel({
   className,
   ...props
@@ -598,23 +675,8 @@ export function FacetedFilterGroupLabel({
   const isInsideGroup = use(FacetedFilterGroupContext)
 
   if (!isInsideGroup && state.virtualized) {
-    const { render: _render, style, ...divProps } = props
-    const resolvedStyle = typeof style === "function" ? undefined : style
-    const mergedDivProps = (
-      resolvedStyle !== undefined
-        ? { ...divProps, style: resolvedStyle }
-        : divProps
-    ) as ComponentProps<"div">
     return (
-      <div
-        role="presentation"
-        data-slot="faceted-filter-group-label"
-        className={cn(
-          "px-2 py-1 text-xs font-medium text-muted-foreground",
-          className,
-        )}
-        {...mergedDivProps}
-      />
+      <FacetedFilterVirtualizedGroupLabel className={className} {...props} />
     )
   }
 
@@ -1126,7 +1188,7 @@ export function FacetedFilterFooter({
   children,
   ...props
 }: FacetedFilterFooterProps) {
-  const { state } = useFacetedFilterInternal()
+  const { state, meta } = useFacetedFilterInternal()
 
   let defaultFooterContent: ReactNode = null
   if (children === undefined) {
@@ -1140,16 +1202,27 @@ export function FacetedFilterFooter({
     }
   }
 
+  const footerClassName = cn(
+    "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
+    className,
+  )
+  const footerChildren = children ?? defaultFooterContent
+
+  if (meta.adapter.renderFooterWrapper !== undefined) {
+    return meta.adapter.renderFooterWrapper({
+      ...props,
+      className: footerClassName,
+      children: footerChildren,
+    })
+  }
+
   return (
     <div
       data-slot="faceted-filter-footer"
-      className={cn(
-        "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
-        className,
-      )}
+      className={footerClassName}
       {...props}
     >
-      {children ?? defaultFooterContent}
+      {footerChildren}
     </div>
   )
 }
@@ -1179,36 +1252,15 @@ export function FacetedFilterViewport({
   const { attachScrollContainer } = meta
   const mergedScrollRef = useMergedRefs(attachScrollContainer, ref)
 
-  if (meta.adapter.renderScrollWrapper !== undefined) {
-    return (
-      <FacetedFilterViewportContext value={true}>
-        {meta.adapter.renderScrollWrapper({
-          ...props,
-          scrollRef: mergedScrollRef,
-          className: cn(
-            "has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
-            className,
-          ),
-          children,
-        })}
-      </FacetedFilterViewportContext>
-    )
-  }
-
   return (
     <FacetedFilterViewportContext value={true}>
-      <div
-        ref={mergedScrollRef}
-        data-slot="faceted-filter-viewport"
-        // overflow-y-auto: inner FacetedFilterList supplies p-1 horizontal clearance
-        className={cn(
-          "min-h-0 flex-1 overflow-y-auto overscroll-contain has-[[data-slot=faceted-filter-list][data-empty]]:flex-none",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </div>
+      {renderFacetedFilterScrollContainer({
+        adapter: meta.adapter,
+        scrollRef: mergedScrollRef,
+        className,
+        children,
+        restProps: props,
+      })}
     </FacetedFilterViewportContext>
   )
 }
@@ -1269,7 +1321,10 @@ export function FacetedFilterLoadMore({
   className,
   ...props
 }: FacetedFilterLoadMoreProps) {
-  const { state, actions, meta } = useFacetedFilterInternal()
+  const state = useFacetedFilterState()
+  const actions = useFacetedFilterActions()
+  const bridge = useFacetedFilterBridge()
+  const { loadMore, registerHighlightListener } = actions
   const isInsideViewport = use(FacetedFilterViewportContext)
   const filteredLeafCount = useFacetedFilterFilteredCount()
   const currentLeafCount = filteredLeafCount ?? state.displayedLeafCount
@@ -1351,19 +1406,20 @@ export function FacetedFilterLoadMore({
 
   // Announce load-more errors politely when loadMoreError appears or changes.
   const prevLoadMoreErrorRef = useRef<unknown>(undefined)
+  const announceLoadMoreError = useEffectEvent((error: unknown) => {
+    actions.announce(extractFacetErrorAnnouncement(error, errorLabel))
+  })
   useEffect(() => {
     if (
       state.hasLoadMoreError &&
       state.loadMoreError !== prevLoadMoreErrorRef.current
     ) {
-      actions.announce(
-        extractFacetErrorAnnouncement(state.loadMoreError, errorLabel),
-      )
+      announceLoadMoreError(state.loadMoreError)
     }
     prevLoadMoreErrorRef.current = state.hasLoadMoreError
       ? state.loadMoreError
       : undefined
-  }, [actions, errorLabel, state.hasLoadMoreError, state.loadMoreError])
+  }, [state.hasLoadMoreError, state.loadMoreError])
 
   // Keyboard activation focus & highlight transfer upon page arrival / completion.
   useEffect(() => {
@@ -1388,7 +1444,7 @@ export function FacetedFilterLoadMore({
       if (retryBtn !== null && retryBtn.isConnected) {
         retryBtn.focus()
       } else {
-        meta.focusFallbackTarget()
+        bridge.focusFallbackTarget()
       }
       return
     }
@@ -1398,17 +1454,17 @@ export function FacetedFilterLoadMore({
       pendingKeyboardTransferRef.current = null
 
       const focusHost = state.hasInput
-        ? (meta.getInputElement() ?? meta.getListElement())
-        : (meta.getListElement() ?? meta.getInputElement())
+        ? (bridge.getInputElement() ?? bridge.getListElement())
+        : (bridge.getListElement() ?? bridge.getInputElement())
       if (focusHost !== null && focusHost.isConnected) {
         focusHost.focus()
       }
 
-      meta.scrollToLeafIndex(firstNewIndex, "start")
+      bridge.scrollToLeafIndex(firstNewIndex, "start")
       activeSyncCleanupRef.current?.()
       activeSyncCleanupRef.current = scheduleFacetSyncFrames(
         () =>
-          meta.syncActiveIndex(firstNewIndex, {
+          bridge.syncActiveIndex(firstNewIndex, {
             reason: "keyboard",
             suppressAutoScroll: true,
           }),
@@ -1419,8 +1475,8 @@ export function FacetedFilterLoadMore({
 
     if (pending.sawLoading || !state.hasMore) {
       pendingKeyboardTransferRef.current = null
-      const listEl = meta.getListElement()
-      const inputEl = meta.getInputElement()
+      const listEl = bridge.getListElement()
+      const inputEl = bridge.getInputElement()
       const fallbackTarget =
         listEl !== null &&
         listEl.isConnected &&
@@ -1432,8 +1488,8 @@ export function FacetedFilterLoadMore({
       }
     }
   }, [
+    bridge,
     currentLeafCount,
-    meta,
     state.hasInput,
     state.hasLoadMoreError,
     state.hasMore,
@@ -1465,9 +1521,9 @@ export function FacetedFilterLoadMore({
         count: loadedCount,
         query: live.inputValue,
       }
-      actions.loadMore()
+      loadMore()
     },
-    [actions],
+    [loadMore],
   )
 
   // Non-virtualized infinite scroll via IntersectionObserver scoped to FacetedFilterViewport.
@@ -1543,7 +1599,7 @@ export function FacetedFilterLoadMore({
       }
     }
 
-    const currentSnapshot = meta.getLastVirtualWindow()
+    const currentSnapshot = bridge.getLastVirtualWindow()
     if (currentSnapshot !== null) {
       evaluateSnapshot(
         currentSnapshot.lastRenderedLeafIndex,
@@ -1551,13 +1607,13 @@ export function FacetedFilterLoadMore({
       )
     }
 
-    return meta.registerVirtualWindowListener((snapshot) => {
+    return bridge.registerVirtualWindowListener((snapshot) => {
       evaluateSnapshot(snapshot.lastRenderedLeafIndex, snapshot.leafCount)
     })
   }, [
+    bridge,
     currentLeafCount,
     effectiveMode,
-    meta,
     resolvedThreshold,
     state.disabled,
     state.hasLoadMoreError,
@@ -1579,7 +1635,7 @@ export function FacetedFilterLoadMore({
       return
     }
 
-    return actions.registerHighlightListener((_value, details) => {
+    return registerHighlightListener((_value, details) => {
       if (details.reason !== "keyboard" || details.index < 0) {
         return
       }
@@ -1592,9 +1648,9 @@ export function FacetedFilterLoadMore({
       }
     })
   }, [
-    actions,
     effectiveMode,
     loadOnKeyboardNearEnd,
+    registerHighlightListener,
     resolvedThreshold,
     state.disabled,
     state.hasLoadMoreError,
