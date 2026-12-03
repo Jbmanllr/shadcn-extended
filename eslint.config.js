@@ -95,6 +95,20 @@ export default defineConfig(
     },
   },
   {
+    // `ResponsiveNavigationMenuList` merges the shared static `NAV_INDICATOR_*`
+    // class constants imported from `@/hooks/use-nav-indicator` onto host
+    // `NavigationMenuList` when `indicator` is enabled.
+    files: ["registry/base/ui/navigation/responsive-navigation-menu-core.tsx"],
+    rules: {
+      "shadcn/require-static-classes": [
+        "error",
+        {
+          ignoreImports: ["@/components/ui/navigation-menu"],
+        },
+      ],
+    },
+  },
+  {
     // Adapted `ResponsiveSelectTrigger` mirrors stock `SelectTrigger` (`base-nova`)
     // small-size radius token `data-[size=sm]:rounded-[min(var(--radius-md),10px)]` (ADR-0008).
     files: ["registry/base/ui/pickers/responsive-select-core.tsx"],

@@ -72,6 +72,17 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import { SheetTrigger } from "@/components/ui/sheet"
+import {
+  NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_TRIGGER_RESET_CLASS,
+  useNavIndicator,
+  type NavIndicatorActivePolicy,
+  type NavIndicatorState,
+} from "@/hooks/use-nav-indicator"
+import {
+  useHeaderRetractionLock,
+  useHeaderRetractionLockContext,
+} from "@/lib/header-retraction-lock-context"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -588,6 +599,11 @@ export function TopLevelNavigationMenuRoot<
       resetOnNative: true,
     })
 
+  const headerLock = useHeaderRetractionLockContext()
+  useHeaderRetractionLock(
+    surface === "navigation-menu" ? effectiveValue !== null : effectiveOpen,
+  )
+
   useIsomorphicLayoutEffect(() => {
     setValueRef.current = setValue
     effectiveValueRefHolder.current = effectiveValueRef.current
@@ -681,6 +697,8 @@ export function TopLevelNavigationMenuRoot<
       ResponsiveNavigationMenuPositioner,
       [ResponsiveNavigationMenuPanel],
     )
+    const useFixedHeaderPositioner =
+      !hasCustomPositioner && headerLock?.positionMethod === "fixed"
     const nativeRootProps = {
       ref,
       render,
@@ -702,22 +720,30 @@ export function TopLevelNavigationMenuRoot<
       onOpenChangeComplete,
       ...navProps,
     }
-    rootContent = hasCustomPositioner ? (
-      <NavigationMenuPrimitive.Root
-        data-slot="navigation-menu"
-        className={cn(
-          "group/navigation-menu relative flex max-w-max flex-1 items-center justify-center",
-          className,
-        )}
-        {...nativeRootProps}
-      >
-        {children}
-      </NavigationMenuPrimitive.Root>
-    ) : (
-      <NavigationMenu align={align} className={className} {...nativeRootProps}>
-        {children}
-      </NavigationMenu>
-    )
+    rootContent =
+      hasCustomPositioner || useFixedHeaderPositioner ? (
+        <NavigationMenuPrimitive.Root
+          data-slot="navigation-menu"
+          className={cn(
+            "group/navigation-menu relative flex max-w-max flex-1 items-center justify-center",
+            className,
+          )}
+          {...nativeRootProps}
+        >
+          {children}
+          {useFixedHeaderPositioner ? (
+            <NavigationMenuPositioner align={align} positionMethod="fixed" />
+          ) : null}
+        </NavigationMenuPrimitive.Root>
+      ) : (
+        <NavigationMenu
+          align={align}
+          className={className}
+          {...nativeRootProps}
+        >
+          {children}
+        </NavigationMenu>
+      )
   } else {
     rootContent = (
       <ResponsiveAdaptedOverlayRoot
@@ -1279,6 +1305,9 @@ export interface ResponsiveNavigationMenuListProps extends Omit<
   readonly ref?: Ref<HTMLUListElement> | undefined
   readonly className?: string | undefined
   readonly render?: NavigationRenderProp
+  readonly indicator?: boolean | undefined
+  readonly indicatorActivePolicy?: NavIndicatorActivePolicy | undefined
+  readonly onIndicatorChange?: ((state: NavIndicatorState) => void) | undefined
 }
 
 function DrilldownListElement({
@@ -1296,7 +1325,13 @@ function DrilldownListElement({
   readonly children: ReactNode
   readonly props: Omit<
     ResponsiveNavigationMenuListProps,
-    "className" | "ref" | "render" | "children"
+    | "className"
+    | "ref"
+    | "render"
+    | "children"
+    | "indicator"
+    | "indicatorActivePolicy"
+    | "onIndicatorChange"
   >
 }) {
   return useRender({
@@ -1321,6 +1356,9 @@ export function ResponsiveNavigationMenuList({
   render,
   children,
   ref,
+  indicator = false,
+  indicatorActivePolicy = "separate",
+  onIndicatorChange,
   ...props
 }: ResponsiveNavigationMenuListProps) {
   const staticCtx = useRequiredContext(
@@ -1333,14 +1371,35 @@ export function ResponsiveNavigationMenuList({
   )
   const insidePanel = use(ResponsiveNavigationMenuPanelPresenceContext)
   const surface = staticCtx.resolved.surface
+  const indicatorActive = Boolean(
+    indicator && surface === "navigation-menu" && !staticCtx.isNested,
+  )
+  const localListRef = useRef<HTMLUListElement | null>(null)
+  const mergedListRef = useMergedRefs<HTMLUListElement>(localListRef, ref)
+
+  useNavIndicator({
+    listRef: localListRef,
+    enabled: indicatorActive,
+    activePolicy: indicatorActivePolicy,
+    syncKey: indicatorActive ? stateCtx.value : undefined,
+    onIndicatorChange,
+  })
 
   if (surface === "navigation-menu") {
     return (
       <NavigationMenuList
-        ref={ref}
+        ref={mergedListRef}
         render={render}
         data-surface="navigation-menu"
-        className={className}
+        className={
+          indicatorActive
+            ? cn(
+                NAV_INDICATOR_PSEUDO_CLASS,
+                NAV_INDICATOR_TRIGGER_RESET_CLASS,
+                className,
+              )
+            : className
+        }
         {...props}
       >
         {children}
@@ -1796,14 +1855,25 @@ export function ResponsiveNavigationMenuIndicator(
 export type ResponsiveNavigationMenuPositionerProps =
   NavigationMenuPrimitive.Positioner.Props
 
-export function ResponsiveNavigationMenuPositioner(
-  props: ResponsiveNavigationMenuPositionerProps,
-) {
+export function ResponsiveNavigationMenuPositioner({
+  positionMethod,
+  ...props
+}: ResponsiveNavigationMenuPositionerProps) {
   const staticCtx = useRequiredContext(
     ResponsiveNavigationMenuStaticContext,
     "ResponsiveNavigationMenuPositioner",
   )
-  return staticCtx.resolved.surface === "navigation-menu" ? (
-    <NavigationMenuPositioner {...props} />
-  ) : null
+  const headerLock = useHeaderRetractionLockContext()
+  if (staticCtx.resolved.surface !== "navigation-menu") {
+    return null
+  }
+  const resolvedPositionMethod = positionMethod ?? headerLock?.positionMethod
+  return (
+    <NavigationMenuPositioner
+      {...(resolvedPositionMethod !== undefined
+        ? { positionMethod: resolvedPositionMethod }
+        : {})}
+      {...props}
+    />
+  )
 }
