@@ -1,7 +1,7 @@
 import { Profiler, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -23,7 +23,9 @@ import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../setup/axe"
 import {
   emulateFineDesktop,
+  emulateReducedMotion,
   nextFrames,
+  pressTab,
   resetEmulation,
   scrollElementTo,
   scrollWindowTo,
@@ -562,7 +564,7 @@ describe("Navbar Scroll & Minimizable Behaviors", () => {
       .getByTestId("before-navbar")
       .element() as HTMLButtonElement
     beforeNavbarBtn.focus()
-    await userEvent.tab()
+    await pressTab()
     await expect
       .poll(() => document.activeElement?.getAttribute("data-testid"))
       .toBe("first-link")
@@ -578,7 +580,7 @@ describe("Navbar Scroll & Minimizable Behaviors", () => {
     expect(navbar.hasAttribute("inert")).toBe(false)
 
     // 3. Move keyboard focus to dynamic link, then remove dynamic link from DOM -> MutationObserver releases lock
-    await userEvent.tab()
+    await pressTab()
     await expect
       .poll(() => document.activeElement?.getAttribute("data-testid"))
       .toBe("dynamic-link")
@@ -756,38 +758,37 @@ describe("Navbar Scroll & Minimizable Behaviors", () => {
     expect(initialContent.hasAttribute("hidden")).toBe(false)
     expect(getComputedStyle(initialContent).display).not.toBe("none")
 
-    unmount()
+    await unmount()
 
-    // 5. Immediate transitions under prefers-reduced-motion: reduce (no data-ending-style wait, no data-starting-style delay)
-    const session = cdp()
-    await session.send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-    })
-    await nextFrames(2)
-    expect(window.matchMedia("(prefers-reduced-motion: reduce)").matches).toBe(
-      true,
-    )
+    // 5. Immediate transitions under prefers-reduced-motion: reduce (CDP media emulation on Chromium)
+    if (await emulateReducedMotion("reduce")) {
+      expect(
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      ).toBe(true)
 
-    await render(<LifecycleHarness initialHidden={false} />)
-    await nextFrames(2)
+      await render(<LifecycleHarness initialHidden={false} />)
+      await nextFrames(2)
 
-    const reducedNav = page.getByTestId("navbar").element() as HTMLElement
-    const reducedContent = page.getByTestId("content").element() as HTMLElement
-    expect(reducedContent.hasAttribute("hidden")).toBe(false)
+      const reducedNav = page.getByTestId("navbar").element() as HTMLElement
+      const reducedContent = page
+        .getByTestId("content")
+        .element() as HTMLElement
+      expect(reducedContent.hasAttribute("hidden")).toBe(false)
 
-    // Hide under reduced motion -> immediately commits hidden with zero ending-style delay
-    await userEvent.click(page.getByTestId("toggle-hide"))
-    expect(reducedNav.hasAttribute("inert")).toBe(true)
-    expect(reducedContent.hasAttribute("hidden")).toBe(true)
-    expect(reducedContent.hasAttribute("data-ending-style")).toBe(false)
-    expect(getComputedStyle(reducedContent).display).toBe("none")
+      // Hide under reduced motion -> immediately commits hidden with zero ending-style delay
+      await userEvent.click(page.getByTestId("toggle-hide"))
+      expect(reducedNav.hasAttribute("inert")).toBe(true)
+      expect(reducedContent.hasAttribute("hidden")).toBe(true)
+      expect(reducedContent.hasAttribute("data-ending-style")).toBe(false)
+      expect(getComputedStyle(reducedContent).display).toBe("none")
 
-    // Re-enter under reduced motion -> immediately removes hidden with zero starting-style delay
-    await userEvent.click(page.getByTestId("toggle-hide"))
-    expect(reducedNav.hasAttribute("inert")).toBe(false)
-    expect(reducedContent.hasAttribute("hidden")).toBe(false)
-    expect(reducedContent.hasAttribute("data-starting-style")).toBe(false)
-    expect(getComputedStyle(reducedContent).display).not.toBe("none")
+      // Re-enter under reduced motion -> immediately removes hidden with zero starting-style delay
+      await userEvent.click(page.getByTestId("toggle-hide"))
+      expect(reducedNav.hasAttribute("inert")).toBe(false)
+      expect(reducedContent.hasAttribute("hidden")).toBe(false)
+      expect(reducedContent.hasAttribute("data-starting-style")).toBe(false)
+      expect(getComputedStyle(reducedContent).display).not.toBe("none")
+    }
   })
 
   it("passes axe-core audits across visible, retracted, navigation, and banner landmarks", async () => {

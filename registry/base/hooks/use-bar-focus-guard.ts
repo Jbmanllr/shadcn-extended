@@ -64,31 +64,63 @@ export function useBarFocusGuard(
 ): UseBarFocusGuardReturn {
   const [hasFocusWithin, setHasFocusWithinState] = useState(false)
   const pointerOriginRef = useRef(false)
+  const disarmKeydownResetRef = useRef<(() => void) | null>(null)
+
+  const disarmPointerOrigin = useCallback(() => {
+    pointerOriginRef.current = false
+    if (disarmKeydownResetRef.current !== null) {
+      disarmKeydownResetRef.current()
+      disarmKeydownResetRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      disarmPointerOrigin()
+    }
+  }, [disarmPointerOrigin])
 
   const setHasFocusWithin = useCallback((active: boolean) => {
     setHasFocusWithinState((prev) => (prev === active ? prev : active))
   }, [])
 
   const clearFocusWithin = useCallback(() => {
+    disarmPointerOrigin()
     setHasFocusWithin(false)
-  }, [setHasFocusWithin])
+  }, [disarmPointerOrigin, setHasFocusWithin])
 
   const onPointerDownCapture = useCallback(() => {
     pointerOriginRef.current = true
+    if (
+      typeof window !== "undefined" &&
+      disarmKeydownResetRef.current === null
+    ) {
+      const handleWindowKeyDown = () => {
+        pointerOriginRef.current = false
+        disarmKeydownResetRef.current = null
+      }
+      window.addEventListener("keydown", handleWindowKeyDown, {
+        capture: true,
+        once: true,
+      })
+      disarmKeydownResetRef.current = () => {
+        window.removeEventListener("keydown", handleWindowKeyDown, true)
+      }
+    }
   }, [])
 
   const onKeyDownCapture = useCallback(() => {
-    pointerOriginRef.current = false
-  }, [])
+    disarmPointerOrigin()
+  }, [disarmPointerOrigin])
 
   const onFocus = useCallback(
     (event: FocusEvent<HTMLElement>) => {
       const wasPointer = pointerOriginRef.current
-      pointerOriginRef.current = false
+      disarmPointerOrigin()
       const shouldLock = shouldLockFocusTarget(event.target, wasPointer)
       setHasFocusWithin(shouldLock)
     },
-    [setHasFocusWithin],
+    [disarmPointerOrigin, setHasFocusWithin],
   )
 
   const onBlur = useCallback(
@@ -99,11 +131,11 @@ export function useBarFocusGuard(
         !(nextTarget instanceof Node) ||
         !event.currentTarget.contains(nextTarget)
       ) {
-        pointerOriginRef.current = false
+        disarmPointerOrigin()
         setHasFocusWithin(false)
       }
     },
-    [setHasFocusWithin],
+    [disarmPointerOrigin, setHasFocusWithin],
   )
 
   useEffect(() => {

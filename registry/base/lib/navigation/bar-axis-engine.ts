@@ -694,12 +694,18 @@ export function getBarEdgeOffsetToken({
     return "0px"
   }
 
-  const sizeMultiplier =
-    edge === "left" || edge === "right"
-      ? RAIL_WIDTH_MULTIPLIER[railMode ?? "collapsed"]
-      : TRACK_HEIGHT_MULTIPLIER[trackDensity ?? "md"]
+  let sizeTerm: string
+  if (edge === "left" || edge === "right") {
+    const resolvedRailMode = railMode ?? "collapsed"
+    const sizeMultiplier = RAIL_WIDTH_MULTIPLIER[resolvedRailMode]
+    sizeTerm = `var(--navbar-rail-${resolvedRailMode}-width, calc(var(--spacing) * ${sizeMultiplier}))`
+  } else {
+    const sizeMultiplier = TRACK_HEIGHT_MULTIPLIER[trackDensity ?? "md"]
+    sizeTerm = `var(--spacing) * ${sizeMultiplier}`
+  }
+
   const offsetMultiplier = EDGE_OFFSET_MULTIPLIER[maxScrollEdgeOffset]
-  const terms = [`var(--spacing) * ${sizeMultiplier}`]
+  const terms = [sizeTerm]
 
   if (offsetMultiplier > 0) {
     terms.push(`var(--spacing) * ${offsetMultiplier}`)

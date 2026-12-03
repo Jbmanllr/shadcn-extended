@@ -54,6 +54,7 @@ import {
   type BarPositionMethod,
   type BarRetractionLockController,
 } from "@/lib/bar-retraction-lock-context"
+import { syncElementScrollPadding } from "@/lib/bar-scroll-padding"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
@@ -131,6 +132,13 @@ export interface NavbarConfigProps<
   readonly onScrollProgress?: ((metrics: ScrollMetrics) => void) | undefined
   /** Single-owner 4-edge safe-area clearance. Defaults to `true` on `window` and `false` on custom scroll containers. */
   readonly safeArea?: BarSafeAreaConfig | undefined
+  /**
+   * Synchronizes active-edge `scrollPadding*` on `document.documentElement`
+   * when scrolling on `window` (with per-edge reference counting and clean
+   * restoration) so keyboard `Tab` focus clears pinned and overlay bars
+   * (WCAG 2.2 SC 2.4.11). Defaults to `true` on `window`; opt out via `false`.
+   */
+  readonly syncDocumentScrollPadding?: boolean | undefined
 }
 
 export interface NavbarLayoutContextValue {
@@ -149,6 +157,7 @@ export interface NavbarLayoutContextValue {
   readonly barId: string
   readonly offsets: Readonly<Record<EdgeDirection, string>>
   readonly parentSameEdgeOffset: string | undefined
+  readonly parentTopOffset: string | undefined
 }
 
 export interface NavbarDisclosureContextValue {
@@ -196,6 +205,7 @@ export interface NavbarRuntimeContextValue {
   readonly tierUsesGlass: boolean
   readonly barLockController: BarRetractionLockController
   readonly focusGuard: UseBarFocusGuardReturn
+  readonly navbarElementRef: { current: HTMLElement | null }
   readonly setNavbarElement: (element: HTMLElement | null) => void
 }
 
@@ -321,8 +331,35 @@ export function getNavbarOffsetTokenStyle(
   return style
 }
 
+function resolveCustomScrollContainerElement(
+  container: ScrollContainerInput,
+): HTMLElement | null {
+  if (
+    container === undefined ||
+    container === null ||
+    typeof HTMLElement === "undefined"
+  ) {
+    return null
+  }
+  if (typeof window !== "undefined" && container === window) {
+    return null
+  }
+  if (container instanceof HTMLElement) {
+    return container
+  }
+  if (
+    typeof container === "object" &&
+    "current" in container &&
+    container.current instanceof HTMLElement
+  ) {
+    return container.current
+  }
+  return null
+}
+
 function getNavbarTrackTokenStyle(
   layout: NavbarLayoutContextValue,
+  inNavbarLayout: boolean,
 ): NavbarTokenStyle {
   const style: NavbarTokenStyle = {
     ...getNavbarOffsetTokenStyle(layout),
@@ -331,7 +368,6 @@ function getNavbarTrackTokenStyle(
       layout.trackDensity,
       undefined,
     ),
-    "--navbar-track-width": getBarTrackSize("left", undefined, layout.railMode),
     "--navbar-safe-area-top": layout.safeArea.top
       ? "env(safe-area-inset-top, 0px)"
       : "0px",
@@ -348,15 +384,34 @@ function getNavbarTrackTokenStyle(
 
   if (layout.parentSameEdgeOffset !== undefined) {
     style["--navbar-parent-offset"] = layout.parentSameEdgeOffset
-    if (layout.edge === "top") {
-      style.top = layout.parentSameEdgeOffset
-    } else if (layout.edge === "bottom") {
-      style.bottom = layout.parentSameEdgeOffset
-    } else if (layout.edge === "left") {
-      style.left = layout.parentSameEdgeOffset
-    } else {
-      style.right = layout.parentSameEdgeOffset
+    if (layout.behavior !== "static") {
+      if (layout.edge === "top") {
+        style.top = layout.parentSameEdgeOffset
+      } else if (layout.edge === "bottom") {
+        style.bottom = layout.parentSameEdgeOffset
+      } else if (layout.flow === "overlay") {
+        const useCustomSticky = layout.isCustomScrollContainer && inNavbarLayout
+        if (useCustomSticky) {
+          if (layout.edge === "left") {
+            style.marginLeft = layout.parentSameEdgeOffset
+          } else {
+            style.marginRight = layout.parentSameEdgeOffset
+          }
+        } else if (layout.edge === "left") {
+          style.left = layout.parentSameEdgeOffset
+        } else {
+          style.right = layout.parentSameEdgeOffset
+        }
+      }
     }
+  } else if (
+    (layout.edge === "left" || layout.edge === "right") &&
+    layout.flow === "inline" &&
+    layout.behavior !== "static" &&
+    !layout.isCustomScrollContainer &&
+    layout.parentTopOffset !== undefined
+  ) {
+    style.top = layout.parentTopOffset
   }
 
   return style
@@ -404,7 +459,14 @@ function warnMissingNavigationLandmarkName(): void {
 }
 
 const NAVBAR_BASE_TOKEN_CLASSES =
-  "[--navbar-bar-height:calc(var(--spacing)*14)] [--navbar-contained-max-width:80rem] [--navbar-pill-max-width:64rem] [--navbar-pill-gutter:1rem] [--navbar-pill-radius:1.5rem] [--navbar-rail-icon-width:calc(var(--spacing)*16)] [--navbar-rail-collapsed-width:calc(var(--spacing)*20)] [--navbar-rail-expanded-width:calc(var(--spacing)*60)]"
+  "[--navbar-bar-height:calc(var(--spacing)*14)] [--navbar-contained-max-width:80rem] [--navbar-pill-max-width:64rem] [--navbar-pill-gutter:1rem] [--navbar-pill-radius:1.5rem]"
+
+const NAVBAR_RAIL_TOKEN_CLASSES = [
+  "[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
+  "data-[rail-mode=icon]:[--navbar-track-width:var(--navbar-rail-icon-width,calc(var(--spacing)*16))]",
+  "data-[rail-mode=collapsed]:[--navbar-track-width:var(--navbar-rail-collapsed-width,calc(var(--spacing)*20))]",
+  "data-[rail-mode=expanded]:[--navbar-track-width:var(--navbar-rail-expanded-width,calc(var(--spacing)*60))]",
+].join(" ")
 
 const NAVBAR_DENSITY_TOKEN_CLASSES = [
   "data-[density=xs]:[--navbar-bar-height:calc(var(--spacing)*11)] data-[density=xs]:[--navbar-px:calc(var(--spacing)*2.5)] data-[density=xs]:[--navbar-gap:calc(var(--spacing)*1)] data-[density=xs]:[--navbar-text:var(--text-xs)] data-[density=xs]:[--navbar-control-h:calc(var(--spacing)*7)] data-[density=xs]:[--navbar-control-px:calc(var(--spacing)*2)] data-[density=xs]:[--navbar-icon-size:calc(var(--spacing)*3.5)] data-[density=xs]:[--navbar-brand-height:calc(var(--spacing)*5)]",
@@ -511,6 +573,7 @@ export function NavbarProvider<
   scrollCssVars,
   onScrollProgress,
   safeArea: safeAreaProp,
+  syncDocumentScrollPadding = true,
   children,
 }: NavbarProviderProps<
   TBreakpoint,
@@ -737,6 +800,36 @@ export function NavbarProvider<
     safeArea: safeArea[tier.edge],
   })
 
+  useEffect(() => {
+    if (ownEdgeOffset === "0px") {
+      return
+    }
+    if (isWindowContainer) {
+      if (!syncDocumentScrollPadding || typeof document === "undefined") {
+        return
+      }
+      return syncElementScrollPadding(
+        document.documentElement,
+        tier.edge,
+        ownEdgeOffset,
+      )
+    }
+    const customContainerEl = resolveCustomScrollContainerElement(container)
+    if (
+      customContainerEl === null ||
+      customContainerEl.getAttribute("data-slot") === "navbar-inset"
+    ) {
+      return
+    }
+    return syncElementScrollPadding(customContainerEl, tier.edge, ownEdgeOffset)
+  }, [
+    container,
+    isWindowContainer,
+    ownEdgeOffset,
+    syncDocumentScrollPadding,
+    tier.edge,
+  ])
+
   const mergedOffsets = useMemo<Readonly<Record<EdgeDirection, string>>>(() => {
     const base: Record<EdgeDirection, string> = {
       top: parentLayout?.offsets.top ?? "0px",
@@ -751,6 +844,11 @@ export function NavbarProvider<
   const parentSameEdgeOffset =
     parentLayout !== null && parentLayout.offsets[tier.edge] !== "0px"
       ? parentLayout.offsets[tier.edge]
+      : undefined
+
+  const parentTopOffset =
+    parentLayout !== null && parentLayout.offsets.top !== "0px"
+      ? parentLayout.offsets.top
       : undefined
 
   const layoutValue = useMemo<NavbarLayoutContextValue>(
@@ -771,6 +869,7 @@ export function NavbarProvider<
         barId,
         offsets: mergedOffsets,
         parentSameEdgeOffset,
+        parentTopOffset,
       }),
     [
       barId,
@@ -779,6 +878,7 @@ export function NavbarProvider<
       landmark,
       mergedOffsets,
       parentSameEdgeOffset,
+      parentTopOffset,
       safeArea,
       tier.behavior,
       tier.edge,
@@ -867,6 +967,7 @@ export function NavbarProvider<
       tierUsesGlass: tier.tierUsesGlass,
       barLockController,
       focusGuard,
+      navbarElementRef,
       setNavbarElement,
     }),
     [barLockController, focusGuard, setNavbarElement, tier.tierUsesGlass],
@@ -1008,16 +1109,20 @@ function getNavbarTrackLayoutClasses(
   if (flow === "overlay") {
     if (edge === "left") {
       return useCustomSticky
-        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 overflow-visible flex items-start py-4"
+        ? "sticky top-0 self-start col-start-1 row-start-1 w-0 h-(--navbar-scrollport-height,100%) overflow-visible flex items-center"
         : "fixed inset-y-0 left-0 w-0 overflow-visible flex items-center"
     }
     return useCustomSticky
-      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 overflow-visible flex items-start justify-end py-4"
+      ? "sticky top-0 self-start col-start-1 row-start-1 justify-self-end w-0 h-(--navbar-scrollport-height,100%) overflow-visible flex items-center justify-end"
       : "fixed inset-y-0 right-0 w-0 overflow-visible flex items-center justify-end"
   }
 
   // Vertical inline rail
-  const heightClass = isCustomScrollContainer ? "h-full" : "h-dvh"
+  const heightClass = isCustomScrollContainer
+    ? "h-(--navbar-scrollport-height,100%)"
+    : layout.parentTopOffset !== undefined
+      ? "h-[calc(100dvh-var(--navbar-offset-top,0px))]"
+      : "h-dvh"
   const pos =
     behavior === "static"
       ? "relative self-stretch"
@@ -1127,12 +1232,41 @@ function NavbarLandmarkShell({
     [layout, scroll],
   )
 
+  const { navbarElementRef } = runtime
+
+  useEffect(() => {
+    const navEl = navbarElementRef.current
+    if (!layout.isCustomScrollContainer || navEl === null) {
+      return
+    }
+    const containerEl = resolveCustomScrollContainerElement(layout.container)
+    if (containerEl === null) {
+      return
+    }
+    const syncHeight = () => {
+      navEl.style.setProperty(
+        "--navbar-scrollport-height",
+        `${containerEl.clientHeight}px`,
+      )
+    }
+    syncHeight()
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(syncHeight)
+        : null
+    observer?.observe(containerEl)
+    return () => {
+      observer?.disconnect()
+      navEl.style.removeProperty("--navbar-scrollport-height")
+    }
+  }, [layout.container, layout.isCustomScrollContainer, navbarElementRef])
+
   const mergedStyle = useMemo<CSSProperties>(
     () => ({
-      ...getNavbarTrackTokenStyle(layout),
+      ...getNavbarTrackTokenStyle(layout, inNavbarLayout),
       ...style,
     }),
-    [layout, style],
+    [inNavbarLayout, layout, style],
   )
 
   const defaultTagName: "nav" | "header" | "div" =
@@ -1168,6 +1302,7 @@ function NavbarLandmarkShell({
         "group/navbar pointer-events-none z-40",
         getNavbarTrackLayoutClasses(layout, inNavbarLayout),
         NAVBAR_BASE_TOKEN_CLASSES,
+        NAVBAR_RAIL_TOKEN_CLASSES,
         NAVBAR_DENSITY_TOKEN_CLASSES,
         NAVBAR_ITEM_DISPLAY_CLASSES,
         className,
@@ -1234,6 +1369,7 @@ export function Navbar<
   scrollCssVars,
   onScrollProgress,
   safeArea,
+  syncDocumentScrollPadding,
   ...domProps
 }: NavbarProps<
   TBreakpoint,
@@ -1274,6 +1410,7 @@ export function Navbar<
     scrollCssVars,
     onScrollProgress,
     safeArea,
+    syncDocumentScrollPadding,
   }
 
   if (existingLayout !== null) {

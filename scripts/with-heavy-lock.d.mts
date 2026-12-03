@@ -1,5 +1,6 @@
 export interface ParsedHeavyLockArgs {
   readonly checkChromium: boolean
+  readonly checkWebkit: boolean
   readonly command: string
   readonly args: readonly string[]
 }

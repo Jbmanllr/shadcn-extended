@@ -16,6 +16,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
+import { Separator as SeparatorPrimitive } from "@base-ui/react/separator"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
@@ -156,6 +157,7 @@ export function NavbarLayout({
       "data-slot": "navbar-layout",
       className: cn(
         getNavbarLayoutGridClass(layout.edge, layout.flow),
+        layout.isCustomScrollContainer && "min-h-full",
         className,
       ),
       style: mergedStyle,
@@ -244,7 +246,7 @@ export function NavbarInset({
     props: {
       "data-slot": "navbar-inset",
       className: cn(
-        "min-w-0 pb-(--navbar-offset-bottom,0px)",
+        "min-w-0 scroll-pt-(--navbar-offset-top,0px) scroll-pr-(--navbar-offset-right,0px) scroll-pb-(--navbar-offset-bottom,0px) scroll-pl-(--navbar-offset-left,0px) pb-(--navbar-offset-bottom,0px)",
         insetPlacementClass,
         className,
       ),
@@ -512,6 +514,9 @@ export function NavbarNav({
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col items-stretch"
           : "items-center",
+        layout.orientation === "vertical" &&
+          hasCustomIndicator &&
+          "overflow-hidden",
         layout.edge === "bottom" && "w-full justify-center",
         className,
       ),
@@ -578,7 +583,7 @@ export function NavbarList({
       className: cn(
         "m-0 flex list-none gap-(--navbar-gap,calc(var(--spacing)*1))",
         layout.orientation === "vertical"
-          ? "min-h-0 w-full flex-1 flex-col overflow-y-auto px-1.5 py-0.5"
+          ? "min-h-0 w-full flex-1 flex-col overflow-y-auto scroll-py-1 px-1.5 py-1"
           : "items-center p-0",
         layout.edge === "bottom" && "w-full justify-around",
         usePseudoIndicator && NAV_INDICATOR_PSEUDO_CLASS,
@@ -611,7 +616,7 @@ export function NavbarItem({
     props: {
       "data-slot": "navbar-item",
       className: cn(
-        "relative flex items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
+        "relative flex min-w-0 items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
         className,
       ),
       ...props,
@@ -800,6 +805,7 @@ export function NavbarLink({
         "group/nav-link relative inline-flex h-(--navbar-control-h,calc(var(--spacing)*9)) items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*1.5)) rounded-lg px-(--navbar-control-px,calc(var(--spacing)*3)) text-(length:--navbar-text,var(--text-sm)) font-medium whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-[active]:bg-muted/50 data-[active]:text-foreground data-[active]:forced-colors:bg-[Highlight] data-[active]:forced-colors:text-[HighlightText] [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--navbar-icon-size,calc(var(--spacing)*4))",
         "group-data-[item-display=stacked]/navbar:h-auto group-data-[item-display=stacked]/navbar:flex-col group-data-[item-display=stacked]/navbar:gap-0.5 group-data-[item-display=stacked]/navbar:px-2 group-data-[item-display=stacked]/navbar:py-1.5",
         "group-data-[item-display=icon]/navbar:px-2.5",
+        "group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full",
         "group-data-[rail-mode=expanded]/navbar:w-full group-data-[rail-mode=expanded]/navbar:justify-start",
         NAVBAR_LINK_COARSE_HIT_AREA_CLASS,
         className,
@@ -927,10 +933,152 @@ export function NavbarActions({
     props: {
       "data-slot": "navbar-actions",
       className: cn(
-        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
         className,
       ),
       ...props,
     },
   })
+}
+
+export type NavbarBadgeState = {
+  readonly dot: boolean
+}
+
+const NAVBAR_BADGE_STATE_MAPPING = {
+  dot: (value: boolean) => (value ? { "data-dot": "" } : null),
+}
+
+export interface NavbarBadgeProps extends useRender.ComponentProps<
+  "span",
+  NavbarBadgeState
+> {
+  /** Renders a compact indicator dot without visible text content. Defaults to `false`. */
+  readonly dot?: boolean | undefined
+  /** Optional numeric badge count formatted against `max` (e.g. `120` -> `"99+"`). */
+  readonly count?: number | undefined
+  /** Maximum numeric count before displaying `"{max}+"`. Defaults to `99`. */
+  readonly max?: number | undefined
+  /** Optional screen-reader-only announcement text (e.g. `"3 unread messages"`). */
+  readonly srLabel?: string | undefined
+}
+
+const NAVBAR_BADGE_COMPACT_POSITION_CLASSES = [
+  "group-data-[minimized]/navbar:absolute group-data-[minimized]/navbar:top-0.5 group-data-[minimized]/navbar:end-0.5 group-data-[minimized]/navbar:z-10 group-data-[minimized]/navbar:ms-0",
+  "group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:absolute group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:top-0.5 group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:end-0.5 group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:z-10 group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:ms-0",
+  "group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:absolute group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:top-0.5 group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:end-0.5 group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:z-10 group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:ms-0",
+].join(" ")
+
+const NAVBAR_BADGE_COUNTER_SIZE_CLASSES = [
+  "h-5 min-w-5 px-1.5",
+  "group-data-[minimized]/navbar:h-4.5 group-data-[minimized]/navbar:min-w-4.5 group-data-[minimized]/navbar:px-1",
+  "group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:h-4.5 group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:min-w-4.5 group-[[data-item-display=icon]:not([data-rail-mode=expanded])]/navbar:px-1",
+  "group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:h-4.5 group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:min-w-4.5 group-[[data-item-display=stacked]:not([data-rail-mode=expanded])]/navbar:px-1",
+].join(" ")
+
+/**
+ * Zero-dependency status counter or indicator dot (`<span>`,
+ * `data-slot="navbar-badge"`) that switches via `group/navbar` CSS between an
+ * inline trailing pill (`icon-label` / `label` and `railMode="expanded"`) and a
+ * corner-anchored dot/counter (`icon` / `stacked` and `data-minimized`).
+ */
+export function NavbarBadge({
+  dot = false,
+  count,
+  max = 99,
+  srLabel,
+  "aria-hidden": ariaHiddenProp,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
+  className,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarBadgeProps) {
+  const formattedCount =
+    count !== undefined ? (count > max ? `${max}+` : String(count)) : null
+  const visualContent = dot ? null : (children ?? formattedCount)
+  const hasSrLabel = srLabel !== undefined && srLabel.trim().length > 0
+  const hasExplicitAriaName =
+    (ariaLabel !== undefined && ariaLabel.trim().length > 0) ||
+    (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0)
+
+  const resolvedAriaHidden =
+    ariaHiddenProp ??
+    (dot && !hasSrLabel && children === undefined && !hasExplicitAriaName
+      ? true
+      : undefined)
+
+  const renderedChildren = hasSrLabel ? (
+    <>
+      {visualContent !== null && visualContent !== undefined ? (
+        <span aria-hidden="true">{visualContent}</span>
+      ) : null}
+      <span className="sr-only">{srLabel}</span>
+    </>
+  ) : (
+    visualContent
+  )
+
+  const state = useMemo<NavbarBadgeState>(() => ({ dot }), [dot])
+
+  return useRender<NavbarBadgeState, HTMLSpanElement>({
+    defaultTagName: "span",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_BADGE_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-badge",
+      ...(resolvedAriaHidden !== undefined
+        ? { "aria-hidden": resolvedAriaHidden }
+        : {}),
+      ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+      className: cn(
+        "pointer-events-none ms-auto inline-flex shrink-0 items-center justify-center rounded-full bg-primary text-xs leading-none font-medium tabular-nums text-primary-foreground select-none forced-colors:border forced-colors:border-current",
+        NAVBAR_BADGE_COMPACT_POSITION_CLASSES,
+        dot ? "size-2 min-w-0 p-0" : NAVBAR_BADGE_COUNTER_SIZE_CLASSES,
+        className,
+      ),
+      ...props,
+      children: renderedChildren,
+    },
+  })
+}
+
+export type NavbarSeparatorState = SeparatorPrimitive.State
+export type NavbarSeparatorProps = SeparatorPrimitive.Props
+
+/**
+ * Zero-dependency visual divider built directly on `@base-ui/react/separator`
+ * (`data-slot="navbar-separator"`). Automatically inverts its orientation from
+ * `useNavbarLayout().orientation` (`vertical` centered divider in horizontal
+ * bars; `horizontal` divider in vertical rails), allows explicit `orientation`
+ * overrides, supports `useRender`, and hides in `data-minimized`.
+ */
+export function NavbarSeparator({
+  orientation,
+  className,
+  ...props
+}: NavbarSeparatorProps) {
+  const layout = useNavbarLayout()
+  const resolvedOrientation: BarOrientation =
+    orientation ??
+    (layout.orientation === "horizontal" ? "vertical" : "horizontal")
+
+  return (
+    <SeparatorPrimitive
+      data-slot="navbar-separator"
+      orientation={resolvedOrientation}
+      className={cn(
+        "shrink-0 bg-border data-horizontal:my-1 data-horizontal:h-px data-horizontal:w-full data-vertical:mx-1 data-vertical:h-5 data-vertical:w-px data-vertical:self-center group-data-[minimized]/navbar:hidden",
+        className,
+      )}
+      {...props}
+    />
+  )
 }

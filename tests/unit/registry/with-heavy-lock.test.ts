@@ -128,8 +128,25 @@ describe("with-heavy-lock", () => {
       ]),
     ).toEqual({
       checkChromium: true,
+      checkWebkit: false,
       command: "vitest",
       args: ["run", "--project", "browser"],
+    })
+
+    expect(
+      parseHeavyLockArgs([
+        "--check-webkit",
+        "--",
+        "vitest",
+        "run",
+        "--project",
+        "browser-webkit",
+      ]),
+    ).toEqual({
+      checkChromium: false,
+      checkWebkit: true,
+      command: "vitest",
+      args: ["run", "--project", "browser-webkit"],
     })
 
     expect(
@@ -140,11 +157,13 @@ describe("with-heavy-lock", () => {
       ]),
     ).toEqual({
       checkChromium: false,
+      checkWebkit: false,
       command: "node",
       args: ["scripts/verify-cli-install.mjs", "--tier=1"],
     })
 
     expect(() => parseHeavyLockArgs(["--check-chromium"])).toThrow(/command/i)
+    expect(() => parseHeavyLockArgs(["--check-webkit"])).toThrow(/command/i)
   })
 
   it("maps git worktrees sharing the same common dir to the exact same lockfile in os.tmpdir()", () => {
@@ -465,6 +484,70 @@ describe("with-heavy-lock", () => {
 
     expect(presentResult.code).toBe(0)
     expect(presentResult.stdout).toBe("chromium-ok")
+  })
+
+  it("checks WebKit installation with --check-webkit and fails immediately with install hint when missing", async () => {
+    const cwd = makeTempDir("heavy-lock-webkit-")
+    const lockFile = resolveLockFilePath(cwd)
+    createdLockFiles.push(lockFile)
+    const emptyBrowsersDir = makeTempDir("heavy-lock-pw-webkit-empty-")
+
+    const markerFile = path.join(cwd, "should-not-run-webkit")
+    const missingResult = await runHeavyLock(
+      [
+        "--check-webkit",
+        "--",
+        process.execPath,
+        "-e",
+        'require("node:fs").writeFileSync(process.argv[1], "ran")',
+        markerFile,
+      ],
+      {
+        cwd,
+        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
+      },
+    )
+
+    expect(missingResult.code).toBe(1)
+    expect(missingResult.stderr).toContain(
+      "Run: pnpm exec playwright install webkit",
+    )
+    expect(fs.existsSync(markerFile)).toBe(false)
+    expect(fs.existsSync(lockFile)).toBe(false)
+
+    const expectedExecutablePath = execFileSync(
+      process.execPath,
+      [
+        "-e",
+        'import("playwright").then(({ webkit }) => process.stdout.write(webkit.executablePath()))',
+      ],
+      {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
+      },
+    ).trim()
+
+    expect(expectedExecutablePath.startsWith(emptyBrowsersDir)).toBe(true)
+    fs.mkdirSync(path.dirname(expectedExecutablePath), { recursive: true })
+    fs.writeFileSync(expectedExecutablePath, "", "utf8")
+
+    const presentResult = await runHeavyLock(
+      [
+        "--check-webkit",
+        "--",
+        process.execPath,
+        "-e",
+        'process.stdout.write("webkit-ok")',
+      ],
+      {
+        cwd,
+        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
+      },
+    )
+
+    expect(presentResult.code).toBe(0)
+    expect(presentResult.stdout).toBe("webkit-ok")
   })
 
   it("skips lock acquisition when CI=true", async () => {

@@ -558,6 +558,11 @@
           "target": "@lib/bar-hiding.ts"
         },
         {
+          "path": "registry/base/lib/navigation/bar-scroll-padding.ts",
+          "type": "registry:lib",
+          "target": "@lib/bar-scroll-padding.ts"
+        },
+        {
           "path": "registry/base/hooks/use-bar-focus-guard.ts",
           "type": "registry:hook"
         },
@@ -582,7 +587,7 @@
         "navigation",
         "navbar"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `NavbarProvider`, `NavbarLayout`, `Navbar`, `NavbarContent`, `NavbarInset`, `NavbarBrand`, `NavbarNav`, `NavbarList`, `NavbarItem`, `NavbarLink`, `NavbarLabel`, `NavbarBadge`, `NavbarSeparator`, `NavbarIndicator`, and `NavbarActions` across all four Edge Directions (`top`, `bottom`, `left`, `right`) with Base UI `useRender` parity, Navigation Rail (`railMode`), dual-bar offset merging, WCAG 2.2 SC 2.4.11 focus clearance (`syncDocumentScrollPadding`), 4-edge safe-area ownership, 2D Nav Indicator, Safari 26 post-transition hiding, and automatic `BarRetractionLockContext` coordination with `ResponsiveNavigationMenu`.",
       "meta": {
         "base": "base",
         "tier": 3

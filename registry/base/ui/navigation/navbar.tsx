@@ -24,6 +24,7 @@ export {
 
 export {
   NavbarActions,
+  NavbarBadge,
   NavbarBrand,
   NavbarIndicator,
   NavbarInset,
@@ -33,8 +34,11 @@ export {
   NavbarLink,
   NavbarList,
   NavbarNav,
+  NavbarSeparator,
   type NavbarActionsProps,
   type NavbarActionsState,
+  type NavbarBadgeProps,
+  type NavbarBadgeState,
   type NavbarBrandProps,
   type NavbarBrandState,
   type NavbarIndicatorProps,
@@ -53,6 +57,8 @@ export {
   type NavbarListState,
   type NavbarNavProps,
   type NavbarNavState,
+  type NavbarSeparatorProps,
+  type NavbarSeparatorState,
 } from "@/components/ui/navbar-parts"
 
 export type {
