@@ -27,14 +27,18 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveMenubar",
   "ResponsiveActionBar",
   "ResponsiveInspector",
+  "ResponsiveHeader",
 ] as const
 
 afterEach(() => {
   vi.restoreAllMocks()
+  if (window.location.hash !== "") {
+    window.location.hash = ""
+  }
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 21 runnable demos on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 22 runnable demos on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -175,6 +179,63 @@ describe("Vite dev harness showcase", () => {
       )
       .toBe("popover")
     await userEvent.keyboard("{Escape}")
+
+    expect(fetchSpy).not.toHaveBeenCalled()
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("navigates to the fullscreen ResponsiveHeader Playground via hash, updates controls interactively, passes axe, and returns to #showcase", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    const headerSection = page.getByRole("region", { name: "ResponsiveHeader" })
+    await expect.element(headerSection).toBeVisible()
+
+    await headerSection
+      .getByRole("button", { name: "Open Fullscreen Playground" })
+      .click()
+
+    await expect
+      .poll(() => window.location.hash)
+      .toBe("#playground/responsive-header")
+
+    const playgroundHeader = document.querySelector(
+      '[data-slot="responsive-header"]',
+    )
+    expect(playgroundHeader).not.toBeNull()
+    expect(
+      document.querySelector('[data-slot="responsive-header"]'),
+    ).toHaveAttribute("data-preset", "morph-pill")
+
+    await page.getByRole("button", { name: "floating-pill" }).click()
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="responsive-header"]')
+          ?.getAttribute("data-preset"),
+      )
+      .toBe("floating-pill")
+
+    await page.getByRole("button", { name: "Hide Controls" }).click()
+    await expect
+      .element(page.getByRole("button", { name: "Show Controls" }))
+      .toBeVisible()
+    await page.getByRole("button", { name: "Show Controls" }).click()
+
+    const playgroundAxe = await runAxe(document.body)
+    expect(playgroundAxe.violations).toEqual([])
+
+    await page.getByRole("button", { name: "Back to Showcase" }).click()
+    await expect.poll(() => window.location.hash).toBe("#showcase")
+    await expect
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .toBeVisible()
 
     expect(fetchSpy).not.toHaveBeenCalled()
     expect(consoleErrorSpy).not.toHaveBeenCalled()
