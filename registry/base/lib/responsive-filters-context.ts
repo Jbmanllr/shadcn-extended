@@ -44,27 +44,10 @@ export type ResponsiveFiltersSurface = "bar" | "drawer" | "sheet"
 
 export {
   createFacetItems,
-  flattenFacetVirtualRows,
   groupFacetOptions,
-  isFacetItemCollection,
-  isGroupedFacetItems,
-  mergeFacetPages,
-  type CreateFacetItemsOptions,
   type FacetGroup,
-  type FacetHighlightDetails,
-  type FacetHighlightReason,
-  type FacetInputChangeDetails,
-  type FacetInputChangeReason,
   type FacetItemCollection,
   type FacetOption,
-  type FacetVirtualGroupRow,
-  type FacetVirtualItemRow,
-  type FacetVirtualModel,
-  type FacetVirtualRow,
-  type FlatFacetItemCollection,
-  type GroupFacetOptionsConfig,
-  type GroupedFacetItemCollection,
-  type RawFacetGroup,
 } from "@/lib/facet-items"
 
 function readRecordField(record: object, key: PropertyKey): unknown {
@@ -563,7 +546,7 @@ export interface ResponsiveFilterSliceItemContextValue<
   readonly hasEmptyValue?: boolean | undefined
 }
 
-export const ResponsiveFilterSliceItemContext =
+const ResponsiveFilterSliceItemContext =
   createContext<ResponsiveFilterSliceItemContextValue | null>(null)
 
 export interface ResponsiveFilterSliceItemProviderProps<

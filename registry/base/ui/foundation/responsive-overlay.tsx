@@ -63,7 +63,6 @@ import {
 import {
   containsElementOfType,
   createOverlayChangeEventDetails,
-  EMPTY_SNAP_POINTS_PROPS,
   extractPlainText,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
@@ -79,7 +78,6 @@ import {
   resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   resolveSurfaceModal,
-  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
   useAnchoredNativeTriggerGuard,
@@ -119,7 +117,6 @@ import {
 export {
   containsElementOfType,
   createOverlayChangeEventDetails,
-  EMPTY_SNAP_POINTS_PROPS,
   extractPlainText,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
@@ -134,7 +131,6 @@ export {
   resolveFinalFocusTarget,
   resolveForcedNativeNonModal,
   resolveSurfaceModal,
-  resolveVerticalSnapPointsForEdge,
   toBooleanModal,
   useAccessibleDialogNameWarning,
   useAnchoredNativeTriggerGuard,

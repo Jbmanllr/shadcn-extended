@@ -66,7 +66,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0010](./docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0011](./docs/adr/0011-facet-filter-and-header-architectural-normalization.md))
 
 ## Verification
 

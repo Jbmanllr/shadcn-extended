@@ -29,7 +29,7 @@
      - `facet-items` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/facet-items.ts` (O(1) flat/grouped indexing, explicit grouping, O(N) page merging, virtual-row flattening, and shared facet types)
      - `keyboard-shortcut-store` (`registry:lib`, zero dependencies): `lib/keyboard-shortcut-store.ts`
      - `responsive-filters-context` (`registry:lib`, zero UI dependencies): `lib/responsive-filters-context.ts`
-     - `header-retraction-lock-context` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/header-retraction-lock-context.ts`
+     - `header-retraction-lock-context` (`registry:lib`, zero npm dependencies, zero registry dependencies): `lib/navigation/header-retraction-lock-context.ts`
      - `selection-commit` (`registry:ui`): `lib/selection-commit-core.ts`, `ui/foundation/selection-commit.tsx`
      - `responsive-picker-frame` (`registry:ui`): `lib/responsive-picker-focus.ts`, `ui/foundation/responsive-picker-frame.tsx`
      - `date-picker-base` (`registry:ui`): `ui/pickers/date-picker-base.tsx`

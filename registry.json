@@ -1020,7 +1020,7 @@
         "navigation",
         "header"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` preset). Composes `ResponsiveHeaderProvider`, `ResponsiveHeader`, `ResponsiveHeaderBar`, `ResponsiveHeaderBrand`, `ResponsiveHeaderNav`, `ResponsiveHeaderNavList`, `ResponsiveHeaderNavItem`, `ResponsiveHeaderNavLink`, `ResponsiveHeaderNavIndicator`, `ResponsiveHeaderActions`, and `ResponsiveHeaderInset` with full Base UI `useRender` support. Omitting `density` keeps container dimensions decoupled from internal typography, icons, and controls; opting into `density` applies local Tailwind v4 tokens without CSS transform distortion or global `cssVars`. Compose `ResponsiveNavigationMenu` inside `ResponsiveHeader` for adaptive navigation with automatic Retraction Lock and fixed popup anchoring.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsiveHeaderProvider`, `ResponsiveHeader`, `ResponsiveHeaderBar`, `ResponsiveHeaderBrand`, `ResponsiveHeaderNav`, `ResponsiveHeaderNavList`, `ResponsiveHeaderNavItem`, `ResponsiveHeaderNavLink`, `ResponsiveHeaderNavIndicator`, `ResponsiveHeaderActions`, and `ResponsiveHeaderInset` with full Base UI `useRender` support. Omitting `density` keeps container dimensions decoupled from internal typography, icons, and controls; opting into `density` applies local Tailwind v4 tokens without CSS transform distortion or global `cssVars`. Compose `ResponsiveNavigationMenu` inside `ResponsiveHeader` for adaptive navigation with automatic Retraction Lock and fixed popup anchoring.",
       "meta": {
         "base": "base",
         "tier": 3
@@ -1182,7 +1182,7 @@
       "name": "responsive-overlay",
       "type": "registry:ui",
       "title": "Responsive Overlay Runtime",
-      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayContext, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+      "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -1349,7 +1349,8 @@
       ],
       "categories": [
         "responsive",
-        "overlay"
+        "overlay",
+        "sheet"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<ResponsiveSheet responsive={{ md: { surface: \"sheet\", edge: \"left\" } }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
       "meta": {
@@ -1851,7 +1852,7 @@
         "responsive",
         "navigation",
         "header",
-        "examples"
+        "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveHeader` showcasing `morph-pill` overlay Header Flow inside a self-contained scrollable preview container, opt-in Header Density morphing, and `ResponsiveNavigationMenu` composition with Nav Indicator and Retraction Lock.",
       "meta": {
@@ -2061,6 +2062,7 @@
       "categories": [
         "responsive",
         "overlay",
+        "sheet",
         "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Renders an interactive ResponsiveSheet profile panel.",

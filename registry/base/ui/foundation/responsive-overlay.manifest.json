@@ -2,7 +2,7 @@
   "name": "responsive-overlay",
   "type": "registry:ui",
   "title": "Responsive Overlay Runtime",
-  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayContext, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
+  "description": "Shared overlay lifecycle runtime (ResponsiveOverlayProvider, useResponsiveOverlay, lifted open state, triggerRef finalFocus recovery), lazy zero-Base-UI-import detached handle store (createResponsiveOverlayHandle), unconditional VirtualKeyboardProvider Drawer shell, ResponsiveNonModalSheetContent, and shared modal/snapPoints/accessible-name guards.",
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "drawer",

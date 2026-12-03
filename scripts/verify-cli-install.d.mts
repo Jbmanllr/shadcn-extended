@@ -79,16 +79,13 @@ export function scaffoldPrecustomizedHostPrimitives(
 
 export function verifyBuiltCapabilityIsolation(builtDir: string): number
 
-export interface VerifyIsolatedCapabilityInstallOptions {
+export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
   readonly itemName?: string | undefined
   readonly itemNames?: readonly string[] | undefined
   readonly itemKind?: "ui" | "hook" | undefined
   readonly style?: string | undefined
   readonly aliasMode?: "standard" | "tilde" | undefined
-  readonly urlPrefix: string
-  readonly shadcnBin: string
-  readonly tscBin: string
   readonly requiredBasenames: readonly string[]
   readonly forbiddenBasenames: readonly string[]
   readonly forbidIconImportsInBasenames?: readonly string[] | undefined
@@ -98,11 +95,6 @@ export interface VerifyIsolatedCapabilityInstallOptions {
   readonly smokeSourceFactory?:
     ((componentsJson: FixtureConfig["componentsJson"]) => string) | undefined
 }
-
-export type IsolatedCapabilityFixtureSpec = Omit<
-  VerifyIsolatedCapabilityInstallOptions,
-  "urlPrefix" | "shadcnBin" | "tscBin"
->
 
 export function buildResponsiveHeaderSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],

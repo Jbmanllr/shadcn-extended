@@ -16,7 +16,7 @@
       "type": "registry:component"
     }
   ],
-  "categories": ["responsive", "navigation", "header", "examples"],
+  "categories": ["responsive", "navigation", "header", "demo"],
   "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveHeader` showcasing `morph-pill` overlay Header Flow inside a self-contained scrollable preview container, opt-in Header Density morphing, and `ResponsiveNavigationMenu` composition with Nav Indicator and Retraction Lock.",
   "meta": {
     "base": "base",

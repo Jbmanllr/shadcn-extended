@@ -309,7 +309,7 @@ export interface ResolvedDrawerSnapPointsResult {
   readonly shouldWarnNoVerticalDrawer: boolean
 }
 
-export const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
+const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
   snapPoints: undefined,
   snapPoint: undefined,
   defaultSnapPoint: undefined,
@@ -426,7 +426,7 @@ function hasConfiguredSnapPoints(
  * uncontrolled `defaultSnapPoint` across vertical ↔ horizontal morphs when any
  * vertical Drawer exists so Base UI's `useControlled` does not warn.
  */
-export function resolveVerticalSnapPointsForEdge(
+function resolveVerticalSnapPointsForEdge(
   drawerSnapConfig: DrawerSnapPointsConfig | undefined,
   edge: EdgeDirection,
   hasAnyVerticalDrawer: boolean,

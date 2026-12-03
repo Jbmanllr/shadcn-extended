@@ -39,14 +39,14 @@ When coordinating or working in a swarm, follow [docs/agents/swarm.md](docs/agen
 
 ## TypeScript
 
-- Before creating, editing, or reviewing `.ts` or `.tsx` files, read and follow [typescript-best-practices](/Users/jb/.agents/skills/typescript-best-practices/SKILL.md).
+- Before creating, editing, or reviewing `.ts` or `.tsx` files, read and follow [typescript-best-practices](~/.agents/skills/typescript-best-practices/SKILL.md).
 
 ## React
 
-- When writing, reviewing, or refactoring React web code, read and follow [vercel-react-best-practices](/Users/jb/.agents/skills/vercel-react-best-practices/SKILL.md).
-- When creating components or changing effects, read and follow [writing-react-effects](/Users/jb/.agents/skills/writing-react-effects/SKILL.md).
-- When designing component interfaces, compound components, or context providers, read and follow [vercel-composition-patterns](/Users/jb/.agents/skills/vercel-composition-patterns/SKILL.md).
+- When writing, reviewing, or refactoring React web code, read and follow [vercel-react-best-practices](~/.agents/skills/vercel-react-best-practices/SKILL.md).
+- When creating components or changing effects, read and follow [writing-react-effects](~/.agents/skills/writing-react-effects/SKILL.md).
+- When designing component interfaces, compound components, or context providers, read and follow [vercel-composition-patterns](~/.agents/skills/vercel-composition-patterns/SKILL.md).
 
 ## shadcn/ui
 
-- Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](/Users/jb/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](/Users/jb/.agents/skills/shadcn-guardrails/SKILL.md).
+- Before adding, updating, customizing, wrapping, or reviewing shadcn/ui components, forms, or registries, read and follow both [shadcn](~/.agents/skills/shadcn/SKILL.md) and [shadcn-guardrails](~/.agents/skills/shadcn-guardrails/SKILL.md).

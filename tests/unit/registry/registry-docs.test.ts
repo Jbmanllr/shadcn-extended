@@ -99,11 +99,16 @@ describe("Registry documentation & metadata coverage", () => {
       .filter((entry) => entry.endsWith(".md"))
       .sort()
     expect(adrFiles.length).toBeGreaterThan(0)
-    expect(llmsContent).toContain(
-      "docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md",
-    )
-    expect(readmeContent).toContain(
-      "docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md",
-    )
+    for (const adrFile of adrFiles) {
+      const adrRelPath = `docs/adr/${adrFile}`
+      expect(llmsContent, `public/llms.txt missing ${adrRelPath}`).toContain(
+        adrRelPath,
+      )
+    }
+    const latestAdrRelPath = `docs/adr/${adrFiles[adrFiles.length - 1]}`
+    expect(
+      readmeContent,
+      `README.md missing latest ADR ${latestAdrRelPath}`,
+    ).toContain(latestAdrRelPath)
   })
 })

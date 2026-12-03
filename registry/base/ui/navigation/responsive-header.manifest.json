@@ -29,7 +29,7 @@
     }
   ],
   "categories": ["responsive", "navigation", "header"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` preset). Composes `ResponsiveHeaderProvider`, `ResponsiveHeader`, `ResponsiveHeaderBar`, `ResponsiveHeaderBrand`, `ResponsiveHeaderNav`, `ResponsiveHeaderNavList`, `ResponsiveHeaderNavItem`, `ResponsiveHeaderNavLink`, `ResponsiveHeaderNavIndicator`, `ResponsiveHeaderActions`, and `ResponsiveHeaderInset` with full Base UI `useRender` support. Omitting `density` keeps container dimensions decoupled from internal typography, icons, and controls; opting into `density` applies local Tailwind v4 tokens without CSS transform distortion or global `cssVars`. Compose `ResponsiveNavigationMenu` inside `ResponsiveHeader` for adaptive navigation with automatic Retraction Lock and fixed popup anchoring.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsiveHeaderProvider`, `ResponsiveHeader`, `ResponsiveHeaderBar`, `ResponsiveHeaderBrand`, `ResponsiveHeaderNav`, `ResponsiveHeaderNavList`, `ResponsiveHeaderNavItem`, `ResponsiveHeaderNavLink`, `ResponsiveHeaderNavIndicator`, `ResponsiveHeaderActions`, and `ResponsiveHeaderInset` with full Base UI `useRender` support. Omitting `density` keeps container dimensions decoupled from internal typography, icons, and controls; opting into `density` applies local Tailwind v4 tokens without CSS transform distortion or global `cssVars`. Compose `ResponsiveNavigationMenu` inside `ResponsiveHeader` for adaptive navigation with automatic Retraction Lock and fixed popup anchoring.",
   "meta": {
     "base": "base",
     "tier": 3

@@ -28,4 +28,4 @@ If your output contradicts an existing ADR, surface it explicitly rather than si
 - `src/components/ui/` — read-only stock `shadcn/ui` CLI output; never edit directly.
 - `dev/` — local showcase app (`dev/ -> registry/ -> src/`).
 
-Plan `-core` / `-parts` (or `-types`) module splits once a UI file approaches ~1,500 lines — ahead of the blocking 2,000-line `deslop-please` limit.
+Plan `-core` / `-parts` / `-root` / `-items` module splits once a UI file approaches ~1,500 lines — ahead of the blocking 2,000-line `deslop-please` limit.

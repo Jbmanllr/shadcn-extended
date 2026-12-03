@@ -15,7 +15,7 @@
       "target": "@ui/responsive-sheet.tsx"
     }
   ],
-  "categories": ["responsive", "overlay"],
+  "categories": ["responsive", "overlay", "sheet"],
   "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Edge Direction lives exclusively in `responsive` (replace `<SheetContent side=\"left\">` with `<ResponsiveSheet responsive={{ md: { surface: \"sheet\", edge: \"left\" } }}>`). Dispatches strictly on `resolved.surface` so `Drawer ↔ Drawer` and `Sheet ↔ Sheet` edge transitions morph in place with zero DOM unmount.",
   "meta": {
     "base": "base",

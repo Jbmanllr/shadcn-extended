@@ -1,3 +1,4 @@
+import type ts from "typescript"
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
 
@@ -42,24 +43,29 @@ export declare function validateManifestDependencySync(
 export declare function validateNoBaseUiDataSelectedVariant(
   source: string,
   relPath: string,
+  parsedSourceFile?: ts.SourceFile,
 ): string[]
 
 export declare function validateNoOverlayShellDataSlotOverride(
   source: string,
   relPath: string,
+  parsedSourceFile?: ts.SourceFile,
 ): string[]
 
 export declare function validateVerticalSeparatorAlignment(
   source: string,
   relPath: string,
+  parsedSourceFile?: ts.SourceFile,
 ): string[]
 
 export declare function validateOverflowYAutoHorizontalClearance(
   source: string,
   relPath: string,
+  parsedSourceFile?: ts.SourceFile,
 ): string[]
 
 export declare function validateHeaderAndIndicatorCssInvariants(
   source: string,
   relPath: string,
+  parsedSourceFile?: ts.SourceFile,
 ): string[]

@@ -61,7 +61,7 @@
 - `input-capability-context` (`registry:lib`): zero-dependency leaf React context exporting `InputCapabilityContext` and default `ssrInputCapability: "fine"`.
 - `use-responsive-surface` (`registry:hook`): SSR-safe `useResponsiveSurface(input, nativeSurface)` hook and optional `ResponsiveProvider` subtree override.
 - `use-input-capability` (`registry:hook`): three atomic SSR-safe **Input Capability** hooks (`useInputCapability`, `useHasCoarsePointer`, `useHasAnyHover`).
-- `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayContext`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
+- `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayProvider`, `useResponsiveOverlay`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
 ## Tier 2 Registry Catalog (26 Items)
@@ -164,3 +164,4 @@
 - [ADR-0008](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0008-responsive-select-adapted-listbox-and-value-resolution.md): ResponsiveSelect adapted WAI-ARIA listbox and stateless `O(1)` / `O(N)` / `O(K)` value resolution.
 - [ADR-0009](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0009-architectural-governance-and-layer-enforcement.md): Architectural governance, canonical shared primitives, and machine-enforced layer invariants.
 - [ADR-0010](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md): ResponsiveHeader zero-CLS double-layer morphing shell, zero-dependency leaf boundaries, direct Base UI `useRender` construction, and ADR-0002 fixed-positioner reuse.
+- [ADR-0011](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0011-facet-filter-and-header-architectural-normalization.md): Facet Filter and Header architectural normalization, split internal contexts, dedicated branch components, and machine-enforced registry/CSS invariants.
