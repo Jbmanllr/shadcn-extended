@@ -1361,4 +1361,97 @@ describe("check-registry-invariants Tier 2 static rules", () => {
     expect(strictKeyErrors).toHaveLength(1)
     expect(strictKeyErrors[0]).toContain("non-existent-item")
   })
+
+  it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on responsive-action-bar", () => {
+    const registry = assembleRegistryObject()
+    const itemsByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemsByName.set(item.name, item)
+      }
+    }
+
+    const vkGraph = resolveTransitiveRegistryGraph(
+      "use-virtual-keyboard",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(vkGraph.found).toBe(true)
+    expect(Array.from(vkGraph.registryDependencies)).toEqual([])
+    expect(
+      Array.from(vkGraph.transitiveDependencies).filter(
+        (dep) => !dep.startsWith("@/"),
+      ),
+    ).toEqual(["react"])
+
+    const actionBarGraph = resolveTransitiveRegistryGraph(
+      "responsive-action-bar",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(actionBarGraph.found).toBe(true)
+    expect(
+      actionBarGraph.registryDependencies.has("use-virtual-keyboard"),
+    ).toBe(true)
+    for (const forbidden of [
+      "navbar",
+      "use-scroll-state",
+      "bar-retraction-lock-context",
+      "use-nav-indicator",
+    ]) {
+      expect(actionBarGraph.registryDependencies.has(forbidden)).toBe(false)
+    }
+
+    expect(
+      validateCapabilityIsolation(registry.items, {
+        rootDir: ROOT_DIR,
+        strictRuleKeys: true,
+      }),
+    ).toEqual([])
+
+    const poisonedItems = [
+      {
+        name: "use-virtual-keyboard",
+        type: "registry:hook",
+        dependencies: ["@base-ui/react", "cn", "lucide-react"],
+        registryDependencies: [
+          "drawer",
+          "Jbmanllr/shadcn-extended/responsive-engine",
+          "Jbmanllr/shadcn-extended/responsive-action-bar",
+        ],
+        files: [],
+      },
+      {
+        name: "responsive-action-bar",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/navbar",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+          "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+          "Jbmanllr/shadcn-extended/use-nav-indicator",
+        ],
+        files: [],
+      },
+    ]
+
+    const errors = validateCapabilityIsolation(poisonedItems)
+    for (const [itemName, forbidden] of [
+      ["use-virtual-keyboard", "drawer"],
+      ["use-virtual-keyboard", "responsive-engine"],
+      ["use-virtual-keyboard", "responsive-action-bar"],
+      ["use-virtual-keyboard", "@base-ui/react"],
+      ["use-virtual-keyboard", "cn"],
+      ["use-virtual-keyboard", "lucide-react"],
+      ["responsive-action-bar", "navbar"],
+      ["responsive-action-bar", "use-scroll-state"],
+      ["responsive-action-bar", "bar-retraction-lock-context"],
+      ["responsive-action-bar", "use-nav-indicator"],
+    ] as const) {
+      expect(
+        errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+        `Expected ${itemName} isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+  })
 })

@@ -97,8 +97,6 @@ export {
   type ResponsiveActionBarSheetProps,
   type ResponsiveActionBarAnnouncements,
   type ResponsiveActionBarAnnouncementsProp,
-  type ActionBarVisualViewportLike,
-  computeActionBarKeyboardInset,
   type ResponsiveActionBarProps,
   ResponsiveActionBar,
   type ResponsiveActionBarContentProps,

@@ -149,6 +149,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "use-virtual-keyboard": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "responsive-header": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -196,6 +200,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
       "toolbar",
       "responsive-dropdown-menu",
+      "navbar",
+      "use-scroll-state",
+      "bar-retraction-lock-context",
+      "use-nav-indicator",
     ],
   },
   "responsive-inspector": {

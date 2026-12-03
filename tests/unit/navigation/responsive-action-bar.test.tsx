@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 
 import { ResponsiveActionBarDemo } from "../../../registry/base/examples/navigation/responsive-action-bar-demo"
 
+import * as ResponsiveActionBarModule from "@/components/ui/responsive-action-bar"
 import {
   ResponsiveActionBar,
   ResponsiveActionBarAction,
@@ -36,7 +37,6 @@ import {
   ResponsiveActionBarSelection,
   ResponsiveActionBarSeparator,
   ResponsiveActionBarTitle,
-  computeActionBarKeyboardInset,
   type ResponsiveActionBarSheetProps,
 } from "@/components/ui/responsive-action-bar"
 import { useResponsiveMenu } from "@/components/ui/responsive-action-sheet"
@@ -254,7 +254,7 @@ describe("ResponsiveActionBar SSR", () => {
     expect(demoHtml).toContain("Selected")
   })
 
-  it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and guards pinch-zoom in computeActionBarKeyboardInset", () => {
+  it("propagates disabled and loopFocus on Overflow across drawer and sheet, omits redundant aria-label when aria-labelledby is set, and drops legacy computeActionBarKeyboardInset export", () => {
     function OverflowMenuProbe() {
       const { state } = useResponsiveMenu()
       return (
@@ -303,43 +303,11 @@ describe("ResponsiveActionBar SSR", () => {
     )
     expect(sheetOverflowHtml).toContain('aria-disabled="true"')
 
-    // Pure visualViewport keyboard inset guard: tracks keyboard when scale <= 1.01, bails out on pinch-zoom (scale > 1.01)
-    expect(
-      computeActionBarKeyboardInset(844, {
-        height: 544,
-        offsetTop: 0,
-        scale: 1,
-      }),
-    ).toBe(300)
-    expect(
-      computeActionBarKeyboardInset(844, {
-        height: 500,
-        offsetTop: 44,
-        scale: 1.01,
-      }),
-    ).toBe(300)
-    expect(
-      computeActionBarKeyboardInset(844, {
-        height: 422,
-        offsetTop: 0,
-        scale: 2,
-      }),
-    ).toBe(0)
-    expect(
-      computeActionBarKeyboardInset(844, {
-        height: 544,
-        offsetTop: 0,
-        scale: 1.02,
-      }),
-    ).toBe(0)
-    expect(
-      computeActionBarKeyboardInset(844, {
-        height: 900,
-        offsetTop: 0,
-        scale: 1,
-      }),
-    ).toBe(0)
-    expect(computeActionBarKeyboardInset(844, null)).toBe(0)
+    // Legacy virtual-keyboard helper export removed in place in favor of standalone use-virtual-keyboard
+    expect("computeActionBarKeyboardInset" in ResponsiveActionBarModule).toBe(
+      false,
+    )
+    expect(drawerOverflowHtml).toContain("--action-bar-keyboard-inset")
 
     // Sheet options no longer carry duplicate showCloseButton (owned solely by Content)
     const validSheetProps: ResponsiveActionBarSheetProps = {
