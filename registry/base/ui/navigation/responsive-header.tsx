@@ -7,12 +7,13 @@ import {
   useMemo,
   useState,
   useSyncExternalStore,
+  type CSSProperties,
 } from "react"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
-  getHeaderLayoutTokenClasses,
+  getHeaderLayoutTokenStyle,
   ResponsiveHeader,
   ResponsiveHeaderBar,
   ResponsiveHeaderProvider,
@@ -45,14 +46,12 @@ import type {
   HeaderPreset,
   HeaderPresetDefinition,
   HeaderScrollAxisMap,
-  HeaderScrollPaddingOptions,
   HeaderShadow,
   HeaderTopOffset,
   HeaderVisualAxisValue,
   ResolvedHeaderVisualAxes,
 } from "@/components/ui/responsive-header-engine"
 import {
-  IDLE_NAV_INDICATOR_STATE,
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   useNavIndicator,
@@ -85,7 +84,6 @@ export {
   type HeaderPreset,
   type HeaderPresetDefinition,
   type HeaderScrollAxisMap,
-  type HeaderScrollPaddingOptions,
   type HeaderShadow,
   type HeaderTopOffset,
   type HeaderVisualAxisValue,
@@ -106,46 +104,6 @@ export {
   type ResponsiveHeaderScrollContextValue,
   type ResponsiveHeaderScrollCssVarsOption,
   type ResponsiveHeaderState,
-}
-
-interface ElementRefHolder<TElement extends HTMLElement> {
-  readonly ref: NavIndicatorElementRef
-  readonly setElement: (element: TElement | null) => void
-  readonly getElement: () => TElement | null
-}
-
-function createElementRefHolder<
-  TElement extends HTMLElement,
->(): ElementRefHolder<TElement> {
-  let current: TElement | null = null
-  return Object.freeze({
-    ref: {
-      get current() {
-        return current
-      },
-    },
-    setElement(element: TElement | null) {
-      current = element
-    },
-    getElement() {
-      return current
-    },
-  })
-}
-
-function createMountTracker() {
-  let mounted = false
-  return Object.freeze({
-    markMounted() {
-      mounted = true
-    },
-    markUnmounted() {
-      mounted = false
-    },
-    isMounted() {
-      return mounted
-    },
-  })
 }
 
 interface ResponsiveHeaderNavContextValue {
@@ -248,34 +206,9 @@ export function ResponsiveHeaderNav({
   children,
   ...props
 }: ResponsiveHeaderNavProps) {
-  const [navHolder] = useState(() => createElementRefHolder<HTMLElement>())
-  const [listHolder] = useState(() =>
-    createElementRefHolder<HTMLUListElement>(),
-  )
+  const [navElement, setNavElement] = useState<HTMLElement | null>(null)
+  const [listElement, setListElement] = useState<HTMLUListElement | null>(null)
   const [customIndicatorCount, setCustomIndicatorCount] = useState(0)
-  const [listGeneration, setListGeneration] = useState(0)
-  const [mountTracker] = useState(createMountTracker)
-
-  useIsomorphicLayoutEffect(() => {
-    mountTracker.markMounted()
-    return () => {
-      mountTracker.markUnmounted()
-    }
-  }, [mountTracker])
-
-  const setListElement = useCallback(
-    (element: HTMLUListElement | null) => {
-      const previous = listHolder.getElement()
-      if (previous === element) {
-        return
-      }
-      listHolder.setElement(element)
-      if (mountTracker.isMounted()) {
-        setListGeneration((count) => count + 1)
-      }
-    },
-    [listHolder, mountTracker],
-  )
 
   const registerCustomIndicator = useCallback(() => {
     setCustomIndicatorCount((count) => count + 1)
@@ -291,15 +224,25 @@ export function ResponsiveHeaderNav({
 
   const hasCustomIndicator = customIndicatorCount > 0
 
+  // Memoize ref wrappers by element identity so useNavIndicator re-attaches
+  // cleanly whenever <ResponsiveHeaderNavList> mounts late, swaps DOM nodes,
+  // or unmounts, and whenever <ResponsiveHeaderNavIndicator> toggles
+  // measureContainerRef dynamically.
+  const listRef = useMemo<NavIndicatorElementRef>(
+    () => ({ current: listElement }),
+    [listElement],
+  )
+  const navRef = useMemo<NavIndicatorElementRef>(
+    () => ({ current: navElement }),
+    [navElement],
+  )
+
   const indicatorHandle = useNavIndicator({
-    listRef: listHolder.ref,
-    measureContainerRef: hasCustomIndicator ? navHolder.ref : undefined,
+    listRef,
+    measureContainerRef: hasCustomIndicator ? navRef : undefined,
     enabled: indicator,
     activePolicy: indicatorActivePolicy,
-    syncKey:
-      indicatorSyncKey !== undefined
-        ? `${listGeneration}:${String(indicatorSyncKey)}`
-        : listGeneration,
+    syncKey: indicatorSyncKey,
     onIndicatorChange,
     writeCssVars: true,
   })
@@ -327,8 +270,7 @@ export function ResponsiveHeaderNav({
     [indicator],
   )
 
-  const refs =
-    ref !== undefined ? [navHolder.setElement, ref] : navHolder.setElement
+  const refs = ref !== undefined ? [setNavElement, ref] : setNavElement
 
   return useRender<ResponsiveHeaderNavState, HTMLElement>({
     defaultTagName: "nav",
@@ -502,12 +444,6 @@ export type ResponsiveHeaderNavIndicatorProps = useRender.ComponentProps<
   ResponsiveHeaderNavIndicatorState
 >
 
-const FALLBACK_INDICATOR_STORE: NavIndicatorStore = Object.freeze({
-  subscribe: () => () => {},
-  getSnapshot: () => IDLE_NAV_INDICATOR_STATE,
-  getServerSnapshot: () => IDLE_NAV_INDICATOR_STATE,
-})
-
 /**
  * Optional Nav Indicator escape hatch mounted inside `<ResponsiveHeaderNav>`
  * outside `<ul>`. Registers via layout effect to disable `::before` on
@@ -528,11 +464,10 @@ export function ResponsiveHeaderNavIndicator({
     return registerCustomIndicator()
   }, [registerCustomIndicator])
 
-  const store = indicatorStore ?? FALLBACK_INDICATOR_STORE
   const indicatorState = useSyncExternalStore(
-    store.subscribe,
-    store.getSnapshot,
-    store.getServerSnapshot,
+    indicatorStore.subscribe,
+    indicatorStore.getSnapshot,
+    indicatorStore.getServerSnapshot,
   )
 
   return useRender<ResponsiveHeaderNavIndicatorState, HTMLSpanElement>({
@@ -545,7 +480,7 @@ export function ResponsiveHeaderNavIndicator({
       "data-slot": "responsive-header-nav-indicator",
       "aria-hidden": true,
       className: cn(
-        "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-all motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none",
+        "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-[transform,width,height,opacity] motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none",
         className,
       ),
       ...props,
@@ -610,6 +545,7 @@ export type ResponsiveHeaderInsetProps = useRender.ComponentProps<
  */
 export function ResponsiveHeaderInset({
   className,
+  style,
   render,
   ref,
   ...props
@@ -624,6 +560,14 @@ export function ResponsiveHeaderInset({
     [layout.behavior, layout.flow],
   )
 
+  const mergedStyle = useMemo<CSSProperties>(
+    () => ({
+      ...getHeaderLayoutTokenStyle(layout),
+      ...style,
+    }),
+    [layout, style],
+  )
+
   return useRender<ResponsiveHeaderInsetState, HTMLDivElement>({
     defaultTagName: "div",
     render,
@@ -632,7 +576,8 @@ export function ResponsiveHeaderInset({
     stateAttributesMapping: RESPONSIVE_HEADER_INSET_STATE_MAPPING,
     props: {
       "data-slot": "responsive-header-inset",
-      className: cn("min-w-0", getHeaderLayoutTokenClasses(layout), className),
+      className: cn("min-w-0", className),
+      style: mergedStyle,
       ...props,
     },
   })

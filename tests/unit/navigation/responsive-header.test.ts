@@ -598,6 +598,147 @@ describe("responsive-header-core SSR parity and context isolation", () => {
     )
     expect(customContainerHtml).toContain('data-layout-safe-area="false"')
   })
+
+  it("emits canonical engine-computed CSS custom properties on header, bar, and inset while preserving consumer style", async () => {
+    const { ResponsiveHeaderInset } =
+      await import("@/components/ui/responsive-header")
+
+    const html = renderToString(
+      createElement(
+        ResponsiveHeaderProvider,
+        {
+          preset: "floating-pill",
+          density: "lg",
+          safeAreaTop: false,
+        },
+        createElement(
+          ResponsiveHeader,
+          { style: { zIndex: 42 } },
+          createElement(
+            ResponsiveHeaderBar,
+            { style: { opacity: 0.95 } },
+            "Brand",
+          ),
+        ),
+        createElement(ResponsiveHeaderInset, { style: { minHeight: 120 } }),
+      ),
+    )
+
+    expect(html).toContain(
+      `--header-track-height:${getHeaderTrackHeight("lg")}`,
+    )
+    expect(html).toContain(
+      `--header-scroll-padding-top:${getHeaderScrollPaddingTop({
+        behavior: "sticky",
+        trackHeightDensity: "lg",
+        maxScrollTopOffset: "md",
+        safeAreaTop: false,
+      })}`,
+    )
+    expect(html).toContain(`--header-offset-y:${getHeaderTopOffsetValue("md")}`)
+    expect(html).toContain("z-index:42")
+    expect(html).toContain("opacity:0.95")
+    expect(html).toContain("min-height:120px")
+  })
+
+  it("keeps constant backdrop-blur-md with opacity-0 at top even when transparent glass header has border or shadow, and uses scoped transitions", async () => {
+    const {
+      ResponsiveHeaderNav,
+      ResponsiveHeaderNavIndicator,
+      ResponsiveHeaderNavList,
+    } = await import("@/components/ui/responsive-header")
+
+    const html = renderToString(
+      createElement(
+        ResponsiveHeader,
+        {
+          fill: { atTop: "transparent", scrolled: "glass" },
+          border: "hairline",
+          shadow: "sm",
+        },
+        createElement(
+          ResponsiveHeaderBar,
+          null,
+          createElement(
+            ResponsiveHeaderNav,
+            { "aria-label": "Main" },
+            createElement(ResponsiveHeaderNavList, null),
+            createElement(ResponsiveHeaderNavIndicator, null),
+          ),
+        ),
+      ),
+    )
+
+    const backdropMatch = html.match(
+      /<div data-slot="responsive-header-backdrop"[^>]*>/,
+    )
+    expect(backdropMatch).not.toBeNull()
+    expect(backdropMatch?.[0]).toContain("backdrop-blur-md")
+    expect(backdropMatch?.[0]).toContain("opacity-0")
+    expect(backdropMatch?.[0]).not.toContain("border-b")
+    expect(backdropMatch?.[0]).not.toContain("shadow-sm")
+
+    // Border and shadow render on a decoupled aria-hidden overlay layer
+    expect(html).toContain("border-b border-border/60 shadow-sm")
+
+    // Scoped transitions (no over-broad transition-all on bar or custom indicator)
+    expect(html).toContain(
+      "motion-safe:transition-[max-width,border-radius,height,transform]",
+    )
+    expect(html).toContain(
+      "motion-safe:transition-[transform,width,height,opacity]",
+    )
+    expect(html).not.toContain("motion-safe:transition-all")
+  })
+
+  it("emits a deduplicated dev warning when <ResponsiveHeader> inside <ResponsiveHeaderProvider> receives ignored config props", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // No config props on nested <ResponsiveHeader> -> zero warnings
+    renderToString(
+      createElement(
+        ResponsiveHeaderProvider,
+        { preset: "morph-pill" },
+        createElement(
+          ResponsiveHeader,
+          { className: "custom-header" },
+          createElement(ResponsiveHeaderBar, null, "Brand"),
+        ),
+      ),
+    )
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Config props on nested <ResponsiveHeader> -> warns once per unique prop combination
+    renderToString(
+      createElement(
+        ResponsiveHeaderProvider,
+        { preset: "morph-pill" },
+        createElement(
+          ResponsiveHeader,
+          { preset: "solid", density: "sm" },
+          createElement(ResponsiveHeaderBar, null, "Brand"),
+        ),
+      ),
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("ResponsiveHeaderProvider")
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("preset")
+    expect(warnSpy.mock.calls[0]?.[0]).toContain("density")
+
+    // Re-rendering with the same ignored prop set deduplicates the warning
+    renderToString(
+      createElement(
+        ResponsiveHeaderProvider,
+        { preset: "glass" },
+        createElement(
+          ResponsiveHeader,
+          { preset: "minimal", density: "lg" },
+          createElement(ResponsiveHeaderBar, null, "Brand"),
+        ),
+      ),
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("responsive-header public compound parts SSR and useRender parity", () => {
