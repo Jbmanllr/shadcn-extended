@@ -159,8 +159,7 @@
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/responsive-picker-frame"
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {

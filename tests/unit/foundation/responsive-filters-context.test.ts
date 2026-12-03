@@ -802,4 +802,18 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
       ),
     ).toThrow(/ResponsiveFiltersItem/)
   })
+
+  it("returns referentially stable frozen defaults from resolveSliceEmptyValue for arrays and date ranges", () => {
+    const arrA = resolveSliceEmptyValue(["todo"])
+    const arrB = resolveSliceEmptyValue(["done"])
+    expect(arrA).toBe(arrB)
+    expect(arrA).toEqual([])
+    expect(Object.isFrozen(arrA)).toBe(true)
+
+    const rangeA = resolveSliceEmptyValue({ from: new Date(2026, 0, 1) })
+    const rangeB = resolveSliceEmptyValue({ to: new Date(2026, 0, 2) })
+    expect(rangeA).toBe(rangeB)
+    expect(rangeA).toEqual({ from: undefined, to: undefined })
+    expect(Object.isFrozen(rangeA)).toBe(true)
+  })
 })

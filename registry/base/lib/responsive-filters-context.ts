@@ -11,10 +11,10 @@ import {
   useSyncExternalStore,
   type ComponentType,
   type ReactNode,
+  type RefObject,
 } from "react"
 
 import { normalizeSurfaceKind } from "@/lib/responsive-engine"
-import type { PickerInitialFocusTarget } from "@/lib/responsive-picker-focus"
 import {
   areDateRangesEqual,
   areDatesEqual,
@@ -228,6 +228,12 @@ export function countFilterSlice(value: unknown): number {
   return 1
 }
 
+const EMPTY_SLICE_ARRAY: readonly never[] = Object.freeze([])
+const EMPTY_SLICE_DATE_RANGE: SelectionDateRange = Object.freeze({
+  from: undefined,
+  to: undefined,
+})
+
 export function resolveSliceEmptyValue<T>(current: T, explicitEmpty: T): T
 export function resolveSliceEmptyValue(
   current: unknown,
@@ -241,7 +247,7 @@ export function resolveSliceEmptyValue(
     return explicitEmpty
   }
   if (Array.isArray(current)) {
-    return []
+    return EMPTY_SLICE_ARRAY
   }
   if (current instanceof Set) {
     return new Set()
@@ -256,7 +262,7 @@ export function resolveSliceEmptyValue(
     return current
   }
   if (isDateRangeLike(current)) {
-    return { from: undefined, to: undefined }
+    return EMPTY_SLICE_DATE_RANGE
   }
   return undefined
 }
@@ -307,6 +313,9 @@ export function countActiveFilters<TFilters extends FilterRecord>(
   return total
 }
 
+export type HubInitialFocusTarget =
+  RefObject<HTMLElement | null> | (() => HTMLElement | null)
+
 export interface HubFacetShellProps {
   /** Unique filter key matching a slice inside the enclosing ResponsiveFilters hub. */
   readonly name: string
@@ -323,7 +332,7 @@ export interface HubFacetShellProps {
   /** Clears only this facet slice within the hub's Staged Draft (or live state). */
   readonly onClear?: (() => void) | undefined
   /** Focus target (search input or listbox) for touch-safe initialFocus on sub-panel open. */
-  readonly initialFocusTargetRef?: PickerInitialFocusTarget | undefined
+  readonly initialFocusTargetRef?: HubInitialFocusTarget | undefined
   /** Facet selection body rendered inside the nested Drawer or Sheet drill-down panel. */
   readonly children: ReactNode
 }
@@ -445,13 +454,6 @@ export function createResponsiveFiltersStore<
   }
 }
 
-interface ResponsiveFiltersStaticMeta {
-  readonly HubFacetShell: HubFacetShellComponent
-  readonly hasHubState: boolean
-  readonly emptyFilters: FilterRecord
-  readonly resetFilters: FilterRecord
-}
-
 export const ResponsiveFiltersContext = createContext<
   | ResponsiveFiltersContextValue<FilterRecord>
   | ResponsiveFiltersContextValue<Record<string, unknown>>
@@ -482,9 +484,6 @@ interface ResponsiveFiltersStructuralState {
   readonly open: boolean
   readonly activeFacet: string | null
 }
-
-const ResponsiveFiltersStaticMetaContext =
-  createContext<ResponsiveFiltersStaticMeta | null>(null)
 
 const ResponsiveFiltersStructuralContext =
   createContext<ResponsiveFiltersStructuralState | null>(null)
@@ -567,18 +566,6 @@ export function ResponsiveFiltersProvider<
     ],
   )
 
-  const { HubFacetShell, hasHubState, emptyFilters, resetFilters } = value.meta
-
-  const staticMeta = useMemo<ResponsiveFiltersStaticMeta>(
-    () => ({
-      HubFacetShell,
-      hasHubState,
-      emptyFilters,
-      resetFilters,
-    }),
-    [HubFacetShell, emptyFilters, hasHubState, resetFilters],
-  )
-
   const {
     surface: currentSurface,
     edge: currentEdge,
@@ -614,16 +601,12 @@ export function ResponsiveFiltersProvider<
             value: value.meta as unknown as ResponsiveFiltersMeta<FilterRecord>,
           },
           createElement(
-            ResponsiveFiltersStaticMetaContext,
-            { value: staticMeta },
+            ResponsiveFiltersStructuralContext,
+            { value: structuralState },
             createElement(
-              ResponsiveFiltersStructuralContext,
-              { value: structuralState },
-              createElement(
-                ResponsiveFiltersConstraintsContext,
-                { value: sliceConstraints ?? null },
-                children,
-              ),
+              ResponsiveFiltersConstraintsContext,
+              { value: sliceConstraints ?? null },
+              children,
             ),
           ),
         ),
@@ -1045,7 +1028,7 @@ function useFilterSliceInternal<TValue>(
 ): SelectionCommitContextValue<TValue> | null {
   const store = use(ResponsiveFiltersStoreContext)
   const storeActions = use(ResponsiveFiltersActionsContext)
-  const staticMeta = use(ResponsiveFiltersStaticMetaContext)
+  const hubMeta = use(ResponsiveFiltersMetaContext)
   const structural = use(ResponsiveFiltersStructuralContext)
   const sliceConstraints = use(ResponsiveFiltersConstraintsContext)
   const itemContext = use(ResponsiveFilterSliceItemContext)
@@ -1123,7 +1106,7 @@ function useFilterSliceInternal<TValue>(
   const cancel = resolvedActions?.cancel
 
   const emptyFiltersSource = isAvailable
-    ? (staticMeta?.emptyFilters ?? null)
+    ? (hubMeta?.emptyFilters ?? null)
     : null
   const hasExplicitOptionEmpty =
     options !== undefined && "emptyValue" in options

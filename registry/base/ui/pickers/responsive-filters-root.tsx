@@ -21,7 +21,7 @@ import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useRender } from "@base-ui/react/use-render"
-import { ChevronRightIcon, ListFilterIcon } from "lucide-react"
+import { ChevronRightIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerClose, DrawerTrigger } from "@/components/ui/drawer"
@@ -117,9 +117,14 @@ const CHEVRON_RIGHT_ICON = (
   />
 )
 
-export const LIST_FILTER_ICON = (
-  <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
-)
+function readExplicitHubEmpty<TFilters extends FilterRecord>(
+  emptyRecord: TFilters,
+  name: keyof TFilters,
+): unknown {
+  return Object.hasOwn(emptyRecord, name)
+    ? Reflect.get(emptyRecord, name)
+    : undefined
+}
 
 const HUB_FACET_TRIGGER_ROW_CLASS =
   "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent/80"
@@ -1227,12 +1232,10 @@ export function ResponsiveFilters<
     <K extends keyof TFilters>(name: K, sliceEmpty?: TFilters[K]) => {
       selectFilters((prev) => {
         const currentSlice = prev[name]
-        const explicitHubEmpty = Object.hasOwn(
+        const explicitHubEmpty = readExplicitHubEmpty(
           resolvedEmptyValueRef.current,
           name,
         )
-          ? Reflect.get(resolvedEmptyValueRef.current, name)
-          : undefined
         const nextSlice =
           sliceEmpty !== undefined
             ? sliceEmpty
@@ -1260,12 +1263,10 @@ export function ResponsiveFilters<
     <K extends keyof TFilters>(name: K) => {
       selectFilters((prev) => {
         const currentSlice = prev[name]
-        const explicitHubEmpty = Object.hasOwn(
+        const explicitHubEmpty = readExplicitHubEmpty(
           resolvedEmptyValueRef.current,
           name,
         )
-          ? Reflect.get(resolvedEmptyValueRef.current, name)
-          : undefined
         const nextSlice = Object.hasOwn(resolvedResetFiltersRef.current, name)
           ? Reflect.get(resolvedResetFiltersRef.current, name)
           : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)

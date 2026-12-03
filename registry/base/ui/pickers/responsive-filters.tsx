@@ -11,6 +11,7 @@ import {
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
+import { ListFilterIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -57,7 +58,6 @@ import {
   countActiveFilters,
   countFilterSlice,
   useResponsiveFilterSlice,
-  useResponsiveFiltersActions,
   useResponsiveFiltersMeta,
   useResponsiveFiltersSelector,
   type CountActiveFiltersOptions,
@@ -66,12 +66,15 @@ import {
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
 import {
-  LIST_FILTER_ICON,
   ResponsiveFiltersTitlePresenceContext,
   type ResponsiveFiltersContentMetaValue,
   ResponsiveFiltersContentMetaContext,
   useResponsiveFiltersInternal,
 } from "@/components/ui/responsive-filters-root"
+
+const LIST_FILTER_ICON = (
+  <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
+)
 
 export {
   areFilterRecordsEqual,
@@ -688,7 +691,6 @@ export function ResponsiveFiltersItem<
     selectItemSurfaceSnapshot,
     areItemSurfaceSnapshotsEqual,
   )
-  const { clearFilter } = useResponsiveFiltersActions<TFilters>()
   const { HubFacetShell } = useResponsiveFiltersMeta<TFilters>()
   const sliceOptions = useMemo(
     () => (emptyValue !== undefined ? { emptyValue } : undefined),
@@ -699,10 +701,6 @@ export function ResponsiveFiltersItem<
   const resolvedCount = activeCountProp ?? countFilterSlice(sliceValue)
   const resolvedSummary =
     typeof summary === "function" ? summary(sliceValue) : summary
-
-  const handleClear = useCallback(() => {
-    clearFilter(name, emptyValue)
-  }, [clearFilter, emptyValue, name])
 
   if (surface === "bar") {
     return (
@@ -734,7 +732,7 @@ export function ResponsiveFiltersItem<
         activeCount={resolvedCount}
         summary={resolvedSummary}
         canClear={slice.state.canClear}
-        onClear={handleClear}
+        onClear={slice.actions.clear}
         initialFocusTargetRef={initialFocusTargetRef}
       >
         <ResponsivePickerFrame
