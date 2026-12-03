@@ -110,7 +110,7 @@ describe("verify-cli-install helpers", () => {
     expect(targets.allTargetNames).toHaveLength(50)
   })
 
-  it("supports optional --tier filtering and pre-customizes all 17 host primitives across Tiers 1, 2, and 3", () => {
+  it("supports optional --tier filtering and pre-customizes all host primitives wrapped by UI items across Tiers 1, 2, and 3", () => {
     const registry = assembleRegistryObject()
     const tier3Targets = collectTargetRegistryItems(registry, { tier: 3 })
 
@@ -152,28 +152,31 @@ describe("verify-cli-install helpers", () => {
       tier: 3,
     })
 
-    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toEqual(
-      expect.arrayContaining([
-        "accordion",
-        "alert-dialog",
-        "badge",
-        "breadcrumb",
-        "calendar",
-        "command",
-        "context-menu",
-        "dialog",
-        "drawer",
-        "dropdown-menu",
-        "hover-card",
-        "menubar",
-        "navigation-menu",
-        "popover",
-        "select",
-        "sheet",
-        "tooltip",
-      ]),
-    )
-    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toHaveLength(17)
+    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toEqual([
+      "accordion",
+      "alert-dialog",
+      "badge",
+      "breadcrumb",
+      "button",
+      "calendar",
+      "command",
+      "context-menu",
+      "dialog",
+      "drawer",
+      "dropdown-menu",
+      "hover-card",
+      "input",
+      "input-group",
+      "kbd",
+      "menubar",
+      "navigation-menu",
+      "popover",
+      "select",
+      "separator",
+      "sheet",
+      "tooltip",
+    ])
+    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toHaveLength(22)
   })
 
   it("loads built flat JSON artifacts and enforces capability isolation across loopback-rewritten URLs", () => {

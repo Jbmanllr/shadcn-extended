@@ -3,6 +3,7 @@ import path from "node:path"
 
 import {
   extractImportSpecifiers,
+  FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
 } from "./registry-scan.mjs"
@@ -46,14 +47,14 @@ const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
   "@tanstack/",
   "swr",
   "cn",
-  "cmdk",
-  "@radix-ui/",
-  "vaul",
-  "motion",
-  "framer-motion",
+  ...FORBIDDEN_PACKAGES,
 ]
 
 const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "facet-items": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-engine",
@@ -74,16 +75,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-async-facet-items",
       "use-virtual-facet-list",
     ],
-    forbiddenTransitivePackages: [
-      "@tanstack/",
-      "swr",
-      "@radix-ui/",
-      "vaul",
-      "motion/react",
-      "motion",
-      "framer-motion",
-      "cmdk",
-    ],
+    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
   "responsive-faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
@@ -93,6 +85,16 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-async-facet-items",
       "use-virtual-facet-list",
     ],
+    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
+  },
+  "responsive-filters": {
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-command",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
   "responsive-command": {
     forbiddenTransitiveRegistryDeps: ["selection-commit", "command"],
@@ -102,6 +104,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
   },
   "use-async-facet-items": {
+    forbidAllNonReactPackages: true,
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
     forbiddenTransitiveRegistryDeps: [
       ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
@@ -110,6 +113,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
   "use-virtual-facet-list": {
+    forbidAllNonReactPackages: true,
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
     forbiddenTransitiveRegistryDeps: [
       ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
@@ -141,30 +145,10 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "use-scroll-state": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
-    forbiddenTransitiveRegistryTypes: ["registry:ui"],
-    forbiddenTransitiveRegistryDeps: [
-      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
-      "navigation-menu",
-      "responsive-navigation-menu",
-      "responsive-header",
-      "use-nav-indicator",
-      "header-retraction-lock-context",
-    ],
-    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
   "use-nav-indicator": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
-    forbiddenTransitiveRegistryTypes: ["registry:ui"],
-    forbiddenTransitiveRegistryDeps: [
-      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
-      "navigation-menu",
-      "responsive-navigation-menu",
-      "responsive-header",
-      "use-scroll-state",
-      "header-retraction-lock-context",
-    ],
-    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
   },
   "responsive-header": {
     forbiddenTransitiveRegistryDeps: [
@@ -178,11 +162,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
-      "@radix-ui/",
-      "vaul",
-      "cmdk",
-      "motion",
-      "framer-motion",
+      ...FORBIDDEN_PACKAGES,
     ],
   },
   "hybrid-tooltip": {
@@ -368,13 +348,22 @@ function toItemsMap(itemsOrMap) {
 
 export function validateCapabilityIsolation(
   itemsOrMap,
-  { rootDir, rules = ALL_CAPABILITY_ISOLATION_RULES } = {},
+  {
+    rootDir,
+    rules = ALL_CAPABILITY_ISOLATION_RULES,
+    strictRuleKeys = false,
+  } = {},
 ) {
   const itemsByName = toItemsMap(itemsOrMap)
   const errors = []
 
   for (const [itemName, rule] of Object.entries(rules)) {
     if (!itemsByName.has(itemName)) {
+      if (strictRuleKeys) {
+        errors.push(
+          `Capability isolation configuration error: rule targets unknown registry item "${itemName}"`,
+        )
+      }
       continue
     }
 

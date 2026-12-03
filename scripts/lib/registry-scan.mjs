@@ -22,6 +22,15 @@ export const BARREL_FILENAMES = new Set([
 
 export const SOURCE_EXTENSIONS_RE = /\.(ts|tsx|js|jsx|mts|mjs|cts|cjs)$/
 
+export const FORBIDDEN_PACKAGES = Object.freeze([
+  "@radix-ui/",
+  "vaul",
+  "motion/react",
+  "motion",
+  "framer-motion",
+  "cmdk",
+])
+
 function stripNpmVersion(dep) {
   if (dep.startsWith("@")) {
     const atIdx = dep.indexOf("@", 1)
@@ -66,7 +75,7 @@ export function walkFiles(dir) {
   return results
 }
 
-function getScriptKind(fileName) {
+export function getScriptKind(fileName) {
   if (fileName.endsWith(".tsx")) {
     return ts.ScriptKind.TSX
   }

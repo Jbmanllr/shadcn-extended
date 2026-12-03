@@ -12,7 +12,9 @@ import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
 import {
   BARREL_FILENAMES,
   extractImportSpecifiers,
+  FORBIDDEN_PACKAGES,
   getNpmPackageName,
+  getScriptKind,
   INTERNAL_GITHUB_PREFIX,
   isPackageMatch,
   ROOT_DIR,
@@ -27,15 +29,6 @@ const stockUiDir = path.join(rootDir, "src", "components", "ui")
 const rootRegistryPath = path.join(rootDir, "registry.json")
 const packageJsonPath = path.join(rootDir, "package.json")
 
-const FORBIDDEN_PACKAGES = [
-  "@radix-ui/",
-  "vaul",
-  "motion/react",
-  "motion",
-  "framer-motion",
-  "cmdk",
-]
-
 const RESERVED_STOCK_FILENAMES = new Set(["utils.ts", "utils.tsx"])
 
 const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
@@ -46,14 +39,24 @@ const OVERLAY_SHELL_TAG_NAMES = new Set([
   "DrawerContent",
   "SheetContent",
   "DialogContent",
+  "AlertDialogContent",
   "PopoverContent",
+  "HoverCardContent",
+  "DropdownMenuContent",
+  "ContextMenuContent",
+  "MenubarContent",
+  "NavigationMenuContent",
   "ResponsiveDrawerContentShell",
   "ResponsiveSheetContentShell",
+  "ResponsiveNonModalSheetContent",
   "ResponsivePopoverContent",
   "ResponsiveDialogContent",
   "ResponsiveAlertDialogContent",
   "ResponsiveSheetContent",
 ])
+
+const ADR_0010_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
+const INTERNAL_SPLIT_UI_MODULE_RE = /-(?:core|parts|root)$/
 
 const BASE_UI_DATA_SELECTED_VARIANT_RE =
   /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
@@ -80,23 +83,6 @@ const PADDING_RIGHT_RE = new RegExp(
 )
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
-
-function getScriptKind(fileName) {
-  if (fileName.endsWith(".tsx")) {
-    return ts.ScriptKind.TSX
-  }
-  if (fileName.endsWith(".jsx")) {
-    return ts.ScriptKind.JSX
-  }
-  if (
-    fileName.endsWith(".js") ||
-    fileName.endsWith(".mjs") ||
-    fileName.endsWith(".cjs")
-  ) {
-    return ts.ScriptKind.JS
-  }
-  return ts.ScriptKind.TS
-}
 
 function parseSourceFile(source, relPosix) {
   return ts.createSourceFile(
@@ -316,7 +302,8 @@ function getEffectiveClassTextForChunk(chunk) {
 export function validateNoBaseUiDataSelectedVariant(source, relPath) {
   const relPosix = toPosixPath(relPath)
   if (
-    !relPosix.startsWith("registry/base/ui/") ||
+    (!relPosix.startsWith("registry/base/ui/") &&
+      !relPosix.startsWith("registry/base/lib/")) ||
     path.posix.basename(relPosix) === "date-picker-base.tsx"
   ) {
     return []
@@ -492,6 +479,37 @@ export function validateOverflowYAutoHorizontalClearance(source, relPath) {
   return errors
 }
 
+const ADR_0010_HEADER_INDICATOR_FILES = new Set([
+  "registry/base/ui/navigation/responsive-header.tsx",
+  "registry/base/ui/navigation/responsive-header-core.tsx",
+  "registry/base/lib/navigation/responsive-header-engine.ts",
+  "registry/base/lib/navigation/nav-indicator-engine.ts",
+])
+
+export function validateHeaderAndIndicatorCssInvariants(source, relPath) {
+  const relPosix = toPosixPath(relPath)
+  if (!ADR_0010_HEADER_INDICATOR_FILES.has(relPosix)) {
+    return []
+  }
+
+  const sourceFile = parseSourceFile(source, relPosix)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    ADR_0010_FORBIDDEN_CSS_RE.lastIndex = 0
+    let match
+    while ((match = ADR_0010_FORBIDDEN_CSS_RE.exec(chunk.text)) !== null) {
+      const token = match[0]
+      const line = getLineNumber(sourceFile, chunk)
+      errors.push(
+        `[adr-0010-header-css] Forbidden CSS token "${token}" in ${relPosix}:${line} — ADR-0010 requires explicit transition property lists (never transition-all) and true pixel width/height geometry (never scaleX/scaleY).`,
+      )
+    }
+  }
+
+  return errors
+}
+
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
 }
@@ -575,6 +593,26 @@ export function validateLayerImport(
       !specifier.startsWith("@/components/ui/")
     ) {
       return `Layer violation: registry UI ${relPosix} must not import "${specifier}"`
+    }
+    return null
+  }
+
+  if (subPath.startsWith("examples/")) {
+    if (
+      !specifier.startsWith("@/lib/") &&
+      !specifier.startsWith("@/hooks/") &&
+      !specifier.startsWith("@/components/ui/") &&
+      !specifier.startsWith("@/components/")
+    ) {
+      return `Layer violation: registry example ${relPosix} must not import "${specifier}"`
+    }
+    if (specifier.startsWith("@/components/ui/")) {
+      const targetName = stripTsExtension(
+        specifier.slice("@/components/ui/".length),
+      )
+      if (INTERNAL_SPLIT_UI_MODULE_RE.test(targetName)) {
+        return `Layer violation: registry example ${relPosix} must not import internal split module "${specifier}" (use the public barrel-free component entry point instead)`
+      }
     }
   }
 
@@ -829,6 +867,7 @@ export function validateManifestDependencySync(
 
     const importedInternalDeps = new Set()
     const importedHostDeps = new Set()
+    const importedNpmDeps = new Set()
 
     for (const file of item.files ?? []) {
       if (typeof file?.path !== "string") {
@@ -889,11 +928,20 @@ export function validateManifestDependencySync(
         if (IMPLICIT_PEER_PACKAGES.has(pkgName)) {
           continue
         }
+        importedNpmDeps.add(pkgName)
         if (!declaredNpmDeps.has(pkgName)) {
           errors.push(
             `Manifest "${item.name}" imports npm package "${pkgName}" ("${spec}") in ${file.path} without declaring it in dependencies`,
           )
         }
+      }
+    }
+
+    for (const npmDep of declaredNpmDeps) {
+      if (!IMPLICIT_PEER_PACKAGES.has(npmDep) && !importedNpmDeps.has(npmDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares unused npm dependency "${npmDep}"`,
+        )
       }
     }
 
@@ -997,6 +1045,7 @@ function main() {
       errors.push(...validateNoOverlayShellDataSlotOverride(content, relPath))
       errors.push(...validateVerticalSeparatorAlignment(content, relPath))
       errors.push(...validateOverflowYAutoHorizontalClearance(content, relPath))
+      errors.push(...validateHeaderAndIndicatorCssInvariants(content, relPath))
     }
   }
 
@@ -1092,7 +1141,12 @@ function main() {
       stockUiNames,
     }),
   )
-  errors.push(...validateCapabilityIsolation(itemByName, { rootDir }))
+  errors.push(
+    ...validateCapabilityIsolation(itemByName, {
+      rootDir,
+      strictRuleKeys: true,
+    }),
+  )
 
   const expected = serializeRegistry(assembledRegistry)
   if (!fs.existsSync(rootRegistryPath)) {

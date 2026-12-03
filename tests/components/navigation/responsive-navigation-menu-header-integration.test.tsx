@@ -31,17 +31,13 @@ import {
   createHeaderRetractionLockController,
 } from "@/lib/header-retraction-lock-context"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import { nextFrames, parsePx } from "../../setup/browser-helpers"
 
 const THREE_WAY = {
   base: "drawer",
   sm: "sheet",
   md: "navigation-menu",
 } as const
-
-function parsePx(value: string): number {
-  return Number.parseFloat(value)
-}
 
 function getMountedPositioners(): HTMLElement[] {
   return Array.from(

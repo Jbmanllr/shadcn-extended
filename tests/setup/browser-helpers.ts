@@ -381,3 +381,33 @@ export function expectCenteredVerticalSeparator(
     tolerancePx,
   )
 }
+
+/**
+ * Parses a CSS pixel string (e.g. `"42.5px"`) into a numeric value.
+ */
+export function parsePx(value: string): number {
+  return Number.parseFloat(value)
+}
+
+/**
+ * Programmatically scrolls a scrollable element, dispatches a `scroll` event,
+ * and waits for `frames` animation frames to settle.
+ */
+export async function scrollElementTo(
+  el: HTMLElement,
+  top: number,
+  frames = 3,
+): Promise<void> {
+  el.scrollTop = top
+  el.dispatchEvent(new Event("scroll"))
+  await nextFrames(frames)
+}
+
+/**
+ * Programmatically scrolls `window` instantaneously and waits for `frames`
+ * animation frames to settle.
+ */
+export async function scrollWindowTo(top: number, frames = 3): Promise<void> {
+  window.scrollTo({ top, behavior: "instant" })
+  await nextFrames(frames)
+}

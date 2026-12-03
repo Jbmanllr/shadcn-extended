@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -312,37 +310,5 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator SSR", () =
         expect(adaptedHtml).not.toMatch(/\bonindicatorchange=/i)
       }
     }
-  })
-
-  it("declares only header-retraction-lock-context and use-nav-indicator as new manifest dependencies without coupling to header, scroll, or input-capability", () => {
-    const manifestPath = resolve(
-      process.cwd(),
-      "registry/base/ui/navigation/responsive-navigation-menu.manifest.json",
-    )
-    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
-      readonly registryDependencies: readonly string[]
-      readonly dependencies: readonly string[]
-    }
-
-    expect(manifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/header-retraction-lock-context",
-    )
-    expect(manifest.registryDependencies).toContain(
-      "Jbmanllr/shadcn-extended/use-nav-indicator",
-    )
-    expect(manifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/responsive-header",
-    )
-    expect(manifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/use-scroll-state",
-    )
-    expect(manifest.registryDependencies).not.toContain(
-      "Jbmanllr/shadcn-extended/use-input-capability",
-    )
-    expect(manifest.dependencies).toEqual([
-      "@base-ui/react",
-      "cn",
-      "lucide-react",
-    ])
   })
 })

@@ -34,26 +34,6 @@ const INTERNAL_UI_ITEMS = new Set([
   "date-picker-base",
 ])
 
-export const PRECUSTOMIZED_HOST_PRIMITIVES = Object.freeze([
-  "accordion",
-  "alert-dialog",
-  "badge",
-  "breadcrumb",
-  "calendar",
-  "command",
-  "context-menu",
-  "dialog",
-  "drawer",
-  "dropdown-menu",
-  "hover-card",
-  "menubar",
-  "navigation-menu",
-  "popover",
-  "select",
-  "sheet",
-  "tooltip",
-])
-
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   command: [
     'import type { ReactNode } from "react"',
@@ -64,6 +44,30 @@ const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
     "",
   ].join("\n"),
 }
+
+function collectPrecustomizedHostPrimitives() {
+  const registry = assembleRegistryObject()
+  const primitives = new Set(Object.keys(PRECUSTOMIZED_SYNTHETIC_HOST_FILES))
+  for (const item of registry.items ?? []) {
+    if (item.type !== "registry:ui") {
+      continue
+    }
+    for (const dep of item.registryDependencies ?? []) {
+      if (
+        typeof dep === "string" &&
+        !dep.includes("/") &&
+        !dep.startsWith("http://") &&
+        !dep.startsWith("https://")
+      ) {
+        primitives.add(dep)
+      }
+    }
+  }
+  return Object.freeze([...primitives].sort((a, b) => a.localeCompare(b, "en")))
+}
+
+export const PRECUSTOMIZED_HOST_PRIMITIVES =
+  collectPrecustomizedHostPrimitives()
 
 const SHELL_ESCAPE_RE = /[^A-Za-z0-9_/:.,=-]/
 
@@ -1097,6 +1101,7 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
+          includeBaseShadcnDeps: false,
           requiredBasenames: ["use-async-facet-items.ts", "facet-items.ts"],
           forbiddenBasenames: [
             "faceted-filter.tsx",
@@ -1107,11 +1112,7 @@ export function buildIsolatedCapabilityFixtures({
             "sheet.tsx",
             "responsive-overlay.tsx",
           ],
-          forbidPackageJsonDeps: [
-            "@base-ui/react",
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         })
       }
     }
@@ -1124,6 +1125,7 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
+          includeBaseShadcnDeps: false,
           requiredBasenames: ["use-virtual-facet-list.ts", "facet-items.ts"],
           forbiddenBasenames: [
             "faceted-filter.tsx",
@@ -1134,11 +1136,7 @@ export function buildIsolatedCapabilityFixtures({
             "sheet.tsx",
             "responsive-overlay.tsx",
           ],
-          forbidPackageJsonDeps: [
-            "@base-ui/react",
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         })
       }
     }
@@ -1157,6 +1155,12 @@ export function buildIsolatedCapabilityFixtures({
           "faceted-filter-parts.tsx",
           "faceted-filter-helpers.ts",
           "facet-items.ts",
+          "media-query-store.ts",
+          "responsive-engine.ts",
+          "use-responsive-surface.ts",
+          "input-capability-context.ts",
+          "use-input-capability.ts",
+          "responsive-overlay.tsx",
           "responsive-popover.tsx",
           "selection-commit.tsx",
           "responsive-picker-frame.tsx",

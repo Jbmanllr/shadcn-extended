@@ -21,12 +21,9 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
   nextFrames,
+  parsePx,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-function parsePx(value: string): number {
-  return Number.parseFloat(value)
-}
 
 function getPseudoMatrix(element: HTMLElement): DOMMatrixReadOnly {
   const { transform } = getComputedStyle(element, "::before")

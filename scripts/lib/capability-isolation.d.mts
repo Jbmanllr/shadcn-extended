@@ -45,6 +45,7 @@ export declare function validateCapabilityIsolation(
     readonly rootDir?: string | undefined
     readonly rules?:
       Readonly<Record<string, CapabilityIsolationRule>> | undefined
+    readonly strictRuleKeys?: boolean | undefined
   },
 ): string[]
 

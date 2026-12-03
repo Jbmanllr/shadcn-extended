@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import { ALIAS_ROOTS } from "../../../vite.config"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
+  validateHeaderAndIndicatorCssInvariants,
   validateImportSpecifier,
   validateLayerImport,
   validateManifestDependencySync,
@@ -1213,5 +1214,151 @@ describe("check-registry-invariants Tier 2 static rules", () => {
         `Expected ${itemName} isolation error for "${forbidden}"`,
       ).toBe(true)
     }
+  })
+
+  it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0010 header/indicator CSS guard, facet-items/responsive-filters isolation, and strictRuleKeys", () => {
+    // 1. Unused npm dependency detection in validateManifestDependencySync
+    const unusedNpmErrors = validateManifestDependencySync(
+      [
+        {
+          name: "sample-item",
+          type: "registry:lib",
+          dependencies: ["cn", "lucide-react"],
+          registryDependencies: [],
+          files: [
+            {
+              path: "registry/base/lib/sample-item.ts",
+              content: 'import { cn } from "cn"\nexport { cn }\n',
+            },
+          ],
+        },
+      ],
+      { stockUiNames: new Set() },
+    )
+    expect(
+      unusedNpmErrors.some(
+        (e) =>
+          e.includes("sample-item") &&
+          e.includes("unused npm dependency") &&
+          e.includes("lucide-react"),
+      ),
+    ).toBe(true)
+
+    // 2. Examples layer must not import internal split modules (*-core, *-parts, *-root) or non-registry aliases
+    expect(
+      validateLayerImport(
+        "registry/base/examples/pickers/faceted-filter-demo.tsx",
+        "@/components/ui/faceted-filter-core",
+      ),
+    ).toContain("internal split module")
+    expect(
+      validateLayerImport(
+        "registry/base/examples/navigation/responsive-header-demo.tsx",
+        "@/components/ui/responsive-header-core",
+      ),
+    ).toContain("internal split module")
+    expect(
+      validateLayerImport(
+        "registry/base/examples/navigation/responsive-header-demo.tsx",
+        "@/dev/playground",
+      ),
+    ).toContain("Layer violation")
+    expect(
+      validateLayerImport(
+        "registry/base/examples/navigation/responsive-header-demo.tsx",
+        "@/components/ui/responsive-header",
+      ),
+    ).toBeNull()
+
+    // 3. registry/base/lib/ is scanned for forbidden data-selected: variant
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        'export const X = "data-selected:bg-accent"',
+        "registry/base/lib/navigation/nav-indicator-engine.ts",
+      ),
+    ).toHaveLength(1)
+
+    // 4. Expanded overlay shell tags reject direct data-slot overrides
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        'export function Demo() { return <NavigationMenuContent data-slot="custom" /> }',
+        "registry/base/ui/navigation/demo.tsx",
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        'export function Demo() { return <ResponsiveNonModalSheetContent data-slot="custom" /> }',
+        "registry/base/ui/navigation/demo.tsx",
+      ),
+    ).toHaveLength(1)
+
+    // 5. ADR-0010 static CSS guard bans transition-all and scaleX/scaleY on header & nav-indicator modules
+    expect(
+      validateHeaderAndIndicatorCssInvariants(
+        'export const BAD = "transition-all scaleX(1.2)"',
+        "registry/base/lib/navigation/nav-indicator-engine.ts",
+      ),
+    ).toHaveLength(2)
+    expect(
+      validateHeaderAndIndicatorCssInvariants(
+        'export const BAD = "transition-all"',
+        "registry/base/ui/navigation/responsive-header-core.tsx",
+      ),
+    ).toHaveLength(1)
+    expect(
+      validateHeaderAndIndicatorCssInvariants(
+        'export const OK = "transition-all scaleX(1)"',
+        "registry/base/ui/overlays/responsive-dialog.tsx",
+      ),
+    ).toEqual([])
+
+    // 6. facet-items and responsive-filters isolation + strictRuleKeys
+    const poisonedFacetAndFilters = [
+      {
+        name: "facet-items",
+        type: "registry:lib",
+        dependencies: ["cn"],
+        registryDependencies: ["badge"],
+        files: [],
+      },
+      {
+        name: "responsive-filters",
+        type: "registry:ui",
+        dependencies: ["@tanstack/react-query"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/use-input-capability",
+          "Jbmanllr/shadcn-extended/use-async-facet-items",
+        ],
+        files: [],
+      },
+    ]
+    const facetErrors = validateCapabilityIsolation(poisonedFacetAndFilters)
+    expect(
+      facetErrors.some((e) => e.includes("facet-items") && e.includes("badge")),
+    ).toBe(true)
+    expect(
+      facetErrors.some((e) => e.includes("facet-items") && e.includes("cn")),
+    ).toBe(true)
+    expect(
+      facetErrors.some(
+        (e) =>
+          e.includes("responsive-filters") &&
+          e.includes("use-input-capability"),
+      ),
+    ).toBe(true)
+    expect(
+      facetErrors.some(
+        (e) =>
+          e.includes("responsive-filters") &&
+          e.includes("@tanstack/react-query"),
+      ),
+    ).toBe(true)
+
+    const strictKeyErrors = validateCapabilityIsolation([], {
+      rules: { "non-existent-item": { forbidAllRegistryDeps: true } },
+      strictRuleKeys: true,
+    })
+    expect(strictKeyErrors).toHaveLength(1)
+    expect(strictKeyErrors[0]).toContain("non-existent-item")
   })
 })

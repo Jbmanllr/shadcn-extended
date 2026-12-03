@@ -12,7 +12,11 @@ import {
   type ScrollMetrics,
   type ScrollStateSnapshot,
 } from "@/hooks/use-scroll-state"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  nextFrames,
+  scrollElementTo,
+  scrollWindowTo,
+} from "../../setup/browser-helpers"
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
@@ -30,17 +34,6 @@ afterEach(async () => {
   window.scrollTo({ top: 0, behavior: "instant" })
   await nextFrames(2)
 })
-
-async function scrollElementTo(el: HTMLElement, top: number): Promise<void> {
-  el.scrollTop = top
-  el.dispatchEvent(new Event("scroll"))
-  await nextFrames(2)
-}
-
-async function scrollWindowTo(top: number): Promise<void> {
-  window.scrollTo({ top, behavior: "instant" })
-  await nextFrames(2)
-}
 
 describe("useScrollState in Chromium", () => {
   it("re-renders React strictly on discrete threshold transitions (zero per-pixel re-renders) and preserves frozen snapshot identity across parent re-renders", async () => {

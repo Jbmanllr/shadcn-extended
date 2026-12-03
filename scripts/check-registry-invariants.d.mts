@@ -58,3 +58,8 @@ export declare function validateOverflowYAutoHorizontalClearance(
   source: string,
   relPath: string,
 ): string[]
+
+export declare function validateHeaderAndIndicatorCssInvariants(
+  source: string,
+  relPath: string,
+): string[]

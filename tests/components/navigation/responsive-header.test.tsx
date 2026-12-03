@@ -31,7 +31,10 @@ import {
   emulateCoarseTouch,
   emulateFineDesktop,
   nextFrames,
+  parsePx,
   resetEmulation,
+  scrollElementTo as scrollContainerTo,
+  scrollWindowTo,
 } from "../../setup/browser-helpers"
 
 interface LayoutShiftAttribution {
@@ -64,21 +67,6 @@ afterEach(async () => {
   await page.viewport(1280, 800)
   await nextFrames(2)
 })
-
-async function scrollContainerTo(el: HTMLElement, top: number): Promise<void> {
-  el.scrollTop = top
-  el.dispatchEvent(new Event("scroll"))
-  await nextFrames(3)
-}
-
-async function scrollWindowTo(top: number): Promise<void> {
-  window.scrollTo({ top, behavior: "instant" })
-  await nextFrames(3)
-}
-
-function parsePx(value: string): number {
-  return Number.parseFloat(value)
-}
 
 describe("ResponsiveHeader in Playwright Chromium", () => {
   it("achieves 0 page-content CLS via PerformanceObserver across overlay morph-pill and inline scrolling density transitions while keeping outer <header> free of containing-block CSS", async () => {
