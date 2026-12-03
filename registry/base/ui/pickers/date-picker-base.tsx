@@ -938,11 +938,7 @@ export function DatePickerRootBase<
 
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      onOpenChange?.(nextOpen, details)
-      if (details.isCanceled) {
-        return
-      }
-      handleCommitOpenChange(nextOpen, details)
+      handleCommitOpenChange(nextOpen, details, onOpenChange)
       if (details.isCanceled) {
         return
       }

@@ -876,4 +876,135 @@ describe("selection-commit in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("keeps actions and handleOpenChange referentially stable across controlled value updates and honors consumer onOpenChange details.cancel() before draft settlement", async () => {
+    await page.viewport(390, 844)
+    const capturedActions: Array<unknown> = []
+    const capturedHandlers: Array<unknown> = []
+    const onCancel = vi.fn()
+    const onValueChange = vi.fn()
+
+    function ControlledVetoHarness() {
+      const [value, setValue] = useState<string[]>(["alpha"])
+      const [open, setOpen] = useState(true)
+      const [vetoClose, setVetoClose] = useState(true)
+
+      const commit = useSelectionCommit<string[]>({
+        value,
+        isControlled: true,
+        emptyValue: [],
+        onValueChange: (next) => {
+          setValue(next)
+          onValueChange(next)
+        },
+        surface: "drawer",
+        edge: "bottom",
+        commitMode: "staged",
+        dismissPolicy: "discard",
+        isEqual: areSetValuesEqual,
+        requestClose: () => {
+          setOpen(false)
+        },
+        onCancel,
+      })
+
+      capturedActions.push(commit.actions)
+      capturedHandlers.push(commit.handleOpenChange)
+
+      return (
+        <div>
+          <div
+            data-testid="controlled-telemetry"
+            data-open={String(open)}
+            data-dirty={String(commit.state.isDirty)}
+            data-draft={commit.state.value.join(",")}
+            data-committed={commit.state.committedValue.join(",")}
+          />
+          <button
+            type="button"
+            data-testid="edit-draft"
+            onClick={() => {
+              commit.actions.select(["alpha", "beta"])
+            }}
+          >
+            Edit draft
+          </button>
+          <button
+            type="button"
+            data-testid="update-controlled"
+            onClick={() => {
+              setValue(["gamma"])
+            }}
+          >
+            Update controlled
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-veto"
+            onClick={() => {
+              setVetoClose(false)
+            }}
+          >
+            Allow close
+          </button>
+          <button
+            type="button"
+            data-testid="attempt-dismiss"
+            onClick={() => {
+              let canceled = false
+              const details: SelectionCommitOpenChangeDetails = {
+                reason: "escape-key",
+                get isCanceled() {
+                  return canceled
+                },
+                cancel() {
+                  canceled = true
+                },
+              }
+              commit.handleOpenChange(false, details, (nextOpen, d) => {
+                if (!nextOpen && vetoClose) {
+                  d.cancel()
+                }
+              })
+              if (!details.isCanceled) {
+                setOpen(false)
+              }
+            }}
+          >
+            Attempt dismiss
+          </button>
+        </div>
+      )
+    }
+
+    const view = await render(<ControlledVetoHarness />)
+    const telemetry = page.getByTestId("controlled-telemetry")
+
+    await page.getByTestId("update-controlled").click()
+    await expect.element(telemetry).toHaveAttribute("data-committed", "gamma")
+    expect(capturedActions.length).toBeGreaterThanOrEqual(2)
+    expect(new Set(capturedActions).size).toBe(1)
+    expect(new Set(capturedHandlers).size).toBe(1)
+
+    await page.getByTestId("edit-draft").click()
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
+
+    // Vetoing dismissal in consumer onOpenChange preserves the dirty Staged Draft and skips onCancel.
+    await page.getByTestId("attempt-dismiss").click()
+    await expect.element(telemetry).toHaveAttribute("data-open", "true")
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "true")
+    await expect.element(telemetry).toHaveAttribute("data-draft", "alpha,beta")
+    expect(onCancel).not.toHaveBeenCalled()
+
+    // Allowing dismissal discards the Staged Draft and invokes onCancel once.
+    await page.getByTestId("toggle-veto").click()
+    await page.getByTestId("attempt-dismiss").click()
+    await expect.element(telemetry).toHaveAttribute("data-open", "false")
+    await expect.element(telemetry).toHaveAttribute("data-dirty", "false")
+    expect(onCancel).toHaveBeenCalledTimes(1)
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    await view.unmount()
+  })
 })

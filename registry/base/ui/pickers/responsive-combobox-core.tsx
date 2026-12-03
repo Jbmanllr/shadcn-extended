@@ -62,6 +62,7 @@ import {
   useSelectionCommitContext,
   type SelectionCommitInput,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitOpenChangeHandler,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import { SheetTrigger } from "@/components/ui/sheet"
@@ -593,10 +594,8 @@ export function ResponsiveCombobox<
   const latestChangeDetailsRef = useRef<
     Combobox.Root.ChangeEventDetails | undefined
   >(undefined)
-  const selectionOpenChangeRef = useRef<
-    | ((nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => void)
-    | null
-  >(null)
+  const selectionOpenChangeRef =
+    useRef<SelectionCommitOpenChangeHandler | null>(null)
 
   const { titleId: activeTitleId, registerTitle } = useTitleRegistry()
 
@@ -632,15 +631,18 @@ export function ResponsiveCombobox<
 
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsiveOverlayChangeEventDetails) => {
+      if (details.isCanceled) {
+        return
+      }
       if (nextOpen && (disabled || readOnly)) {
         details.cancel()
         return
       }
-      selectionOpenChangeRef.current?.(nextOpen, details)
-      if (details.isCanceled) {
-        return
+      if (selectionOpenChangeRef.current !== null) {
+        selectionOpenChangeRef.current(nextOpen, details, onOpenChangeProp)
+      } else {
+        onOpenChangeProp?.(nextOpen, details)
       }
-      onOpenChangeProp?.(nextOpen, details)
       if (details.isCanceled) {
         return
       }

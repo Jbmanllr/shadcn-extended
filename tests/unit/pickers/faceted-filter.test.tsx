@@ -36,6 +36,7 @@ import {
   type FacetOption,
 } from "@/components/ui/faceted-filter"
 import {
+  areFacetStringArraysEqual,
   buildOrderedFacetData,
   isFacetValueValidForBounds,
   normalizeFacetSelectionBounds,
@@ -553,5 +554,12 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toContain(">0<")
     expect(html).toContain('data-slot="faceted-filter-clear"')
     expect(html).toContain('data-slot="faceted-filter-reset"')
+  })
+
+  it("compares facet string arrays as sets without false positives on asymmetric duplicates", () => {
+    expect(areFacetStringArraysEqual(["a", "b"], ["b", "a"])).toBe(true)
+    expect(areFacetStringArraysEqual(["a", "b"], ["a", "a"])).toBe(false)
+    expect(areFacetStringArraysEqual(["a", "a"], ["a", "b"])).toBe(false)
+    expect(areFacetStringArraysEqual(["a", "a"], ["a", "a"])).toBe(true)
   })
 })

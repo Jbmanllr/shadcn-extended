@@ -58,6 +58,7 @@ import {
   type SelectionCommitContextValue,
   type SelectionCommitInput,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitOpenChangeHandler,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import {
@@ -129,6 +130,67 @@ const HUB_FACET_HEADER_ACTION_CLASS =
 interface ActiveFacetEntry {
   readonly surface: ResponsiveFiltersSurface
   readonly facetId: string
+}
+
+function useActiveFacetState(
+  surface: ResponsiveFiltersSurface,
+  onActiveFacetChange: ((facetId: string | null) => void) | undefined,
+) {
+  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
+  // synchronously during render while keeping root open state and Staged Draft
+  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
+  const [activeFacetEntry, setActiveFacetEntry] =
+    useState<ActiveFacetEntry | null>(null)
+
+  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
+    setActiveFacetEntry(null)
+  }
+
+  const activeFacet: string | null =
+    activeFacetEntry !== null && activeFacetEntry.surface === surface
+      ? activeFacetEntry.facetId
+      : null
+
+  const activeFacetRef = useRef<string | null>(activeFacet)
+  useIsomorphicLayoutEffect(() => {
+    activeFacetRef.current = activeFacet
+  }, [activeFacet])
+
+  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
+    onActiveFacetChange?.(null)
+  })
+
+  const prevSurfaceFacetRef = useRef<{
+    readonly surface: ResponsiveFiltersSurface
+    readonly facet: string | null
+  }>({ surface, facet: activeFacet })
+
+  useEffect(() => {
+    const prev = prevSurfaceFacetRef.current
+    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
+    if (
+      prev.surface !== surface &&
+      prev.facet !== null &&
+      activeFacet === null
+    ) {
+      notifySurfaceSwapFacetReset()
+    }
+  }, [activeFacet, surface])
+
+  const setActiveFacet = useCallback(
+    (nextEntry: ActiveFacetEntry | null) => {
+      const nextFacetId = nextEntry?.facetId ?? null
+      const changed = activeFacetRef.current !== nextFacetId
+      activeFacetRef.current = nextFacetId
+      setActiveFacetEntry(nextEntry)
+      if (changed) {
+        onActiveFacetChange?.(nextFacetId)
+      }
+    },
+    [onActiveFacetChange],
+  )
+
+  return { activeFacet, setActiveFacet }
 }
 
 interface ResponsiveFiltersInternalContextValue {
@@ -888,6 +950,20 @@ export function ResponsiveFilters<
   children,
 }: ResponsiveFiltersProps<TFilters, TBreakpoint>) {
   const drilldownController = useActionSheetDrilldownController()
+  const commitOpenChangeRef = useRef<SelectionCommitOpenChangeHandler | null>(
+    null,
+  )
+
+  const handleGuardedOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
+      if (commitOpenChangeRef.current !== null) {
+        commitOpenChangeRef.current(nextOpen, details, onOpenChange)
+      } else {
+        onOpenChange?.(nextOpen, details)
+      }
+    },
+    [onOpenChange],
+  )
 
   const controller = useResponsiveOverlayController<
     ResponsiveFiltersSurface,
@@ -899,7 +975,7 @@ export function ResponsiveFilters<
     nativeSurface: "bar",
     open,
     defaultOpen,
-    onOpenChange,
+    onOpenChange: handleGuardedOpenChange,
     modal,
     defaultModal: DEFAULT_FILTERS_MODAL,
     drawerSnapPoints: drawerProps,
@@ -918,47 +994,16 @@ export function ResponsiveFilters<
   const edge: EdgeDirection | undefined =
     "edge" in resolved ? resolved.edge : undefined
 
-  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
-  // synchronously during render while keeping root open state and Staged Draft
-  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
-  const [activeFacetEntry, setActiveFacetEntry] =
-    useState<ActiveFacetEntry | null>(null)
-
-  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
-    setActiveFacetEntry(null)
-  }
-
-  const activeFacet: string | null =
-    activeFacetEntry !== null && activeFacetEntry.surface === surface
-      ? activeFacetEntry.facetId
-      : null
+  const { activeFacet, setActiveFacet: applyActiveFacet } = useActiveFacetState(
+    surface,
+    onActiveFacetChange,
+  )
 
   const controllerOpenRef = useRef(controllerOpen)
 
   useIsomorphicLayoutEffect(() => {
     controllerOpenRef.current = controllerOpen
   }, [controllerOpen])
-
-  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
-    onActiveFacetChange?.(null)
-  })
-
-  const prevSurfaceFacetRef = useRef<{
-    readonly surface: ResponsiveFiltersSurface
-    readonly facet: string | null
-  }>({ surface, facet: activeFacet })
-
-  useEffect(() => {
-    const prev = prevSurfaceFacetRef.current
-    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
-    if (
-      prev.surface !== surface &&
-      prev.facet !== null &&
-      activeFacet === null
-    ) {
-      notifySurfaceSwapFacetReset()
-    }
-  }, [activeFacet, surface])
 
   const { hasMountedTitle: hasTitle, registerTitle } = useTitleRegistry()
 
@@ -1000,11 +1045,10 @@ export function ResponsiveFilters<
   )
 
   const requestClose = useCallback(() => {
-    setActiveFacetEntry(null)
-    onActiveFacetChange?.(null)
+    applyActiveFacet(null)
     drilldownController.reset()
     closeOverlay()
-  }, [closeOverlay, drilldownController, onActiveFacetChange])
+  }, [applyActiveFacet, closeOverlay, drilldownController])
 
   const [sliceConstraints, setSliceConstraints] = useState<
     ReadonlyMap<string, FilterSliceConstraint>
@@ -1092,16 +1136,18 @@ export function ResponsiveFilters<
 
   const { handleOpenChange: handleCommitOpenChange } = selectionCommit
 
+  useIsomorphicLayoutEffect(() => {
+    commitOpenChangeRef.current = handleCommitOpenChange
+  }, [handleCommitOpenChange])
+
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
-      handleCommitOpenChange(nextOpen, details)
       handleControllerOpenChange(nextOpen, details)
       if (!details.isCanceled && !nextOpen) {
-        setActiveFacetEntry(null)
-        onActiveFacetChange?.(null)
+        applyActiveFacet(null)
       }
     },
-    [handleCommitOpenChange, handleControllerOpenChange, onActiveFacetChange],
+    [applyActiveFacet, handleControllerOpenChange],
   )
 
   const handleSheetOpenChange = useCallback(
@@ -1123,28 +1169,22 @@ export function ResponsiveFilters<
       if (!controllerOpenRef.current && setOverlayOpen(true) === false) {
         return
       }
-      setActiveFacetEntry({ surface, facetId: name })
-      onActiveFacetChange?.(name)
+      applyActiveFacet({ surface, facetId: name })
     },
-    [onActiveFacetChange, setOverlayOpen, surface],
+    [applyActiveFacet, setOverlayOpen, surface],
   )
 
   const closeFacet = useCallback(() => {
-    setActiveFacetEntry(null)
-    onActiveFacetChange?.(null)
-  }, [onActiveFacetChange])
+    applyActiveFacet(null)
+  }, [applyActiveFacet])
 
-  const handleSheetRootSectionChange = useCallback(
+  const onSheetRootSectionChange = useCallback(
     (sectionId: string | null) => {
-      if (sectionId === null) {
-        setActiveFacetEntry(null)
-        onActiveFacetChange?.(null)
-        return
-      }
-      setActiveFacetEntry({ surface: "sheet", facetId: sectionId })
-      onActiveFacetChange?.(sectionId)
+      applyActiveFacet(
+        sectionId === null ? null : { surface: "sheet", facetId: sectionId },
+      )
     },
-    [onActiveFacetChange],
+    [applyActiveFacet],
   )
 
   const selectFilters = selectionCommit.actions.select
@@ -1403,7 +1443,7 @@ export function ResponsiveFilters<
       clearFacetLabel,
       showSwipeHandle: drawerProps?.showSwipeHandle,
       drilldownController,
-      handleSheetRootSectionChange,
+      handleSheetRootSectionChange: onSheetRootSectionChange,
       registerTitle,
     }),
     [
@@ -1413,7 +1453,7 @@ export function ResponsiveFilters<
       doneLabel,
       drawerProps?.showSwipeHandle,
       drilldownController,
-      handleSheetRootSectionChange,
+      onSheetRootSectionChange,
       registerTitle,
     ],
   )

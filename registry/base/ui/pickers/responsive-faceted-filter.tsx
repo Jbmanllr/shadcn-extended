@@ -688,9 +688,10 @@ export function ResponsiveFacetedFilter<
   const handlePopoverOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
       if (!isHubMode) {
-        handleStandaloneOpenChange(nextOpen, details)
+        handleStandaloneOpenChange(nextOpen, details, onOpenChange)
+      } else {
+        onOpenChange?.(nextOpen, details)
       }
-      onOpenChange?.(nextOpen, details)
       if (details.isCanceled) {
         return
       }
@@ -925,7 +926,7 @@ export function ResponsiveFacetedFilterContent({
     !state.hasTitle
   ) {
     fallbackAriaLabel =
-      typeof state.title === "string"
+      typeof state.title === "string" && state.title.length > 0
         ? state.title
         : (state.name ?? "Filter options")
   }

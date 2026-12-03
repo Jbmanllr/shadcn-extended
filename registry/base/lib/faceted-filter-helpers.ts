@@ -206,10 +206,11 @@ export function areFacetStringArraysEqual(
     return false
   }
   const setA = new Set(a)
-  if (setA.size !== b.length) {
+  const setB = new Set(b)
+  if (setA.size !== setB.size) {
     return false
   }
-  for (const entry of b) {
+  for (const entry of setB) {
     if (!setA.has(entry)) {
       return false
     }

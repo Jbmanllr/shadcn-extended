@@ -60,6 +60,7 @@ import {
   type SelectionCommitInput,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitOpenChangeHandler,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import { SheetTrigger } from "@/components/ui/sheet"
@@ -740,23 +741,25 @@ export function ResponsiveSelect<
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
 
-  const commitOpenChangeRef =
-    useRef<
-      (nextOpen: boolean, details: SelectionCommitOpenChangeDetails) => void
-    >(NOOP)
+  const commitOpenChangeRef = useRef<SelectionCommitOpenChangeHandler | null>(
+    null,
+  )
   const requestCloseRef = useRef<() => void>(NOOP)
 
   const handleGuardedOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveSelectChangeEventDetails) => {
+      if (eventDetails.isCanceled) {
+        return
+      }
       if (nextOpen && (disabled || readOnly)) {
         eventDetails.cancel()
         return
       }
-      commitOpenChangeRef.current(nextOpen, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
+      if (commitOpenChangeRef.current !== null) {
+        commitOpenChangeRef.current(nextOpen, eventDetails, onOpenChangeProp)
+      } else {
+        onOpenChangeProp?.(nextOpen, eventDetails)
       }
-      onOpenChangeProp?.(nextOpen, eventDetails)
     },
     [disabled, onOpenChangeProp, readOnly],
   )
