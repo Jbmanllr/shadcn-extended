@@ -4,8 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -52,6 +50,7 @@ import {
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
 import { SheetHeader } from "@/components/ui/sheet"
+import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import type {
   Breakpoint,
   EdgeDirection,
@@ -633,31 +632,25 @@ export function ResponsiveActionBarContent({
     return target !== null && target.isConnected ? target : true
   }, [])
 
-  const handleEscapeKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (
-      event.key !== "Escape" ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      actions.hasOpenOverflow() ||
-      isExternalEditableElement(event.target, barElementRef.current)
-    ) {
-      return
-    }
-    actions.dismiss("escape-key", event)
-  })
-
-  useEffect(() => {
-    if (!isOpen || config.surface !== "bar") {
-      return
-    }
-    const listener = (event: KeyboardEvent) => {
-      handleEscapeKeyDown(event)
-    }
-    window.addEventListener("keydown", listener)
-    return () => {
-      window.removeEventListener("keydown", listener)
-    }
-  }, [config.surface, isOpen])
+  useCommandShortcut(
+    "escape",
+    (event) => {
+      if (
+        actions.hasOpenOverflow() ||
+        isExternalEditableElement(event.target, barElementRef.current)
+      ) {
+        return
+      }
+      if (actions.dismiss("escape-key", event)) {
+        event.preventDefault()
+      }
+    },
+    {
+      enabled: isOpen && config.surface === "bar",
+      preventDefault: false,
+      ignoreEditable: "none",
+    },
+  )
 
   useIsomorphicLayoutEffect(() => {
     const trackedNode = barElementRef.current

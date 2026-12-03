@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/responsive-alert-dialog"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { TooltipProvider } from "@/components/ui/tooltip"
+import { subscribeCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
@@ -1753,5 +1754,94 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
     await nextFrames(2)
     expect(document.activeElement).not.toBe(undefOrigin)
     await undefFnView.unmount()
+  })
+
+  it("routes bar Escape dismissal through keyboard-shortcut-store in true LIFO order with fallthrough on cancel", async () => {
+    await page.viewport(1024, 768)
+    const events: string[] = []
+    let cancelBarDismiss = true
+
+    const unsubLower = subscribeCommandShortcut(
+      "escape",
+      (event) => {
+        events.push("lower")
+        event.preventDefault()
+      },
+      { preventDefault: false },
+    )
+
+    let unsubUpper: (() => void) | null = null
+    const view = await render(
+      <main>
+        <ResponsiveActionBar
+          defaultOpen
+          onOpenChange={(nextOpen, details) => {
+            if (!nextOpen) {
+              events.push(`bar:${details.reason}`)
+              if (cancelBarDismiss) {
+                details.cancel()
+              }
+            }
+          }}
+        >
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
+            <ResponsiveActionBarInput aria-label="Inline tag" />
+            <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    try {
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+
+      // 1. Register an upper Escape subscriber AFTER ResponsiveActionBar mounts.
+      // Pressing Escape must unwind LIFO: upper consumes first, bar stays open.
+      unsubUpper = subscribeCommandShortcut(
+        "escape",
+        (event) => {
+          events.push("upper")
+          event.preventDefault()
+        },
+        { preventDefault: false },
+      )
+
+      await userEvent.keyboard("{Escape}")
+      expect(events).toEqual(["upper"])
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+
+      // Remove upper subscriber so ResponsiveActionBar is now topmost.
+      unsubUpper()
+      unsubUpper = null
+
+      // 2. When ResponsiveActionBar cancels Escape, it leaves defaultPrevented false -> falls through to lower!
+      events.length = 0
+      await userEvent.keyboard("{Escape}")
+      expect(events).toEqual(["bar:escape-key", "lower"])
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+
+      // 3. When ResponsiveActionBar allows dismissal (even with focus in internal input),
+      // it dismisses and calls preventDefault() so lower does NOT run on that keypress.
+      events.length = 0
+      cancelBarDismiss = false
+      const inlineInput = page
+        .getByRole("textbox", { name: "Inline tag" })
+        .element() as HTMLInputElement
+      inlineInput.focus()
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[role="toolbar"]'))
+        .toBeNull()
+      expect(events).toEqual(["bar:escape-key"])
+
+      // 4. Subsequent Escape reaches lower subscriber cleanly.
+      await userEvent.keyboard("{Escape}")
+      expect(events).toEqual(["bar:escape-key", "lower"])
+    } finally {
+      unsubUpper?.()
+      unsubLower()
+      await view.unmount()
+    }
   })
 })
