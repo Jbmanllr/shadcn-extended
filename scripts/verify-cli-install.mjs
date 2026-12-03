@@ -409,6 +409,7 @@ function scaffoldConsumerFixture({
   style,
   aliasMode,
   precustomizeHostPrimitives,
+  includeBaseShadcnDeps = true,
 }) {
   fs.mkdirSync(path.join(fixtureDir, "src"), { recursive: true })
 
@@ -422,13 +423,18 @@ function scaffoldConsumerFixture({
     version: "0.0.0",
     private: true,
     type: "module",
-    dependencies: {
-      "class-variance-authority":
-        repoPkg.dependencies["class-variance-authority"],
-      cn: repoPkg.dependencies.cn,
-      react: repoPkg.dependencies.react,
-      "react-dom": repoPkg.dependencies["react-dom"],
-    },
+    dependencies: includeBaseShadcnDeps
+      ? {
+          "class-variance-authority":
+            repoPkg.dependencies["class-variance-authority"],
+          cn: repoPkg.dependencies.cn,
+          react: repoPkg.dependencies.react,
+          "react-dom": repoPkg.dependencies["react-dom"],
+        }
+      : {
+          react: repoPkg.dependencies.react,
+          "react-dom": repoPkg.dependencies["react-dom"],
+        },
     devDependencies: {
       "@types/react": repoPkg.devDependencies["@types/react"],
       "@types/react-dom": repoPkg.devDependencies["@types/react-dom"],
@@ -459,16 +465,18 @@ function scaffoldConsumerFixture({
     "utf8",
   )
 
-  const utilsBase = resolveAliasToSrcPath(
-    componentsJson.aliases.utils,
-    fixtureDir,
-  )
-  fs.mkdirSync(path.dirname(utilsBase), { recursive: true })
-  fs.writeFileSync(
-    `${utilsBase}.ts`,
-    fs.readFileSync(path.join(rootDir, "src", "lib", "utils.ts"), "utf8"),
-    "utf8",
-  )
+  if (includeBaseShadcnDeps) {
+    const utilsBase = resolveAliasToSrcPath(
+      componentsJson.aliases.utils,
+      fixtureDir,
+    )
+    fs.mkdirSync(path.dirname(utilsBase), { recursive: true })
+    fs.writeFileSync(
+      `${utilsBase}.ts`,
+      fs.readFileSync(path.join(rootDir, "src", "lib", "utils.ts"), "utf8"),
+      "utf8",
+    )
+  }
 
   let sentinels = new Map()
   if (precustomizeHostPrimitives) {
@@ -639,9 +647,113 @@ async function verifyFixture({
   }
 }
 
+export function buildResponsiveHeaderSmokeSource(componentsJson) {
+  return [
+    "import {",
+    "  ResponsiveHeaderProvider,",
+    "  ResponsiveHeader,",
+    "  ResponsiveHeaderBar,",
+    "  ResponsiveHeaderBrand,",
+    "  ResponsiveHeaderNav,",
+    "  ResponsiveHeaderNavList,",
+    "  ResponsiveHeaderNavItem,",
+    "  ResponsiveHeaderNavLink,",
+    "  ResponsiveHeaderActions,",
+    "  ResponsiveHeaderInset,",
+    `} from "${componentsJson.aliases.ui}/responsive-header"`,
+    "",
+    "export function ResponsiveHeaderSmoke() {",
+    "  return (",
+    "    <ResponsiveHeaderProvider>",
+    "      <ResponsiveHeader>",
+    "        <ResponsiveHeaderBar>",
+    "          <ResponsiveHeaderBrand>Brand</ResponsiveHeaderBrand>",
+    "          <ResponsiveHeaderNav>",
+    "            <ResponsiveHeaderNavList>",
+    "              <ResponsiveHeaderNavItem>",
+    '                <ResponsiveHeaderNavLink href="#docs">',
+    "                  Docs",
+    "                </ResponsiveHeaderNavLink>",
+    "              </ResponsiveHeaderNavItem>",
+    "            </ResponsiveHeaderNavList>",
+    "          </ResponsiveHeaderNav>",
+    "          <ResponsiveHeaderActions>",
+    '            <a href="#signup">Sign up</a>',
+    "          </ResponsiveHeaderActions>",
+    "        </ResponsiveHeaderBar>",
+    "      </ResponsiveHeader>",
+    "      <ResponsiveHeaderInset>",
+    "        <main>Main content</main>",
+    "      </ResponsiveHeaderInset>",
+    "    </ResponsiveHeaderProvider>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
+export function buildResponsiveHeaderNavigationMenuSmokeSource(componentsJson) {
+  return [
+    "import {",
+    "  ResponsiveHeaderProvider,",
+    "  ResponsiveHeader,",
+    "  ResponsiveHeaderBar,",
+    "  ResponsiveHeaderBrand,",
+    "  ResponsiveHeaderActions,",
+    "  ResponsiveHeaderInset,",
+    `} from "${componentsJson.aliases.ui}/responsive-header"`,
+    "import {",
+    "  ResponsiveNavigationMenu,",
+    "  ResponsiveNavigationMenuMobileTrigger,",
+    "  ResponsiveNavigationMenuList,",
+    "  ResponsiveNavigationMenuItem,",
+    "  ResponsiveNavigationMenuTrigger,",
+    "  ResponsiveNavigationMenuContent,",
+    "  ResponsiveNavigationMenuLink,",
+    `} from "${componentsJson.aliases.ui}/responsive-navigation-menu"`,
+    "",
+    "export function ResponsiveHeaderNavigationMenuSmoke() {",
+    "  return (",
+    "    <ResponsiveHeaderProvider>",
+    "      <ResponsiveHeader>",
+    "        <ResponsiveHeaderBar>",
+    "          <ResponsiveHeaderBrand>Brand</ResponsiveHeaderBrand>",
+    "          <ResponsiveNavigationMenu>",
+    "            <ResponsiveNavigationMenuMobileTrigger>",
+    "              Menu",
+    "            </ResponsiveNavigationMenuMobileTrigger>",
+    "            <ResponsiveNavigationMenuList indicator>",
+    '              <ResponsiveNavigationMenuItem value="product">',
+    "                <ResponsiveNavigationMenuTrigger>",
+    "                  Product",
+    "                </ResponsiveNavigationMenuTrigger>",
+    "                <ResponsiveNavigationMenuContent>",
+    '                  <ResponsiveNavigationMenuLink href="#overview">',
+    "                    Overview",
+    "                  </ResponsiveNavigationMenuLink>",
+    "                </ResponsiveNavigationMenuContent>",
+    "              </ResponsiveNavigationMenuItem>",
+    "            </ResponsiveNavigationMenuList>",
+    "          </ResponsiveNavigationMenu>",
+    "          <ResponsiveHeaderActions>",
+    '            <a href="#signup">Sign up</a>',
+    "          </ResponsiveHeaderActions>",
+    "        </ResponsiveHeaderBar>",
+    "      </ResponsiveHeader>",
+    "      <ResponsiveHeaderInset>",
+    "        <main>Main content</main>",
+    "      </ResponsiveHeaderInset>",
+    "    </ResponsiveHeaderProvider>",
+    "  )",
+    "}",
+    "",
+  ].join("\n")
+}
+
 export async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
+  itemNames,
   itemKind = "ui",
   style = "base-nova",
   aliasMode = "standard",
@@ -652,28 +764,47 @@ export async function verifyIsolatedCapabilityInstall({
   forbiddenBasenames,
   forbidIconImportsInBasenames = [],
   forbidPackageJsonDeps = [],
+  includeBaseShadcnDeps = true,
   installHostIconLibraryForTypecheck = false,
+  smokeSourceFactory,
 }) {
+  const resolvedItemNames =
+    Array.isArray(itemNames) && itemNames.length > 0
+      ? itemNames
+      : typeof itemName === "string" && itemName.length > 0
+        ? [itemName]
+        : []
+
+  if (resolvedItemNames.length === 0) {
+    throw new Error(
+      `verifyIsolatedCapabilityInstall("${name}") requires itemName or non-empty itemNames`,
+    )
+  }
+
+  const itemLabel = resolvedItemNames.join(" + ")
   const fixtureDir = fs.mkdtempSync(
     path.join(os.tmpdir(), `shadcn-extended-isolation-${name}-`),
   )
 
   try {
     console.log(
-      `\n[verify-cli] Capability-isolation install fixture: ${name} (${itemName}, kind=${itemKind}, style=${style}, alias=${aliasMode})`,
+      `\n[verify-cli] Capability-isolation install fixture: ${name} (${itemLabel}, kind=${itemKind}, style=${style}, alias=${aliasMode})`,
     )
     const { componentsJson } = scaffoldConsumerFixture({
       fixtureDir,
       style,
       aliasMode,
       precustomizeHostPrimitives: false,
+      includeBaseShadcnDeps,
     })
 
-    const itemUrl = `${urlPrefix}/${itemName}.json`
+    const itemUrls = resolvedItemNames.map(
+      (entry) => `${urlPrefix}/${entry}.json`,
+    )
     await installAndAddFixtureItems({
       fixtureDir,
       shadcnBin,
-      itemUrls: [itemUrl],
+      itemUrls,
     })
 
     if (forbidPackageJsonDeps.length > 0) {
@@ -687,7 +818,7 @@ export async function verifyIsolatedCapabilityInstall({
       for (const forbiddenPkg of forbidPackageJsonDeps) {
         if (installedDeps.has(forbiddenPkg)) {
           throw new Error(
-            `Capability isolation violation on installed "${itemName}": forbidden npm package "${forbiddenPkg}" was added to package.json`,
+            `Capability isolation violation on installed "${itemLabel}": forbidden npm package "${forbiddenPkg}" was added to package.json`,
           )
         }
       }
@@ -700,7 +831,7 @@ export async function verifyIsolatedCapabilityInstall({
       const violations = findUnrewrittenAliasImports(srcDir, "@/")
       if (violations.length > 0) {
         throw new Error(
-          `Found unrewritten "@/" imports in isolated "${itemName}" ("~/") fixture:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
+          `Found unrewritten "@/" imports in isolated "${itemLabel}" ("~/") fixture:\n${violations.map((v) => `  - ${v.file}: ${v.specifier}`).join("\n")}`,
         )
       }
     }
@@ -713,7 +844,7 @@ export async function verifyIsolatedCapabilityInstall({
     for (const requiredBase of requiredBasenames) {
       if (!installedByBase.has(requiredBase)) {
         throw new Error(
-          `Isolated install "${itemName}" missing expected file "${requiredBase}" (found: ${[...installedByBase.keys()].sort().join(", ")})`,
+          `Isolated install "${itemLabel}" missing expected file "${requiredBase}" (found: ${[...installedByBase.keys()].sort().join(", ")})`,
         )
       }
     }
@@ -721,7 +852,7 @@ export async function verifyIsolatedCapabilityInstall({
     for (const forbiddenBase of forbiddenBasenames) {
       if (installedByBase.has(forbiddenBase)) {
         throw new Error(
-          `Capability isolation violation on installed "${itemName}": forbidden file "${forbiddenBase}" was installed`,
+          `Capability isolation violation on installed "${itemLabel}": forbidden file "${forbiddenBase}" was installed`,
         )
       }
     }
@@ -737,7 +868,7 @@ export async function verifyIsolatedCapabilityInstall({
           ICON_LIBRARY_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
         ) {
           throw new Error(
-            `Capability isolation violation on installed "${itemName}": "${baseName}" imports forbidden icon package "${specifier}"`,
+            `Capability isolation violation on installed "${itemLabel}": "${baseName}" imports forbidden icon package "${specifier}"`,
           )
         }
       }
@@ -763,15 +894,23 @@ export async function verifyIsolatedCapabilityInstall({
       )
     }
 
-    writeConsumerSmokeFile({
-      fixtureDir,
-      componentsJson,
-      targets:
-        itemKind === "hook"
-          ? { overlays: [], hooks: [itemName], demos: [] }
-          : { overlays: [itemName], hooks: [], demos: [] },
-      includePrecustomizedHostImports: false,
-    })
+    if (typeof smokeSourceFactory === "function") {
+      fs.writeFileSync(
+        path.join(fixtureDir, "src", "__consumer_smoke__.tsx"),
+        smokeSourceFactory(componentsJson),
+        "utf8",
+      )
+    } else {
+      writeConsumerSmokeFile({
+        fixtureDir,
+        componentsJson,
+        targets:
+          itemKind === "hook"
+            ? { overlays: [], hooks: resolvedItemNames, demos: [] }
+            : { overlays: resolvedItemNames, hooks: [], demos: [] },
+        includePrecustomizedHostImports: false,
+      })
+    }
 
     await runCommandOrThrow(tscBin, ["--noEmit"], {
       cwd: fixtureDir,
@@ -781,6 +920,421 @@ export async function verifyIsolatedCapabilityInstall({
   } finally {
     fs.rmSync(fixtureDir, { recursive: true, force: true })
   }
+}
+
+const FACETED_FILTER_REQUIRED_BASENAMES = [
+  "faceted-filter.tsx",
+  "faceted-filter-core.tsx",
+  "faceted-filter-parts.tsx",
+  "faceted-filter-helpers.ts",
+  "facet-items.ts",
+  "popover.tsx",
+  "badge.tsx",
+  "button.tsx",
+  "input-group.tsx",
+  "separator.tsx",
+]
+
+const FACETED_FILTER_FORBIDDEN_BASENAMES = [
+  "drawer.tsx",
+  "sheet.tsx",
+  "responsive-engine.ts",
+  "media-query-store.ts",
+  "input-capability-context.ts",
+  "use-responsive-surface.ts",
+  "use-input-capability.ts",
+  "responsive-overlay.tsx",
+  "responsive-popover.tsx",
+  "responsive-picker-frame.tsx",
+  "selection-commit.tsx",
+  "responsive-filters-context.ts",
+  "responsive-filters.tsx",
+  "responsive-faceted-filter.tsx",
+  "use-async-facet-items.ts",
+  "use-virtual-facet-list.ts",
+]
+
+const THIRD_PARTY_FORBIDDEN_PACKAGES = [
+  "@tanstack/react-query",
+  "@tanstack/react-virtual",
+  "swr",
+  "vaul",
+  "cmdk",
+  "motion",
+  "framer-motion",
+]
+
+const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
+  "@base-ui/react",
+  "cn",
+  "class-variance-authority",
+  ...ICON_LIBRARY_PACKAGES,
+  ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+]
+
+const ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES = [
+  "utils.ts",
+  "responsive-header.tsx",
+  "responsive-header-core.tsx",
+  "responsive-header-engine.ts",
+  "responsive-navigation-menu.tsx",
+  "responsive-navigation-menu-core.tsx",
+  "navigation-menu.tsx",
+  "drawer.tsx",
+  "sheet.tsx",
+  "popover.tsx",
+  "dialog.tsx",
+  "responsive-overlay.tsx",
+  "responsive-action-sheet.tsx",
+  "responsive-engine.ts",
+  "use-responsive-surface.ts",
+  "use-input-capability.ts",
+  "header-retraction-lock-context.ts",
+]
+
+const RESPONSIVE_HEADER_REQUIRED_BASENAMES = [
+  "responsive-header.tsx",
+  "responsive-header-core.tsx",
+  "responsive-header-engine.ts",
+  "responsive-engine.ts",
+  "media-query-store.ts",
+  "use-responsive-surface.ts",
+  "use-scroll-state.ts",
+  "scroll-state-store.ts",
+  "header-retraction-lock-context.ts",
+  "use-nav-indicator.ts",
+  "nav-indicator-engine.ts",
+]
+
+const RESPONSIVE_HEADER_FORBIDDEN_BASENAMES = [
+  "drawer.tsx",
+  "sheet.tsx",
+  "navigation-menu.tsx",
+  "accordion.tsx",
+  "responsive-overlay.tsx",
+  "responsive-action-sheet.tsx",
+  "responsive-navigation-menu.tsx",
+  "responsive-navigation-menu-core.tsx",
+  "use-input-capability.ts",
+]
+
+const RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES = [
+  ...RESPONSIVE_HEADER_REQUIRED_BASENAMES,
+  "responsive-navigation-menu.tsx",
+  "responsive-navigation-menu-core.tsx",
+  "navigation-menu.tsx",
+  "accordion.tsx",
+  "drawer.tsx",
+  "sheet.tsx",
+]
+
+export function buildIsolatedCapabilityFixtures({
+  targets,
+  mode,
+  authoredBasenames = [],
+}) {
+  const targetOverlaySet = new Set(targets.overlays)
+  const targetHookSet = new Set(targets.hooks)
+  const fixtures = []
+
+  if (mode === "t2") {
+    if (targetOverlaySet.has("faceted-filter")) {
+      for (const variant of [
+        {
+          name: "faceted-filter-base-nova-standard",
+          style: "base-nova",
+          aliasMode: "standard",
+        },
+        {
+          name: "faceted-filter-base-nova-tilde",
+          style: "base-nova",
+          aliasMode: "tilde",
+        },
+        {
+          name: "faceted-filter-base-vega-standard",
+          style: "base-vega",
+          aliasMode: "standard",
+        },
+      ]) {
+        fixtures.push({
+          ...variant,
+          itemName: "faceted-filter",
+          itemKind: "ui",
+          requiredBasenames: FACETED_FILTER_REQUIRED_BASENAMES,
+          forbiddenBasenames: FACETED_FILTER_FORBIDDEN_BASENAMES,
+          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+        })
+      }
+    }
+
+    if (targetHookSet.has("use-async-facet-items")) {
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `use-async-facet-items-${aliasMode}`,
+          itemName: "use-async-facet-items",
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames: ["use-async-facet-items.ts", "facet-items.ts"],
+          forbiddenBasenames: [
+            "faceted-filter.tsx",
+            "responsive-faceted-filter.tsx",
+            "use-virtual-facet-list.ts",
+            "popover.tsx",
+            "drawer.tsx",
+            "sheet.tsx",
+            "responsive-overlay.tsx",
+          ],
+          forbidPackageJsonDeps: [
+            "@base-ui/react",
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+        })
+      }
+    }
+
+    if (targetHookSet.has("use-virtual-facet-list")) {
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `use-virtual-facet-list-${aliasMode}`,
+          itemName: "use-virtual-facet-list",
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames: ["use-virtual-facet-list.ts", "facet-items.ts"],
+          forbiddenBasenames: [
+            "faceted-filter.tsx",
+            "responsive-faceted-filter.tsx",
+            "use-async-facet-items.ts",
+            "popover.tsx",
+            "drawer.tsx",
+            "sheet.tsx",
+            "responsive-overlay.tsx",
+          ],
+          forbidPackageJsonDeps: [
+            "@base-ui/react",
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+        })
+      }
+    }
+
+    if (targetOverlaySet.has("responsive-faceted-filter")) {
+      fixtures.push({
+        name: "responsive-faceted-filter",
+        itemName: "responsive-faceted-filter",
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "standard",
+        requiredBasenames: [
+          "responsive-faceted-filter.tsx",
+          "faceted-filter.tsx",
+          "faceted-filter-core.tsx",
+          "faceted-filter-parts.tsx",
+          "faceted-filter-helpers.ts",
+          "facet-items.ts",
+          "responsive-popover.tsx",
+          "selection-commit.tsx",
+          "responsive-picker-frame.tsx",
+          "responsive-filters-context.ts",
+          "popover.tsx",
+          "drawer.tsx",
+          "sheet.tsx",
+        ],
+        forbiddenBasenames: [
+          "responsive-filters.tsx",
+          "responsive-filters-root.tsx",
+          "responsive-action-sheet.tsx",
+          "responsive-command.tsx",
+          "use-async-facet-items.ts",
+          "use-virtual-facet-list.ts",
+        ],
+        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+      })
+    }
+
+    if (targetOverlaySet.has("hybrid-tooltip")) {
+      fixtures.push({
+        name: "hybrid-tooltip",
+        itemName: "hybrid-tooltip",
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "standard",
+        requiredBasenames: [
+          "hybrid-tooltip.tsx",
+          "tooltip.tsx",
+          "popover.tsx",
+          "use-input-capability.ts",
+          "media-query-store.ts",
+          "input-capability-context.ts",
+        ],
+        forbiddenBasenames: [
+          "drawer.tsx",
+          "sheet.tsx",
+          "responsive-engine.ts",
+          "use-responsive-surface.ts",
+          "responsive-overlay.tsx",
+        ],
+      })
+    }
+
+    if (targetOverlaySet.has("responsive-alert-dialog")) {
+      fixtures.push({
+        name: "responsive-alert-dialog",
+        itemName: "responsive-alert-dialog",
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "standard",
+        requiredBasenames: [
+          "responsive-alert-dialog.tsx",
+          "responsive-overlay.tsx",
+          "input-capability-context.ts",
+          "alert-dialog.tsx",
+          "drawer.tsx",
+          "sheet.tsx",
+        ],
+        forbiddenBasenames: ["use-input-capability.ts"],
+        forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
+        installHostIconLibraryForTypecheck: true,
+        forbidIconImportsInBasenames: [...authoredBasenames],
+      })
+    }
+
+    if (targetHookSet.has("use-scroll-state")) {
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `use-scroll-state-${aliasMode}`,
+          itemName: "use-scroll-state",
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          requiredBasenames: ["use-scroll-state.ts", "scroll-state-store.ts"],
+          forbiddenBasenames: [
+            ...ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES,
+            "use-nav-indicator.ts",
+            "nav-indicator-engine.ts",
+          ],
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: [
+            "use-scroll-state.ts",
+            "scroll-state-store.ts",
+          ],
+        })
+      }
+    }
+
+    if (targetHookSet.has("use-nav-indicator")) {
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `use-nav-indicator-${aliasMode}`,
+          itemName: "use-nav-indicator",
+          itemKind: "hook",
+          style: "base-nova",
+          aliasMode,
+          includeBaseShadcnDeps: false,
+          requiredBasenames: [
+            "use-nav-indicator.ts",
+            "nav-indicator-engine.ts",
+          ],
+          forbiddenBasenames: [
+            ...ZERO_DEP_HEADER_HOOK_COMMON_FORBIDDEN_BASENAMES,
+            "use-scroll-state.ts",
+            "scroll-state-store.ts",
+          ],
+          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
+          forbidIconImportsInBasenames: [
+            "use-nav-indicator.ts",
+            "nav-indicator-engine.ts",
+          ],
+        })
+      }
+    }
+
+    if (targetOverlaySet.has("responsive-header")) {
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `responsive-header-${aliasMode}`,
+          itemName: "responsive-header",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames: RESPONSIVE_HEADER_REQUIRED_BASENAMES,
+          forbiddenBasenames: RESPONSIVE_HEADER_FORBIDDEN_BASENAMES,
+          forbidPackageJsonDeps: [
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+          forbidIconImportsInBasenames: RESPONSIVE_HEADER_REQUIRED_BASENAMES,
+          smokeSourceFactory: buildResponsiveHeaderSmokeSource,
+        })
+      }
+    }
+
+    if (
+      targetOverlaySet.has("responsive-header") &&
+      targetOverlaySet.has("responsive-navigation-menu")
+    ) {
+      for (const variant of [
+        {
+          name: "responsive-header-nav-menu-base-nova-standard",
+          style: "base-nova",
+          aliasMode: "standard",
+        },
+        {
+          name: "responsive-header-nav-menu-base-nova-tilde",
+          style: "base-nova",
+          aliasMode: "tilde",
+        },
+        {
+          name: "responsive-header-nav-menu-base-vega-standard",
+          style: "base-vega",
+          aliasMode: "standard",
+        },
+      ]) {
+        fixtures.push({
+          ...variant,
+          itemNames: ["responsive-header", "responsive-navigation-menu"],
+          itemKind: "ui",
+          requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
+          forbiddenBasenames: ["use-input-capability.ts"],
+          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+          smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+        })
+      }
+    }
+  } else if (
+    mode === "multi-style" &&
+    targetOverlaySet.has("responsive-header") &&
+    targetOverlaySet.has("responsive-navigation-menu")
+  ) {
+    for (const variant of [
+      {
+        name: "responsive-header-nav-menu-multi-style-base-nova",
+        style: "base-nova",
+        aliasMode: "standard",
+      },
+      {
+        name: "responsive-header-nav-menu-multi-style-base-vega",
+        style: "base-vega",
+        aliasMode: "standard",
+      },
+    ]) {
+      fixtures.push({
+        ...variant,
+        itemNames: ["responsive-header", "responsive-navigation-menu"],
+        itemKind: "ui",
+        requiredBasenames: RESPONSIVE_HEADER_COMBINED_REQUIRED_BASENAMES,
+        forbiddenBasenames: ["use-input-capability.ts"],
+        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+        smokeSourceFactory: buildResponsiveHeaderNavigationMenuSmokeSource,
+      })
+    }
+  }
+
+  return fixtures
 }
 
 async function runCliVerification({ mode, tier }) {
@@ -879,237 +1433,32 @@ async function runCliVerification({ mode, tier }) {
       })
     }
 
-    const targetOverlaySet = new Set(targets.overlays)
-    const targetHookSet = new Set(targets.hooks)
-
-    const FACETED_FILTER_REQUIRED_BASENAMES = [
-      "faceted-filter.tsx",
-      "faceted-filter-core.tsx",
-      "faceted-filter-parts.tsx",
-      "faceted-filter-helpers.ts",
-      "facet-items.ts",
-      "popover.tsx",
-      "badge.tsx",
-      "button.tsx",
-      "input-group.tsx",
-      "separator.tsx",
-    ]
-    const FACETED_FILTER_FORBIDDEN_BASENAMES = [
-      "drawer.tsx",
-      "sheet.tsx",
-      "responsive-engine.ts",
-      "media-query-store.ts",
-      "input-capability-context.ts",
-      "use-responsive-surface.ts",
-      "use-input-capability.ts",
-      "responsive-overlay.tsx",
-      "responsive-popover.tsx",
-      "responsive-picker-frame.tsx",
-      "selection-commit.tsx",
-      "responsive-filters-context.ts",
-      "responsive-filters.tsx",
-      "responsive-faceted-filter.tsx",
-      "use-async-facet-items.ts",
-      "use-virtual-facet-list.ts",
-    ]
-    const THIRD_PARTY_FORBIDDEN_PACKAGES = [
-      "@tanstack/react-query",
-      "@tanstack/react-virtual",
-      "swr",
-      "vaul",
-      "cmdk",
-      "motion",
-      "framer-motion",
-    ]
-
-    if (mode === "t2") {
-      if (targetOverlaySet.has("faceted-filter")) {
-        for (const variant of [
-          {
-            name: "faceted-filter-base-nova-standard",
-            style: "base-nova",
-            aliasMode: "standard",
-          },
-          {
-            name: "faceted-filter-base-nova-tilde",
-            style: "base-nova",
-            aliasMode: "tilde",
-          },
-          {
-            name: "faceted-filter-base-vega-standard",
-            style: "base-vega",
-            aliasMode: "standard",
-          },
-        ]) {
-          await verifyIsolatedCapabilityInstall({
-            ...variant,
-            itemName: "faceted-filter",
-            itemKind: "ui",
-            urlPrefix: server.urlPrefix,
-            shadcnBin,
-            tscBin,
-            requiredBasenames: FACETED_FILTER_REQUIRED_BASENAMES,
-            forbiddenBasenames: FACETED_FILTER_FORBIDDEN_BASENAMES,
-            forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-          })
+    const authoredBasenames = new Set()
+    for (const item of registryObj.items ?? []) {
+      for (const file of item.files ?? []) {
+        if (typeof file?.path === "string") {
+          authoredBasenames.add(path.basename(file.path))
         }
-      }
-
-      if (targetHookSet.has("use-async-facet-items")) {
-        for (const aliasMode of ["standard", "tilde"]) {
-          await verifyIsolatedCapabilityInstall({
-            name: `use-async-facet-items-${aliasMode}`,
-            itemName: "use-async-facet-items",
-            itemKind: "hook",
-            style: "base-nova",
-            aliasMode,
-            urlPrefix: server.urlPrefix,
-            shadcnBin,
-            tscBin,
-            requiredBasenames: ["use-async-facet-items.ts", "facet-items.ts"],
-            forbiddenBasenames: [
-              "faceted-filter.tsx",
-              "responsive-faceted-filter.tsx",
-              "use-virtual-facet-list.ts",
-              "popover.tsx",
-              "drawer.tsx",
-              "sheet.tsx",
-              "responsive-overlay.tsx",
-            ],
-            forbidPackageJsonDeps: [
-              "@base-ui/react",
-              ...ICON_LIBRARY_PACKAGES,
-              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-            ],
-          })
-        }
-      }
-
-      if (targetHookSet.has("use-virtual-facet-list")) {
-        for (const aliasMode of ["standard", "tilde"]) {
-          await verifyIsolatedCapabilityInstall({
-            name: `use-virtual-facet-list-${aliasMode}`,
-            itemName: "use-virtual-facet-list",
-            itemKind: "hook",
-            style: "base-nova",
-            aliasMode,
-            urlPrefix: server.urlPrefix,
-            shadcnBin,
-            tscBin,
-            requiredBasenames: ["use-virtual-facet-list.ts", "facet-items.ts"],
-            forbiddenBasenames: [
-              "faceted-filter.tsx",
-              "responsive-faceted-filter.tsx",
-              "use-async-facet-items.ts",
-              "popover.tsx",
-              "drawer.tsx",
-              "sheet.tsx",
-              "responsive-overlay.tsx",
-            ],
-            forbidPackageJsonDeps: [
-              "@base-ui/react",
-              ...ICON_LIBRARY_PACKAGES,
-              ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-            ],
-          })
-        }
-      }
-
-      if (targetOverlaySet.has("responsive-faceted-filter")) {
-        await verifyIsolatedCapabilityInstall({
-          name: "responsive-faceted-filter",
-          itemName: "responsive-faceted-filter",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode: "standard",
-          urlPrefix: server.urlPrefix,
-          shadcnBin,
-          tscBin,
-          requiredBasenames: [
-            "responsive-faceted-filter.tsx",
-            "faceted-filter.tsx",
-            "faceted-filter-core.tsx",
-            "faceted-filter-parts.tsx",
-            "faceted-filter-helpers.ts",
-            "facet-items.ts",
-            "responsive-popover.tsx",
-            "selection-commit.tsx",
-            "responsive-picker-frame.tsx",
-            "responsive-filters-context.ts",
-            "popover.tsx",
-            "drawer.tsx",
-            "sheet.tsx",
-          ],
-          forbiddenBasenames: [
-            "responsive-filters.tsx",
-            "responsive-filters-root.tsx",
-            "responsive-action-sheet.tsx",
-            "responsive-command.tsx",
-            "use-async-facet-items.ts",
-            "use-virtual-facet-list.ts",
-          ],
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        })
-      }
-
-      if (targetOverlaySet.has("hybrid-tooltip")) {
-        await verifyIsolatedCapabilityInstall({
-          name: "hybrid-tooltip",
-          itemName: "hybrid-tooltip",
-          urlPrefix: server.urlPrefix,
-          shadcnBin,
-          tscBin,
-          requiredBasenames: [
-            "hybrid-tooltip.tsx",
-            "tooltip.tsx",
-            "popover.tsx",
-            "use-input-capability.ts",
-            "media-query-store.ts",
-            "input-capability-context.ts",
-          ],
-          forbiddenBasenames: [
-            "drawer.tsx",
-            "sheet.tsx",
-            "responsive-engine.ts",
-            "use-responsive-surface.ts",
-            "responsive-overlay.tsx",
-          ],
-        })
-      }
-
-      if (targetOverlaySet.has("responsive-alert-dialog")) {
-        const authoredBasenames = new Set()
-        for (const item of registryObj.items ?? []) {
-          for (const file of item.files ?? []) {
-            if (typeof file?.path === "string") {
-              authoredBasenames.add(path.basename(file.path))
-            }
-          }
-        }
-        await verifyIsolatedCapabilityInstall({
-          name: "responsive-alert-dialog",
-          itemName: "responsive-alert-dialog",
-          urlPrefix: server.urlPrefix,
-          shadcnBin,
-          tscBin,
-          requiredBasenames: [
-            "responsive-alert-dialog.tsx",
-            "responsive-overlay.tsx",
-            "input-capability-context.ts",
-            "alert-dialog.tsx",
-            "drawer.tsx",
-            "sheet.tsx",
-          ],
-          forbiddenBasenames: ["use-input-capability.ts"],
-          forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
-          installHostIconLibraryForTypecheck: true,
-          forbidIconImportsInBasenames: [...authoredBasenames],
-        })
       }
     }
 
+    const isolationFixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode,
+      authoredBasenames: [...authoredBasenames],
+    })
+
+    for (const fixture of isolationFixtures) {
+      await verifyIsolatedCapabilityInstall({
+        ...fixture,
+        urlPrefix: server.urlPrefix,
+        shadcnBin,
+        tscBin,
+      })
+    }
+
     console.log(
-      `\n[verify-cli] All ${scenarios.length} hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per fixture).`,
+      `\n[verify-cli] All ${scenarios.length} full + ${isolationFixtures.length} isolated hermetic CLI fixture(s) passed (${mode} mode${tier !== undefined ? `, tier ${tier}` : ""}, ${targets.allTargetNames.length} items installed per full fixture).`,
     )
   } finally {
     await server.close()

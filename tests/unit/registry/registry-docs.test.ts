@@ -92,11 +92,16 @@ const ALL_TIER2_ITEMS = [
   ...TIER2_DEMOS,
 ] as const
 
+const TIER3_INTERNAL_ITEMS = ["header-retraction-lock-context"] as const
+
+const TIER3_PUBLIC_HOOKS = ["use-nav-indicator", "use-scroll-state"] as const
+
 const TIER3_PUBLIC_COMPONENTS = [
   "hybrid-tooltip",
   "responsive-alert-dialog",
   "responsive-hover-card",
   "responsive-breadcrumb",
+  "responsive-header",
   "responsive-navigation-menu",
   "responsive-menubar",
   "responsive-action-bar",
@@ -108,13 +113,19 @@ const TIER3_DEMOS = [
   "responsive-alert-dialog-demo",
   "responsive-hover-card-demo",
   "responsive-breadcrumb-demo",
+  "responsive-header-demo",
   "responsive-navigation-menu-demo",
   "responsive-menubar-demo",
   "responsive-action-bar-demo",
   "responsive-inspector-demo",
 ] as const
 
-const ALL_TIER3_ITEMS = [...TIER3_PUBLIC_COMPONENTS, ...TIER3_DEMOS] as const
+const ALL_TIER3_ITEMS = [
+  ...TIER3_INTERNAL_ITEMS,
+  ...TIER3_PUBLIC_HOOKS,
+  ...TIER3_PUBLIC_COMPONENTS,
+  ...TIER3_DEMOS,
+] as const
 
 const TIER3_DRAWER_COMPONENTS = [
   "responsive-alert-dialog",
@@ -335,9 +346,11 @@ describe("Tier 2 agent-first component documentation and llms.txt", () => {
 })
 
 describe("Tier 3 registry metadata and capability isolation invariants", () => {
-  it("contains all 16 Tier 3 items with complete metadata, tier: 3, base-* docs, and zero :root/.dark cssVars", () => {
+  it("contains all 21 Tier 3 items with complete metadata, tier: 3, base-* docs, and zero :root/.dark cssVars", () => {
     const registry = assembleRegistryObject()
     const itemByName = new Map(registry.items.map((item) => [item.name, item]))
+
+    expect(ALL_TIER3_ITEMS).toHaveLength(21)
 
     for (const name of ALL_TIER3_ITEMS) {
       const item = itemByName.get(name)
@@ -352,7 +365,7 @@ describe("Tier 3 registry metadata and capability isolation invariants", () => {
     }
   })
 
-  it("enforces strict Tier 3 capability isolation while permitting the zero-dep input-capability-context leaf", () => {
+  it("enforces strict Tier 3 capability isolation while permitting zero-dep leaf contexts and hooks", () => {
     const registry = assembleRegistryObject()
     const itemByName = new Map<string, Record<string, unknown>>()
     for (const item of registry.items) {
@@ -408,6 +421,72 @@ describe("Tier 3 registry metadata and capability isolation invariants", () => {
       breadcrumbGraph.registryDependencies.has("use-input-capability"),
     ).toBe(false)
     expect(breadcrumbGraph.directDependencies.has("lucide-react")).toBe(false)
+
+    const scrollGraph = resolveTransitiveRegistryGraph(
+      "use-scroll-state",
+      itemByName,
+      rootDir,
+    )
+    expect(scrollGraph.found).toBe(true)
+    expect(Array.from(scrollGraph.registryDependencies)).toEqual([])
+
+    const navIndicatorGraph = resolveTransitiveRegistryGraph(
+      "use-nav-indicator",
+      itemByName,
+      rootDir,
+    )
+    expect(navIndicatorGraph.found).toBe(true)
+    expect(Array.from(navIndicatorGraph.registryDependencies)).toEqual([])
+
+    const headerGraph = resolveTransitiveRegistryGraph(
+      "responsive-header",
+      itemByName,
+      rootDir,
+    )
+    expect(headerGraph.found).toBe(true)
+    expect(headerGraph.registryDependencies.has("use-scroll-state")).toBe(true)
+    expect(
+      headerGraph.registryDependencies.has("header-retraction-lock-context"),
+    ).toBe(true)
+    expect(headerGraph.registryDependencies.has("use-nav-indicator")).toBe(true)
+    expect(headerGraph.registryDependencies.has("drawer")).toBe(false)
+    expect(headerGraph.registryDependencies.has("sheet")).toBe(false)
+    expect(headerGraph.registryDependencies.has("navigation-menu")).toBe(false)
+    expect(headerGraph.registryDependencies.has("responsive-overlay")).toBe(
+      false,
+    )
+    expect(
+      headerGraph.registryDependencies.has("responsive-action-sheet"),
+    ).toBe(false)
+    expect(
+      headerGraph.registryDependencies.has("responsive-navigation-menu"),
+    ).toBe(false)
+    expect(headerGraph.registryDependencies.has("use-input-capability")).toBe(
+      false,
+    )
+    expect(headerGraph.transitiveDependencies.has("lucide-react")).toBe(false)
+
+    const navMenuGraph = resolveTransitiveRegistryGraph(
+      "responsive-navigation-menu",
+      itemByName,
+      rootDir,
+    )
+    expect(navMenuGraph.found).toBe(true)
+    expect(
+      navMenuGraph.registryDependencies.has("header-retraction-lock-context"),
+    ).toBe(true)
+    expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
+      true,
+    )
+    expect(navMenuGraph.registryDependencies.has("responsive-header")).toBe(
+      false,
+    )
+    expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
+      false,
+    )
+    expect(navMenuGraph.registryDependencies.has("use-input-capability")).toBe(
+      false,
+    )
   })
 
   it("rejects capability-isolation regressions in synthetic dependency graphs", () => {
@@ -459,6 +538,45 @@ describe("Tier 3 registry metadata and capability isolation invariants", () => {
           files: [],
         },
       ],
+      [
+        "use-scroll-state",
+        {
+          name: "use-scroll-state",
+          dependencies: ["cn"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-header"],
+          files: [],
+        },
+      ],
+      [
+        "use-nav-indicator",
+        {
+          name: "use-nav-indicator",
+          dependencies: ["@base-ui/react"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/use-scroll-state"],
+          files: [],
+        },
+      ],
+      [
+        "responsive-header",
+        {
+          name: "responsive-header",
+          dependencies: ["lucide-react"],
+          registryDependencies: ["drawer", "responsive-navigation-menu"],
+          files: [],
+        },
+      ],
+      [
+        "responsive-navigation-menu",
+        {
+          name: "responsive-navigation-menu",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/responsive-header",
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+          ],
+          files: [],
+        },
+      ],
     ])
 
     const errors = validateCapabilityIsolation(poisoned)
@@ -501,11 +619,48 @@ describe("Tier 3 registry metadata and capability isolation invariants", () => {
           err.includes("responsive-action-sheet"),
       ),
     ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("use-scroll-state") && err.includes("responsive-header"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("use-nav-indicator") && err.includes("@base-ui/react"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) => err.includes("responsive-header") && err.includes("drawer"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-header") && err.includes("lucide-react"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-navigation-menu") &&
+          err.includes("responsive-header"),
+      ),
+    ).toBe(true)
+    expect(
+      errors.some(
+        (err) =>
+          err.includes("responsive-navigation-menu") &&
+          err.includes("use-scroll-state"),
+      ),
+    ).toBe(true)
   })
 })
 
 describe("Tier 3 agent-first component documentation and llms.txt", () => {
-  it("ships complete Markdown docs for all 8 public Tier 3 families with platform guidance and GLOSSARY.md vocabulary", () => {
+  it("ships complete Markdown docs for all 9 public Tier 3 families with platform guidance and GLOSSARY.md vocabulary", () => {
     for (const componentName of TIER3_PUBLIC_COMPONENTS) {
       const docPath = path.join(
         rootDir,
@@ -568,9 +723,75 @@ describe("Tier 3 agent-first component documentation and llms.txt", () => {
     expect(inspectorDoc).toContain("touchmove")
     expect(inspectorDoc).toContain('data-base-ui-swipe-ignore=""')
     expect(inspectorDoc).toContain("CloseWatcher")
+
+    const headerDoc = fs.readFileSync(
+      path.join(rootDir, "docs", "components", "responsive-header.md"),
+      "utf8",
+    )
+    expect(headerDoc).toMatch(/body\s*\{\s*position:\s*relative;\s*\}/)
+    expect(headerDoc).toMatch(/\.root\s*\{\s*isolation:\s*isolate;\s*\}/)
+    expect(headerDoc).toContain("viewport-fit=cover")
+    for (const token of [
+      "ResponsiveHeaderProvider",
+      "ResponsiveHeader",
+      "ResponsiveHeaderBar",
+      "ResponsiveHeaderBrand",
+      "ResponsiveHeaderNav",
+      "ResponsiveHeaderNavList",
+      "ResponsiveHeaderNavItem",
+      "ResponsiveHeaderNavLink",
+      "ResponsiveHeaderNavIndicator",
+      "ResponsiveHeaderActions",
+      "ResponsiveHeaderInset",
+      "useResponsiveHeaderLayout",
+      "useResponsiveHeaderScroll",
+      "useScrollState",
+      "useNavIndicator",
+      "ResponsiveNavigationMenu",
+      "Header Behavior",
+      "Header Flow",
+      "Header Chrome",
+      "Header Fill",
+      "Header Density",
+      "Scroll Landmark",
+      "Nav Indicator",
+      "Retraction Lock",
+      "--header-scroll-padding-top",
+    ]) {
+      expect(headerDoc, `responsive-header.md missing "${token}"`).toContain(
+        token,
+      )
+    }
+    for (const avoided of [
+      /\bmobile menu\b/i,
+      /\bscroll mode\b/i,
+      /\bauto-hide mode\b/i,
+      /\bhero mode\b/i,
+      /\bcompact mode\b/i,
+      /\bhover pill\b/i,
+      /\bmagic line\b/i,
+      /\bsliding tab\b/i,
+      /\bwaypoint\b/i,
+      /\bsentinel\b/i,
+    ]) {
+      expect(
+        headerDoc,
+        `responsive-header.md must avoid ${String(avoided)}`,
+      ).not.toMatch(avoided)
+    }
+
+    const adr10Path = path.join(
+      rootDir,
+      "docs",
+      "adr",
+      "0010-responsive-header-morphing-and-leaf-boundaries.md",
+    )
+    expect(fs.existsSync(adr10Path), `Missing ADR-0010: ${adr10Path}`).toBe(
+      true,
+    )
   })
 
-  it("publishes public/llms.txt indexing all 8 Tier 3 docs and all 16 Tier 3 registry items", () => {
+  it("publishes public/llms.txt indexing all 9 Tier 3 docs, ADR-0010, and all 21 Tier 3 registry items", () => {
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     expect(fs.existsSync(llmsPath), `Missing public/llms.txt`).toBe(true)
 
@@ -582,6 +803,10 @@ describe("Tier 3 agent-first component documentation and llms.txt", () => {
     for (const itemName of ALL_TIER3_ITEMS) {
       expect(content).toContain(itemName)
     }
+
+    expect(content).toContain(
+      "docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md",
+    )
   })
 })
 
@@ -591,6 +816,7 @@ describe("Dynamic registry documentation coverage (all public registry:ui items)
     const internalItems = new Set<string>([
       ...TIER1_INTERNAL_ITEMS,
       ...TIER2_INTERNAL_ITEMS,
+      ...TIER3_INTERNAL_ITEMS,
     ])
     const llmsContent = fs.readFileSync(
       path.join(rootDir, "public", "llms.txt"),
@@ -608,8 +834,11 @@ describe("Dynamic registry documentation coverage (all public registry:ui items)
         !internalItems.has(item.name),
     )
 
-    expect(registry.items).toHaveLength(57)
-    expect(publicUiItems.length).toBeGreaterThanOrEqual(21)
+    expect(registry.items).toHaveLength(62)
+    expect(publicUiItems.length).toBeGreaterThanOrEqual(22)
+    expect(readmeContent).toContain(
+      "docs/adr/0010-responsive-header-morphing-and-leaf-boundaries.md",
+    )
 
     for (const item of publicUiItems) {
       const name = String(item.name)
