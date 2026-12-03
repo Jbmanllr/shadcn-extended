@@ -979,4 +979,238 @@ describe("check-registry-invariants Tier 2 static rules", () => {
       }),
     ).toEqual([])
   })
+
+  it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, responsive-header, and tightened responsive-navigation-menu", () => {
+    const registry = assembleRegistryObject()
+    const itemsByName = new Map<string, Record<string, unknown>>()
+    for (const item of registry.items) {
+      if (typeof item.name === "string") {
+        itemsByName.set(item.name, item)
+      }
+    }
+
+    const scrollGraph = resolveTransitiveRegistryGraph(
+      "use-scroll-state",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(scrollGraph.found).toBe(true)
+    expect(Array.from(scrollGraph.registryDependencies)).toEqual([])
+    expect(
+      Array.from(scrollGraph.transitiveDependencies).filter(
+        (dep) => !dep.startsWith("@/"),
+      ),
+    ).toEqual(["react"])
+
+    const indicatorGraph = resolveTransitiveRegistryGraph(
+      "use-nav-indicator",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(indicatorGraph.found).toBe(true)
+    expect(Array.from(indicatorGraph.registryDependencies)).toEqual([])
+    expect(
+      Array.from(indicatorGraph.transitiveDependencies).filter(
+        (dep) => !dep.startsWith("@/"),
+      ),
+    ).toEqual(["react"])
+
+    const navMenuGraph = resolveTransitiveRegistryGraph(
+      "responsive-navigation-menu",
+      itemsByName,
+      ROOT_DIR,
+    )
+    expect(navMenuGraph.found).toBe(true)
+    expect(
+      navMenuGraph.registryDependencies.has("header-retraction-lock-context"),
+    ).toBe(true)
+    expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
+      true,
+    )
+    expect(navMenuGraph.registryDependencies.has("responsive-header")).toBe(
+      false,
+    )
+    expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
+      false,
+    )
+    expect(navMenuGraph.registryDependencies.has("use-input-capability")).toBe(
+      false,
+    )
+
+    // Clean synthetic responsive-header graph passes all capability isolation rules.
+    const cleanHeaderGraph = [
+      {
+        name: "responsive-header",
+        type: "registry:ui",
+        dependencies: ["@base-ui/react", "cn"],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/responsive-engine",
+          "Jbmanllr/shadcn-extended/use-responsive-surface",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+          "Jbmanllr/shadcn-extended/header-retraction-lock-context",
+          "Jbmanllr/shadcn-extended/use-nav-indicator",
+        ],
+        files: [
+          {
+            path: "registry/base/ui/navigation/responsive-header.tsx",
+            content: [
+              'import { useRender } from "@base-ui/react/use-render"',
+              'import { cn } from "cn"',
+              "export { useRender, cn }",
+            ].join("\n"),
+          },
+        ],
+      },
+      {
+        name: "responsive-engine",
+        type: "registry:lib",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+      {
+        name: "use-responsive-surface",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+        files: [],
+      },
+      {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+      {
+        name: "header-retraction-lock-context",
+        type: "registry:lib",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+      {
+        name: "use-nav-indicator",
+        type: "registry:hook",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+    expect(validateCapabilityIsolation(cleanHeaderGraph)).toEqual([])
+
+    const poisonedTier3 = [
+      {
+        name: "use-scroll-state",
+        type: "registry:hook",
+        dependencies: ["@base-ui/react", "cn", "lucide-react"],
+        registryDependencies: [
+          "navigation-menu",
+          "Jbmanllr/shadcn-extended/responsive-header",
+          "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+          "Jbmanllr/shadcn-extended/use-nav-indicator",
+          "Jbmanllr/shadcn-extended/header-retraction-lock-context",
+          "Jbmanllr/shadcn-extended/sample-ui",
+        ],
+        files: [],
+      },
+      {
+        name: "use-nav-indicator",
+        type: "registry:hook",
+        dependencies: ["@base-ui/react", "cn", "motion"],
+        registryDependencies: [
+          "navigation-menu",
+          "Jbmanllr/shadcn-extended/responsive-header",
+          "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+          "Jbmanllr/shadcn-extended/header-retraction-lock-context",
+          "Jbmanllr/shadcn-extended/sample-ui",
+        ],
+        files: [],
+      },
+      {
+        name: "responsive-header",
+        type: "registry:ui",
+        dependencies: [
+          "lucide-react",
+          "@radix-ui/react-dialog",
+          "vaul",
+          "cmdk",
+          "motion",
+          "framer-motion",
+        ],
+        registryDependencies: [
+          "drawer",
+          "sheet",
+          "navigation-menu",
+          "Jbmanllr/shadcn-extended/responsive-overlay",
+          "Jbmanllr/shadcn-extended/responsive-action-sheet",
+          "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+          "Jbmanllr/shadcn-extended/use-input-capability",
+        ],
+        files: [],
+      },
+      {
+        name: "responsive-navigation-menu",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [
+          "Jbmanllr/shadcn-extended/use-input-capability",
+          "Jbmanllr/shadcn-extended/responsive-header",
+          "Jbmanllr/shadcn-extended/use-scroll-state",
+        ],
+        files: [],
+      },
+      {
+        name: "sample-ui",
+        type: "registry:ui",
+        dependencies: [],
+        registryDependencies: [],
+        files: [],
+      },
+    ]
+
+    const errors = validateCapabilityIsolation(poisonedTier3)
+    for (const [itemName, forbidden] of [
+      ["use-scroll-state", "navigation-menu"],
+      ["use-scroll-state", "responsive-header"],
+      ["use-scroll-state", "responsive-navigation-menu"],
+      ["use-scroll-state", "use-nav-indicator"],
+      ["use-scroll-state", "header-retraction-lock-context"],
+      ["use-scroll-state", "sample-ui"],
+      ["use-scroll-state", "@base-ui/react"],
+      ["use-scroll-state", "cn"],
+      ["use-scroll-state", "lucide-react"],
+      ["use-nav-indicator", "navigation-menu"],
+      ["use-nav-indicator", "responsive-header"],
+      ["use-nav-indicator", "responsive-navigation-menu"],
+      ["use-nav-indicator", "use-scroll-state"],
+      ["use-nav-indicator", "header-retraction-lock-context"],
+      ["use-nav-indicator", "sample-ui"],
+      ["use-nav-indicator", "@base-ui/react"],
+      ["use-nav-indicator", "cn"],
+      ["use-nav-indicator", "motion"],
+      ["responsive-header", "drawer"],
+      ["responsive-header", "sheet"],
+      ["responsive-header", "navigation-menu"],
+      ["responsive-header", "responsive-overlay"],
+      ["responsive-header", "responsive-action-sheet"],
+      ["responsive-header", "responsive-navigation-menu"],
+      ["responsive-header", "use-input-capability"],
+      ["responsive-header", "lucide-react"],
+      ["responsive-header", "@radix-ui/react-dialog"],
+      ["responsive-header", "vaul"],
+      ["responsive-header", "cmdk"],
+      ["responsive-header", "motion"],
+      ["responsive-header", "framer-motion"],
+      ["responsive-navigation-menu", "use-input-capability"],
+      ["responsive-navigation-menu", "responsive-header"],
+      ["responsive-navigation-menu", "use-scroll-state"],
+    ] as const) {
+      expect(
+        errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+        `Expected ${itemName} isolation error for "${forbidden}"`,
+      ).toBe(true)
+    }
+  })
 })

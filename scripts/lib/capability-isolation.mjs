@@ -138,6 +138,53 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "use-scroll-state": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "navigation-menu",
+      "responsive-navigation-menu",
+      "responsive-header",
+      "use-nav-indicator",
+      "header-retraction-lock-context",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
+  "use-nav-indicator": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui"],
+    forbiddenTransitiveRegistryDeps: [
+      ...OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS,
+      "navigation-menu",
+      "responsive-navigation-menu",
+      "responsive-header",
+      "use-scroll-state",
+      "header-retraction-lock-context",
+    ],
+    forbiddenTransitivePackages: OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES,
+  },
+  "responsive-header": {
+    forbiddenTransitiveRegistryDeps: [
+      "drawer",
+      "sheet",
+      "navigation-menu",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "responsive-navigation-menu",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      "@radix-ui/",
+      "vaul",
+      "cmdk",
+      "motion",
+      "framer-motion",
+    ],
+  },
   "hybrid-tooltip": {
     forbiddenTransitiveRegistryDeps: [
       "drawer",
@@ -156,7 +203,11 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     forbiddenDirectPackages: ICON_LIBRARY_PACKAGES,
   },
   "responsive-navigation-menu": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-header",
+      "use-scroll-state",
+    ],
   },
   "responsive-menubar": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
