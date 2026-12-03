@@ -1583,6 +1583,39 @@
       }
     },
     {
+      "name": "navbar-demo",
+      "type": "registry:component",
+      "title": "Navbar Demo",
+      "description": "Runnable 5-view Navbar demo covering scenarios 1-11 from the unified 4-edge matrix: hero morph-pill & SaaS ResponsiveNavigationMenu top bars, iOS 26 floating/retractable/minimizable bottom pills with NavbarAccessory, NavbarBadge, and NavbarSeparator, on-demand toggleable & floating lateral bars, anchored & single-tree adaptive Navigation Rails, and dual Navbar instances with cross-bar createNavbarHandle().",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "toggle-group",
+        "Jbmanllr/shadcn-extended/navbar",
+        "Jbmanllr/shadcn-extended/responsive-navigation-menu"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/navigation/navbar-demo.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "navigation",
+        "navbar",
+        "demo"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Self-contained scrollable 5-view demo for `Navbar` showcasing scenarios 1-11 across `top`, `bottom`, `left`, and `right` Edge Directions, `NavbarBadge`, `NavbarSeparator`, `NavbarAccessory`, `createNavbarHandle()`, and `ResponsiveNavigationMenu` composition.",
+      "meta": {
+        "base": "base",
+        "tier": 3
+      }
+    },
+    {
       "name": "responsive-action-bar-demo",
       "type": "registry:component",
       "title": "Responsive Action Bar Demo",

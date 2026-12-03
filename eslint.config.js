@@ -184,8 +184,8 @@ export default defineConfig(
     },
   },
   {
-    // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
-    files: ["src/components/ui/**/*.{ts,tsx}"],
+    // Stock shadcn/ui primitives and generated host hooks are read-only CLI output (per ADR-0002 & shadcn-guardrails).
+    files: ["src/components/ui/**/*.{ts,tsx}", "src/hooks/use-mobile.ts"],
     rules: {
       "@typescript-eslint/no-unused-vars": "off",
       "react-hooks/exhaustive-deps": "off",
