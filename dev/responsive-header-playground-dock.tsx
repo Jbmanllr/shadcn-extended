@@ -469,6 +469,9 @@ function PlaygroundInspector({
     { key: "data-flow", value: layout.flow },
     { key: "data-chrome", value: scroll.chrome },
     { key: "data-fill", value: scroll.fill },
+    { key: "data-border", value: scroll.border },
+    { key: "data-shadow", value: scroll.shadow },
+    { key: "data-top-offset", value: scroll.topOffset },
     { key: "data-density", value: scroll.density ?? "absent" },
     {
       key: "data-scrolled",

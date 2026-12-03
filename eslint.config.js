@@ -122,6 +122,27 @@ export default defineConfig(
     },
   },
   {
+    // `ResponsiveHeaderBar` and `ResponsiveHeaderNavIndicator` scope CSS transitions
+    // strictly to morphing / indicator properties rather than `transition-all` (ADR-0010).
+    files: [
+      "registry/base/ui/navigation/responsive-header-core.tsx",
+      "registry/base/ui/navigation/responsive-header.tsx",
+    ],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "p*-[env(safe-area-inset-*)]",
+            "transition-[max-width,border-radius,height,transform]",
+            "transition-[transform,width,height,opacity]",
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {

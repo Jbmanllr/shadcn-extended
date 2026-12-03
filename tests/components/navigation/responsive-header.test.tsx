@@ -788,6 +788,175 @@ describe("ResponsiveHeader in Playwright Chromium", () => {
     expect(customIndicator.getAttribute("data-custom-reason")).toBe("active")
   })
 
+  it("re-attaches Nav Indicator cleanly across dynamic <ResponsiveHeaderNavList> mount/remount/unmount and dynamic <ResponsiveHeaderNavIndicator> toggles", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    function DynamicNavHarness() {
+      const [showList, setShowList] = useState(false)
+      const [listKey, setListKey] = useState(1)
+      const [showCustomIndicator, setShowCustomIndicator] = useState(false)
+
+      return (
+        <div>
+          <button
+            type="button"
+            data-testid="toggle-list"
+            onClick={() => setShowList((prev) => !prev)}
+          >
+            Toggle list
+          </button>
+          <button
+            type="button"
+            data-testid="swap-list"
+            onClick={() => setListKey((prev) => prev + 1)}
+          >
+            Swap list
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-custom-indicator"
+            onClick={() => setShowCustomIndicator((prev) => !prev)}
+          >
+            Toggle custom indicator
+          </button>
+          <ResponsiveHeader>
+            <ResponsiveHeaderBar>
+              <ResponsiveHeaderNav
+                data-testid="dynamic-nav"
+                aria-label="Dynamic"
+                indicatorActivePolicy="rest"
+              >
+                {showList ? (
+                  <ResponsiveHeaderNavList
+                    key={listKey}
+                    data-testid={`dynamic-list-${listKey}`}
+                  >
+                    <ResponsiveHeaderNavItem>
+                      <ResponsiveHeaderNavLink
+                        data-testid="dynamic-a"
+                        href="#a"
+                        active
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Overview
+                      </ResponsiveHeaderNavLink>
+                    </ResponsiveHeaderNavItem>
+                    <ResponsiveHeaderNavItem>
+                      <ResponsiveHeaderNavLink
+                        data-testid="dynamic-b"
+                        href="#b"
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        Pricing
+                      </ResponsiveHeaderNavLink>
+                    </ResponsiveHeaderNavItem>
+                  </ResponsiveHeaderNavList>
+                ) : null}
+                {showCustomIndicator ? (
+                  <ResponsiveHeaderNavIndicator data-testid="dynamic-custom-indicator" />
+                ) : null}
+              </ResponsiveHeaderNav>
+            </ResponsiveHeaderBar>
+          </ResponsiveHeader>
+        </div>
+      )
+    }
+
+    await render(<DynamicNavHarness />)
+    await nextFrames(2)
+
+    const nav = page.getByTestId("dynamic-nav").element() as HTMLElement
+
+    // 1. Mount <ResponsiveHeaderNavList> dynamically after <ResponsiveHeaderNav> mounted empty
+    await userEvent.click(page.getByTestId("toggle-list"))
+    await nextFrames(3)
+
+    const list1 = page.getByTestId("dynamic-list-1").element() as HTMLElement
+    expect(list1.hasAttribute("data-indicator-visible")).toBe(true)
+
+    await userEvent.hover(page.getByTestId("dynamic-b"))
+    await nextFrames(3)
+    const widthB = list1.style.getPropertyValue("--nav-indicator-w")
+    expect(widthB).not.toBe("")
+
+    // 2. Swap DOM node via key -> re-attaches cleanly to the new <ul>
+    await userEvent.click(page.getByTestId("swap-list"))
+    await nextFrames(3)
+
+    const list2 = page.getByTestId("dynamic-list-2").element() as HTMLElement
+    expect(list2.hasAttribute("data-indicator-visible")).toBe(true)
+
+    // 3. Dynamically mount <ResponsiveHeaderNavIndicator> -> moves measurement frame to <nav>
+    await userEvent.click(page.getByTestId("toggle-custom-indicator"))
+    await nextFrames(3)
+
+    const customIndicator = page
+      .getByTestId("dynamic-custom-indicator")
+      .element() as HTMLElement
+    expect(list2.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(true)
+    expect(customIndicator.hasAttribute("data-visible")).toBe(true)
+
+    // 4. Dynamically unmount <ResponsiveHeaderNavIndicator> -> restores measurement frame to <ul>
+    await userEvent.click(page.getByTestId("toggle-custom-indicator"))
+    await nextFrames(3)
+
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(false)
+    expect(list2.hasAttribute("data-indicator-visible")).toBe(true)
+
+    // 5. Unmount <ResponsiveHeaderNavList> cleanly
+    await userEvent.click(page.getByTestId("toggle-list"))
+    await nextFrames(2)
+    expect(nav.hasAttribute("data-indicator-visible")).toBe(false)
+  })
+
+  it("preserves focus Retraction Lock across Breakpoint transitions while focus remains inside <header>", async () => {
+    await page.viewport(1280, 800)
+
+    await render(
+      <ResponsiveHeaderProvider
+        preset={{ base: "solid", md: "morph-pill" }}
+        behavior="retractable"
+      >
+        <ResponsiveHeader data-testid="focus-bp-header">
+          <ResponsiveHeaderBar>
+            <ResponsiveHeaderNav aria-label="Main">
+              <ResponsiveHeaderNavList>
+                <ResponsiveHeaderNavItem>
+                  <ResponsiveHeaderNavLink
+                    data-testid="focus-bp-link"
+                    href="#a"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Docs
+                  </ResponsiveHeaderNavLink>
+                </ResponsiveHeaderNavItem>
+              </ResponsiveHeaderNavList>
+            </ResponsiveHeaderNav>
+          </ResponsiveHeaderBar>
+        </ResponsiveHeader>
+      </ResponsiveHeaderProvider>,
+    )
+
+    await nextFrames(2)
+    const header = page.getByTestId("focus-bp-header").element() as HTMLElement
+    const link = page
+      .getByTestId("focus-bp-link")
+      .element() as HTMLAnchorElement
+
+    expect(header.getAttribute("data-preset")).toBe("morph-pill")
+    link.focus()
+    await nextFrames(2)
+    expect(header.hasAttribute("data-locked")).toBe(true)
+
+    // Cross Breakpoint while focus remains on the link inside <header>
+    await page.viewport(390, 844)
+    await nextFrames(3)
+    expect(header.getAttribute("data-preset")).toBe("solid")
+    expect(document.activeElement).toBe(link)
+    expect(header.hasAttribute("data-locked")).toBe(true)
+  })
+
   it("exposes local --header-scroll-padding-top without mutating <html>, respects prefers-reduced-motion, supports useRender, adapts across Breakpoints, hydrates cleanly, and passes axe-core with 0 violations", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})

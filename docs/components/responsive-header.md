@@ -52,7 +52,9 @@ export function Example() {
     <ResponsiveHeaderProvider preset="morph-pill" flow="overlay">
       <ResponsiveHeader>
         <ResponsiveHeaderBar>
-          <ResponsiveHeaderBrand href="/">Acme</ResponsiveHeaderBrand>
+          <ResponsiveHeaderBrand render={<a href="/" />}>
+            Acme
+          </ResponsiveHeaderBrand>
           <ResponsiveHeaderNav aria-label="Primary navigation">
             <ResponsiveHeaderNavList>
               <ResponsiveHeaderNavItem>
@@ -102,11 +104,11 @@ Pick a preset and override any individual orthogonal axis cleanly:
 
 | Preset            | **Header Behavior** | **Header Flow** | **Header Chrome** (`atTop` → `scrolled`) | **Header Fill** (`atTop` → `scrolled`) | `border` (`atTop` → `scrolled`) | `shadow` (`atTop` → `scrolled`) |
 | ----------------- | ------------------- | --------------- | ---------------------------------------- | -------------------------------------- | ------------------------------- | ------------------------------- |
-| `"solid"` _(def)_ | `"sticky"`          | `"inline"`      | `"full"` → `"full"`                      | `"solid"` → `"solid"`                  | `"hairline"` → `"hairline"`     | `"none"` → `"none"`             |
+| `"solid"` _(def)_ | `"sticky"`          | `"inline"`      | `"full"` → `"full"`                      | `"solid"` → `"solid"`                  | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
 | `"glass"`         | `"sticky"`          | `"inline"`      | `"full"` → `"full"`                      | `"glass"` → `"glass"`                  | `"hairline"` → `"hairline"`     | `"none"` → `"sm"`               |
 | `"morph-pill"`    | `"sticky"`          | `"overlay"`     | `"full"` → `"pill"`                      | `"transparent"` → `"glass"`            | `"none"` → `"hairline"`         | `"none"` → `"md"`               |
-| `"floating-pill"` | `"sticky"`          | `"overlay"`     | `"pill"` → `"pill"`                      | `"glass"` → `"glass"`                  | `"hairline"` → `"hairline"`     | `"md"` → `"md"`                 |
-| `"minimal"`       | `"retractable"`     | `"inline"`      | `"contained"` → `"contained"`            | `"transparent"` → `"solid"`            | `"none"` → `"hairline"`         | `"none"` → `"none"`             |
+| `"floating-pill"` | `"sticky"`          | `"overlay"`     | `"pill"` → `"pill"`                      | `"glass"` → `"glass"`                  | `"hairline"` → `"hairline"`     | `"sm"` → `"md"`                 |
+| `"minimal"`       | `"retractable"`     | `"inline"`      | `"full"` → `"full"`                      | `"transparent"` → `"solid"`            | `"none"` → `"hairline"`         | `"none"` → `"none"`             |
 
 ### Orthogonal Axes & Type-Level Scroll Invariance
 
@@ -160,7 +162,7 @@ Container geometry and internal **Header Density** are strictly decoupled:
 - `ResponsiveHeaderProvider` — optional shared provider separating scroll-invariant layout context from discrete scroll context.
 - `ResponsiveHeader` — outer `<header>` landmark (`z-40`, `group/header`, `aria-label` omitted by default for implicit `banner` role, `inert` without `aria-hidden` when retracted, provides `HeaderRetractionLockContext` exclusively to its own subtree).
 - `ResponsiveHeaderBar` — inner morphing shell (`isolation: isolate`) owning the internal `aria-hidden` `data-slot="responsive-header-backdrop"` layer.
-- `ResponsiveHeaderBrand` — brand slot (`<a>` by default, composable via `render`).
+- `ResponsiveHeaderBrand` — brand slot (`<div>` by default, composable via `render`, e.g. `render={<a href="/" />}`).
 - `ResponsiveHeaderNav` — `<nav>` wrapper coordinating the native **Nav Indicator** (and optional `<ResponsiveHeaderNavIndicator>` registration).
 - `ResponsiveHeaderNavList` — `<ul>` hosting top-level items and default `::before` **Nav Indicator** rendering.
 - `ResponsiveHeaderNavItem` — `<li>` wrapper inside `ResponsiveHeaderNavList`.
@@ -247,7 +249,9 @@ export function HeaderWithResponsiveMenu() {
   return (
     <ResponsiveHeader preset="morph-pill" behavior="retractable">
       <ResponsiveHeaderBar>
-        <ResponsiveHeaderBrand href="/">Acme</ResponsiveHeaderBrand>
+        <ResponsiveHeaderBrand render={<a href="/" />}>
+          Acme
+        </ResponsiveHeaderBrand>
         <ResponsiveNavigationMenu
           aria-label="Primary navigation"
           responsive={{ base: "drawer", md: "navigation-menu" }}
@@ -295,16 +299,19 @@ When mounted inside `<ResponsiveHeader>`, `ResponsiveNavigationMenu` automatical
 
 ### Composing with Stock `shadcn/ui` `NavigationMenu`
 
-When using unmodified stock `@/components/ui/navigation-menu` directly without `ResponsiveNavigationMenu`, attach `useHeaderRetractionLock` and `useNavIndicator` without editing read-only host primitives:
+When using unmodified stock `@/components/ui/navigation-menu` directly without `ResponsiveNavigationMenu`, compose `NavigationMenuPrimitive.Root` with unmodified host `<NavigationMenuPositioner positionMethod="fixed" />` (matching [ADR-0010](../adr/0010-responsive-header-morphing-and-leaf-boundaries.md) to avoid stock `<NavigationMenu>`'s default `positionMethod="absolute"` scroll lag inside sticky and retractable headers) and attach `useHeaderRetractionLock` and `useNavIndicator` without editing read-only host primitives:
 
 ```tsx
 import { useRef, useState } from "react"
+import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 
 import {
-  NavigationMenu,
+  NavigationMenuContent,
   NavigationMenuItem,
   NavigationMenuLink,
   NavigationMenuList,
+  NavigationMenuPositioner,
+  NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
@@ -322,7 +329,12 @@ export function StockHeaderMenu() {
   useNavIndicator({ listRef, syncKey: value })
 
   return (
-    <NavigationMenu value={value} onValueChange={setValue}>
+    <NavigationMenuPrimitive.Root
+      data-slot="navigation-menu"
+      className="group/navigation-menu relative flex max-w-max flex-1 items-center justify-center"
+      value={value}
+      onValueChange={setValue}
+    >
       <NavigationMenuList
         ref={listRef}
         className={cn(
@@ -330,11 +342,20 @@ export function StockHeaderMenu() {
           NAV_INDICATOR_TRIGGER_RESET_CLASS,
         )}
       >
+        <NavigationMenuItem value="products">
+          <NavigationMenuTrigger>Products</NavigationMenuTrigger>
+          <NavigationMenuContent>
+            <NavigationMenuLink href="/products/analytics">
+              Analytics
+            </NavigationMenuLink>
+          </NavigationMenuContent>
+        </NavigationMenuItem>
         <NavigationMenuItem>
           <NavigationMenuLink href="/docs">Docs</NavigationMenuLink>
         </NavigationMenuItem>
       </NavigationMenuList>
-    </NavigationMenu>
+      <NavigationMenuPositioner positionMethod="fixed" />
+    </NavigationMenuPrimitive.Root>
   )
 }
 ```
