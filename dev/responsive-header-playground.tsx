@@ -114,7 +114,7 @@ function PlaygroundHeaderContent({
       )}
     >
       <ResponsiveHeaderBrand>
-        <CompassIcon aria-hidden="true" className="size-5 text-primary" />
+        <CompassIcon aria-hidden="true" className="text-primary" />
         <span className="tracking-tight">shadcn-extended</span>
       </ResponsiveHeaderBrand>
 
