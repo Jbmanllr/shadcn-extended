@@ -8,6 +8,23 @@ import { fileURLToPath } from "node:url"
 const DEFAULT_POLL_INTERVAL_MS = 200
 const STALE_CORRUPT_GRACE_MS = 5_000
 const RECLAIM_STALE_MS = 2_000
+const GIT_REPO_ENV_VARS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_PREFIX",
+]
+
+function stripGitRepoEnv(env = process.env) {
+  const sanitized = { ...env }
+  for (const key of GIT_REPO_ENV_VARS) {
+    delete sanitized[key]
+  }
+  return sanitized
+}
 
 function safeRealpath(targetPath) {
   const resolved = path.resolve(targetPath)
@@ -64,6 +81,7 @@ export function resolveRepoIdentity(cwd = process.cwd()) {
       {
         cwd,
         encoding: "utf8",
+        env: stripGitRepoEnv(),
         stdio: ["ignore", "pipe", "ignore"],
       },
     ).trim()

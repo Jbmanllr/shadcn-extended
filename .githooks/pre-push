@@ -22,5 +22,9 @@ if [ ! -t 0 ]; then
   fi
 fi
 
+# Clear git hook repository overrides (e.g. absolute GIT_DIR in worktrees) so
+# child commands and temp-repo tests never target or mutate the host repository.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_PREFIX
+
 echo "[pre-push] Running fast local gate (pnpm check:t1)..."
 exec pnpm check:t1
