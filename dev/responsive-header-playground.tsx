@@ -3,10 +3,12 @@
 import {
   Profiler,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type MouseEvent,
+  type RefObject,
 } from "react"
 import { CompassIcon, MenuIcon } from "lucide-react"
 import { cn } from "cn"
@@ -23,6 +25,7 @@ import {
   ResponsiveHeaderNavLink,
   ResponsiveHeaderNavList,
   ResponsiveHeaderProvider,
+  useResponsiveHeaderScroll,
   type HeaderBorder,
   type HeaderBreakpointValue,
   type HeaderChrome,
@@ -97,13 +100,11 @@ function PlaygroundHeaderContent({
   readonly activeSection: SectionId
   readonly onJumpToSection: (sectionId: SectionId) => void
 }) {
-  const handleLinkClick = useCallback(
+  const handleLinkClick =
     (sectionId: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
       event.preventDefault()
       onJumpToSection(sectionId)
-    },
-    [onJumpToSection],
-  )
+    }
 
   return (
     <ResponsiveHeaderBar
@@ -261,6 +262,29 @@ function PlaygroundHeaderContent({
       ) : null}
     </ResponsiveHeaderBar>
   )
+}
+
+function PlaygroundLandmarkBadgeSync({
+  heroBadgeRef,
+  pricingBadgeRef,
+}: {
+  readonly heroBadgeRef: RefObject<HTMLSpanElement | null>
+  readonly pricingBadgeRef: RefObject<HTMLSpanElement | null>
+}) {
+  const scroll = useResponsiveHeaderScroll<string, PlaygroundLandmark>()
+  const heroPhase = scroll.landmarks.hero ?? "upcoming"
+  const pricingPhase = scroll.landmarks.pricing ?? "upcoming"
+
+  useEffect(() => {
+    if (heroBadgeRef.current !== null) {
+      heroBadgeRef.current.textContent = heroPhase
+    }
+    if (pricingBadgeRef.current !== null) {
+      pricingBadgeRef.current.textContent = pricingPhase
+    }
+  }, [heroBadgeRef, heroPhase, pricingBadgeRef, pricingPhase])
+
+  return null
 }
 
 export function ResponsiveHeaderPlayground({
@@ -454,6 +478,11 @@ export function ResponsiveHeaderPlayground({
           </ResponsiveHeaderInset>
         </Profiler>
 
+        <PlaygroundLandmarkBadgeSync
+          heroBadgeRef={heroBadgeRef}
+          pricingBadgeRef={pricingBadgeRef}
+        />
+
         <PlaygroundControlDock
           config={config}
           dockOpen={dockOpen}
@@ -463,8 +492,6 @@ export function ResponsiveHeaderPlayground({
           onResetOverrides={handleResetOverrides}
           onScrollContainerChange={handleScrollContainerChange}
           onBackToShowcase={onBackToShowcase}
-          heroBadgeRef={heroBadgeRef}
-          pricingBadgeRef={pricingBadgeRef}
           headerCounter={headerCounter}
           insetCounter={insetCounter}
           onResetCounters={handleResetCounters}

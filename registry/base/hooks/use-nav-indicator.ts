@@ -7,6 +7,7 @@ import {
   DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR,
   DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
   IDLE_NAV_INDICATOR_STATE,
+  NAV_INDICATOR_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   type NavIndicatorActivePolicy,
@@ -22,6 +23,7 @@ export {
   DEFAULT_NAV_INDICATOR_ACTIVE_SELECTOR,
   DEFAULT_NAV_INDICATOR_ITEM_SELECTOR,
   IDLE_NAV_INDICATOR_STATE,
+  NAV_INDICATOR_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   type NavIndicatorActivePolicy,
@@ -223,29 +225,79 @@ export function useNavIndicator(
 
   const [facade] = useState(createNavIndicatorStoreFacade)
   const onIndicatorChangeRef = useRef(onIndicatorChange)
-
-  useIsomorphicLayoutEffect(() => {
-    onIndicatorChangeRef.current = onIndicatorChange
+  const attachmentRef = useRef<{
+    readonly listElement: HTMLElement | null
+    readonly measureContainer: HTMLElement | null
+    readonly itemSelector: string | undefined
+    readonly activeSelector: string | undefined
+    readonly activePolicy: NavIndicatorActivePolicy
+    readonly writeCssVars: boolean
+    readonly controller: NavIndicatorController | null
+  }>({
+    listElement: null,
+    measureContainer: null,
+    itemSelector: undefined,
+    activeSelector: undefined,
+    activePolicy: "separate",
+    writeCssVars: true,
+    controller: null,
   })
 
   useIsomorphicLayoutEffect(() => {
+    onIndicatorChangeRef.current = onIndicatorChange
+
+    const prev = attachmentRef.current
     if (!enabled) {
-      const wasVisible = facade.detach()
-      if (wasVisible) {
-        onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
+      if (prev.controller !== null) {
+        const wasVisible = facade.detach(prev.controller)
+        attachmentRef.current = {
+          ...prev,
+          listElement: null,
+          measureContainer: null,
+          controller: null,
+        }
+        if (wasVisible) {
+          onIndicatorChangeRef.current?.(IDLE_NAV_INDICATOR_STATE)
+        }
       }
       return
     }
 
     const listElement = listRef.current
+    const measureContainer = measureContainerRef?.current ?? null
+
     if (listElement === null) {
-      facade.detach()
+      if (prev.controller !== null) {
+        facade.detach(prev.controller)
+        attachmentRef.current = {
+          ...prev,
+          listElement: null,
+          measureContainer: null,
+          controller: null,
+        }
+      }
       return
+    }
+
+    if (
+      prev.controller !== null &&
+      prev.listElement === listElement &&
+      prev.measureContainer === measureContainer &&
+      prev.itemSelector === itemSelector &&
+      prev.activeSelector === activeSelector &&
+      prev.activePolicy === activePolicy &&
+      prev.writeCssVars === writeCssVars
+    ) {
+      return
+    }
+
+    if (prev.controller !== null) {
+      facade.detach(prev.controller)
     }
 
     const controller = createNavIndicatorController({
       listElement,
-      measureContainer: measureContainerRef?.current ?? null,
+      measureContainer,
       itemSelector,
       activeSelector,
       activePolicy,
@@ -256,20 +308,31 @@ export function useNavIndicator(
     })
 
     facade.attach(controller)
-
-    return () => {
-      facade.detach(controller)
+    attachmentRef.current = {
+      listElement,
+      measureContainer,
+      itemSelector,
+      activeSelector,
+      activePolicy,
+      writeCssVars,
+      controller,
     }
-  }, [
-    activePolicy,
-    activeSelector,
-    enabled,
-    facade,
-    itemSelector,
-    listRef,
-    measureContainerRef,
-    writeCssVars,
-  ])
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      const active = attachmentRef.current.controller
+      if (active !== null) {
+        facade.detach(active)
+        attachmentRef.current = {
+          ...attachmentRef.current,
+          listElement: null,
+          measureContainer: null,
+          controller: null,
+        }
+      }
+    }
+  }, [facade])
 
   const hasMountedSyncKeyRef = useRef(false)
   const prevSyncKeyRef = useRef(syncKey)

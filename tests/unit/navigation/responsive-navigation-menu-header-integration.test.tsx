@@ -172,6 +172,34 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator SSR", () =
     expect(controller.isLocked()).toBe(false)
   })
 
+  it("preserves explicit aria-current values when active is true on the Native Surface", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink
+                href="#step-2"
+                active
+                aria-current="step"
+              >
+                Step 2
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink href="#home" active>
+                Home
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('aria-current="step"')
+    expect(html).toContain('aria-current="page"')
+  })
+
   it("applies Nav Indicator classes only to top-level Native Surface lists, never to nested lists, Drawer, or Sheet, and never leaks indicator props to DOM", () => {
     const onIndicatorChange = () => {}
 

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
   IDLE_NAV_INDICATOR_STATE as HOOK_IDLE_STATE,
+  NAV_INDICATOR_ELEMENT_CLASS as HOOK_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS as HOOK_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS as HOOK_TRIGGER_RESET_CLASS,
   useNavIndicator,
@@ -12,6 +13,7 @@ import {
   createNavIndicatorController,
   IDLE_NAV_INDICATOR_STATE,
   measureNavIndicatorRect,
+  NAV_INDICATOR_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   resolveNavIndicatorTarget,
@@ -220,6 +222,7 @@ interface FakeEnvironment {
   readonly triggerMutation: () => void
   readonly resolveFonts: () => Promise<void>
   readonly getObservedResizeTargets: () => readonly unknown[]
+  readonly getLastMutationOptions: () => MutationObserverInit | null
   readonly getPendingRafCount: () => number
 }
 
@@ -229,6 +232,7 @@ function installFakeDomEnvironment(): FakeEnvironment {
   const resizeCallbacks: Array<() => void> = []
   const mutationCallbacks: Array<() => void> = []
   const observedResizeTargets = new Set<unknown>()
+  let lastMutationOptions: MutationObserverInit | null = null
 
   let resolveFontsPromise: (() => void) | null = null
   const fontsReady = new Promise<void>((resolve) => {
@@ -278,7 +282,9 @@ function installFakeDomEnvironment(): FakeEnvironment {
       this.callback = callback
       mutationCallbacks.push(callback)
     }
-    observe(): void {}
+    observe(_target: unknown, options?: MutationObserverInit): void {
+      lastMutationOptions = options ?? null
+    }
     disconnect(): void {
       const idx = mutationCallbacks.indexOf(this.callback)
       if (idx !== -1) {
@@ -315,6 +321,9 @@ function installFakeDomEnvironment(): FakeEnvironment {
     },
     getObservedResizeTargets() {
       return [...observedResizeTargets]
+    },
+    getLastMutationOptions() {
+      return lastMutationOptions
     },
     getPendingRafCount() {
       return rafQueue.size
@@ -782,6 +791,42 @@ describe("createNavIndicatorController", () => {
 
     controller.destroy()
   })
+  it("observes childList mutations so dynamically added active links trigger re-measurement", () => {
+    const env = installFakeDomEnvironment()
+    const list = new FakeElement("ul", {
+      left: 0,
+      top: 0,
+      width: 300,
+      height: 40,
+    })
+    const controller = createNavIndicatorController({
+      listElement: list as unknown as HTMLElement,
+      activePolicy: "rest",
+    })
+
+    expect(env.getLastMutationOptions()).toMatchObject({
+      attributes: true,
+      childList: true,
+      subtree: true,
+    })
+    expect(controller.getSnapshot().visible).toBe(false)
+
+    const lateActive = new FakeElement(
+      "a",
+      { left: 16, top: 4, width: 88, height: 32 },
+      { href: "#late", "aria-current": "page" },
+    )
+    list.appendChild(lateActive)
+    env.triggerMutation()
+
+    expect(controller.getSnapshot()).toEqual({
+      visible: true,
+      instant: true,
+      rect: { x: 16, y: 4, width: 88, height: 32 },
+      reason: "active",
+    })
+    controller.destroy()
+  })
 })
 
 describe("useNavIndicator SSR", () => {
@@ -813,7 +858,13 @@ describe("useNavIndicator SSR", () => {
     expect(typeof window).toBe("undefined")
     expect(HOOK_IDLE_STATE).toBe(IDLE_NAV_INDICATOR_STATE)
     expect(HOOK_PSEUDO_CLASS).toBe(NAV_INDICATOR_PSEUDO_CLASS)
+    expect(HOOK_ELEMENT_CLASS).toBe(NAV_INDICATOR_ELEMENT_CLASS)
     expect(HOOK_TRIGGER_RESET_CLASS).toBe(NAV_INDICATOR_TRIGGER_RESET_CLASS)
+    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain("w-(--nav-indicator-w,0px)")
+    expect(NAV_INDICATOR_ELEMENT_CLASS).toContain("h-(--nav-indicator-h,0px)")
+    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("transition-all")
+    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("scaleX")
+    expect(NAV_INDICATOR_ELEMENT_CLASS).not.toContain("scaleY")
 
     const htmlA = renderToString(createElement(SsrProbe))
     const htmlB = renderToString(createElement(SsrProbe))

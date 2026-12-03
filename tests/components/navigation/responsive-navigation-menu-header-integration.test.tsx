@@ -5,6 +5,13 @@ import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
+  ResponsiveHeader,
+  ResponsiveHeaderBar,
+  ResponsiveHeaderBrand,
+  ResponsiveHeaderInset,
+  ResponsiveHeaderProvider,
+} from "@/components/ui/responsive-header"
+import {
   ResponsiveNavigationMenu,
   ResponsiveNavigationMenuContent,
   ResponsiveNavigationMenuDrilldown,
@@ -789,5 +796,204 @@ describe("ResponsiveNavigationMenu header integration & Nav Indicator in Chromiu
 
     const sheetAxe = await runAxe(document.body)
     expect(sheetAxe.violations).toEqual([])
+  })
+
+  it("deduplicates wrapped ResponsiveNavigationMenuPositioner, preserves DOM identity across static<->sticky header swaps, and integrates end-to-end with real ResponsiveHeader", async () => {
+    await page.viewport(1024, 720)
+
+    function WrappedPositioner() {
+      return <ResponsiveNavigationMenuPositioner data-testid="wrapped-pos" />
+    }
+
+    const fixedController = createHeaderRetractionLockController({
+      positionMethod: "fixed",
+    })
+    const wrappedView = await render(
+      <header className="p-3">
+        <HeaderRetractionLockContext value={fixedController}>
+          <ResponsiveNavigationMenu responsive={THREE_WAY}>
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem value="products">
+                <ResponsiveNavigationMenuTrigger>
+                  Products
+                </ResponsiveNavigationMenuTrigger>
+                <ResponsiveNavigationMenuContent>
+                  <div className="w-56 p-2">
+                    <ResponsiveNavigationMenuLink
+                      href="#analytics"
+                      onClick={(event) => event.preventDefault()}
+                    >
+                      Analytics
+                    </ResponsiveNavigationMenuLink>
+                  </div>
+                </ResponsiveNavigationMenuContent>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+            <WrappedPositioner />
+          </ResponsiveNavigationMenu>
+        </HeaderRetractionLockContext>
+      </header>,
+    )
+
+    await page.getByRole("button", { name: "Products" }).click()
+    await expect
+      .element(page.getByRole("link", { name: "Analytics" }))
+      .toBeVisible()
+    const wrappedPositioners = getMountedPositioners()
+    expect(wrappedPositioners).toHaveLength(1)
+    expect(getComputedStyle(wrappedPositioners[0]).position).toBe("fixed")
+    await wrappedView.unmount()
+    await expect.poll(() => getMountedPositioners().length).toBe(0)
+
+    // Real <ResponsiveHeader> static <-> sticky Breakpoint swap preserves <ResponsiveNavigationMenu> DOM node without remount
+    await page.viewport(768, 720)
+    const responsiveBehavior = { base: "static", lg: "sticky" } as const
+    const swapView = await render(
+      <ResponsiveHeaderProvider behavior={responsiveBehavior}>
+        <ResponsiveHeader data-testid="swap-header">
+          <ResponsiveHeaderBar>
+            <ResponsiveHeaderBrand>Acme</ResponsiveHeaderBrand>
+            <ResponsiveNavigationMenu
+              data-testid="swap-nav"
+              responsive={{ base: "navigation-menu" }}
+            >
+              <ResponsiveNavigationMenuList>
+                <ResponsiveNavigationMenuItem value="docs">
+                  <ResponsiveNavigationMenuTrigger>
+                    Docs
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <div className="w-48 p-2">
+                      <ResponsiveNavigationMenuLink
+                        href="#guide"
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        Guide
+                      </ResponsiveNavigationMenuLink>
+                    </div>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+            </ResponsiveNavigationMenu>
+          </ResponsiveHeaderBar>
+        </ResponsiveHeader>
+        <ResponsiveHeaderInset>
+          <main className="h-[2200px] p-6">Content</main>
+        </ResponsiveHeaderInset>
+      </ResponsiveHeaderProvider>,
+    )
+
+    const navElAtStatic = page.getByTestId("swap-nav").element()
+    expect(
+      page.getByTestId("swap-header").element().getAttribute("data-behavior"),
+    ).toBe("static")
+
+    await page.viewport(1280, 720)
+    await expect
+      .poll(() =>
+        page.getByTestId("swap-header").element().getAttribute("data-behavior"),
+      )
+      .toBe("sticky")
+    expect(page.getByTestId("swap-nav").element()).toBe(navElAtStatic)
+    await swapView.unmount()
+
+    // Full real composition: <ResponsiveHeader behavior="retractable"> + <ResponsiveNavigationMenu indicator>
+    await page.viewport(1024, 720)
+    const e2eView = await render(
+      <ResponsiveHeaderProvider behavior="retractable">
+        <ResponsiveHeader data-testid="e2e-header">
+          <ResponsiveHeaderBar>
+            <ResponsiveHeaderBrand>Acme</ResponsiveHeaderBrand>
+            <ResponsiveNavigationMenu responsive={THREE_WAY}>
+              <ResponsiveNavigationMenuMobileTrigger>
+                Menu
+              </ResponsiveNavigationMenuMobileTrigger>
+              <ResponsiveNavigationMenuList
+                data-testid="e2e-nav-list"
+                indicator
+                indicatorActivePolicy="rest"
+              >
+                <ResponsiveNavigationMenuItem value="platform">
+                  <ResponsiveNavigationMenuTrigger>
+                    Platform
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <div className="w-56 p-2">
+                      <ResponsiveNavigationMenuLink
+                        href="#runtime"
+                        onClick={(event) => event.preventDefault()}
+                      >
+                        Runtime
+                      </ResponsiveNavigationMenuLink>
+                    </div>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuItem>
+                  <ResponsiveNavigationMenuLink
+                    href="#pricing"
+                    active
+                    aria-current="step"
+                    onClick={(event) => event.preventDefault()}
+                  >
+                    Pricing
+                  </ResponsiveNavigationMenuLink>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+            </ResponsiveNavigationMenu>
+          </ResponsiveHeaderBar>
+        </ResponsiveHeader>
+        <ResponsiveHeaderInset>
+          <main className="h-[2600px] p-6">Long page body</main>
+        </ResponsiveHeaderInset>
+      </ResponsiveHeaderProvider>,
+    )
+
+    const e2eHeader = page.getByTestId("e2e-header").element() as HTMLElement
+    const e2eNavList = page.getByTestId("e2e-nav-list").element() as HTMLElement
+
+    expect(
+      page
+        .getByRole("link", { name: "Pricing" })
+        .element()
+        .getAttribute("aria-current"),
+    ).toBe("step")
+
+    await expect
+      .poll(() => e2eNavList.hasAttribute("data-indicator-visible"))
+      .toBe(true)
+
+    await page.getByRole("button", { name: "Platform" }).click()
+    await expect
+      .element(page.getByRole("link", { name: "Runtime" }))
+      .toBeVisible()
+    await expect.poll(() => e2eHeader.hasAttribute("data-locked")).toBe(true)
+    const e2ePositioners = getMountedPositioners()
+    expect(e2ePositioners).toHaveLength(1)
+    expect(getComputedStyle(e2ePositioners[0]).position).toBe("fixed")
+
+    // Scrolling downward while popup is open keeps retractable header visible (locked)
+    window.scrollTo(0, 600)
+    await nextFrames(4)
+    expect(e2eHeader.hasAttribute("data-locked")).toBe(true)
+    expect(e2eHeader.hasAttribute("data-retracted")).toBe(false)
+
+    const e2eAxe = await runAxe(document.body)
+    expect(e2eAxe.violations).toEqual([])
+
+    // Verify adapted Drawer preserves explicit aria-current="step" when active={true}
+    await page.viewport(375, 720)
+    await page.getByRole("button", { name: "Menu" }).click()
+    await expect
+      .element(page.getByRole("link", { name: "Pricing" }))
+      .toBeVisible()
+    expect(
+      page
+        .getByRole("link", { name: "Pricing" })
+        .element()
+        .getAttribute("aria-current"),
+    ).toBe("step")
+
+    window.scrollTo(0, 0)
+    await e2eView.unmount()
   })
 })

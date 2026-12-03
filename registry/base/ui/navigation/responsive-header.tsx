@@ -7,6 +7,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -49,11 +50,11 @@ import type {
   HeaderVisualAxisValue,
 } from "@/lib/responsive-header-engine"
 import {
+  NAV_INDICATOR_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   useNavIndicator,
   type NavIndicatorActivePolicy,
-  type NavIndicatorElementRef,
   type NavIndicatorReason,
   type NavIndicatorRect,
   type NavIndicatorState,
@@ -201,9 +202,38 @@ export function ResponsiveHeaderNav({
   children,
   ...props
 }: ResponsiveHeaderNavProps) {
-  const [navElement, setNavElement] = useState<HTMLElement | null>(null)
-  const [listElement, setListElement] = useState<HTMLUListElement | null>(null)
+  const navRef = useRef<HTMLElement | null>(null)
+  const listRef = useRef<HTMLUListElement | null>(null)
+  const mountedRef = useRef(false)
+  const [, setElementVersion] = useState(0)
   const [customIndicatorCount, setCustomIndicatorCount] = useState(0)
+
+  useIsomorphicLayoutEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  const setNavElement = useCallback((element: HTMLElement | null) => {
+    if (navRef.current === element) {
+      return
+    }
+    navRef.current = element
+    if (mountedRef.current) {
+      setElementVersion((v) => v + 1)
+    }
+  }, [])
+
+  const setListElement = useCallback((element: HTMLUListElement | null) => {
+    if (listRef.current === element) {
+      return
+    }
+    listRef.current = element
+    if (mountedRef.current) {
+      setElementVersion((v) => v + 1)
+    }
+  }, [])
 
   const registerCustomIndicator = useCallback(() => {
     setCustomIndicatorCount((count) => count + 1)
@@ -219,19 +249,6 @@ export function ResponsiveHeaderNav({
 
   const hasCustomIndicator = customIndicatorCount > 0
 
-  // Memoize ref wrappers by element identity so useNavIndicator re-attaches
-  // cleanly whenever <ResponsiveHeaderNavList> mounts late, swaps DOM nodes,
-  // or unmounts, and whenever <ResponsiveHeaderNavIndicator> toggles
-  // measureContainerRef dynamically.
-  const listRef = useMemo<NavIndicatorElementRef>(
-    () => ({ current: listElement }),
-    [listElement],
-  )
-  const navRef = useMemo<NavIndicatorElementRef>(
-    () => ({ current: navElement }),
-    [navElement],
-  )
-
   const indicatorHandle = useNavIndicator({
     listRef,
     measureContainerRef: hasCustomIndicator ? navRef : undefined,
@@ -243,14 +260,13 @@ export function ResponsiveHeaderNav({
   })
 
   const navContextValue = useMemo<ResponsiveHeaderNavContextValue>(
-    () =>
-      Object.freeze({
-        indicatorEnabled: indicator,
-        hasCustomIndicator,
-        setListElement,
-        registerCustomIndicator,
-        indicatorStore: indicatorHandle.store,
-      }),
+    () => ({
+      indicatorEnabled: indicator,
+      hasCustomIndicator,
+      setListElement,
+      registerCustomIndicator,
+      indicatorStore: indicatorHandle.store,
+    }),
     [
       hasCustomIndicator,
       indicator,
@@ -468,10 +484,7 @@ export function ResponsiveHeaderNavIndicator({
     props: {
       "data-slot": "responsive-header-nav-indicator",
       "aria-hidden": true,
-      className: cn(
-        "pointer-events-none absolute top-0 left-0 -z-1 h-(--nav-indicator-h,0px) w-(--nav-indicator-w,0px) rounded-lg bg-muted opacity-0 [transform:translate3d(var(--nav-indicator-x,0px),var(--nav-indicator-y,0px),0)] motion-safe:transition-[transform,width,height,opacity] motion-safe:duration-200 motion-safe:ease-out data-[visible]:opacity-100 motion-safe:data-[instant]:transition-opacity motion-reduce:transition-none",
-        className,
-      ),
+      className: cn(NAV_INDICATOR_ELEMENT_CLASS, className),
       ...props,
     },
   })

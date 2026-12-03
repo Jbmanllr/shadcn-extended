@@ -1,13 +1,6 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { useCallback, useId, useMemo, type ReactNode } from "react"
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
@@ -390,14 +383,10 @@ function InspectorDefinitionGrid({
 }
 
 function PlaygroundInspector({
-  heroBadgeRef,
-  pricingBadgeRef,
   headerCounter,
   insetCounter,
   onResetCounters,
 }: {
-  readonly heroBadgeRef: RefObject<HTMLSpanElement | null>
-  readonly pricingBadgeRef: RefObject<HTMLSpanElement | null>
   readonly headerCounter: DomRenderCounter
   readonly insetCounter: DomRenderCounter
   readonly onResetCounters: () => void
@@ -407,15 +396,6 @@ function PlaygroundInspector({
 
   const heroPhase = scroll.landmarks.hero ?? "upcoming"
   const pricingPhase = scroll.landmarks.pricing ?? "upcoming"
-
-  useEffect(() => {
-    if (heroBadgeRef.current !== null) {
-      heroBadgeRef.current.textContent = heroPhase
-    }
-    if (pricingBadgeRef.current !== null) {
-      pricingBadgeRef.current.textContent = pricingPhase
-    }
-  }, [heroBadgeRef, heroPhase, pricingBadgeRef, pricingPhase])
 
   const setHeaderCountRef = useCallback(
     (element: HTMLSpanElement | null) => {
@@ -574,8 +554,6 @@ export interface PlaygroundControlDockProps {
   readonly onResetOverrides: () => void
   readonly onScrollContainerChange: (next: ScrollContainerChoice) => void
   readonly onBackToShowcase: () => void
-  readonly heroBadgeRef: RefObject<HTMLSpanElement | null>
-  readonly pricingBadgeRef: RefObject<HTMLSpanElement | null>
   readonly headerCounter: DomRenderCounter
   readonly insetCounter: DomRenderCounter
   readonly onResetCounters: () => void
@@ -590,8 +568,6 @@ export function PlaygroundControlDock({
   onResetOverrides,
   onScrollContainerChange,
   onBackToShowcase,
-  heroBadgeRef,
-  pricingBadgeRef,
   headerCounter,
   insetCounter,
   onResetCounters,
@@ -634,8 +610,6 @@ export function PlaygroundControlDock({
 
           <div className="flex flex-col gap-4 overflow-y-auto p-4">
             <PlaygroundInspector
-              heroBadgeRef={heroBadgeRef}
-              pricingBadgeRef={pricingBadgeRef}
               headerCounter={headerCounter}
               insetCounter={insetCounter}
               onResetCounters={onResetCounters}

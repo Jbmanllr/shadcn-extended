@@ -177,6 +177,8 @@ const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
   render: undefined,
   ref: undefined,
 })
+const NOOP = () => {}
+const NOOP_REGISTER_CUSTOM_POSITIONER = () => NOOP
 
 const DEFAULT_ACCORDION_LIST_ELEMENT = <ul />
 const DEFAULT_ACCORDION_ITEM_ELEMENT = <li />
@@ -222,6 +224,7 @@ interface ResponsiveNavigationMenuStaticContextValue {
   readonly closingAllRef: RefObject<boolean>
   readonly warnDrilldownInAccordion: () => void
   readonly drilldown: NavigationDrilldownStrategy | null
+  readonly registerCustomPositioner: () => () => void
 }
 
 interface ResponsiveNavigationMenuStateContextValue {
@@ -649,6 +652,17 @@ export function TopLevelNavigationMenuRoot<
     [controllerOnOpenChange, drilldown],
   )
 
+  const [customPositionerCount, setCustomPositionerCount] = useState(0)
+  const [hadWrappedCustomPositioner, setHadWrappedCustomPositioner] =
+    useState(false)
+  const registerCustomPositioner = useCallback(() => {
+    setHadWrappedCustomPositioner(true)
+    setCustomPositionerCount((count) => count + 1)
+    return () => {
+      setCustomPositionerCount((count) => Math.max(0, count - 1))
+    }
+  }, [])
+
   const actions = useMemo<ResponsiveNavigationMenuContextValue["actions"]>(
     () => ({ setOpen: controllerOnOpenChange, setValue, closeAll }),
     [closeAll, controllerOnOpenChange, setValue],
@@ -670,6 +684,7 @@ export function TopLevelNavigationMenuRoot<
         closingAllRef,
         warnDrilldownInAccordion,
         drilldown,
+        registerCustomPositioner,
       }),
       [
         actions,
@@ -678,6 +693,7 @@ export function TopLevelNavigationMenuRoot<
         controller.modal,
         drilldown,
         presentation,
+        registerCustomPositioner,
         resolveFinalFocus,
         resolved,
         setTriggerElement,
@@ -692,13 +708,20 @@ export function TopLevelNavigationMenuRoot<
 
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
-    const hasCustomPositioner = containsElementOfType(
+    const hasDirectCustomPositioner = containsElementOfType(
       children,
       ResponsiveNavigationMenuPositioner,
       [ResponsiveNavigationMenuPanel],
     )
-    const useFixedHeaderPositioner =
-      !hasCustomPositioner && headerLock?.positionMethod === "fixed"
+    const hasCustomPositioner =
+      hasDirectCustomPositioner || customPositionerCount > 0
+    // Inside any ResponsiveHeader (static, sticky, or retractable), keep a
+    // consistent NavigationMenuPrimitive.Root so Breakpoint transitions across
+    // `static <-> sticky` update positionMethod in place without remounting the
+    // menu subtree. Outside headers, delegate default usage to unmodified host
+    // `<NavigationMenu>` unless a direct or wrapped custom positioner mounts.
+    const usePrimitiveRoot =
+      headerLock !== null || hasCustomPositioner || hadWrappedCustomPositioner
     const nativeRootProps = {
       ref,
       render,
@@ -720,30 +743,30 @@ export function TopLevelNavigationMenuRoot<
       onOpenChangeComplete,
       ...navProps,
     }
-    rootContent =
-      hasCustomPositioner || useFixedHeaderPositioner ? (
-        <NavigationMenuPrimitive.Root
-          data-slot="navigation-menu"
-          className={cn(
-            "group/navigation-menu relative flex max-w-max flex-1 items-center justify-center",
-            className,
-          )}
-          {...nativeRootProps}
-        >
-          {children}
-          {useFixedHeaderPositioner ? (
-            <NavigationMenuPositioner align={align} positionMethod="fixed" />
-          ) : null}
-        </NavigationMenuPrimitive.Root>
-      ) : (
-        <NavigationMenu
-          align={align}
-          className={className}
-          {...nativeRootProps}
-        >
-          {children}
-        </NavigationMenu>
-      )
+    rootContent = usePrimitiveRoot ? (
+      <NavigationMenuPrimitive.Root
+        data-slot="navigation-menu"
+        className={cn(
+          "group/navigation-menu relative flex max-w-max flex-1 items-center justify-center",
+          className,
+        )}
+        {...nativeRootProps}
+      >
+        {children}
+        {!hasCustomPositioner ? (
+          <NavigationMenuPositioner
+            align={align}
+            {...(headerLock?.positionMethod !== undefined
+              ? { positionMethod: headerLock.positionMethod }
+              : {})}
+          />
+        ) : null}
+      </NavigationMenuPrimitive.Root>
+    ) : (
+      <NavigationMenu align={align} className={className} {...nativeRootProps}>
+        {children}
+      </NavigationMenu>
+    )
   } else {
     rootContent = (
       <ResponsiveAdaptedOverlayRoot
@@ -765,11 +788,16 @@ export function TopLevelNavigationMenuRoot<
     )
   }
 
-  const landmarkContextValue: NavigationLandmarkContextValue = {
-    navProps,
-    render,
-    ref,
-  }
+  const stableNavProps =
+    Object.keys(navProps).length === 0 ? EMPTY_NAV_PROPS : navProps
+  const landmarkContextValue = useMemo<NavigationLandmarkContextValue>(
+    () => ({
+      navProps: stableNavProps,
+      render,
+      ref,
+    }),
+    [ref, render, stableNavProps],
+  )
 
   return (
     <NavigationLandmarkContext value={landmarkContextValue}>
@@ -911,6 +939,7 @@ export function NestedNavigationMenuRoot<
         explicitNavAriaLabel: ariaLabel ?? parentStatic.explicitNavAriaLabel,
         navAriaLabelledBy: ariaLabelledBy ?? parentStatic.navAriaLabelledBy,
         drilldown: inheritedDrilldown,
+        registerCustomPositioner: NOOP_REGISTER_CUSTOM_POSITIONER,
       }),
       [
         actions,
@@ -1772,7 +1801,7 @@ function AdaptedNavigationMenuLink({
     props: {
       "data-slot": "responsive-navigation-menu-link",
       "data-surface": surface,
-      "aria-current": active ? "page" : ariaCurrent,
+      "aria-current": ariaCurrent ?? (active ? "page" : undefined),
       className: cn(
         inContent
           ? ADAPTED_LINK_IN_CONTENT_CLASS
@@ -1813,7 +1842,7 @@ export function ResponsiveNavigationMenuLink({
         closeOnClick={false}
         render={render}
         data-surface="navigation-menu"
-        aria-current={active ? "page" : ariaCurrent}
+        aria-current={ariaCurrent ?? (active ? "page" : undefined)}
         className={className}
         onClick={handleClick}
         {...props}
@@ -1863,7 +1892,17 @@ export function ResponsiveNavigationMenuPositioner({
     "ResponsiveNavigationMenuPositioner",
   )
   const headerLock = useHeaderRetractionLockContext()
-  if (staticCtx.resolved.surface !== "navigation-menu") {
+  const isNativeSurface = staticCtx.resolved.surface === "navigation-menu"
+  const registerCustomPositioner = staticCtx.registerCustomPositioner
+
+  useIsomorphicLayoutEffect(() => {
+    if (!isNativeSurface) {
+      return
+    }
+    return registerCustomPositioner()
+  }, [isNativeSurface, registerCustomPositioner])
+
+  if (!isNativeSurface) {
     return null
   }
   const resolvedPositionMethod = positionMethod ?? headerLock?.positionMethod

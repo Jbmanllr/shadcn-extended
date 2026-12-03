@@ -481,11 +481,13 @@ export function App() {
 
   if (route === "playground-responsive-header") {
     return (
-      <ResponsiveHeaderPlayground
-        onBackToShowcase={() => {
-          setShowcaseHash("#showcase")
-        }}
-      />
+      <ResponsiveProvider {...activePreset.providerProps}>
+        <ResponsiveHeaderPlayground
+          onBackToShowcase={() => {
+            setShowcaseHash("#showcase")
+          }}
+        />
+      </ResponsiveProvider>
     )
   }
 

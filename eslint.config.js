@@ -138,19 +138,6 @@ export default defineConfig(
     },
   },
   {
-    // `ResponsiveHeaderNavIndicator` scopes CSS transitions strictly to indicator
-    // geometry and opacity rather than `transition-all` (ADR-0010).
-    files: ["registry/base/ui/navigation/responsive-header.tsx"],
-    rules: {
-      "shadcn/no-arbitrary-values": [
-        "error",
-        {
-          allow: ["layout", "transition-[transform,width,height,opacity]"],
-        },
-      ],
-    },
-  },
-  {
     // Stock shadcn/ui primitives are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}"],
     rules: {
