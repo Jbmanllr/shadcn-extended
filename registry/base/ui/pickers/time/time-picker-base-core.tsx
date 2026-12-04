@@ -176,6 +176,8 @@ export interface TimePickerConfigContextValue {
   readonly triggerAdapter: TimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
+  readonly isTimeNonexistent?: ((parts: TimeParts) => boolean) | undefined
+  readonly slotPrefix?: string | undefined
 }
 
 export interface TimePickerSelectOptions extends SelectionCommitSelectOptions {

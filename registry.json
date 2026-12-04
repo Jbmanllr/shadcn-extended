@@ -629,6 +629,71 @@
       }
     },
     {
+      "name": "date-time-picker-base",
+      "type": "registry:ui",
+      "title": "Date Time Picker Base",
+      "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn",
+        "react-day-picker"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-grid",
+        "Jbmanllr/shadcn-extended/time-picker-base"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-core.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-core.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-content.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-content.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-controls.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-controls.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-root.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-root.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base-parts.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base-parts.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker-base.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker-base.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker",
+        "datetime"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared DateTimePickerBase foundation consumed through its entry point by `DateTimePicker` and `ResponsiveDateTimePicker`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "faceted-filter",
       "type": "registry:ui",
       "title": "Faceted Filter",

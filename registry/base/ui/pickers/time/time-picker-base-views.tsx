@@ -57,6 +57,7 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   formatTimeValue,
   hasEnabledTime,
+  isTimeInWindow,
   nearestEnabledTime,
   resolveColumnPick,
   resolveTypedTime,
@@ -64,6 +65,8 @@ import {
   updateColumnGoal,
   type ColumnPick,
   type TimeColumnKind,
+  type TimeGrid,
+  type TimeParts,
   type TimeValue,
 } from "@/lib/time-grid"
 
@@ -101,12 +104,56 @@ interface ColumnOptionItem {
   readonly label: string
   readonly pick: ColumnPick
   readonly disabled: boolean
+  readonly nonexistent: boolean
+}
+
+function isColumnOptionNonexistent(
+  grid: TimeGrid,
+  isTimeNonexistent: ((parts: TimeParts) => boolean) | undefined,
+  filter: {
+    readonly period?: "am" | "pm" | undefined
+    readonly hour?: number | undefined
+    readonly minute?: number | undefined
+    readonly second?: number | undefined
+  },
+): boolean {
+  if (isTimeNonexistent === undefined) {
+    return false
+  }
+  const hours =
+    filter.hour !== undefined
+      ? [filter.hour]
+      : filter.period === "am"
+        ? grid.hours.filter((h) => h < 12)
+        : filter.period === "pm"
+          ? grid.hours.filter((h) => h >= 12)
+          : grid.hours
+  const minutes = filter.minute !== undefined ? [filter.minute] : grid.minutes
+  const seconds = filter.second !== undefined ? [filter.second] : grid.seconds
+
+  let sawAny = false
+  for (const hour of hours) {
+    for (const minute of minutes) {
+      for (const second of seconds) {
+        const candidate: TimeParts = { hour, minute, second }
+        if (!isTimeInWindow(grid, candidate)) {
+          continue
+        }
+        sawAny = true
+        if (!isTimeNonexistent(candidate)) {
+          return false
+        }
+      }
+    }
+  }
+  return sawAny
 }
 
 interface TimeColumnOptionProps {
   readonly id: string
   readonly item: ColumnOptionItem
   readonly selected: boolean
+  readonly slotPrefix: string
   readonly store: ActiveOptionStore
   readonly onPick: (item: ColumnOptionItem) => void
   readonly onFocusOption: (id: string) => void
@@ -116,6 +163,7 @@ const TimeColumnOption = memo(function TimeColumnOption({
   id,
   item,
   selected,
+  slotPrefix,
   store,
   onPick,
   onFocusOption,
@@ -131,13 +179,14 @@ const TimeColumnOption = memo(function TimeColumnOption({
     <div
       id={id}
       role="option"
-      data-slot="time-picker-option"
+      data-slot={`${slotPrefix}-option`}
       data-option-key={item.key}
       aria-selected={selected}
       aria-disabled={item.disabled || undefined}
       data-selected={selected ? "" : undefined}
       data-highlighted={isActive ? "" : undefined}
       data-disabled={item.disabled ? "" : undefined}
+      data-dst-nonexistent={item.nonexistent ? "" : undefined}
       tabIndex={isActive && !item.disabled ? 0 : -1}
       onClick={
         item.disabled
@@ -207,16 +256,23 @@ export function TimePickerColumnBase({
     if (!isVisibleColumn) {
       return []
     }
-    const { grid, hourCycle, firstEnabled, formatSegment } = config
+    const { grid, hourCycle, firstEnabled, formatSegment, isTimeNonexistent } =
+      config
 
     if (type === "hour") {
       if (hourCycle === 24) {
-        return grid.hours.map((hour) => ({
-          key: String(hour),
-          label: formatSegment("hour", hour),
-          pick: { column: "hour", value: hour } as const,
-          disabled: !hasEnabledTime(grid, { hour }),
-        }))
+        return grid.hours.map((hour) => {
+          const disabled = !hasEnabledTime(grid, { hour })
+          return {
+            key: String(hour),
+            label: formatSegment("hour", hour),
+            pick: { column: "hour", value: hour } as const,
+            disabled,
+            nonexistent:
+              disabled &&
+              isColumnOptionNonexistent(grid, isTimeNonexistent, { hour }),
+          }
+        })
       }
       const activePeriod =
         displayParts !== null
@@ -228,26 +284,40 @@ export function TimePickerColumnBase({
             : "am"
       return grid.hours
         .filter((hour) => (activePeriod === "pm" ? hour >= 12 : hour < 12))
-        .map((hour) => ({
-          key: String(hour),
-          label: formatSegment("hour", hour),
-          pick: { column: "hour", value: hour } as const,
-          disabled: !hasEnabledTime(grid, { hour }),
-        }))
+        .map((hour) => {
+          const disabled = !hasEnabledTime(grid, { hour })
+          return {
+            key: String(hour),
+            label: formatSegment("hour", hour),
+            pick: { column: "hour", value: hour } as const,
+            disabled,
+            nonexistent:
+              disabled &&
+              isColumnOptionNonexistent(grid, isTimeNonexistent, { hour }),
+          }
+        })
     }
 
     if (type === "minute") {
       const useHourFilter =
         displayParts !== null &&
         hasEnabledTime(grid, { hour: displayParts.hour })
-      return grid.minutes.map((minute) => ({
-        key: String(minute),
-        label: formatSegment("minute", minute),
-        pick: { column: "minute", value: minute } as const,
-        disabled: !(useHourFilter && displayParts !== null
-          ? hasEnabledTime(grid, { hour: displayParts.hour, minute })
-          : hasEnabledTime(grid, { minute })),
-      }))
+      return grid.minutes.map((minute) => {
+        const filter =
+          useHourFilter && displayParts !== null
+            ? { hour: displayParts.hour, minute }
+            : { minute }
+        const disabled = !hasEnabledTime(grid, filter)
+        return {
+          key: String(minute),
+          label: formatSegment("minute", minute),
+          pick: { column: "minute", value: minute } as const,
+          disabled,
+          nonexistent:
+            disabled &&
+            isColumnOptionNonexistent(grid, isTimeNonexistent, filter),
+        }
+      })
     }
 
     if (type === "second") {
@@ -261,28 +331,42 @@ export function TimePickerColumnBase({
         !useHourMinuteFilter &&
         displayParts !== null &&
         hasEnabledTime(grid, { hour: displayParts.hour })
-      return grid.seconds.map((second) => ({
-        key: String(second),
-        label: formatSegment("second", second),
-        pick: { column: "second", value: second } as const,
-        disabled: !(useHourMinuteFilter && displayParts !== null
-          ? hasEnabledTime(grid, {
-              hour: displayParts.hour,
-              minute: displayParts.minute,
-              second,
-            })
-          : useHourFilter && displayParts !== null
-            ? hasEnabledTime(grid, { hour: displayParts.hour, second })
-            : hasEnabledTime(grid, { second })),
-      }))
+      return grid.seconds.map((second) => {
+        const filter =
+          useHourMinuteFilter && displayParts !== null
+            ? {
+                hour: displayParts.hour,
+                minute: displayParts.minute,
+                second,
+              }
+            : useHourFilter && displayParts !== null
+              ? { hour: displayParts.hour, second }
+              : { second }
+        const disabled = !hasEnabledTime(grid, filter)
+        return {
+          key: String(second),
+          label: formatSegment("second", second),
+          pick: { column: "second", value: second } as const,
+          disabled,
+          nonexistent:
+            disabled &&
+            isColumnOptionNonexistent(grid, isTimeNonexistent, filter),
+        }
+      })
     }
 
-    return (["am", "pm"] as const).map((period) => ({
-      key: period,
-      label: formatSegment("period", period),
-      pick: { column: "period", value: period } as const,
-      disabled: !hasEnabledTime(grid, { period }),
-    }))
+    return (["am", "pm"] as const).map((period) => {
+      const disabled = !hasEnabledTime(grid, { period })
+      return {
+        key: period,
+        label: formatSegment("period", period),
+        pick: { column: "period", value: period } as const,
+        disabled,
+        nonexistent:
+          disabled &&
+          isColumnOptionNonexistent(grid, isTimeNonexistent, { period }),
+      }
+    })
   }, [config, displayParts, isVisibleColumn, type])
 
   const selectedKey = useMemo<string | null>(() => {
@@ -554,16 +638,18 @@ export function TimePickerColumnBase({
           ? config.labels.second
           : config.labels.period)
 
+  const slotPrefix = config.slotPrefix ?? "time-picker"
+
   return (
     <div
-      data-slot="time-picker-column"
+      data-slot={`${slotPrefix}-column`}
       data-column={type}
       className={cn("flex flex-col items-center gap-1", className)}
       {...props}
     >
       <span
         id={labelId}
-        data-slot="time-picker-column-label"
+        data-slot={`${slotPrefix}-column-label`}
         className="text-xs font-medium text-muted-foreground select-none"
       >
         {resolvedLabel}
@@ -573,7 +659,7 @@ export function TimePickerColumnBase({
         role="listbox"
         aria-labelledby={labelId}
         aria-readonly={config.readOnly ? "true" : undefined}
-        data-slot="time-picker-column-list"
+        data-slot={`${slotPrefix}-column-list`}
         data-column={type}
         data-readonly={config.readOnly ? "" : undefined}
         tabIndex={hasEnabledOptions ? -1 : 0}
@@ -592,6 +678,7 @@ export function TimePickerColumnBase({
             id={resolveOptionId(item.key)}
             item={item}
             selected={selectedKey === item.key}
+            slotPrefix={slotPrefix}
             store={store}
             onPick={handleOptionClick}
             onFocusOption={handleOptionFocus}
@@ -638,6 +725,8 @@ export function TimePickerColumnsBase({
 
   const firstDefaultColumn = defaultColumns[0] ?? "hour"
 
+  const slotPrefix = config.slotPrefix ?? "time-picker"
+
   const shiftColumn = useCallback(
     (currentList: HTMLDivElement | null, delta: -1 | 1) => {
       const groupEl = groupRef.current
@@ -646,7 +735,7 @@ export function TimePickerColumnsBase({
       }
       const lists = Array.from(
         groupEl.querySelectorAll<HTMLDivElement>(
-          '[data-slot="time-picker-column-list"]',
+          `[data-slot="${slotPrefix}-column-list"]`,
         ),
       )
       const currentIdx = lists.indexOf(currentList)
@@ -674,7 +763,7 @@ export function TimePickerColumnsBase({
         targetList.focus({ preventScroll: true })
       }
     },
-    [],
+    [slotPrefix],
   )
 
   const isFirstColumn = useCallback(
@@ -697,7 +786,7 @@ export function TimePickerColumnsBase({
         ref={mergedRef}
         role="group"
         dir="ltr"
-        data-slot="time-picker-columns"
+        data-slot={`${slotPrefix}-columns`}
         data-surface={config.surface}
         data-base-ui-swipe-ignore="y"
         aria-label={resolvedAriaLabel}
@@ -1094,10 +1183,11 @@ export function TimePickerInputBase({
     (ariaLabelledByProp === undefined ? config.labels.input : undefined)
 
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
+  const slotPrefix = config.slotPrefix ?? "time-picker"
 
   return (
     <InputGroup
-      data-slot="time-picker-input"
+      data-slot={`${slotPrefix}-input`}
       data-container={container}
       data-base-ui-swipe-ignore=""
       data-invalid={isInvalid ? "" : undefined}
@@ -1136,7 +1226,7 @@ export function TimePickerInputBase({
             trigger
           ) : (
             <TriggerComponent
-              data-slot="time-picker-input-trigger"
+              data-slot={`${slotPrefix}-input-trigger`}
               aria-haspopup="dialog"
               aria-label={config.labels.openPicker}
               disabled={isDisabled || isReadOnly}

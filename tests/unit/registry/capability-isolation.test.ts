@@ -1282,5 +1282,91 @@ describe(
         ).toBe(true)
       }
     })
+
+    it("enforces strict capability isolation and INTERNAL_UI_ITEMS registration on date-time-picker-base", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("date-time-picker-base")).toBe(true)
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "date-time-picker-base",
+      )
+
+      const dtpBaseGraph = resolveTransitiveRegistryGraph(
+        "date-time-picker-base",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dtpBaseGraph.found).toBe(true)
+      expect(Array.from(dtpBaseGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "calendar",
+        "calendar-adapter",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "input-capability-context",
+        "input-group",
+        "picker-roving-navigation",
+        "picker-shell",
+        "popover",
+        "react-utils",
+        "responsive-engine",
+        "selection-commit",
+        "selection-commit-core",
+        "time-grid",
+        "time-picker-base",
+      ])
+
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "picker-tabs",
+        "responsive-overlay",
+        "responsive-popover",
+        "responsive-picker-frame",
+        "responsive-picker-shell",
+        "date-picker-base",
+        "use-responsive-surface",
+        "use-input-capability",
+      ]) {
+        expect(dtpBaseGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedDateTimeBase = [
+        {
+          name: "date-time-picker-base",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "tabs",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/shadcn-extended/responsive-picker-shell",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedDateTimeBase)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "picker-tabs",
+        "responsive-picker-shell",
+        "date-picker-base",
+        "use-input-capability",
+        "vaul",
+      ]) {
+        expect(
+          errors.some(
+            (e) => e.includes("date-time-picker-base") && e.includes(forbidden),
+          ),
+          `Expected date-time-picker-base isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
   },
 )

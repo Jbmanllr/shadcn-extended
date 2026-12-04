@@ -27,6 +27,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "calendar-adapter",
   "time-picker-base",
   "date-picker-base",
+  "date-time-picker-base",
 ])
 
 export const VALID_SHADCN_TARGET_ALIASES = new Set([

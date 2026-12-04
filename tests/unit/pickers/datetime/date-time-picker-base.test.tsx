@@ -1,0 +1,576 @@
+import { TZDate } from "react-day-picker"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import {
+  EMPTY_DATETIME_DRAFT,
+  applyDateTimeDaySelect,
+  applyDateTimeTimeEdit,
+  applyDateTimeAmbiguousOccurrence,
+  areDateTimeDraftsEqual,
+  buildDateTimeDayGrid,
+  computeDateTimeDstState,
+  createDateTimeDraftFromDate,
+  createEmittedDate,
+  formatDateTimeFormValue,
+  isDateDisabledByMatcher,
+  isDateTimeAllowedForConfig,
+  isDateTimeDraftEmpty,
+  isDateTimeDraftPartial,
+  isDateTimeWithinBounds,
+  resolveDateTimePickerLabels,
+  type DateTimeDraft,
+} from "@/components/ui/date-time-picker-base"
+import { getWallDateTimeParts } from "@/lib/datetime-helpers"
+import { resolveColumnPick } from "@/lib/time-grid"
+
+function toUtcIso(date: Date | undefined): string | undefined {
+  return date !== undefined ? Date.prototype.toISOString.call(date) : undefined
+}
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("DateTimePickerBase draft invariants and DST state machine", () => {
+  it("freezes EMPTY_DATETIME_DRAFT, compares wall intent + resolved instant, and distinguishes partial selection from empty", () => {
+    expect(Object.isFrozen(EMPTY_DATETIME_DRAFT)).toBe(true)
+    expect(isDateTimeDraftEmpty(EMPTY_DATETIME_DRAFT)).toBe(true)
+    expect(isDateTimeDraftPartial(EMPTY_DATETIME_DRAFT)).toBe(false)
+
+    const dateOnlyPartial: DateTimeDraft = {
+      ymd: { year: 2026, month: 6, day: 15 },
+      wallTime: null,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    }
+    expect(isDateTimeDraftEmpty(dateOnlyPartial)).toBe(false)
+    expect(isDateTimeDraftPartial(dateOnlyPartial)).toBe(true)
+    expect(areDateTimeDraftsEqual(dateOnlyPartial, EMPTY_DATETIME_DRAFT)).toBe(
+      false,
+    )
+
+    const timeOnlyPartial: DateTimeDraft = {
+      ymd: null,
+      wallTime: { hour: 14, minute: 30, second: 0 },
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    }
+    expect(isDateTimeDraftEmpty(timeOnlyPartial)).toBe(false)
+    expect(isDateTimeDraftPartial(timeOnlyPartial)).toBe(true)
+    expect(areDateTimeDraftsEqual(timeOnlyPartial, dateOnlyPartial)).toBe(false)
+
+    // Same resolved instant but different wall intent (e.g. spring-forward shifted intent) are NOT equal
+    const shiftedInstant = new Date("2026-03-08T07:30:00.000Z")
+    const intent0230: DateTimeDraft = {
+      ymd: { year: 2026, month: 3, day: 8 },
+      wallTime: { hour: 2, minute: 30, second: 0 },
+      occurrencePreference: null,
+      resolvedDate: shiftedInstant,
+    }
+    const intent0330: DateTimeDraft = {
+      ymd: { year: 2026, month: 3, day: 8 },
+      wallTime: { hour: 3, minute: 30, second: 0 },
+      occurrencePreference: null,
+      resolvedDate: shiftedInstant,
+    }
+    expect(areDateTimeDraftsEqual(intent0230, intent0330)).toBe(false)
+    expect(
+      areDateTimeDraftsEqual(intent0230, {
+        ...intent0230,
+        resolvedDate: new Date(shiftedInstant.getTime()),
+      }),
+    ).toBe(true)
+  })
+
+  it("emits TZDate when a valid timeZone is active and native Date otherwise, preserving out-of-grid seconds on day click and truncating on time edit", () => {
+    const epochMs = Date.parse("2026-06-15T18:30:45.250Z")
+    const zoned = createEmittedDate(epochMs, "America/New_York")
+    expect(zoned).toBeInstanceOf(Date)
+    expect(zoned).toBeInstanceOf(TZDate)
+    expect((zoned as TZDate).timeZone).toBe("America/New_York")
+    expect(zoned.getTime()).toBe(epochMs)
+
+    const native = createEmittedDate(epochMs, undefined)
+    expect(native).toBeInstanceOf(Date)
+    expect(native).not.toBeInstanceOf(TZDate)
+    expect(native.getTime()).toBe(epochMs)
+
+    // Controlled value with out-of-grid seconds (14:30:45.250 EDT) stays unmutated on mount
+    const initialDraft = createDateTimeDraftFromDate(
+      new Date(epochMs),
+      "America/New_York",
+    )
+    expect(initialDraft.ymd).toEqual({ year: 2026, month: 6, day: 15 })
+    expect(initialDraft.wallTime).toEqual({ hour: 14, minute: 30, second: 45 })
+    expect(initialDraft.resolvedDate?.getTime()).toBe(epochMs)
+
+    // Day click to June 16 preserves full Wall Time including out-of-grid seconds & ms
+    const clickedJune16 = new Date("2026-06-16T04:00:00.000Z") // 00:00 EDT in America/New_York
+    const afterDayClick = applyDateTimeDaySelect(initialDraft, clickedJune16, {
+      timeZone: "America/New_York",
+      granularity: "minute",
+      disambiguation: "compatible",
+    })
+    expect(afterDayClick.changed).toBe(true)
+    expect(afterDayClick.draft.ymd).toEqual({ year: 2026, month: 6, day: 16 })
+    expect(afterDayClick.draft.wallTime).toEqual({
+      hour: 14,
+      minute: 30,
+      second: 45,
+    })
+    expect(afterDayClick.draft.resolvedDate).toBeInstanceOf(TZDate)
+    expect(toUtcIso(afterDayClick.draft.resolvedDate)).toBe(
+      "2026-06-16T18:30:45.250Z",
+    )
+
+    // Same-day re-click is a strict no-op
+    const sameDay = applyDateTimeDaySelect(
+      afterDayClick.draft,
+      new Date("2026-06-16T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+      },
+    )
+    expect(sameDay.changed).toBe(false)
+    expect(sameDay.draft).toBe(afterDayClick.draft)
+
+    // Time edit zeroes ms and truncates seconds for granularity="minute" and minute+second for granularity="hour"
+    const afterMinuteEdit = applyDateTimeTimeEdit(
+      afterDayClick.draft,
+      { hour: 16, minute: 15, second: 59 },
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+      },
+    )
+    expect(afterMinuteEdit.wallTime).toEqual({
+      hour: 16,
+      minute: 15,
+      second: 0,
+    })
+    expect(toUtcIso(afterMinuteEdit.resolvedDate)).toBe(
+      "2026-06-16T20:15:00.000Z",
+    )
+
+    const afterHourEdit = applyDateTimeTimeEdit(
+      afterMinuteEdit,
+      { hour: 9, minute: 45, second: 30 },
+      {
+        timeZone: "America/New_York",
+        granularity: "hour",
+        disambiguation: "compatible",
+      },
+    )
+    expect(afterHourEdit.wallTime).toEqual({ hour: 9, minute: 0, second: 0 })
+    expect(toUtcIso(afterHourEdit.resolvedDate)).toBe(
+      "2026-06-16T13:00:00.000Z",
+    )
+  })
+
+  it("prevents wall-intent drift across spring-forward (Mar 7 02:30 -> Mar 8 03:30 -> Mar 9 02:30)", () => {
+    const mar7 = createDateTimeDraftFromDate(
+      new Date("2026-03-07T07:30:00.000Z"), // 02:30 EST in America/New_York
+      "America/New_York",
+    )
+    expect(mar7.wallTime).toEqual({ hour: 2, minute: 30, second: 0 })
+
+    // Move to spring-forward day March 8 (02:00..02:59 nonexistent -> shifts to 03:30 EDT = 07:30Z)
+    const mar8 = applyDateTimeDaySelect(
+      mar7,
+      new Date("2026-03-08T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+      },
+    )
+    expect(mar8.draft.wallTime).toEqual({ hour: 2, minute: 30, second: 0 })
+    expect(toUtcIso(mar8.draft.resolvedDate)).toBe("2026-03-08T07:30:00.000Z")
+    expect(
+      getWallDateTimeParts(mar8.draft.resolvedDate!, "America/New_York"),
+    ).toMatchObject({ year: 2026, month: 3, day: 8, hour: 3, minute: 30 })
+    expect(
+      computeDateTimeDstState(mar8.draft, "America/New_York", "compatible"),
+    ).toEqual({ status: "shifted" })
+
+    // Move to March 9 -> wall intent 02:30 is restored! (02:30 EDT = 06:30Z)
+    const mar9 = applyDateTimeDaySelect(
+      mar8.draft,
+      new Date("2026-03-09T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+      },
+    )
+    expect(mar9.draft.wallTime).toEqual({ hour: 2, minute: 30, second: 0 })
+    expect(toUtcIso(mar9.draft.resolvedDate)).toBe("2026-03-09T06:30:00.000Z")
+    expect(
+      computeDateTimeDstState(mar9.draft, "America/New_York", "compatible"),
+    ).toEqual({ status: "unique" })
+  })
+
+  it("drops to date-only Partial Selection with status rejected-nonexistent and zero console warnings under dstDisambiguation='reject'", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const mar7 = createDateTimeDraftFromDate(
+      new Date("2026-03-07T07:30:00.000Z"),
+      "America/New_York",
+    )
+
+    const mar8DayMove = applyDateTimeDaySelect(
+      mar7,
+      new Date("2026-03-08T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "reject",
+      },
+    )
+    expect(mar8DayMove.draft.ymd).toEqual({ year: 2026, month: 3, day: 8 })
+    expect(mar8DayMove.draft.wallTime).toBeNull()
+    expect(mar8DayMove.draft.resolvedDate).toBeUndefined()
+    expect(isDateTimeDraftPartial(mar8DayMove.draft)).toBe(true)
+    expect(
+      computeDateTimeDstState(mar8DayMove.draft, "America/New_York", "reject"),
+    ).toEqual({ status: "rejected-nonexistent" })
+
+    // defaultTime landing in gap under "reject" also drops cleanly to date-only Partial Selection
+    const mar8DefaultTime = applyDateTimeDaySelect(
+      EMPTY_DATETIME_DRAFT,
+      new Date("2026-03-08T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "reject",
+        defaultTime: "02:30",
+      },
+    )
+    expect(mar8DefaultTime.draft.ymd).toEqual({ year: 2026, month: 3, day: 8 })
+    expect(mar8DefaultTime.draft.wallTime).toBeNull()
+    expect(mar8DefaultTime.draft.resolvedDate).toBeUndefined()
+    expect(
+      computeDateTimeDstState(
+        mar8DefaultTime.draft,
+        "America/New_York",
+        "reject",
+      ),
+    ).toEqual({ status: "rejected-nonexistent" })
+
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("handles fall-back ambiguity, exposes ambiguousCandidates, switches earlier/later, and preserves 2nd occurrence on same-day re-click", () => {
+    // 2026-11-01 01:30 in America/New_York: earlier = 05:30Z (EDT), later = 06:30Z (EST)
+    const nov1 = applyDateTimeDaySelect(
+      EMPTY_DATETIME_DRAFT,
+      new Date("2026-11-01T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+        defaultTime: "01:30",
+      },
+    )
+    expect(toUtcIso(nov1.draft.resolvedDate)).toBe("2026-11-01T05:30:00.000Z")
+    const dstBefore = computeDateTimeDstState(
+      nov1.draft,
+      "America/New_York",
+      "compatible",
+    )
+    expect(dstBefore.status).toBe("ambiguous")
+    expect(dstBefore.ambiguousCandidates).toHaveLength(2)
+    expect(toUtcIso(dstBefore.ambiguousCandidates?.[0])).toBe(
+      "2026-11-01T05:30:00.000Z",
+    )
+    expect(toUtcIso(dstBefore.ambiguousCandidates?.[1])).toBe(
+      "2026-11-01T06:30:00.000Z",
+    )
+
+    // Switch to 2nd (later) occurrence
+    const laterDraft = applyDateTimeAmbiguousOccurrence(nov1.draft, "later", {
+      timeZone: "America/New_York",
+    })
+    expect(laterDraft?.occurrencePreference).toBe("later")
+    expect(toUtcIso(laterDraft?.resolvedDate)).toBe("2026-11-01T06:30:00.000Z")
+
+    // Same-day re-click preserves the 2nd occurrence!
+    const reclicked = applyDateTimeDaySelect(
+      laterDraft!,
+      new Date("2026-11-01T15:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "compatible",
+      },
+    )
+    expect(reclicked.changed).toBe(false)
+    expect(toUtcIso(reclicked.draft.resolvedDate)).toBe(
+      "2026-11-01T06:30:00.000Z",
+    )
+    expect(reclicked.draft.occurrencePreference).toBe("later")
+  })
+
+  it("enforces Australia/Lord_Howe +30 min partial-hour gaps and snaps 01:15 -> hour 02 to 02:30 via nearestEnabledTime", () => {
+    const { grid, isTimeNonexistent } = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 10, day: 4 },
+      timeZone: "Australia/Lord_Howe",
+      granularity: "minute",
+    })
+    expect(isTimeNonexistent).toBeDefined()
+    expect(isTimeNonexistent!({ hour: 2, minute: 0, second: 0 })).toBe(true)
+    expect(isTimeNonexistent!({ hour: 2, minute: 29, second: 0 })).toBe(true)
+    expect(isTimeNonexistent!({ hour: 2, minute: 30, second: 0 })).toBe(false)
+    expect(isTimeNonexistent!({ hour: 1, minute: 15, second: 0 })).toBe(false)
+
+    // Picking hour 02 from 01:15 snaps cleanly to 02:30
+    const picked = resolveColumnPick(
+      grid,
+      { hour: 1, minute: 15, second: 0 },
+      { column: "hour", value: 2 },
+    )
+    expect(picked).toEqual({ hour: 2, minute: 30, second: 0 })
+  })
+
+  it("intersects minDateTime/maxDateTime with minTime/maxTime without creating bogus overnight windows and evaluates calendar disabled matchers in timeZone", () => {
+    // Limit day: minDateTime = 2026-06-10 14:00Z, maxTime = 12:00 -> empty intersection (not overnight!)
+    const emptyIntersection = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 6, day: 10 },
+      timeZone: "UTC",
+      granularity: "minute",
+      minDateTime: new Date("2026-06-10T14:00:00.000Z"),
+      maxTime: "12:00",
+    })
+    expect(emptyIntersection.grid.isOvernight).toBe(false)
+    expect(
+      emptyIntersection.grid.isTimeDisabled?.(
+        { hour: 10, minute: 0, second: 0 },
+        "10:00",
+      ),
+    ).toBe(true)
+    expect(
+      emptyIntersection.grid.isTimeDisabled?.(
+        { hour: 15, minute: 0, second: 0 },
+        "15:00",
+      ),
+    ).toBe(true)
+
+    // Valid intersection on limit day: minDateTime = 10:30, maxDateTime = 15:00, minTime = 09:00, maxTime = 14:00 -> [10:30, 14:00]
+    const validIntersection = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 6, day: 10 },
+      timeZone: "UTC",
+      granularity: "minute",
+      minDateTime: new Date("2026-06-10T10:30:00.000Z"),
+      maxDateTime: new Date("2026-06-10T15:00:00.000Z"),
+      minTime: "09:00",
+      maxTime: "14:00",
+    })
+    expect(validIntersection.grid.min).toEqual({
+      hour: 10,
+      minute: 30,
+      second: 0,
+    })
+    expect(validIntersection.grid.max).toEqual({
+      hour: 14,
+      minute: 0,
+      second: 0,
+    })
+
+    expect(
+      isDateTimeWithinBounds(new Date("2026-06-10T10:29:59.000Z"), {
+        minDateTime: new Date("2026-06-10T10:30:00.000Z"),
+        maxDateTime: new Date("2026-06-10T15:00:00.000Z"),
+      }),
+    ).toBe(false)
+    expect(
+      isDateTimeWithinBounds(new Date("2026-06-10T10:30:00.000Z"), {
+        minDateTime: new Date("2026-06-10T10:30:00.000Z"),
+        maxDateTime: new Date("2026-06-10T15:00:00.000Z"),
+      }),
+    ).toBe(true)
+
+    // Weekend matcher evaluated in target timeZone:
+    // 2026-06-13T02:00:00Z is Saturday in UTC (day 6), Friday in America/New_York (day 5)
+    const instant = new Date("2026-06-13T02:00:00.000Z")
+    expect(isDateDisabledByMatcher(instant, { dayOfWeek: [0, 6] }, "UTC")).toBe(
+      true,
+    )
+    expect(
+      isDateDisabledByMatcher(
+        instant,
+        { dayOfWeek: [0, 6] },
+        "America/New_York",
+      ),
+    ).toBe(false)
+  })
+
+  it("formats form values for iso-utc, iso-offset (with warnDevOnce when timeZone absent), rejects iso-local, and runs render-pure custom formatters", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const instant = new TZDate(
+      Date.parse("2026-03-08T07:30:00.000Z"),
+      "America/New_York",
+    )
+
+    expect(
+      formatDateTimeFormValue(instant, "iso-utc", "America/New_York"),
+    ).toBe("2026-03-08T07:30:00.000Z")
+    expect(
+      formatDateTimeFormValue(undefined, "iso-utc", "America/New_York"),
+    ).toBe("")
+
+    // iso-offset in EDT (-04:00) and Australia/Lord_Howe (+11:00)
+    const nyOffset = formatDateTimeFormValue(
+      instant,
+      "iso-offset",
+      "America/New_York",
+    )
+    expect(nyOffset).toBe("2026-03-08T03:30:00-04:00")
+    expect(Date.parse(nyOffset)).toBe(instant.getTime())
+
+    const lordHowe = new Date("2026-10-04T16:00:00.000Z") // 2026-10-05 03:00 +11:00
+    const lhOffset = formatDateTimeFormValue(
+      lordHowe,
+      "iso-offset",
+      "Australia/Lord_Howe",
+    )
+    expect(lhOffset).toBe("2026-10-05T03:00:00+11:00")
+    expect(Date.parse(lhOffset)).toBe(lordHowe.getTime())
+
+    // iso-offset without timeZone warns once and falls back to iso-utc
+    const noTz1 = formatDateTimeFormValue(instant, "iso-offset", undefined)
+    const noTz2 = formatDateTimeFormValue(instant, "iso-offset", undefined)
+    expect(noTz1).toBe("2026-03-08T07:30:00.000Z")
+    expect(noTz2).toBe("2026-03-08T07:30:00.000Z")
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Runtime "iso-local" is rejected with warnDevOnce and falls back to iso-utc
+    const isoLocal = formatDateTimeFormValue(
+      instant,
+      "iso-local" as unknown as "iso-utc",
+      "America/New_York",
+    )
+    expect(isoLocal).toBe("2026-03-08T07:30:00.000Z")
+    expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    // Custom render-pure formatter
+    const custom = formatDateTimeFormValue(
+      instant,
+      (value, ctx) => `${ctx.timeZone ?? "host"}:${value.getTime()}`,
+      "America/New_York",
+    )
+    expect(custom).toBe(`America/New_York:${instant.getTime()}`)
+
+    // Labels extend TimePickerLabels with DateTime defaults
+    const labels = resolveDateTimePickerLabels({ now: "Right now" })
+    expect(labels.now).toBe("Right now")
+    expect(labels.hour).toBe("Hour")
+    expect(labels.incompleteDateTimeError).toBe("Select both date and time")
+  })
+
+  it("supports setValue bypass on fall-back instants, rejects ambiguous times under 'reject' until occurrence is picked, and clamps limit-day clicks / presets", () => {
+    // 2nd fall-back occurrence (01:30 EST = 06:30Z) bypasses disambiguation="earlier" and "reject"
+    const secondOccurrence = new Date("2026-11-01T06:30:00.000Z")
+    const bypassed = createDateTimeDraftFromDate(
+      secondOccurrence,
+      "America/New_York",
+    )
+    expect(bypassed.occurrencePreference).toBe("later")
+    expect(toUtcIso(bypassed.resolvedDate)).toBe("2026-11-01T06:30:00.000Z")
+    expect(isDateTimeDraftPartial(bypassed)).toBe(false)
+    expect(
+      computeDateTimeDstState(bypassed, "America/New_York", "reject").status,
+    ).toBe("ambiguous")
+
+    // Picking 01:30 on Nov 1 under disambiguation="reject" enters ambiguous partial selection
+    const rejectedAmbiguous = applyDateTimeDaySelect(
+      EMPTY_DATETIME_DRAFT,
+      new Date("2026-11-01T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        disambiguation: "reject",
+        defaultTime: "01:30",
+      },
+    )
+    expect(isDateTimeDraftPartial(rejectedAmbiguous.draft)).toBe(true)
+    expect(rejectedAmbiguous.draft.resolvedDate).toBeUndefined()
+    const rejectedDst = computeDateTimeDstState(
+      rejectedAmbiguous.draft,
+      "America/New_York",
+      "reject",
+    )
+    expect(rejectedDst.status).toBe("ambiguous")
+    expect(rejectedDst.ambiguousCandidates).toHaveLength(2)
+
+    // Resolving via setAmbiguousOccurrence completes the rejected ambiguous partial selection
+    const resolvedLater = applyDateTimeAmbiguousOccurrence(
+      rejectedAmbiguous.draft,
+      "later",
+      { timeZone: "America/New_York" },
+    )
+    expect(resolvedLater).not.toBeNull()
+    expect(isDateTimeDraftPartial(resolvedLater!)).toBe(false)
+    expect(toUtcIso(resolvedLater!.resolvedDate)).toBe(
+      "2026-11-01T06:30:00.000Z",
+    )
+
+    // Day click onto limit day clamps existing earlier wall time up to minDateTime
+    const june12Morning = createDateTimeDraftFromDate(
+      new Date("2026-06-12T09:00:00.000Z"),
+      "UTC",
+    )
+    const clickedLimitDay = applyDateTimeDaySelect(
+      june12Morning,
+      new Date("2026-06-10T00:00:00.000Z"),
+      {
+        timeZone: "UTC",
+        granularity: "minute",
+        disambiguation: "compatible",
+        minDateTime: new Date("2026-06-10T14:00:00.000Z"),
+      },
+    )
+    expect(clickedLimitDay.changed).toBe(true)
+    expect(toUtcIso(clickedLimitDay.draft.resolvedDate)).toBe(
+      "2026-06-10T14:00:00.000Z",
+    )
+
+    // Disabled day click is a no-op
+    const clickedDisabledDay = applyDateTimeDaySelect(
+      june12Morning,
+      new Date("2026-06-13T12:00:00.000Z"), // Saturday
+      {
+        timeZone: "UTC",
+        granularity: "minute",
+        disabledDates: { dayOfWeek: [0, 6] },
+      },
+    )
+    expect(clickedDisabledDay.changed).toBe(false)
+
+    // Preset validation across Dec 31 -> Jan 1 year rollover + bounds
+    const jan1Allowed = isDateTimeAllowedForConfig(
+      new Date("2027-01-01T10:00:00.000Z"),
+      {
+        timeZone: "UTC",
+        minDateTime: new Date("2026-12-31T08:00:00.000Z"),
+        maxDateTime: new Date("2027-01-05T18:00:00.000Z"),
+        minTime: "09:00",
+        maxTime: "17:00",
+      },
+    )
+    expect(jan1Allowed).toBe(true)
+
+    const jan1TooEarly = isDateTimeAllowedForConfig(
+      new Date("2027-01-01T08:30:00.000Z"),
+      {
+        timeZone: "UTC",
+        minDateTime: new Date("2026-12-31T08:00:00.000Z"),
+        maxDateTime: new Date("2027-01-05T18:00:00.000Z"),
+        minTime: "09:00",
+        maxTime: "17:00",
+      },
+    )
+    expect(jan1TooEarly).toBe(false)
+  })
+})

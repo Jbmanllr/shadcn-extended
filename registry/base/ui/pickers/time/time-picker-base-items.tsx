@@ -73,9 +73,8 @@ const OVERFLOW_FADE_MASK_CLASS =
   "[--tp-top-fade:0px] [--tp-bottom-fade:0px] data-[overflow-start]:[--tp-top-fade:var(--time-picker-fade-size)] data-[overflow-end]:[--tp-bottom-fade:var(--time-picker-fade-size)] data-[overflow-start]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)] data-[overflow-end]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)]"
 
 const ENABLED_SLOT_SELECTOR =
-  '[data-slot="time-picker-slot"][aria-pressed]:not(:disabled):not([aria-disabled="true"])'
-const FOCUSABLE_SLOT_SELECTOR =
-  '[data-slot="time-picker-slot"][aria-pressed]:not(:disabled)'
+  '[data-slot-value][aria-pressed]:not(:disabled):not([aria-disabled="true"])'
+const FOCUSABLE_SLOT_SELECTOR = "[data-slot-value][aria-pressed]:not(:disabled)"
 
 const PLAIN_SLOT_FOCUS = createPlainFocusStrategy<HTMLElement>()
 const CENTERED_LIST_FOCUS = createCenteredOffsetTopFocusStrategy<HTMLElement>({
@@ -102,6 +101,7 @@ interface GeneratedTimeEntries {
     readonly label: string
     readonly disabled: boolean
     readonly isNextDay: boolean
+    readonly isNonexistent: boolean
   }[]
   readonly isCapped: boolean
   readonly effectiveMaxItems: number
@@ -124,6 +124,7 @@ function useGeneratedTimeEntries(options: {
   readonly enabled: boolean
   readonly grid: TimeGrid
   readonly format: (parts: TimeParts) => string
+  readonly isTimeNonexistent?: ((parts: TimeParts) => boolean) | undefined
   readonly includeDisabled: boolean
   readonly maxItems: number | undefined
   readonly componentName: string
@@ -133,6 +134,7 @@ function useGeneratedTimeEntries(options: {
     enabled,
     grid,
     format,
+    isTimeNonexistent,
     includeDisabled,
     maxItems,
     componentName,
@@ -161,9 +163,20 @@ function useGeneratedTimeEntries(options: {
       label: format(entry.parts),
       disabled: entry.disabled,
       isNextDay: entry.isNextDay,
+      isNonexistent:
+        isTimeNonexistent !== undefined
+          ? isTimeNonexistent(entry.parts)
+          : false,
     }))
     return { items, isCapped, effectiveMaxItems }
-  }, [effectiveMaxItems, enabled, format, grid, includeDisabled])
+  }, [
+    effectiveMaxItems,
+    enabled,
+    format,
+    grid,
+    includeDisabled,
+    isTimeNonexistent,
+  ])
 
   useEffect(() => {
     if (!enabled) {
@@ -262,6 +275,8 @@ interface GeneratedTimeSlotButtonProps {
   readonly selected: boolean
   readonly disabled: boolean
   readonly isNextDay: boolean
+  readonly isNonexistent: boolean
+  readonly slotPrefix: string
   readonly surface: string
   readonly disabledBehavior: TimeSlotDisabledBehavior
   readonly store: ActiveOptionStore
@@ -276,6 +291,8 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   selected,
   disabled,
   isNextDay,
+  isNonexistent,
+  slotPrefix,
   surface,
   disabledBehavior,
   store,
@@ -298,15 +315,16 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
       type="button"
       variant={selected ? "default" : "outline"}
       disabled={isNativeDisabled}
-      aria-disabled={isFocusableDisabled ? true : undefined}
+      aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
       tabIndex={canTab ? 0 : -1}
       aria-pressed={selected}
-      data-slot="time-picker-slot"
+      data-slot={`${slotPrefix}-slot`}
       data-slot-value={value}
       data-surface={surface}
       data-selected={selected ? "" : undefined}
       data-highlighted={isActive ? "" : undefined}
       data-disabled={disabled ? "" : undefined}
+      data-dst-nonexistent={isNonexistent ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
       onFocus={() => {
         if (!disabled || isFocusableDisabled) {
@@ -392,6 +410,11 @@ export function TimePickerSlotBase({
     () => parsed === null || !isTimeEnabled(config.grid, parsed),
     [config.grid, parsed],
   )
+  const isNonexistent =
+    parsed !== null &&
+    config.isTimeNonexistent !== undefined &&
+    config.isTimeNonexistent(parsed)
+  const slotPrefix = config.slotPrefix ?? "time-picker"
   const isNextDay =
     parsed !== null &&
     config.grid.isOvernight &&
@@ -525,15 +548,16 @@ export function TimePickerSlotBase({
       id={resolvedId}
       variant={variant ?? (isSelected ? "default" : "outline")}
       disabled={isNativeDisabled}
-      aria-disabled={isFocusableDisabled ? true : undefined}
+      aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
       tabIndex={resolvedTabIndex}
       aria-pressed={isSelected}
-      data-slot="time-picker-slot"
+      data-slot={`${slotPrefix}-slot`}
       data-slot-value={canonicalKey}
       data-surface={config.surface}
       data-selected={isSelected ? "" : undefined}
       data-highlighted={isActive ? "" : undefined}
       data-disabled={isDisabled ? "" : undefined}
+      data-dst-nonexistent={isNonexistent ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
       onFocus={handleFocus}
       onKeyDown={handleKeyDown}
@@ -599,10 +623,13 @@ export function TimePickerSlotsBase({
       ? claimedRootId
       : undefined
 
+  const slotPrefix = config.slotPrefix ?? "time-picker"
+
   const { items: generatedItems } = useGeneratedTimeEntries({
     enabled: isGeneratedMode,
     grid: config.grid,
     format: config.format,
+    isTimeNonexistent: config.isTimeNonexistent,
     includeDisabled: disabledBehavior !== "hide",
     maxItems,
     componentName: config.componentName,
@@ -827,6 +854,8 @@ export function TimePickerSlotsBase({
               selected={display.displayValue === entry.value}
               disabled={config.disabled || entry.disabled}
               isNextDay={entry.isNextDay}
+              isNonexistent={entry.isNonexistent}
+              slotPrefix={slotPrefix}
               surface={config.surface}
               disabledBehavior={disabledBehavior}
               store={store}
@@ -840,7 +869,7 @@ export function TimePickerSlotsBase({
       <div
         ref={mergedRef}
         role="group"
-        data-slot="time-picker-slots"
+        data-slot={`${slotPrefix}-slots`}
         data-surface={config.surface}
         data-container={container}
         data-readonly={config.readOnly ? "" : undefined}
@@ -881,6 +910,8 @@ interface TimeListOptionProps {
   readonly selected: boolean
   readonly disabled: boolean
   readonly isNextDay: boolean
+  readonly isNonexistent: boolean
+  readonly slotPrefix: string
   readonly customContent: ReactNode | undefined
   readonly store: ActiveOptionStore
   readonly onPick: (value: string, id: string) => void
@@ -894,6 +925,8 @@ const TimeListOption = memo(function TimeListOption({
   selected,
   disabled,
   isNextDay,
+  isNonexistent,
+  slotPrefix,
   customContent,
   store,
   onPick,
@@ -910,7 +943,7 @@ const TimeListOption = memo(function TimeListOption({
     <div
       id={id}
       role="option"
-      data-slot="time-picker-list-item"
+      data-slot={`${slotPrefix}-list-item`}
       data-list-value={value}
       data-select-label={label}
       aria-selected={selected}
@@ -918,6 +951,7 @@ const TimeListOption = memo(function TimeListOption({
       data-selected={selected ? "" : undefined}
       data-highlighted={isActive ? "" : undefined}
       data-disabled={disabled ? "" : undefined}
+      data-dst-nonexistent={isNonexistent ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
       tabIndex={isActive && !disabled ? 0 : -1}
       onFocus={() => {
@@ -996,10 +1030,13 @@ export function TimePickerListBase({
       ? claimedRootId
       : undefined
 
+  const slotPrefix = config.slotPrefix ?? "time-picker"
+
   const { items } = useGeneratedTimeEntries({
     enabled: true,
     grid: config.grid,
     format: config.format,
+    isTimeNonexistent: config.isTimeNonexistent,
     includeDisabled: disabledBehavior !== "hide",
     maxItems,
     componentName: config.componentName,
@@ -1184,7 +1221,7 @@ export function TimePickerListBase({
       aria-label={resolvedAriaLabel}
       aria-labelledby={ariaLabelledByProp}
       aria-readonly={config.readOnly ? "true" : undefined}
-      data-slot="time-picker-list"
+      data-slot={`${slotPrefix}-list`}
       data-surface={config.surface}
       data-readonly={config.readOnly ? "" : undefined}
       data-disabled={config.disabled ? "" : undefined}
@@ -1225,6 +1262,8 @@ export function TimePickerListBase({
             selected={isSelected}
             disabled={isDisabled}
             isNextDay={entry.isNextDay}
+            isNonexistent={entry.isNonexistent}
+            slotPrefix={slotPrefix}
             customContent={customContent}
             store={store}
             onPick={selectOption}
