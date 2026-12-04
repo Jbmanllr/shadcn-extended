@@ -134,6 +134,10 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "picker-roving-navigation": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "responsive-picker-frame": {
     allowedTransitiveRegistryDeps: [
       "input-capability-context",

@@ -65,7 +65,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayProvider`, `useResponsiveOverlay`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (27 Items)
+## Tier 2 Registry Catalog (28 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -100,6 +100,7 @@
 
 - `facet-items` (`registry:lib`): zero-dependency pure library for O(1) flat and grouped facet indexing (`createFacetItems`), type guards (`isFacetItemCollection`, `isGroupedFacetItems`), explicit grouping (`groupFacetOptions`), O(N) page merging (`mergeFacetPages`), immutable virtual-row flattening (`flattenFacetVirtualRows`), and shared facet input-change, highlight, and virtual-row types.
 - `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store with non-Latin `event.code` layout fallback and `useCommandShortcut` hook.
+- `picker-roving-navigation` (`registry:lib`): zero-dependency pure roving navigation, typeahead, and scroll-overflow library (`ActiveOptionStore`, 1D/2D roving resolvers, cached `Intl.Collator` NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render `syncScrollOverflowAttributes`).
 - `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersProvider`, `createResponsiveFiltersStore`, `ResponsiveFiltersContext`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `useResponsiveFiltersSelector`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
 - `responsive-picker-frame` (`registry:ui`): 3-zone vertical flex picker shell (`ResponsivePickerFrame`, `ResponsivePickerScrollBody`), `createTouchSafeInitialFocus`, CSS-gated bottom safe-area / `--drawer-keyboard-inset` clearance, and `max-h-dvh` Sheet hygiene.
 - `selection-commit-core` (`registry:lib`): zero-npm-dependency pure TypeScript `resolveCommitMode`, `DraftBuffer<T>` types, and fast `Object.is` / `Set` / `Date` / `DateRange` comparators shared between `selection-commit` and `responsive-filters-context`.
@@ -119,7 +120,7 @@
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.md): Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) with 6 presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** resolution, iOS 26 `minimizable` bottom pills, `toggleable` disclosure with detached `createNavbarHandle()`, 4-edge dual-scope `NavbarAccessory`, **Navigation Rail** (`railMode`), `NavbarBadge`, `NavbarSeparator`, WCAG 2.2 SC 2.4.11 focus clearance, `use-virtual-keyboard`, Safari 26 post-transition hiding, **Retraction Lock** coordination, and zero-coupling stock `Sidebar` patterns (`navbar`).
 - [ScrollProgress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.md): Standalone composable zero-re-render scroll progress primitives (`ScrollProgress`, `ScrollProgressBar`, `ScrollProgressRing`, `ScrollProgressSegments`, `ScrollProgressValue`) on `use-scroll-state` with 4-edge linear bars, clockwise circular SVG rings, stepped multi-segment tracks, and live tabular percentage readouts (`scroll-progress`).
 
-## Tier 3 Registry Catalog (24 Items — 67 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
+## Tier 3 Registry Catalog (24 Items — 68 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
 
 ### Public Components (`registry:ui`)
 
