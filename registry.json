@@ -1935,6 +1935,41 @@
       }
     },
     {
+      "name": "responsive-time-range-picker",
+      "type": "registry:ui",
+      "title": "Responsive Time Range Picker",
+      "description": "3-Surface responsive Wall Time range picker (CompleteTimeRange | null) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with STAGED_ADAPTED_COMMIT_DEFAULTS, PickerTabs, multi-trigger triggerId and finalFocus coordination, duration and Overnight Window (+1d) rules, Sticky Duration, List duration hints, Presets, DurationPreset, Now, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero date-library dependencies.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/picker-tabs",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-picker-shell",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/time-grid",
+        "Jbmanllr/shadcn-extended/time-range-picker-base"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/time/responsive-time-range-picker.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-time-range-picker.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker",
+        "time"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). 3-Surface responsive Wall Time range picker adapting across unmodified host `Popover`, `Drawer`, `Sheet`, and `Tabs` primitives via `ResponsivePickerShell`, `PickerTabs`, and `TimeRangePickerBase` with zero `Calendar`, `date-fns`, or `react-day-picker` dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "scroll-progress",
       "type": "registry:ui",
       "title": "Scroll Progress",
@@ -2926,6 +2961,38 @@
         "time"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveTimePicker` with 3-Surface staged `Columns` (`Footer`, `Presets`, `Now`) and immediate `List` (`minuteStep={15}`).",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "responsive-time-range-picker-demo",
+      "type": "registry:component",
+      "title": "Responsive Time Range Picker Demo",
+      "description": "Runnable ResponsiveTimeRangePicker demo showcasing 3-Surface PickerTabs, List duration hints, allowOvernight +1d multi-trigger coordination, Presets rail, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-time-range-picker",
+        "Jbmanllr/shadcn-extended/time-grid"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/pickers/time/responsive-time-range-picker-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/responsive-time-range-picker-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "responsive",
+        "overlay",
+        "picker",
+        "time"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveTimeRangePicker` with 3-Surface `PickerTabs`, `List` duration hints, `allowOvernight` `+1d`, multi-trigger coordination, and `STAGED_ADAPTED_COMMIT_DEFAULTS`.",
       "meta": {
         "base": "base",
         "tier": 2
