@@ -104,7 +104,7 @@ const DEFAULT_INPUT_RENDER = <Input />
 // Symmetrical >= 44x44px hit-area expansion on coarse pointers and Drawer/Sheet
 // without overriding stock buttonVariants height/width classes.
 const ACTION_BAR_TOUCH_TARGET_CLASS =
-  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[surface=drawer]:after:absolute data-[surface=drawer]:after:-inset-2 data-[surface=sheet]:after:absolute data-[surface=sheet]:after:-inset-2"
+  "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[surface=drawer]:after:content-[''] data-[surface=sheet]:after:content-['']"
 
 function isFocusableExternalElement(
   target: EventTarget | null,

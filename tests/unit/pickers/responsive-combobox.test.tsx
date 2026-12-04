@@ -374,7 +374,8 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(chipsTriggerMatch?.[0]).not.toContain("aria-readonly")
     // Default Chip removeLabel derives "Remove Vite" from string children.
     expect(chipsHtml).toContain('aria-label="Remove Vite"')
-    expect(chipsHtml).toContain("after:-inset-2")
+    expect(chipsHtml).toContain("after:min-h-11")
+    expect(chipsHtml).toContain("after:min-w-11")
 
     // ResponsiveComboboxTrigger omits invalid aria-readonly on Drawer and Sheet plain buttons.
     for (const ssrBreakpoint of ["base", "sm"] as const) {

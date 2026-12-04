@@ -96,6 +96,7 @@ const DEFAULT_ACCORDION_ITEM_ELEMENT = <li />
 interface NavigationPanelSlotsContextValue {
   readonly leadingSlot: HTMLDivElement | null
   readonly trailingSlot: HTMLDivElement | null
+  readonly showCloseButton: boolean
   readonly registerTitle: (id?: string) => () => void
   readonly registerLeading: () => () => void
 }
@@ -105,6 +106,11 @@ const ResponsiveNavigationMenuPanelPresenceContext =
 const NavigationPanelSlotsContext =
   createContext<NavigationPanelSlotsContextValue | null>(null)
 const NavigationInsideHeaderContext = createContext<boolean>(false)
+
+export function useNavigationPanelShowCloseButton(): boolean {
+  const slots = use(NavigationPanelSlotsContext)
+  return slots?.showCloseButton ?? true
+}
 
 function createLinkClickHandler(
   closeOnClick: boolean,
@@ -224,10 +230,17 @@ function NavigationOverlayShell({
     () => ({
       leadingSlot,
       trailingSlot,
+      showCloseButton,
       registerTitle: titleRegistry.registerTitle,
       registerLeading,
     }),
-    [leadingSlot, registerLeading, titleRegistry.registerTitle, trailingSlot],
+    [
+      leadingSlot,
+      registerLeading,
+      showCloseButton,
+      titleRegistry.registerTitle,
+      trailingSlot,
+    ],
   )
 
   const explicitPanelAriaLabel =
@@ -345,22 +358,26 @@ function NavigationOverlayShell({
             showCloseButton={showCloseButton}
             {...commonShellProps}
           >
-            {leadingSlotNode}
             {staticCtx.drilldown !== null ? (
               <staticCtx.drilldown.SheetBody
                 controller={staticCtx.drilldown.controller}
+                leadingSlot={leadingSlotNode}
                 body={navBody}
+                trailingSlot={trailingSlotNode}
                 needsSheetCloseClearance={needsSheetCloseClearance}
               />
             ) : (
-              <ResponsiveOverlayBody
-                dataSlot="responsive-navigation-menu-body"
-                className={cn(needsSheetCloseClearance && "pt-12")}
-              >
-                {navBody}
-              </ResponsiveOverlayBody>
+              <>
+                {leadingSlotNode}
+                <ResponsiveOverlayBody
+                  dataSlot="responsive-navigation-menu-body"
+                  className={cn(needsSheetCloseClearance && "pt-12")}
+                >
+                  {navBody}
+                </ResponsiveOverlayBody>
+                {trailingSlotNode}
+              </>
             )}
-            {trailingSlotNode}
           </ResponsiveSheetContentShell>
         )}
       </NavigationPanelSlotsContext>
@@ -421,7 +438,13 @@ export function ResponsiveNavigationMenuHeader({
 
   const content = (
     <NavigationInsideHeaderContext value={true}>
-      <ActionSheetHeader {...chrome} {...props}>
+      <ActionSheetHeader
+        {...chrome}
+        clearSheetCloseButton={
+          chrome.surface === "sheet" && (slots?.showCloseButton ?? true)
+        }
+        {...props}
+      >
         {children}
       </ActionSheetHeader>
     </NavigationInsideHeaderContext>
@@ -540,6 +563,7 @@ export interface ResponsiveNavigationMenuListProps extends Omit<
 
 function DrilldownListElement({
   surface,
+  isNested,
   className,
   render,
   ref,
@@ -547,6 +571,7 @@ function DrilldownListElement({
   props,
 }: {
   readonly surface: "drawer" | "sheet"
+  readonly isNested: boolean
   readonly className: string | undefined
   readonly render: NavigationRenderProp
   readonly ref: Ref<HTMLUListElement> | undefined
@@ -570,7 +595,8 @@ function DrilldownListElement({
       "data-slot": "responsive-navigation-menu-list",
       "data-surface": surface,
       className: cn(
-        "m-0 flex w-full list-none flex-col gap-0.5 p-2",
+        "m-0 flex w-full list-none flex-col gap-0.5",
+        !isNested && "p-2",
         className,
       ),
       ...props,
@@ -634,6 +660,7 @@ export function ResponsiveNavigationMenuList({
     staticCtx.drilldown !== null ? (
       <DrilldownListElement
         surface={surface}
+        isNested={staticCtx.isNested}
         className={className}
         render={render}
         ref={ref}
@@ -665,7 +692,11 @@ export function ResponsiveNavigationMenuList({
         }}
         render={render ?? DEFAULT_ACCORDION_LIST_ELEMENT}
         data-surface={surface}
-        className={cn("m-0 flex w-full list-none flex-col p-2", className)}
+        className={cn(
+          "m-0 flex w-full list-none flex-col",
+          !staticCtx.isNested && "p-2",
+          className,
+        )}
       >
         {children}
       </Accordion>

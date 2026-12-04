@@ -1092,7 +1092,10 @@ describe(
         validateActionSheetRowClassSync(realCoreSource, realSheetSource),
       ).toEqual([])
 
-      const driftedSheetSource = realSheetSource.replace("min-h-11", "min-h-10")
+      const driftedSheetSource = realSheetSource.replace(
+        "flex min-h-11 w-full",
+        "flex min-h-10 w-full",
+      )
       const driftErrors = validateActionSheetRowClassSync(
         realCoreSource,
         driftedSheetSource,

@@ -153,7 +153,7 @@ const OVERFLOW_TRIGGER_RENDERS: Readonly<
 })
 
 const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
-  "relative pointer-coarse:after:absolute pointer-coarse:after:-inset-2 data-[bar-surface=drawer]:after:absolute data-[bar-surface=drawer]:after:-inset-2 data-[bar-surface=sheet]:after:absolute data-[bar-surface=sheet]:after:-inset-2"
+  "relative after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-[''] data-[bar-surface=drawer]:after:content-[''] data-[bar-surface=sheet]:after:content-['']"
 
 /**
  * Propagates the outer `ResponsiveActionBar` Drawer edge into a nested

@@ -87,7 +87,9 @@ describe("ResponsiveActionBar SSR", () => {
     expect(html).toContain('href="#export"')
     // ResponsiveActionBarLink includes disabled opacity styling and symmetrical hit-target expansion
     expect(html).toContain("data-disabled:opacity-50")
-    expect(html).toContain("pointer-coarse:after:-inset-2")
+    expect(html).toContain("after:min-h-11")
+    expect(html).toContain("after:min-w-11")
+    expect(html).toContain("pointer-coarse:after:content-")
     // ResponsiveActionBarInput composes stock Input (text-base md:text-sm prevents iOS Safari zoom)
     expect(html).toContain('data-slot="responsive-action-bar-input"')
     expect(html).toContain("text-base")

@@ -64,10 +64,13 @@ import {
   isRtlElement,
   getEnabledMenuItems,
   handleActionSheetRowKeyDown,
+  renderInOptionalActionSheetSlot,
   useMenuSurfaceAttrs,
   useNestedDrawerFinalFocus,
   useOptionalResponsiveMenu,
   useOptionalResponsiveMenuStable,
+  useSlotRegistrationCounter,
+  useWarnStandaloneActionSheetChrome,
   ResponsiveMenuProvider,
   ActionSheetDrilldownContext,
   ActionSheetDrilldownStableContext,
@@ -163,10 +166,13 @@ export interface ActionSheetSubHeaderProps extends Omit<
   readonly clearSheetCloseButton?: boolean | undefined
 }
 
+const SUB_BACK_BUTTON_CLASS =
+  "relative shrink-0 gap-1 px-2 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+
 /**
  * Unified submenu / drill-down Back header composing stock `<Button variant="ghost" size="lg">`
- * (wrapped in `<DrawerClose render={...}>` on Drawer) with a 44px touch hit target
- * via `after:-inset-1.5` and `text-base` heading parity across Drawer and Sheet.
+ * (wrapped in `<DrawerClose render={...}>` on Drawer) with a centered >= 44px touch hit target
+ * and `text-base` heading parity across Drawer and Sheet.
  */
 export function ActionSheetSubHeader({
   surface,
@@ -184,8 +190,9 @@ export function ActionSheetSubHeader({
     <div
       data-slot="action-sheet-sub-header"
       className={cn(
-        "flex shrink-0 items-center gap-1 border-b px-2 py-1",
-        clearSheetCloseButton && "pr-12",
+        "flex shrink-0 items-center gap-1 border-b px-2",
+        surface === "sheet" ? "py-2" : "py-1",
+        clearSheetCloseButton && "pe-12",
         className,
       )}
       {...props}
@@ -201,7 +208,7 @@ export function ActionSheetSubHeader({
                 type="button"
                 variant="ghost"
                 size="lg"
-                className="relative shrink-0 gap-1 px-2 after:absolute after:-inset-1.5"
+                className={SUB_BACK_BUTTON_CLASS}
               />
             }
           >
@@ -226,7 +233,7 @@ export function ActionSheetSubHeader({
             data-action-sheet-part="sub-back"
             aria-label={backLabel}
             onClick={onBack}
-            className="relative shrink-0 gap-1 px-2 after:absolute after:-inset-1.5"
+            className={SUB_BACK_BUTTON_CLASS}
           >
             {CHEVRON_LEFT_ICON}
             <span>{backLabel}</span>
@@ -1109,6 +1116,7 @@ export function ActionSheetSubContent({
     open: subState.open,
     nested: true,
   }
+  const slots = use(ActionSheetSurfaceSlotsContext)
 
   if (subSurface === "drawer") {
     return (
@@ -1143,7 +1151,7 @@ export function ActionSheetSubContent({
                 render={render}
                 renderState={subContentState}
                 style={style}
-                className={cn("p-2", className)}
+                className={cn("p-2 pb-4", className)}
                 {...props}
               >
                 {children}
@@ -1185,6 +1193,7 @@ export function ActionSheetSubContent({
           title={resolvedTitle}
           titleId={titleId}
           backLabel={backLabel}
+          clearSheetCloseButton={slots?.showCloseButton ?? true}
           onBack={handleSheetBackClick}
           backButtonRef={attachSheetBackButtonRef}
         />
@@ -1210,8 +1219,10 @@ export function ActionSheetSubContent({
 interface ActionSheetSurfaceSlotsContextValue {
   readonly leadingSlot: HTMLDivElement | null
   readonly trailingSlot: HTMLDivElement | null
+  readonly showCloseButton: boolean
   readonly registerTitle: (id?: string) => () => void
   readonly registerLeading: () => () => void
+  readonly registerTrailing: () => () => void
 }
 
 const ActionSheetSurfaceSlotsContext =
@@ -1367,32 +1378,32 @@ export function ActionSheetSurfaceContent({
     loopFocusProp ?? menuContext?.state.loopFocus ?? true
 
   const titleRegistry = useTitleRegistry()
-  const [leadingCount, setLeadingCount] = useState(0)
+  const { count: leadingCount, register: registerLeading } =
+    useSlotRegistrationCounter()
+  const { count: trailingCount, register: registerTrailing } =
+    useSlotRegistrationCounter()
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
   const [listRuntime, setListRuntime] =
     useState<ActionSheetListPortalRuntime | null>(null)
 
-  const registerLeading = useCallback(() => {
-    setLeadingCount((count) => count + 1)
-    let released = false
-    return () => {
-      if (released) {
-        return
-      }
-      released = true
-      setLeadingCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
-
   const slotsContextValue = useMemo<ActionSheetSurfaceSlotsContextValue>(
     () => ({
       leadingSlot,
       trailingSlot,
+      showCloseButton,
       registerTitle: titleRegistry.registerTitle,
       registerLeading,
+      registerTrailing,
     }),
-    [leadingSlot, registerLeading, titleRegistry.registerTitle, trailingSlot],
+    [
+      leadingSlot,
+      registerLeading,
+      registerTrailing,
+      showCloseButton,
+      titleRegistry.registerTitle,
+      trailingSlot,
+    ],
   )
 
   const fallbackAriaLabel =
@@ -1477,7 +1488,7 @@ export function ActionSheetSurfaceContent({
               loopFocus={resolvedLoopFocus}
               onExternalPortalReady={externalPortalHandler}
               {...listAriaProps}
-              className="p-2"
+              className={cn("p-2", trailingCount === 0 && "pb-4")}
             >
               {children}
             </ActionSheetList>
@@ -1517,8 +1528,8 @@ export function ActionSheetSurfaceContent({
         {...popupAriaProps}
         {...props}
       >
-        {leadingSlotNode}
         <ActionSheetDrilldownProvider>
+          {leadingSlotNode}
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
               loopFocus={resolvedLoopFocus}
@@ -1536,8 +1547,8 @@ export function ActionSheetSurfaceContent({
               onPortalTargetChange={onPortalTargetChange}
             />
           ) : null}
+          {trailingSlotNode}
         </ActionSheetDrilldownProvider>
-        {trailingSlotNode}
       </ResponsiveSheetContentShell>
     </ActionSheetSurfaceSlotsContext>
   )
@@ -1572,11 +1583,13 @@ function useResolvedActionSheetChromeSurface(
 export interface ActionSheetHeaderProps extends ComponentProps<"div"> {
   readonly surface?: "drawer" | "sheet" | undefined
   readonly edge?: EdgeDirection | undefined
+  readonly clearSheetCloseButton?: boolean | undefined
 }
 
 export function ActionSheetHeader({
   surface: surfaceProp,
   edge: edgeProp,
+  clearSheetCloseButton: clearSheetCloseButtonProp,
   className,
   children,
   ...props
@@ -1595,12 +1608,17 @@ export function ActionSheetHeader({
     return registerLeading()
   }, [registerLeading])
 
+  const hasSheetClose =
+    surface === "sheet" &&
+    (clearSheetCloseButtonProp ?? slots?.showCloseButton ?? true)
+
   const content = (
     <ActionSheetInsideHeaderContext value={true}>
       <ResponsiveAdaptedOverlayHeader
         surface={surface}
         edge={edge}
-        className={className}
+        data-has-close={hasSheetClose ? "" : undefined}
+        className={cn(hasSheetClose && "pe-12", className)}
         {...props}
       >
         {children}
@@ -1608,11 +1626,11 @@ export function ActionSheetHeader({
     </ActionSheetInsideHeaderContext>
   )
 
-  if (slots !== null && slots.leadingSlot !== null) {
-    return createPortal(content, slots.leadingSlot)
-  }
-
-  return content
+  return renderInOptionalActionSheetSlot(
+    content,
+    slots !== null,
+    slots?.leadingSlot,
+  )
 }
 
 export interface ActionSheetTitleProps extends DrawerPrimitive.Title.Props {
@@ -1625,6 +1643,7 @@ export function ActionSheetTitle({
   edge: edgeProp,
   id: idProp,
   className,
+  ref,
   ...props
 }: ActionSheetTitleProps) {
   const { surface, edge } = useResolvedActionSheetChromeSurface(
@@ -1635,9 +1654,13 @@ export function ActionSheetTitle({
   const insideHeader = use(ActionSheetInsideHeaderContext)
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
+  const localRef = useRef<HTMLHeadingElement | null>(null)
+  const mergedRef = useMergedRefs<HTMLHeadingElement>(localRef, ref)
 
   const registerTitle = slots?.registerTitle
   const registerLeading = slots?.registerLeading
+  const needsSlotPortal = !insideHeader && slots !== null
+  const canRender = !needsSlotPortal || slots.leadingSlot !== null
 
   useIsomorphicLayoutEffect(() => {
     if (registerTitle === undefined) {
@@ -1653,8 +1676,17 @@ export function ActionSheetTitle({
     return registerLeading()
   }, [insideHeader, registerLeading])
 
+  useWarnStandaloneActionSheetChrome(
+    "ActionSheetTitle",
+    insideHeader,
+    canRender,
+    localRef,
+    className,
+  )
+
   const content = (
     <ResponsiveAdaptedOverlayTitle
+      ref={mergedRef}
       surface={surface}
       edge={edge}
       id={resolvedId}
@@ -1663,11 +1695,11 @@ export function ActionSheetTitle({
     />
   )
 
-  if (!insideHeader && slots !== null && slots.leadingSlot !== null) {
-    return createPortal(content, slots.leadingSlot)
-  }
-
-  return content
+  return renderInOptionalActionSheetSlot(
+    content,
+    needsSlotPortal,
+    slots?.leadingSlot,
+  )
 }
 
 export interface ActionSheetDescriptionProps
@@ -1680,6 +1712,7 @@ export function ActionSheetDescription({
   surface: surfaceProp,
   edge: edgeProp,
   className,
+  ref,
   ...props
 }: ActionSheetDescriptionProps) {
   const { surface, edge } = useResolvedActionSheetChromeSurface(
@@ -1688,7 +1721,11 @@ export function ActionSheetDescription({
   )
   const slots = use(ActionSheetSurfaceSlotsContext)
   const insideHeader = use(ActionSheetInsideHeaderContext)
+  const localRef = useRef<HTMLParagraphElement | null>(null)
+  const mergedRef = useMergedRefs<HTMLParagraphElement>(localRef, ref)
   const registerLeading = slots?.registerLeading
+  const needsSlotPortal = !insideHeader && slots !== null
+  const canRender = !needsSlotPortal || slots.leadingSlot !== null
 
   useIsomorphicLayoutEffect(() => {
     if (insideHeader || registerLeading === undefined) {
@@ -1697,8 +1734,17 @@ export function ActionSheetDescription({
     return registerLeading()
   }, [insideHeader, registerLeading])
 
+  useWarnStandaloneActionSheetChrome(
+    "ActionSheetDescription",
+    insideHeader,
+    canRender,
+    localRef,
+    className,
+  )
+
   const content = (
     <ResponsiveAdaptedOverlayDescription
+      ref={mergedRef}
       surface={surface}
       edge={edge}
       className={className}
@@ -1706,11 +1752,11 @@ export function ActionSheetDescription({
     />
   )
 
-  if (!insideHeader && slots !== null && slots.leadingSlot !== null) {
-    return createPortal(content, slots.leadingSlot)
-  }
-
-  return content
+  return renderInOptionalActionSheetSlot(
+    content,
+    needsSlotPortal,
+    slots?.leadingSlot,
+  )
 }
 
 export interface ActionSheetFooterProps extends ComponentProps<"div"> {
@@ -1730,6 +1776,14 @@ export function ActionSheetFooter({
     edgeProp,
   )
   const slots = use(ActionSheetSurfaceSlotsContext)
+  const registerTrailing = slots?.registerTrailing
+
+  useIsomorphicLayoutEffect(() => {
+    if (registerTrailing === undefined) {
+      return
+    }
+    return registerTrailing()
+  }, [registerTrailing])
 
   const content = (
     <ActionSheetInsideFooterContext value={true}>
@@ -1744,11 +1798,11 @@ export function ActionSheetFooter({
     </ActionSheetInsideFooterContext>
   )
 
-  if (slots !== null && slots.trailingSlot !== null) {
-    return createPortal(content, slots.trailingSlot)
-  }
-
-  return content
+  return renderInOptionalActionSheetSlot(
+    content,
+    slots !== null,
+    slots?.trailingSlot,
+  )
 }
 
 export type ActionSheetCloseProps = Omit<

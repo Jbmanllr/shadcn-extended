@@ -1516,4 +1516,207 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
   })
+
+  it("hides root Sheet header/footer on Drilldown, aligns SubHeader with SheetClose, clears SheetClose, and suppresses nested list p-2", async () => {
+    await page.viewport(680, 844)
+
+    // 1. Drilldown Sheet: root header clearance, hidden root header/footer on depth 1 & 2, SubHeader alignment, Escape unwind, zero nested p-2
+    const drillView = await render(
+      <main>
+        <ResponsiveNavigationMenuDrilldown
+          aria-label="Catalog"
+          responsive={THREE_WAY}
+        >
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Drilldown
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel>
+            <ResponsiveNavigationMenuHeader data-testid="nav-root-header">
+              <ResponsiveNavigationMenuTitle data-testid="nav-root-title">
+                Workspace Navigation Catalog With A Long Heading That Clears
+                Close
+              </ResponsiveNavigationMenuTitle>
+              <ResponsiveNavigationMenuDescription>
+                Multi-level navigation sections.
+              </ResponsiveNavigationMenuDescription>
+            </ResponsiveNavigationMenuHeader>
+            <ResponsiveNavigationMenuList data-testid="nav-top-drill-list">
+              <ResponsiveNavigationMenuItem value="resources">
+                <ResponsiveNavigationMenuTrigger>
+                  Resources
+                </ResponsiveNavigationMenuTrigger>
+                <ResponsiveNavigationMenuContent>
+                  <ResponsiveNavigationMenuLink
+                    href="#docs"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Documentation
+                  </ResponsiveNavigationMenuLink>
+                  <ResponsiveNavigationMenuDrilldown aria-label="Component guides">
+                    <ResponsiveNavigationMenuList data-testid="nav-nested-drill-list">
+                      <ResponsiveNavigationMenuItem value="components">
+                        <ResponsiveNavigationMenuTrigger>
+                          Components
+                        </ResponsiveNavigationMenuTrigger>
+                        <ResponsiveNavigationMenuContent>
+                          <ResponsiveNavigationMenuLink
+                            href="#overlays"
+                            onClick={(e) => e.preventDefault()}
+                          >
+                            Overlays
+                          </ResponsiveNavigationMenuLink>
+                        </ResponsiveNavigationMenuContent>
+                      </ResponsiveNavigationMenuItem>
+                    </ResponsiveNavigationMenuList>
+                  </ResponsiveNavigationMenuDrilldown>
+                </ResponsiveNavigationMenuContent>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuFooter data-testid="nav-root-footer">
+              <Button variant="secondary" size="sm">
+                Contact Sales
+              </Button>
+            </ResponsiveNavigationMenuFooter>
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenuDrilldown>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Drilldown" }).click()
+      const sheetContent = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-content"]',
+      )!
+      await waitForSettled(sheetContent)
+
+      const closeBtn = page.getByRole("button", { name: "Close" }).element()
+      const rootHeader = page.getByTestId("nav-root-header").element()
+      const rootTitle = page.getByTestId("nav-root-title").element()
+      const rootFooter = page.getByTestId("nav-root-footer").element()
+      const topDrillList = page.getByTestId("nav-top-drill-list").element()
+
+      expect(parseFloat(getComputedStyle(topDrillList).paddingLeft)).toBe(8)
+      expect(rootTitle.getBoundingClientRect().right).toBeLessThanOrEqual(
+        closeBtn.getBoundingClientRect().left - 8,
+      )
+
+      // Depth 1: Resources -> root header/footer hidden, SubHeader at top aligned with SheetClose, nested list has 0px padding
+      await page.getByRole("button", { name: "Resources" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Documentation" }))
+        .toBeVisible()
+      const depth1Panel = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-navigation-menu-drilldown-panel"][data-state="active"]',
+      )!
+      await waitForSettled(depth1Panel)
+
+      expect(rootHeader.getBoundingClientRect().height).toBe(0)
+      expect(rootFooter.getBoundingClientRect().height).toBe(0)
+
+      const subHeader1 = depth1Panel.querySelector<HTMLElement>(
+        '[data-slot="action-sheet-sub-header"]',
+      )!
+      const subHeader1Rect = subHeader1.getBoundingClientRect()
+      const closeRect = closeBtn.getBoundingClientRect()
+      expect(
+        Math.abs(subHeader1Rect.top - sheetContent.getBoundingClientRect().top),
+      ).toBeLessThanOrEqual(1)
+      expect(
+        Math.abs(
+          subHeader1Rect.top +
+            subHeader1Rect.height / 2 -
+            (closeRect.top + closeRect.height / 2),
+        ),
+      ).toBeLessThanOrEqual(2)
+
+      const nestedDrillList = page
+        .getByTestId("nav-nested-drill-list")
+        .element()
+      expect(parseFloat(getComputedStyle(nestedDrillList).paddingLeft)).toBe(0)
+      expect(parseFloat(getComputedStyle(nestedDrillList).paddingRight)).toBe(0)
+
+      // Depth 2: Resources -> Components
+      await page.getByRole("button", { name: "Components" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Overlays" }))
+        .toBeVisible()
+      expect(rootHeader.getBoundingClientRect().height).toBe(0)
+      expect(rootFooter.getBoundingClientRect().height).toBe(0)
+
+      // Escape unwinds 1 level at a time: depth 2 -> depth 1 -> depth 0
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("link", { name: "Documentation" }))
+        .toBeVisible()
+      expect(rootHeader.getBoundingClientRect().height).toBe(0)
+
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .element(page.getByRole("button", { name: "Resources" }))
+        .toBeVisible()
+      expect(rootHeader.getBoundingClientRect().height).toBeGreaterThan(0)
+      expect(rootFooter.getBoundingClientRect().height).toBeGreaterThan(0)
+    } finally {
+      await drillView.unmount()
+    }
+
+    // 2. Accordion Sheet: nested ResponsiveNavigationMenuList suppresses duplicate p-2
+    const accView = await render(
+      <main>
+        <ResponsiveNavigationMenu aria-label="Workspace" responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Accordion
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel>
+            <ResponsiveNavigationMenuList data-testid="nav-top-acc-list">
+              <ResponsiveNavigationMenuItem value="products">
+                <ResponsiveNavigationMenuTrigger>
+                  Products
+                </ResponsiveNavigationMenuTrigger>
+                <ResponsiveNavigationMenuContent>
+                  <ResponsiveNavigationMenu aria-label="Platform tools">
+                    <ResponsiveNavigationMenuList data-testid="nav-nested-acc-list">
+                      <ResponsiveNavigationMenuItem value="sdk">
+                        <ResponsiveNavigationMenuTrigger>
+                          Developer SDKs
+                        </ResponsiveNavigationMenuTrigger>
+                        <ResponsiveNavigationMenuContent>
+                          <ResponsiveNavigationMenuLink
+                            href="#react"
+                            onClick={(e) => e.preventDefault()}
+                          >
+                            React SDK
+                          </ResponsiveNavigationMenuLink>
+                        </ResponsiveNavigationMenuContent>
+                      </ResponsiveNavigationMenuItem>
+                    </ResponsiveNavigationMenuList>
+                  </ResponsiveNavigationMenu>
+                </ResponsiveNavigationMenuContent>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Open Accordion" }).click()
+      await page.getByRole("button", { name: "Products" }).click()
+      await expect
+        .element(page.getByRole("button", { name: "Developer SDKs" }))
+        .toBeVisible()
+
+      const topAccList = page.getByTestId("nav-top-acc-list").element()
+      const nestedAccList = page.getByTestId("nav-nested-acc-list").element()
+      expect(parseFloat(getComputedStyle(topAccList).paddingLeft)).toBe(8)
+      expect(parseFloat(getComputedStyle(nestedAccList).paddingLeft)).toBe(0)
+      expect(parseFloat(getComputedStyle(nestedAccList).paddingRight)).toBe(0)
+    } finally {
+      await accView.unmount()
+    }
+  })
 })

@@ -120,7 +120,7 @@ const HUB_FACET_TRIGGER_ROW_CLASS =
   "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent/80"
 
 const HUB_FACET_HEADER_ACTION_CLASS =
-  "relative shrink-0 px-2.5 after:absolute after:-inset-1.5"
+  "relative shrink-0 px-2.5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
 
 export interface ResponsiveFiltersInternalContextValue {
   readonly countMode: CountActiveFiltersOptions["mode"]

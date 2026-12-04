@@ -136,7 +136,7 @@ const PANEL_CLOSE_BUTTON_RENDER = (
   <Button
     variant="ghost"
     size="icon-sm"
-    className="absolute top-3 right-3 pointer-coarse:after:absolute pointer-coarse:after:-inset-2"
+    className="absolute top-3 right-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
   />
 )
 
@@ -619,7 +619,7 @@ function ResponsiveInspectorContent({
           {resolvedShowClose ? (
             <ResponsiveOverlayCloseButton
               surface="drawer"
-              className="group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:-inset-2"
+              className="group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
             />
           ) : null}
         </ResponsiveDrawerContentShell>
