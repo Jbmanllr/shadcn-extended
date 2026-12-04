@@ -532,12 +532,13 @@
       "registryDependencies": [
         "button",
         "calendar",
-        "Jbmanllr/shadcn-extended/responsive-overlay",
-        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/selection-commit",
-        "Jbmanllr/shadcn-extended/use-responsive-surface",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-picker-shell",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/selection-commit"
       ],
       "files": [
         {
@@ -732,6 +733,66 @@
       "meta": {
         "base": "base",
         "tier": 3
+      }
+    },
+    {
+      "name": "picker-shell",
+      "type": "registry:ui",
+      "title": "Picker Shell Foundation",
+      "description": "Internal containerless picker shell owning SelectionCommit, open-change bridging, opt-in aria-live announcements, unmodified host Popover and inline Panel with four inline guards, PickerValue, PickerPresets/PickerPreset, PickerFooter, and opt-in PickerFormField.",
+      "dependencies": [
+        "@base-ui/react",
+        "cn"
+      ],
+      "registryDependencies": [
+        "button",
+        "popover",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/selection-commit"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
+          "type": "registry:ui",
+          "target": "@ui/picker-shell.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "picker-tabs",
+      "type": "registry:ui",
+      "title": "Picker Tabs Foundation",
+      "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on Drawer and Sheet, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "tabs"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/shared/picker-tabs.tsx",
+          "type": "registry:ui",
+          "target": "@ui/picker-tabs.tsx"
+        }
+      ],
+      "categories": [
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared tabbed-picker foundation wrapping unmodified host `Tabs` primitives strictly for tabbed pickers.",
+      "meta": {
+        "base": "base",
+        "tier": 2
       }
     },
     {
@@ -1485,6 +1546,40 @@
       }
     },
     {
+      "name": "responsive-picker-shell",
+      "type": "registry:ui",
+      "title": "Responsive Picker Shell Foundation",
+      "description": "Internal 3-Surface responsive picker shell composing PickerShell inside ResponsivePopover, ResponsivePickerFrame, and useTouchSafeInitialFocus with zero extra wrapper DOM elements inside ResponsivePickerFrame.",
+      "dependencies": [
+        "cn"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/picker-shell",
+        "Jbmanllr/shadcn-extended/react-utils",
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/responsive-picker-frame",
+        "Jbmanllr/shadcn-extended/responsive-popover",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/shared/responsive-picker-shell.tsx",
+          "type": "registry:ui",
+          "target": "@ui/responsive-picker-shell.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "overlay",
+        "picker"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared 3-Surface responsive picker shell composing `PickerShell`, `ResponsivePopover`, and `ResponsivePickerFrame`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "responsive-popover",
       "type": "registry:ui",
       "title": "Responsive Popover",
@@ -1631,6 +1726,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
         "Jbmanllr/shadcn-extended/selection-commit-core"
       ],

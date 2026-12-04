@@ -37,8 +37,21 @@ export interface SelectionCommitState<T = unknown> {
   readonly canReset: boolean
 }
 
+export interface SelectionCommitSelectOptions {
+  readonly close?: boolean | undefined
+}
+
+export interface PendingInputController {
+  readonly flushPendingInput: () => boolean
+  readonly discardPendingInput: () => void
+  readonly hasDirtyPendingInput?: (() => boolean) | undefined
+}
+
 export interface SelectionCommitActions<T = unknown> {
-  readonly select: (next: T | ((prev: T) => T)) => void
+  readonly select: (
+    next: T | ((prev: T) => T),
+    options?: SelectionCommitSelectOptions,
+  ) => void
   readonly commit: () => boolean
   readonly clear: () => void
   readonly reset: () => void

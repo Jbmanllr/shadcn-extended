@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
@@ -8,7 +10,10 @@ import {
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  INTERNAL_UI_ITEMS,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 
 describe(
   "capability-isolation transitive dependency rules",
@@ -1095,6 +1100,68 @@ describe(
           `Expected datetime-helpers isolation error for "${forbidden}"`,
         ).toBe(true)
       }
+    })
+
+    it("registers picker-shell, responsive-picker-shell, and picker-tabs in INTERNAL_UI_ITEMS with strict isolation and zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("picker-tabs")).toBe(true)
+
+      const invariantsSource = fs.readFileSync(
+        path.join(ROOT_DIR, "scripts", "check-registry-invariants.mjs"),
+        "utf8",
+      )
+      const allowlistMatch = invariantsSource.match(
+        /const SHARED_INTERNAL_UI_ALLOWLIST = new Set\(\[([\s\S]*?)\]\)/,
+      )
+      expect(allowlistMatch).not.toBeNull()
+      const entries = [
+        ...(allowlistMatch?.[1].matchAll(/"([^"]+)"/g) ?? []),
+      ].map((m) => m[1])
+      expect(entries).toEqual(["responsive-menu-parts", "faceted-filter-core"])
+
+      const pickerShellGraph = resolveTransitiveRegistryGraph(
+        "picker-shell",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerShellGraph.found).toBe(true)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "calendar",
+        "responsive-overlay",
+        "responsive-popover",
+        "responsive-picker-frame",
+      ]) {
+        expect(pickerShellGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const pickerTabsGraph = resolveTransitiveRegistryGraph(
+        "picker-tabs",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerTabsGraph.found).toBe(true)
+      expect(Array.from(pickerTabsGraph.registryDependencies)).toEqual(["tabs"])
+
+      const responsivePickerShellGraph = resolveTransitiveRegistryGraph(
+        "responsive-picker-shell",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsivePickerShellGraph.found).toBe(true)
+      expect(
+        responsivePickerShellGraph.registryDependencies.has("picker-shell"),
+      ).toBe(true)
+      expect(responsivePickerShellGraph.registryDependencies.has("tabs")).toBe(
+        false,
+      )
+      expect(
+        responsivePickerShellGraph.registryDependencies.has("calendar"),
+      ).toBe(false)
     })
   },
 )

@@ -451,4 +451,268 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(vetoedDetails.isCanceled).toBe(true)
     expect(onAfterOpenChange).not.toHaveBeenCalled()
   })
+
+  it("evaluates actions.select(next, { close }) strictly after isDraftValid in immediate mode without affecting 1-arg callers", () => {
+    const onValueChange = vi.fn()
+    const requestClose = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: null,
+        emptyValue: null,
+        onValueChange,
+        surface: "popover",
+        defaultCommitMode: IMMEDIATE_COMMIT_DEFAULTS,
+        closeOnImmediateSelect: true,
+        isDraftValid: (draft) => draft !== "invalid",
+        requestClose,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+    expect(captured).not.toBeNull()
+
+    // Invalid draft with explicit { close: true } must NOT commit or close.
+    captured!.actions.select("invalid", { close: true })
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(requestClose).not.toHaveBeenCalled()
+
+    // Valid draft with explicit { close: false } commits without closing.
+    captured!.actions.select("09:00", { close: false })
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("09:00")
+    expect(requestClose).not.toHaveBeenCalled()
+
+    // Valid draft with 1-arg call inherits closeOnImmediateSelect: true.
+    captured!.actions.select("10:00")
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(onValueChange).toHaveBeenLastCalledWith("10:00")
+    expect(requestClose).toHaveBeenCalledTimes(1)
+
+    // Valid draft with explicit { close: true } commits and closes.
+    captured!.actions.select("11:00", { close: true })
+    expect(onValueChange).toHaveBeenCalledTimes(3)
+    expect(onValueChange).toHaveBeenLastCalledWith("11:00")
+    expect(requestClose).toHaveBeenCalledTimes(2)
+  })
+
+  it("registers N PendingInputController handles on UseSelectionCommitResult only, preserving exact Object.keys(commit.meta)", () => {
+    const onValueChange = vi.fn()
+    const requestClose = vi.fn()
+    const onCancel = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        onValueChange,
+        surface: "drawer",
+        edge: "bottom",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+        dismissPolicy: "prevent",
+        requestClose,
+        onCancel,
+        onDirtyDismissAttempt,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+    expect(captured).not.toBeNull()
+    expect(Object.keys(captured!.meta)).toEqual(["activeSurface", "edge"])
+
+    const callOrder: string[] = []
+    let input1Valid = false
+    let input1Dirty = true
+    const discard1 = vi.fn(() => {
+      input1Dirty = false
+      callOrder.push("discard-1")
+    })
+    const flush1 = vi.fn(() => {
+      callOrder.push("flush-1")
+      if (!input1Valid) {
+        return false
+      }
+      captured!.actions.select("14:30", { close: false })
+      input1Dirty = false
+      return true
+    })
+
+    const discard2 = vi.fn(() => {
+      callOrder.push("discard-2")
+    })
+    const flush2 = vi.fn(() => {
+      callOrder.push("flush-2")
+      return true
+    })
+
+    const unregister1 = captured!.registerPendingInput({
+      flushPendingInput: flush1,
+      discardPendingInput: discard1,
+      hasDirtyPendingInput: () => input1Dirty,
+    })
+    const unregister2 = captured!.registerPendingInput({
+      flushPendingInput: flush2,
+      discardPendingInput: discard2,
+      hasDirtyPendingInput: () => false,
+    })
+
+    // Exact meta keys stay untouched after registration.
+    expect(Object.keys(captured!.meta)).toEqual(["activeSurface", "edge"])
+    expect(captured!.hasRegisteredPendingInputs()).toBe(true)
+    expect(captured!.hasDirtyPendingInputs()).toBe(true)
+
+    // dismissPolicy="prevent" blocks outside-press when any registered input reports dirty, even before draft changes.
+    const makeDetails = (reason: string) => {
+      const details = {
+        reason,
+        isCanceled: false,
+        cancel() {
+          details.isCanceled = true
+        },
+      }
+      return details
+    }
+    const preventDetails = makeDetails("outside-press")
+    const consumerOnOpenChange = vi.fn()
+    captured!.handleOpenChange(false, preventDetails, consumerOnOpenChange)
+    expect(preventDetails.isCanceled).toBe(true)
+    expect(onDirtyDismissAttempt).toHaveBeenCalledWith(preventDetails)
+    expect(consumerOnOpenChange).not.toHaveBeenCalled()
+    expect(discard1).not.toHaveBeenCalled()
+
+    // commit() calls flushPendingInput() before reading draft snapshot and aborts on false.
+    expect(captured!.actions.commit()).toBe(false)
+    expect(flush1).toHaveBeenCalledTimes(1)
+    expect(flush2).toHaveBeenCalledTimes(1)
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(requestClose).not.toHaveBeenCalled()
+
+    // When all inputs flush validly, commit() reads the flushed draft and commits + closes.
+    input1Valid = true
+    expect(captured!.actions.commit()).toBe(true)
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith("14:30")
+    expect(requestClose).toHaveBeenCalledTimes(1)
+
+    // discard() and setCommittedValue() invoke discardPendingInput() across all registered inputs.
+    captured!.actions.discard()
+    expect(discard1).toHaveBeenCalledTimes(1)
+    expect(discard2).toHaveBeenCalledTimes(1)
+
+    captured!.setCommittedValue("08:00")
+    expect(discard1).toHaveBeenCalledTimes(2)
+    expect(discard2).toHaveBeenCalledTimes(2)
+
+    // Consumer onOpenChange veto prevents discarding draft or pending inputs.
+    captured!.actions.select("16:00", { close: false })
+    const vetoDetails = makeDetails("trigger-press")
+    captured!.handleOpenChange(false, vetoDetails, (_open, details) => {
+      details.cancel()
+    })
+    expect(vetoDetails.isCanceled).toBe(true)
+    expect(discard1).toHaveBeenCalledTimes(2)
+    expect(onCancel).not.toHaveBeenCalled()
+
+    // Unvetoed close discards draft + pending inputs and notifies onCancel.
+    const allowDetails = makeDetails("trigger-press")
+    captured!.handleOpenChange(false, allowDetails, () => {})
+    expect(allowDetails.isCanceled).toBe(false)
+    expect(discard1).toHaveBeenCalledTimes(3)
+    expect(discard2).toHaveBeenCalledTimes(3)
+    expect(onCancel).toHaveBeenCalledWith("16:00", allowDetails)
+
+    unregister1()
+    unregister2()
+    expect(captured!.hasRegisteredPendingInputs()).toBe(false)
+  })
+
+  it("scopes data-time-picker-discard-input strictly to active input registrations and respects dismissPolicy=commit post-veto ordering", () => {
+    const noGuardHtml = renderToString(
+      <SelectionCommitProvider value={createContext("staged")}>
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+    expect(noGuardHtml).not.toContain("data-time-picker-discard-input")
+
+    const guardedHtml = renderToString(
+      <SelectionCommitProvider
+        value={createContext("staged")}
+        inputGuard={{
+          hasRegisteredPendingInputs: () => true,
+          hasPendingInputRegistrations: true,
+        }}
+      >
+        <SelectionCommitFooter>
+          <SelectionCommitClear />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
+      </SelectionCommitProvider>,
+    )
+    // Clear, Reset, and Cancel receive data-time-picker-discard-input; Apply does not.
+    expect(
+      guardedHtml.match(/data-time-picker-discard-input=""/g),
+    ).toHaveLength(3)
+
+    // dismissPolicy="commit" checks !details.isCanceled BEFORE flushing pending inputs
+    const onValueChange = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function CommitProbe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        onValueChange,
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+        dismissPolicy: "commit",
+      })
+      return null
+    }
+
+    renderToString(<CommitProbe />)
+    const flushSpy = vi.fn(() => {
+      captured!.actions.select("15:00", { close: false })
+      return true
+    })
+    captured!.registerPendingInput({
+      flushPendingInput: flushSpy,
+      discardPendingInput: vi.fn(),
+    })
+
+    const vetoDetails = {
+      reason: "outside-press",
+      isCanceled: false,
+      cancel() {
+        this.isCanceled = true
+      },
+    }
+    captured!.handleOpenChange(false, vetoDetails, (_open, details) => {
+      details.cancel()
+    })
+    expect(flushSpy).not.toHaveBeenCalled()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    const allowDetails = {
+      reason: "outside-press",
+      isCanceled: false,
+      cancel() {
+        this.isCanceled = true
+      },
+    }
+    captured!.handleOpenChange(false, allowDetails, () => {})
+    expect(flushSpy).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenCalledWith("15:00")
+  })
 })

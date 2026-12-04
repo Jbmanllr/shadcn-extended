@@ -161,9 +161,45 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     allowedTransitiveRegistryDeps: [
       "button",
       "input-capability-context",
+      "react-utils",
       "responsive-engine",
       "selection-commit-core",
     ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "picker-shell": {
+    allowedTransitiveRegistryDeps: [
+      "button",
+      "popover",
+      "input-capability-context",
+      "react-utils",
+      "responsive-engine",
+      "selection-commit",
+      "selection-commit-core",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "responsive-picker-shell": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+      "tabs",
+      "calendar",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "picker-tabs": {
+    allowedTransitiveRegistryDeps: ["tabs"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,

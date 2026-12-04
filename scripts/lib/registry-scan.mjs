@@ -21,6 +21,9 @@ export const INTERNAL_UI_ITEMS = new Set([
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
+  "picker-shell",
+  "responsive-picker-shell",
+  "picker-tabs",
   "date-picker-base",
 ])
 
