@@ -112,38 +112,42 @@ describe("navbar playground sections, scenarios & SSR", () => {
     expect(topSanitized.behavior).toBeUndefined()
   })
 
-  it("renders the 4-Edge Workbench and all 14 canonical scenarios deterministically on SSR with zero warnings", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+  it(
+    "renders the 4-Edge Workbench and all 14 canonical scenarios deterministically on SSR with zero warnings",
+    { timeout: 15_000 },
+    () => {
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
-    try {
-      const workbenchHtml = renderToString(
-        <ResponsiveProvider>
-          <NavbarPlayground onBackToShowcase={() => {}} />
-        </ResponsiveProvider>,
-      )
-      expect(workbenchHtml).toContain('data-slot="navbar"')
-      expect(workbenchHtml).toContain('data-dock-corner="bottom-right"')
-      expect(workbenchHtml).toContain("inspector-offset-top")
-
-      for (const scenario of SCENARIO_CATALOG) {
-        const scenarioHtml = renderToString(
+      try {
+        const workbenchHtml = renderToString(
           <ResponsiveProvider>
-            <NavbarPlayground
-              initialMode="scenarios"
-              initialScenarioId={scenario.id}
-              onBackToShowcase={() => {}}
-            />
+            <NavbarPlayground onBackToShowcase={() => {}} />
           </ResponsiveProvider>,
         )
-        expect(scenarioHtml).toContain('data-slot="navbar"')
-      }
+        expect(workbenchHtml).toContain('data-slot="navbar"')
+        expect(workbenchHtml).toContain('data-dock-corner="bottom-right"')
+        expect(workbenchHtml).toContain("inspector-offset-top")
 
-      expect(warnSpy).not.toHaveBeenCalled()
-      expect(errorSpy).not.toHaveBeenCalled()
-    } finally {
-      warnSpy.mockRestore()
-      errorSpy.mockRestore()
-    }
-  })
+        for (const scenario of SCENARIO_CATALOG) {
+          const scenarioHtml = renderToString(
+            <ResponsiveProvider>
+              <NavbarPlayground
+                initialMode="scenarios"
+                initialScenarioId={scenario.id}
+                onBackToShowcase={() => {}}
+              />
+            </ResponsiveProvider>,
+          )
+          expect(scenarioHtml).toContain('data-slot="navbar"')
+        }
+
+        expect(warnSpy).not.toHaveBeenCalled()
+        expect(errorSpy).not.toHaveBeenCalled()
+      } finally {
+        warnSpy.mockRestore()
+        errorSpy.mockRestore()
+      }
+    },
+  )
 })

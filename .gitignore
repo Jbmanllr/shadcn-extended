@@ -25,6 +25,7 @@ npm-debug.log*
 # typescript
 *.tsbuildinfo
 .prettiercache
+.eslintcache
 
 # local scratch
 .scratch/

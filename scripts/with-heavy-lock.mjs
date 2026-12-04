@@ -117,6 +117,18 @@ function isCiEnvironment(env = process.env) {
   return env.CI === "true" || env.CI === "1"
 }
 
+function formatHighHostLoadAdvisory(
+  loadAvg1m = os.loadavg()[0] ?? 0,
+  cpuCount = os.cpus().length,
+) {
+  const safeCpuCount = Math.max(1, cpuCount)
+  if (!Number.isFinite(loadAvg1m) || loadAvg1m <= safeCpuCount * 2) {
+    return null
+  }
+  const coreLabel = safeCpuCount === 1 ? "core" : "cores"
+  return `[with-heavy-lock] High host load (${loadAvg1m.toFixed(2)} on ${safeCpuCount} ${coreLabel}); timings may be elevated.`
+}
+
 function resolveRepoIdentity(cwd = process.cwd()) {
   try {
     const gitCommonDir = execFileSync(
@@ -491,6 +503,11 @@ async function main() {
           ? signalExitCode(terminatingSignal)
           : 1
         return
+      }
+
+      const loadAdvisory = formatHighHostLoadAdvisory()
+      if (loadAdvisory) {
+        console.error(loadAdvisory)
       }
     }
 

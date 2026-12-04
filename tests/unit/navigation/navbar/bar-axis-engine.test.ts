@@ -145,7 +145,10 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     })
   })
 
-  it("compiles all 4 edges x 6 presets with silent preset coercions and zero dev warnings", () => {
+  it("compiles all 4 edges x 6 presets with silent preset coercions and zero dev warnings", async () => {
+    vi.resetModules()
+    const { compileBarTable: compileBarTableFresh } =
+      await import("@/lib/bar-axis-engine")
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const edges: readonly EdgeDirection[] = ["top", "bottom", "left", "right"]
     const presets: readonly BarPreset[] = [
@@ -159,7 +162,7 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
 
     for (const edge of edges) {
       for (const preset of presets) {
-        const compiled = compileBarTable({ edge, preset })
+        const compiled = compileBarTableFresh({ edge, preset })
         const tier = compiled.table.base
         expect(tier.edge).toBe(edge)
         expect(tier.preset).toBe(preset)
@@ -186,117 +189,128 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it("emits deduplicated dev warnings on explicit contradictory props and normalizes safely", () => {
+  it("emits deduplicated dev warnings on explicit contradictory props and normalizes safely", async () => {
+    // Isolate module-level `warnedInvalidBarConfigs` state under Vitest `isolate: false`
+    // without adding test-only reset hooks to shipped registry modules.
+    vi.resetModules()
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    const bottomInline = compileBarTable({
-      edge: "bottom",
-      flow: "inline" as never,
-      behavior: "static" as never,
-      chrome: "contained" as never,
-    })
-    expect(bottomInline.table.base.flow).toBe("overlay")
-    expect(bottomInline.table.base.behavior).toBe("pinned")
-    expect(bottomInline.table.base.atTop.chrome).toBe("full")
-    expect(warnSpy).toHaveBeenCalledTimes(3)
+    try {
+      const { compileBarTable: compileBarTableFresh } =
+        await import("@/lib/bar-axis-engine")
 
-    // Repeat identical invalid config -> deduplicated (no extra warnings)
-    compileBarTable(
-      {
+      const bottomInline = compileBarTableFresh({
         edge: "bottom",
         flow: "inline" as never,
         behavior: "static" as never,
         chrome: "contained" as never,
-      },
-      { ...responsiveConfig },
-    )
-    expect(warnSpy).toHaveBeenCalledTimes(3)
+      })
+      expect(bottomInline.table.base.flow).toBe("overlay")
+      expect(bottomInline.table.base.behavior).toBe("pinned")
+      expect(bottomInline.table.base.atTop.chrome).toBe("full")
+      expect(warnSpy).toHaveBeenCalledTimes(3)
 
-    // Left inline + explicit retractable -> normalized to pinned with warning
-    const leftInlineRetract = compileBarTable({
-      edge: "left",
-      flow: "inline",
-      behavior: "retractable" as never,
-    })
-    expect(leftInlineRetract.table.base.behavior).toBe("pinned")
-    expect(warnSpy).toHaveBeenCalledTimes(4)
+      // Repeat identical invalid config -> deduplicated (no extra warnings)
+      compileBarTableFresh(
+        {
+          edge: "bottom",
+          flow: "inline" as never,
+          behavior: "static" as never,
+          chrome: "contained" as never,
+        },
+        { ...responsiveConfig },
+      )
+      expect(warnSpy).toHaveBeenCalledTimes(3)
 
-    // Left overlay + explicit retractable -> valid, no warning
-    const leftOverlayRetract = compileBarTable({
-      edge: "left",
-      flow: "overlay",
-      behavior: "retractable",
-    })
-    expect(leftOverlayRetract.table.base.behavior).toBe("retractable")
-    expect(warnSpy).toHaveBeenCalledTimes(4)
+      // Left inline + explicit retractable -> normalized to pinned with warning
+      const leftInlineRetract = compileBarTableFresh({
+        edge: "left",
+        flow: "inline",
+        behavior: "retractable" as never,
+      })
+      expect(leftInlineRetract.table.base.behavior).toBe("pinned")
+      expect(warnSpy).toHaveBeenCalledTimes(4)
 
-    // Top + explicit minimizable / visibility="minimized" -> normalized with warnings
-    const topMinimizable = compileBarTable({
-      edge: "top",
-      behavior: "minimizable" as never,
-      visibility: "minimized" as never,
-    })
-    expect(topMinimizable.table.base.behavior).toBe("pinned")
-    expect(topMinimizable.table.base.atTop.visibility).toBe("visible")
-    expect(warnSpy).toHaveBeenCalledTimes(6)
+      // Left overlay + explicit retractable -> valid, no warning
+      const leftOverlayRetract = compileBarTableFresh({
+        edge: "left",
+        flow: "overlay",
+        behavior: "retractable",
+      })
+      expect(leftOverlayRetract.table.base.behavior).toBe("retractable")
+      expect(warnSpy).toHaveBeenCalledTimes(4)
 
-    // Left inline + explicit visibility="retracted" -> normalized to "visible"
-    const leftInlineVisRetract = compileBarTable({
-      edge: "left",
-      flow: "inline",
-      visibility: "retracted",
-    })
-    expect(leftInlineVisRetract.table.base.atTop.visibility).toBe("visible")
-    expect(warnSpy).toHaveBeenCalledTimes(7)
+      // Top + explicit minimizable / visibility="minimized" -> normalized with warnings
+      const topMinimizable = compileBarTableFresh({
+        edge: "top",
+        behavior: "minimizable" as never,
+        visibility: "minimized" as never,
+      })
+      expect(topMinimizable.table.base.behavior).toBe("pinned")
+      expect(topMinimizable.table.base.atTop.visibility).toBe("visible")
+      expect(warnSpy).toHaveBeenCalledTimes(6)
 
-    // Toggleable + explicit flow="inline" -> normalized to "overlay"
-    const toggleInline = compileBarTable({
-      edge: "top",
-      behavior: "toggleable",
-      flow: "inline" as never,
-    })
-    expect(toggleInline.table.base.flow).toBe("overlay")
-    expect(warnSpy).toHaveBeenCalledTimes(8)
+      // Left inline + explicit visibility="retracted" -> normalized to "visible"
+      const leftInlineVisRetract = compileBarTableFresh({
+        edge: "left",
+        flow: "inline",
+        visibility: "retracted",
+      })
+      expect(leftInlineVisRetract.table.base.atTop.visibility).toBe("visible")
+      expect(warnSpy).toHaveBeenCalledTimes(7)
 
-    // Full chrome + explicit edgeOffset="md" -> clamped to "none"
-    const fullOffset = compileBarTable({
-      edge: "top",
-      chrome: "full",
-      edgeOffset: "md",
-    })
-    expect(fullOffset.table.base.atTop.edgeOffset).toBe("none")
-    expect(warnSpy).toHaveBeenCalledTimes(9)
+      // Toggleable + explicit flow="inline" -> normalized to "overlay"
+      const toggleInline = compileBarTableFresh({
+        edge: "top",
+        behavior: "toggleable",
+        flow: "inline" as never,
+      })
+      expect(toggleInline.table.base.flow).toBe("overlay")
+      expect(warnSpy).toHaveBeenCalledTimes(8)
 
-    // keyboardBehavior defaults to "hide" on bottom, "none" off bottom, normalizes silently across responsive bottom <-> left, and warns once on non-bottom static edges
-    expect(
-      compileBarTable({ edge: "bottom" }).table.base.keyboardBehavior,
-    ).toBe("hide")
-    expect(
-      compileBarTable({ edge: "bottom", keyboardBehavior: "lift" }).table.base
-        .keyboardBehavior,
-    ).toBe("lift")
-    expect(
-      compileBarTable({ edge: "bottom", keyboardBehavior: "none" }).table.base
-        .keyboardBehavior,
-    ).toBe("none")
-    expect(compileBarTable({ edge: "top" }).table.base.keyboardBehavior).toBe(
-      "none",
-    )
+      // Full chrome + explicit edgeOffset="md" -> clamped to "none"
+      const fullOffset = compileBarTableFresh({
+        edge: "top",
+        chrome: "full",
+        edgeOffset: "md",
+      })
+      expect(fullOffset.table.base.atTop.edgeOffset).toBe("none")
+      expect(warnSpy).toHaveBeenCalledTimes(9)
 
-    const adaptiveKeyboard = compileBarTable({
-      edge: { base: "bottom", md: "left" },
-      keyboardBehavior: "lift",
-    })
-    expect(adaptiveKeyboard.table.base.keyboardBehavior).toBe("lift")
-    expect(adaptiveKeyboard.table.md.keyboardBehavior).toBe("none")
-    expect(warnSpy).toHaveBeenCalledTimes(9)
+      // keyboardBehavior defaults to "hide" on bottom, "none" off bottom, normalizes silently across responsive bottom <-> left, and warns once on non-bottom static edges
+      expect(
+        compileBarTableFresh({ edge: "bottom" }).table.base.keyboardBehavior,
+      ).toBe("hide")
+      expect(
+        compileBarTableFresh({ edge: "bottom", keyboardBehavior: "lift" }).table
+          .base.keyboardBehavior,
+      ).toBe("lift")
+      expect(
+        compileBarTableFresh({ edge: "bottom", keyboardBehavior: "none" }).table
+          .base.keyboardBehavior,
+      ).toBe("none")
+      expect(
+        compileBarTableFresh({ edge: "top" }).table.base.keyboardBehavior,
+      ).toBe("none")
 
-    const invalidTopKeyboard = compileBarTable({
-      edge: "top",
-      keyboardBehavior: "lift" as never,
-    })
-    expect(invalidTopKeyboard.table.base.keyboardBehavior).toBe("none")
-    expect(warnSpy).toHaveBeenCalledTimes(10)
+      const adaptiveKeyboard = compileBarTableFresh({
+        edge: { base: "bottom", md: "left" },
+        keyboardBehavior: "lift",
+      })
+      expect(adaptiveKeyboard.table.base.keyboardBehavior).toBe("lift")
+      expect(adaptiveKeyboard.table.md.keyboardBehavior).toBe("none")
+      expect(warnSpy).toHaveBeenCalledTimes(9)
+
+      const invalidTopKeyboard = compileBarTableFresh({
+        edge: "top",
+        keyboardBehavior: "lift" as never,
+      })
+      expect(invalidTopKeyboard.table.base.keyboardBehavior).toBe("none")
+      expect(warnSpy).toHaveBeenCalledTimes(10)
+    } finally {
+      // Evict the dirty module instance so later test files in the same worker see fresh warning caches.
+      vi.resetModules()
+    }
   })
 
   it("supports Breakpoint-mappable edge and preset on the canonical Resolution Cascade", () => {

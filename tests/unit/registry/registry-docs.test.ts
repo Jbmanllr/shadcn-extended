@@ -63,6 +63,229 @@ function collectDevAppImportedDemos(
   return importedDemos
 }
 
+const IMPLICIT_LANDMARK_ROLE_BY_TAG = new Map<string, string>([
+  ["nav", "navigation"],
+  ["NavbarNav", "navigation"],
+  ["ResponsiveNavigationMenu", "navigation"],
+  ["ResponsiveNavigationMenuDrilldown", "navigation"],
+  ["ResponsiveBreadcrumb", "navigation"],
+  ["aside", "complementary"],
+  ["main", "main"],
+  ["section", "region"],
+])
+
+const LANDMARK_ROLES = new Set([
+  "navigation",
+  "region",
+  "complementary",
+  "main",
+])
+
+type VitestCallRoot = "describe" | "it" | "test"
+
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr
+  while (true) {
+    if (ts.isParenthesizedExpression(current)) {
+      current = current.expression
+      continue
+    }
+    if (
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isTypeAssertionExpression(current)
+    ) {
+      current = current.expression
+      continue
+    }
+    return current
+  }
+}
+
+function extractStaticString(expr: ts.Expression): string | null {
+  const unwrapped = unwrapExpression(expr)
+  if (
+    ts.isStringLiteral(unwrapped) ||
+    ts.isNoSubstitutionTemplateLiteral(unwrapped)
+  ) {
+    return unwrapped.text
+  }
+  return null
+}
+
+function getStaticAttrString(
+  attrs: ts.JsxAttributes,
+  attrName: string,
+  sf: ts.SourceFile,
+): string | null {
+  for (const prop of attrs.properties) {
+    if (
+      !ts.isJsxAttribute(prop) ||
+      prop.name.getText(sf) !== attrName ||
+      !prop.initializer
+    ) {
+      continue
+    }
+    if (ts.isStringLiteral(prop.initializer)) {
+      return prop.initializer.text.trim()
+    }
+    if (ts.isJsxExpression(prop.initializer) && prop.initializer.expression) {
+      const value = extractStaticString(prop.initializer.expression)
+      if (value !== null) {
+        return value.trim()
+      }
+    }
+  }
+  return null
+}
+
+function collectLandmarkCollisions(
+  sources: ReadonlyArray<{ readonly rel: string; readonly src: string }>,
+): string[] {
+  const locationsByRoleAndLabel = new Map<string, string[]>()
+
+  for (const { rel, src } of sources) {
+    const sf = ts.createSourceFile(
+      rel,
+      src,
+      ts.ScriptTarget.Latest,
+      true,
+      rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+    )
+    const visit = (node: ts.Node) => {
+      if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+        const tag = node.tagName.getText(sf)
+        const explicitRole = getStaticAttrString(node.attributes, "role", sf)
+        const effectiveRole =
+          explicitRole !== null
+            ? LANDMARK_ROLES.has(explicitRole)
+              ? explicitRole
+              : null
+            : (IMPLICIT_LANDMARK_ROLE_BY_TAG.get(tag) ?? null)
+        if (effectiveRole !== null) {
+          const label = getStaticAttrString(node.attributes, "aria-label", sf)
+          if (label && label.length > 0) {
+            const key = `${effectiveRole}:${label.toLowerCase()}`
+            const line =
+              sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
+            const locations = locationsByRoleAndLabel.get(key) ?? []
+            locations.push(`${rel}:${line}`)
+            locationsByRoleAndLabel.set(key, locations)
+          }
+        }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(sf)
+  }
+
+  return [...locationsByRoleAndLabel.entries()]
+    .filter(([, locations]) => locations.length > 1)
+    .map(([key, locations]) => `"${key}" at ${locations.join(", ")}`)
+}
+
+function resolveVitestCallRoot(expr: ts.Expression): VitestCallRoot | null {
+  let current = unwrapExpression(expr)
+  // Ignore the inner currying call (`test.each(rows)` / `describe.for(rows)`),
+  // which receives test data rather than a test title.
+  if (
+    ts.isPropertyAccessExpression(current) &&
+    (current.name.text === "each" || current.name.text === "for")
+  ) {
+    return null
+  }
+
+  while (true) {
+    current = unwrapExpression(current)
+    if (ts.isPropertyAccessExpression(current)) {
+      current = current.expression
+      continue
+    }
+    if (ts.isCallExpression(current)) {
+      const innerCallee = unwrapExpression(current.expression)
+      if (
+        ts.isPropertyAccessExpression(innerCallee) &&
+        (innerCallee.name.text === "each" || innerCallee.name.text === "for")
+      ) {
+        current = innerCallee.expression
+        continue
+      }
+      return null
+    }
+    if (ts.isTaggedTemplateExpression(current)) {
+      const tag = unwrapExpression(current.tag)
+      if (ts.isPropertyAccessExpression(tag) && tag.name.text === "each") {
+        current = tag.expression
+        continue
+      }
+      return null
+    }
+    if (ts.isIdentifier(current)) {
+      if (
+        current.text === "describe" ||
+        current.text === "it" ||
+        current.text === "test"
+      ) {
+        return current.text
+      }
+      return null
+    }
+    return null
+  }
+}
+
+function findOversizedScreenshotTitles(
+  rel: string,
+  src: string,
+  prefix: string,
+  maxScreenshotBytes = 240,
+): string[] {
+  const violations: string[] = []
+  const sf = ts.createSourceFile(
+    rel,
+    src,
+    ts.ScriptTarget.Latest,
+    true,
+    rel.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+  )
+
+  const visit = (node: ts.Node, suiteStack: readonly string[]) => {
+    if (ts.isCallExpression(node) && node.arguments.length >= 2) {
+      const calleeName = resolveVitestCallRoot(node.expression)
+      const first = node.arguments[0]
+      const title = first ? extractStaticString(first) : null
+      if (calleeName !== null && first && title !== null) {
+        if (calleeName === "describe") {
+          const nextStack = [...suiteStack, title]
+          for (const arg of node.arguments.slice(1)) {
+            visit(arg, nextStack)
+          }
+          return
+        }
+        const full = [...suiteStack, title].join(" > ")
+        const sanitized = full.replace(/[^a-zA-Z0-9_-]/g, "-")
+        const bytes = Buffer.byteLength(`${prefix}${sanitized}.png`, "utf8")
+        if (bytes > maxScreenshotBytes) {
+          const line =
+            sf.getLineAndCharacterOfPosition(first.getStart(sf)).line + 1
+          violations.push(
+            `${rel}:${line} (${bytes}B > ${maxScreenshotBytes}B): ${title}`,
+          )
+        }
+        for (const arg of node.arguments.slice(1)) {
+          visit(arg, suiteStack)
+        }
+        return
+      }
+    }
+    ts.forEachChild(node, (child) => visit(child, suiteStack))
+  }
+  visit(sf, [])
+
+  return violations
+}
+
 describe("Registry documentation & metadata coverage", () => {
   it("validates complete metadata across every assembled registry item", () => {
     const registry = assembleRegistryObject()
@@ -221,106 +444,59 @@ describe("Registry documentation & metadata coverage", () => {
     ).toContain(latestAdrRelPath)
   })
 
-  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos mounted together in dev/App.tsx", () => {
+  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos and shared showcase modules in dev/App.tsx", () => {
     const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
-    const implicitLandmarkRoleByTag = new Map<string, string>([
-      ["nav", "navigation"],
-      ["NavbarNav", "navigation"],
-      ["ResponsiveNavigationMenu", "navigation"],
-      ["ResponsiveNavigationMenuDrilldown", "navigation"],
-      ["ResponsiveBreadcrumb", "navigation"],
-      ["aside", "complementary"],
-      ["main", "main"],
-      ["section", "region"],
-    ])
-    const landmarkRoles = new Set([
-      "navigation",
-      "region",
-      "complementary",
-      "main",
-    ])
-    const locationsByRoleAndLabel = new Map<string, string[]>()
+    const devDir = path.join(ROOT_DIR, "dev")
+    const scannedFiles = [
+      ...walkFiles(examplesDir).filter((filePath) => /\.tsx?$/.test(filePath)),
+      ...walkFiles(devDir).filter(
+        (filePath) =>
+          /\.tsx?$/.test(filePath) &&
+          !path.basename(filePath).startsWith("navbar-playground"),
+      ),
+    ]
 
-    const getStaticAttrString = (
-      attrs: ts.JsxAttributes,
-      attrName: string,
-      sf: ts.SourceFile,
-    ): string | null => {
-      for (const prop of attrs.properties) {
-        if (
-          !ts.isJsxAttribute(prop) ||
-          prop.name.getText(sf) !== attrName ||
-          !prop.initializer
-        ) {
-          continue
-        }
-        if (ts.isStringLiteral(prop.initializer)) {
-          return prop.initializer.text.trim()
-        }
-        if (
-          ts.isJsxExpression(prop.initializer) &&
-          prop.initializer.expression &&
-          (ts.isStringLiteral(prop.initializer.expression) ||
-            ts.isNoSubstitutionTemplateLiteral(prop.initializer.expression))
-        ) {
-          return prop.initializer.expression.text.trim()
-        }
-      }
-      return null
-    }
+    const sources = scannedFiles.map((filePath) => ({
+      rel: path.relative(ROOT_DIR, filePath).split(path.sep).join("/"),
+      src: fs.readFileSync(filePath, "utf8"),
+    }))
+    const scannedRelSet = new Set(sources.map((entry) => entry.rel))
+    expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/faceted-filter-showcase.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
 
-    for (const filePath of walkFiles(examplesDir)) {
-      if (!/\.tsx?$/.test(filePath)) {
-        continue
-      }
-      const rel = path.relative(ROOT_DIR, filePath).split(path.sep).join("/")
-      const src = fs.readFileSync(filePath, "utf8")
-      const sf = ts.createSourceFile(
-        filePath,
-        src,
-        ts.ScriptTarget.Latest,
-        true,
-      )
-      const visit = (node: ts.Node) => {
-        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-          const tag = node.tagName.getText(sf)
-          const explicitRole = getStaticAttrString(node.attributes, "role", sf)
-          const effectiveRole =
-            explicitRole !== null
-              ? landmarkRoles.has(explicitRole)
-                ? explicitRole
-                : null
-              : (implicitLandmarkRoleByTag.get(tag) ?? null)
-          if (effectiveRole !== null) {
-            const label = getStaticAttrString(node.attributes, "aria-label", sf)
-            if (label && label.length > 0) {
-              const key = `${effectiveRole}:${label.toLowerCase()}`
-              const line =
-                sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
-              const locations = locationsByRoleAndLabel.get(key) ?? []
-              locations.push(`${rel}:${line}`)
-              locationsByRoleAndLabel.set(key, locations)
-            }
-          }
-        }
-        ts.forEachChild(node, visit)
-      }
-      visit(sf)
-    }
-
-    const collisions = [...locationsByRoleAndLabel.entries()]
-      .filter(([, locations]) => locations.length > 1)
-      .map(([key, locations]) => `"${key}" at ${locations.join(", ")}`)
+    const collisions = collectLandmarkCollisions(sources)
 
     expect(
       collisions,
-      `Duplicate landmark role+aria-label across demos causes axe landmark-unique failure in dev/App.tsx: ${collisions.join("; ")}`,
+      `Duplicate landmark role+aria-label across demos and dev/App.tsx showcase causes axe landmark-unique failure: ${collisions.join("; ")}`,
     ).toEqual([])
+  })
+
+  it("catches duplicate landmark labels across dev/ showcase and examples while allowing distinct roles", () => {
+    const collisions = collectLandmarkCollisions([
+      {
+        rel: "dev/App.tsx",
+        src: `export function App() { return <nav aria-label={"Workspace" as const} /> }`,
+      },
+      {
+        rel: "dev/faceted-filter-showcase.tsx",
+        src: `export function S() { return (<><section aria-label="Workspace" /><div role={"navigation" satisfies string} aria-label="Workspace" /></>) }`,
+      },
+      {
+        rel: "registry/base/examples/navigation/sample-demo.tsx",
+        src: `export function D() { return (<><aside aria-label="Filters" /><aside aria-label="Filters" /></>) }`,
+      },
+    ])
+
+    expect(collisions).toEqual([
+      '"navigation:workspace" at dev/App.tsx:1, dev/faceted-filter-showcase.tsx:1',
+      '"complementary:filters" at registry/base/examples/navigation/sample-demo.tsx:1, registry/base/examples/navigation/sample-demo.tsx:1',
+    ])
   })
 
   it("keeps browser test screenshot basenames <= 240 bytes (below POSIX 255-byte NAME_MAX)", () => {
     const componentsTestsDir = path.join(ROOT_DIR, "tests", "components")
-    const maxScreenshotBytes = 240
     const violations: string[] = []
 
     for (const filePath of walkFiles(componentsTestsDir)) {
@@ -335,57 +511,39 @@ describe("Registry documentation & metadata coverage", () => {
         ? "browser-webkit--webkit--"
         : "browser--chromium--"
       const src = fs.readFileSync(filePath, "utf8")
-      const sf = ts.createSourceFile(
-        filePath,
-        src,
-        ts.ScriptTarget.Latest,
-        true,
-      )
-
-      const visit = (node: ts.Node, suiteStack: readonly string[]) => {
-        if (ts.isCallExpression(node) && node.arguments.length >= 2) {
-          const expr = node.expression
-          const calleeName = ts.isIdentifier(expr)
-            ? expr.text
-            : ts.isPropertyAccessExpression(expr)
-              ? expr.expression.getText(sf)
-              : ""
-          const first = node.arguments[0]
-          if (
-            (calleeName === "describe" ||
-              calleeName === "it" ||
-              calleeName === "test") &&
-            first &&
-            (ts.isStringLiteral(first) ||
-              ts.isNoSubstitutionTemplateLiteral(first))
-          ) {
-            if (calleeName === "describe") {
-              const nextStack = [...suiteStack, first.text]
-              for (const arg of node.arguments.slice(1)) {
-                visit(arg, nextStack)
-              }
-              return
-            }
-            const full = [...suiteStack, first.text].join(" > ")
-            const sanitized = full.replace(/[^a-zA-Z0-9_-]/g, "-")
-            const bytes = Buffer.byteLength(`${prefix}${sanitized}.png`, "utf8")
-            if (bytes > maxScreenshotBytes) {
-              const line =
-                sf.getLineAndCharacterOfPosition(first.getStart(sf)).line + 1
-              violations.push(
-                `${rel}:${line} (${bytes}B > ${maxScreenshotBytes}B): ${first.text}`,
-              )
-            }
-          }
-        }
-        ts.forEachChild(node, (child) => visit(child, suiteStack))
-      }
-      visit(sf, [])
+      violations.push(...findOversizedScreenshotTitles(rel, src, prefix))
     }
 
     expect(
       violations,
       `Oversized browser test titles trigger ENAMETOOLONG on Playwright failure screenshots:\n${violations.join("\n")}`,
     ).toEqual([])
+  })
+
+  it("unwraps chained Vitest modifiers and .each/.for calls in the screenshot basename guard", () => {
+    const longSuite = "suite ".repeat(20).trim()
+    const longTitle = "title ".repeat(22).trim()
+    const violations = findOversizedScreenshotTitles(
+      "sample.test.tsx",
+      `
+        describe.concurrent.skip(${JSON.stringify(longSuite)}, () => {
+          it.skip(${JSON.stringify(longTitle)}, () => {})
+          it.only(${JSON.stringify(longTitle)}, () => {})
+          test.each(["a", "b"])(${JSON.stringify(`${longTitle} %s`)}, () => {})
+          test.for([1, 2])(${JSON.stringify(`${longTitle} %i`)}, () => {})
+          test.each\`a | b\`(${JSON.stringify(`${longTitle} $a`)}, () => {})
+          it("short title", () => {})
+        })
+        describe.skip.each(["x"])(${JSON.stringify(longSuite)}, () => {
+          it(${JSON.stringify(longTitle)}, () => {})
+        })
+      `,
+      "browser--chromium--",
+    )
+
+    expect(violations).toHaveLength(6)
+    expect(
+      violations.every((entry) => entry.startsWith("sample.test.tsx:")),
+    ).toBe(true)
   })
 })

@@ -1,9 +1,12 @@
-import { execFileSync, spawn } from "node:child_process"
+import { execFile, execFileSync, spawn } from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
-import { afterEach, describe, expect, it } from "vitest"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { promisify } from "node:util"
+import { describe, expect, it } from "vitest"
+
+const execFileAsync = promisify(execFile)
 
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
@@ -31,9 +34,6 @@ const GIT_REPO_ENV_VARS = [
   "GIT_PREFIX",
 ] as const
 
-const createdTempDirs: string[] = []
-const createdLockFiles: string[] = []
-
 function createCleanGitEnv(
   overrides: NodeJS.ProcessEnv = {},
 ): NodeJS.ProcessEnv {
@@ -54,17 +54,52 @@ function runGit(args: readonly string[], cwd: string): void {
 function initTempGitRepo(repoDir: string): void {
   fs.mkdirSync(repoDir, { recursive: true })
   runGit(["init", "-b", "main"], repoDir)
-  runGit(["config", "user.email", "test@example.com"], repoDir)
-  runGit(["config", "user.name", "Test User"], repoDir)
-  fs.writeFileSync(path.join(repoDir, "README.md"), "hello\n", "utf8")
-  runGit(["add", "README.md"], repoDir)
-  runGit(["commit", "-m", "init"], repoDir)
+  runGit(
+    [
+      "-c",
+      "user.email=test@example.com",
+      "-c",
+      "user.name=Test User",
+      "commit",
+      "--allow-empty",
+      "-m",
+      "init",
+    ],
+    repoDir,
+  )
 }
 
-function makeTempDir(prefix: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
-  createdTempDirs.push(dir)
-  return dir
+interface LockTestSandbox {
+  readonly makeTempDir: (prefix: string) => string
+  readonly trackLockFile: (lockFile: string) => string
+}
+
+async function withLockTestSandbox<T>(
+  run: (sandbox: LockTestSandbox) => Promise<T> | T,
+): Promise<T> {
+  const tempDirs: string[] = []
+  const lockFiles: string[] = []
+  try {
+    return await run({
+      makeTempDir(prefix) {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
+        tempDirs.push(dir)
+        return dir
+      },
+      trackLockFile(lockFile) {
+        lockFiles.push(lockFile)
+        return lockFile
+      },
+    })
+  } finally {
+    for (const lockFile of lockFiles) {
+      fs.rmSync(lockFile, { force: true })
+      fs.rmSync(`${lockFile}.reclaim`, { force: true })
+    }
+    for (const dir of tempDirs) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
 }
 
 function runHeavyLock(
@@ -106,16 +141,6 @@ function runHeavyLock(
     })
   })
 }
-
-afterEach(() => {
-  for (const lockFile of createdLockFiles.splice(0)) {
-    fs.rmSync(lockFile, { force: true })
-    fs.rmSync(`${lockFile}.reclaim`, { force: true })
-  }
-  for (const dir of createdTempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-})
 
 describe("with-heavy-lock", { timeout: 15_000 }, () => {
   it("parses flags and command arguments with or without -- separator", () => {
@@ -216,540 +241,728 @@ describe("with-heavy-lock", { timeout: 15_000 }, () => {
     expect(parts.filter((entry) => entry === repoBin)).toHaveLength(1)
   })
 
-  it("maps git worktrees sharing the same common dir to the exact same lockfile in os.tmpdir()", () => {
-    const baseDir = makeTempDir("heavy-lock-git-")
-    const mainRepo = path.join(baseDir, "main")
-    const worktreeDir = path.join(baseDir, "wt")
+  it("maps git worktrees sharing the same common dir to the exact same lockfile in os.tmpdir()", async () => {
+    await withLockTestSandbox(({ makeTempDir }) => {
+      const baseDir = makeTempDir("heavy-lock-git-")
+      const mainRepo = path.join(baseDir, "main")
+      const worktreeDir = path.join(baseDir, "wt")
 
-    initTempGitRepo(mainRepo)
-    runGit(["worktree", "add", "-b", "feature", worktreeDir, "main"], mainRepo)
-
-    const mainLock = resolveLockFilePath(mainRepo)
-    const worktreeLock = resolveLockFilePath(worktreeDir)
-
-    expect(mainLock).toBe(worktreeLock)
-    expect(path.dirname(mainLock)).toBe(os.tmpdir())
-  })
-
-  it("ignores inherited GIT_* repository variables when resolving lockfile paths for another cwd", () => {
-    const baseDir = makeTempDir("heavy-lock-git-env-")
-    const hostRepo = path.join(baseDir, "host")
-    const otherRepo = path.join(baseDir, "other")
-    const otherWorktree = path.join(baseDir, "other-wt")
-    const nonGitDir = path.join(baseDir, "non-git")
-
-    initTempGitRepo(hostRepo)
-    initTempGitRepo(otherRepo)
-    runGit(
-      ["worktree", "add", "-b", "feature", otherWorktree, "main"],
-      otherRepo,
-    )
-    fs.mkdirSync(nonGitDir, { recursive: true })
-
-    const hostGitDir = path.join(hostRepo, ".git")
-    const previousEnv = new Map<string, string | undefined>()
-    for (const key of GIT_REPO_ENV_VARS) {
-      previousEnv.set(key, process.env[key])
-    }
-
-    try {
-      process.env.GIT_DIR = hostGitDir
-      process.env.GIT_COMMON_DIR = hostGitDir
-      process.env.GIT_WORK_TREE = hostRepo
-      process.env.GIT_INDEX_FILE = path.join(hostGitDir, "index")
-
-      const hostLock = resolveLockFilePath(hostRepo)
-      const otherLock = resolveLockFilePath(otherRepo)
-      const otherWorktreeLock = resolveLockFilePath(otherWorktree)
-      const nonGitLock = resolveLockFilePath(nonGitDir)
-
-      expect(otherLock).toBe(otherWorktreeLock)
-      expect(otherLock).not.toBe(hostLock)
-      expect(nonGitLock).not.toBe(hostLock)
-    } finally {
-      for (const [key, value] of previousEnv) {
-        if (value === undefined) {
-          delete process.env[key]
-        } else {
-          process.env[key] = value
-        }
-      }
-    }
-  })
-
-  it("unsets inherited GIT_* repository variables in .githooks/pre-push before running pnpm check:t1", () => {
-    const stubBinDir = makeTempDir("pre-push-stub-bin-")
-    const stubPnpmPath = path.join(stubBinDir, "pnpm")
-    const resultFile = path.join(stubBinDir, "result.json")
-
-    fs.writeFileSync(
-      stubPnpmPath,
-      [
-        `#!${process.execPath}`,
-        'const fs = require("node:fs");',
-        `const keys = ${JSON.stringify(GIT_REPO_ENV_VARS)};`,
-        "const gitEnv = Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]));",
-        `fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ args: process.argv.slice(2), gitEnv }), "utf8");`,
-      ].join("\n"),
-      { mode: 0o755 },
-    )
-
-    execFileSync("bash", [PRE_PUSH_HOOK_PATH], {
-      cwd: REPO_ROOT,
-      input:
-        "refs/heads/test 1111111111111111111111111111111111111111 refs/heads/test 0000000000000000000000000000000000000000\n",
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        PATH: `${stubBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
-        GIT_DIR: "/tmp/leaked-host/.git/worktrees/subagent",
-        GIT_WORK_TREE: "/tmp/leaked-host",
-        GIT_COMMON_DIR: "/tmp/leaked-host/.git",
-        GIT_INDEX_FILE: "/tmp/leaked-host/.git/index",
-        GIT_OBJECT_DIRECTORY: "/tmp/leaked-host/.git/objects",
-        GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/leaked-host/.git/alt",
-        GIT_PREFIX: "nested/",
-      },
-    })
-
-    const captured: unknown = JSON.parse(fs.readFileSync(resultFile, "utf8"))
-
-    expect(captured).toEqual({
-      args: ["check:t1"],
-      gitEnv: Object.fromEntries(GIT_REPO_ENV_VARS.map((key) => [key, null])),
-    })
-  })
-
-  it("executes commands normally and propagates exact exit codes", async () => {
-    const cwd = makeTempDir("heavy-lock-exit-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-
-    const okResult = await runHeavyLock(
-      ["--", process.execPath, "-e", 'process.stdout.write("ok-output")'],
-      { cwd },
-    )
-    expect(okResult.code).toBe(0)
-    expect(okResult.stdout).toBe("ok-output")
-    expect(fs.existsSync(lockFile)).toBe(false)
-
-    const failResult = await runHeavyLock(
-      ["--", process.execPath, "-e", "process.exit(42)"],
-      { cwd },
-    )
-    expect(failResult.code).toBe(42)
-    expect(fs.existsSync(lockFile)).toBe(false)
-  })
-
-  it("serializes two concurrent invocations without overlapping execution", async () => {
-    const cwd = makeTempDir("heavy-lock-serial-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-
-    const logFile = path.join(cwd, "timeline.log")
-    const workerScript = [
-      'const fs = require("node:fs");',
-      "const [logPath, id] = process.argv.slice(1);",
-      "fs.appendFileSync(logPath, `start:${id}\\n`);",
-      "setTimeout(() => { fs.appendFileSync(logPath, `end:${id}\\n`); }, 250);",
-    ].join(" ")
-
-    const [first, second] = await Promise.all([
-      runHeavyLock(["--", process.execPath, "-e", workerScript, logFile, "A"], {
-        cwd,
-      }),
-      runHeavyLock(["--", process.execPath, "-e", workerScript, logFile, "B"], {
-        cwd,
-      }),
-    ])
-
-    expect(first.code).toBe(0)
-    expect(second.code).toBe(0)
-    expect(fs.existsSync(lockFile)).toBe(false)
-
-    const events = fs.readFileSync(logFile, "utf8").trim().split("\n")
-    expect(events).toHaveLength(4)
-    // Either A completed completely before B started, or B completed completely before A started.
-    const firstId = events[0]?.split(":")[1]
-    const secondId = firstId === "A" ? "B" : "A"
-    expect(events).toEqual([
-      `start:${firstId}`,
-      `end:${firstId}`,
-      `start:${secondId}`,
-      `end:${secondId}`,
-    ])
-  })
-
-  it("reclaims a stale lock left behind by a dead PID", async () => {
-    const cwd = makeTempDir("heavy-lock-stale-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-
-    // Spawn a short-lived process and wait for it to exit to obtain a guaranteed-dead PID.
-    const deadPid = await new Promise<number>((resolve, reject) => {
-      const child = spawn(process.execPath, ["-e", "process.exit(0)"], {
-        stdio: "ignore",
-      })
-      const pid = child.pid
-      child.once("error", reject)
-      child.once("close", () => {
-        if (typeof pid !== "number") {
-          reject(new Error("Missing child PID"))
-          return
-        }
-        resolve(pid)
-      })
-    })
-
-    fs.writeFileSync(
-      lockFile,
-      `${JSON.stringify({
-        pid: deadPid,
-        token: "stale-token",
-        command: "crashed-suite",
-        createdAt: new Date(Date.now() - 60_000).toISOString(),
-      })}\n`,
-      "utf8",
-    )
-
-    const result = await runHeavyLock(
-      ["--", process.execPath, "-e", 'process.stdout.write("recovered")'],
-      { cwd },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.stdout).toBe("recovered")
-    expect(fs.existsSync(lockFile)).toBe(false)
-  })
-
-  it("releases the lock cleanly when terminated by SIGTERM", async () => {
-    const cwd = makeTempDir("heavy-lock-sigterm-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-
-    const readyFile = path.join(cwd, "ready")
-    const child = spawn(
-      process.execPath,
-      [
-        SCRIPT_PATH,
-        "--",
-        process.execPath,
-        "-e",
-        'require("node:fs").writeFileSync(process.argv[1], "1"); setInterval(() => {}, 1000);',
-        readyFile,
-      ],
-      {
-        cwd,
-        env: { ...process.env, CI: "" },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    )
-
-    // Wait until the wrapped command has started (meaning lock is held).
-    const deadline = Date.now() + 5_000
-    while (!fs.existsSync(readyFile)) {
-      if (Date.now() > deadline) {
-        child.kill("SIGKILL")
-        throw new Error("Timed out waiting for child to acquire lock")
-      }
-      await new Promise((r) => setTimeout(r, 25))
-    }
-
-    expect(fs.existsSync(lockFile)).toBe(true)
-
-    const exitResult = await new Promise<{
-      readonly code: number | null
-      readonly signal: NodeJS.Signals | null
-    }>((resolve, reject) => {
-      child.once("error", reject)
-      child.once("close", (code, signal) => resolve({ code, signal }))
-      child.kill("SIGTERM")
-    })
-
-    expect(exitResult.code).not.toBe(0)
-    expect(fs.existsSync(lockFile)).toBe(false)
-  })
-
-  it("checks Chromium installation with --check-chromium and fails immediately with install hint when missing", async () => {
-    const cwd = makeTempDir("heavy-lock-chromium-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-    const emptyBrowsersDir = makeTempDir("heavy-lock-pw-empty-")
-
-    const markerFile = path.join(cwd, "should-not-run")
-    const missingResult = await runHeavyLock(
-      [
-        "--check-chromium",
-        "--",
-        process.execPath,
-        "-e",
-        'require("node:fs").writeFileSync(process.argv[1], "ran")',
-        markerFile,
-      ],
-      {
-        cwd,
-        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    )
-
-    expect(missingResult.code).toBe(1)
-    expect(missingResult.stderr).toContain(
-      "Run: pnpm exec playwright install chromium",
-    )
-    expect(fs.existsSync(markerFile)).toBe(false)
-    expect(fs.existsSync(lockFile)).toBe(false)
-
-    // Probe the exact Chromium path Playwright expects under emptyBrowsersDir in a fresh process
-    // (Playwright caches PLAYWRIGHT_BROWSERS_PATH at module load time).
-    const expectedExecutablePath = execFileSync(
-      process.execPath,
-      [
-        "-e",
-        'import("playwright").then(({ chromium }) => process.stdout.write(chromium.executablePath()))',
-      ],
-      {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-        env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    ).trim()
-
-    expect(expectedExecutablePath.startsWith(emptyBrowsersDir)).toBe(true)
-    fs.mkdirSync(path.dirname(expectedExecutablePath), { recursive: true })
-    fs.writeFileSync(expectedExecutablePath, "", "utf8")
-
-    const presentResult = await runHeavyLock(
-      [
-        "--check-chromium",
-        "--",
-        process.execPath,
-        "-e",
-        'process.stdout.write("chromium-ok")',
-      ],
-      {
-        cwd,
-        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    )
-
-    expect(presentResult.code).toBe(0)
-    expect(presentResult.stdout).toBe("chromium-ok")
-  })
-
-  it("checks WebKit installation with --check-webkit and fails immediately with install hint when missing", async () => {
-    const cwd = makeTempDir("heavy-lock-webkit-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-    const emptyBrowsersDir = makeTempDir("heavy-lock-pw-webkit-empty-")
-
-    const markerFile = path.join(cwd, "should-not-run-webkit")
-    const missingResult = await runHeavyLock(
-      [
-        "--check-webkit",
-        "--",
-        process.execPath,
-        "-e",
-        'require("node:fs").writeFileSync(process.argv[1], "ran")',
-        markerFile,
-      ],
-      {
-        cwd,
-        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    )
-
-    expect(missingResult.code).toBe(1)
-    expect(missingResult.stderr).toContain(
-      "Run: pnpm exec playwright install webkit",
-    )
-    expect(fs.existsSync(markerFile)).toBe(false)
-    expect(fs.existsSync(lockFile)).toBe(false)
-
-    const expectedExecutablePath = execFileSync(
-      process.execPath,
-      [
-        "-e",
-        'import("playwright").then(({ webkit }) => process.stdout.write(webkit.executablePath()))',
-      ],
-      {
-        cwd: REPO_ROOT,
-        encoding: "utf8",
-        env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    ).trim()
-
-    expect(expectedExecutablePath.startsWith(emptyBrowsersDir)).toBe(true)
-    fs.mkdirSync(path.dirname(expectedExecutablePath), { recursive: true })
-    fs.writeFileSync(expectedExecutablePath, "", "utf8")
-
-    const presentResult = await runHeavyLock(
-      [
-        "--check-webkit",
-        "--",
-        process.execPath,
-        "-e",
-        'process.stdout.write("webkit-ok")',
-      ],
-      {
-        cwd,
-        env: { PLAYWRIGHT_BROWSERS_PATH: emptyBrowsersDir },
-      },
-    )
-
-    expect(presentResult.code).toBe(0)
-    expect(presentResult.stdout).toBe("webkit-ok")
-  })
-
-  it("skips lock acquisition when CI=true", async () => {
-    const cwd = makeTempDir("heavy-lock-ci-")
-    const lockFile = resolveLockFilePath(cwd)
-    createdLockFiles.push(lockFile)
-
-    // Pre-hold lock with current (live) PID.
-    fs.writeFileSync(
-      lockFile,
-      `${JSON.stringify({
-        pid: process.pid,
-        token: "live-holder",
-        command: "live-suite",
-        createdAt: new Date().toISOString(),
-      })}\n`,
-      "utf8",
-    )
-
-    const result = await runHeavyLock(
-      ["--", process.execPath, "-e", 'process.stdout.write("ci-bypassed")'],
-      {
-        cwd,
-        env: { CI: "true" },
-      },
-    )
-
-    expect(result.code).toBe(0)
-    expect(result.stdout).toBe("ci-bypassed")
-    // Live holder's lockfile must remain untouched.
-    expect(fs.existsSync(lockFile)).toBe(true)
-  })
-
-  it("wires conditional browser-webkit in .github/workflows/ci.yml across nested navigation modules, flat navigation hooks, and workflow_dispatch", () => {
-    const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
-    const ciContent = fs.readFileSync(ciPath, "utf8")
-
-    expect(ciContent).toContain("browser-webkit:")
-    expect(ciContent).toContain(
-      "pnpm exec playwright install --with-deps webkit",
-    )
-    expect(ciContent).toContain("pnpm test:browser:webkit")
-    expect(ciContent).toContain("navigation_webkit")
-
-    const classifyMatch =
-      /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
-        ciContent,
+      initTempGitRepo(mainRepo)
+      runGit(
+        ["worktree", "add", "-b", "feature", worktreeDir, "main"],
+        mainRepo,
       )
-    expect(classifyMatch).not.toBeNull()
-    const rawScript = (classifyMatch?.[1] ?? "")
-      .split("\n")
-      .map((line) => (line.startsWith("          ") ? line.slice(10) : line))
-      .join("\n")
 
-    const stubDir = makeTempDir("ci-classify-stub-")
-    const stubGitPath = path.join(stubDir, "git")
-    fs.writeFileSync(
-      stubGitPath,
-      [
-        `#!${process.execPath}`,
-        "const args = process.argv.slice(2);",
-        'if (args[0] === "cat-file") process.exit(0);',
-        'if (args[0] === "merge-base") { process.stdout.write("base000\\n"); process.exit(0); }',
-        'if (args[0] === "diff") { process.stdout.write(process.env.STUB_CHANGED_FILES ?? ""); process.exit(0); }',
-        "process.exit(1);",
-      ].join("\n"),
-      { mode: 0o755 },
-    )
+      const mainLock = resolveLockFilePath(mainRepo)
+      const worktreeLock = resolveLockFilePath(worktreeDir)
 
-    const outFile = path.join(stubDir, ".gh-output")
-    const runClassify = (
-      eventName: string,
-      changedRelPaths: readonly string[],
-    ): Record<string, string> => {
-      fs.writeFileSync(outFile, "", "utf8")
-      execFileSync("bash", ["-c", rawScript], {
-        cwd: stubDir,
-        encoding: "utf8",
-        env: createCleanGitEnv({
-          PATH: `${stubDir}${path.delimiter}${process.env.PATH ?? ""}`,
-          EVENT_NAME: eventName,
-          BASE_SHA: "base000",
-          GITHUB_OUTPUT: outFile,
-          STUB_CHANGED_FILES: `${changedRelPaths.join("\n")}\n`,
-        }),
-      })
-      const entries = fs
-        .readFileSync(outFile, "utf8")
-        .trim()
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => {
-          const eq = line.indexOf("=")
-          return [line.slice(0, eq), line.slice(eq + 1)] as const
-        })
-      return Object.fromEntries(entries)
-    }
-
-    // 1. workflow_dispatch always enables navigation_webkit
-    expect(runClassify("workflow_dispatch", ["docs/testing.md"])).toMatchObject(
-      {
-        docs_only: "false",
-        registry_or_scripts: "true",
-        navigation_webkit: "true",
-      },
-    )
-
-    // 2. Unrelated picker PR skips navigation_webkit while enabling registry_or_scripts
-    expect(
-      runClassify("pull_request", [
-        "registry/base/ui/pickers/faceted-filter.tsx",
-      ]),
-    ).toMatchObject({
-      docs_only: "false",
-      registry_or_scripts: "true",
-      navigation_webkit: "false",
+      expect(mainLock).toBe(worktreeLock)
+      expect(path.dirname(mainLock)).toBe(os.tmpdir())
     })
+  })
 
-    // 3. Docs-only PR skips T2, T3, and navigation_webkit
-    expect(
-      runClassify("pull_request", ["docs/components/navbar.md"]),
-    ).toMatchObject({
-      docs_only: "true",
-      registry_or_scripts: "false",
-      navigation_webkit: "false",
+  it("ignores inherited GIT_* repository variables when resolving lockfile paths for another cwd", async () => {
+    await withLockTestSandbox(({ makeTempDir }) => {
+      const baseDir = makeTempDir("heavy-lock-git-env-")
+      const hostRepo = path.join(baseDir, "host")
+      const otherRepo = path.join(baseDir, "other")
+      const otherWorktree = path.join(baseDir, "other-wt")
+      const nonGitDir = path.join(baseDir, "non-git")
+
+      initTempGitRepo(hostRepo)
+      initTempGitRepo(otherRepo)
+      runGit(
+        ["worktree", "add", "-b", "feature", otherWorktree, "main"],
+        otherRepo,
+      )
+      fs.mkdirSync(nonGitDir, { recursive: true })
+
+      const hostGitDir = path.join(hostRepo, ".git")
+      const previousEnv = new Map<string, string | undefined>()
+      for (const key of GIT_REPO_ENV_VARS) {
+        previousEnv.set(key, process.env[key])
+      }
+
+      try {
+        process.env.GIT_DIR = hostGitDir
+        process.env.GIT_COMMON_DIR = hostGitDir
+        process.env.GIT_WORK_TREE = hostRepo
+        process.env.GIT_INDEX_FILE = path.join(hostGitDir, "index")
+
+        const hostLock = resolveLockFilePath(hostRepo)
+        const otherLock = resolveLockFilePath(otherRepo)
+        const otherWorktreeLock = resolveLockFilePath(otherWorktree)
+        const nonGitLock = resolveLockFilePath(nonGitDir)
+
+        expect(otherLock).toBe(otherWorktreeLock)
+        expect(otherLock).not.toBe(hostLock)
+        expect(nonGitLock).not.toBe(hostLock)
+      } finally {
+        for (const [key, value] of previousEnv) {
+          if (value === undefined) {
+            delete process.env[key]
+          } else {
+            process.env[key] = value
+          }
+        }
+      }
     })
-
-    // 4. Nested navigation modules, shared nav hooks, and EVERY file in navbar.manifest.json trigger navigation_webkit
-    const navbarManifest = getAssembledRegistryMap().get("navbar") as
-      { readonly files?: ReadonlyArray<{ readonly path?: string }> } | undefined
-    const navbarManifestPaths = (navbarManifest?.files ?? [])
-      .map((entry) => entry.path)
-      .filter((entry): entry is string => typeof entry === "string")
-    expect(navbarManifestPaths.length).toBeGreaterThan(0)
-
-    const navPaths = new Set([
-      "registry/base/examples/navigation/navbar-demo.tsx",
-      "tests/components/navigation/navbar-layout-scroll.test.tsx",
-      "registry/base/hooks/use-scroll-state.ts",
-      "registry/base/hooks/use-nav-indicator.ts",
-      "registry/base/hooks/use-virtual-keyboard.ts",
-      ...navbarManifestPaths,
-    ])
-
-    for (const navPath of navPaths) {
-      expect(
-        runClassify("pull_request", [navPath]),
-        `Expected navigation_webkit=true for ${navPath}`,
-      ).toMatchObject({
-        docs_only: "false",
-        navigation_webkit: "true",
-      })
-    }
   })
 })
+
+describe.concurrent(
+  "with-heavy-lock subprocess and CI workflow integration",
+  { timeout: 15_000 },
+  () => {
+    it("unsets inherited GIT_* repository variables in .githooks/pre-push before running pnpm check:t1", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const stubBinDir = makeTempDir("pre-push-stub-bin-")
+        const stubPnpmPath = path.join(stubBinDir, "pnpm")
+        const resultFile = path.join(stubBinDir, "result.json")
+
+        fs.writeFileSync(
+          stubPnpmPath,
+          [
+            `#!${process.execPath}`,
+            'const fs = require("node:fs");',
+            `const keys = ${JSON.stringify(GIT_REPO_ENV_VARS)};`,
+            "const gitEnv = Object.fromEntries(keys.map((key) => [key, process.env[key] ?? null]));",
+            `fs.writeFileSync(${JSON.stringify(resultFile)}, JSON.stringify({ args: process.argv.slice(2), gitEnv }), "utf8");`,
+          ].join("\n"),
+          { mode: 0o755 },
+        )
+
+        await new Promise<void>((resolve, reject) => {
+          const child = spawn("bash", [PRE_PUSH_HOOK_PATH], {
+            cwd: REPO_ROOT,
+            env: {
+              ...process.env,
+              PATH: `${stubBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
+              GIT_DIR: "/tmp/leaked-host/.git/worktrees/subagent",
+              GIT_WORK_TREE: "/tmp/leaked-host",
+              GIT_COMMON_DIR: "/tmp/leaked-host/.git",
+              GIT_INDEX_FILE: "/tmp/leaked-host/.git/index",
+              GIT_OBJECT_DIRECTORY: "/tmp/leaked-host/.git/objects",
+              GIT_ALTERNATE_OBJECT_DIRECTORIES: "/tmp/leaked-host/.git/alt",
+              GIT_PREFIX: "nested/",
+            },
+            stdio: ["pipe", "ignore", "pipe"],
+          })
+          let stderr = ""
+          child.stderr?.on("data", (chunk) => {
+            stderr += String(chunk)
+          })
+          child.once("error", reject)
+          child.once("close", (code) => {
+            if (code === 0) {
+              resolve()
+            } else {
+              reject(
+                new Error(
+                  `pre-push exited with code ${String(code)}: ${stderr}`,
+                ),
+              )
+            }
+          })
+          child.stdin?.end(
+            "refs/heads/test 1111111111111111111111111111111111111111 refs/heads/test 0000000000000000000000000000000000000000\n",
+          )
+        })
+
+        const captured: unknown = JSON.parse(
+          fs.readFileSync(resultFile, "utf8"),
+        )
+
+        expect(captured).toEqual({
+          args: ["check:t1"],
+          gitEnv: Object.fromEntries(
+            GIT_REPO_ENV_VARS.map((key) => [key, null]),
+          ),
+        })
+      })
+    })
+
+    it("executes commands normally and propagates exact exit codes", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const okCwd = makeTempDir("heavy-lock-exit-ok-")
+        const failCwd = makeTempDir("heavy-lock-exit-fail-")
+        const okLockFile = trackLockFile(resolveLockFilePath(okCwd))
+        const failLockFile = trackLockFile(resolveLockFilePath(failCwd))
+
+        const [okResult, failResult] = await Promise.all([
+          runHeavyLock(
+            ["--", process.execPath, "-e", 'process.stdout.write("ok-output")'],
+            { cwd: okCwd },
+          ),
+          runHeavyLock(["--", process.execPath, "-e", "process.exit(42)"], {
+            cwd: failCwd,
+          }),
+        ])
+
+        expect(okResult.code).toBe(0)
+        expect(okResult.stdout).toBe("ok-output")
+        expect(fs.existsSync(okLockFile)).toBe(false)
+
+        expect(failResult.code).toBe(42)
+        expect(fs.existsSync(failLockFile)).toBe(false)
+      })
+    })
+
+    it("serializes two concurrent invocations without overlapping execution", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const cwd = makeTempDir("heavy-lock-serial-")
+        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+
+        const logFile = path.join(cwd, "timeline.log")
+        const workerScript = [
+          'const fs = require("node:fs");',
+          "const [logPath, id] = process.argv.slice(1);",
+          "fs.appendFileSync(logPath, `start:${id}\\n`);",
+          "setTimeout(() => { fs.appendFileSync(logPath, `end:${id}\\n`); }, 250);",
+        ].join(" ")
+
+        const [first, second] = await Promise.all([
+          runHeavyLock(
+            ["--", process.execPath, "-e", workerScript, logFile, "A"],
+            {
+              cwd,
+            },
+          ),
+          runHeavyLock(
+            ["--", process.execPath, "-e", workerScript, logFile, "B"],
+            {
+              cwd,
+            },
+          ),
+        ])
+
+        expect(first.code).toBe(0)
+        expect(second.code).toBe(0)
+        expect(fs.existsSync(lockFile)).toBe(false)
+
+        const events = fs.readFileSync(logFile, "utf8").trim().split("\n")
+        expect(events).toHaveLength(4)
+        // Either A completed completely before B started, or B completed completely before A started.
+        const firstId = events[0]?.split(":")[1]
+        const secondId = firstId === "A" ? "B" : "A"
+        expect(events).toEqual([
+          `start:${firstId}`,
+          `end:${firstId}`,
+          `start:${secondId}`,
+          `end:${secondId}`,
+        ])
+      })
+    })
+
+    it("reclaims a stale lock left behind by a dead PID", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const cwd = makeTempDir("heavy-lock-stale-")
+        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+
+        // Spawn a short-lived process and wait for it to exit to obtain a guaranteed-dead PID.
+        const deadPid = await new Promise<number>((resolve, reject) => {
+          const child = spawn(process.execPath, ["-e", "process.exit(0)"], {
+            stdio: "ignore",
+          })
+          const pid = child.pid
+          child.once("error", reject)
+          child.once("close", () => {
+            if (typeof pid !== "number") {
+              reject(new Error("Missing child PID"))
+              return
+            }
+            resolve(pid)
+          })
+        })
+
+        fs.writeFileSync(
+          lockFile,
+          `${JSON.stringify({
+            pid: deadPid,
+            token: "stale-token",
+            command: "crashed-suite",
+            createdAt: new Date(Date.now() - 60_000).toISOString(),
+          })}\n`,
+          "utf8",
+        )
+
+        const result = await runHeavyLock(
+          ["--", process.execPath, "-e", 'process.stdout.write("recovered")'],
+          { cwd },
+        )
+
+        expect(result.code).toBe(0)
+        expect(result.stdout).toBe("recovered")
+        expect(fs.existsSync(lockFile)).toBe(false)
+      })
+    })
+
+    it("releases the lock cleanly when terminated by SIGTERM", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const cwd = makeTempDir("heavy-lock-sigterm-")
+        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+
+        const readyFile = path.join(cwd, "ready")
+        const child = spawn(
+          process.execPath,
+          [
+            SCRIPT_PATH,
+            "--",
+            process.execPath,
+            "-e",
+            'require("node:fs").writeFileSync(process.argv[1], "1"); setInterval(() => {}, 1000);',
+            readyFile,
+          ],
+          {
+            cwd,
+            env: { ...process.env, CI: "" },
+            stdio: ["ignore", "pipe", "pipe"],
+          },
+        )
+
+        // Wait until the wrapped command has started (meaning lock is held).
+        const deadline = Date.now() + 5_000
+        while (!fs.existsSync(readyFile)) {
+          if (Date.now() > deadline) {
+            child.kill("SIGKILL")
+            throw new Error("Timed out waiting for child to acquire lock")
+          }
+          await new Promise((r) => setTimeout(r, 25))
+        }
+
+        expect(fs.existsSync(lockFile)).toBe(true)
+
+        const exitResult = await new Promise<{
+          readonly code: number | null
+          readonly signal: NodeJS.Signals | null
+        }>((resolve, reject) => {
+          child.once("error", reject)
+          child.once("close", (code, signal) => resolve({ code, signal }))
+          child.kill("SIGTERM")
+        })
+
+        expect(exitResult.code).not.toBe(0)
+        expect(fs.existsSync(lockFile)).toBe(false)
+      })
+    })
+
+    it("checks Chromium and WebKit installations with --check-chromium and --check-webkit and fails immediately with install hints when missing", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const chromiumCwd = makeTempDir("heavy-lock-chromium-")
+        const webkitCwd = makeTempDir("heavy-lock-webkit-")
+        const chromiumLockFile = trackLockFile(resolveLockFilePath(chromiumCwd))
+        const webkitLockFile = trackLockFile(resolveLockFilePath(webkitCwd))
+
+        const emptyChromiumDir = makeTempDir("heavy-lock-pw-empty-")
+        const emptyWebkitDir = makeTempDir("heavy-lock-pw-webkit-empty-")
+        const chromiumMarker = path.join(chromiumCwd, "should-not-run")
+        const webkitMarker = path.join(webkitCwd, "should-not-run-webkit")
+
+        const [missingChromium, missingWebkit] = await Promise.all([
+          runHeavyLock(
+            [
+              "--check-chromium",
+              "--",
+              process.execPath,
+              "-e",
+              'require("node:fs").writeFileSync(process.argv[1], "ran")',
+              chromiumMarker,
+            ],
+            {
+              cwd: chromiumCwd,
+              env: { PLAYWRIGHT_BROWSERS_PATH: emptyChromiumDir },
+            },
+          ),
+          runHeavyLock(
+            [
+              "--check-webkit",
+              "--",
+              process.execPath,
+              "-e",
+              'require("node:fs").writeFileSync(process.argv[1], "ran")',
+              webkitMarker,
+            ],
+            {
+              cwd: webkitCwd,
+              env: { PLAYWRIGHT_BROWSERS_PATH: emptyWebkitDir },
+            },
+          ),
+        ])
+
+        expect(missingChromium.code).toBe(1)
+        expect(missingChromium.stderr).toContain(
+          "Run: pnpm exec playwright install chromium",
+        )
+        expect(fs.existsSync(chromiumMarker)).toBe(false)
+        expect(fs.existsSync(chromiumLockFile)).toBe(false)
+
+        expect(missingWebkit.code).toBe(1)
+        expect(missingWebkit.stderr).toContain(
+          "Run: pnpm exec playwright install webkit",
+        )
+        expect(fs.existsSync(webkitMarker)).toBe(false)
+        expect(fs.existsSync(webkitLockFile)).toBe(false)
+
+        // Extract the exact executable paths Playwright resolved from the diagnostic output
+        // instead of spawning two additional cold `import("playwright")` probe processes.
+        const extractExpectedPath = (stderr: string): string => {
+          const match = /browser binary not found at ([^\n]+)\.\n/.exec(stderr)
+          expect(
+            match?.[1],
+            `Missing executable path in stderr:\n${stderr}`,
+          ).toBeTruthy()
+          return match?.[1] ?? ""
+        }
+
+        const expectedChromiumPath = extractExpectedPath(missingChromium.stderr)
+        const expectedWebkitPath = extractExpectedPath(missingWebkit.stderr)
+
+        expect(expectedChromiumPath.startsWith(emptyChromiumDir)).toBe(true)
+        expect(expectedWebkitPath.startsWith(emptyWebkitDir)).toBe(true)
+
+        fs.mkdirSync(path.dirname(expectedChromiumPath), { recursive: true })
+        fs.writeFileSync(expectedChromiumPath, "", "utf8")
+        fs.mkdirSync(path.dirname(expectedWebkitPath), { recursive: true })
+        fs.writeFileSync(expectedWebkitPath, "", "utf8")
+
+        const [presentChromium, presentWebkit] = await Promise.all([
+          runHeavyLock(
+            [
+              "--check-chromium",
+              "--",
+              process.execPath,
+              "-e",
+              'process.stdout.write("chromium-ok")',
+            ],
+            {
+              cwd: chromiumCwd,
+              env: { PLAYWRIGHT_BROWSERS_PATH: emptyChromiumDir },
+            },
+          ),
+          runHeavyLock(
+            [
+              "--check-webkit",
+              "--",
+              process.execPath,
+              "-e",
+              'process.stdout.write("webkit-ok")',
+            ],
+            {
+              cwd: webkitCwd,
+              env: { PLAYWRIGHT_BROWSERS_PATH: emptyWebkitDir },
+            },
+          ),
+        ])
+
+        expect(presentChromium.code).toBe(0)
+        expect(presentChromium.stdout).toBe("chromium-ok")
+        expect(fs.existsSync(chromiumLockFile)).toBe(false)
+
+        expect(presentWebkit.code).toBe(0)
+        expect(presentWebkit.stdout).toBe("webkit-ok")
+        expect(fs.existsSync(webkitLockFile)).toBe(false)
+      })
+    })
+
+    it("emits a 1-line high host load advisory only locally when 1-minute load exceeds 2x cores", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const scriptUrl = pathToFileURL(SCRIPT_PATH).href
+        const runWithMockedLoad = (options: {
+          readonly prefix: string
+          readonly loadAvg1m: number
+          readonly cpuCount: number
+          readonly ci: string
+        }) => {
+          const cwd = makeTempDir(options.prefix)
+          trackLockFile(resolveLockFilePath(cwd))
+          const driver = [
+            'import os from "node:os";',
+            `os.loadavg = () => [${String(options.loadAvg1m)}, 0, 0];`,
+            `os.cpus = () => Array.from({ length: ${String(options.cpuCount)} }, () => ({}));`,
+            `process.argv = [process.execPath, ${JSON.stringify(SCRIPT_PATH)}, "--", process.execPath, "-e", 'process.stdout.write("load-ok")'];`,
+            `await import(${JSON.stringify(scriptUrl)});`,
+          ].join(" ")
+          return new Promise<{
+            readonly code: number | null
+            readonly stdout: string
+            readonly stderr: string
+          }>((resolve, reject) => {
+            const child = spawn(
+              process.execPath,
+              ["--input-type=module", "-e", driver],
+              {
+                cwd,
+                env: { ...process.env, CI: options.ci },
+                stdio: ["ignore", "pipe", "pipe"],
+              },
+            )
+            let stdout = ""
+            let stderr = ""
+            child.stdout?.on("data", (chunk) => {
+              stdout += String(chunk)
+            })
+            child.stderr?.on("data", (chunk) => {
+              stderr += String(chunk)
+            })
+            child.once("error", reject)
+            child.once("close", (code) => resolve({ code, stdout, stderr }))
+          })
+        }
+
+        const [highLocal, atThresholdLocal, highCi, zeroCoreHighLocal] =
+          await Promise.all([
+            runWithMockedLoad({
+              prefix: "heavy-lock-load-high-",
+              loadAvg1m: 16.05,
+              cpuCount: 8,
+              ci: "",
+            }),
+            runWithMockedLoad({
+              prefix: "heavy-lock-load-ok-",
+              loadAvg1m: 16,
+              cpuCount: 8,
+              ci: "",
+            }),
+            runWithMockedLoad({
+              prefix: "heavy-lock-load-ci-",
+              loadAvg1m: 99,
+              cpuCount: 2,
+              ci: "true",
+            }),
+            runWithMockedLoad({
+              prefix: "heavy-lock-load-zero-cpu-",
+              loadAvg1m: 3.5,
+              cpuCount: 0,
+              ci: "",
+            }),
+          ])
+
+        expect(highLocal.code).toBe(0)
+        expect(highLocal.stdout).toBe("load-ok")
+        expect(highLocal.stderr).toContain(
+          "[with-heavy-lock] High host load (16.05 on 8 cores); timings may be elevated.",
+        )
+
+        expect(atThresholdLocal.code).toBe(0)
+        expect(atThresholdLocal.stdout).toBe("load-ok")
+        expect(atThresholdLocal.stderr).not.toContain("High host load")
+
+        expect(highCi.code).toBe(0)
+        expect(highCi.stdout).toBe("load-ok")
+        expect(highCi.stderr).not.toContain("High host load")
+
+        expect(zeroCoreHighLocal.code).toBe(0)
+        expect(zeroCoreHighLocal.stdout).toBe("load-ok")
+        expect(zeroCoreHighLocal.stderr).toContain(
+          "[with-heavy-lock] High host load (3.50 on 1 core); timings may be elevated.",
+        )
+      })
+    })
+
+    it("skips lock acquisition when CI=true", async () => {
+      await withLockTestSandbox(async ({ makeTempDir, trackLockFile }) => {
+        const cwd = makeTempDir("heavy-lock-ci-")
+        const lockFile = trackLockFile(resolveLockFilePath(cwd))
+
+        // Pre-hold lock with current (live) PID.
+        fs.writeFileSync(
+          lockFile,
+          `${JSON.stringify({
+            pid: process.pid,
+            token: "live-holder",
+            command: "live-suite",
+            createdAt: new Date().toISOString(),
+          })}\n`,
+          "utf8",
+        )
+
+        const result = await runHeavyLock(
+          ["--", process.execPath, "-e", 'process.stdout.write("ci-bypassed")'],
+          {
+            cwd,
+            env: { CI: "true" },
+          },
+        )
+
+        expect(result.code).toBe(0)
+        expect(result.stdout).toBe("ci-bypassed")
+        // Live holder's lockfile must remain untouched.
+        expect(fs.existsSync(lockFile)).toBe(true)
+      })
+    })
+
+    it("wires conditional browser-webkit in .github/workflows/ci.yml across nested navigation modules, flat navigation hooks, and workflow_dispatch", async () => {
+      await withLockTestSandbox(async ({ makeTempDir }) => {
+        const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
+        const ciContent = fs.readFileSync(ciPath, "utf8")
+
+        expect(ciContent).toContain("browser-webkit:")
+        expect(ciContent).toContain(
+          "pnpm exec playwright install --with-deps webkit",
+        )
+        expect(ciContent).toContain("pnpm test:browser:webkit")
+        expect(ciContent).toContain("navigation_webkit")
+
+        const classifyMatch =
+          /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
+            ciContent,
+          )
+        expect(classifyMatch).not.toBeNull()
+        const rawScript = (classifyMatch?.[1] ?? "")
+          .split("\n")
+          .map((line) =>
+            line.startsWith("          ") ? line.slice(10) : line,
+          )
+          .join("\n")
+
+        const stubDir = makeTempDir("ci-classify-stub-")
+        const classifyScriptPath = path.join(stubDir, "classify.sh")
+        const harnessScriptPath = path.join(stubDir, "run-cases.sh")
+        const outFile = path.join(stubDir, ".gh-output")
+        const reportFile = path.join(stubDir, ".report")
+        fs.writeFileSync(classifyScriptPath, `${rawScript}\n`, "utf8")
+
+        const navbarManifest = getAssembledRegistryMap().get("navbar") as
+          | { readonly files?: ReadonlyArray<{ readonly path?: string }> }
+          | undefined
+        const navbarManifestPaths = (navbarManifest?.files ?? [])
+          .map((entry) => entry.path)
+          .filter((entry): entry is string => typeof entry === "string")
+        expect(navbarManifestPaths.length).toBeGreaterThan(0)
+
+        const navPaths = new Set([
+          "registry/base/examples/navigation/navbar-demo.tsx",
+          "tests/components/navigation/navbar-layout-scroll.test.tsx",
+          "registry/base/hooks/use-scroll-state.ts",
+          "registry/base/hooks/use-nav-indicator.ts",
+          "registry/base/hooks/use-virtual-keyboard.ts",
+          ...navbarManifestPaths,
+        ])
+
+        const cases: ReadonlyArray<{
+          readonly id: string
+          readonly eventName: string
+          readonly changedRelPaths: readonly string[]
+        }> = [
+          {
+            id: "workflow_dispatch",
+            eventName: "workflow_dispatch",
+            changedRelPaths: ["docs/testing.md"],
+          },
+          {
+            id: "picker-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["registry/base/ui/pickers/faceted-filter.tsx"],
+          },
+          {
+            id: "docs-only-pr",
+            eventName: "pull_request",
+            changedRelPaths: ["docs/components/navbar.md"],
+          },
+          ...[...navPaths].map((navPath) => ({
+            id: `nav:${navPath}`,
+            eventName: "pull_request",
+            changedRelPaths: [navPath],
+          })),
+        ]
+
+        const shellQuote = (value: string): string =>
+          `'${value.replace(/'/g, "'\\''")}'`
+
+        // Execute every case in a single bash process using a shell-function `git` stub
+        // and subshell sourcing so the verbatim CI classifier runs end-to-end without
+        // spawning 60+ Node/bash subprocesses.
+        const harnessLines = [
+          "set -euo pipefail",
+          "git() {",
+          '  case "$1" in',
+          "    cat-file) return 0 ;;",
+          "    merge-base) printf 'base000\\n'; return 0 ;;",
+          "    diff) printf '%s' \"$STUB_CHANGED_FILES\"; return 0 ;;",
+          "    *) return 1 ;;",
+          "  esac",
+          "}",
+          "run_case() {",
+          '  local case_id="$1"',
+          '  export EVENT_NAME="$2"',
+          '  export BASE_SHA="base000"',
+          '  export STUB_CHANGED_FILES="$3"',
+          `  export GITHUB_OUTPUT=${shellQuote(outFile)}`,
+          '  : > "$GITHUB_OUTPUT"',
+          `  ( source ${shellQuote(classifyScriptPath)} ) >/dev/null`,
+          `  printf '__CASE__=%s\\n' "$case_id" >> ${shellQuote(reportFile)}`,
+          `  cat "$GITHUB_OUTPUT" >> ${shellQuote(reportFile)}`,
+          "}",
+          `: > ${shellQuote(reportFile)}`,
+          ...cases.map(
+            (entry) =>
+              `run_case ${shellQuote(entry.id)} ${shellQuote(entry.eventName)} ${shellQuote(`${entry.changedRelPaths.join("\n")}\n`)}`,
+          ),
+        ]
+        fs.writeFileSync(
+          harnessScriptPath,
+          `${harnessLines.join("\n")}\n`,
+          "utf8",
+        )
+
+        await execFileAsync("bash", [harnessScriptPath], {
+          cwd: stubDir,
+          encoding: "utf8",
+          env: createCleanGitEnv(),
+        })
+
+        const resultsByCase = new Map<string, Record<string, string>>()
+        let currentCaseId: string | null = null
+        for (const line of fs
+          .readFileSync(reportFile, "utf8")
+          .split("\n")
+          .filter(Boolean)) {
+          if (line.startsWith("__CASE__=")) {
+            currentCaseId = line.slice("__CASE__=".length)
+            resultsByCase.set(currentCaseId, {})
+            continue
+          }
+          if (currentCaseId !== null) {
+            const eq = line.indexOf("=")
+            const current = resultsByCase.get(currentCaseId)
+            if (eq > 0 && current) {
+              current[line.slice(0, eq)] = line.slice(eq + 1)
+            }
+          }
+        }
+
+        // 1. workflow_dispatch always enables navigation_webkit
+        expect(resultsByCase.get("workflow_dispatch")).toMatchObject({
+          docs_only: "false",
+          registry_or_scripts: "true",
+          navigation_webkit: "true",
+        })
+
+        // 2. Unrelated picker PR skips navigation_webkit while enabling registry_or_scripts
+        expect(resultsByCase.get("picker-pr")).toMatchObject({
+          docs_only: "false",
+          registry_or_scripts: "true",
+          navigation_webkit: "false",
+        })
+
+        // 3. Docs-only PR skips T2, T3, and navigation_webkit
+        expect(resultsByCase.get("docs-only-pr")).toMatchObject({
+          docs_only: "true",
+          registry_or_scripts: "false",
+          navigation_webkit: "false",
+        })
+
+        // 4. Nested navigation modules, shared nav hooks, and EVERY file in navbar.manifest.json trigger navigation_webkit
+        for (const navPath of navPaths) {
+          expect(
+            resultsByCase.get(`nav:${navPath}`),
+            `Expected navigation_webkit=true for ${navPath}`,
+          ).toMatchObject({
+            docs_only: "false",
+            navigation_webkit: "true",
+          })
+        }
+      })
+    })
+  },
+)

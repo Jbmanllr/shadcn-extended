@@ -11,4 +11,5 @@ src/hooks/use-mobile.ts
 registry.json
 .scratch
 .prettiercache
+.eslintcache
 

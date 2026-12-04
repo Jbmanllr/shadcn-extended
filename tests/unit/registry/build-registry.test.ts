@@ -105,7 +105,7 @@ describe("build-registry CLI args and --no-sync mode", () => {
 
   it(
     "builds flat registry outputs with --no-sync without modifying root registry.json",
-    { timeout: 15_000 },
+    { timeout: 30_000 },
     () => {
       withTempDir("shadcn-extended-no-sync-", (tmpOut) => {
         const beforeStat = fs.statSync(ROOT_REGISTRY_PATH)

@@ -18,7 +18,7 @@
     "prepare": "git config core.hooksPath .githooks || true",
     "format": "prettier --write --cache --log-level warn .",
     "format:check": "prettier --check --cache --log-level warn .",
-    "lint": "eslint .",
+    "lint": "eslint --cache .",
     "deslop": "node scripts/deslop-please.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
