@@ -77,6 +77,95 @@ function mergeRefs<T>(
   }
 }
 
+export function scrollElementWithinContainer(
+  element: HTMLElement,
+  container: HTMLElement,
+  block: ScrollLogicalPosition = "nearest",
+): void {
+  const containerRect = container.getBoundingClientRect()
+  const elementRect = element.getBoundingClientRect()
+  const viewTop = containerRect.top + container.clientTop
+  const viewBottom = viewTop + container.clientHeight
+
+  if (block === "start") {
+    container.scrollTop += elementRect.top - viewTop
+    return
+  }
+  if (block === "end") {
+    container.scrollTop += elementRect.bottom - viewBottom
+    return
+  }
+  if (block === "center") {
+    const elementCenter = elementRect.top + elementRect.height / 2
+    const viewCenter = viewTop + container.clientHeight / 2
+    container.scrollTop += elementCenter - viewCenter
+    return
+  }
+
+  if (elementRect.top < viewTop) {
+    container.scrollTop += elementRect.top - viewTop
+  } else if (elementRect.bottom > viewBottom) {
+    container.scrollTop += elementRect.bottom - viewBottom
+  }
+}
+
+/**
+ * Confines `scrollIntoView` calls on inline `<FacetedFilterItem>` options to the
+ * filter's own scroll viewport so `@base-ui/react`'s initial selected-item sync
+ * (and keyboard navigation inside bounded lists) never hijacks host `window.scrollY`.
+ * Falls back to native ancestor scrolling only when focus is actively inside the
+ * inline filter panel and the list viewport itself does not overflow.
+ */
+export function attachInlineScrollIntoViewGuard(
+  node: HTMLElement,
+  getScrollElement: () => HTMLElement | null,
+): () => void {
+  if (typeof node.scrollIntoView !== "function") {
+    return () => {}
+  }
+
+  const hadOwn = Object.hasOwn(node, "scrollIntoView")
+  const originalScrollIntoView = node.scrollIntoView
+
+  const scopedScrollIntoView: Element["scrollIntoView"] = (arg) => {
+    const block: ScrollLogicalPosition =
+      typeof arg === "object" && arg !== null
+        ? (arg.block ?? "start")
+        : arg === false
+          ? "end"
+          : "start"
+    const scrollContainer = getScrollElement()
+    if (
+      scrollContainer !== null &&
+      scrollContainer.scrollHeight > scrollContainer.clientHeight
+    ) {
+      scrollElementWithinContainer(node, scrollContainer, block)
+      return
+    }
+    const panel = node.closest('[data-slot="faceted-filter-inline"]')
+    const root = node.getRootNode()
+    const activeEl =
+      typeof ShadowRoot !== "undefined" && root instanceof ShadowRoot
+        ? root.activeElement
+        : node.ownerDocument.activeElement
+    if (panel !== null && activeEl !== null && panel.contains(activeEl)) {
+      originalScrollIntoView.call(node, arg)
+    }
+  }
+
+  node.scrollIntoView = scopedScrollIntoView
+  return () => {
+    if (node.scrollIntoView !== scopedScrollIntoView) {
+      return
+    }
+    if (hadOwn) {
+      node.scrollIntoView = originalScrollIntoView
+    } else {
+      Reflect.deleteProperty(node, "scrollIntoView")
+    }
+  }
+}
+
 export function useMergedRefs<T>(
   refA: Ref<T> | undefined,
   refB?: Ref<T> | undefined,
@@ -1124,12 +1213,21 @@ export function useFacetedFilterBridgeController(
         indexedOption ??
         listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
         null
-      if (optionEl !== null && typeof optionEl.scrollIntoView === "function") {
-        optionEl.scrollIntoView({
-          block:
-            align === "start" ? "start" : align === "end" ? "end" : "nearest",
-        })
-        return true
+      if (optionEl !== null) {
+        const block =
+          align === "start" ? "start" : align === "end" ? "end" : "nearest"
+        const scrollContainer = scrollContainerRef.current
+        if (
+          scrollContainer !== null &&
+          scrollContainer.scrollHeight > scrollContainer.clientHeight
+        ) {
+          scrollElementWithinContainer(optionEl, scrollContainer, block)
+          return true
+        }
+        if (typeof optionEl.scrollIntoView === "function") {
+          optionEl.scrollIntoView({ block })
+          return true
+        }
       }
       return false
     },

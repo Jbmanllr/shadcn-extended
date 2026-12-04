@@ -1666,4 +1666,98 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )!
     expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight)
   })
+
+  it("does not scroll the host window when FacetedFilterInline mounts below the fold with pre-selected items, while still scrolling its own viewport", async () => {
+    await page.viewport(1280, 800)
+    window.scrollTo(0, 0)
+
+    // 1. Unbounded below-the-fold FacetedFilterInline with pre-selected item must leave window.scrollY at 0.
+    const unboundedView = await render(
+      <main className="p-4">
+        <div className="h-[1600px]" aria-hidden="true" />
+        <FacetedFilterInline
+          title="Environment"
+          items={STATUS_ITEMS}
+          defaultValue={["backlog"]}
+        >
+          <FacetedFilterInput placeholder="Filter environment..." />
+          <FacetedFilterList>
+            {(item: FacetOption) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      </main>,
+    )
+
+    await nextFrames(6)
+    expect(window.scrollY).toBe(0)
+    await unboundedView.unmount()
+
+    // 2. Scrollable below-the-fold FacetedFilterInline with a deep pre-selected item scrolls only its internal viewport, never window.
+    window.scrollTo(0, 0)
+    const manyItems = createFacetItems<FacetOption<string>>(
+      Array.from({ length: 24 }, (_, idx) => ({
+        value: `env-${idx}`,
+        label: `Environment ${idx + 1}`,
+      })),
+    )
+
+    const boundedView = await render(
+      <main className="p-4">
+        <div className="h-[1600px]" aria-hidden="true" />
+        <FacetedFilterInline
+          title="Environments"
+          className="max-h-56"
+          items={manyItems}
+          defaultValue={["env-18"]}
+        >
+          <FacetedFilterInput placeholder="Filter environments..." />
+          <FacetedFilterList>
+            {(item: FacetOption) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      </main>,
+    )
+
+    await nextFrames(6)
+    expect(window.scrollY).toBe(0)
+
+    const viewport = boundedView.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-viewport"]',
+    )!
+    expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight)
+    expect(viewport.scrollTop).toBeGreaterThan(0)
+
+    const selectedOption = boundedView.container.querySelector<HTMLElement>(
+      '[role="option"][aria-selected="true"]',
+    )!
+    const vpRect = viewport.getBoundingClientRect()
+    const optRect = selectedOption.getBoundingClientRect()
+    expect(optRect.top).toBeGreaterThanOrEqual(vpRect.top - 1)
+    expect(optRect.bottom).toBeLessThanOrEqual(vpRect.bottom + 1)
+
+    // 3. Active keyboard navigation inside the bounded inline list keeps scrolling only the internal viewport.
+    const input = boundedView.container.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    input.focus({ preventScroll: true })
+    const scrollYBeforeNav = window.scrollY
+    await userEvent.keyboard("{Home}")
+    await nextFrames(4)
+    expect(viewport.scrollTop).toBeLessThanOrEqual(8)
+    expect(window.scrollY).toBe(scrollYBeforeNav)
+
+    await userEvent.keyboard("{End}")
+    await nextFrames(4)
+    expect(viewport.scrollTop).toBeGreaterThan(0)
+    expect(window.scrollY).toBe(scrollYBeforeNav)
+    await boundedView.unmount()
+  })
 })

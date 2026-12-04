@@ -42,6 +42,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group"
 import {
+  attachInlineScrollIntoViewGuard,
   computeFacetAriaSetSize,
   extractFacetErrorAnnouncement,
   extractFacetLeafItems,
@@ -438,7 +439,22 @@ export function FacetedFilterItem({
 }: FacetedFilterItemProps) {
   const state = useFacetedFilterState()
   const actions = useFacetedFilterActions()
+  const { getScrollElement } = useFacetedFilterBridge()
   const filteredLeafCount = useFacetedFilterFilteredCount()
+
+  const inlineScrollGuardRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!state.isInline || node === null) {
+        return
+      }
+      return attachInlineScrollIntoViewGuard(node, getScrollElement)
+    },
+    [getScrollElement, state.isInline],
+  )
+  const mergedItemRef = useMergedRefs(
+    ref,
+    state.isInline ? inlineScrollGuardRef : undefined,
+  )
 
   const isSelected = state.draftValues.includes(value)
   const selectionLock = resolveFacetItemLock({
@@ -491,7 +507,7 @@ export function FacetedFilterItem({
 
   return (
     <Combobox.Item
-      ref={ref}
+      ref={mergedItemRef}
       value={value}
       index={index}
       disabled={resolvedDisabled}
