@@ -200,6 +200,23 @@ export default defineConfig(
     },
   },
   {
+    // `TimePickerBase` Columns scroller exposes CSS opt-in `--time-picker-scroll-snap`
+    // and zero-re-render overflow `mask-image` fades.
+    files: ["registry/base/ui/pickers/time/time-picker-base-views.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "[scroll-snap-type:var(--time-picker-scroll-snap,none)]",
+            "[mask-image:*]",
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives and generated host hooks are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}", "src/hooks/use-mobile.ts"],
     rules: {

@@ -65,6 +65,7 @@ import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/respon
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
+import { TimePickerDemo } from "../registry/base/examples/pickers/time/time-picker-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
 
 const NavbarPlayground = lazy(() =>
@@ -264,6 +265,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Date-range picker adapting 2-to-1 months with presets, half-range protection, and mobile Staged Draft commits.",
         surfaces: "Popover · Drawer · Sheet",
         Demo: ResponsiveDateRangePickerDemo,
+      },
+      {
+        id: "demo-time-picker",
+        title: "TimePicker",
+        description:
+          "Standalone Wall Time picker with scrollable Columns Popover, tolerant external Input with native HTML form submission/reset, Presets, Now, and inline TimePickerPanel.",
+        surfaces: "Popover · Inline · Input",
+        fullWidth: true,
+        Demo: TimePickerDemo,
       },
       {
         id: "demo-responsive-select",
