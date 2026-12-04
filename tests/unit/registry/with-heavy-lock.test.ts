@@ -791,7 +791,7 @@ describe.concurrent(
       })
     })
 
-    it("wires conditional browser-webkit in .github/workflows/ci.yml across nested navigation modules, flat navigation hooks, and workflow_dispatch", async () => {
+    it("wires conditional browser-webkit in .github/workflows/ci.yml across navigation, shared/time/datetime pickers, PickerTabs, and workflow_dispatch while excluding FacetedFilter", async () => {
       await withLockTestSandbox(async ({ makeTempDir }) => {
         const ciPath = path.join(REPO_ROOT, ".github", "workflows", "ci.yml")
         const ciContent = fs.readFileSync(ciPath, "utf8")
@@ -801,7 +801,7 @@ describe.concurrent(
           "pnpm exec playwright install --with-deps webkit",
         )
         expect(ciContent).toContain("pnpm test:browser:webkit")
-        expect(ciContent).toContain("navigation_webkit")
+        expect(ciContent).toContain("webkit_parity")
 
         const classifyMatch =
           /- name: Classify changed paths[\s\S]*?run: \|\n([\s\S]*?)\n\n {2}t1:/.exec(
@@ -822,21 +822,57 @@ describe.concurrent(
         const reportFile = path.join(stubDir, ".report")
         fs.writeFileSync(classifyScriptPath, `${rawScript}\n`, "utf8")
 
-        const navbarManifest = getAssembledRegistryMap().get("navbar") as
-          | { readonly files?: ReadonlyArray<{ readonly path?: string }> }
-          | undefined
-        const navbarManifestPaths = (navbarManifest?.files ?? [])
-          .map((entry) => entry.path)
-          .filter((entry): entry is string => typeof entry === "string")
-        expect(navbarManifestPaths.length).toBeGreaterThan(0)
+        const registryMap = getAssembledRegistryMap()
+        const collectManifestFilePaths = (itemName: string): string[] => {
+          const manifest = registryMap.get(itemName) as
+            | { readonly files?: ReadonlyArray<{ readonly path?: string }> }
+            | undefined
+          const paths = (manifest?.files ?? [])
+            .map((entry) => entry.path)
+            .filter((entry): entry is string => typeof entry === "string")
+          expect(
+            paths.length,
+            `Missing manifest files for ${itemName}`,
+          ).toBeGreaterThan(0)
+          return paths
+        }
 
-        const navPaths = new Set([
+        const webkitTriggerItems = [
+          "navbar",
+          "picker-shell",
+          "responsive-picker-shell",
+          "picker-tabs",
+          "calendar-adapter",
+          "time-grid",
+          "picker-roving-navigation",
+          "datetime-helpers",
+          "calendar-date-helpers",
+          "time-picker-base",
+          "time-picker",
+          "responsive-time-picker",
+          "time-range-picker-base",
+          "time-range-picker",
+          "responsive-time-range-picker",
+          "date-time-picker-base",
+          "date-time-picker",
+          "responsive-date-time-picker",
+        ] as const
+
+        const webkitPaths = new Set([
           "registry/base/examples/navigation/navbar-demo.tsx",
+          "registry/base/examples/pickers/time/time-picker-demo.tsx",
+          "registry/base/examples/pickers/datetime/date-time-picker-demo.tsx",
           "tests/components/navigation/navbar-layout-scroll.test.tsx",
+          "tests/components/pickers/time/time-picker-webkit.test.tsx",
+          "tests/components/pickers/time/time-picker-views.test.tsx",
+          "tests/components/pickers/datetime/date-time-picker-webkit.test.tsx",
+          "tests/components/pickers/datetime/responsive-date-time-picker.test.tsx",
           "registry/base/hooks/use-scroll-state.ts",
           "registry/base/hooks/use-nav-indicator.ts",
           "registry/base/hooks/use-virtual-keyboard.ts",
-          ...navbarManifestPaths,
+          "registry/base/ui/foundation/selection-commit.tsx",
+          "registry/base/lib/selection-commit-core.ts",
+          ...webkitTriggerItems.flatMap(collectManifestFilePaths),
         ])
 
         const cases: ReadonlyArray<{
@@ -850,19 +886,28 @@ describe.concurrent(
             changedRelPaths: ["docs/testing.md"],
           },
           {
-            id: "picker-pr",
+            id: "faceted-filter-src-pr",
             eventName: "pull_request",
-            changedRelPaths: ["registry/base/ui/pickers/faceted-filter.tsx"],
+            changedRelPaths: [
+              "registry/base/ui/pickers/facets/faceted-filter.tsx",
+            ],
+          },
+          {
+            id: "faceted-filter-test-pr",
+            eventName: "pull_request",
+            changedRelPaths: [
+              "tests/components/pickers/facets/faceted-filter.test.tsx",
+            ],
           },
           {
             id: "docs-only-pr",
             eventName: "pull_request",
             changedRelPaths: ["docs/components/navbar.md"],
           },
-          ...[...navPaths].map((navPath) => ({
-            id: `nav:${navPath}`,
+          ...[...webkitPaths].map((triggerPath) => ({
+            id: `webkit:${triggerPath}`,
             eventName: "pull_request",
-            changedRelPaths: [navPath],
+            changedRelPaths: [triggerPath],
           })),
         ]
 
@@ -931,35 +976,40 @@ describe.concurrent(
           }
         }
 
-        // 1. workflow_dispatch always enables navigation_webkit
+        // 1. workflow_dispatch always enables webkit_parity
         expect(resultsByCase.get("workflow_dispatch")).toMatchObject({
           docs_only: "false",
           registry_or_scripts: "true",
-          navigation_webkit: "true",
+          webkit_parity: "true",
         })
 
-        // 2. Unrelated picker PR skips navigation_webkit while enabling registry_or_scripts
-        expect(resultsByCase.get("picker-pr")).toMatchObject({
+        // 2. FacetedFilter source & test PRs skip webkit_parity
+        expect(resultsByCase.get("faceted-filter-src-pr")).toMatchObject({
           docs_only: "false",
           registry_or_scripts: "true",
-          navigation_webkit: "false",
+          webkit_parity: "false",
+        })
+        expect(resultsByCase.get("faceted-filter-test-pr")).toMatchObject({
+          docs_only: "false",
+          registry_or_scripts: "false",
+          webkit_parity: "false",
         })
 
-        // 3. Docs-only PR skips T2, T3, and navigation_webkit
+        // 3. Docs-only PR skips T2, T3, and webkit_parity
         expect(resultsByCase.get("docs-only-pr")).toMatchObject({
           docs_only: "true",
           registry_or_scripts: "false",
-          navigation_webkit: "false",
+          webkit_parity: "false",
         })
 
-        // 4. Nested navigation modules, shared nav hooks, and EVERY file in navbar.manifest.json trigger navigation_webkit
-        for (const navPath of navPaths) {
+        // 4. Every navigation, shared/time/datetime picker, picker lib, PickerTabs, and picker test path triggers webkit_parity
+        for (const triggerPath of webkitPaths) {
           expect(
-            resultsByCase.get(`nav:${navPath}`),
-            `Expected navigation_webkit=true for ${navPath}`,
+            resultsByCase.get(`webkit:${triggerPath}`),
+            `Expected webkit_parity=true for ${triggerPath}`,
           ).toMatchObject({
             docs_only: "false",
-            navigation_webkit: "true",
+            webkit_parity: "true",
           })
         }
       })

@@ -87,6 +87,7 @@ export default defineConfig({
           fileParallelism: false,
           include: [
             "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
+            "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
           ],
           setupFiles: ["./tests/setup/browser.ts"],
           browser: {

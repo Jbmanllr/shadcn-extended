@@ -517,7 +517,7 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
     await kbColView.unmount()
   })
 
-  it("enforces 44px coarse targets, 48px adapted List rows, and 16px Input externally, in header, and in scroll body", async () => {
+  it("enforces 44px coarse targets, adapted Slots scroll-body, and 16px Input externally, in header, and in scroll body", async () => {
     const hasCdp = await emulateCoarseTouch(390, 844)
 
     // 1. Columns, Presets, Now, Footer & Header Input in Drawer
@@ -586,8 +586,8 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
     await colView.unmount()
     await waitForNoEndingOverlays()
 
-    // 2. Adapted Slots (44px) & List (48px + custom token override) inside ResponsivePickerScrollBody
-    const listView = await render(
+    // 2. Adapted Slots (44px) inside ResponsivePickerScrollBody (adapted List 48px + override live in time-picker-webkit.test.tsx)
+    const slotsView = await render(
       <ResponsiveTimePicker
         responsive={{ base: "drawer" }}
         defaultOpen
@@ -601,41 +601,23 @@ describe("ResponsiveTimePicker touch gestures, focus & coarse ergonomics", () =>
         </ResponsiveTimePickerTrigger>
         <ResponsiveTimePickerContent>
           <ResponsiveTimePickerHeader>
-            <ResponsiveTimePickerTitle>
-              List &amp; Slots
-            </ResponsiveTimePickerTitle>
+            <ResponsiveTimePickerTitle>Adapted Slots</ResponsiveTimePickerTitle>
           </ResponsiveTimePickerHeader>
           <ResponsiveTimePickerSlots className="grid-cols-2" />
-          <ResponsiveTimePickerList />
         </ResponsiveTimePickerContent>
       </ResponsiveTimePicker>,
     )
     await waitForPopupSettled('[data-slot="drawer-popup"]')
 
-    const scrollBodies = document.querySelectorAll(
-      '[data-slot="responsive-picker-scroll-body"]',
-    )
-    expect(scrollBodies).toHaveLength(2)
+    expect(
+      document.querySelectorAll('[data-slot="responsive-picker-scroll-body"]'),
+    ).toHaveLength(1)
 
     const slotBtn = document.querySelector<HTMLElement>(
       '[data-slot="time-picker-slot"]',
     )!
     expect(slotBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-
-    const listEl = document.querySelector<HTMLElement>(
-      '[data-slot="time-picker-list"]',
-    )!
-    const listItem = document.querySelector<HTMLElement>(
-      '[data-slot="time-picker-list-item"]',
-    )!
-    expect(listEl.hasAttribute("data-base-ui-swipe-ignore")).toBe(false)
-    expect(listItem.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
-
-    // Verify cascade override via --time-picker-list-row-height
-    listEl.style.setProperty("--time-picker-list-row-height", "56px")
-    await nextFrames(2)
-    expect(listItem.getBoundingClientRect().height).toBeGreaterThanOrEqual(56)
-    await listView.unmount()
+    await slotsView.unmount()
     await waitForNoEndingOverlays()
 
     // 3. External Input (16px + 44px clock trigger) & ScrollBody Input at tablet >= md (820x1180)

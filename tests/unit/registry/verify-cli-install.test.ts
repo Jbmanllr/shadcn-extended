@@ -3,8 +3,14 @@ import path from "node:path"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
+import * as DateTimePickerPublicExports from "@/components/ui/date-time-picker"
 import * as NavbarPublicExports from "@/components/ui/navbar"
+import * as ResponsiveDateTimePickerPublicExports from "@/components/ui/responsive-date-time-picker"
 import * as ResponsiveNavMenuPublicExports from "@/components/ui/responsive-navigation-menu"
+import * as ResponsiveTimePickerPublicExports from "@/components/ui/responsive-time-picker"
+import * as TimePickerPublicExports from "@/components/ui/time-picker"
+import * as TimeRangePickerPublicExports from "@/components/ui/time-range-picker"
+import * as DateTimeHelpersPublicExports from "@/lib/datetime-helpers"
 
 import { withTempDir } from "../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
@@ -12,12 +18,18 @@ import {
   loadBuiltRegistryItemsMap,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import {
   PRECUSTOMIZED_HOST_PRIMITIVES,
   ZERO_DEP_BAR_HOOK_SPECS,
+  buildDateTimePickerSmokeSource,
   buildIsolatedCapabilityFixtures,
   buildNavbarNavigationMenuSmokeSource,
   buildNavbarSmokeSource,
+  buildResponsiveDateTimePickerSmokeSource,
+  buildResponsiveTimePickerSmokeSource,
+  buildTimePickerSmokeSource,
+  buildTimeRangePickerSmokeSource,
   collectTargetRegistryItems,
   createFixtureConfig,
   findUnrewrittenAliasImports,
@@ -125,6 +137,7 @@ describe("verify-cli-install helpers", () => {
     expect(PRECUSTOMIZED_HOST_PRIMITIVES).toEqual(
       Array.from(expectedHosts).sort((a, b) => a.localeCompare(b, "en")),
     )
+    expect(PRECUSTOMIZED_HOST_PRIMITIVES).toContain("tabs")
   })
 
   it("loads built flat JSON artifacts with loopback URLs, enforces strictRuleKeys by default, and throws on capability-isolation violations", () => {
@@ -485,6 +498,287 @@ describe("verify-cli-install helpers", () => {
     )
 
     for (const source of [navbarSmoke, combinedSmoke]) {
+      const transpiled = ts.transpileModule(source, {
+        reportDiagnostics: true,
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          module: ts.ModuleKind.ESNext,
+          target: ts.ScriptTarget.ES2022,
+        },
+      })
+      expect(transpiled.diagnostics ?? []).toEqual([])
+    }
+  })
+
+  it("keeps verify-cli-install runner and companion fixtures module well under 1,500 lines and plans isolated Spec 1 + Spec 2 T2/T3 fixtures", () => {
+    for (const relPath of [
+      "scripts/verify-cli-install.mjs",
+      "scripts/lib/verify-cli-fixtures.mjs",
+    ]) {
+      const lineCount = fs
+        .readFileSync(path.join(ROOT_DIR, relPath), "utf8")
+        .split("\n").length
+      expect(lineCount, `${relPath} exceeded 1,500 lines`).toBeLessThan(1500)
+    }
+
+    const pickerTargets = {
+      overlays: [
+        "time-picker",
+        "time-range-picker",
+        "responsive-time-picker",
+        "date-time-picker",
+        "responsive-date-time-picker",
+      ],
+      hooks: [],
+      demos: [],
+      allTargetNames: [
+        "time-picker",
+        "time-range-picker",
+        "responsive-time-picker",
+        "date-time-picker",
+        "responsive-date-time-picker",
+      ],
+    }
+
+    const t2Fixtures = buildIsolatedCapabilityFixtures({
+      targets: pickerTargets,
+      mode: "t2",
+    })
+
+    // Spec 1: time-picker (base-nova @/ and ~/)
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const tp = t2Fixtures.find((f) => f.name === `time-picker-${aliasMode}`)
+      expect(tp, `Missing time-picker-${aliasMode}`).toBeDefined()
+      expect(tp?.style).toBe("base-nova")
+      expect(tp?.aliasMode).toBe(aliasMode)
+      expect(tp?.requiredBasenames).toEqual(
+        expect.arrayContaining([
+          "time-picker.tsx",
+          "time-picker-base.tsx",
+          "picker-shell.tsx",
+          "time-grid.ts",
+          "picker-roving-navigation.ts",
+          "react-utils.ts",
+          "selection-commit.tsx",
+        ]),
+      )
+      expect(tp?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "tabs.tsx",
+          "picker-tabs.tsx",
+          "drawer.tsx",
+          "sheet.tsx",
+          "responsive-overlay.tsx",
+          "responsive-picker-shell.tsx",
+          "calendar.tsx",
+          "date-picker-base.tsx",
+        ]),
+      )
+      expect(tp?.forbidPackageJsonDeps).toEqual(
+        expect.arrayContaining(["date-fns", "react-day-picker"]),
+      )
+    }
+
+    // Spec 1: time-range-picker (base-nova ~/)
+    const trp = t2Fixtures.find((f) => f.name === "time-range-picker-tilde")
+    expect(trp).toBeDefined()
+    expect(trp?.style).toBe("base-nova")
+    expect(trp?.aliasMode).toBe("tilde")
+    expect(trp?.requiredBasenames).toEqual(
+      expect.arrayContaining([
+        "time-range-picker.tsx",
+        "picker-tabs.tsx",
+        "tabs.tsx",
+      ]),
+    )
+    expect(trp?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "drawer.tsx",
+        "sheet.tsx",
+        "responsive-overlay.tsx",
+        "responsive-picker-shell.tsx",
+        "calendar.tsx",
+        "date-picker-base.tsx",
+      ]),
+    )
+    expect(trp?.forbidPackageJsonDeps).toEqual(
+      expect.arrayContaining(["date-fns", "react-day-picker"]),
+    )
+
+    // Spec 2: date-time-picker (base-nova @/ and ~/)
+    for (const aliasMode of ["standard", "tilde"] as const) {
+      const dtp = t2Fixtures.find(
+        (f) => f.name === `date-time-picker-${aliasMode}`,
+      )
+      expect(dtp, `Missing date-time-picker-${aliasMode}`).toBeDefined()
+      expect(dtp?.style).toBe("base-nova")
+      expect(dtp?.aliasMode).toBe(aliasMode)
+      expect(dtp?.requiredBasenames).toEqual(
+        expect.arrayContaining([
+          "date-time-picker.tsx",
+          "calendar-adapter.tsx",
+          "calendar-date-helpers.ts",
+          "datetime-helpers.ts",
+          "picker-shell.tsx",
+          "time-picker-base.tsx",
+          "time-grid.ts",
+          "picker-roving-navigation.ts",
+          "react-utils.ts",
+          "selection-commit.tsx",
+        ]),
+      )
+      expect(dtp?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "drawer.tsx",
+          "sheet.tsx",
+          "responsive-overlay.tsx",
+          "responsive-picker-shell.tsx",
+          "date-picker-base.tsx",
+          "picker-tabs.tsx",
+          "tabs.tsx",
+          "use-input-capability.ts",
+        ]),
+      )
+    }
+
+    // T3 multi-style: responsive-time-picker & responsive-date-time-picker (base-vega)
+    const t3Fixtures = buildIsolatedCapabilityFixtures({
+      targets: pickerTargets,
+      mode: "multi-style",
+    })
+    const rtp = t3Fixtures.find(
+      (f) => f.name === "responsive-time-picker-multi-style-base-vega",
+    )
+    expect(rtp).toBeDefined()
+    expect(rtp?.style).toBe("base-vega")
+    expect(rtp?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "tabs.tsx",
+        "picker-tabs.tsx",
+        "calendar.tsx",
+        "date-picker-base.tsx",
+        "use-input-capability.ts",
+      ]),
+    )
+    expect(rtp?.forbidPackageJsonDeps).toEqual(
+      expect.arrayContaining(["date-fns", "react-day-picker"]),
+    )
+
+    const rdtp = t3Fixtures.find(
+      (f) => f.name === "responsive-date-time-picker-multi-style-base-vega",
+    )
+    expect(rdtp).toBeDefined()
+    expect(rdtp?.style).toBe("base-vega")
+    expect(rdtp?.requiredBasenames).toEqual(
+      expect.arrayContaining([
+        "responsive-date-time-picker.tsx",
+        "calendar-adapter.tsx",
+        "calendar-date-helpers.ts",
+        "datetime-helpers.ts",
+        "responsive-picker-shell.tsx",
+        "picker-tabs.tsx",
+        "tabs.tsx",
+      ]),
+    )
+    expect(rdtp?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "date-picker-base.tsx",
+        "use-input-capability.ts",
+      ]),
+    )
+
+    // Verify all 5 picker consumer smoke sources under custom ~/ aliases and real public exports
+    const tildeConfig = createFixtureConfig({
+      style: "base-vega",
+      aliasMode: "tilde",
+    }).componentsJson
+
+    const tpSmoke = buildTimePickerSmokeSource(tildeConfig)
+    expect(tpSmoke).toContain(`from "${tildeConfig.aliases.ui}/time-picker"`)
+    expect(tpSmoke).not.toContain("@/")
+    for (const sym of [
+      "TimePicker",
+      "TimePickerContent",
+      "TimePickerPanel",
+      "TimePickerColumns",
+      "TimePickerInput",
+      "TimePickerList",
+      "TimePickerSlots",
+    ]) {
+      expect(tpSmoke).toContain(sym)
+      expect(TimePickerPublicExports).toHaveProperty(sym)
+    }
+
+    const trpSmoke = buildTimeRangePickerSmokeSource(tildeConfig)
+    expect(trpSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/time-range-picker"`,
+    )
+    expect(trpSmoke).not.toContain("@/")
+    for (const sym of [
+      "TimeRangePicker",
+      "TimeRangePickerTabs",
+      "TimeRangePickerDuration",
+      "TimeRangePickerDurationPreset",
+      "TimeRangePickerList",
+    ]) {
+      expect(trpSmoke).toContain(sym)
+      expect(TimeRangePickerPublicExports).toHaveProperty(sym)
+    }
+
+    const rtpSmoke = buildResponsiveTimePickerSmokeSource(tildeConfig)
+    expect(rtpSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/responsive-time-picker"`,
+    )
+    expect(rtpSmoke).not.toContain("@/")
+    for (const sym of [
+      "ResponsiveTimePicker",
+      "ResponsiveTimePickerColumns",
+      "ResponsiveTimePickerList",
+      "ResponsiveTimePickerInput",
+    ]) {
+      expect(rtpSmoke).toContain(sym)
+      expect(ResponsiveTimePickerPublicExports).toHaveProperty(sym)
+    }
+
+    const dtpSmoke = buildDateTimePickerSmokeSource(tildeConfig)
+    expect(dtpSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/date-time-picker"`,
+    )
+    expect(dtpSmoke).toContain(
+      `from "${tildeConfig.aliases.lib}/datetime-helpers"`,
+    )
+    expect(dtpSmoke).not.toContain("@/")
+    for (const sym of [
+      "DateTimePicker",
+      "DateTimePickerContent",
+      "DateTimePickerPanel",
+      "DateTimePickerCalendar",
+      "DateTimePickerTimeColumns",
+      "DateTimePickerTimeInput",
+    ]) {
+      expect(dtpSmoke).toContain(sym)
+      expect(DateTimePickerPublicExports).toHaveProperty(sym)
+    }
+    expect(dtpSmoke).toContain("resolveWallDateTime")
+    expect(DateTimeHelpersPublicExports).toHaveProperty("resolveWallDateTime")
+
+    const rdtpSmoke = buildResponsiveDateTimePickerSmokeSource(tildeConfig)
+    expect(rdtpSmoke).toContain(
+      `from "${tildeConfig.aliases.ui}/responsive-date-time-picker"`,
+    )
+    expect(rdtpSmoke).not.toContain("@/")
+    for (const sym of [
+      "ResponsiveDateTimePicker",
+      "ResponsiveDateTimePickerTabs",
+      "ResponsiveDateTimePickerCalendar",
+      "ResponsiveDateTimePickerTimeColumns",
+      "resolveWallDateTime",
+    ]) {
+      expect(rdtpSmoke).toContain(sym)
+      expect(ResponsiveDateTimePickerPublicExports).toHaveProperty(sym)
+    }
+
+    for (const source of [tpSmoke, trpSmoke, rtpSmoke, dtpSmoke, rdtpSmoke]) {
       const transpiled = ts.transpileModule(source, {
         reportDiagnostics: true,
         compilerOptions: {

@@ -7,16 +7,13 @@ import { fileURLToPath } from "node:url"
 
 import { assembleRegistryObject } from "./build-registry.mjs"
 import {
-  ALL_CAPABILITY_ISOLATION_RULES,
   ICON_LIBRARY_PACKAGES,
   loadBuiltRegistryItemsMap,
-  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
 import {
   BARREL_FILENAMES,
   extractImportSpecifiers,
-  FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
   INTERNAL_UI_ITEMS,
   isPackageMatch,
@@ -24,6 +21,46 @@ import {
   SOURCE_EXTENSIONS_RE,
   walkFiles,
 } from "./lib/registry-scan.mjs"
+import {
+  buildDateTimePickerSmokeSource,
+  buildIsolatedCapabilityFixtures as buildIsolatedCapabilityFixturesWithRegistry,
+  buildNavbarNavigationMenuSmokeSource,
+  buildNavbarSmokeSource,
+  buildResponsiveDateTimePickerSmokeSource,
+  buildResponsiveTimePickerSmokeSource,
+  buildTimePickerSmokeSource,
+  buildTimeRangePickerSmokeSource,
+  createZeroDepBarHookSpecs,
+} from "./lib/verify-cli-fixtures.mjs"
+
+const DEFAULT_REGISTRY_OBJ = assembleRegistryObject()
+
+export const ZERO_DEP_BAR_HOOK_SPECS =
+  createZeroDepBarHookSpecs(DEFAULT_REGISTRY_OBJ)
+
+export function buildIsolatedCapabilityFixtures({
+  targets,
+  mode,
+  authoredBasenames = [],
+  registryObj = DEFAULT_REGISTRY_OBJ,
+}) {
+  return buildIsolatedCapabilityFixturesWithRegistry({
+    targets,
+    mode,
+    authoredBasenames,
+    registryObj,
+  })
+}
+
+export {
+  buildDateTimePickerSmokeSource,
+  buildNavbarNavigationMenuSmokeSource,
+  buildNavbarSmokeSource,
+  buildResponsiveDateTimePickerSmokeSource,
+  buildResponsiveTimePickerSmokeSource,
+  buildTimePickerSmokeSource,
+  buildTimeRangePickerSmokeSource,
+}
 
 const rootDir = ROOT_DIR
 const repoPkg = JSON.parse(
@@ -656,134 +693,6 @@ function assertNoUnrewrittenTildeAliases(srcDir, aliasMode, label) {
   }
 }
 
-export function buildNavbarSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  createNavbarHandle,",
-    "  Navbar,",
-    "  NavbarAccessory,",
-    "  NavbarActions,",
-    "  NavbarBadge,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarItem,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarLink,",
-    "  NavbarList,",
-    "  NavbarNav,",
-    "  NavbarProvider,",
-    "  NavbarSeparator,",
-    "  NavbarTrigger,",
-    `} from "${componentsJson.aliases.ui}/navbar"`,
-    "",
-    "const mobileNavbarHandle = createNavbarHandle()",
-    "",
-    "export function NavbarSmoke() {",
-    "  return (",
-    "    <NavbarProvider",
-    "      handle={mobileNavbarHandle}",
-    '      edge={{ base: "bottom", md: "left" }}',
-    '      preset={{ base: "floating-pill", md: "rail" }}',
-    '      landmark="navigation"',
-    "    >",
-    "      <NavbarLayout>",
-    '        <Navbar aria-label="Primary">',
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    "            <NavbarNav>",
-    "              <NavbarList>",
-    "                <NavbarItem>",
-    '                  <NavbarLink href="#docs" active>',
-    "                    <NavbarLabel>Docs</NavbarLabel>",
-    '                    <NavbarBadge count={3} srLabel="3 unread updates" />',
-    "                  </NavbarLink>",
-    "                </NavbarItem>",
-    "              </NavbarList>",
-    "            </NavbarNav>",
-    "            <NavbarSeparator />",
-    "            <NavbarActions>",
-    "              <NavbarTrigger handle={mobileNavbarHandle}>Menu</NavbarTrigger>",
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    '          <NavbarAccessory placement="trailing">',
-    '            <a href="#search">Search</a>',
-    "          </NavbarAccessory>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
-export function buildNavbarNavigationMenuSmokeSource(componentsJson) {
-  return [
-    "import {",
-    "  Navbar,",
-    "  NavbarActions,",
-    "  NavbarBrand,",
-    "  NavbarContent,",
-    "  NavbarInset,",
-    "  NavbarLabel,",
-    "  NavbarLayout,",
-    "  NavbarProvider,",
-    `} from "${componentsJson.aliases.ui}/navbar"`,
-    "import {",
-    "  ResponsiveNavigationMenu,",
-    "  ResponsiveNavigationMenuContent,",
-    "  ResponsiveNavigationMenuItem,",
-    "  ResponsiveNavigationMenuLink,",
-    "  ResponsiveNavigationMenuList,",
-    "  ResponsiveNavigationMenuMobileTrigger,",
-    "  ResponsiveNavigationMenuTrigger,",
-    `} from "${componentsJson.aliases.ui}/responsive-navigation-menu"`,
-    "",
-    "export function NavbarNavigationMenuSmoke() {",
-    "  return (",
-    '    <NavbarProvider edge="top" landmark="banner">',
-    "      <NavbarLayout>",
-    "        <Navbar>",
-    "          <NavbarContent>",
-    "            <NavbarBrand>Brand</NavbarBrand>",
-    '            <ResponsiveNavigationMenu aria-label="Primary">',
-    "              <ResponsiveNavigationMenuMobileTrigger>",
-    "                Menu",
-    "              </ResponsiveNavigationMenuMobileTrigger>",
-    "              <ResponsiveNavigationMenuList indicator>",
-    '                <ResponsiveNavigationMenuItem value="product">',
-    "                  <ResponsiveNavigationMenuTrigger>",
-    "                    <NavbarLabel>Product</NavbarLabel>",
-    "                  </ResponsiveNavigationMenuTrigger>",
-    "                  <ResponsiveNavigationMenuContent>",
-    '                    <ResponsiveNavigationMenuLink href="#overview">',
-    "                      Overview",
-    "                    </ResponsiveNavigationMenuLink>",
-    "                  </ResponsiveNavigationMenuContent>",
-    "                </ResponsiveNavigationMenuItem>",
-    "              </ResponsiveNavigationMenuList>",
-    "            </ResponsiveNavigationMenu>",
-    "            <NavbarActions>",
-    '              <a href="#signup">Sign up</a>',
-    "            </NavbarActions>",
-    "          </NavbarContent>",
-    "        </Navbar>",
-    "        <NavbarInset>",
-    "          <main>Main content</main>",
-    "        </NavbarInset>",
-    "      </NavbarLayout>",
-    "    </NavbarProvider>",
-    "  )",
-    "}",
-    "",
-  ].join("\n")
-}
-
 async function verifyIsolatedCapabilityInstall({
   name,
   itemName,
@@ -950,444 +859,6 @@ async function verifyIsolatedCapabilityInstall({
   } finally {
     fs.rmSync(fixtureDir, { recursive: true, force: true })
   }
-}
-
-const THIRD_PARTY_FORBIDDEN_PACKAGES = [
-  "@tanstack/react-query",
-  "@tanstack/react-virtual",
-  "swr",
-  ...FORBIDDEN_PACKAGES.filter(
-    (pkg) => !pkg.endsWith("/") && pkg !== "motion/react",
-  ),
-]
-
-const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
-  "@base-ui/react",
-  "cn",
-  "class-variance-authority",
-  ...ICON_LIBRARY_PACKAGES,
-  ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-]
-
-const ZERO_DEP_BAR_HOOK_NAMES = [
-  "use-scroll-state",
-  "use-nav-indicator",
-  "use-virtual-keyboard",
-]
-
-const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
-  "drawer",
-  "sheet",
-  "sidebar",
-  "popover",
-  "dialog",
-  "navigation-menu",
-  "toolbar",
-]
-
-function buildRegistryItemsMap(registryObj) {
-  const map = new Map()
-  for (const item of registryObj.items ?? []) {
-    if (typeof item?.name === "string") {
-      map.set(item.name, item)
-    }
-  }
-  return map
-}
-
-function getItemBasenames(itemName, itemsByName) {
-  const item = itemsByName.get(itemName)
-  if (item) {
-    return (item.files ?? [])
-      .filter((file) => typeof file?.path === "string")
-      .map((file) => path.basename(file.path))
-  }
-  return [`${itemName}.tsx`]
-}
-
-function deriveRequiredBasenames(itemNames, itemsByName) {
-  const basenames = new Set()
-  for (const itemName of itemNames) {
-    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
-    for (const internalName of graph.visitedInternal) {
-      for (const base of getItemBasenames(internalName, itemsByName)) {
-        basenames.add(base)
-      }
-    }
-    for (const depName of graph.registryDependencies) {
-      if (!itemsByName.has(depName)) {
-        basenames.add(`${depName}.tsx`)
-      }
-    }
-  }
-  return [...basenames].sort((a, b) => a.localeCompare(b, "en"))
-}
-
-function deriveForbiddenBasenames(
-  itemNames,
-  itemsByName,
-  { includeUtilsWhenZeroDep = false } = {},
-) {
-  const requiredSet = new Set(deriveRequiredBasenames(itemNames, itemsByName))
-  const itemNameSet = new Set(itemNames)
-  const forbidden = new Set()
-
-  const addItemBasenames = (targetName) => {
-    for (const base of getItemBasenames(targetName, itemsByName)) {
-      if (!requiredSet.has(base)) {
-        forbidden.add(base)
-      }
-    }
-  }
-
-  for (const itemName of itemNames) {
-    const rule = ALL_CAPABILITY_ISOLATION_RULES[itemName]
-    if (!rule) {
-      continue
-    }
-
-    if (rule.forbidAllRegistryDeps) {
-      if (includeUtilsWhenZeroDep) {
-        forbidden.add("utils.ts")
-      }
-      for (const [otherName, otherItem] of itemsByName.entries()) {
-        if (
-          !itemNameSet.has(otherName) &&
-          otherItem.type !== "registry:component"
-        ) {
-          addItemBasenames(otherName)
-        }
-      }
-      for (const stockHost of ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS) {
-        addItemBasenames(stockHost)
-      }
-    }
-
-    if (Array.isArray(rule.allowedTransitiveRegistryDeps)) {
-      const allowedSet = new Set([
-        ...itemNames,
-        ...rule.allowedTransitiveRegistryDeps,
-      ])
-      for (const [otherName, otherItem] of itemsByName.entries()) {
-        if (
-          !allowedSet.has(otherName) &&
-          otherItem.type !== "registry:component"
-        ) {
-          addItemBasenames(otherName)
-        }
-      }
-    }
-
-    for (const forbiddenDep of rule.forbiddenTransitiveRegistryDeps ?? []) {
-      addItemBasenames(forbiddenDep)
-    }
-  }
-
-  return [...forbidden].sort((a, b) => a.localeCompare(b, "en"))
-}
-
-const DEFAULT_REGISTRY_ITEMS_MAP = buildRegistryItemsMap(
-  assembleRegistryObject(),
-)
-
-export const ZERO_DEP_BAR_HOOK_SPECS = Object.freeze(
-  ZERO_DEP_BAR_HOOK_NAMES.map((itemName) => {
-    const files = Object.freeze(
-      deriveRequiredBasenames([itemName], DEFAULT_REGISTRY_ITEMS_MAP),
-    )
-    const peerFiles = Object.freeze(
-      deriveRequiredBasenames(
-        ZERO_DEP_BAR_HOOK_NAMES.filter((peer) => peer !== itemName),
-        DEFAULT_REGISTRY_ITEMS_MAP,
-      ),
-    )
-    return Object.freeze({ itemName, files, peerFiles })
-  }),
-)
-
-export function buildIsolatedCapabilityFixtures({
-  targets,
-  mode,
-  authoredBasenames = [],
-  registryObj,
-}) {
-  const itemsByName = registryObj
-    ? buildRegistryItemsMap(registryObj)
-    : DEFAULT_REGISTRY_ITEMS_MAP
-  const targetOverlaySet = new Set(targets.overlays)
-  const targetHookSet = new Set(targets.hooks)
-  const fixtures = []
-
-  const navbarCombinedBase = {
-    itemNames: ["navbar", "responsive-navigation-menu"],
-    itemKind: "ui",
-    requiredBasenames: deriveRequiredBasenames(
-      ["navbar", "responsive-navigation-menu"],
-      itemsByName,
-    ),
-    forbiddenBasenames: deriveForbiddenBasenames(
-      ["navbar", "responsive-navigation-menu"],
-      itemsByName,
-    ),
-    forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-    smokeSourceFactory: buildNavbarNavigationMenuSmokeSource,
-  }
-
-  if (mode === "t2") {
-    if (targetOverlaySet.has("faceted-filter")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["faceted-filter"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["faceted-filter"],
-        itemsByName,
-      )
-      for (const variant of [
-        {
-          name: "faceted-filter-base-nova-standard",
-          style: "base-nova",
-          aliasMode: "standard",
-        },
-        {
-          name: "faceted-filter-base-nova-tilde",
-          style: "base-nova",
-          aliasMode: "tilde",
-        },
-        {
-          name: "faceted-filter-base-vega-standard",
-          style: "base-vega",
-          aliasMode: "standard",
-        },
-      ]) {
-        fixtures.push({
-          ...variant,
-          itemName: "faceted-filter",
-          itemKind: "ui",
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-        })
-      }
-    }
-
-    for (const facetHook of [
-      "use-async-facet-items",
-      "use-virtual-facet-list",
-    ]) {
-      if (!targetHookSet.has(facetHook)) {
-        continue
-      }
-      const requiredBasenames = deriveRequiredBasenames(
-        [facetHook],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [facetHook],
-        itemsByName,
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `${facetHook}-${aliasMode}`,
-          itemName: facetHook,
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-        })
-      }
-    }
-
-    if (targetOverlaySet.has("responsive-faceted-filter")) {
-      fixtures.push({
-        name: "responsive-faceted-filter",
-        itemName: "responsive-faceted-filter",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["responsive-faceted-filter"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-faceted-filter"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-      })
-    }
-
-    if (targetOverlaySet.has("hybrid-tooltip")) {
-      fixtures.push({
-        name: "hybrid-tooltip",
-        itemName: "hybrid-tooltip",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["hybrid-tooltip"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["hybrid-tooltip"],
-          itemsByName,
-        ),
-      })
-    }
-
-    if (targetOverlaySet.has("responsive-alert-dialog")) {
-      fixtures.push({
-        name: "responsive-alert-dialog",
-        itemName: "responsive-alert-dialog",
-        itemKind: "ui",
-        style: "base-nova",
-        aliasMode: "standard",
-        requiredBasenames: deriveRequiredBasenames(
-          ["responsive-alert-dialog"],
-          itemsByName,
-        ),
-        forbiddenBasenames: deriveForbiddenBasenames(
-          ["responsive-alert-dialog"],
-          itemsByName,
-        ),
-        forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
-        installHostIconLibraryForTypecheck: true,
-        forbidIconImportsInBasenames: [...authoredBasenames],
-      })
-    }
-
-    for (const spec of ZERO_DEP_BAR_HOOK_SPECS) {
-      if (!targetHookSet.has(spec.itemName)) {
-        continue
-      }
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        [spec.itemName],
-        itemsByName,
-        { includeUtilsWhenZeroDep: true },
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `${spec.itemName}-${aliasMode}`,
-          itemName: spec.itemName,
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          requiredBasenames: spec.files,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-          forbidIconImportsInBasenames: spec.files,
-        })
-      }
-    }
-
-    if (targetOverlaySet.has("navbar")) {
-      const requiredBasenames = deriveRequiredBasenames(["navbar"], itemsByName)
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["navbar"],
-        itemsByName,
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `navbar-${aliasMode}`,
-          itemName: "navbar",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: requiredBasenames,
-          smokeSourceFactory: buildNavbarSmokeSource,
-        })
-      }
-    }
-
-    if (targetOverlaySet.has("scroll-progress")) {
-      const requiredBasenames = deriveRequiredBasenames(
-        ["scroll-progress"],
-        itemsByName,
-      )
-      const forbiddenBasenames = deriveForbiddenBasenames(
-        ["scroll-progress"],
-        itemsByName,
-      )
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `scroll-progress-${aliasMode}`,
-          itemName: "scroll-progress",
-          itemKind: "ui",
-          style: "base-nova",
-          aliasMode,
-          requiredBasenames,
-          forbiddenBasenames,
-          forbidPackageJsonDeps: [
-            ...ICON_LIBRARY_PACKAGES,
-            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
-          ],
-          forbidIconImportsInBasenames: requiredBasenames,
-        })
-      }
-    }
-
-    if (
-      targetOverlaySet.has("navbar") &&
-      targetOverlaySet.has("responsive-navigation-menu")
-    ) {
-      for (const variant of [
-        {
-          name: "navbar-nav-menu-base-nova-standard",
-          style: "base-nova",
-          aliasMode: "standard",
-        },
-        {
-          name: "navbar-nav-menu-base-nova-tilde",
-          style: "base-nova",
-          aliasMode: "tilde",
-        },
-        {
-          name: "navbar-nav-menu-base-vega-standard",
-          style: "base-vega",
-          aliasMode: "standard",
-        },
-      ]) {
-        fixtures.push({
-          ...variant,
-          ...navbarCombinedBase,
-        })
-      }
-    }
-  } else if (
-    mode === "multi-style" &&
-    targetOverlaySet.has("navbar") &&
-    targetOverlaySet.has("responsive-navigation-menu")
-  ) {
-    for (const variant of [
-      {
-        name: "navbar-nav-menu-multi-style-base-nova",
-        style: "base-nova",
-        aliasMode: "standard",
-      },
-      {
-        name: "navbar-nav-menu-multi-style-base-vega",
-        style: "base-vega",
-        aliasMode: "standard",
-      },
-    ]) {
-      fixtures.push({
-        ...variant,
-        ...navbarCombinedBase,
-      })
-    }
-  }
-
-  return fixtures
 }
 
 async function runCliVerification({ mode, tier }) {
