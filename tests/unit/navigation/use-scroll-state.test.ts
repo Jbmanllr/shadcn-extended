@@ -1652,6 +1652,27 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     controller.sync({ enabled: true, landmarks })
     expect(unobserveCalls).toBe(1)
 
+    // In-place key mutation on the same landmarks object -> must detect added & deleted keys.
+    const mutableLandmarks = landmarks as Record<
+      string,
+      { current: Element | null }
+    >
+    const footerEl = {
+      getBoundingClientRect: () => ({ top: 800, bottom: 1000 }),
+    } as unknown as Element
+    mutableLandmarks.footer = { current: footerEl }
+    controller.sync({ enabled: true, landmarks: mutableLandmarks })
+    expect(observeCalls).toBe(2)
+    expect(Object.keys(controller.getSnapshot().landmarks)).toEqual([
+      "hero",
+      "footer",
+    ])
+
+    // Deleting a null-ref key in place removes it from snapshot.landmarks.
+    delete mutableLandmarks.hero
+    controller.sync({ enabled: true, landmarks: mutableLandmarks })
+    expect(Object.keys(controller.getSnapshot().landmarks)).toEqual(["footer"])
+
     controller.dispose()
   })
 })

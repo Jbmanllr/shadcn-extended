@@ -1654,6 +1654,15 @@ class ScrollStateControllerImpl<
     if (rawLandmarks === undefined) {
       return this.landmarkKeys.length === 0 && this.landmarkBindings.size === 0
     }
+    const rawKeys = Object.keys(rawLandmarks)
+    if (rawKeys.length !== this.landmarkKeys.length) {
+      return false
+    }
+    for (let i = 0; i < rawKeys.length; i += 1) {
+      if (rawKeys[i] !== this.landmarkKeys[i]) {
+        return false
+      }
+    }
     if (resolvedContainer === null) {
       return this.landmarkBindings.size === 0
     }

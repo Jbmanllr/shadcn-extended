@@ -1146,6 +1146,23 @@ export function validateActionSheetRowClassSync(
   return []
 }
 
+function unwrapTypeExpressions(expr) {
+  let current = expr
+  while (current) {
+    if (
+      ts.isParenthesizedExpression(current) ||
+      ts.isAsExpression(current) ||
+      ts.isSatisfiesExpression(current) ||
+      ts.isTypeAssertionExpression(current)
+    ) {
+      current = current.expression
+      continue
+    }
+    break
+  }
+  return current
+}
+
 function isStaticStylePropertyName(nameNode) {
   if (ts.isIdentifier(nameNode)) {
     return nameNode.text === "style"
@@ -1156,36 +1173,92 @@ function isStaticStylePropertyName(nameNode) {
   ) {
     return nameNode.text === "style"
   }
+  if (ts.isComputedPropertyName(nameNode)) {
+    const inner = unwrapTypeExpressions(nameNode.expression)
+    return (
+      (ts.isStringLiteral(inner) ||
+        ts.isNoSubstitutionTemplateLiteral(inner)) &&
+      inner.text === "style"
+    )
+  }
   return false
 }
 
-function collectObjectLiteralBindings(sourceFile) {
-  const bindings = new Map()
-  function visit(node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer
-    ) {
-      const init = unwrapParens(node.initializer)
-      if (ts.isObjectLiteralExpression(init)) {
-        const list = bindings.get(node.name.text) ?? []
-        list.push(init)
-        bindings.set(node.name.text, list)
+function bindingPatternContainsIdentifier(bindingName, identifierName) {
+  if (ts.isIdentifier(bindingName)) {
+    return bindingName.text === identifierName
+  }
+  if (
+    ts.isObjectBindingPattern(bindingName) ||
+    ts.isArrayBindingPattern(bindingName)
+  ) {
+    for (const element of bindingName.elements) {
+      if (
+        ts.isBindingElement(element) &&
+        bindingPatternContainsIdentifier(element.name, identifierName)
+      ) {
+        return true
       }
     }
-    ts.forEachChild(node, visit)
   }
-  visit(sourceFile)
-  return bindings
+  return false
+}
+
+function resolveMergePropsInitializersInScope(identifierName, fromNode) {
+  const results = []
+  let scope = fromNode?.parent
+  while (scope) {
+    if (
+      ts.isFunctionLike(scope) &&
+      scope.parameters.some((param) =>
+        bindingPatternContainsIdentifier(param.name, identifierName),
+      )
+    ) {
+      return results
+    }
+    if (
+      ts.isBlock(scope) ||
+      ts.isSourceFile(scope) ||
+      ts.isModuleBlock(scope) ||
+      ts.isCaseClause(scope) ||
+      ts.isDefaultClause(scope)
+    ) {
+      for (const stmt of scope.statements) {
+        if (ts.isVariableStatement(stmt)) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (
+              ts.isIdentifier(decl.name) &&
+              decl.name.text === identifierName
+            ) {
+              if (decl.initializer) {
+                results.push(decl.initializer)
+              } else {
+                return results
+              }
+            }
+          }
+        }
+      }
+      if (results.length > 0) {
+        return results
+      }
+    }
+    scope = scope.parent
+  }
+  return results
 }
 
 function checkMergePropsObjectForStyleKey(
   objLiteral,
   sourceFile,
   relPosix,
+  visitedObjects,
   errors,
 ) {
+  if (visitedObjects.has(objLiteral)) {
+    return
+  }
+  visitedObjects.add(objLiteral)
   for (const prop of objLiteral.properties) {
     if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "style") {
       const line = getLineNumber(sourceFile, prop)
@@ -1195,7 +1268,7 @@ function checkMergePropsObjectForStyleKey(
       continue
     }
     if (ts.isPropertyAssignment(prop) && isStaticStylePropertyName(prop.name)) {
-      const init = unwrapParens(prop.initializer)
+      const init = unwrapTypeExpressions(prop.initializer)
       if (!ts.isObjectLiteralExpression(init)) {
         const line = getLineNumber(sourceFile, prop)
         errors.push(
@@ -1217,34 +1290,61 @@ export function validateNoMergePropsUndefinedStyle(
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const objectBindings = collectObjectLiteralBindings(sourceFile)
+  const visitedObjects = new Set()
   const errors = []
 
+  function inspectMergePropsExpr(rawExpr, seenIdentifiers = new Set()) {
+    const expr = unwrapTypeExpressions(rawExpr)
+    if (!expr) {
+      return
+    }
+    if (ts.isObjectLiteralExpression(expr)) {
+      checkMergePropsObjectForStyleKey(
+        expr,
+        sourceFile,
+        relPosix,
+        visitedObjects,
+        errors,
+      )
+      return
+    }
+    if (ts.isIdentifier(expr) && !seenIdentifiers.has(expr)) {
+      const nextSeen = new Set(seenIdentifiers)
+      nextSeen.add(expr)
+      for (const init of resolveMergePropsInitializersInScope(
+        expr.text,
+        expr,
+      )) {
+        inspectMergePropsExpr(init, nextSeen)
+      }
+    }
+  }
+
   function visit(node) {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === "mergeProps"
-    ) {
-      for (const arg of node.arguments) {
-        const unwrapped = unwrapParens(arg)
-        if (ts.isObjectLiteralExpression(unwrapped)) {
-          checkMergePropsObjectForStyleKey(
-            unwrapped,
-            sourceFile,
-            relPosix,
-            errors,
-          )
-        } else if (ts.isIdentifier(unwrapped)) {
-          const candidates = objectBindings.get(unwrapped.text)
-          if (candidates) {
-            for (const candidate of candidates) {
-              checkMergePropsObjectForStyleKey(
-                candidate,
-                sourceFile,
-                relPosix,
-                errors,
-              )
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      if (node.expression.text === "mergeProps") {
+        for (const arg of node.arguments) {
+          inspectMergePropsExpr(arg)
+        }
+      } else if (
+        node.expression.text === "mergePropsN" &&
+        node.arguments.length > 0
+      ) {
+        const firstArg = unwrapTypeExpressions(node.arguments[0])
+        if (ts.isArrayLiteralExpression(firstArg)) {
+          for (const elem of firstArg.elements) {
+            inspectMergePropsExpr(elem)
+          }
+        } else if (ts.isIdentifier(firstArg)) {
+          for (const init of resolveMergePropsInitializersInScope(
+            firstArg.text,
+            firstArg,
+          )) {
+            const unwrappedInit = unwrapTypeExpressions(init)
+            if (ts.isArrayLiteralExpression(unwrappedInit)) {
+              for (const elem of unwrappedInit.elements) {
+                inspectMergePropsExpr(elem)
+              }
             }
           }
         }

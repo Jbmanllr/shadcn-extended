@@ -1372,6 +1372,24 @@ describe(
         export const a = mergeProps<"h2">({ id: "x", ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}) }, props)
         export const b = mergeProps<"div">({ style: { color: "red" } }, props)
       `
+      const goodScopedNonCollision = `
+        import { mergeProps } from "@base-ui/react/merge-props"
+        const props = { style }
+        export function ComponentA() {
+          const baseProps = { style }
+          return <div {...baseProps} />
+        }
+        export function ComponentB(props: Record<string, unknown>) {
+          const baseProps = { id: "safe" }
+          return mergeProps<"div">(baseProps, props)
+        }
+      `
+      const badCastAndComputedAndMergePropsN = `
+        import { mergeProps, mergePropsN } from "@base-ui/react/merge-props"
+        export const c = mergeProps<"div">({ style } as Record<string, unknown>, rest)
+        export const d = mergeProps<"div">({ ["style"]: resolvedStyle }, rest)
+        export const e = mergePropsN([{ style }, rest])
+      `
 
       expect(
         validateNoMergePropsUndefinedStyle(
@@ -1397,6 +1415,18 @@ describe(
           "registry/base/ui/pickers/example.tsx",
         ),
       ).toEqual([])
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          goodScopedNonCollision,
+          "registry/base/ui/navigation/example.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          badCastAndComputedAndMergePropsN,
+          "registry/base/ui/pickers/example.tsx",
+        ),
+      ).toHaveLength(3)
     })
   },
 )

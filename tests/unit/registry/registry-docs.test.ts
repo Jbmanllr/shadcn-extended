@@ -221,16 +221,17 @@ describe("Registry documentation & metadata coverage", () => {
     ).toContain(latestAdrRelPath)
   })
 
-  it("keeps literal ARIA landmark aria-labels globally unique across shipped demos mounted together in dev/App.tsx", () => {
+  it("keeps literal ARIA landmark aria-labels globally unique per role across shipped demos mounted together in dev/App.tsx", () => {
     const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
-    const landmarkTags = new Set([
-      "nav",
-      "aside",
-      "main",
-      "NavbarNav",
-      "ResponsiveNavigationMenu",
-      "ResponsiveNavigationMenuDrilldown",
-      "ResponsiveBreadcrumb",
+    const implicitLandmarkRoleByTag = new Map<string, string>([
+      ["nav", "navigation"],
+      ["NavbarNav", "navigation"],
+      ["ResponsiveNavigationMenu", "navigation"],
+      ["ResponsiveNavigationMenuDrilldown", "navigation"],
+      ["ResponsiveBreadcrumb", "navigation"],
+      ["aside", "complementary"],
+      ["main", "main"],
+      ["section", "region"],
     ])
     const landmarkRoles = new Set([
       "navigation",
@@ -238,7 +239,7 @@ describe("Registry documentation & metadata coverage", () => {
       "complementary",
       "main",
     ])
-    const labelsByKey = new Map<string, Set<string>>()
+    const locationsByRoleAndLabel = new Map<string, string[]>()
 
     const getStaticAttrString = (
       attrs: ts.JsxAttributes,
@@ -283,16 +284,22 @@ describe("Registry documentation & metadata coverage", () => {
       const visit = (node: ts.Node) => {
         if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
           const tag = node.tagName.getText(sf)
-          const role = getStaticAttrString(node.attributes, "role", sf)
-          const isLandmark =
-            landmarkTags.has(tag) || (role !== null && landmarkRoles.has(role))
-          if (isLandmark) {
+          const explicitRole = getStaticAttrString(node.attributes, "role", sf)
+          const effectiveRole =
+            explicitRole !== null
+              ? landmarkRoles.has(explicitRole)
+                ? explicitRole
+                : null
+              : (implicitLandmarkRoleByTag.get(tag) ?? null)
+          if (effectiveRole !== null) {
             const label = getStaticAttrString(node.attributes, "aria-label", sf)
             if (label && label.length > 0) {
-              const key = label.toLowerCase()
-              const owners = labelsByKey.get(key) ?? new Set<string>()
-              owners.add(rel)
-              labelsByKey.set(key, owners)
+              const key = `${effectiveRole}:${label.toLowerCase()}`
+              const line =
+                sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1
+              const locations = locationsByRoleAndLabel.get(key) ?? []
+              locations.push(`${rel}:${line}`)
+              locationsByRoleAndLabel.set(key, locations)
             }
           }
         }
@@ -301,13 +308,13 @@ describe("Registry documentation & metadata coverage", () => {
       visit(sf)
     }
 
-    const collisions = [...labelsByKey.entries()]
-      .filter(([, files]) => files.size > 1)
-      .map(([label, files]) => `"${label}" in ${[...files].sort().join(", ")}`)
+    const collisions = [...locationsByRoleAndLabel.entries()]
+      .filter(([, locations]) => locations.length > 1)
+      .map(([key, locations]) => `"${key}" at ${locations.join(", ")}`)
 
     expect(
       collisions,
-      `Duplicate landmark aria-label across demos causes axe landmark-unique failure in dev/App.tsx: ${collisions.join("; ")}`,
+      `Duplicate landmark role+aria-label across demos causes axe landmark-unique failure in dev/App.tsx: ${collisions.join("; ")}`,
     ).toEqual([])
   })
 

@@ -768,21 +768,46 @@ export function ResponsiveComboboxTitle({
   const generatedId = useId()
   const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
   const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedId, setMountedId] = useState<string | null>(null)
-  const effectiveId = mountedId ?? fallbackId
+  const [mountedIdState, setMountedIdState] = useState<{
+    readonly render: ResponsiveComboboxTitleProps["render"]
+    readonly fallbackId: string
+    readonly id: string
+  } | null>(null)
+  const activeMountedId =
+    typeof render === "function" &&
+    mountedIdState !== null &&
+    mountedIdState.render === render &&
+    mountedIdState.fallbackId === fallbackId
+      ? mountedIdState.id
+      : null
+  const adaptedId = activeMountedId ?? fallbackId
   const mergedRef = useMergedRefs(titleNodeRef, ref)
 
   useIsomorphicLayoutEffect(() => {
     const domId = titleNodeRef.current?.id
     const nextMountedId =
-      domId !== undefined && domId.length > 0 && domId !== fallbackId
+      typeof render === "function" &&
+      domId !== undefined &&
+      domId.length > 0 &&
+      domId !== fallbackId
         ? domId
         : null
-    if (nextMountedId !== mountedId) {
-      setMountedId(nextMountedId)
-    }
+    setMountedIdState((prev) => {
+      if (nextMountedId === null) {
+        return prev === null ? prev : null
+      }
+      if (
+        prev !== null &&
+        prev.render === render &&
+        prev.fallbackId === fallbackId &&
+        prev.id === nextMountedId
+      ) {
+        return prev
+      }
+      return { render, fallbackId, id: nextMountedId }
+    })
     return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, mountedId, registerTitle, render, staticState.surface])
+  }, [fallbackId, registerTitle, render, staticState.surface])
 
   if (staticState.surface !== "combobox") {
     return (
@@ -790,7 +815,7 @@ export function ResponsiveComboboxTitle({
         surface={staticState.surface}
         edge={staticState.edge}
         ref={mergedRef}
-        id={effectiveId}
+        id={adaptedId}
         data-slot="responsive-combobox-title"
         className={className}
         render={render}
@@ -802,7 +827,7 @@ export function ResponsiveComboboxTitle({
   return (
     <ResponsiveComboboxNativeTitle
       ref={mergedRef}
-      id={effectiveId}
+      id={fallbackId}
       className={className}
       render={render}
       {...props}

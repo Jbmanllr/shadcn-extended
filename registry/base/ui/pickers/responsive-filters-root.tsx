@@ -1258,9 +1258,16 @@ export function ResponsiveFilters<
           resolvedEmptyValueRef.current,
           name,
         )
-        const nextSlice = Object.hasOwn(resolvedResetFiltersRef.current, name)
+        const rawResetSlice = Object.hasOwn(
+          resolvedResetFiltersRef.current,
+          name,
+        )
           ? Reflect.get(resolvedResetFiltersRef.current, name)
-          : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
+          : undefined
+        const nextSlice =
+          rawResetSlice !== undefined
+            ? rawResetSlice
+            : resolveSliceEmptyValue(currentSlice, explicitHubEmpty)
         const constraint = sliceConstraintsRef.current.get(String(name))
         if (constraint !== undefined && !constraint.isValid(nextSlice)) {
           return prev
@@ -1317,7 +1324,7 @@ export function ResponsiveFilters<
     () => ({
       value: selectionCommit.state.value,
       committedValue: selectionCommit.state.committedValue,
-      resetValue: selectionCommit.state.resetValue,
+      resetValue: resolvedResetFilters,
       mode: selectionCommit.state.mode,
       isDirty: selectionCommit.state.isDirty,
       isEmpty: selectionCommit.state.isEmpty,
@@ -1337,6 +1344,7 @@ export function ResponsiveFilters<
       committedActiveCount,
       controllerOpen,
       edge,
+      resolvedResetFilters,
       selectionCommit.state.canClear,
       selectionCommit.state.canCommit,
       selectionCommit.state.canReset,
@@ -1344,7 +1352,6 @@ export function ResponsiveFilters<
       selectionCommit.state.isDirty,
       selectionCommit.state.isEmpty,
       selectionCommit.state.mode,
-      selectionCommit.state.resetValue,
       selectionCommit.state.value,
       surface,
     ],

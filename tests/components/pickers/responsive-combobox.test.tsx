@@ -1729,45 +1729,58 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
   it("supports render on ComboboxTitle/Description with id sync and logical SheetHeader padding", async () => {
     await page.viewport(1280, 800)
 
-    const view = await render(
-      <main className="p-4">
-        <ResponsiveCombobox
-          items={FRAMEWORK_ITEMS}
-          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
-        >
-          <ResponsiveComboboxTrigger>
-            <ResponsiveComboboxValue placeholder="Pick framework" />
-          </ResponsiveComboboxTrigger>
-          <ResponsiveComboboxContent>
-            <ResponsiveComboboxHeader>
-              <ResponsiveComboboxTitle
-                render={(props) => (
-                  <h4
-                    {...props}
-                    id="fn-combobox-title"
-                    style={{ letterSpacing: "1px", ...props.style }}
-                  />
+    function RenderTitleHarness({
+      useFnRender,
+    }: {
+      readonly useFnRender: boolean
+    }) {
+      return (
+        <main className="p-4">
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+          >
+            <ResponsiveComboboxTrigger data-testid="render-title-trigger">
+              <ResponsiveComboboxValue placeholder="Pick framework" />
+            </ResponsiveComboboxTrigger>
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxHeader>
+                <ResponsiveComboboxTitle
+                  id={useFnRender ? undefined : "next-static-title"}
+                  render={
+                    useFnRender
+                      ? (props) => (
+                          <h4
+                            {...props}
+                            id="fn-combobox-title"
+                            style={{ letterSpacing: "1px", ...props.style }}
+                          />
+                        )
+                      : undefined
+                  }
+                >
+                  Frameworks
+                </ResponsiveComboboxTitle>
+                <ResponsiveComboboxDescription render={<span />}>
+                  Filter the list
+                </ResponsiveComboboxDescription>
+              </ResponsiveComboboxHeader>
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
                 )}
-              >
-                Frameworks
-              </ResponsiveComboboxTitle>
-              <ResponsiveComboboxDescription render={<span />}>
-                Filter the list
-              </ResponsiveComboboxDescription>
-            </ResponsiveComboboxHeader>
-            <ResponsiveComboboxList>
-              {(item: FrameworkOption) => (
-                <ResponsiveComboboxItem key={item.id} value={item.id}>
-                  {item.name}
-                </ResponsiveComboboxItem>
-              )}
-            </ResponsiveComboboxList>
-          </ResponsiveComboboxContent>
-        </ResponsiveCombobox>
-      </main>,
-    )
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+        </main>
+      )
+    }
 
-    await userEvent.click(view.getByRole("button", { name: "Pick framework" }))
+    const view = await render(<RenderTitleHarness useFnRender={true} />)
+
+    await userEvent.click(view.getByTestId("render-title-trigger"))
     await expect
       .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
       .toBe("combobox")
@@ -1785,6 +1798,18 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
       '[data-slot="responsive-combobox-description"]',
     )
     expect(description?.tagName).toBe("SPAN")
+
+    // Removing function-form render must not stay stuck on "fn-combobox-title"
+    await view.rerender(<RenderTitleHarness useFnRender={false} />)
+    await expect
+      .poll(
+        () =>
+          document.querySelector('[data-slot="responsive-combobox-title"]')?.id,
+      )
+      .toBe("next-static-title")
+    expect(queryComboboxContent()?.getAttribute("aria-labelledby")).toBe(
+      "next-static-title",
+    )
 
     // Switch to Sheet and verify SheetHeader renders directly with logical pe-12 (no wrapper div)
     await page.viewport(700, 800)

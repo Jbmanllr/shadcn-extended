@@ -1128,8 +1128,19 @@ export function FacetedFilterTitle({
   const generatedId = useId()
   const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
   const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedId, setMountedId] = useState<string | null>(null)
-  const effectiveId = mountedId ?? fallbackId
+  const [mountedIdState, setMountedIdState] = useState<{
+    readonly render: FacetedFilterTitleProps["render"]
+    readonly fallbackId: string
+    readonly id: string
+  } | null>(null)
+  const activeMountedId =
+    typeof render === "function" &&
+    mountedIdState !== null &&
+    mountedIdState.render === render &&
+    mountedIdState.fallbackId === fallbackId
+      ? mountedIdState.id
+      : null
+  const popoverId = activeMountedId ?? fallbackId
   const mergedRef = useMergedRefs(titleNodeRef, ref)
 
   useIsomorphicLayoutEffect(() => {
@@ -1138,14 +1149,28 @@ export function FacetedFilterTitle({
     }
     const domId = titleNodeRef.current?.id
     const nextMountedId =
-      domId !== undefined && domId.length > 0 && domId !== fallbackId
+      typeof render === "function" &&
+      domId !== undefined &&
+      domId.length > 0 &&
+      domId !== fallbackId
         ? domId
         : null
-    if (nextMountedId !== mountedId) {
-      setMountedId(nextMountedId)
-    }
+    setMountedIdState((prev) => {
+      if (nextMountedId === null) {
+        return prev === null ? prev : null
+      }
+      if (
+        prev !== null &&
+        prev.render === render &&
+        prev.fallbackId === fallbackId &&
+        prev.id === nextMountedId
+      ) {
+        return prev
+      }
+      return { render, fallbackId, id: nextMountedId }
+    })
     return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, isHubAdapted, mountedId, registerTitle, render])
+  }, [fallbackId, isHubAdapted, isInline, registerTitle, render])
 
   if (isHubAdapted) {
     return null
@@ -1154,7 +1179,7 @@ export function FacetedFilterTitle({
     return (
       <FacetedFilterInlineTitle
         ref={mergedRef}
-        id={effectiveId}
+        id={fallbackId}
         className={className}
         render={render}
         {...props}
@@ -1164,7 +1189,7 @@ export function FacetedFilterTitle({
   return (
     <PopoverTitle
       ref={mergedRef}
-      id={effectiveId}
+      id={popoverId}
       data-faceted-filter-part="title"
       className={className}
       render={render}
