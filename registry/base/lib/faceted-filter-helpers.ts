@@ -77,7 +77,7 @@ function mergeRefs<T>(
   }
 }
 
-export function scrollElementWithinContainer(
+function scrollElementWithinContainer(
   element: HTMLElement,
   container: HTMLElement,
   block: ScrollLogicalPosition = "nearest",

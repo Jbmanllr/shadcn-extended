@@ -1,6 +1,5 @@
 import type ts from "typescript"
 
-export declare const NON_ZERO_SPACE_VALUE: string
 export declare function parseWithParents(
   source: string,
   relPosix: string,
