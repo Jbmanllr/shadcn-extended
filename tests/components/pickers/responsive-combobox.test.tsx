@@ -1022,7 +1022,7 @@ describe("ResponsiveCombobox SSR hydration and runnable demo", () => {
   })
 })
 
-describe("ResponsiveCombobox input cancelation, post-exit reset, and valid trigger ARIA", () => {
+describe("ResponsiveCombobox input & trigger ARIA", () => {
   it("prevents uncontrolled input updates and search-clear mutations when onInputValueChange calls details.cancel() across combobox, drawer, and sheet", async () => {
     const cancelRef = { current: false }
     const calls: Array<{

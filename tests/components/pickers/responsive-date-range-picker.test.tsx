@@ -65,7 +65,7 @@ afterEach(async () => {
   await page.viewport(1280, 800)
 })
 
-describe("ResponsiveDateRangePicker in real Chromium", () => {
+describe("ResponsiveDateRangePicker", () => {
   it("adapts numberOfMonths (2 on popover <-> 1 on drawer/sheet) across live Breakpoint resize while preserving lifted month, in-progress selection, and axe-core compliance", async () => {
     await page.viewport(1280, 800)
 
@@ -531,7 +531,7 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
     await sheetView.unmount()
   })
 
-  it("evaluates lazy timeZone Presets, aligns retroactive same-month presets to [M-1, M] on 2-month popover, and adapts Presets layout across popover, vertical Drawer (swipe-ignore=x), and lateral Drawer/Sheet", async () => {
+  it("evaluates lazy timeZone Presets, aligns retroactive presets on 2-month popover, and adapts layout across popover/Drawer/Sheet", async () => {
     await page.viewport(1280, 800)
     // 2026-07-15T23:30:00Z is July 16, 2026 in Asia/Tokyo (+09:00)
     const fixedInstant = new Date("2026-07-15T23:30:00.000Z")

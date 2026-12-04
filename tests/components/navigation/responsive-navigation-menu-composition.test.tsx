@@ -47,7 +47,7 @@ afterEach(async () => {
   await page.viewport(1024, 768)
 })
 
-describe("ResponsiveNavigationMenu composition, render, and wrapper parity in Chromium", () => {
+describe("ResponsiveNavigationMenu composition", () => {
   it("preserves ref and HTML/ARIA attributes with custom render on Accordion List/Item and strips root-only props while forwarding DOM props on nested roots", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 

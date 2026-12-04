@@ -640,7 +640,7 @@ describe("ResponsiveFacetedFilter touch-safe initialFocus, searchless navigation
   })
 })
 
-describe("ResponsiveFacetedFilter inside ResponsiveFiltersProvider hub", () => {
+describe("ResponsiveFacetedFilter in hub", () => {
   function createMockHub(options: {
     surface: ResponsiveFiltersSurface
     hasHubState: boolean
@@ -1197,7 +1197,7 @@ const GROUPED_ITEMS = createFacetItems<FacetOption<string>>([
   },
 ] satisfies readonly FacetGroup<FacetOption<string>>[])
 
-describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred resetInputOnClose", () => {
+describe("ResponsiveFacetedFilter interop & bounds", () => {
   it("interoperates seamlessly with FacetedFilter* sub-modules (split-button quick clear, SelectAll, grouped collections, Separator, Clear/Reset) with zero axe violations", async () => {
     await page.viewport(1280, 800)
     const onValueChange = vi.fn()

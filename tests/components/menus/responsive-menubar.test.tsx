@@ -46,7 +46,7 @@ afterEach(async () => {
   await page.viewport(1024, 768)
 })
 
-describe("ResponsiveMenubar in Playwright Chromium", () => {
+describe("ResponsiveMenubar", () => {
   it("hydrates SSR renderToString markup cleanly with zero warnings on desktop and mobile", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -117,7 +117,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     mobileContainer.remove()
   })
 
-  it("never mounts @base-ui/react/menu or menubar outside 'menubar', supports compact trigger, ResponsiveMenubarMobileTrigger, menuLabel/Title AccName, className vs overlayClassName, and passes axe-core across all 3 Surfaces", async () => {
+  it("isolates menu/menubar primitives, supports compact & mobile triggers, menuLabel/Title AccName, overlayClassName, and axe", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 
@@ -1199,7 +1199,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     await view.unmount()
   })
 
-  it("supports composable ResponsiveMenubarMobileTrigger (null on menubar, DrawerTrigger/SheetTrigger with custom render, disabled cascade, root showCloseButton={false}, post-swap finalFocus) and host Menubar render/<button> prop parity", async () => {
+  it("supports composable ResponsiveMenubarMobileTrigger (null on menubar, render, disabled, showCloseButton, finalFocus) and host parity", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const responsive = {

@@ -195,7 +195,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("Tier 2 cross-family composition: embedded ResponsiveCommand inside ResponsiveFilters", () => {
+describe("Tier 2: Command inside ResponsiveFilters", () => {
   it("jumps from embedded ResponsiveCommand into a nested Drawer facet via openFacet(name), stages edits, applies atomically, and passes axe", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")

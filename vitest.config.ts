@@ -54,7 +54,6 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          isolate: false,
           include: ["tests/unit/**/*.test.{ts,tsx}"],
         },
       },

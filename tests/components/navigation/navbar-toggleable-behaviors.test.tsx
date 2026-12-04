@@ -734,7 +734,7 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await unmount()
   })
 
-  it("manages focusOnOpen ('auto', 'first', 'container', 'none') without scroll jumps or touch focus steals and restores triggerRef focus strictly on voluntary inside-bar dismissal", async () => {
+  it("manages focusOnOpen without scroll jumps or touch steals and restores triggerRef focus on voluntary inside-bar dismissal", async () => {
     await emulateFineDesktop(1280, 800)
 
     const detachedHandle = createNavbarHandle()

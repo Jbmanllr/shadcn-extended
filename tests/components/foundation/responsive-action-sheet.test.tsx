@@ -186,7 +186,7 @@ function SheetActionSheetHarness({
   )
 }
 
-describe("responsive-action-sheet in Chromium", () => {
+describe("responsive-action-sheet", () => {
   it("enforces >=44px rows, linked Group/Label semantics, use-render Item, controlled/uncontrolled Checkbox & Radio, closeOnClick defaults, keyboard nav, and zero axe violations", async () => {
     const onLinkClick = vi.fn((event: React.MouseEvent) => {
       event.preventDefault()
@@ -638,7 +638,7 @@ describe("responsive-action-sheet in Chromium", () => {
     await expect.poll(() => document.activeElement).toBe(rootTrigger.element())
   })
 
-  it("supports multi-level Sheet ActionSheetDrilldownProvider (Sub inside Sub) in a single portal, preserves parent state via hidden, intercepts Escape one level at a time, manages focus, respects prefers-reduced-motion, and passes axe", async () => {
+  it("supports multi-level Sheet drill-down in one portal, preserves hidden state, intercepts Escape, manages focus, and passes axe", async () => {
     await page.viewport(900, 768)
     const onLeafClick = vi.fn()
 
@@ -1719,7 +1719,7 @@ describe("responsive-action-sheet in Chromium", () => {
     }
   })
 
-  it("ignores nested portal and editable-target keystrokes on ActionSheetItem and ActionSheetSubTrigger (F-06), and supports ButtonPrimitive state on ActionSheetFallbackClose and nativeButton={false} on ActionSheetSubTrigger (F-05)", async () => {
+  it("ignores portal/editable keystrokes on ActionSheetItem/SubTrigger and supports ButtonPrimitive state & nativeButton={false}", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 

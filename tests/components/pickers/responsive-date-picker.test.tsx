@@ -40,7 +40,7 @@ afterEach(async () => {
   await page.viewport(1280, 800)
 })
 
-describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
+describe("ResponsiveDatePicker", () => {
   it("neutralizes all 3 host Calendar defects with merged classNames", async () => {
     await page.viewport(1280, 800)
     const defaultClasses = getDefaultClassNames()
@@ -379,7 +379,7 @@ describe("ResponsiveDatePicker & date-picker-base in real Chromium", () => {
     await adaptedView.unmount()
   })
 
-  it("adapts Presets layouts across Popover (side/bottom), vertical Drawer (rail + swipe-ignore=x), lateral Drawer & Sheet (wrap), evaluates lazy timeZone presets, and preserves lifted month across live Surface swaps", async () => {
+  it("adapts Presets across Popover, vertical/lateral Drawer & Sheet, evaluates lazy timeZone presets, and preserves lifted month", async () => {
     // 1. Popover sidebar -> vertical Drawer rail -> Sheet wrap, plus lifted month survival
     await page.viewport(1280, 800)
     const fixedInstant = new Date("2026-07-15T23:30:00.000Z") // July 16 in Asia/Tokyo

@@ -437,7 +437,7 @@ function TestOverlayContent({
   )
 }
 
-describe("responsive-overlay runtime in Playwright Chromium", () => {
+describe("responsive-overlay runtime", () => {
   it("preserves uncontrolled open across live Breakpoint Surface swaps with single active DOM Surface and restores focus on Escape and close button", async () => {
     await page.viewport(1200, 800)
 
@@ -729,7 +729,7 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
     expect(handle.getSnapshot().openedWithoutTrigger).toBe(true)
   })
 
-  it("morphs Drawer edges in place with zero unmount, supports structured and :has() unstructured scroll, applies bottom-only keyboard inset clearance, and attaches snap-point padding directly to DrawerContent", async () => {
+  it("morphs Drawer edges in place, supports structured/:has() scroll, bottom-only keyboard inset, and DrawerContent snapPoints", async () => {
     const errorSpy = vi.spyOn(console, "error")
     await page.viewport(390, 844)
 

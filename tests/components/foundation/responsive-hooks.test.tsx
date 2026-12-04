@@ -162,7 +162,7 @@ function HydrationHarness() {
   )
 }
 
-describe("useResponsiveSurface, ResponsiveProvider, and useInputCapability in Chromium", () => {
+describe("useResponsiveSurface & ResponsiveProvider", () => {
   it("adapts across live viewport resizes, triggers zero re-renders across irrelevant Breakpoints, and keeps frozen snapshot identity stable", async () => {
     await page.viewport(390, 844)
 
@@ -437,7 +437,7 @@ describe("useResponsiveSurface, ResponsiveProvider, and useInputCapability in Ch
     expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it("preserves useResponsiveConfig() referential identity across parent re-renders with structurally equal inline breakpoints/defaultResponsive and causes zero extra matchMedia churn", async () => {
+  it("preserves useResponsiveConfig() identity on structurally equal inline options with zero extra matchMedia churn", async () => {
     await page.viewport(500, 844)
 
     const observedConfigs: Array<ReturnType<typeof useResponsiveConfig>> = []

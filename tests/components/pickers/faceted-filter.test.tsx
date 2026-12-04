@@ -121,7 +121,7 @@ function CustomTriggerButton() {
   )
 }
 
-describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
+describe("FacetedFilter & FacetedFilterInline", () => {
   it("hydrates SSR markup without errors, toggles multi-select keeping query & popover open, and passes axe-core", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
 
@@ -1454,7 +1454,7 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
     expect(document.querySelectorAll('[role="option"]').length).toBe(1)
   })
 
-  it("supports element-form and function-form render on FacetedFilterTitle and FacetedFilterDescription across inline and popover modes with ref/handler merge, aria-labelledby sync, and valid heading outline", async () => {
+  it("supports element and function render on Title/Description across inline and popover with ref/style merge and aria-labelledby sync", async () => {
     await page.viewport(1024, 768)
     let outerTitleEl: HTMLHeadingElement | null = null
     let innerTitleEl: HTMLHeadingElement | null = null

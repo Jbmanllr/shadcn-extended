@@ -96,8 +96,8 @@ afterEach(async () => {
   await page.viewport(1024, 768)
 })
 
-describe("ResponsiveInspector in Playwright Chromium", () => {
-  it("hydrates ResponsiveInspectorDemo with zero warnings, switches panel payloads in place, cycles snap points via keyboard, and passes axe-core across panel, drawer, and non-modal/modal sheet", async () => {
+describe("ResponsiveInspector", () => {
+  it("hydrates demo cleanly, switches payloads, cycles snap points via keyboard, and passes axe across panel/drawer/sheet", async () => {
     await page.viewport(1024, 768)
 
     const errorSpy = vi.spyOn(console, "error")
@@ -810,7 +810,7 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
     }
   })
 
-  it("preserves lifted open, detached handle payload, and activeSnapPoint (0.5) across drawer -> sheet -> panel -> drawer swaps, resets uncontrolled snapPoint on close, and morphs drawer (bottom) <-> drawer (right) in place without unmounting", async () => {
+  it("preserves open, payload, and snapPoint across drawer/sheet/panel swaps, resets on close, and morphs drawer edges in place", async () => {
     const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
 
     function SwapReadout() {
@@ -1132,7 +1132,7 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
     }
   })
 
-  it("handles tri-state showCloseButton, zero dangling ARIA IDs on panel, panelProps (side=left, keepMounted), host SheetHeader/SheetFooter delegation, and dev warning on unsupported snapPoints units", async () => {
+  it("handles showCloseButton, zero dangling panel ARIA IDs, panelProps, SheetHeader/Footer delegation, and snapPoints warning", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     function AriaAndCloseFixture({

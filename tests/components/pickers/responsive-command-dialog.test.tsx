@@ -194,7 +194,7 @@ function PaletteHarness({
   )
 }
 
-describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium", () => {
+describe("ResponsiveCommandDialog", () => {
   it("hydrates SSR renderToString markup with zero console errors or warnings", async () => {
     await page.viewport(1024, 768)
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
@@ -407,7 +407,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     await shortcutView.unmount()
   })
 
-  it("navigates in-place nested sub-pages, clears search & resets scroll on push, pops on empty Backspace & non-root Escape/close-watcher, renders >=44px Back breadcrumb on mobile, and resets on reopen", async () => {
+  it("navigates nested sub-pages, clears search/scroll on push, pops on Backspace/Escape, renders >=44px Back, and resets", async () => {
     await page.viewport(1200, 800)
     const view = await render(
       <PaletteHarness shortcut="mod+k" includeLongList />,
@@ -578,7 +578,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     await view.unmount()
   })
 
-  it("hides Shortcut/Footer via [@media(any-hover:none)]:hidden on dialog/sheet (preserving hover-capable tablets) and returns null on Drawer; arbitrates Zone 2 scroll vs Drawer swipe & keyboard inset", async () => {
+  it("hides Shortcut/Footer on touch-only dialog/sheet and Drawer, and arbitrates Zone 2 scroll vs Drawer swipe & keyboard inset", async () => {
     // 1. Sheet with hover capability (e.g. desktop / iPad + Magic Keyboard) -> Shortcut & Footer visible.
     await page.viewport(720, 800)
     const hoverView = await render(

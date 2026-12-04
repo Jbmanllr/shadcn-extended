@@ -136,7 +136,7 @@ function EmbeddedCommandHarness({
   )
 }
 
-describe("ResponsiveCommand embedded core in real Chromium", () => {
+describe("ResponsiveCommand", () => {
   it("hydrates SSR HTML with zero console warnings or errors", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})

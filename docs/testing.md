@@ -4,14 +4,14 @@ Canonical test tiers, role gates, CI policy, and visual verification rules for `
 
 ## Verification tiers
 
-- **T0 (edit loop):** targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` while iterating.
+- **T0 (edit loop):** run targeted unit tests (`pnpm vitest run --project unit <path>`) and `pnpm typecheck` (~1.5 s) before running full `pnpm check:t1` after signature or API edits.
 - **T1 (`pnpm check:t1`):** fast local gate covering formatting, linting, architecture invariants, typecheck, registry validation/invariants, and unit tests. Run `pnpm registry:sync` first whenever files or manifests under `registry/base/` change.
 - **T2 (`pnpm check:t2`):** heavy ready gate adding Playwright/axe browser tests, registry build, CLI install verification, and Vite app build.
 - **T3 (`pnpm check:t3`):** multi-style gate adding multi-style CLI install verification (`pnpm verify:cli:multi-style`).
 
 ## Role gates
 
-- **Implementer done:** run `pnpm registry:sync` (when `registry/base/` changed) and `pnpm check:t1`. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change, always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, and `pnpm verify:cli:multi-style` automatically across worktrees and checks that Playwright's Chromium or WebKit binary exists before launch; skipped when `CI=true`). Leave full `check:t2` and `check:t3` to the ready gate.
+- **Implementer done:** run `pnpm registry:sync` (when `registry/base/` changed) and `pnpm check:t1`. Run a targeted browser test file only when strictly needed to prove a DOM/CSS/layout change (`pnpm test:browser <path>` — both with and without `--` work), always serialized via `scripts/with-heavy-lock.mjs` (which wraps `pnpm test:browser`, `pnpm test:browser:webkit`, `pnpm verify:cli`, and `pnpm verify:cli:multi-style` automatically across worktrees and checks that Playwright's Chromium or WebKit binary exists before launch; skipped when `CI=true`). Leave full `check:t2` and `check:t3` to the ready gate.
 - **Merger:** merge and push; `.githooks/pre-push` enforces `pnpm check:t1` locally. Reuse passing checks on an unchanged `HEAD` instead of re-running them.
 - **Ready gate:** run once per PR to `main`, never duplicated locally and on CI.
 

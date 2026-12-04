@@ -31,7 +31,7 @@ afterEach(async () => {
   await page.viewport(1024, 768)
 })
 
-describe("ResponsiveDialog in Playwright Chromium", () => {
+describe("ResponsiveDialog", () => {
   it("hydrates SSR renderToString markup on the client with zero console errors or warnings", async () => {
     await page.viewport(1024, 768)
     const errorSpy = vi.spyOn(console, "error")

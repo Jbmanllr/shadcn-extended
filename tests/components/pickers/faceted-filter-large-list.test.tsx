@@ -180,8 +180,8 @@ function VirtualListBody({
   )
 }
 
-describe("FacetedFilter large-list virtualization & pagination browser scenarios", () => {
-  it("Scenario 1a: virtualizes 1,200 flat items with off-window End/Home/wrap-around/PageDown/PageUp/Enter, pointer non-scroll, query reset, dynamic aria-setsize, and zero axe violations", async () => {
+describe("FacetedFilter large-list", () => {
+  it("Scenario 1a: virtualizes 1,200 flat items with keyboard nav, query reset, dynamic aria-setsize, and zero axe violations", async () => {
     const highlights: Array<{
       readonly value: string | undefined
       readonly details: FacetHighlightDetails
@@ -657,7 +657,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
     ).toBe(true)
   })
 
-  it("Scenario 3a: non-virtualized mode='infinite' auto-loads via IntersectionObserver, enforces (loadedCount, inputValue) anti-loop lock, handles missing-viewport fallback with dev warning, and recovers from non-destructive page-2 Retry", async () => {
+  it("Scenario 3a: non-virtualized infinite pagination auto-loads, enforces anti-loop lock, handles missing viewport, and recovers via Retry", async () => {
     const onLoadMoreSpy = vi.fn()
     const onRetryLoadMoreSpy = vi.fn()
     const onValueChange = vi.fn()

@@ -1,11 +1,12 @@
 # Coding Standards
 
-Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here.
+Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here (when adding AST invariants under `scripts/lib/css-invariants.mjs`, include negative tests with same-file `const` bindings and hoisted JSX variables).
 
-## 1. Cancelable veto ordering & stable reset effects
+## 1. Cancelable veto ordering, `<form>` reset symmetry & stable reset effects
 
 - Invoke cancelable callbacks (`onOpenChange`, `onInputValueChange`) **before** mutating uncontrolled state, and skip the mutation when `details.isCanceled` is true.
 - Keep consumer callback refs up to date without putting inline callback identity in reset or synchronization `useEffect` dependency arrays; a re-render with a fresh inline handler must never re-fire a reset effect.
+- On form-integrated pickers, derive native `<form>` reset text from the controlled value when controlled (never `initialDefaultValueRef`), honor HTML `form` attribute precedence over ancestor `<form>`, and clear stale `ChangeEventDetails` refs before programmatic clear, cancel, or reset.
 
 ## 2. Portal keyboard bubbling isolation
 
@@ -16,12 +17,17 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 - Emit at most one `aria-live` announcement per state transition — never pair `actions.announce(...)` with a duplicate `<p role="status">` live region for the same event.
 - Pass **post-transition** state (not a stale pre-update closure) to boundary callbacks such as `onSelectionLimit`, commit, and reset handlers.
 
-## 4. Custom `render` parity & zero static JSX inspection
+## 4. Custom `render` parity & WCAG accessible naming
 
 - Support both element and function forms of Base UI's `render` prop with full parity: preserve `ref`, merged `...props`, semantic attributes (`href`, ARIA), and `data-*-part` attributes.
-- Coordinate compound components through context or registration rather than static JSX child inspection (`containsElementOfType` / `React.Children` scans), which breaks when consumers wrap or compose children.
+- When a `Title` part supports function-form `render={(props) => <h4 {...props} id="..." />}`, sync the mounted DOM element's `id` so `aria-labelledby` stays wired.
+- Ensure interactive `render` elements with visible text include that text inside their `aria-label` (WCAG 2.5.3 `label-content-name-mismatch`).
 
-## 5. Single inset-padding owner & `pre-release` zero-shim discipline
+## 5. CSS custom-property cascade gating, safe-area deduplication & `pre-release` discipline
 
-- Assign bottom safe-area and virtual-keyboard padding (`safe-area-inset-bottom`, `--drawer-keyboard-inset`) to exactly one owner — never double-apply across an outer `Responsive*Content` shell and an inner `ResponsivePickerFrame`.
+- Gate conditional layout/inset defaults with CSS custom properties (for example `--responsive-overlay-bottom-inset`) rather than high-specificity `:has()`/`data-*` utilities so consumer `cn()` overrides retain cascade precedence. Deduplicate safe-area padding across nested bar or overlay providers.
 - Because this repository is `pre-release`, replace interfaces and data shapes in place and delete unused exports, internal leaks, and legacy compatibility shims immediately rather than keeping dead code or deferring cleanup.
+
+## 6. Registration-based slot overrides
+
+- When coordinating compound parts via context or effect registration, keep a single stable root element type (never swap host vs primitive root types after `useLayoutEffect`, which remounts the subtree) and guard fallback ref cleanup against live ownership so unmounting a fallback trigger cannot clobber a newly registered custom ref.

@@ -61,7 +61,7 @@ afterEach(async () => {
   await nextFrames(2)
 })
 
-describe("Navbar Layout & Scroll across Chromium and WebKit", () => {
+describe("Navbar Layout & Scroll", () => {
   it("proves zero CLS via PerformanceObserver (guarded by supportedEntryTypes) across all four Edge Directions", async (context) => {
     if (server.browser === "chromium") {
       expect(supportsLayoutShiftObserver()).toBe(true)

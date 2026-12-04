@@ -67,7 +67,7 @@ afterEach(async () => {
   await page.viewport(1024, 768)
 })
 
-describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
+describe("ResponsiveBreadcrumb", () => {
   it("hydrates SSR renderToString markup cleanly with zero warnings on desktop and mobile", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})

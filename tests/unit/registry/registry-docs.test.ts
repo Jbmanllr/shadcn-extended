@@ -1,5 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
+import ts from "typescript"
 import { describe, expect, it } from "vitest"
 
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
@@ -8,6 +9,7 @@ import {
   extractImportSpecifiers,
   INTERNAL_UI_ITEMS,
   ROOT_DIR,
+  walkFiles,
 } from "../../../scripts/lib/registry-scan.mjs"
 
 function collectDevAppImportedDemos(
@@ -217,5 +219,166 @@ describe("Registry documentation & metadata coverage", () => {
       readmeContent,
       `README.md missing latest ADR ${latestAdrRelPath}`,
     ).toContain(latestAdrRelPath)
+  })
+
+  it("keeps literal ARIA landmark aria-labels globally unique across shipped demos mounted together in dev/App.tsx", () => {
+    const examplesDir = path.join(ROOT_DIR, "registry", "base", "examples")
+    const landmarkTags = new Set([
+      "nav",
+      "aside",
+      "main",
+      "NavbarNav",
+      "ResponsiveNavigationMenu",
+      "ResponsiveNavigationMenuDrilldown",
+      "ResponsiveBreadcrumb",
+    ])
+    const landmarkRoles = new Set([
+      "navigation",
+      "region",
+      "complementary",
+      "main",
+    ])
+    const labelsByKey = new Map<string, Set<string>>()
+
+    const getStaticAttrString = (
+      attrs: ts.JsxAttributes,
+      attrName: string,
+      sf: ts.SourceFile,
+    ): string | null => {
+      for (const prop of attrs.properties) {
+        if (
+          !ts.isJsxAttribute(prop) ||
+          prop.name.getText(sf) !== attrName ||
+          !prop.initializer
+        ) {
+          continue
+        }
+        if (ts.isStringLiteral(prop.initializer)) {
+          return prop.initializer.text.trim()
+        }
+        if (
+          ts.isJsxExpression(prop.initializer) &&
+          prop.initializer.expression &&
+          (ts.isStringLiteral(prop.initializer.expression) ||
+            ts.isNoSubstitutionTemplateLiteral(prop.initializer.expression))
+        ) {
+          return prop.initializer.expression.text.trim()
+        }
+      }
+      return null
+    }
+
+    for (const filePath of walkFiles(examplesDir)) {
+      if (!/\.tsx?$/.test(filePath)) {
+        continue
+      }
+      const rel = path.relative(ROOT_DIR, filePath).split(path.sep).join("/")
+      const src = fs.readFileSync(filePath, "utf8")
+      const sf = ts.createSourceFile(
+        filePath,
+        src,
+        ts.ScriptTarget.Latest,
+        true,
+      )
+      const visit = (node: ts.Node) => {
+        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+          const tag = node.tagName.getText(sf)
+          const role = getStaticAttrString(node.attributes, "role", sf)
+          const isLandmark =
+            landmarkTags.has(tag) || (role !== null && landmarkRoles.has(role))
+          if (isLandmark) {
+            const label = getStaticAttrString(node.attributes, "aria-label", sf)
+            if (label && label.length > 0) {
+              const key = label.toLowerCase()
+              const owners = labelsByKey.get(key) ?? new Set<string>()
+              owners.add(rel)
+              labelsByKey.set(key, owners)
+            }
+          }
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(sf)
+    }
+
+    const collisions = [...labelsByKey.entries()]
+      .filter(([, files]) => files.size > 1)
+      .map(([label, files]) => `"${label}" in ${[...files].sort().join(", ")}`)
+
+    expect(
+      collisions,
+      `Duplicate landmark aria-label across demos causes axe landmark-unique failure in dev/App.tsx: ${collisions.join("; ")}`,
+    ).toEqual([])
+  })
+
+  it("keeps browser test screenshot basenames <= 240 bytes (below POSIX 255-byte NAME_MAX)", () => {
+    const componentsTestsDir = path.join(ROOT_DIR, "tests", "components")
+    const maxScreenshotBytes = 240
+    const violations: string[] = []
+
+    for (const filePath of walkFiles(componentsTestsDir)) {
+      if (!/\.test\.tsx?$/.test(filePath)) {
+        continue
+      }
+      const rel = path
+        .relative(componentsTestsDir, filePath)
+        .split(path.sep)
+        .join("/")
+      const prefix = /^navigation\/navbar-.*\.test\.tsx?$/.test(rel)
+        ? "browser-webkit--webkit--"
+        : "browser--chromium--"
+      const src = fs.readFileSync(filePath, "utf8")
+      const sf = ts.createSourceFile(
+        filePath,
+        src,
+        ts.ScriptTarget.Latest,
+        true,
+      )
+
+      const visit = (node: ts.Node, suiteStack: readonly string[]) => {
+        if (ts.isCallExpression(node) && node.arguments.length >= 2) {
+          const expr = node.expression
+          const calleeName = ts.isIdentifier(expr)
+            ? expr.text
+            : ts.isPropertyAccessExpression(expr)
+              ? expr.expression.getText(sf)
+              : ""
+          const first = node.arguments[0]
+          if (
+            (calleeName === "describe" ||
+              calleeName === "it" ||
+              calleeName === "test") &&
+            first &&
+            (ts.isStringLiteral(first) ||
+              ts.isNoSubstitutionTemplateLiteral(first))
+          ) {
+            if (calleeName === "describe") {
+              const nextStack = [...suiteStack, first.text]
+              for (const arg of node.arguments.slice(1)) {
+                visit(arg, nextStack)
+              }
+              return
+            }
+            const full = [...suiteStack, first.text].join(" > ")
+            const sanitized = full.replace(/[^a-zA-Z0-9_-]/g, "-")
+            const bytes = Buffer.byteLength(`${prefix}${sanitized}.png`, "utf8")
+            if (bytes > maxScreenshotBytes) {
+              const line =
+                sf.getLineAndCharacterOfPosition(first.getStart(sf)).line + 1
+              violations.push(
+                `${rel}:${line} (${bytes}B > ${maxScreenshotBytes}B): ${first.text}`,
+              )
+            }
+          }
+        }
+        ts.forEachChild(node, (child) => visit(child, suiteStack))
+      }
+      visit(sf, [])
+    }
+
+    expect(
+      violations,
+      `Oversized browser test titles trigger ENAMETOOLONG on Playwright failure screenshots:\n${violations.join("\n")}`,
+    ).toEqual([])
   })
 })

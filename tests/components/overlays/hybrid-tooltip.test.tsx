@@ -111,7 +111,7 @@ function CapabilitySwapHarness() {
   )
 }
 
-describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
+describe("HybridTooltip & HybridActionTooltip", () => {
   it("hovers as Tooltip on 'fine' Input Capability with zero dialog focus capture and supports keyboard focus + Escape", async () => {
     const view = await render(
       <main className="flex items-center justify-center gap-4 p-24">
@@ -424,7 +424,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await coarseView.unmount()
   })
 
-  it("fires HybridActionTooltip primary onClick and <a href> navigation on first coarse touch tap with zero interception, zero dialog ARIA, zero matchMedia listeners, and native Tooltip.Handle support", async () => {
+  it("fires HybridActionTooltip onClick and link navigation on coarse touch tap with zero interception, dialog ARIA, or matchMedia", async () => {
     await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
     const matchMediaSpy = vi.spyOn(window, "matchMedia")
     const onActionClick = vi.fn()
@@ -507,7 +507,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     await view.unmount()
   })
 
-  it("emits zero warnings for render={<span />} nativeButton={false}, enforces root disabled on both Surfaces, preserves app-level TooltipProvider warmup timeout, propagates HybridTooltipProvider delays to popover, and emits one-time dev warning on interactive triggers in HybridTooltip", async () => {
+  it("supports nativeButton={false} render, root disabled, TooltipProvider warmup, HybridTooltipProvider delays, and interactive warning", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 

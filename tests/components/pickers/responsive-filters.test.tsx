@@ -299,7 +299,7 @@ function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
   )
 }
 
-describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () => {
+describe("ResponsiveFilters bar & Staged Draft", () => {
   it("renders inline locked popovers on 'bar' with immediate commits and zero axe violations", async () => {
     await page.viewport(1280, 800)
     const onValueChange = vi.fn()
@@ -674,7 +674,7 @@ describe("ResponsiveFilters bar Native Surface and atomic hub Staged Draft", () 
   })
 })
 
-describe("ResponsiveFilters nested Drawer stacking and VirtualKeyboardProvider", () => {
+describe("ResponsiveFilters nested Drawer", () => {
   it("opens React-tree-nested Base UI Drawer inheriting Edge Direction, sets --nested-drawers and isTopmost isolation, enforces >=44px Back header and facet-local Clear, and passes axe", async () => {
     await page.viewport(375, 812)
 
@@ -781,8 +781,8 @@ describe("ResponsiveFilters nested Drawer stacking and VirtualKeyboardProvider",
   })
 })
 
-describe("ResponsiveFilters single-portal Sheet drill-down and Escape interception", () => {
-  it("drills down inside a single SheetContent portal (zero double backdrops), intercepts Escape single-level pop restoring focus to facet row without losing edits, honors touch-safe initialFocus, and passes axe", async () => {
+describe("ResponsiveFilters Sheet drill-down", () => {
+  it("drills down in single Sheet portal, pops Escape one level restoring focus without losing edits, honors initialFocus, and passes axe", async () => {
     await page.viewport(700, 812) // sm -> sheet
     const onValueChange = vi.fn()
 
@@ -934,7 +934,7 @@ describe("ResponsiveFilters single-portal Sheet drill-down and Escape intercepti
   })
 })
 
-describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and hydration", () => {
+describe("ResponsiveFilters resize & navigation", () => {
   it("resets open facet on live Drawer -> Sheet resize keeping dirty draft intact, and latches inline ResponsiveFiltersFooter on Sheet -> Bar resize", async () => {
     await page.viewport(375, 812) // drawer
     const onValueChange = vi.fn()
@@ -1739,7 +1739,7 @@ describe("ResponsiveFilters live Breakpoint resize, programmatic navigation, and
     await view.unmount()
   })
 
-  it("aggregates nested ResponsiveFacetedFilter minSelection/maxSelection constraints into HubFacetShell, ResponsiveFiltersClear, and ResponsiveFiltersApply, and resolves out-of-window summaries", async () => {
+  it("aggregates nested facet minSelection/maxSelection constraints into HubFacetShell, Clear, and Apply, and resolves summaries", async () => {
     await page.viewport(375, 812)
     const onValueChange = vi.fn()
 
