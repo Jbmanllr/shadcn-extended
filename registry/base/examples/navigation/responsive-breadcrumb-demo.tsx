@@ -230,10 +230,7 @@ export function ResponsiveBreadcrumbDemo() {
         </ResponsiveBreadcrumb>
       </div>
 
-      <p
-        data-testid="active-breadcrumb-path"
-        className="text-xs text-muted-foreground"
-      >
+      <p className="text-xs text-muted-foreground">
         {`Active route: ${activePath}`}
       </p>
     </div>

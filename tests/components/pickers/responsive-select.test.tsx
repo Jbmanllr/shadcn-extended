@@ -973,7 +973,7 @@ describe("ResponsiveSelect in real Chromium", () => {
 
     await page.getByRole("button", { name: "Save topology" }).click()
     await expect
-      .element(page.getByTestId("select-demo-summary"))
+      .element(page.getByRole("status"))
       .toHaveTextContent(
         "Primary: EU West (Dublin) · Replicas: US East (N. Virginia), Asia Pacific (Tokyo)",
       )

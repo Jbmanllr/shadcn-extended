@@ -251,7 +251,6 @@ export function ResponsiveAlertDialogDemo() {
 
       <output
         aria-live="polite"
-        data-testid="demo-status"
         className={
           statusMessage !== null ? "text-sm text-muted-foreground" : "sr-only"
         }

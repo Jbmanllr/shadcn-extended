@@ -965,6 +965,51 @@ export function validateNoAsNever(source, relPath, parsedSourceFile) {
   return errors
 }
 
+function isStaticTestIdPropertyName(nameNode) {
+  if (
+    ts.isStringLiteral(nameNode) ||
+    ts.isNoSubstitutionTemplateLiteral(nameNode)
+  ) {
+    return nameNode.text === "data-testid"
+  }
+  if (ts.isComputedPropertyName(nameNode)) {
+    const inner = unwrapParens(nameNode.expression)
+    return (
+      (ts.isStringLiteral(inner) ||
+        ts.isNoSubstitutionTemplateLiteral(inner)) &&
+      inner.text === "data-testid"
+    )
+  }
+  return false
+}
+
+export function validateNoTestId(source, relPath, parsedSourceFile) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (
+      (ts.isJsxAttribute(node) &&
+        node.name.getText(sourceFile) === "data-testid") ||
+      (ts.isPropertyAssignment(node) && isStaticTestIdPropertyName(node.name))
+    ) {
+      const line = getLineNumber(sourceFile, node)
+      errors.push(
+        `[no-testid] Forbidden "data-testid" attribute in shipped registry source ${relPosix}:${line} — query semantic ARIA roles/labels/text in tests instead of shipping test seams.`,
+      )
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
 function extractConstStringInitializer(sourceFile, varName) {
   let value = null
   function visit(node) {

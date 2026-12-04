@@ -147,9 +147,9 @@ describe("ScrollProgress browser behavior", () => {
     )
     await nextFrames(2)
 
-    const scroller = document.querySelector<HTMLDivElement>(
-      '[data-testid="scroll-progress-demo-container"]',
-    )!
+    const scroller = page
+      .getByRole("region", { name: "Scrollable reading preview" })
+      .element()
     scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
     scroller.dispatchEvent(new Event("scroll"))
     await nextFrames(2)

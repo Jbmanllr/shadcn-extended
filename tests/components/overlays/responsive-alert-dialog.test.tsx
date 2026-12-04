@@ -1048,7 +1048,7 @@ describe("ResponsiveAlertDialog in Playwright Chromium", () => {
       .toBeDisabled()
     await expect.element(deleteDialog).not.toBeInTheDocument()
     await expect
-      .element(page.getByTestId("demo-status"))
+      .element(page.getByRole("status"))
       .toHaveTextContent("Project deleted.")
 
     // 2. Typed-confirmation input on bottom Drawer
@@ -1070,7 +1070,7 @@ describe("ResponsiveAlertDialog in Playwright Chromium", () => {
     await purgeAction.click()
     await expect.element(purgeDialog).not.toBeInTheDocument()
     await expect
-      .element(page.getByTestId("demo-status"))
+      .element(page.getByRole("status"))
       .toHaveTextContent("Production environment purged.")
 
     // 3. Detached multi-row table trigger surviving live Surface swap (drawer -> sheet -> alert-dialog)
@@ -1094,7 +1094,7 @@ describe("ResponsiveAlertDialog in Playwright Chromium", () => {
       .element(page.getByRole("button", { name: "Revoke Staging API key" }))
       .not.toBeInTheDocument()
     await expect
-      .element(page.getByTestId("demo-status"))
+      .element(page.getByRole("status"))
       .toHaveTextContent("Revoked Staging API key.")
   })
 })

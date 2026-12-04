@@ -256,7 +256,6 @@ export function ResponsiveSelectDemo() {
 
       <output
         aria-live="polite"
-        data-testid="select-demo-summary"
         className={
           submittedSummary !== null
             ? "text-xs text-muted-foreground"

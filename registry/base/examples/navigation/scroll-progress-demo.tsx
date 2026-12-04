@@ -104,9 +104,9 @@ export function ScrollProgressDemo() {
 
           <div
             ref={containerRef}
+            role="region"
             tabIndex={0}
             aria-label="Scrollable reading preview"
-            data-testid="scroll-progress-demo-container"
             className="relative h-48 overflow-y-auto focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             {edge === "top" ? (

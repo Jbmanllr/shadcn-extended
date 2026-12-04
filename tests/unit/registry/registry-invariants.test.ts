@@ -19,6 +19,7 @@ import {
   validateNoDirectMatchMedia,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
+  validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
@@ -1047,6 +1048,27 @@ describe(
           "registry/base/ui/overlays/good.tsx",
         ),
       ).toEqual([])
+
+      // 4b. [no-testid]
+      const testIdBad = `
+        export function Demo() {
+          const obj = { "data-testid": "x", ["data-testid"]: "y" }
+          return <div data-testid="demo" {...obj} />
+        }
+      `
+      const testIdErrors = validateNoTestId(
+        testIdBad,
+        "registry/base/examples/navigation/bad-demo.tsx",
+      )
+      expect(testIdErrors).toHaveLength(3)
+      expect(testIdErrors[0]).toContain("[no-testid]")
+      expect(
+        validateNoTestId(
+          `// data-testid in comment\nexport interface Props { readonly "data-testid"?: string }\nexport function Ok(props: Props) { return <div {...props} /> }`,
+          "registry/base/ui/overlays/good.tsx",
+        ),
+      ).toEqual([])
+      expect(validateNoTestId(testIdBad, "dev/playground.tsx")).toEqual([])
 
       // 5. [action-sheet-row-class-sync]
       const realCoreSource = fs.readFileSync(

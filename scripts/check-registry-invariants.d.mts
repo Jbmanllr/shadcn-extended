@@ -11,6 +11,7 @@ export {
   validateNoDirectMatchMedia,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
+  validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,

@@ -58,6 +58,12 @@ export declare function validateNoAsNever(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
+export declare function validateNoTestId(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
 export declare function validateActionSheetRowClassSync(
   coreSource: string,
   sheetSource: string,

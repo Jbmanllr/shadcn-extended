@@ -18,6 +18,7 @@ import {
   validateNoDirectMatchMedia,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
+  validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
@@ -50,6 +51,7 @@ export {
   validateNoDirectMatchMedia,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
+  validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
@@ -848,6 +850,7 @@ function main() {
       )
       errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
       errors.push(...validateNoAsNever(content, relPath, parsedSource))
+      errors.push(...validateNoTestId(content, relPath, parsedSource))
     }
   }
 

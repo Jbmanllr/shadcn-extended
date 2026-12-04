@@ -685,8 +685,8 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     await ellipsisButtons.first().click()
     await page.getByRole("menuitem", { name: "Documentation" }).click()
     await expect
-      .element(page.getByTestId("active-breadcrumb-path"))
-      .toHaveTextContent("Active route: /docs")
+      .element(page.getByText("Active route: /docs", { exact: true }))
+      .toBeVisible()
 
     // Mobile viewport collapses declarative breadcrumb and opens Drawer
     await page.viewport(390, 844)
@@ -705,8 +705,8 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
       .toHaveAttribute("data-surface", "drawer")
     await page.getByRole("menuitem", { name: "Workspace" }).click()
     await expect
-      .element(page.getByTestId("active-breadcrumb-path"))
-      .toHaveTextContent("Active route: /workspace")
+      .element(page.getByText("Active route: /workspace", { exact: true }))
+      .toBeVisible()
     expect((await runAxe(document.body)).violations).toEqual([])
 
     await view.unmount()
