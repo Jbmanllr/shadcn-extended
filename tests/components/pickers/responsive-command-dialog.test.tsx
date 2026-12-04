@@ -32,6 +32,7 @@ import {
   dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   emulateSafeAreaInsets,
+  expectFocusRingUnclipped,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -638,7 +639,7 @@ describe("ResponsiveCommandDialog", () => {
     ).toBe(34)
     expect(
       Number.parseFloat(getComputedStyle(touchSheetListEl).paddingBottom),
-    ).toBe(0)
+    ).toBe(8)
     await emulateSafeAreaInsets({ bottom: 0 })
 
     await hoverView.unmount()
@@ -693,7 +694,7 @@ describe("ResponsiveCommandDialog", () => {
     expect(listStyle.touchAction).toBe("auto")
     expect(listEl.scrollHeight).toBeGreaterThan(listEl.clientHeight)
 
-    // Verify single --drawer-keyboard-inset clearance on ResponsivePickerFrame (zero double-padding on outer shell; list retains its p-1 Drawer design padding).
+    // Verify single --drawer-keyboard-inset clearance on ResponsivePickerFrame (zero double-padding on outer shell; list retains its p-1 pb-2 adapted design padding).
     drawerViewport.style.setProperty("--drawer-keyboard-inset", "180px")
     const dialogInnerEl = document.querySelector(
       '[data-slot="responsive-dialog-inner"]',
@@ -709,7 +710,7 @@ describe("ResponsiveCommandDialog", () => {
     expect(
       Number.parseFloat(getComputedStyle(pickerFrameEl).paddingBottom),
     ).toBeCloseTo(180, 1)
-    expect(Number.parseFloat(getComputedStyle(listEl).paddingBottom)).toBe(4)
+    expect(Number.parseFloat(getComputedStyle(listEl).paddingBottom)).toBe(8)
     drawerViewport.style.removeProperty("--drawer-keyboard-inset")
 
     // Zone 2 scrolls cleanly.
@@ -1204,5 +1205,63 @@ describe("ResponsiveCommandDialog", () => {
     expect(controlledValueReset).toEqual([""])
 
     await controlledView.unmount()
+  })
+
+  it("eliminates ResponsiveCommandSeparator horizontal bleed and gives adapted Drawer/Sheet input focus-ring clearance and list bottom padding", async () => {
+    const surfaceCases = [
+      { width: 1200, height: 800, surface: "dialog", adapted: false },
+      { width: 720, height: 800, surface: "sheet", adapted: true },
+      { width: 390, height: 844, surface: "drawer", adapted: true },
+    ] as const
+
+    for (const { width, height, surface, adapted } of surfaceCases) {
+      await page.viewport(width, height)
+      const view = await render(
+        <PaletteHarness
+          defaultOpen
+          includeLongList
+          drawerProps={{ showSwipeHandle: true }}
+        />,
+      )
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[role="dialog"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe(surface)
+      await nextFrames(4)
+
+      const listEl = page.getByTestId("palette-list").element() as HTMLElement
+      expect(
+        listEl.scrollWidth,
+        `${surface}: ResponsiveCommandList should have 0px horizontal bleed`,
+      ).toBeLessThanOrEqual(listEl.clientWidth)
+
+      if (adapted) {
+        const inputEl = page
+          .getByTestId("palette-input")
+          .element() as HTMLInputElement
+        const inputGroupEl = inputEl.closest<HTMLElement>(
+          '[data-slot="input-group"]',
+        )!
+        expect(inputGroupEl).not.toBeNull()
+        inputEl.focus()
+        await nextFrames(2)
+
+        // p-2 pb-1 gives 8px top/left/right clearance (>= 6px comfortable focus-ring room) and 4px gap to the list below
+        expectFocusRingUnclipped(inputGroupEl, 6)
+        const groupRect = inputGroupEl.getBoundingClientRect()
+        const listRect = listEl.getBoundingClientRect()
+        expect(listRect.top - groupRect.bottom).toBeGreaterThanOrEqual(4)
+
+        // Adapted list retains pb-2 (8px) bottom design padding cleanly above ResponsivePickerFrame inset
+        expect(
+          Number.parseFloat(getComputedStyle(listEl).paddingBottom),
+        ).toBeGreaterThanOrEqual(8)
+      }
+
+      await view.unmount()
+    }
   })
 })

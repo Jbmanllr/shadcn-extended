@@ -699,17 +699,19 @@ const LARGE_ITEMS = createFacetItems(
 )
 
 function ZeroDepVirtualBody() {
-  const { meta } = useFacetedFilter()
+  const { state, meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
+  const itemHeight =
+    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
   const virtual = useVirtualFacetList({
     items: filteredItems,
     getScrollElement: meta.getScrollElement,
-    estimateItemHeight: 32,
+    estimateItemHeight: itemHeight,
     estimateGroupHeight: 28,
     overscan: 6,
   })
 
-  useFacetedFilterVirtualSync({ ...virtual, estimateItemHeight: 32 })
+  useFacetedFilterVirtualSync({ ...virtual, estimateItemHeight: itemHeight })
 
   return (
     <FacetedFilterViewport className="h-64">
@@ -792,8 +794,10 @@ import {
 } from "@/components/ui/faceted-filter"
 
 export function TanStackVirtualBody() {
-  const { meta } = useFacetedFilter()
+  const { state, meta } = useFacetedFilter()
   const filteredItems = useFacetedFilterFilteredItems()
+  const itemHeight =
+    state.surface === "drawer" || state.surface === "sheet" ? 44 : 32
   const model = useMemo(
     () => flattenFacetVirtualRows(filteredItems),
     [filteredItems],
@@ -803,7 +807,7 @@ export function TanStackVirtualBody() {
     count: model.rows.length,
     getScrollElement: meta.getScrollElement,
     estimateSize: (rowIndex) =>
-      model.rows[rowIndex]?.kind === "group" ? 28 : 32,
+      model.rows[rowIndex]?.kind === "group" ? 28 : itemHeight,
     overscan: 6,
   })
 

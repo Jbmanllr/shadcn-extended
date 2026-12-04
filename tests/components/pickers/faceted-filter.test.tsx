@@ -1612,4 +1612,58 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     )
     expect((await runPortalAxe()).violations).toEqual([])
   })
+
+  it("clamps Popover height to --available-height so tall lists stay inside short 375x667 viewports", async () => {
+    await page.viewport(375, 667)
+    const manyItems = createFacetItems<FacetOption<string>>(
+      Array.from({ length: 24 }, (_, idx) => ({
+        value: `item-${idx}`,
+        label: `Option ${idx + 1}`,
+      })),
+    )
+
+    const screen = await render(
+      <div className="pt-[315px] px-4">
+        <FacetedFilter title="Many Options" items={manyItems}>
+          <FacetedFilterTrigger data-testid="short-vp-trigger" />
+          <FacetedFilterContent side="bottom" sideOffset={6}>
+            <FacetedFilterHeader>
+              <FacetedFilterTitle>Many Options</FacetedFilterTitle>
+            </FacetedFilterHeader>
+            <FacetedFilterInput placeholder="Filter..." />
+            <FacetedFilterList>
+              {(item: FacetOption) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+            <FacetedFilterFooter>
+              <FacetedFilterClear />
+            </FacetedFilterFooter>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      </div>,
+    )
+
+    await userEvent.click(screen.getByTestId("short-vp-trigger"))
+    await expect
+      .poll(() =>
+        document.querySelector('[data-faceted-filter-part="content"]'),
+      )
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const popup = document.querySelector<HTMLElement>(
+      '[data-faceted-filter-part="content"]',
+    )!
+    const popupRect = popup.getBoundingClientRect()
+    expect(popupRect.top).toBeGreaterThanOrEqual(0)
+    expect(popupRect.bottom).toBeLessThanOrEqual(window.innerHeight)
+
+    const viewport = popup.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-viewport"]',
+    )!
+    expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight)
+  })
 })
