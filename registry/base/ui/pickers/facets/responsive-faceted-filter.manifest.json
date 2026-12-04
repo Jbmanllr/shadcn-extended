@@ -17,7 +17,7 @@
   ],
   "files": [
     {
-      "path": "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+      "path": "registry/base/ui/pickers/facets/responsive-faceted-filter.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-faceted-filter.tsx"
     }

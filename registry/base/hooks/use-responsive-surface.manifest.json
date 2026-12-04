@@ -11,8 +11,9 @@
   ],
   "files": [
     {
-      "path": "registry/base/lib/responsive-config-context.ts",
-      "type": "registry:lib"
+      "path": "registry/base/lib/runtime/responsive-config-context.ts",
+      "type": "registry:lib",
+      "target": "@lib/responsive-config-context.ts"
     },
     {
       "path": "registry/base/hooks/use-responsive-surface.ts",

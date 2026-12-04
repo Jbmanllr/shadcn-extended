@@ -98,7 +98,7 @@ export default defineConfig(
     // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
     // `date-picker-base` must merge with `getDefaultClassNames()` and `buttonVariants()`
     // at runtime without forking host `Calendar`.
-    files: ["registry/base/ui/pickers/date-picker-base.tsx"],
+    files: ["registry/base/ui/pickers/date/date-picker-base.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",

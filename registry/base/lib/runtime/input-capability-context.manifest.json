@@ -7,8 +7,9 @@
   "registryDependencies": [],
   "files": [
     {
-      "path": "registry/base/lib/input-capability-context.ts",
-      "type": "registry:lib"
+      "path": "registry/base/lib/runtime/input-capability-context.ts",
+      "type": "registry:lib",
+      "target": "@lib/input-capability-context.ts"
     }
   ],
   "categories": ["responsive", "foundation"],

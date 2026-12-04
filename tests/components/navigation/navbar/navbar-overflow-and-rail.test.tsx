@@ -4,8 +4,8 @@ import { page } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { NavbarDemo } from "../../../registry/base/examples/navigation/navbar-demo"
-import { NavbarPlayground } from "../../../dev/navbar-playground"
+import { NavbarDemo } from "../../../../registry/base/examples/navigation/navbar-demo"
+import { NavbarPlayground } from "../../../../dev/navbar-playground"
 import {
   Navbar,
   NavbarActions,
@@ -30,7 +30,7 @@ import {
   nextFrames,
   parsePx,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 const OVERFLOW_LINKS = [
   { id: "overview", label: "Overview" },

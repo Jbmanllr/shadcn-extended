@@ -18,17 +18,17 @@
       "type": "registry:lib"
     },
     {
-      "path": "registry/base/ui/pickers/faceted-filter-core.tsx",
+      "path": "registry/base/ui/pickers/facets/faceted-filter-core.tsx",
       "type": "registry:ui",
       "target": "@ui/faceted-filter-core.tsx"
     },
     {
-      "path": "registry/base/ui/pickers/faceted-filter-parts.tsx",
+      "path": "registry/base/ui/pickers/facets/faceted-filter-parts.tsx",
       "type": "registry:ui",
       "target": "@ui/faceted-filter-parts.tsx"
     },
     {
-      "path": "registry/base/ui/pickers/faceted-filter.tsx",
+      "path": "registry/base/ui/pickers/facets/faceted-filter.tsx",
       "type": "registry:ui",
       "target": "@ui/faceted-filter.tsx"
     }

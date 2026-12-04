@@ -22,8 +22,9 @@
       "target": "@ui/responsive-overlay.tsx"
     },
     {
-      "path": "registry/base/lib/responsive-overlay-handle.ts",
-      "type": "registry:lib"
+      "path": "registry/base/lib/runtime/responsive-overlay-handle.ts",
+      "type": "registry:lib",
+      "target": "@lib/responsive-overlay-handle.ts"
     }
   ],
   "categories": ["responsive", "overlay"],

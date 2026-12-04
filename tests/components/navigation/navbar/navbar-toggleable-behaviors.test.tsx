@@ -30,7 +30,7 @@ import {
   ResponsiveActionBarSelection,
 } from "@/components/ui/responsive-action-bar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
-import { runAxe } from "../../setup/axe"
+import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
   emulateCoarseTouch,
@@ -40,7 +40,7 @@ import {
   resetEmulation,
   scrollWindowTo,
   supportsCdp,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

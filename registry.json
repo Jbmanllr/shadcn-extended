@@ -60,8 +60,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/input-capability-context.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/input-capability-context.ts",
+          "type": "registry:lib",
+          "target": "@lib/input-capability-context.ts"
         }
       ],
       "categories": [
@@ -83,8 +84,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/keyboard-shortcut-store.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/keyboard-shortcut-store.ts",
+          "type": "registry:lib",
+          "target": "@lib/keyboard-shortcut-store.ts"
         }
       ],
       "categories": [
@@ -107,8 +109,9 @@
       "registryDependencies": [],
       "files": [
         {
-          "path": "registry/base/lib/media-query-store.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/media-query-store.ts",
+          "type": "registry:lib",
+          "target": "@lib/media-query-store.ts"
         }
       ],
       "categories": [
@@ -132,8 +135,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/responsive-config.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/responsive-config.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-config.ts"
         },
         {
           "path": "registry/base/lib/responsive-engine.ts",
@@ -298,8 +302,9 @@
       ],
       "files": [
         {
-          "path": "registry/base/lib/responsive-config-context.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/responsive-config-context.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-config-context.ts"
         },
         {
           "path": "registry/base/hooks/use-responsive-surface.ts",
@@ -432,7 +437,7 @@
           "type": "registry:lib"
         },
         {
-          "path": "registry/base/ui/pickers/date-picker-base.tsx",
+          "path": "registry/base/ui/pickers/date/date-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/date-picker-base.tsx"
         }
@@ -473,17 +478,17 @@
           "type": "registry:lib"
         },
         {
-          "path": "registry/base/ui/pickers/faceted-filter-core.tsx",
+          "path": "registry/base/ui/pickers/facets/faceted-filter-core.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter-core.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/faceted-filter-parts.tsx",
+          "path": "registry/base/ui/pickers/facets/faceted-filter-parts.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter-parts.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/faceted-filter.tsx",
+          "path": "registry/base/ui/pickers/facets/faceted-filter.tsx",
           "type": "registry:ui",
           "target": "@ui/faceted-filter.tsx"
         }
@@ -930,7 +935,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-date-picker.tsx",
+          "path": "registry/base/ui/pickers/date/responsive-date-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-date-picker.tsx"
         }
@@ -962,7 +967,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-date-range-picker.tsx",
+          "path": "registry/base/ui/pickers/date/responsive-date-range-picker.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-date-range-picker.tsx"
         }
@@ -1067,7 +1072,7 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-faceted-filter.tsx",
+          "path": "registry/base/ui/pickers/facets/responsive-faceted-filter.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-faceted-filter.tsx"
         }
@@ -1109,12 +1114,12 @@
       ],
       "files": [
         {
-          "path": "registry/base/ui/pickers/responsive-filters-root.tsx",
+          "path": "registry/base/ui/pickers/facets/responsive-filters-root.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-filters-root.tsx"
         },
         {
-          "path": "registry/base/ui/pickers/responsive-filters.tsx",
+          "path": "registry/base/ui/pickers/facets/responsive-filters.tsx",
           "type": "registry:ui",
           "target": "@ui/responsive-filters.tsx"
         }
@@ -1316,8 +1321,9 @@
           "target": "@ui/responsive-overlay.tsx"
         },
         {
-          "path": "registry/base/lib/responsive-overlay-handle.ts",
-          "type": "registry:lib"
+          "path": "registry/base/lib/runtime/responsive-overlay-handle.ts",
+          "type": "registry:lib",
+          "target": "@lib/responsive-overlay-handle.ts"
         }
       ],
       "categories": [

@@ -22,12 +22,15 @@
         "./registry/base/ui/overlays/*",
         "./registry/base/ui/menus/*",
         "./registry/base/ui/pickers/*",
+        "./registry/base/ui/pickers/date/*",
+        "./registry/base/ui/pickers/facets/*",
         "./registry/base/ui/navigation/*"
       ],
       "@/lib/*": [
         "./src/lib/*",
         "./registry/base/lib/*",
-        "./registry/base/lib/navigation/*"
+        "./registry/base/lib/navigation/*",
+        "./registry/base/lib/runtime/*"
       ],
       "@/hooks/*": ["./src/hooks/*", "./registry/base/hooks/*"],
       "@/*": ["./src/*"]

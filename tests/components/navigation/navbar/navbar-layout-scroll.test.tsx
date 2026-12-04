@@ -23,7 +23,7 @@ import {
   NavbarSeparator,
   type NavIndicatorState,
 } from "@/components/ui/navbar"
-import { runAxe } from "../../setup/axe"
+import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTapAt,
   emulateCoarseTouch,
@@ -39,7 +39,7 @@ import {
   scrollWindowTo,
   supportsCdp,
   supportsLayoutShiftObserver,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 interface LayoutShiftAttribution {
   readonly node: Node | null

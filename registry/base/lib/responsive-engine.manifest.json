@@ -7,8 +7,9 @@
   "registryDependencies": ["Jbmanllr/shadcn-extended/input-capability-context"],
   "files": [
     {
-      "path": "registry/base/lib/responsive-config.ts",
-      "type": "registry:lib"
+      "path": "registry/base/lib/runtime/responsive-config.ts",
+      "type": "registry:lib",
+      "target": "@lib/responsive-config.ts"
     },
     {
       "path": "registry/base/lib/responsive-engine.ts",

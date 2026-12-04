@@ -26,7 +26,7 @@ import {
   type NavIndicatorState,
 } from "@/components/ui/navbar"
 import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
-import { runAxe } from "../../setup/axe"
+import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,
   emulateReducedMotion,
@@ -37,7 +37,7 @@ import {
   scrollElementTo,
   scrollWindowTo,
   waitMs,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

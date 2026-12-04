@@ -73,8 +73,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import type { EdgeDirection } from "@/lib/responsive-config"
-import { NavbarDemo } from "../../../registry/base/examples/navigation/navbar-demo"
-import { runAxe } from "../../setup/axe"
+import { NavbarDemo } from "../../../../registry/base/examples/navigation/navbar-demo"
+import { runAxe } from "../../../setup/axe"
 import {
   emulateFineDesktop,
   nextFrames,
@@ -82,7 +82,7 @@ import {
   resetEmulation,
   scrollWindowTo,
   waitForNoEndingOverlays,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 const THREE_WAY_MENU = {
   base: "drawer",

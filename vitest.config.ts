@@ -84,7 +84,9 @@ export default defineConfig({
         test: {
           name: "browser-webkit",
           fileParallelism: false,
-          include: ["tests/components/navigation/navbar-*.test.{ts,tsx}"],
+          include: [
+            "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
+          ],
           setupFiles: ["./tests/setup/browser.ts"],
           browser: {
             enabled: true,

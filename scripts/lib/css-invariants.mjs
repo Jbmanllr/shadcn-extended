@@ -763,7 +763,7 @@ export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
   const relPosix = toPosixPath(relPath)
   if (
     !relPosix.startsWith("registry/base/") ||
-    relPosix === "registry/base/lib/media-query-store.ts"
+    path.posix.basename(relPosix) === "media-query-store.ts"
   ) {
     return []
   }
