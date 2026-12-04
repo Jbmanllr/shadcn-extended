@@ -1145,3 +1145,114 @@ export function validateActionSheetRowClassSync(
 
   return []
 }
+
+function isStaticStylePropertyName(nameNode) {
+  if (ts.isIdentifier(nameNode)) {
+    return nameNode.text === "style"
+  }
+  if (
+    ts.isStringLiteral(nameNode) ||
+    ts.isNoSubstitutionTemplateLiteral(nameNode)
+  ) {
+    return nameNode.text === "style"
+  }
+  return false
+}
+
+function collectObjectLiteralBindings(sourceFile) {
+  const bindings = new Map()
+  function visit(node) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer
+    ) {
+      const init = unwrapParens(node.initializer)
+      if (ts.isObjectLiteralExpression(init)) {
+        const list = bindings.get(node.name.text) ?? []
+        list.push(init)
+        bindings.set(node.name.text, list)
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return bindings
+}
+
+function checkMergePropsObjectForStyleKey(
+  objLiteral,
+  sourceFile,
+  relPosix,
+  errors,
+) {
+  for (const prop of objLiteral.properties) {
+    if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "style") {
+      const line = getLineNumber(sourceFile, prop)
+      errors.push(
+        `[no-merge-props-undefined-style] Bare shorthand "style" in mergeProps(...) argument at ${relPosix}:${line} emits { style: undefined } and strips inner render styles — guard with ...(style !== undefined ? { style } : {}).`,
+      )
+      continue
+    }
+    if (ts.isPropertyAssignment(prop) && isStaticStylePropertyName(prop.name)) {
+      const init = unwrapParens(prop.initializer)
+      if (!ts.isObjectLiteralExpression(init)) {
+        const line = getLineNumber(sourceFile, prop)
+        errors.push(
+          `[no-merge-props-undefined-style] Unconditional "style" key in mergeProps(...) argument at ${relPosix}:${line} may emit { style: undefined } and wipe inner render styles — guard with ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}).`,
+        )
+      }
+    }
+  }
+}
+
+export function validateNoMergePropsUndefinedStyle(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const objectBindings = collectObjectLiteralBindings(sourceFile)
+  const errors = []
+
+  function visit(node) {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "mergeProps"
+    ) {
+      for (const arg of node.arguments) {
+        const unwrapped = unwrapParens(arg)
+        if (ts.isObjectLiteralExpression(unwrapped)) {
+          checkMergePropsObjectForStyleKey(
+            unwrapped,
+            sourceFile,
+            relPosix,
+            errors,
+          )
+        } else if (ts.isIdentifier(unwrapped)) {
+          const candidates = objectBindings.get(unwrapped.text)
+          if (candidates) {
+            for (const candidate of candidates) {
+              checkMergePropsObjectForStyleKey(
+                candidate,
+                sourceFile,
+                relPosix,
+                errors,
+              )
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}

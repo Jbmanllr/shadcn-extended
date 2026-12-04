@@ -6,14 +6,18 @@
   "license": "MIT",
   "author": "Jean-Baptiste Manillier",
   "description": "Open-source responsive component registry for shadcn/ui targeting Base UI (@base-ui/react).",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=12.23.0"
+  },
   "scripts": {
     "dev": "vite",
     "dev:clean": "rm -rf dist public/r node_modules/.vite .vitest && pnpm dev",
     "build": "vite build",
     "preview": "vite preview",
     "prepare": "git config core.hooksPath .githooks || true",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "prettier --write --cache --log-level warn .",
+    "format:check": "prettier --check --cache --log-level warn .",
     "lint": "eslint .",
     "deslop": "node scripts/deslop-please.mjs",
     "typecheck": "tsc --noEmit",

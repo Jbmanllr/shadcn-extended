@@ -17,6 +17,7 @@ import {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
+  validateNoMergePropsUndefinedStyle,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -1350,6 +1351,52 @@ describe(
           "@/components/ui/navbar-controls",
         ),
       ).toContain("internal split module")
+    })
+
+    it("rejects unconditional style keys in mergeProps arguments (including same-file const bindings) while allowing conditional spreads and static style literals", () => {
+      const badDirect = `
+        import { mergeProps } from "@base-ui/react/merge-props"
+        export const out = mergeProps<"h2">({ id: "x", style: resolvedStyle }, props)
+      `
+      const badShorthand = `
+        import { mergeProps } from "@base-ui/react/merge-props"
+        export const out = mergeProps<"div">({ style }, props)
+      `
+      const badHoistedConst = `
+        import { mergeProps } from "@base-ui/react/merge-props"
+        const baseProps = { className: "a", style }
+        export const out = mergeProps<"div">(baseProps, rest)
+      `
+      const goodGuardedAndStatic = `
+        import { mergeProps } from "@base-ui/react/merge-props"
+        export const a = mergeProps<"h2">({ id: "x", ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}) }, props)
+        export const b = mergeProps<"div">({ style: { color: "red" } }, props)
+      `
+
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          badDirect,
+          "registry/base/ui/pickers/example.tsx",
+        ),
+      ).toHaveLength(1)
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          badShorthand,
+          "registry/base/ui/pickers/example.tsx",
+        ),
+      ).toHaveLength(1)
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          badHoistedConst,
+          "registry/base/ui/navigation/example.tsx",
+        ),
+      ).toHaveLength(1)
+      expect(
+        validateNoMergePropsUndefinedStyle(
+          goodGuardedAndStatic,
+          "registry/base/ui/pickers/example.tsx",
+        ),
+      ).toEqual([])
     })
   },
 )

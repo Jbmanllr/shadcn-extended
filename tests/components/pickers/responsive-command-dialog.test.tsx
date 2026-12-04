@@ -718,6 +718,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     listEl.scrollTop = 0
 
     // Swipe starting on Zone 1 input (`data-base-ui-swipe-ignore`) does NOT dismiss Drawer.
+    // eslint-disable-next-line no-restricted-syntax -- intentional fixed-distance non-dismissal drag on swipe-ignored input
     await dispatchTouchDrag(inputEl, 0, 260, {
       enableTouch: true,
       maxStartYOffset: 48,

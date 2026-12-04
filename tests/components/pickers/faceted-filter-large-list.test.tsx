@@ -38,6 +38,7 @@ import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
+  dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
@@ -1231,6 +1232,7 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
       Math.abs(footerRectDeep.bottom - footerRectInitial.bottom),
     ).toBeLessThanOrEqual(2)
 
+    // eslint-disable-next-line no-restricted-syntax -- intentional fixed-distance non-dismissal drag while scrolled down
     await dispatchTouchDrag(viewport, 0, 360, { maxStartYOffset: 32 })
     await nextFrames(5)
     expect(
@@ -1300,7 +1302,9 @@ describe("FacetedFilter large-list virtualization & pagination browser scenarios
       '[data-slot="faceted-filter-viewport"]',
     )!
     expect(reopenedViewport.scrollTop).toBe(0)
-    await dispatchTouchDrag(reopenedViewport, 0, 360, { maxStartYOffset: 32 })
+    await dispatchVerticalSwipeDismiss(reopenedViewport, {
+      maxStartYOffset: 32,
+    })
     await expect
       .poll(() =>
         document.querySelector('[data-faceted-filter-part="content"]'),

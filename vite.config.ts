@@ -82,4 +82,24 @@ export function registryAliasPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [registryAliasPlugin(), react(), tailwindcss()],
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "vendor-base-ui", test: /node_modules\/@base-ui\// },
+            {
+              name: "vendor-date",
+              test: /node_modules\/(date-fns|react-day-picker)\//,
+            },
+            { name: "vendor-icons", test: /node_modules\/lucide-react\// },
+            {
+              name: "vendor-react",
+              test: /node_modules\/(react|react-dom)\//,
+            },
+          ],
+        },
+      },
+    },
+  },
 })

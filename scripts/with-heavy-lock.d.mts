@@ -7,4 +7,9 @@ export interface ParsedHeavyLockArgs {
 
 export function parseHeavyLockArgs(argv: readonly string[]): ParsedHeavyLockArgs
 
+export function buildChildEnv(
+  env?: NodeJS.ProcessEnv,
+  cwd?: string,
+): NodeJS.ProcessEnv
+
 export function resolveLockFilePath(cwd?: string, tmpDir?: string): string

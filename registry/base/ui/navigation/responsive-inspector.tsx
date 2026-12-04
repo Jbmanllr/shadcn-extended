@@ -223,7 +223,7 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
       "aria-expanded": isOpen,
       "aria-controls": ariaControls,
       className: resolvedClassName,
-      style: resolvedStyle,
+      ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
       onClick: handleToggleClick,
     },
     { ...rest, onClick },
@@ -457,7 +457,7 @@ function ResponsiveInspectorPanelContent({
       panelClassName,
       className,
     ),
-    style,
+    ...(style !== undefined ? { style } : {}),
     onFocus: handlePanelFocus,
     onBlur: handlePanelBlur,
     children: (

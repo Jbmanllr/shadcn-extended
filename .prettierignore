@@ -10,4 +10,5 @@ src/components/ui
 src/hooks/use-mobile.ts
 registry.json
 .scratch
+.prettiercache
 

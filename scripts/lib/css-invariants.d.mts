@@ -64,6 +64,12 @@ export declare function validateNoTestId(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
+export declare function validateNoMergePropsUndefinedStyle(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
 export declare function validateActionSheetRowClassSync(
   coreSource: string,
   sheetSource: string,

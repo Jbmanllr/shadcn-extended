@@ -4,11 +4,13 @@ import path from "node:path"
 import { ROOT_DIR } from "./lib/registry-scan.mjs"
 
 const allowFile = path.join(ROOT_DIR, ".deslop-please.allow")
-const extraArgs = process.argv.slice(2)
+const rawExtraArgs = process.argv.slice(2)
+const extraArgs =
+  rawExtraArgs[0] === "--" ? rawExtraArgs.slice(1) : rawExtraArgs
 
 const result = spawnSync(
   "deslop-please",
-  ["--allow", allowFile, "--lang", "ts", ...extraArgs],
+  ["--allow", allowFile, "--lang", "ts", "--lang", "js", ...extraArgs],
   {
     cwd: ROOT_DIR,
     stdio: "inherit",

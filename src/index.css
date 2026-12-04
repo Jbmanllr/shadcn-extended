@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@source not "../eslint.config.js";
+@source not "../scripts";
+@source not "../docs";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";

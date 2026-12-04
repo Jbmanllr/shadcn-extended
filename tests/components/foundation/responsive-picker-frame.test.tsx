@@ -317,6 +317,7 @@ describe("responsive-picker-frame in real Chromium", () => {
     scrollBody.scrollTop = 0
 
     // Swipe starting on Zone 1 input with data-base-ui-swipe-ignore does NOT dismiss Drawer.
+    // eslint-disable-next-line no-restricted-syntax -- intentional fixed-distance non-dismissal drag on swipe-ignored input
     await dispatchTouchDrag(searchInput, 0, 260, {
       enableTouch: true,
       maxStartYOffset: 48,

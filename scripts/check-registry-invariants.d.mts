@@ -9,6 +9,7 @@ export {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
+  validateNoMergePropsUndefinedStyle,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,

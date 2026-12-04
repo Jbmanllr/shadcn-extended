@@ -67,11 +67,49 @@ export function parseHeavyLockArgs(argv) {
     )
   }
 
+  const command = argv[commandIndex]
+  const rawArgs = argv.slice(commandIndex + 1)
+  // `pnpm test:browser -- <file>` forwards a literal `--` after `vitest run --project browser`,
+  // which causes Vitest's CLI parser (`cac`) to ignore trailing file filters and run every suite.
+  const args =
+    path.basename(command) === "vitest"
+      ? rawArgs.filter((arg) => arg !== "--")
+      : rawArgs
+
   return {
     checkChromium,
     checkWebkit,
-    command: argv[commandIndex],
-    args: argv.slice(commandIndex + 1),
+    command,
+    args,
+  }
+}
+
+export function buildChildEnv(env = process.env, cwd = process.cwd()) {
+  const scriptRepoBin = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "..",
+    "node_modules",
+    ".bin",
+  )
+  const cwdBin = path.resolve(cwd, "node_modules", ".bin")
+  const candidateBins = [cwdBin, scriptRepoBin].filter(
+    (dir, index, list) => list.indexOf(dir) === index && fs.existsSync(dir),
+  )
+  if (candidateBins.length === 0) {
+    return env
+  }
+  const existingPath = env.PATH ?? ""
+  const existingParts = existingPath.split(path.delimiter).filter(Boolean)
+  const remainingParts = existingParts.filter(
+    (dir) => !candidateBins.includes(dir),
+  )
+  const nextPath = [...candidateBins, ...remainingParts].join(path.delimiter)
+  if (nextPath === existingPath) {
+    return env
+  }
+  return {
+    ...env,
+    PATH: nextPath,
   }
 }
 
@@ -459,7 +497,7 @@ async function main() {
     const exitCode = await runChild(
       parsed.command,
       parsed.args,
-      process.env,
+      buildChildEnv(process.env, process.cwd()),
       (child) => {
         activeChild = child
       },

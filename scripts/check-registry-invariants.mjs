@@ -16,6 +16,7 @@ import {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
+  validateNoMergePropsUndefinedStyle,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -49,6 +50,7 @@ export {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
+  validateNoMergePropsUndefinedStyle,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -851,6 +853,9 @@ function main() {
       errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
       errors.push(...validateNoAsNever(content, relPath, parsedSource))
       errors.push(...validateNoTestId(content, relPath, parsedSource))
+      errors.push(
+        ...validateNoMergePropsUndefinedStyle(content, relPath, parsedSource),
+      )
     }
   }
 

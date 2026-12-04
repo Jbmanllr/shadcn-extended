@@ -1,5 +1,7 @@
 import {
   Fragment,
+  Suspense,
+  lazy,
   useState,
   useSyncExternalStore,
   type ComponentType,
@@ -58,7 +60,12 @@ import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsi
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
-import { NavbarPlayground } from "./navbar-playground"
+
+const NavbarPlayground = lazy(() =>
+  import("./navbar-playground").then((module) => ({
+    default: module.NavbarPlayground,
+  })),
+)
 
 type ShowcaseRoute = "showcase" | "playground-navbar"
 
@@ -495,11 +502,13 @@ export function App() {
   if (route === "playground-navbar") {
     return (
       <ResponsiveProvider {...activePreset.providerProps}>
-        <NavbarPlayground
-          onBackToShowcase={() => {
-            setShowcaseHash("#showcase")
-          }}
-        />
+        <Suspense fallback={null}>
+          <NavbarPlayground
+            onBackToShowcase={() => {
+              setShowcaseHash("#showcase")
+            }}
+          />
+        </Suspense>
       </ResponsiveProvider>
     )
   }

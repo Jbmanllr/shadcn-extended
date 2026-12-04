@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest"
 
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
+  buildChildEnv,
   parseHeavyLockArgs,
   resolveLockFilePath,
 } from "../../../scripts/with-heavy-lock.mjs"
@@ -165,6 +166,54 @@ describe("with-heavy-lock", { timeout: 15_000 }, () => {
 
     expect(() => parseHeavyLockArgs(["--check-chromium"])).toThrow(/command/i)
     expect(() => parseHeavyLockArgs(["--check-webkit"])).toThrow(/command/i)
+
+    // Strips stray `--` injected by `pnpm test:browser -- <file>` before vitest filters
+    expect(
+      parseHeavyLockArgs([
+        "--check-chromium",
+        "--",
+        "vitest",
+        "run",
+        "--project",
+        "browser",
+        "--",
+        "tests/components/pickers/faceted-filter.test.tsx",
+      ]),
+    ).toEqual({
+      checkChromium: true,
+      checkWebkit: false,
+      command: "vitest",
+      args: [
+        "run",
+        "--project",
+        "browser",
+        "tests/components/pickers/faceted-filter.test.tsx",
+      ],
+    })
+
+    // Preserves `--` for non-vitest commands
+    expect(
+      parseHeavyLockArgs(["--", "node", "script.mjs", "--", "--flag"]),
+    ).toEqual({
+      checkChromium: false,
+      checkWebkit: false,
+      command: "node",
+      args: ["script.mjs", "--", "--flag"],
+    })
+  })
+
+  it("prepends workspace node_modules/.bin ahead of global PATH entries in buildChildEnv", () => {
+    const repoBin = path.join(REPO_ROOT, "node_modules", ".bin")
+    const env = buildChildEnv(
+      { PATH: `/opt/homebrew/bin${path.delimiter}${repoBin}` },
+      REPO_ROOT,
+    )
+    const parts = (env.PATH ?? "").split(path.delimiter)
+    expect(parts[0]).toBe(repoBin)
+    expect(parts.indexOf(repoBin)).toBeLessThan(
+      parts.indexOf("/opt/homebrew/bin"),
+    )
+    expect(parts.filter((entry) => entry === repoBin)).toHaveLength(1)
   })
 
   it("maps git worktrees sharing the same common dir to the exact same lockfile in os.tmpdir()", () => {

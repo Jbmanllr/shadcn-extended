@@ -63,6 +63,17 @@ export default defineConfig(
         ...globals.node,
       },
     },
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "TryStatement[finalizer] CallExpression[callee.object.name='process'][callee.property.name='exit']",
+          message:
+            "Avoid process.exit() inside try/finally — it skips finally cleanup. Set process.exitCode and return instead.",
+        },
+      ],
+    },
   },
   {
     // Registry component definitions style their own internals while enforcing theme tokens and valid classes.
@@ -213,6 +224,15 @@ export default defineConfig(
       "shadcn/no-restyle": "off",
       "shadcn/no-inline-styles": "off",
       "shadcn/no-arbitrary-values": "off",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.name='dispatchTouchDrag'][arguments.1.value=0][arguments.2.value>=150]",
+          message:
+            "Use dispatchVerticalSwipeDismiss() for Drawer swipe-dismissal instead of fixed-distance dispatchTouchDrag(el, 0, >=150), which flakes on tall Drawers. If testing intentional non-dismissal, disable this line with a reason.",
+        },
+      ],
     },
   },
 )

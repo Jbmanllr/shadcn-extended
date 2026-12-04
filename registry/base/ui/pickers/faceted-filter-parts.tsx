@@ -650,7 +650,7 @@ function FacetedFilterVirtualizedGroupLabel({
             "px-2 py-1 text-xs font-medium text-muted-foreground",
             className,
           ),
-          style: resolvedStyle,
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         restProps,
       ),

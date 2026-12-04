@@ -753,6 +753,7 @@ describe("ResponsiveSelect in real Chromium", () => {
     const drawerPopup = document.querySelector(
       '[data-slot="drawer-popup"]',
     ) as HTMLElement
+    // eslint-disable-next-line no-restricted-syntax -- intentional fixed-distance non-dismissal drag while scrollTop > 0
     await dispatchTouchDrag(scrollBody, 0, 160, {
       enableTouch: true,
       maxStartYOffset: 120,
