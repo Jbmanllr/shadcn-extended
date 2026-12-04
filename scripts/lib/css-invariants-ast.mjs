@@ -2,7 +2,7 @@ import ts from "typescript"
 
 import { parseSourceFile } from "./registry-scan.mjs"
 
-export const NON_ZERO_SPACE_VALUE =
+const NON_ZERO_SPACE_VALUE =
   "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
 
 const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
