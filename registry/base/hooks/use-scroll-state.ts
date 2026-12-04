@@ -12,7 +12,9 @@ import {
 import {
   createInitialScrollSnapshot,
   createScrollStateController,
+  isWindowScrollContainer,
   readScrollMetrics,
+  resolveScrollContainer,
   subscribeScrollProgress,
   type ResolvedScrollContainer,
   type ScrollContainerInput,
@@ -35,7 +37,12 @@ import {
   type UseScrollStateOptions,
 } from "@/lib/scroll-state-store"
 
-export { readScrollMetrics, subscribeScrollProgress }
+export {
+  isWindowScrollContainer,
+  readScrollMetrics,
+  resolveScrollContainer,
+  subscribeScrollProgress,
+}
 
 export type {
   ResolvedScrollContainer,

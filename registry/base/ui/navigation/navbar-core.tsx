@@ -6,7 +6,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -51,6 +50,7 @@ import {
   getNavbarSafeAreaTokenClasses,
   getNavbarTrackLayoutClasses,
 } from "@/lib/bar-backdrop"
+import { useIsomorphicLayoutEffect } from "@/lib/bar-hiding"
 import {
   BarRetractionLockContext,
   createBarRetractionLockController,
@@ -70,8 +70,8 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
   useBarFocusGuard,
+  type BarFocusGuardHandlers,
   type BarFocusOnOpen,
-  type UseBarFocusGuardReturn,
 } from "@/hooks/use-bar-focus-guard"
 import { useBarKeyboardBehavior } from "@/hooks/use-bar-keyboard-behavior"
 import {
@@ -80,6 +80,8 @@ import {
 } from "@/hooks/use-navbar-toggleable"
 import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
 import {
+  isWindowScrollContainer,
+  resolveScrollContainer,
   useScrollState,
   type ScrollContainerInput,
   type ScrollCssVarsConfig,
@@ -238,10 +240,10 @@ export interface NavbarScrollContextValue<
   readonly visibility: BarVisibility
 }
 
-export interface NavbarRuntimeContextValue {
+interface NavbarRuntimeContextValue {
   readonly tierUsesGlass: boolean
   readonly barLockController: BarRetractionLockController
-  readonly focusGuard: UseBarFocusGuardReturn
+  readonly focusGuard: BarFocusGuardHandlers
   readonly navbarElementRef: { current: HTMLElement | null }
   readonly setNavbarElement: (element: HTMLElement | null) => void
   readonly accessoryElementsRef: { current: ReadonlySet<HTMLElement> }
@@ -354,18 +356,17 @@ export function useOptionalNavbarDisclosure(): NavbarDisclosureContextValue | nu
   return use(NavbarDisclosureContext)
 }
 
+export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
+
+// Chrome/Edge 129+ & Safari 26+ (@supports interpolate-size: allow-keywords) hide via
+// `display: none` while NavbarContent smoothly interpolates `w-full` <-> `w-fit`.
+// Firefox & older Safari (@supports not) collapse via pure-CSS 2B (`max-w-0 opacity-0 invisible`)
+// so hidden slots animate smoothly and stay removed from Tab order and the a11y tree.
+export const MINIMIZED_SLOT_HIDE_CLASSES =
+  "data-[minimized]:hidden not-supports-[interpolate-size:allow-keywords]:max-w-96 not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility,padding,margin] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:flex not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:opacity-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible not-supports-[interpolate-size:allow-keywords]:data-[minimized]:overflow-hidden not-supports-[interpolate-size:allow-keywords]:data-[minimized]:pointer-events-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:m-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:p-0"
+
 export function useOptionalNavbarRuntime(): NavbarRuntimeContextValue | null {
   return use(NavbarRuntimeContext)
-}
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-function isWindowScrollContainer(container: ScrollContainerInput): boolean {
-  return (
-    container === undefined ||
-    (typeof window !== "undefined" && container === window)
-  )
 }
 
 function addCssOffsetValues(parentOffset: string, ownOffset: string): string {
@@ -399,27 +400,11 @@ export function getNavbarOffsetTokenStyle(
 function resolveCustomScrollContainerElement(
   container: ScrollContainerInput,
 ): HTMLElement | null {
-  if (
-    container === undefined ||
-    container === null ||
-    typeof HTMLElement === "undefined"
-  ) {
+  const resolved = resolveScrollContainer(container)
+  if (resolved === null || isWindowScrollContainer(resolved)) {
     return null
   }
-  if (typeof window !== "undefined" && container === window) {
-    return null
-  }
-  if (container instanceof HTMLElement) {
-    return container
-  }
-  if (
-    typeof container === "object" &&
-    "current" in container &&
-    container.current instanceof HTMLElement
-  ) {
-    return container.current
-  }
-  return null
+  return resolved
 }
 
 function getNavbarTrackTokenStyle(
@@ -584,25 +569,38 @@ export interface NavbarProviderProps<
   readonly children?: ReactNode | undefined
 }
 
-/**
- * Split-context provider sharing scroll-invariant layout metadata with
- * `<NavbarLayout>` and `<NavbarInset>` (zero scroll re-renders), disclosure
- * state, stable actions, and discrete scroll state with `<Navbar>` and its
- * descendants. Supports nested multi-bar offset merging across all 4 edges.
- */
-export function NavbarProvider<
-  TBreakpoint extends string = Breakpoint,
-  TThresholds extends string = string,
-  TLandmarks extends string = string,
-  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
-    undefined,
-  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
-    undefined,
-  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
-    undefined,
-  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
-    undefined,
->({
+interface NavbarProviderCoreProps extends UntypedBarAxisConfigInput {
+  readonly landmark?: BarLandmark | undefined
+  readonly container?: ScrollContainerInput
+  readonly scrollThreshold?: ScrollPrimaryThresholdOption | undefined
+  readonly thresholds?:
+    Readonly<Record<string, ScrollThresholdConfig>> | undefined
+  readonly landmarks?: Readonly<Record<string, ScrollLandmarkInput>> | undefined
+  readonly trackDirection?: boolean | undefined
+  readonly directionDeadband?: number | undefined
+  readonly retract?: boolean | ScrollRetractConfig | undefined
+  readonly minimize?: ScrollRetractConfig | undefined
+  readonly retractionLocked?: boolean | undefined
+  readonly range?: ScrollRange | undefined
+  readonly scrollCssVars?: NavbarScrollCssVarsOption | undefined
+  readonly onScrollProgress?: ((metrics: ScrollMetrics) => void) | undefined
+  readonly safeArea?: BarSafeAreaConfig | undefined
+  readonly syncDocumentScrollPadding?: boolean | undefined
+  readonly handle?: NavbarHandle | undefined
+  readonly open?: boolean | undefined
+  readonly defaultOpen?: boolean | undefined
+  readonly onOpenChange?:
+    | ((open: boolean, eventDetails: NavbarOpenChangeEventDetails) => void)
+    | undefined
+  readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
+  readonly shortcut?: string | CommandShortcutOptions | false | undefined
+  readonly closeOnEscape?: boolean | undefined
+  readonly focusOnOpen?: BarFocusOnOpen | undefined
+  readonly id?: string | undefined
+  readonly children?: ReactNode | undefined
+}
+
+function NavbarProviderCore({
   edge,
   preset,
   behavior,
@@ -643,15 +641,7 @@ export function NavbarProvider<
   focusOnOpen = "auto",
   id: idProp,
   children,
-}: NavbarProviderProps<
-  TBreakpoint,
-  TThresholds,
-  TLandmarks,
-  TEdge,
-  TPreset,
-  TFlow,
-  TBehavior
->) {
+}: NavbarProviderCoreProps) {
   const responsiveConfig = useResponsiveConfig()
   const parentLayout = use(NavbarLayoutContext)
   const reactId = useId()
@@ -685,7 +675,7 @@ export function NavbarProvider<
           railMode,
           scrollBehavior,
           keyboardBehavior,
-        } as UntypedBarAxisConfigInput,
+        },
         responsiveConfig,
       ),
     [
@@ -711,9 +701,10 @@ export function NavbarProvider<
   const tier = useCompiledBreakpointValue(compiledTable)
   const isWindowContainer = isWindowScrollContainer(container)
   const isCustomScrollContainer = !isWindowContainer
+  const parentOffsets = parentLayout?.offsets
   const safeArea = useMemo(
-    () => resolveBarSafeArea(safeAreaProp, isWindowContainer),
-    [isWindowContainer, safeAreaProp],
+    () => resolveBarSafeArea(safeAreaProp, isWindowContainer, parentOffsets),
+    [isWindowContainer, parentOffsets, safeAreaProp],
   )
 
   const [baseLockController] = useState(() =>
@@ -843,7 +834,8 @@ export function NavbarProvider<
     focusOnOpen,
     retractionLocked: Boolean(retractionLocked),
     isChildOverlayLocked: baseLockController.isLocked,
-    focusGuard,
+    hasFocusWithin: focusGuard.hasFocusWithin,
+    focusGuardHandlers: focusGuard.handlers,
     navbarElementRef,
     accessoryElementsRef,
     revealAction,
@@ -875,7 +867,7 @@ export function NavbarProvider<
     tier.tierUsesDirection ||
     (manualRevealState.active && hasDynamicRetractionOrMinimize)
 
-  const scrollSnapshot = useScrollState<TThresholds, TLandmarks>({
+  const scrollSnapshot = useScrollState<string, string>({
     container,
     threshold: scrollThreshold,
     thresholds,
@@ -1152,9 +1144,7 @@ export function NavbarProvider<
     ],
   )
 
-  const scrollValue = useMemo<
-    NavbarScrollContextValue<TThresholds, TLandmarks>
-  >(
+  const scrollValue = useMemo<NavbarScrollContextValue<string, string>>(
     () =>
       Object.freeze({
         preset: tier.preset,
@@ -1192,7 +1182,7 @@ export function NavbarProvider<
     () => ({
       tierUsesGlass: tier.tierUsesGlass,
       barLockController,
-      focusGuard,
+      focusGuard: focusGuard.handlers,
       navbarElementRef,
       setNavbarElement,
       accessoryElementsRef,
@@ -1207,7 +1197,7 @@ export function NavbarProvider<
       barLockController,
       dispatchClosePress,
       dispatchTriggerPress,
-      focusGuard,
+      focusGuard.handlers,
       notifyContentHidingSettled,
       registerAccessoryElement,
       registerBarId,
@@ -1222,9 +1212,7 @@ export function NavbarProvider<
       <NavbarLayoutContext value={layoutValue}>
         <NavbarDisclosureContext value={disclosureValue}>
           <NavbarActionsContext value={actionsValue}>
-            <NavbarScrollContext
-              value={scrollValue as NavbarScrollContextValue}
-            >
+            <NavbarScrollContext value={scrollValue}>
               <NavbarMinimizedContext value={minimized}>
                 {children}
               </NavbarMinimizedContext>
@@ -1234,6 +1222,38 @@ export function NavbarProvider<
       </NavbarLayoutContext>
     </NavbarRuntimeContext>
   )
+}
+
+/**
+ * Split-context provider sharing scroll-invariant layout metadata with
+ * `<NavbarLayout>` and `<NavbarInset>` (zero scroll re-renders), disclosure
+ * state, stable actions, and discrete scroll state with `<Navbar>` and its
+ * descendants. Supports nested multi-bar offset merging across all 4 edges.
+ */
+export function NavbarProvider<
+  TBreakpoint extends string = Breakpoint,
+  TThresholds extends string = string,
+  TLandmarks extends string = string,
+  TEdge extends BarBreakpointValue<EdgeDirection, TBreakpoint> | undefined =
+    undefined,
+  TPreset extends BarBreakpointValue<BarPreset, TBreakpoint> | undefined =
+    undefined,
+  TFlow extends BarBreakpointValue<BarFlow, TBreakpoint> | undefined =
+    undefined,
+  TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
+    undefined,
+>(
+  props: NavbarProviderProps<
+    TBreakpoint,
+    TThresholds,
+    TLandmarks,
+    TEdge,
+    TPreset,
+    TFlow,
+    TBehavior
+  >,
+) {
+  return <NavbarProviderCore {...(props as NavbarProviderCoreProps)} />
 }
 
 export type NavbarState = {
@@ -1644,46 +1664,6 @@ export function Navbar<
 >) {
   const existingLayout = use(NavbarLayoutContext)
   const insideInset = use(NavbarInsetScopeContext)
-  const configProps = {
-    edge,
-    preset,
-    behavior,
-    flow,
-    chrome,
-    fill,
-    border,
-    shadow,
-    edgeOffset,
-    density,
-    itemDisplay,
-    visibility,
-    railMode,
-    scrollBehavior,
-    keyboardBehavior,
-    landmark,
-    container,
-    scrollThreshold,
-    thresholds,
-    landmarks,
-    trackDirection,
-    directionDeadband,
-    retract,
-    minimize,
-    retractionLocked,
-    range,
-    scrollCssVars,
-    onScrollProgress,
-    safeArea,
-    syncDocumentScrollPadding,
-    handle,
-    open,
-    defaultOpen,
-    onOpenChange,
-    onOpenChangeComplete,
-    shortcut,
-    closeOnEscape,
-    focusOnOpen,
-  }
 
   // Only bind to an ambient `<NavbarProvider>` when directly paired with it
   // (not when rendered inside a parent bar's `<NavbarInset>`, where a
@@ -1691,7 +1671,47 @@ export function Navbar<
   // nested `<NavbarProvider>` to merge `--navbar-offset-*` tokens).
   if (existingLayout !== null && !insideInset) {
     if (isDevEnvironment()) {
-      const ignored = Object.entries(configProps)
+      const configEntries: ReadonlyArray<readonly [string, unknown]> = [
+        ["edge", edge],
+        ["preset", preset],
+        ["behavior", behavior],
+        ["flow", flow],
+        ["chrome", chrome],
+        ["fill", fill],
+        ["border", border],
+        ["shadow", shadow],
+        ["edgeOffset", edgeOffset],
+        ["density", density],
+        ["itemDisplay", itemDisplay],
+        ["visibility", visibility],
+        ["railMode", railMode],
+        ["scrollBehavior", scrollBehavior],
+        ["keyboardBehavior", keyboardBehavior],
+        ["landmark", landmark],
+        ["container", container],
+        ["scrollThreshold", scrollThreshold],
+        ["thresholds", thresholds],
+        ["landmarks", landmarks],
+        ["trackDirection", trackDirection],
+        ["directionDeadband", directionDeadband],
+        ["retract", retract],
+        ["minimize", minimize],
+        ["retractionLocked", retractionLocked],
+        ["range", range],
+        ["scrollCssVars", scrollCssVars],
+        ["onScrollProgress", onScrollProgress],
+        ["safeArea", safeArea],
+        ["syncDocumentScrollPadding", syncDocumentScrollPadding],
+        ["handle", handle],
+        ["open", open],
+        ["defaultOpen", defaultOpen],
+        ["onOpenChange", onOpenChange],
+        ["onOpenChangeComplete", onOpenChangeComplete],
+        ["shortcut", shortcut],
+        ["closeOnEscape", closeOnEscape],
+        ["focusOnOpen", focusOnOpen],
+      ]
+      const ignored = configEntries
         .filter(([, value]) => value !== undefined)
         .map(([name]) => name)
       warnIgnoredNestedConfigProps(ignored)
@@ -1700,19 +1720,48 @@ export function Navbar<
   }
 
   return (
-    <NavbarProvider
+    <NavbarProviderCore
       id={domProps.id}
-      {...(configProps as unknown as NavbarProviderProps<
-        string,
-        string,
-        string,
-        BarBreakpointValue<EdgeDirection, string>,
-        BarBreakpointValue<BarPreset, string>,
-        BarBreakpointValue<BarFlow, string>,
-        BarBreakpointValue<BarBehavior, string>
-      >)}
+      edge={edge}
+      preset={preset}
+      behavior={behavior}
+      flow={flow}
+      chrome={chrome}
+      fill={fill}
+      border={border}
+      shadow={shadow}
+      edgeOffset={edgeOffset}
+      density={density}
+      itemDisplay={itemDisplay}
+      visibility={visibility}
+      railMode={railMode}
+      scrollBehavior={scrollBehavior}
+      keyboardBehavior={keyboardBehavior}
+      landmark={landmark}
+      container={container}
+      scrollThreshold={scrollThreshold}
+      thresholds={thresholds}
+      landmarks={landmarks}
+      trackDirection={trackDirection}
+      directionDeadband={directionDeadband}
+      retract={retract}
+      minimize={minimize}
+      retractionLocked={retractionLocked}
+      range={range}
+      scrollCssVars={scrollCssVars}
+      onScrollProgress={onScrollProgress}
+      safeArea={safeArea}
+      syncDocumentScrollPadding={syncDocumentScrollPadding}
+      handle={handle}
+      open={open}
+      defaultOpen={defaultOpen}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+      shortcut={shortcut}
+      closeOnEscape={closeOnEscape}
+      focusOnOpen={focusOnOpen}
     >
       <NavbarLandmarkShell {...domProps} />
-    </NavbarProvider>
+    </NavbarProviderCore>
   )
 }

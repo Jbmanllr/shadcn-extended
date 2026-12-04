@@ -1199,4 +1199,111 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
 
     await unmount()
   })
+
+  it("supports Enter/Space keyboard activation on non-button render props and avoids focus-driven re-renders on ambient NavbarTrigger/NavbarClose", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    let triggerRenders = 0
+    let closeRenders = 0
+
+    const { unmount } = await render(
+      <NavbarProvider edge="top" behavior="toggleable" defaultOpen={false}>
+        <NavbarLayout>
+          <Navbar data-testid="parity-nav" aria-label="Parity nav">
+            <NavbarContent>
+              <NavbarNav>
+                <NavbarList>
+                  <NavbarItem>
+                    <NavbarLink href="#one" data-testid="parity-link">
+                      <NavbarLabel>One</NavbarLabel>
+                    </NavbarLink>
+                  </NavbarItem>
+                </NavbarList>
+              </NavbarNav>
+              <NavbarActions>
+                <Profiler
+                  id="ambient-close"
+                  onRender={() => {
+                    closeRenders += 1
+                  }}
+                >
+                  <NavbarClose
+                    data-testid="fn-div-close"
+                    nativeButton={false}
+                    render={(props) => <div {...props} />}
+                  >
+                    Close
+                  </NavbarClose>
+                </Profiler>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <main>
+              <Profiler
+                id="ambient-trigger"
+                onRender={() => {
+                  triggerRenders += 1
+                }}
+              >
+                <NavbarTrigger
+                  data-testid="intrinsic-div-trigger"
+                  render={<div />}
+                >
+                  Open menu
+                </NavbarTrigger>
+              </Profiler>
+              <button type="button" data-testid="outside-btn">
+                Outside
+              </button>
+            </main>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+
+    await nextFrames(2)
+    const divTrigger = page
+      .getByTestId("intrinsic-div-trigger")
+      .element() as HTMLElement
+    const divClose = page.getByTestId("fn-div-close").element() as HTMLElement
+
+    expect(divTrigger.getAttribute("role")).toBe("button")
+    expect(divTrigger.tabIndex).toBe(0)
+    expect(divClose.getAttribute("role")).toBe("button")
+    expect(divClose.tabIndex).toBe(0)
+
+    // Keyboard Enter on intrinsic <div /> trigger opens bar
+    divTrigger.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect
+      .element(page.getByTestId("intrinsic-div-trigger"))
+      .toHaveAttribute("aria-expanded", "true")
+
+    // Moving keyboard focus in and out of Navbar must NOT re-render ambient NavbarTrigger or NavbarClose
+    const linkEl = page.getByTestId("parity-link").element() as HTMLElement
+    const outsideEl = page.getByTestId("outside-btn").element() as HTMLElement
+    await nextFrames(2)
+    const triggerRendersBeforeFocus = triggerRenders
+    const closeRendersBeforeFocus = closeRenders
+
+    linkEl.focus()
+    await nextFrames(2)
+    outsideEl.focus()
+    await nextFrames(2)
+    linkEl.focus()
+    await nextFrames(2)
+
+    expect(triggerRenders).toBe(triggerRendersBeforeFocus)
+    expect(closeRenders).toBe(closeRendersBeforeFocus)
+
+    // Keyboard Space on function-form <div /> close button closes bar
+    divClose.focus()
+    await userEvent.keyboard(" ")
+    await expect
+      .element(page.getByTestId("intrinsic-div-trigger"))
+      .toHaveAttribute("aria-expanded", "false")
+
+    await unmount()
+  })
 })

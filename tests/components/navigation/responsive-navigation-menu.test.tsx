@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -19,6 +19,7 @@ import {
   ResponsiveNavigationMenuList,
   ResponsiveNavigationMenuMobileTrigger,
   ResponsiveNavigationMenuPanel,
+  ResponsiveNavigationMenuPositioner,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
@@ -1845,5 +1846,141 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
 
     expect(warnSpy).not.toHaveBeenCalled()
     expect(errorSpy).not.toHaveBeenCalled()
+  })
+
+  it("coordinates wrapped Header/Title/Description/Footer, Drilldown Trigger, and custom Positioner without remounts or JSX inspection", async () => {
+    const counts = { hm: 0, hu: 0, fm: 0, fu: 0, pm: 0, pu: 0 }
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    function MountProbe({ slot }: { readonly slot: "h" | "f" | "p" }) {
+      useEffect(() => {
+        counts[`${slot}m`] += 1
+        return () => void (counts[`${slot}u`] += 1)
+      }, [slot])
+      return null
+    }
+    const WrappedHeader = () => (
+      <ResponsiveNavigationMenuHeader data-testid="wrapped-nav-header">
+        <MountProbe slot="h" />
+        <ResponsiveNavigationMenuTitle data-testid="wrapped-nav-title">
+          Wrapped Navigation
+        </ResponsiveNavigationMenuTitle>
+        <ResponsiveNavigationMenuDescription>
+          Choose a destination
+        </ResponsiveNavigationMenuDescription>
+      </ResponsiveNavigationMenuHeader>
+    )
+    const WrappedFooter = () => (
+      <ResponsiveNavigationMenuFooter data-testid="wrapped-nav-footer">
+        <MountProbe slot="f" />
+        <Button size="sm" variant="outline">
+          Sign in
+        </Button>
+      </ResponsiveNavigationMenuFooter>
+    )
+    const WrappedProductsTrigger = () => (
+      <ResponsiveNavigationMenuTrigger data-testid="wrapped-drilldown-trigger">
+        Wrapped Products
+      </ResponsiveNavigationMenuTrigger>
+    )
+    const WrappedPositioner = () => (
+      <ResponsiveNavigationMenuPositioner align="end" />
+    )
+
+    // 1. Standalone desktop with wrapped Positioner keeps one stable <nav> node (zero root swap/remount)
+    await page.viewport(1024, 768)
+    const attachedNavs: HTMLElement[] = []
+    const desktopView = await render(
+      <main>
+        <ResponsiveNavigationMenu
+          responsive={THREE_WAY}
+          ref={(n) => void (n && attachedNavs.push(n))}
+        >
+          <MountProbe slot="p" />
+          <ResponsiveNavigationMenuList>
+            <ResponsiveNavigationMenuItem value="docs">
+              <ResponsiveNavigationMenuTrigger>
+                Docs
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <ResponsiveNavigationMenuLink href="#guide">
+                  Guide
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+          </ResponsiveNavigationMenuList>
+          <WrappedPositioner />
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+    try {
+      await nextFrames(2)
+      expect(attachedNavs).toEqual([q('[data-slot="navigation-menu"]')])
+      expect([counts.pm, counts.pu]).toEqual([1, 0])
+    } finally {
+      await desktopView.unmount()
+    }
+
+    // 2. Sheet (640px) with Drilldown + wrapped Header/Footer/Trigger: single mount inside portals, no remount on rerender
+    await page.viewport(640, 812)
+    const renderSheet = (tick: number) => (
+      <main data-tick={tick}>
+        <ResponsiveNavigationMenuDrilldown responsive={THREE_WAY}>
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Open Wrapped Sheet
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel>
+            <WrappedHeader />
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem value="products">
+                <WrappedProductsTrigger />
+                <ResponsiveNavigationMenuContent>
+                  <ResponsiveNavigationMenuLink
+                    href="#cloud"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    Cloud
+                  </ResponsiveNavigationMenuLink>
+                </ResponsiveNavigationMenuContent>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+            <WrappedFooter />
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenuDrilldown>
+      </main>
+    )
+    const view = await render(renderSheet(0))
+    try {
+      await page.getByRole("button", { name: "Open Wrapped Sheet" }).click()
+      await expect.element(page.getByTestId("wrapped-nav-header")).toBeVisible()
+      await expect.element(page.getByTestId("wrapped-nav-footer")).toBeVisible()
+      await view.rerender(renderSheet(1))
+      await nextFrames(2)
+      expect([counts.hm, counts.hu, counts.fm, counts.fu]).toEqual([1, 0, 1, 0])
+
+      const headerEl = page.getByTestId("wrapped-nav-header").element()
+      const footerEl = page.getByTestId("wrapped-nav-footer").element()
+      const bodyEl = q('[data-slot="responsive-navigation-menu-body"]')
+      const sheetPopup = q('[data-slot="sheet-content"]')
+      expect(bodyEl.contains(headerEl)).toBe(false)
+      expect(bodyEl.contains(footerEl)).toBe(false)
+      expect(sheetPopup.contains(headerEl)).toBe(true)
+      expect(sheetPopup.contains(footerEl)).toBe(true)
+      expect(bodyEl.className).not.toContain("pt-12")
+      expect(sheetPopup.getAttribute("aria-label")).toBeNull()
+
+      await page.getByTestId("wrapped-drilldown-trigger").click()
+      await expect
+        .element(page.getByRole("link", { name: "Cloud" }))
+        .toBeVisible()
+      expect(
+        q('[data-action-sheet-part="sub-title"]').textContent?.trim(),
+      ).toBe("Wrapped Products")
+      await waitForSettled(sheetPopup)
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
   })
 })

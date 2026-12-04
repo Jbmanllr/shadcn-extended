@@ -1,24 +1,18 @@
 "use client"
 
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   focusNavbarOnOpen,
-  isEditableFocusTarget,
   isFocusInsideBar,
   restoreFocusToTrigger,
   type BarFocusGuardElementRef,
+  type BarFocusGuardHandlers,
   type BarFocusOnOpen,
-  type UseBarFocusGuardReturn,
 } from "@/hooks/use-bar-focus-guard"
+import { useIsomorphicLayoutEffect } from "@/lib/bar-hiding"
 import {
+  isEditableEventTarget,
   useCommandShortcut,
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
@@ -33,27 +27,10 @@ import {
 } from "@/lib/navbar-handle"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
 const MAX_WARNED_TOGGLEABLE_ENTRIES = 64
 const warnedDualOpenProps = new Set<string>()
 
-function isEscapeEditableEventTarget(target: EventTarget | null): boolean {
-  if (typeof Element === "undefined" || !(target instanceof Element)) {
-    return false
-  }
-  if (target instanceof HTMLElement && isEditableFocusTarget(target)) {
-    return true
-  }
-  return (
-    target.closest(
-      'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="combobox"], [role="searchbox"]',
-    ) !== null
-  )
-}
-
-export interface UseNavbarToggleableControllerOptions {
+interface UseNavbarToggleableControllerOptions {
   readonly barId: string
   readonly toggleable: boolean
   readonly open: boolean | undefined
@@ -68,14 +45,15 @@ export interface UseNavbarToggleableControllerOptions {
   readonly focusOnOpen: BarFocusOnOpen
   readonly retractionLocked: boolean
   readonly isChildOverlayLocked: () => boolean
-  readonly focusGuard: UseBarFocusGuardReturn
+  readonly hasFocusWithin: boolean
+  readonly focusGuardHandlers: BarFocusGuardHandlers
   readonly navbarElementRef: BarFocusGuardElementRef
   readonly accessoryElementsRef: { readonly current: ReadonlySet<HTMLElement> }
   readonly revealAction: () => void
   readonly retractAction: () => void
 }
 
-export interface UseNavbarToggleableControllerReturn {
+interface UseNavbarToggleableControllerReturn {
   readonly effectiveOpen: boolean
   readonly reopenedInRender: boolean
   readonly openAction: (trigger?: HTMLElement | null) => void
@@ -123,7 +101,8 @@ export function useNavbarToggleableController({
   focusOnOpen,
   retractionLocked,
   isChildOverlayLocked,
-  focusGuard,
+  hasFocusWithin,
+  focusGuardHandlers,
   navbarElementRef,
   accessoryElementsRef,
   revealAction,
@@ -164,7 +143,7 @@ export function useNavbarToggleableController({
     rawOpen,
     effectiveOpen,
     focusOnOpen,
-    hasFocusWithin: focusGuard.hasFocusWithin,
+    hasFocusWithin,
     onOpenChange,
     onOpenChangeComplete,
   })
@@ -176,15 +155,15 @@ export function useNavbarToggleableController({
       rawOpen,
       effectiveOpen,
       focusOnOpen,
-      hasFocusWithin: focusGuard.hasFocusWithin,
+      hasFocusWithin,
       onOpenChange,
       onOpenChangeComplete,
     }
   }, [
     barId,
     effectiveOpen,
-    focusGuard.hasFocusWithin,
     focusOnOpen,
+    hasFocusWithin,
     isControlled,
     onOpenChange,
     onOpenChangeComplete,
@@ -464,7 +443,7 @@ export function useNavbarToggleableController({
       if (retractionLocked || isChildOverlayLocked()) {
         return
       }
-      if (isEscapeEditableEventTarget(event.target)) {
+      if (isEditableEventTarget(event.target, "all")) {
         return
       }
       const didClose = requestOpenChange(false, {
@@ -531,7 +510,7 @@ export function useNavbarToggleableController({
         focused !== null &&
         navbarElementRef.current?.contains(focused)
       ) {
-        focusGuard.markKeyboardFocusWithin()
+        focusGuardHandlers.markKeyboardFocusWithin()
       }
       return
     }
@@ -540,7 +519,7 @@ export function useNavbarToggleableController({
       const shouldRestore = pendingCloseRestoreRef.current
       pendingCloseRestoreRef.current = false
       pendingOpenFocusRef.current = null
-      focusGuard.clearFocusWithin()
+      focusGuardHandlers.clearFocusWithin()
       if (shouldRestore) {
         restoreFocusToTrigger(lastTriggerRef.current)
       }
@@ -548,7 +527,7 @@ export function useNavbarToggleableController({
   }, [
     clearPendingIntentCleanupTimer,
     effectiveOpen,
-    focusGuard,
+    focusGuardHandlers,
     navbarElementRef,
     revealAction,
     toggleable,

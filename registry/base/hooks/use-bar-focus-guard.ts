@@ -17,8 +17,7 @@ export interface BarFocusGuardElementRef {
   readonly current: HTMLElement | null
 }
 
-export interface UseBarFocusGuardReturn {
-  readonly hasFocusWithin: boolean
+export interface BarFocusGuardHandlers {
   readonly onPointerDownCapture: () => void
   readonly onKeyDownCapture: () => void
   readonly onFocus: (event: FocusEvent<HTMLElement>) => void
@@ -27,7 +26,12 @@ export interface UseBarFocusGuardReturn {
   readonly markKeyboardFocusWithin: () => void
 }
 
-export function isEditableFocusTarget(element: HTMLElement): boolean {
+interface UseBarFocusGuardReturn {
+  readonly hasFocusWithin: boolean
+  readonly handlers: BarFocusGuardHandlers
+}
+
+function isEditableFocusTarget(element: HTMLElement): boolean {
   const tagName = element.tagName
   if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
     return true
@@ -186,6 +190,25 @@ export function restoreFocusToTrigger(
   return true
 }
 
+export function isElementInsideBar(
+  element: Node | null,
+  navbarEl: HTMLElement | null,
+  accessoryEls: ReadonlySet<HTMLElement>,
+): boolean {
+  if (element === null) {
+    return false
+  }
+  if (navbarEl !== null && navbarEl.contains(element)) {
+    return true
+  }
+  for (const accEl of accessoryEls) {
+    if (accEl.contains(element)) {
+      return true
+    }
+  }
+  return false
+}
+
 export function isFocusInsideBar(
   navbarEl: HTMLElement | null,
   accessoryEls: ReadonlySet<HTMLElement>,
@@ -197,19 +220,7 @@ export function isFocusInsideBar(
   if (typeof document === "undefined") {
     return false
   }
-  const active = document.activeElement
-  if (active === null) {
-    return false
-  }
-  if (navbarEl !== null && navbarEl.contains(active)) {
-    return true
-  }
-  for (const accEl of accessoryEls) {
-    if (accEl.contains(active)) {
-      return true
-    }
-  }
-  return false
+  return isElementInsideBar(document.activeElement, navbarEl, accessoryEls)
 }
 
 /**
@@ -359,9 +370,8 @@ export function useBarFocusGuard(
     }
   }, [containerRef, hasFocusWithin, setHasFocusWithin])
 
-  return useMemo<UseBarFocusGuardReturn>(
+  const handlers = useMemo<BarFocusGuardHandlers>(
     () => ({
-      hasFocusWithin,
       onPointerDownCapture,
       onKeyDownCapture,
       onFocus,
@@ -371,7 +381,6 @@ export function useBarFocusGuard(
     }),
     [
       clearFocusWithin,
-      hasFocusWithin,
       markKeyboardFocusWithin,
       onBlur,
       onFocus,
@@ -379,4 +388,6 @@ export function useBarFocusGuard(
       onPointerDownCapture,
     ],
   )
+
+  return { hasFocusWithin, handlers }
 }

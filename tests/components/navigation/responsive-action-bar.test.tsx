@@ -1,4 +1,4 @@
-import { createRef, useRef, useState } from "react"
+import { createRef, useEffect, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1842,6 +1842,146 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       unsubUpper?.()
       unsubLower()
       await view.unmount()
+    }
+  })
+
+  it("portals wrapped Title/Description into DrawerHeader and SheetHeader and ignores Escape from external ARIA editable targets", async () => {
+    const titleCounts = { mounts: 0, unmounts: 0 }
+    const q = (s: string) => document.querySelector<HTMLElement>(s)!
+    function TitleProbe() {
+      useEffect(() => {
+        titleCounts.mounts += 1
+        return () => void (titleCounts.unmounts += 1)
+      }, [])
+      return null
+    }
+    const WrappedActionBarHeader = ({
+      title,
+      description,
+    }: {
+      readonly title: string
+      readonly description: string
+    }) => (
+      <>
+        <ResponsiveActionBarTitle>
+          {title}
+          <TitleProbe />
+        </ResponsiveActionBarTitle>
+        <ResponsiveActionBarDescription>
+          {description}
+        </ResponsiveActionBarDescription>
+      </>
+    )
+
+    await page.viewport(390, 844)
+    for (const surface of ["drawer", "sheet"] as const) {
+      titleCounts.mounts = 0
+      titleCounts.unmounts = 0
+      const title = `Wrapped ${surface} Actions`
+      const edge = surface === "drawer" ? "bottom" : "right"
+      const renderSurface = (tick: number) => (
+        <main data-tick={tick}>
+          <ResponsiveActionBar open responsive={{ base: { surface, edge } }}>
+            <ResponsiveActionBarContent showCloseButton={surface === "sheet"}>
+              <WrappedActionBarHeader
+                title={title}
+                description={`Wrapped ${surface} desc`}
+              />
+              <ResponsiveActionBarSelection>
+                <ResponsiveActionBarCount>3 selected</ResponsiveActionBarCount>
+                <ResponsiveActionBarClear />
+              </ResponsiveActionBarSelection>
+              <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </main>
+      )
+      const view = await render(renderSurface(0))
+
+      try {
+        await expect
+          .element(page.getByRole("dialog", { name: title }))
+          .toHaveAttribute("data-surface", surface)
+        await view.rerender(renderSurface(1))
+        await nextFrames(2)
+        expect([titleCounts.mounts, titleCounts.unmounts]).toEqual([1, 0])
+
+        const header = q(`[data-slot="${surface}-header"]`)
+        const toolbar = q('[data-slot="responsive-action-bar-toolbar"]')
+        const titleEl = q(`[data-slot="${surface}-title"]`)
+        const descEl = q(`[data-slot="${surface}-description"]`)
+        expect(header.hidden).toBe(false)
+        expect(header.contains(titleEl)).toBe(true)
+        expect(header.contains(descEl)).toBe(true)
+        expect(toolbar.contains(titleEl)).toBe(false)
+        expect(toolbar.contains(descEl)).toBe(false)
+        expect(toolbar.getAttribute("aria-labelledby")).toBe(titleEl.id)
+        if (surface === "sheet") {
+          expect(toolbar.className).toContain("pt-0")
+        }
+        expect((await runPortalAxe()).violations).toEqual([])
+      } finally {
+        await view.unmount()
+      }
+    }
+
+    await page.viewport(1200, 800)
+    const dismissReasons: string[] = []
+    const escapeView = await render(
+      <main>
+        <div
+          role="combobox"
+          aria-expanded="false"
+          aria-label="External combobox"
+          tabIndex={0}
+          data-testid="external-combobox"
+        >
+          <span tabIndex={0} data-testid="external-combobox-child">
+            Option search
+          </span>
+        </div>
+        <div
+          role="textbox"
+          aria-label="External ARIA textbox"
+          tabIndex={0}
+          data-testid="external-aria-textbox"
+        />
+        <button type="button" data-testid="external-non-editable">
+          Regular button
+        </button>
+        <ResponsiveActionBar
+          defaultOpen
+          onOpenChange={(nextOpen, details) =>
+            void (!nextOpen && dismissReasons.push(details.reason))
+          }
+        >
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
+            <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    try {
+      await expect.element(page.getByRole("toolbar")).toBeVisible()
+      for (const id of [
+        "external-combobox",
+        "external-combobox-child",
+        "external-aria-textbox",
+      ]) {
+        ;(page.getByTestId(id).element() as HTMLElement).focus()
+        await userEvent.keyboard("{Escape}")
+        expect(dismissReasons).toEqual([])
+        await expect.element(page.getByRole("toolbar")).toBeVisible()
+      }
+      ;(
+        page.getByTestId("external-non-editable").element() as HTMLElement
+      ).focus()
+      await userEvent.keyboard("{Escape}")
+      await expect.poll(() => dismissReasons).toEqual(["escape-key"])
+    } finally {
+      await escapeView.unmount()
     }
   })
 })

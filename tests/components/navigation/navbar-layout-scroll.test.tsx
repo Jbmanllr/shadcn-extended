@@ -1148,6 +1148,53 @@ describe("Navbar Layout & Scroll across Chromium and WebKit", () => {
     expect(
       Math.round(parsePx(getComputedStyle(stackedInset).paddingBottom)),
     ).toBe(112)
+
+    // 3. Stacked same-edge bottom bars with safeArea omitted (default): outer claims bottom safe-area inset once, inner defaults safeArea.bottom to false
+    await rerender(
+      <NavbarProvider edge="bottom" chrome="full">
+        <Navbar data-testid="outer-safe-bottom" aria-label="Primary safe">
+          <NavbarContent data-testid="outer-safe-content">
+            <NavbarBrand>Outer Safe</NavbarBrand>
+          </NavbarContent>
+        </Navbar>
+        <NavbarProvider edge="bottom" chrome="full">
+          <NavbarLayout data-testid="stacked-safe-layout">
+            <Navbar data-testid="inner-safe-bottom" aria-label="Secondary safe">
+              <NavbarContent data-testid="inner-safe-content">
+                <NavbarBrand>Inner Safe</NavbarBrand>
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main style={{ height: 1400 }}>
+                <h1>Stacked safe-area content</h1>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      </NavbarProvider>,
+    )
+
+    await nextFrames(3)
+    const innerSafeNav = page
+      .getByTestId("inner-safe-bottom")
+      .element() as HTMLElement
+    const innerSafeContent = page
+      .getByTestId("inner-safe-content")
+      .element() as HTMLElement
+    const stackedSafeLayout = page
+      .getByTestId("stacked-safe-layout")
+      .element() as HTMLElement
+
+    expect(innerSafeNav.className).toContain("[--navbar-safe-area-bottom:0px]")
+    expect(innerSafeContent.className).not.toContain(
+      "pb-(--navbar-safe-area-bottom)",
+    )
+    const stackedOffsetBottom = stackedSafeLayout.style.getPropertyValue(
+      "--navbar-offset-bottom",
+    )
+    expect(
+      stackedOffsetBottom.match(/env\(safe-area-inset-bottom,\s*0px\)/g) ?? [],
+    ).toHaveLength(1)
   })
 
   it("enforces real behavioral WCAG 2.2 SC 2.4.11 Tab-focus clearance on window (syncDocumentScrollPadding ref-counted) and inside custom scroll containers", async () => {

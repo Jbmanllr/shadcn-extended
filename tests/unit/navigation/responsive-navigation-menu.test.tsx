@@ -286,4 +286,85 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     expect(html).not.toMatch(/\bnativebutton=/i)
     expect(html).toContain("Keep Mounted Link")
   })
+
+  it("applies resting active-link background reset on ResponsiveNavigationMenuList when indicatorActivePolicy='rest' and SSR-renders wrapped Panel Header/Footer/Positioner safely", () => {
+    function CustomNavHeader() {
+      return (
+        <ResponsiveNavigationMenuHeader>
+          <ResponsiveNavigationMenuTitle>
+            Wrapped Title
+          </ResponsiveNavigationMenuTitle>
+          <ResponsiveNavigationMenuDescription>
+            Wrapped Description
+          </ResponsiveNavigationMenuDescription>
+        </ResponsiveNavigationMenuHeader>
+      )
+    }
+
+    function CustomNavFooter() {
+      return (
+        <ResponsiveNavigationMenuFooter>
+          <span>Wrapped Footer</span>
+        </ResponsiveNavigationMenuFooter>
+      )
+    }
+
+    function CustomPositioner() {
+      return <ResponsiveNavigationMenuPositioner align="end" />
+    }
+
+    const nativeHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+          <ResponsiveNavigationMenuPanel>
+            <CustomNavHeader />
+            <ResponsiveNavigationMenuList
+              data-testid="rest-list"
+              indicator
+              indicatorActivePolicy="rest"
+            >
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home" active>
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+            <CustomNavFooter />
+          </ResponsiveNavigationMenuPanel>
+          <CustomPositioner />
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+
+    const restListTag =
+      /<ul[^>]*data-testid="rest-list"[^>]*>/.exec(nativeHtml)?.[0] ?? ""
+    expect(restListTag).toContain(
+      "**:data-[slot=navigation-menu-link]:data-active:bg-transparent",
+    )
+    expect(nativeHtml).not.toContain("Wrapped Title")
+    expect(nativeHtml).not.toContain("Wrapped Footer")
+
+    // Adapted SSR with wrapped Header & Footer renders without error
+    const adaptedHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="sm" ssrInputCapability="fine">
+        <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE} open>
+          <ResponsiveNavigationMenuMobileTrigger>
+            Open Wrapped
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel>
+            <CustomNavHeader />
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home">
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+            <CustomNavFooter />
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenu>
+      </ResponsiveProvider>,
+    )
+    expect(adaptedHtml).toContain("Open Wrapped")
+  })
 })

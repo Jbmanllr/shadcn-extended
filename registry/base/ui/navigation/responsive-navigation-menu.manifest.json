@@ -11,6 +11,7 @@
     "Jbmanllr/shadcn-extended/responsive-overlay",
     "Jbmanllr/shadcn-extended/responsive-action-sheet",
     "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
     "Jbmanllr/shadcn-extended/use-nav-indicator"
   ],
@@ -19,6 +20,11 @@
       "path": "registry/base/ui/navigation/responsive-navigation-menu-core.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-navigation-menu-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/navigation/responsive-navigation-menu-parts.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-navigation-menu-parts.tsx"
     },
     {
       "path": "registry/base/ui/navigation/responsive-navigation-menu.tsx",

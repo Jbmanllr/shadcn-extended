@@ -1,21 +1,16 @@
 "use client"
 
 import {
-  Fragment,
   createContext,
-  isValidElement,
   use,
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
   type ComponentType,
   type Context,
-  type CSSProperties,
   type HTMLAttributes,
-  type MouseEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
@@ -27,45 +22,18 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { NavigationMenu as NavigationMenuPrimitive } from "@base-ui/react/navigation-menu"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+
 import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion"
-import {
-  NavigationMenu,
-  NavigationMenuContent,
-  NavigationMenuIndicator,
-  NavigationMenuItem,
-  NavigationMenuLink,
   NavigationMenuList,
   NavigationMenuPositioner,
-  NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from "@/components/ui/navigation-menu"
+import type { ActionSheetDrilldownController } from "@/components/ui/responsive-action-sheet"
 import {
-  ActionSheetDescription,
-  ActionSheetFooter,
-  ActionSheetHeader,
-  ActionSheetTitle,
-  type ActionSheetDrilldownController,
-} from "@/components/ui/responsive-action-sheet"
-import {
-  ResponsiveAdaptedOverlayRoot,
-  ResponsiveAdaptedOverlayTrigger,
-  ResponsiveDrawerContentShell,
-  ResponsiveOverlayBody,
-  ResponsiveSheetContentShell,
-  containsElementOfType,
   createOverlayChangeEventDetails,
-  extractPlainText,
-  isDevEnvironment,
-  partitionElementChildren,
+  ResponsiveAdaptedOverlayRoot,
   useIsomorphicLayoutEffect,
-  useMergedRefs,
   useResponsiveOverlayController,
-  useTitleRegistry,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
@@ -73,23 +41,24 @@ import {
 } from "@/components/ui/responsive-overlay"
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
-  useNavIndicator,
-  type NavIndicatorActivePolicy,
-  type NavIndicatorState,
 } from "@/hooks/use-nav-indicator"
 import {
   useBarRetractionLock,
   useBarRetractionLockContext,
   type BarOrientation,
 } from "@/lib/bar-retraction-lock-context"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  OverlayModalMode,
-  ResolvedSurfaceVariant,
-  ResponsiveInput,
-  ResponsiveModalProp,
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import {
+  resolveSurfaceEdge,
+  warnDevOnce,
+  type Breakpoint,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResolvedSurfaceVariant,
+  type ResponsiveInput,
+  type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 export { navigationMenuTriggerStyle }
@@ -147,20 +116,49 @@ type NavigationLandmarkProps = Omit<
   | "ref"
 >
 
-interface NavigationLandmarkContextValue {
+export interface NavigationLandmarkContextValue {
   readonly navProps: NavigationLandmarkProps
   readonly render: NavigationRootRenderProp
   readonly ref: Ref<HTMLElement> | undefined
 }
 
-const ACCORDION_CONTENT_CLASS =
-  "w-full max-w-full overflow-x-clip px-2 pb-2 [&>*]:max-w-full [&_a]:no-underline"
+export interface ResponsiveNavigationMenuItemProps extends Omit<
+  ComponentProps<"li">,
+  "value" | "className" | "ref"
+> {
+  readonly ref?: Ref<HTMLLIElement> | undefined
+  readonly value?: string | undefined
+  readonly disabled?: boolean | undefined
+  readonly className?: string | undefined
+  readonly render?: NavigationRenderProp
+}
 
-const ADAPTED_LINK_BASE_CLASS =
-  "flex min-h-11 w-full items-center gap-2 text-sm text-foreground no-underline outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-active:bg-muted/50 data-active:hover:bg-muted [&_svg:not([class*='size-'])]:size-4"
+export interface ResponsiveNavigationMenuTriggerProps extends Omit<
+  ComponentProps<"button">,
+  "className" | "ref"
+> {
+  readonly ref?: Ref<HTMLButtonElement> | undefined
+  readonly className?: string | undefined
+  readonly nativeButton?: boolean | undefined
+  readonly render?: NavigationRenderProp
+}
 
-const ADAPTED_LINK_IN_CONTENT_CLASS = `${ADAPTED_LINK_BASE_CLASS} rounded-md p-2`
-const ADAPTED_LINK_TOP_LEVEL_CLASS = `${ADAPTED_LINK_BASE_CLASS} rounded-lg px-3 py-2 font-medium`
+export interface ResponsiveNavigationMenuContentProps extends Omit<
+  ComponentProps<"div">,
+  "title" | "className"
+> {
+  readonly title?: ReactNode | undefined
+  readonly backLabel?: string | undefined
+  /**
+   * Keeps the content mounted in the DOM while the popup is closed on the
+   * `"navigation-menu"` Native Surface (useful for SSR/SEO crawlers). Ignored
+   * on adapted Drawer/Sheet Surfaces.
+   * @default false
+   */
+  readonly keepMounted?: boolean | undefined
+  readonly className?: string | undefined
+  readonly render?: NavigationRenderProp
+}
 
 const EMPTY_NAV_PROPS: NavigationLandmarkProps = Object.freeze({})
 const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
@@ -170,10 +168,11 @@ const EMPTY_LANDMARK_CONTEXT: NavigationLandmarkContextValue = Object.freeze({
 })
 const NOOP = () => {}
 const NOOP_REGISTER_CUSTOM_POSITIONER = () => NOOP
-
-const DEFAULT_ACCORDION_LIST_ELEMENT = <ul />
-const DEFAULT_ACCORDION_ITEM_ELEMENT = <li />
 const DEDUPLICATED_NAV_ROOT_ELEMENT = <div />
+
+const warnedDrilldownMismatch = new Set<string>()
+const DRILLDOWN_MISMATCH_WARNING =
+  "[shadcn-extended] ResponsiveNavigationMenuDrilldown: Nested inside an Accordion <ResponsiveNavigationMenu>. Inheriting parent Accordion presentation so Drawer and Sheet triggers remain interactive. Use <ResponsiveNavigationMenu> for nested menus inside an Accordion root, or switch the top-level root to <ResponsiveNavigationMenuDrilldown>."
 
 export interface NavigationDrilldownStrategy {
   readonly controller: ActionSheetDrilldownController
@@ -200,7 +199,7 @@ export interface NavigationDrilldownStrategy {
   >
 }
 
-interface ResponsiveNavigationMenuStaticContextValue {
+export interface ResponsiveNavigationMenuStaticContextValue {
   readonly resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>
   readonly presentation: NavigationPresentation
   readonly orientation: BarOrientation
@@ -220,7 +219,7 @@ interface ResponsiveNavigationMenuStaticContextValue {
   readonly registerCustomPositioner: () => () => void
 }
 
-interface ResponsiveNavigationMenuStateContextValue {
+export interface ResponsiveNavigationMenuStateContextValue {
   readonly open: boolean
   readonly value: string | null
 }
@@ -229,14 +228,8 @@ export const ResponsiveNavigationMenuStaticContext =
   createContext<ResponsiveNavigationMenuStaticContextValue | null>(null)
 export const ResponsiveNavigationMenuStateContext =
   createContext<ResponsiveNavigationMenuStateContextValue | null>(null)
-const NavigationLandmarkContext = createContext<NavigationLandmarkContextValue>(
-  EMPTY_LANDMARK_CONTEXT,
-)
-const ResponsiveNavigationMenuPanelPresenceContext =
-  createContext<boolean>(false)
-const NavigationTitleRegistryContext = createContext<
-  ((id?: string) => () => void) | null
->(null)
+export const NavigationLandmarkContext =
+  createContext<NavigationLandmarkContextValue>(EMPTY_LANDMARK_CONTEXT)
 export const NavigationItemDisabledContext = createContext<boolean>(false)
 export const InNavigationContentContext = createContext<boolean>(false)
 
@@ -252,78 +245,27 @@ export function useRequiredContext<T>(
   return value
 }
 
-function normalizeScalarValue(value: unknown): string | null {
+export function normalizeScalarValue(value: unknown): string | null {
   return value === null || value === undefined || value === ""
     ? null
     : String(value)
 }
 
-function createLinkClickHandler(
-  closeOnClick: boolean,
-  closeAll: (details?: ResponsiveNavigationMenuChangeEventDetails) => void,
-  onClick?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined,
-): (event: MouseEvent<HTMLAnchorElement>) => void {
-  return (event: MouseEvent<HTMLAnchorElement>) => {
-    onClick?.(event)
-    if (
-      !closeOnClick ||
-      event.defaultPrevented ||
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return
-    }
-    closeAll(
-      createOverlayChangeEventDetails({
-        reason: "link-press",
-        event: event.nativeEvent,
-      }),
-    )
-  }
-}
-
-export function findTriggerLabelInChildren(node: ReactNode): string {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return ""
-  }
-  if (Array.isArray(node)) {
-    for (const item of node) {
-      const found = findTriggerLabelInChildren(item)
-      if (found.length > 0) {
-        return found
-      }
-    }
-    return ""
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    if (node.type === ResponsiveNavigationMenuTrigger) {
-      return extractPlainText(node.props.children).trim()
-    }
-    if (node.type === Fragment) {
-      return findTriggerLabelInChildren(node.props.children)
-    }
-  }
-  return ""
-}
-
-export function getAdaptedSurfaceEdge(
+export function useAdaptedSurfaceEdge(
   resolved: ResolvedSurfaceVariant<ResponsiveNavigationMenuSurface>,
 ): { readonly surface: "drawer" | "sheet"; readonly edge: EdgeDirection } {
+  const { defaultEdge } = useResponsiveConfig()
   const surface: "drawer" | "sheet" =
     resolved.surface === "sheet" ? "sheet" : "drawer"
-  let edge: EdgeDirection
-  if ("edge" in resolved) {
-    edge = resolved.edge
-  } else {
-    edge = surface === "sheet" ? "right" : "bottom"
-  }
-  return { surface, edge }
+  const edge = resolveSurfaceEdge(
+    surface,
+    "edge" in resolved ? resolved.edge : undefined,
+    defaultEdge,
+  )
+  return useMemo(() => ({ surface, edge }), [edge, surface])
 }
 
-function useAdaptedChromeSurface(componentName: string): {
+export function useAdaptedChromeSurface(componentName: string): {
   readonly surface: "drawer" | "sheet"
   readonly edge: EdgeDirection
 } | null {
@@ -331,9 +273,8 @@ function useAdaptedChromeSurface(componentName: string): {
     ResponsiveNavigationMenuStaticContext,
     componentName,
   )
-  return staticCtx.resolved.surface === "navigation-menu"
-    ? null
-    : getAdaptedSurfaceEdge(staticCtx.resolved)
+  const adapted = useAdaptedSurfaceEdge(staticCtx.resolved)
+  return staticCtx.resolved.surface === "navigation-menu" ? null : adapted
 }
 
 function useNavigationSectionValue({
@@ -487,14 +428,11 @@ export function TopLevelNavigationMenuRoot<
   const effectiveOpen = isOpenControlled ? openProp : uncontrolledOpen
 
   const closingAllRef = useRef<boolean>(false)
-  const warnedDrilldownMismatchRef = useRef<boolean>(false)
   const warnDrilldownInAccordion = useCallback(() => {
-    if (!isDevEnvironment() || warnedDrilldownMismatchRef.current) {
-      return
-    }
-    warnedDrilldownMismatchRef.current = true
-    console.warn(
-      "[shadcn-extended] ResponsiveNavigationMenuDrilldown: Nested inside an Accordion <ResponsiveNavigationMenu>. Inheriting parent Accordion presentation so Drawer and Sheet triggers remain interactive. Use <ResponsiveNavigationMenu> for nested menus inside an Accordion root, or switch the top-level root to <ResponsiveNavigationMenuDrilldown>.",
+    warnDevOnce(
+      warnedDrilldownMismatch,
+      "drilldown-in-accordion",
+      DRILLDOWN_MISMATCH_WARNING,
     )
   }, [])
   const onOpenChangeRef = useRef(onOpenChange)
@@ -648,10 +586,7 @@ export function TopLevelNavigationMenuRoot<
   )
 
   const [customPositionerCount, setCustomPositionerCount] = useState(0)
-  const [hadWrappedCustomPositioner, setHadWrappedCustomPositioner] =
-    useState(false)
   const registerCustomPositioner = useCallback(() => {
-    setHadWrappedCustomPositioner(true)
     setCustomPositionerCount((count) => count + 1)
     return () => {
       setCustomPositionerCount((count) => Math.max(0, count - 1))
@@ -705,20 +640,7 @@ export function TopLevelNavigationMenuRoot<
 
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
-    const hasDirectCustomPositioner = containsElementOfType(
-      children,
-      ResponsiveNavigationMenuPositioner,
-      [ResponsiveNavigationMenuPanel],
-    )
-    const hasCustomPositioner =
-      hasDirectCustomPositioner || customPositionerCount > 0
-    // Inside any navigation bar (static, pinned, retractable, minimizable, or
-    // toggleable), keep a consistent NavigationMenuPrimitive.Root so Breakpoint
-    // transitions update positionMethod/side in place without remounting the
-    // menu subtree. Outside bars, delegate default usage to unmodified host
-    // `<NavigationMenu>` unless a direct or wrapped custom positioner mounts.
-    const usePrimitiveRoot =
-      barLock !== null || hasCustomPositioner || hadWrappedCustomPositioner
+    const hasCustomPositioner = customPositionerCount > 0
     const deduplicateLandmark =
       barLock?.insideNavigationLandmark === true && render === undefined
     const hasExplicitAriaName =
@@ -759,7 +681,11 @@ export function TopLevelNavigationMenuRoot<
       onOpenChangeComplete,
       ...navProps,
     }
-    rootContent = usePrimitiveRoot ? (
+    // Keep a single stable NavigationMenuPrimitive.Root matching stock host
+    // `<NavigationMenu>` so registering a direct or wrapped custom positioner
+    // or transitioning Breakpoints inside a bar updates the default positioner
+    // in place without swapping the root component type or remounting children.
+    rootContent = (
       <NavigationMenuPrimitive.Root
         data-slot="navigation-menu"
         className={cn(
@@ -783,18 +709,6 @@ export function TopLevelNavigationMenuRoot<
           />
         ) : null}
       </NavigationMenuPrimitive.Root>
-    ) : (
-      <NavigationMenu
-        align={align}
-        className={
-          resolvedOrientation === "vertical"
-            ? cn("w-full max-w-none flex-col items-stretch", className)
-            : className
-        }
-        {...nativeRootProps}
-      >
-        {children}
-      </NavigationMenu>
     )
   } else {
     rootContent = (
@@ -1064,877 +978,47 @@ export function ResponsiveNavigationMenu<
   )
 }
 
-export interface ResponsiveNavigationMenuMobileTriggerProps extends Omit<
-  ComponentProps<"button">,
-  "className" | "style" | "ref"
-> {
-  readonly ref?: Ref<HTMLButtonElement> | undefined
-  readonly className?: string | undefined
-  readonly style?: CSSProperties | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly render?: NavigationRenderProp
-}
-
-export function ResponsiveNavigationMenuMobileTrigger({
-  ref,
-  ...props
-}: ResponsiveNavigationMenuMobileTriggerProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuMobileTrigger",
-  )
-  const { setTriggerElement } = staticCtx
-  const mergedRef = useMergedRefs<HTMLButtonElement>(setTriggerElement, ref)
-
-  if (staticCtx.isNested || staticCtx.resolved.surface === "navigation-menu") {
-    return null
-  }
-
-  return (
-    <ResponsiveAdaptedOverlayTrigger
-      surface={staticCtx.resolved.surface}
-      edge={staticCtx.resolved.edge}
-      ref={mergedRef}
-      data-navigation-menu-part="mobile-trigger"
-      {...props}
-    />
-  )
-}
-
-export interface ResponsiveNavigationMenuPanelProps extends Omit<
-  ComponentProps<"div">,
-  "className" | "ref"
-> {
-  readonly ref?: Ref<HTMLDivElement> | undefined
-  readonly className?: string | undefined
-  readonly showCloseButton?: boolean | undefined
-  readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
-  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
-}
-
-function NavigationOverlayShell({
-  ref,
-  className,
-  showCloseButton = true,
-  initialFocus,
-  finalFocus,
-  "aria-label": ariaLabel,
-  "aria-labelledby": ariaLabelledBy,
-  leading,
-  trailing,
-  hasStaticTitle = false,
-  children,
-  ...props
-}: ResponsiveNavigationMenuPanelProps & {
-  readonly leading?: ReactNode | undefined
-  readonly trailing?: ReactNode | undefined
-  readonly hasStaticTitle?: boolean | undefined
-  readonly children: ReactNode
-}) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuPanel",
-  )
-  const stateCtx = useRequiredContext(
-    ResponsiveNavigationMenuStateContext,
-    "ResponsiveNavigationMenuPanel",
-  )
-  const landmark = use(NavigationLandmarkContext)
-  const titleRegistry = useTitleRegistry()
-
-  const hasTitle = hasStaticTitle || titleRegistry.hasMountedTitle
-  const resolvedAriaLabelledBy = ariaLabelledBy ?? staticCtx.navAriaLabelledBy
-  let resolvedAriaLabel: string | undefined = ariaLabel
-  if (
-    resolvedAriaLabel === undefined &&
-    resolvedAriaLabelledBy === undefined &&
-    !hasTitle
-  ) {
-    resolvedAriaLabel = staticCtx.navAriaLabel
-  }
-
-  let navLandmarkAriaProps:
-    { readonly "aria-labelledby": string } | { readonly "aria-label": string }
-  if (resolvedAriaLabelledBy !== undefined) {
-    navLandmarkAriaProps = { "aria-labelledby": resolvedAriaLabelledBy }
-  } else if (ariaLabel !== undefined) {
-    navLandmarkAriaProps = { "aria-label": ariaLabel }
-  } else if (staticCtx.explicitNavAriaLabel !== undefined) {
-    navLandmarkAriaProps = { "aria-label": staticCtx.explicitNavAriaLabel }
-  } else if (titleRegistry.titleId !== null) {
-    navLandmarkAriaProps = { "aria-labelledby": titleRegistry.titleId }
-  } else {
-    navLandmarkAriaProps = { "aria-label": staticCtx.navAriaLabel }
-  }
-
-  const navBody = useRender<ResponsiveNavigationMenuRootState, HTMLElement>({
-    defaultTagName: "nav",
-    render: landmark.render,
-    ref: landmark.ref,
-    state: { open: stateCtx.open, nested: false },
-    props: {
-      ...landmark.navProps,
-      ...navLandmarkAriaProps,
-      className: "flex w-full flex-col",
-      children,
-    },
-  })
-
-  const { surface, edge } = getAdaptedSurfaceEdge(staticCtx.resolved)
-  const commonShellProps = {
-    ref,
-    edge,
-    open: stateCtx.open,
-    componentName: "ResponsiveNavigationMenu" as const,
-    warnMissingAccessibleName: false,
-    innerDataSlot: "responsive-navigation-menu-inner" as const,
-    initialFocus,
-    finalFocus: staticCtx.resolveFinalFocus(finalFocus),
-    className,
-    ...(resolvedAriaLabel !== undefined
-      ? { "aria-label": resolvedAriaLabel }
-      : {}),
-    ...(resolvedAriaLabelledBy !== undefined
-      ? { "aria-labelledby": resolvedAriaLabelledBy }
-      : {}),
-    ...props,
-  }
-
-  const hasLeading =
-    leading !== null &&
-    leading !== undefined &&
-    (!Array.isArray(leading) || leading.length > 0)
-  const needsSheetCloseClearance = !hasLeading && showCloseButton
-
-  return (
-    <ResponsiveNavigationMenuPanelPresenceContext value={true}>
-      <NavigationTitleRegistryContext value={titleRegistry.registerTitle}>
-        {surface === "drawer" ? (
-          <ResponsiveDrawerContentShell {...commonShellProps}>
-            {leading}
-            <ResponsiveOverlayBody dataSlot="responsive-navigation-menu-body">
-              {navBody}
-            </ResponsiveOverlayBody>
-            {trailing}
-          </ResponsiveDrawerContentShell>
-        ) : (
-          <ResponsiveSheetContentShell
-            modal={staticCtx.modal}
-            showCloseButton={showCloseButton}
-            {...commonShellProps}
-          >
-            {leading}
-            {staticCtx.drilldown !== null ? (
-              <staticCtx.drilldown.SheetBody
-                controller={staticCtx.drilldown.controller}
-                body={navBody}
-                needsSheetCloseClearance={needsSheetCloseClearance}
-              />
-            ) : (
-              <ResponsiveOverlayBody
-                dataSlot="responsive-navigation-menu-body"
-                className={cn(needsSheetCloseClearance && "pt-12")}
-              >
-                {navBody}
-              </ResponsiveOverlayBody>
-            )}
-            {trailing}
-          </ResponsiveSheetContentShell>
-        )}
-      </NavigationTitleRegistryContext>
-    </ResponsiveNavigationMenuPanelPresenceContext>
-  )
-}
-
-export function ResponsiveNavigationMenuPanel({
-  children,
-  ...props
-}: ResponsiveNavigationMenuPanelProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuPanel",
-  )
-
-  if (staticCtx.resolved.surface === "navigation-menu" || staticCtx.isNested) {
-    return <>{children}</>
-  }
-
-  const { leading, body, trailing } = partitionElementChildren(children, {
-    leadingTypes: PANEL_LEADING_TYPES,
-    trailingTypes: PANEL_TRAILING_TYPES,
-  })
-  const hasStaticTitle = containsElementOfType(
-    leading,
-    ResponsiveNavigationMenuTitle,
-    PANEL_HEADER_TYPES,
-  )
-
-  return (
-    <NavigationOverlayShell
-      leading={leading}
-      trailing={trailing}
-      hasStaticTitle={hasStaticTitle}
-      {...props}
-    >
-      {body}
-    </NavigationOverlayShell>
-  )
-}
-
-export type ResponsiveNavigationMenuHeaderProps = ComponentProps<"div">
-export function ResponsiveNavigationMenuHeader(
-  props: ResponsiveNavigationMenuHeaderProps,
-) {
-  const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuHeader")
-  return chrome === null ? null : <ActionSheetHeader {...chrome} {...props} />
-}
-
-export type ResponsiveNavigationMenuTitleProps = Omit<
-  DrawerPrimitive.Title.Props,
-  "className"
-> & { readonly className?: string | undefined }
-
-export function ResponsiveNavigationMenuTitle({
-  id,
-  ...props
-}: ResponsiveNavigationMenuTitleProps) {
-  const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuTitle")
-  const registerTitle = use(NavigationTitleRegistryContext)
-  const generatedId = useId()
-  const resolvedId = id ?? generatedId
-
-  useIsomorphicLayoutEffect(() => {
-    if (chrome === null || registerTitle === null) {
-      return
-    }
-    return registerTitle(resolvedId)
-  }, [chrome, registerTitle, resolvedId])
-
-  return chrome === null ? null : (
-    <ActionSheetTitle {...chrome} id={resolvedId} {...props} />
-  )
-}
-
-export type ResponsiveNavigationMenuDescriptionProps = Omit<
-  DrawerPrimitive.Description.Props,
-  "className"
-> & { readonly className?: string | undefined }
-
-export function ResponsiveNavigationMenuDescription(
-  props: ResponsiveNavigationMenuDescriptionProps,
-) {
-  const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuDescription")
-  return chrome === null ? null : (
-    <ActionSheetDescription {...chrome} {...props} />
-  )
-}
-
-export type ResponsiveNavigationMenuFooterProps = ComponentProps<"div">
-export function ResponsiveNavigationMenuFooter(
-  props: ResponsiveNavigationMenuFooterProps,
-) {
-  const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuFooter")
-  return chrome === null ? null : <ActionSheetFooter {...chrome} {...props} />
-}
-
-const PANEL_LEADING_TYPES = new Set<unknown>([
-  ResponsiveNavigationMenuHeader,
-  ResponsiveNavigationMenuTitle,
-  ResponsiveNavigationMenuDescription,
-])
-const PANEL_TRAILING_TYPES = new Set<unknown>([ResponsiveNavigationMenuFooter])
-const PANEL_HEADER_TYPES = new Set<unknown>([ResponsiveNavigationMenuHeader])
-
-export interface ResponsiveNavigationMenuListProps extends Omit<
-  ComponentProps<"ul">,
-  "className" | "ref"
-> {
-  readonly ref?: Ref<HTMLUListElement> | undefined
-  readonly className?: string | undefined
-  readonly render?: NavigationRenderProp
-  readonly indicator?: boolean | undefined
-  readonly indicatorActivePolicy?: NavIndicatorActivePolicy | undefined
-  readonly onIndicatorChange?: ((state: NavIndicatorState) => void) | undefined
-}
-
-function DrilldownListElement({
-  surface,
-  className,
+export function NativeNavigationMenuList({
+  listRef,
   render,
-  ref,
+  isVertical,
+  indicatorActive,
+  resetRestActiveBg,
+  className,
   children,
   props,
 }: {
-  readonly surface: "drawer" | "sheet"
-  readonly className: string | undefined
+  readonly listRef: Ref<HTMLUListElement>
   readonly render: NavigationRenderProp
-  readonly ref: Ref<HTMLUListElement> | undefined
+  readonly isVertical: boolean
+  readonly indicatorActive: boolean
+  readonly resetRestActiveBg: boolean
+  readonly className: string | undefined
   readonly children: ReactNode
   readonly props: Omit<
-    ResponsiveNavigationMenuListProps,
-    | "className"
-    | "ref"
-    | "render"
-    | "children"
-    | "indicator"
-    | "indicatorActivePolicy"
-    | "onIndicatorChange"
+    NavigationMenuPrimitive.List.Props,
+    "className" | "ref" | "render" | "children"
   >
 }) {
-  return useRender({
-    defaultTagName: "ul",
-    render,
-    ref,
-    props: {
-      "data-slot": "responsive-navigation-menu-list",
-      "data-surface": surface,
-      className: cn(
-        "m-0 flex w-full list-none flex-col gap-0.5 p-2",
-        className,
-      ),
-      ...props,
-      children,
-    },
-  })
-}
-
-export function ResponsiveNavigationMenuList({
-  className,
-  render,
-  children,
-  ref,
-  indicator = false,
-  indicatorActivePolicy = "separate",
-  onIndicatorChange,
-  ...props
-}: ResponsiveNavigationMenuListProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuList",
-  )
-  const stateCtx = useRequiredContext(
-    ResponsiveNavigationMenuStateContext,
-    "ResponsiveNavigationMenuList",
-  )
-  const insidePanel = use(ResponsiveNavigationMenuPanelPresenceContext)
-  const surface = staticCtx.resolved.surface
-  const indicatorActive =
-    indicator && surface === "navigation-menu" && !staticCtx.isNested
-  const localListRef = useRef<HTMLUListElement | null>(null)
-  const mergedListRef = useMergedRefs<HTMLUListElement>(localListRef, ref)
-
-  useNavIndicator({
-    listRef: localListRef,
-    enabled: indicatorActive,
-    activePolicy: indicatorActivePolicy,
-    syncKey: indicatorActive ? stateCtx.value : undefined,
-    onIndicatorChange,
-  })
-
-  if (surface === "navigation-menu") {
-    const isVertical = staticCtx.orientation === "vertical"
-    return (
-      <NavigationMenuList
-        ref={mergedListRef}
-        render={render}
-        data-surface="navigation-menu"
-        className={
-          isVertical || indicatorActive
-            ? cn(
-                isVertical && "flex-col items-stretch",
-                indicatorActive && NAV_INDICATOR_PSEUDO_CLASS,
-                indicatorActive && NAV_INDICATOR_TRIGGER_RESET_CLASS,
-                className,
-              )
-            : className
-        }
-        {...props}
-      >
-        {children}
-      </NavigationMenuList>
-    )
-  }
-
-  const accordionValue = stateCtx.value !== null ? [stateCtx.value] : []
-  const listNode =
-    staticCtx.drilldown !== null ? (
-      <DrilldownListElement
-        surface={surface}
-        className={className}
-        render={render}
-        ref={ref}
-        props={props}
-      >
-        {children}
-      </DrilldownListElement>
-    ) : (
-      <Accordion
-        {...(props as Omit<
-          AccordionPrimitive.Root.Props,
-          | "multiple"
-          | "value"
-          | "defaultValue"
-          | "onValueChange"
-          | "render"
-          | "className"
-          | "children"
-          | "ref"
-        >)}
-        ref={ref as Ref<HTMLDivElement>}
-        multiple={false}
-        value={accordionValue}
-        onValueChange={(nextValues, eventDetails) => {
-          staticCtx.actions.setValue(
-            normalizeScalarValue(nextValues[0]),
-            eventDetails,
-          )
-        }}
-        render={render ?? DEFAULT_ACCORDION_LIST_ELEMENT}
-        data-surface={surface}
-        className={cn("m-0 flex w-full list-none flex-col p-2", className)}
-      >
-        {children}
-      </Accordion>
-    )
-
-  return !staticCtx.isNested && !insidePanel ? (
-    <NavigationOverlayShell>{listNode}</NavigationOverlayShell>
-  ) : (
-    listNode
-  )
-}
-
-export interface ResponsiveNavigationMenuItemProps extends Omit<
-  ComponentProps<"li">,
-  "value" | "className" | "ref"
-> {
-  readonly ref?: Ref<HTMLLIElement> | undefined
-  readonly value?: string | undefined
-  readonly disabled?: boolean | undefined
-  readonly className?: string | undefined
-  readonly render?: NavigationRenderProp
-}
-
-export function ResponsiveNavigationMenuItem({
-  value,
-  disabled = false,
-  className,
-  render,
-  ref,
-  children,
-  ...props
-}: ResponsiveNavigationMenuItemProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuItem",
-  )
-  const generatedId = useId()
-  const resolvedValue = value !== undefined ? String(value) : generatedId
-  const surface = staticCtx.resolved.surface
-
-  if (surface === "navigation-menu") {
-    return (
-      <NavigationItemDisabledContext value={disabled}>
-        <NavigationMenuItem
-          ref={ref}
-          value={resolvedValue}
-          render={render}
-          data-surface="navigation-menu"
-          {...(disabled ? { "data-disabled": "" } : {})}
-          className={className}
-          {...props}
-        >
-          {children}
-        </NavigationMenuItem>
-      </NavigationItemDisabledContext>
-    )
-  }
-
-  if (staticCtx.drilldown !== null) {
-    const DrilldownItem = staticCtx.drilldown.Item
-    return (
-      <DrilldownItem
-        ref={ref}
-        itemId={resolvedValue}
-        disabled={disabled}
-        className={className}
-        render={render}
-        {...props}
-      >
-        {children}
-      </DrilldownItem>
-    )
-  }
-
   return (
-    <NavigationItemDisabledContext value={disabled}>
-      <AccordionItem
-        {...(props as Omit<
-          AccordionPrimitive.Item.Props,
-          "value" | "disabled" | "render" | "className" | "children" | "ref"
-        >)}
-        ref={ref as Ref<HTMLDivElement>}
-        value={resolvedValue}
-        disabled={disabled}
-        render={render ?? DEFAULT_ACCORDION_ITEM_ELEMENT}
-        data-surface={surface}
-        className={cn("list-none", className)}
-      >
-        {children}
-      </AccordionItem>
-    </NavigationItemDisabledContext>
-  )
-}
-
-export interface ResponsiveNavigationMenuTriggerProps extends Omit<
-  ComponentProps<"button">,
-  "className" | "ref"
-> {
-  readonly ref?: Ref<HTMLButtonElement> | undefined
-  readonly className?: string | undefined
-  readonly nativeButton?: boolean | undefined
-  readonly render?: NavigationRenderProp
-}
-
-export function ResponsiveNavigationMenuTrigger({
-  disabled = false,
-  nativeButton,
-  className,
-  render,
-  onClick,
-  ref,
-  children,
-  ...props
-}: ResponsiveNavigationMenuTriggerProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuTrigger",
-  )
-  const itemDisabled = use(NavigationItemDisabledContext)
-  const effectiveDisabled = Boolean(disabled || itemDisabled)
-  const surface = staticCtx.resolved.surface
-
-  if (surface === "navigation-menu") {
-    return (
-      <NavigationMenuTrigger
-        ref={ref}
-        disabled={effectiveDisabled}
-        nativeButton={nativeButton}
-        render={render}
-        data-surface="navigation-menu"
-        {...(effectiveDisabled ? { "data-disabled": "" } : {})}
-        className={cn(
-          "data-disabled:pointer-events-none data-disabled:opacity-50",
-          className,
-        )}
-        onClick={onClick}
-        {...props}
-      >
-        {children}
-      </NavigationMenuTrigger>
-    )
-  }
-
-  if (staticCtx.drilldown !== null) {
-    const DrilldownTrigger = staticCtx.drilldown.Trigger
-    return (
-      <DrilldownTrigger
-        ref={ref}
-        disabled={effectiveDisabled}
-        nativeButton={nativeButton}
-        className={className}
-        render={render}
-        onClick={onClick}
-        {...props}
-      >
-        {children}
-      </DrilldownTrigger>
-    )
-  }
-
-  return (
-    <AccordionTrigger
-      ref={ref}
-      disabled={effectiveDisabled}
-      nativeButton={nativeButton}
+    <NavigationMenuList
+      ref={listRef}
       render={render}
-      data-surface={surface}
-      {...(effectiveDisabled ? { "data-disabled": "" } : {})}
-      onClick={onClick}
-      className={cn(
-        "min-h-11 items-center px-3 py-2.5 no-underline hover:no-underline disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50",
-        className,
-      )}
+      data-surface="navigation-menu"
+      className={
+        isVertical || indicatorActive
+          ? cn(
+              isVertical && "flex-col items-stretch",
+              indicatorActive && NAV_INDICATOR_PSEUDO_CLASS,
+              indicatorActive && NAV_INDICATOR_TRIGGER_RESET_CLASS,
+              resetRestActiveBg && NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
+              className,
+            )
+          : className
+      }
       {...props}
     >
       {children}
-    </AccordionTrigger>
-  )
-}
-
-export interface ResponsiveNavigationMenuContentProps extends Omit<
-  ComponentProps<"div">,
-  "title" | "className"
-> {
-  readonly title?: ReactNode | undefined
-  readonly backLabel?: string | undefined
-  /**
-   * Keeps the content mounted in the DOM while the popup is closed on the
-   * `"navigation-menu"` Native Surface (useful for SSR/SEO crawlers). Ignored
-   * on adapted Drawer/Sheet Surfaces.
-   * @default false
-   */
-  readonly keepMounted?: boolean | undefined
-  readonly className?: string | undefined
-  readonly render?: NavigationRenderProp
-}
-
-export function ResponsiveNavigationMenuContent({
-  title,
-  backLabel = "Back",
-  keepMounted,
-  className,
-  render,
-  children,
-  ...props
-}: ResponsiveNavigationMenuContentProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuContent",
-  )
-  const surface = staticCtx.resolved.surface
-
-  if (surface === "navigation-menu") {
-    return (
-      <InNavigationContentContext value={true}>
-        <NavigationMenuContent
-          keepMounted={keepMounted}
-          render={render}
-          data-surface="navigation-menu"
-          className={className}
-          {...props}
-        >
-          {children}
-        </NavigationMenuContent>
-      </InNavigationContentContext>
-    )
-  }
-
-  if (staticCtx.drilldown !== null) {
-    const DrilldownContent = staticCtx.drilldown.Content
-    return (
-      <DrilldownContent
-        title={title}
-        backLabel={backLabel}
-        className={className}
-        render={render}
-        {...props}
-      >
-        {children}
-      </DrilldownContent>
-    )
-  }
-
-  return (
-    <InNavigationContentContext value={true}>
-      <AccordionContent
-        render={render}
-        data-surface={surface}
-        className={cn(ACCORDION_CONTENT_CLASS, className)}
-        {...props}
-      >
-        {children}
-      </AccordionContent>
-    </InNavigationContentContext>
-  )
-}
-
-export type ResponsiveNavigationMenuLinkState = {
-  readonly active: boolean
-}
-
-const NAVIGATION_LINK_STATE_MAPPING = {
-  active(value: boolean) {
-    return value ? { "data-active": "" } : null
-  },
-}
-
-export interface ResponsiveNavigationMenuLinkProps extends Omit<
-  ComponentProps<"a">,
-  "className" | "ref"
-> {
-  readonly ref?: Ref<HTMLAnchorElement> | undefined
-  readonly active?: boolean | undefined
-  /**
-   * Closes the active menu popup (on `"navigation-menu"`) or dismisses the
-   * enclosing Drawer/Sheet stack (on adapted Surfaces) on primary unmodified
-   * link clicks when not prevented via `event.preventDefault()`.
-   * @default true
-   */
-  readonly closeOnClick?: boolean | undefined
-  readonly render?:
-    | ReactElement
-    | ((
-        props: HTMLAttributes<HTMLAnchorElement>,
-        state: ResponsiveNavigationMenuLinkState,
-      ) => ReactElement)
-    | undefined
-  readonly className?: string | undefined
-}
-
-function AdaptedNavigationMenuLink({
-  active = false,
-  render,
-  className,
-  handleClick,
-  ariaCurrent,
-  ref,
-  surface,
-  props,
-}: {
-  readonly active: boolean
-  readonly render: ResponsiveNavigationMenuLinkProps["render"]
-  readonly className: string | undefined
-  readonly handleClick: (event: MouseEvent<HTMLAnchorElement>) => void
-  readonly ariaCurrent: ResponsiveNavigationMenuLinkProps["aria-current"]
-  readonly ref: Ref<HTMLAnchorElement> | undefined
-  readonly surface: ResponsiveNavigationMenuSurface
-  readonly props: Omit<
-    ResponsiveNavigationMenuLinkProps,
-    | "active"
-    | "closeOnClick"
-    | "render"
-    | "className"
-    | "onClick"
-    | "aria-current"
-    | "ref"
-  >
-}) {
-  const inContent = use(InNavigationContentContext)
-
-  return useRender<ResponsiveNavigationMenuLinkState, HTMLAnchorElement>({
-    defaultTagName: "a",
-    render,
-    ref,
-    state: { active },
-    stateAttributesMapping: NAVIGATION_LINK_STATE_MAPPING,
-    props: {
-      "data-slot": "responsive-navigation-menu-link",
-      "data-surface": surface,
-      "aria-current": ariaCurrent ?? (active ? "page" : undefined),
-      className: cn(
-        inContent
-          ? ADAPTED_LINK_IN_CONTENT_CLASS
-          : ADAPTED_LINK_TOP_LEVEL_CLASS,
-        className,
-      ),
-      ...props,
-      onClick: handleClick,
-    },
-  })
-}
-
-export function ResponsiveNavigationMenuLink({
-  active = false,
-  closeOnClick = true,
-  render,
-  className,
-  onClick,
-  "aria-current": ariaCurrent,
-  ref,
-  ...props
-}: ResponsiveNavigationMenuLinkProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuLink",
-  )
-  const handleClick = createLinkClickHandler(
-    closeOnClick,
-    staticCtx.actions.closeAll,
-    onClick,
-  )
-
-  if (staticCtx.resolved.surface === "navigation-menu") {
-    return (
-      <NavigationMenuLink
-        ref={ref}
-        active={active}
-        closeOnClick={false}
-        render={render}
-        data-surface="navigation-menu"
-        aria-current={ariaCurrent ?? (active ? "page" : undefined)}
-        className={className}
-        onClick={handleClick}
-        {...props}
-      />
-    )
-  }
-
-  return (
-    <AdaptedNavigationMenuLink
-      active={active}
-      render={render}
-      className={className}
-      handleClick={handleClick}
-      ariaCurrent={ariaCurrent}
-      ref={ref}
-      surface={staticCtx.resolved.surface}
-      props={props}
-    />
-  )
-}
-
-export type ResponsiveNavigationMenuIndicatorProps = ComponentProps<
-  typeof NavigationMenuIndicator
->
-
-export function ResponsiveNavigationMenuIndicator(
-  props: ResponsiveNavigationMenuIndicatorProps,
-) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuIndicator",
-  )
-  return staticCtx.resolved.surface === "navigation-menu" ? (
-    <NavigationMenuIndicator {...props} />
-  ) : null
-}
-
-export type ResponsiveNavigationMenuPositionerProps =
-  NavigationMenuPrimitive.Positioner.Props
-
-export function ResponsiveNavigationMenuPositioner({
-  positionMethod,
-  side,
-  ...props
-}: ResponsiveNavigationMenuPositionerProps) {
-  const staticCtx = useRequiredContext(
-    ResponsiveNavigationMenuStaticContext,
-    "ResponsiveNavigationMenuPositioner",
-  )
-  const barLock = useBarRetractionLockContext()
-  const isNativeSurface = staticCtx.resolved.surface === "navigation-menu"
-  const registerCustomPositioner = staticCtx.registerCustomPositioner
-
-  useIsomorphicLayoutEffect(() => {
-    if (!isNativeSurface) {
-      return
-    }
-    return registerCustomPositioner()
-  }, [isNativeSurface, registerCustomPositioner])
-
-  if (!isNativeSurface) {
-    return null
-  }
-  const resolvedSide = side ?? barLock?.popupSide
-  const resolvedPositionMethod = positionMethod ?? barLock?.positionMethod
-  return (
-    <NavigationMenuPositioner
-      {...(resolvedSide !== undefined ? { side: resolvedSide } : {})}
-      {...(resolvedPositionMethod !== undefined
-        ? { positionMethod: resolvedPositionMethod }
-        : {})}
-      {...props}
-    />
+    </NavigationMenuList>
   )
 }

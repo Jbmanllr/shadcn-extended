@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { Button } from "@/components/ui/button"
 import {
   ScrollProgress,
   ScrollProgressBar,
@@ -63,6 +64,94 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(buttonRingHtml).not.toContain("aria-valuenow")
     expect(buttonRingHtml).not.toContain('aria-label="Reading progress"')
 
+    // Wrapped <Button /> + onClick drops role="progressbar" and standalone pointer-events-none
+    const wrappedButtonRingHtml = renderToString(
+      <ScrollProgressRing
+        render={<Button variant="outline" />}
+        onClick={() => {}}
+        aria-label="Back to top"
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    const wrappedRingRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        wrappedButtonRingHtml,
+      )?.[0]
+    expect(wrappedRingRoot).toBeDefined()
+    const wrappedRingClasses =
+      /class="([^"]*)"/.exec(wrappedRingRoot ?? "")?.[1]?.split(/\s+/) ?? []
+    expect(wrappedRingClasses).toContain("cursor-pointer")
+    expect(wrappedRingClasses).not.toContain("pointer-events-none")
+    expect(wrappedRingRoot).not.toContain('role="progressbar"')
+    expect(wrappedRingRoot).not.toContain("aria-valuenow")
+    expect(wrappedRingRoot).toContain('aria-label="Back to top"')
+
+    // Function-form render + onClick drops role="progressbar" and pointer-events-none
+    const fnButtonRingHtml = renderToString(
+      <ScrollProgressRing
+        render={(props) => <button type="button" {...props} />}
+        onClick={() => {}}
+      >
+        Back to top
+      </ScrollProgressRing>,
+    )
+    const fnRingRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        fnButtonRingHtml,
+      )?.[0]
+    expect(fnRingRoot).toBeDefined()
+    expect(fnRingRoot).toContain("cursor-pointer")
+    expect(fnRingRoot).not.toContain("pointer-events-none")
+    expect(fnRingRoot).not.toContain('role="progressbar"')
+    expect(fnRingRoot).not.toContain("aria-valuenow")
+    expect(fnRingRoot).not.toContain('aria-label="Reading progress"')
+
+    // Interactive props placed on non-intrinsic render elements (<Button onClick={...} />, <Link href="#top" />)
+    const renderOnClickRingHtml = renderToString(
+      <ScrollProgressRing
+        render={<Button variant="outline" onClick={() => {}} />}
+        aria-label="Back to top via render onClick"
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    const renderOnClickRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        renderOnClickRingHtml,
+      )?.[0]
+    expect(renderOnClickRoot).toBeDefined()
+    const renderOnClickClasses =
+      /class="([^"]*)"/.exec(renderOnClickRoot ?? "")?.[1]?.split(/\s+/) ?? []
+    expect(renderOnClickClasses).toContain("cursor-pointer")
+    expect(renderOnClickClasses).not.toContain("pointer-events-none")
+    expect(renderOnClickRoot).not.toContain('role="progressbar"')
+
+    function CustomLink({
+      href,
+      ...rest
+    }: React.ComponentPropsWithoutRef<"a"> & { readonly href: string }) {
+      return <a href={href} {...rest} />
+    }
+    const renderHrefRingHtml = renderToString(
+      <ScrollProgressRing
+        render={<CustomLink href="#top" />}
+        aria-label="Jump to top"
+      >
+        Top
+      </ScrollProgressRing>,
+    )
+    const renderHrefRoot =
+      /<a [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        renderHrefRingHtml,
+      )?.[0]
+    expect(renderHrefRoot).toBeDefined()
+    const renderHrefClasses =
+      /class="([^"]*)"/.exec(renderHrefRoot ?? "")?.[1]?.split(/\s+/) ?? []
+    expect(renderHrefClasses).toContain("cursor-pointer")
+    expect(renderHrefClasses).not.toContain("pointer-events-none")
+    expect(renderHrefRoot).not.toContain('role="progressbar"')
+
     // Non-interactive custom render preserves progressbar semantics & avoids interactive button styles
     const figureRingHtml = renderToString(
       <ScrollProgressRing render={<figure />} />,
@@ -96,6 +185,12 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(html).toContain('data-segments="4"')
     const segmentMatches = html.match(/data-slot="scroll-progress-segment"/g)
     expect(segmentMatches).toHaveLength(4)
+    // Inner scaled indicator omits rounded-full so non-uniform CSS scale never distorts pill caps
+    const innerSegmentFill =
+      /<div [^>]*data-slot="scroll-progress-segment-indicator"[^>]*>/.exec(
+        html,
+      )?.[0]
+    expect(innerSegmentFill).not.toContain("rounded-full")
 
     const clampedLow = renderToString(<ScrollProgressSegments segments={1} />)
     expect(clampedLow).toContain('data-segments="2"')

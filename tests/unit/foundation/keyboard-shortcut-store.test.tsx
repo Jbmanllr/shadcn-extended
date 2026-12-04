@@ -2,6 +2,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  isEditableEventTarget,
   normalizeKeyboardEvent,
   normalizeShortcutKey,
   subscribeCommandShortcut,
@@ -12,6 +13,7 @@ interface FakeTarget {
   readonly tagName?: string
   readonly isContentEditable?: boolean
   readonly contentEditableAttr?: string | null
+  readonly role?: string | null
   readonly parentElement?: FakeTarget | null
   getAttribute?(name: string): string | null
 }
@@ -20,16 +22,22 @@ function createFakeElement(options: {
   tagName?: string
   isContentEditable?: boolean
   contentEditableAttr?: string | null
+  role?: string | null
   parentElement?: FakeTarget | null
 }): FakeTarget {
   return {
     tagName: options.tagName ?? "DIV",
     isContentEditable: options.isContentEditable,
     contentEditableAttr: options.contentEditableAttr,
+    role: options.role,
     parentElement: options.parentElement ?? null,
     getAttribute(name: string) {
-      if (name.toLowerCase() === "contenteditable") {
+      const lower = name.toLowerCase()
+      if (lower === "contenteditable") {
         return options.contentEditableAttr ?? null
+      }
+      if (lower === "role") {
+        return options.role ?? null
       }
       return null
     },
@@ -737,5 +745,56 @@ describe("keyboard-shortcut-store", () => {
     uSlashUpper()
     uSlashLower()
     expect(fake.activeListenerCount).toBe(0)
+  })
+
+  it("exports isEditableEventTarget supporting native controls, contenteditable ancestors, and ARIA textbox/combobox/searchbox under policy 'all'", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const textbox = createFakeElement({ tagName: "DIV", role: "textbox" })
+    const combobox = createFakeElement({ tagName: "DIV", role: "combobox" })
+    const searchboxChild = createFakeElement({
+      tagName: "SPAN",
+      parentElement: createFakeElement({ tagName: "DIV", role: "searchbox" }),
+    })
+    const plainButton = createFakeElement({ tagName: "BUTTON" })
+
+    expect(
+      isEditableEventTarget(textbox as unknown as EventTarget, "all"),
+    ).toBe(true)
+    expect(
+      isEditableEventTarget(combobox as unknown as EventTarget, "all"),
+    ).toBe(true)
+    expect(
+      isEditableEventTarget(searchboxChild as unknown as EventTarget, "all"),
+    ).toBe(true)
+    expect(
+      isEditableEventTarget(
+        textbox as unknown as EventTarget,
+        "contenteditable",
+      ),
+    ).toBe(false)
+    expect(
+      isEditableEventTarget(textbox as unknown as EventTarget, "none"),
+    ).toBe(false)
+    expect(
+      isEditableEventTarget(plainButton as unknown as EventTarget, "all"),
+    ).toBe(false)
+    expect(isEditableEventTarget(null, "all")).toBe(false)
+
+    // Shortcuts with ignoreEditable: "all" suppress dispatch on ARIA editable widgets too
+    const escHandler = vi.fn()
+    const unsub = subscribeCommandShortcut("escape", escHandler, {
+      ignoreEditable: "all",
+    })
+    fake.dispatchKeyDown({ key: "Escape", target: textbox })
+    fake.dispatchKeyDown({ key: "Escape", target: combobox })
+    fake.dispatchKeyDown({ key: "Escape", target: searchboxChild })
+    expect(escHandler).not.toHaveBeenCalled()
+
+    fake.dispatchKeyDown({ key: "Escape", target: plainButton })
+    expect(escHandler).toHaveBeenCalledTimes(1)
+    unsub()
   })
 })

@@ -383,4 +383,34 @@ describe("ResponsiveActionBar SSR", () => {
     expect(fnRenderHtml).toContain("<aside")
     expect(fnRenderHtml).toContain('data-fn-bar=""')
   })
+
+  it("translates defaultResponsive 'native' entries cleanly when inheriting outer Drawer edge into nested Overflow", () => {
+    const html = renderToString(
+      <ResponsiveProvider
+        ssrBreakpoint="md"
+        defaultResponsive={{ base: "drawer", md: "native" }}
+      >
+        <ResponsiveActionBar
+          open
+          responsive={{
+            base: { surface: "drawer", edge: "top" },
+            md: { surface: "drawer", edge: "top" },
+          }}
+        >
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarOverflow>
+              <ResponsiveActionBarOverflowTrigger />
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </ResponsiveProvider>,
+    )
+    // Top-level Drawer Content doesn't portal on SSR, so verify SSR succeeds without throwing
+    expect(html).toContain('data-slot="responsive-action-bar-live-region"')
+  })
 })

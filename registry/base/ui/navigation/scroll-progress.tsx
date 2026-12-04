@@ -6,9 +6,11 @@ import {
   use,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type AriaRole,
   type ReactNode,
 } from "react"
 import { useRender } from "@base-ui/react/use-render"
@@ -16,6 +18,7 @@ import { cn } from "cn"
 
 import {
   readScrollMetrics,
+  resolveScrollContainer,
   subscribeScrollProgress,
   type ResolvedScrollContainer,
   type ScrollContainerInput,
@@ -52,6 +55,9 @@ interface ScrollProgressContextValue {
   readonly subscribe: (subscriber: MetricsSubscriber) => () => void
   readonly getMetrics: () => ScrollMetrics
 }
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const ZERO_METRICS: ScrollMetrics = Object.freeze({
   y: 0,
@@ -94,31 +100,128 @@ function resolveDefaultPosition(
   return edge === "left" || edge === "right" ? "fixed" : "sticky"
 }
 
-function resolveCurrentContainer(
-  container: ScrollContainerInput,
-): ResolvedScrollContainer | null {
-  if (typeof window === "undefined") {
-    return null
-  }
-  if (container === undefined) {
-    return window
-  }
-  if (container === null) {
-    return null
-  }
-  if ("current" in container) {
-    return container.current
-  }
-  return container
-}
-
 function isInteractiveRenderElement(
   render: useRender.RenderProp<ScrollProgressRingState> | undefined,
 ): boolean {
-  if (!isValidElement(render)) {
+  if (!isValidElement<Record<string, unknown>>(render)) {
     return false
   }
-  return render.type === "button" || render.type === "a"
+  if (render.type === "button" || render.type === "a") {
+    return true
+  }
+  const { onClick, href, role, type } = render.props
+  return (
+    onClick !== undefined ||
+    href !== undefined ||
+    role === "button" ||
+    role === "link" ||
+    type === "submit" ||
+    type === "reset"
+  )
+}
+
+interface UseStandaloneScrollProgressOptions {
+  readonly active: boolean
+  readonly container: ScrollContainerInput
+  readonly rangeStart: number | undefined
+  readonly rangeEnd: number | undefined
+  readonly enabled: boolean
+  readonly onMetrics: (metrics: ScrollMetrics, notifyConsumer: boolean) => void
+}
+
+/**
+ * Shared standalone `subscribeScrollProgress` lifecycle with late
+ * `container={ref}` attachment, primitive `rangeStart`/`rangeEnd` diffing,
+ * and clean unmount teardown. Reused by both `<ScrollProgress>` and standalone
+ * indicator subscriptions.
+ */
+function useStandaloneScrollProgress({
+  active,
+  container,
+  rangeStart,
+  rangeEnd,
+  enabled,
+  onMetrics,
+}: UseStandaloneScrollProgressOptions): void {
+  const onMetricsRef = useRef(onMetrics)
+  const activeSubRef = useRef<{
+    container: ResolvedScrollContainer | null
+    enabled: boolean
+    rangeStart: number | undefined
+    rangeEnd: number | undefined
+    cleanup: (() => void) | null
+  }>({
+    container: null,
+    enabled: false,
+    rangeStart: undefined,
+    rangeEnd: undefined,
+    cleanup: null,
+  })
+
+  useEffect(() => {
+    onMetricsRef.current = onMetrics
+
+    const sub = activeSubRef.current
+    if (!active) {
+      if (sub.cleanup !== null) {
+        sub.cleanup()
+        sub.cleanup = null
+        sub.container = null
+      }
+      return
+    }
+
+    const resolved = enabled ? resolveScrollContainer(container) : null
+    if (
+      sub.cleanup !== null &&
+      sub.container === resolved &&
+      sub.enabled === enabled &&
+      sub.rangeStart === rangeStart &&
+      sub.rangeEnd === rangeEnd
+    ) {
+      return
+    }
+
+    if (sub.cleanup !== null) {
+      sub.cleanup()
+      sub.cleanup = null
+    }
+
+    sub.container = resolved
+    sub.enabled = enabled
+    sub.rangeStart = rangeStart
+    sub.rangeEnd = rangeEnd
+
+    if (!enabled || resolved === null) {
+      onMetricsRef.current(ZERO_METRICS, false)
+      return
+    }
+
+    const effectiveRange: ScrollRange | undefined =
+      rangeStart !== undefined || rangeEnd !== undefined
+        ? { start: rangeStart, end: rangeEnd }
+        : undefined
+
+    const initial = readScrollMetrics(resolved, effectiveRange)
+    onMetricsRef.current(initial, true)
+    sub.cleanup = subscribeScrollProgress(
+      (metrics) => {
+        onMetricsRef.current(metrics, true)
+      },
+      { container: resolved, range: effectiveRange, immediate: false },
+    )
+  })
+
+  useEffect(() => {
+    const sub = activeSubRef.current
+    return () => {
+      if (sub.cleanup !== null) {
+        sub.cleanup()
+        sub.cleanup = null
+        sub.container = null
+      }
+    }
+  }, [])
 }
 
 /**
@@ -151,22 +254,6 @@ function useScrollProgressSubscription(
   const onProgressRef = useRef(onProgressProp)
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
 
-  // Track active standalone subscription so late `container={ref}` attachment
-  // cleanly binds without tearing down healthy subscriptions on unrelated renders.
-  const activeSubRef = useRef<{
-    container: ResolvedScrollContainer | null
-    enabled: boolean
-    rangeStart: number | undefined
-    rangeEnd: number | undefined
-    cleanup: (() => void) | null
-  }>({
-    container: null,
-    enabled: false,
-    rangeStart: undefined,
-    rangeEnd: undefined,
-    cleanup: null,
-  })
-
   useEffect(() => {
     onMetricsRef.current = onMetrics
     onProgressRef.current = onProgressProp
@@ -184,76 +271,25 @@ function useScrollProgressSubscription(
     })
   }, [ambient, useAmbient])
 
-  // Standalone subscription path (supports late ref attachment)
-  useEffect(() => {
-    if (useAmbient) {
-      if (activeSubRef.current.cleanup !== null) {
-        activeSubRef.current.cleanup()
-        activeSubRef.current.cleanup = null
-        activeSubRef.current.container = null
-      }
-      return
-    }
-
-    const resolved = enabled ? resolveCurrentContainer(container) : null
-    const sub = activeSubRef.current
-    if (
-      sub.cleanup !== null &&
-      sub.container === resolved &&
-      sub.enabled === enabled &&
-      sub.rangeStart === rangeStart &&
-      sub.rangeEnd === rangeEnd
-    ) {
-      return
-    }
-
-    if (sub.cleanup !== null) {
-      sub.cleanup()
-      sub.cleanup = null
-    }
-
-    sub.container = resolved
-    sub.enabled = enabled
-    sub.rangeStart = rangeStart
-    sub.rangeEnd = rangeEnd
-
-    if (!enabled || resolved === null) {
-      latestMetricsRef.current = ZERO_METRICS
-      onMetricsRef.current(ZERO_METRICS)
-      return
-    }
-
-    const range: ScrollRange | undefined =
-      rangeStart !== undefined || rangeEnd !== undefined
-        ? { start: rangeStart, end: rangeEnd }
-        : undefined
-
-    const handleFrame = (metrics: ScrollMetrics) => {
+  const handleStandaloneMetrics = useCallback(
+    (metrics: ScrollMetrics, notifyConsumer: boolean) => {
       latestMetricsRef.current = metrics
       onMetricsRef.current(metrics)
-      onProgressRef.current?.(metrics)
-    }
-
-    const initial = readScrollMetrics(resolved, range)
-    handleFrame(initial)
-    sub.cleanup = subscribeScrollProgress(handleFrame, {
-      container: resolved,
-      range,
-      immediate: false,
-    })
-  })
-
-  // Unmount cleanup for standalone subscription
-  useEffect(() => {
-    const sub = activeSubRef.current
-    return () => {
-      if (sub.cleanup !== null) {
-        sub.cleanup()
-        sub.cleanup = null
-        sub.container = null
+      if (notifyConsumer) {
+        onProgressRef.current?.(metrics)
       }
-    }
-  }, [])
+    },
+    [],
+  )
+
+  useStandaloneScrollProgress({
+    active: !useAmbient,
+    container,
+    rangeStart,
+    rangeEnd,
+    enabled,
+    onMetrics: handleStandaloneMetrics,
+  })
 
   return useCallback(
     () =>
@@ -262,6 +298,94 @@ function useScrollProgressSubscription(
         : latestMetricsRef.current,
     [ambient, useAmbient],
   )
+}
+
+interface UseScrollProgressTargetOptions {
+  readonly role: AriaRole | undefined
+  readonly defaultRole: AriaRole | undefined
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly config: ScrollProgressConfigProps
+  readonly applyVisual: (progress: number) => void
+  readonly onRootChange?: ((el: HTMLDivElement | null) => void) | undefined
+}
+
+/**
+ * Shared DOM progressbar synchronization hook for `ScrollProgressBar`,
+ * `ScrollProgressRing`, and `ScrollProgressSegments`. Centralizes ARIA
+ * progressbar attributes, deduplicated `aria-valuenow` writes, and pre-paint
+ * layout re-application when orientation, segment count, or role changes.
+ */
+function useScrollProgressTarget({
+  role,
+  defaultRole,
+  ariaLabel,
+  ariaLabelledBy,
+  config,
+  applyVisual,
+  onRootChange,
+}: UseScrollProgressTargetOptions) {
+  const effectiveRole = role ?? defaultRole
+  const isProgressbar = effectiveRole === "progressbar"
+  const resolvedAriaLabel =
+    ariaLabel ??
+    (isProgressbar && ariaLabelledBy === undefined
+      ? "Reading progress"
+      : undefined)
+
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const lastPercentRef = useRef<number>(-1)
+
+  const applyMetrics = useCallback(
+    (metrics: ScrollMetrics) => {
+      const progress = clampUnit(metrics.progress)
+      applyVisual(progress)
+      if (!isProgressbar) {
+        return
+      }
+      const percent = Math.round(progress * 100)
+      const rootEl = rootRef.current
+      if (rootEl !== null && lastPercentRef.current !== percent) {
+        lastPercentRef.current = percent
+        rootEl.setAttribute("aria-valuenow", String(percent))
+      }
+    },
+    [applyVisual, isProgressbar],
+  )
+
+  const getLatestMetrics = useScrollProgressSubscription(applyMetrics, config)
+
+  useIsomorphicLayoutEffect(() => {
+    onRootChange?.(rootRef.current)
+    lastPercentRef.current = -1
+    applyMetrics(getLatestMetrics())
+  }, [applyMetrics, getLatestMetrics, onRootChange])
+
+  const setRootElement = useCallback(
+    (el: HTMLDivElement | null) => {
+      rootRef.current = el
+      onRootChange?.(el)
+      if (el !== null) {
+        lastPercentRef.current = -1
+        applyMetrics(getLatestMetrics())
+      }
+    },
+    [applyMetrics, getLatestMetrics, onRootChange],
+  )
+
+  const progressbarProps = {
+    role: effectiveRole,
+    "aria-label": resolvedAriaLabel,
+    ...(isProgressbar
+      ? {
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-valuenow": 0,
+        }
+      : {}),
+  }
+
+  return { setRootElement, isProgressbar, progressbarProps }
 }
 
 /**
@@ -280,21 +404,9 @@ export function ScrollProgress({
   const [subscribers] = useState(() => new Set<MetricsSubscriber>())
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
   const onProgressRef = useRef(onProgress)
-  const rangeStart = range?.start
-  const rangeEnd = range?.end
 
-  const activeSubRef = useRef<{
-    container: ResolvedScrollContainer | null
-    enabled: boolean
-    rangeStart: number | undefined
-    rangeEnd: number | undefined
-    cleanup: (() => void) | null
-  }>({
-    container: null,
-    enabled: false,
-    rangeStart: undefined,
-    rangeEnd: undefined,
-    cleanup: null,
+  useEffect(() => {
+    onProgressRef.current = onProgress
   })
 
   const emitMetrics = useCallback(
@@ -312,64 +424,14 @@ export function ScrollProgress({
     [subscribers],
   )
 
-  useEffect(() => {
-    onProgressRef.current = onProgress
+  useStandaloneScrollProgress({
+    active: true,
+    container,
+    rangeStart: range?.start,
+    rangeEnd: range?.end,
+    enabled,
+    onMetrics: emitMetrics,
   })
-
-  // Sync subscription on config changes and late `container={ref}` attachment.
-  useEffect(() => {
-    const resolved = enabled ? resolveCurrentContainer(container) : null
-    const sub = activeSubRef.current
-    if (
-      sub.cleanup !== null &&
-      sub.container === resolved &&
-      sub.enabled === enabled &&
-      sub.rangeStart === rangeStart &&
-      sub.rangeEnd === rangeEnd
-    ) {
-      return
-    }
-
-    if (sub.cleanup !== null) {
-      sub.cleanup()
-      sub.cleanup = null
-    }
-
-    sub.container = resolved
-    sub.enabled = enabled
-    sub.rangeStart = rangeStart
-    sub.rangeEnd = rangeEnd
-
-    if (!enabled || resolved === null) {
-      emitMetrics(ZERO_METRICS, false)
-      return
-    }
-
-    const effectiveRange: ScrollRange | undefined =
-      rangeStart !== undefined || rangeEnd !== undefined
-        ? { start: rangeStart, end: rangeEnd }
-        : undefined
-
-    const initial = readScrollMetrics(resolved, effectiveRange)
-    emitMetrics(initial, true)
-    sub.cleanup = subscribeScrollProgress(
-      (metrics) => {
-        emitMetrics(metrics, true)
-      },
-      { container: resolved, range: effectiveRange, immediate: false },
-    )
-  })
-
-  useEffect(() => {
-    const sub = activeSubRef.current
-    return () => {
-      if (sub.cleanup !== null) {
-        sub.cleanup()
-        sub.cleanup = null
-        sub.container = null
-      }
-    }
-  }, [])
 
   const contextValue = useMemo<ScrollProgressContextValue>(
     () => ({
@@ -417,7 +479,7 @@ export interface ScrollProgressBarProps
     > {
   /** Edge Direction along which the linear bar anchors (`"top"`, `"bottom"`, `"left"`, `"right"`). Defaults to `"top"`. */
   readonly edge?: ScrollProgressEdge | undefined
-  /** Positioning mode (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
+  /** Flow positioning (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
   readonly position?: ScrollProgressPosition | undefined
   /** Track thickness scale (`"xs"`, `"sm"`, `"md"`). Defaults to `"sm"`. */
   readonly size?: ScrollProgressBarSize | undefined
@@ -441,45 +503,36 @@ const BAR_VERTICAL_SIZE_CLASSES: Readonly<
   md: "w-1.5",
 })
 
-function getBarTrackPlacementClasses(
+function getEdgeProgressPlacementClasses(
   edge: ScrollProgressEdge,
   position: ScrollProgressPosition,
-  size: ScrollProgressBarSize,
 ): string {
   const isVertical = edge === "left" || edge === "right"
-  const thickness = isVertical
-    ? BAR_VERTICAL_SIZE_CLASSES[size]
-    : BAR_HORIZONTAL_SIZE_CLASSES[size]
-
   if (position === "static") {
-    return isVertical
-      ? `relative h-full ${thickness}`
-      : `relative w-full ${thickness}`
+    return isVertical ? "relative h-full" : "relative w-full"
   }
-
   if (position === "fixed") {
     if (edge === "top") {
-      return `fixed inset-x-0 top-0 z-50 ${thickness}`
+      return "fixed inset-x-0 top-0 z-50"
     }
     if (edge === "bottom") {
-      return `fixed inset-x-0 bottom-0 z-50 ${thickness}`
+      return "fixed inset-x-0 bottom-0 z-50"
     }
     if (edge === "left") {
-      return `fixed inset-y-0 left-0 z-50 ${thickness}`
+      return "fixed inset-y-0 left-0 z-50"
     }
-    return `fixed inset-y-0 right-0 z-50 ${thickness}`
+    return "fixed inset-y-0 right-0 z-50"
   }
-
   if (edge === "top") {
-    return `sticky top-0 z-50 w-full ${thickness}`
+    return "sticky top-0 z-50 w-full"
   }
   if (edge === "bottom") {
-    return `sticky bottom-0 z-50 w-full ${thickness}`
+    return "sticky bottom-0 z-50 w-full"
   }
   if (edge === "left") {
-    return `sticky top-0 left-0 z-50 h-full max-h-dvh self-start ${thickness}`
+    return "sticky top-0 left-0 z-50 h-full max-h-dvh self-start"
   }
-  return `sticky top-0 right-0 z-50 h-full max-h-dvh self-start ${thickness}`
+  return "sticky top-0 right-0 z-50 h-full max-h-dvh self-start"
 }
 
 /**
@@ -507,68 +560,37 @@ export function ScrollProgressBar({
   const orientation = getEdgeOrientation(edge)
   const position = resolveDefaultPosition(edge, positionProp)
   const isVertical = orientation === "vertical"
-  const effectiveRole = role ?? "progressbar"
-  const isProgressbar = effectiveRole === "progressbar"
-  const resolvedAriaLabel =
-    ariaLabel ??
-    (isProgressbar && props["aria-labelledby"] === undefined
-      ? "Reading progress"
-      : undefined)
-
-  const trackRef = useRef<HTMLDivElement | null>(null)
   const indicatorRef = useRef<HTMLDivElement | null>(null)
-  const lastPercentRef = useRef<number>(-1)
 
-  const applyMetrics = useCallback(
-    (metrics: ScrollMetrics) => {
-      const progress = clampUnit(metrics.progress)
+  const applyVisual = useCallback(
+    (progress: number) => {
       const indicatorEl = indicatorRef.current
       if (indicatorEl !== null) {
         indicatorEl.style.scale = isVertical ? `1 ${progress}` : `${progress} 1`
       }
-      if (!isProgressbar) {
-        return
-      }
-      const percent = Math.round(progress * 100)
-      const trackEl = trackRef.current
-      if (trackEl !== null && lastPercentRef.current !== percent) {
-        lastPercentRef.current = percent
-        trackEl.setAttribute("aria-valuenow", String(percent))
-      }
     },
-    [isProgressbar, isVertical],
+    [isVertical],
   )
 
-  const getLatestMetrics = useScrollProgressSubscription(applyMetrics, {
-    container,
-    range,
-    enabled,
-    onProgress,
+  const { setRootElement, progressbarProps } = useScrollProgressTarget({
+    role,
+    defaultRole: "progressbar",
+    ariaLabel,
+    ariaLabelledBy: props["aria-labelledby"],
+    config: { container, range, enabled, onProgress },
+    applyVisual,
   })
 
-  // Re-apply latest metrics immediately when orientation or role changes.
-  useEffect(() => {
-    lastPercentRef.current = -1
-    applyMetrics(getLatestMetrics())
-  }, [applyMetrics, getLatestMetrics])
-
-  const setTrackElement = useCallback(
-    (el: HTMLDivElement | null) => {
-      trackRef.current = el
-      if (el !== null) {
-        lastPercentRef.current = -1
-        applyMetrics(getLatestMetrics())
-      }
-    },
-    [applyMetrics, getLatestMetrics],
-  )
+  const thicknessClass = isVertical
+    ? BAR_VERTICAL_SIZE_CLASSES[size]
+    : BAR_HORIZONTAL_SIZE_CLASSES[size]
 
   const state = useMemo<ScrollProgressBarState>(
     () => ({ edge, orientation, position, size }),
     [edge, orientation, position, size],
   )
 
-  const refs = ref !== undefined ? [setTrackElement, ref] : setTrackElement
+  const refs = ref !== undefined ? [setRootElement, ref] : setRootElement
 
   return useRender<ScrollProgressBarState, HTMLDivElement>({
     defaultTagName: "div",
@@ -578,18 +600,11 @@ export function ScrollProgressBar({
     stateAttributesMapping: SCROLL_PROGRESS_BAR_STATE_MAPPING,
     props: {
       "data-slot": "scroll-progress-bar",
-      role: effectiveRole,
-      "aria-label": resolvedAriaLabel,
-      ...(isProgressbar
-        ? {
-            "aria-valuemin": 0,
-            "aria-valuemax": 100,
-            "aria-valuenow": 0,
-          }
-        : {}),
+      ...progressbarProps,
       className: cn(
         "pointer-events-none overflow-hidden bg-muted/60 forced-colors:border forced-colors:border-transparent",
-        getBarTrackPlacementClasses(edge, position, size),
+        getEdgeProgressPlacementClasses(edge, position),
+        thicknessClass,
         className,
       ),
       ...props,
@@ -667,8 +682,9 @@ const RING_PLACEMENT_CLASSES: Readonly<
  * Circular SVG scroll progress ring filling clockwise from 12 o'clock via
  * normalized `pathLength={100}` `stroke-dashoffset` with zero React re-renders.
  * Composes centered children (such as `<ScrollProgressValue />` or an icon)
- * and supports `render={<button />}` for Back-to-Top actions without clobbering
- * native button semantics or accessible names.
+ * and supports interactive `render` props (such as `render={<button />}`,
+ * `render={<Button />}`, or function-form `render` with `onClick`) for
+ * Back-to-Top actions without clobbering native button semantics or names.
  */
 export function ScrollProgressRing({
   size = "md",
@@ -688,61 +704,29 @@ export function ScrollProgressRing({
   children,
   ...props
 }: ScrollProgressRingProps) {
-  const isInteractive = isInteractiveRenderElement(render) || role === "button"
-  const effectiveRole = role ?? (isInteractive ? undefined : "progressbar")
-  const isProgressbar = effectiveRole === "progressbar"
-  const resolvedAriaLabel =
-    ariaLabel ??
-    (isProgressbar && props["aria-labelledby"] === undefined
-      ? "Reading progress"
-      : undefined)
-
-  const rootRef = useRef<HTMLDivElement | null>(null)
+  const isInteractive = Boolean(
+    props.onClick !== undefined ||
+    role === "button" ||
+    isInteractiveRenderElement(render),
+  )
   const circleRef = useRef<SVGCircleElement | null>(null)
-  const lastPercentRef = useRef<number>(-1)
 
-  const applyMetrics = useCallback(
-    (metrics: ScrollMetrics) => {
-      const progress = clampUnit(metrics.progress)
-      const circleEl = circleRef.current
-      if (circleEl !== null) {
-        circleEl.style.strokeDashoffset = String(100 - progress * 100)
-      }
-      if (!isProgressbar) {
-        return
-      }
-      const percent = Math.round(progress * 100)
-      const rootEl = rootRef.current
-      if (rootEl !== null && lastPercentRef.current !== percent) {
-        lastPercentRef.current = percent
-        rootEl.setAttribute("aria-valuenow", String(percent))
-      }
-    },
-    [isProgressbar],
-  )
+  const applyVisual = useCallback((progress: number) => {
+    const circleEl = circleRef.current
+    if (circleEl !== null) {
+      circleEl.style.strokeDashoffset = String(100 - progress * 100)
+    }
+  }, [])
 
-  const getLatestMetrics = useScrollProgressSubscription(applyMetrics, {
-    container,
-    range,
-    enabled,
-    onProgress,
-  })
-
-  useEffect(() => {
-    lastPercentRef.current = -1
-    applyMetrics(getLatestMetrics())
-  }, [applyMetrics, getLatestMetrics])
-
-  const setRootElement = useCallback(
-    (el: HTMLDivElement | null) => {
-      rootRef.current = el
-      if (el !== null) {
-        lastPercentRef.current = -1
-        applyMetrics(getLatestMetrics())
-      }
-    },
-    [applyMetrics, getLatestMetrics],
-  )
+  const { setRootElement, isProgressbar, progressbarProps } =
+    useScrollProgressTarget({
+      role,
+      defaultRole: isInteractive ? undefined : "progressbar",
+      ariaLabel,
+      ariaLabelledBy: props["aria-labelledby"],
+      config: { container, range, enabled, onProgress },
+      applyVisual,
+    })
 
   const clampedStroke = Math.min(6, Math.max(1, strokeWidth))
   const radius = 20 - clampedStroke / 2
@@ -762,15 +746,7 @@ export function ScrollProgressRing({
     stateAttributesMapping: SCROLL_PROGRESS_RING_STATE_MAPPING,
     props: {
       "data-slot": "scroll-progress-ring",
-      role: effectiveRole,
-      "aria-label": resolvedAriaLabel,
-      ...(isProgressbar
-        ? {
-            "aria-valuemin": 0,
-            "aria-valuemax": 100,
-            "aria-valuenow": 0,
-          }
-        : {}),
+      ...progressbarProps,
       className: cn(
         "inline-flex shrink-0 items-center justify-center rounded-full bg-background/80 font-medium text-foreground shadow-sm backdrop-blur-md contrast-more:bg-background contrast-more:backdrop-blur-none forced-colors:backdrop-blur-none [@media(prefers-reduced-transparency:reduce)]:bg-background [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none",
         isInteractive
@@ -864,7 +840,7 @@ export interface ScrollProgressSegmentsProps
   readonly segments?: number | undefined
   /** Edge Direction along which the segmented bar anchors (`"top"`, `"bottom"`, `"left"`, `"right"`). Defaults to `"top"`. */
   readonly edge?: ScrollProgressEdge | undefined
-  /** Positioning mode (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
+  /** Flow positioning (`"sticky"` default on top/bottom, `"fixed"` default on left/right, or `"static"` inline). */
   readonly position?: ScrollProgressPosition | undefined
   /** Track thickness scale (`"xs"`, `"sm"`, `"md"`). Defaults to `"sm"`. */
   readonly size?: ScrollProgressBarSize | undefined
@@ -872,40 +848,6 @@ export interface ScrollProgressSegmentsProps
   readonly trackClassName?: string | undefined
   /** Optional class name applied to each segment's GPU-scaled fill indicator. */
   readonly indicatorClassName?: string | undefined
-}
-
-function getSegmentsPlacementClasses(
-  edge: ScrollProgressEdge,
-  position: ScrollProgressPosition,
-): string {
-  const isVertical = edge === "left" || edge === "right"
-  if (position === "static") {
-    return isVertical
-      ? "relative flex h-full flex-col gap-1"
-      : "relative flex w-full flex-row gap-1"
-  }
-  if (position === "fixed") {
-    if (edge === "top") {
-      return "fixed inset-x-0 top-0 z-50 flex flex-row gap-1 px-1"
-    }
-    if (edge === "bottom") {
-      return "fixed inset-x-0 bottom-0 z-50 flex flex-row gap-1 px-1"
-    }
-    if (edge === "left") {
-      return "fixed inset-y-0 left-0 z-50 flex flex-col gap-1 py-1"
-    }
-    return "fixed inset-y-0 right-0 z-50 flex flex-col gap-1 py-1"
-  }
-  if (edge === "top") {
-    return "sticky top-0 z-50 flex w-full flex-row gap-1"
-  }
-  if (edge === "bottom") {
-    return "sticky bottom-0 z-50 flex w-full flex-row gap-1"
-  }
-  if (edge === "left") {
-    return "sticky top-0 left-0 z-50 flex h-full max-h-dvh flex-col gap-1 self-start"
-  }
-  return "sticky top-0 right-0 z-50 flex h-full max-h-dvh flex-col gap-1 self-start"
 }
 
 /**
@@ -935,21 +877,10 @@ export function ScrollProgressSegments({
   const orientation = getEdgeOrientation(edge)
   const position = resolveDefaultPosition(edge, positionProp)
   const isVertical = orientation === "vertical"
-  const effectiveRole = role ?? "progressbar"
-  const isProgressbar = effectiveRole === "progressbar"
-  const resolvedAriaLabel =
-    ariaLabel ??
-    (isProgressbar && props["aria-labelledby"] === undefined
-      ? "Reading progress"
-      : undefined)
-
-  const rootRef = useRef<HTMLDivElement | null>(null)
   const segmentNodesRef = useRef<HTMLElement[]>([])
-  const lastPercentRef = useRef<number>(-1)
 
-  const applyMetrics = useCallback(
-    (metrics: ScrollMetrics) => {
-      const progress = clampUnit(metrics.progress)
+  const applyVisual = useCallback(
+    (progress: number) => {
       const scaled = progress * segmentCount
       const nodes = segmentNodesRef.current
       for (let i = 0; i < segmentCount; i += 1) {
@@ -959,25 +890,9 @@ export function ScrollProgressSegments({
           fillEl.style.scale = isVertical ? `1 ${slice}` : `${slice} 1`
         }
       }
-      if (!isProgressbar) {
-        return
-      }
-      const percent = Math.round(progress * 100)
-      const rootEl = rootRef.current
-      if (rootEl !== null && lastPercentRef.current !== percent) {
-        lastPercentRef.current = percent
-        rootEl.setAttribute("aria-valuenow", String(percent))
-      }
     },
-    [isProgressbar, isVertical, segmentCount],
+    [isVertical, segmentCount],
   )
-
-  const getLatestMetrics = useScrollProgressSubscription(applyMetrics, {
-    container,
-    range,
-    enabled,
-    onProgress,
-  })
 
   const refreshSegmentNodes = useCallback((root: HTMLDivElement | null) => {
     if (root === null) {
@@ -991,24 +906,15 @@ export function ScrollProgressSegments({
     )
   }, [])
 
-  // Sync cached segment DOM nodes & reapply when `segmentCount`, orientation, or role changes.
-  useEffect(() => {
-    refreshSegmentNodes(rootRef.current)
-    lastPercentRef.current = -1
-    applyMetrics(getLatestMetrics())
-  }, [applyMetrics, getLatestMetrics, refreshSegmentNodes])
-
-  const setRootElement = useCallback(
-    (el: HTMLDivElement | null) => {
-      rootRef.current = el
-      refreshSegmentNodes(el)
-      if (el !== null) {
-        lastPercentRef.current = -1
-        applyMetrics(getLatestMetrics())
-      }
-    },
-    [applyMetrics, getLatestMetrics, refreshSegmentNodes],
-  )
+  const { setRootElement, progressbarProps } = useScrollProgressTarget({
+    role,
+    defaultRole: "progressbar",
+    ariaLabel,
+    ariaLabelledBy: props["aria-labelledby"],
+    config: { container, range, enabled, onProgress },
+    applyVisual,
+    onRootChange: refreshSegmentNodes,
+  })
 
   const state = useMemo<ScrollProgressSegmentsState>(
     () => ({ edge, orientation, position, size, segments: segmentCount }),
@@ -1034,18 +940,12 @@ export function ScrollProgressSegments({
     stateAttributesMapping: SCROLL_PROGRESS_SEGMENTS_STATE_MAPPING,
     props: {
       "data-slot": "scroll-progress-segments",
-      role: effectiveRole,
-      "aria-label": resolvedAriaLabel,
-      ...(isProgressbar
-        ? {
-            "aria-valuemin": 0,
-            "aria-valuemax": 100,
-            "aria-valuenow": 0,
-          }
-        : {}),
+      ...progressbarProps,
       className: cn(
-        "pointer-events-none",
-        getSegmentsPlacementClasses(edge, position),
+        "pointer-events-none flex gap-1",
+        isVertical ? "flex-col" : "flex-row",
+        position === "fixed" && (isVertical ? "py-1" : "px-1"),
+        getEdgeProgressPlacementClasses(edge, position),
         className,
       ),
       ...props,
@@ -1063,7 +963,7 @@ export function ScrollProgressSegments({
           <div
             data-slot="scroll-progress-segment-indicator"
             className={cn(
-              "size-full rounded-full bg-primary forced-colors:bg-[Highlight]",
+              "size-full bg-primary forced-colors:bg-[Highlight]",
               isVertical
                 ? "origin-top scale-y-0"
                 : "origin-left scale-x-0 rtl:origin-right",
@@ -1134,7 +1034,7 @@ export function ScrollProgressValue({
     onProgress,
   })
 
-  useEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     formatRef.current = format
     lastTextRef.current = ""
     applyMetrics(getLatestMetrics())

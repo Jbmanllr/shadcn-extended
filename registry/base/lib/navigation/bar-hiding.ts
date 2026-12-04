@@ -10,11 +10,16 @@ import {
 } from "react"
 import { flushSync } from "react-dom"
 
-export interface BarHidingElementRef {
+import {
+  getMediaQuerySnapshot,
+  subscribeMediaQuery,
+} from "@/lib/media-query-store"
+
+interface BarHidingElementRef {
   readonly current: HTMLElement | null
 }
 
-export interface UseBarHidingLifecycleOptions {
+interface UseBarHidingLifecycleOptions {
   /** Whether the bar surface is logically hidden (retracted, closed, or keyboard-hidden). */
   readonly hidden: boolean
   /** Ref to the inner animated element (`NavbarContent` or sibling `NavbarAccessory`) that receives `hidden`, `data-starting-style`, and `data-ending-style`. */
@@ -23,7 +28,7 @@ export interface UseBarHidingLifecycleOptions {
   readonly onTransitionComplete?: ((hidden: boolean) => void) | undefined
 }
 
-export interface BarHidingLifecycleState {
+interface BarHidingLifecycleState {
   /** Whether the element should carry the native HTML `hidden` attribute (`display: none`). */
   readonly domHidden: boolean
   /** Presence flag for `data-starting-style` on the first frame after removing `hidden`. */
@@ -37,7 +42,7 @@ interface InternalHidingState extends BarHidingLifecycleState {
   readonly entering: boolean
 }
 
-const useIsomorphicLayoutEffect =
+export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const FALLBACK_PADDING_MS = 80
@@ -104,30 +109,11 @@ export function parseTransformTransitionMs(
 const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
 
 function prefersReducedMotion(): boolean {
-  if (
-    typeof window === "undefined" ||
-    typeof window.matchMedia !== "function"
-  ) {
-    return false
-  }
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches
+  return getMediaQuerySnapshot(REDUCED_MOTION_QUERY, false)
 }
 
 function subscribeReducedMotion(onStoreChange: () => void): () => void {
-  if (
-    typeof window === "undefined" ||
-    typeof window.matchMedia !== "function"
-  ) {
-    return noop
-  }
-  const mql = window.matchMedia(REDUCED_MOTION_QUERY)
-  if (typeof mql.addEventListener === "function") {
-    mql.addEventListener("change", onStoreChange)
-    return () => {
-      mql.removeEventListener("change", onStoreChange)
-    }
-  }
-  return noop
+  return subscribeMediaQuery(REDUCED_MOTION_QUERY, onStoreChange)
 }
 
 function getReducedMotionServerSnapshot(): boolean {

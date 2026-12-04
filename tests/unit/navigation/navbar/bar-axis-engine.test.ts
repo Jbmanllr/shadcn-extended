@@ -702,4 +702,72 @@ describe("bar-axis-engine presets, 4-edge derivation, and compile-time narrowing
       }),
     ).toBe("calc(var(--spacing) * 14 + env(safe-area-inset-top, 0px))")
   })
+
+  it("avoids cache key collisions when landmark or threshold names contain delimiter characters", () => {
+    const first = compileBarTable({
+      fill: {
+        landmarks: {
+          a: "glass",
+          b: "solid",
+        },
+      },
+    })
+    const second = compileBarTable({
+      fill: {
+        landmarks: {
+          "a:glass,b": "solid",
+        },
+      },
+    })
+
+    expect(first).not.toBe(second)
+    expect(
+      resolveBarVisualAxes(first.table.base, {
+        scrolled: false,
+        direction: "idle",
+        thresholds: {},
+        passedLandmarks: ["a"],
+      }).fill,
+    ).toBe("glass")
+    expect(
+      resolveBarVisualAxes(second.table.base, {
+        scrolled: false,
+        direction: "idle",
+        thresholds: {},
+        passedLandmarks: ["a"],
+      }).fill,
+    ).toBe("solid")
+  })
+
+  it("defaults safeArea edges to false when parentOffsets already occupies that edge unless explicitly configured", () => {
+    const parentOffsets = {
+      top: "0px",
+      bottom: "calc(var(--spacing) * 14 + env(safe-area-inset-bottom, 0px))",
+      left: "0px",
+      right: "0px",
+    } as const
+
+    expect(resolveBarSafeArea(undefined, true, parentOffsets)).toEqual({
+      top: true,
+      bottom: false,
+      left: true,
+      right: true,
+    })
+
+    // Explicit boolean or per-edge object overrides the parent-offset default
+    expect(resolveBarSafeArea(true, true, parentOffsets)).toEqual({
+      top: true,
+      bottom: true,
+      left: true,
+      right: true,
+    })
+    expect(
+      resolveBarSafeArea({ bottom: true, left: false }, true, parentOffsets),
+    ).toEqual({
+      top: true,
+      bottom: true,
+      left: false,
+      right: true,
+    })
+  })
 })

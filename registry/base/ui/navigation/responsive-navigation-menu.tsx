@@ -41,21 +41,20 @@ import {
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 import {
-  type NavigationRenderProp,
-  type NavigationDrilldownStrategy,
-  ResponsiveNavigationMenuStaticContext,
-  ResponsiveNavigationMenuStateContext,
-  NavigationItemDisabledContext,
   InNavigationContentContext,
-  useRequiredContext,
-  findTriggerLabelInChildren,
-  getAdaptedSurfaceEdge,
-  type ResponsiveNavigationMenuProps,
-  TopLevelNavigationMenuRoot,
+  NavigationItemDisabledContext,
   NestedNavigationMenuRoot,
-  type ResponsiveNavigationMenuItemProps,
-  type ResponsiveNavigationMenuTriggerProps,
+  ResponsiveNavigationMenuStateContext,
+  ResponsiveNavigationMenuStaticContext,
+  TopLevelNavigationMenuRoot,
+  useAdaptedSurfaceEdge,
+  useRequiredContext,
+  type NavigationDrilldownStrategy,
+  type NavigationRenderProp,
   type ResponsiveNavigationMenuContentProps,
+  type ResponsiveNavigationMenuItemProps,
+  type ResponsiveNavigationMenuProps,
+  type ResponsiveNavigationMenuTriggerProps,
 } from "@/components/ui/responsive-navigation-menu-core"
 
 const CHEVRON_RIGHT_ICON = (
@@ -70,44 +69,47 @@ const DRILLDOWN_CONTENT_CLASS =
 
 export {
   navigationMenuTriggerStyle,
-  type ResponsiveNavigationMenuSurface,
-  type NavigationPresentation,
-  type ResponsiveNavigationMenuChangeEventDetails,
-  type NavigationRenderProp,
-  type ResponsiveNavigationMenuRootState,
-  type NavigationRootRenderProp,
-  type ResponsiveNavigationMenuDrawerProps,
-  type ResponsiveNavigationMenuSheetProps,
-  type ResponsiveNavigationMenuProps,
   ResponsiveNavigationMenu,
-  type ResponsiveNavigationMenuMobileTriggerProps,
-  ResponsiveNavigationMenuMobileTrigger,
-  type ResponsiveNavigationMenuPanelProps,
-  ResponsiveNavigationMenuPanel,
-  type ResponsiveNavigationMenuHeaderProps,
-  ResponsiveNavigationMenuHeader,
-  type ResponsiveNavigationMenuTitleProps,
-  ResponsiveNavigationMenuTitle,
-  type ResponsiveNavigationMenuDescriptionProps,
-  ResponsiveNavigationMenuDescription,
-  type ResponsiveNavigationMenuFooterProps,
-  ResponsiveNavigationMenuFooter,
-  type ResponsiveNavigationMenuListProps,
-  ResponsiveNavigationMenuList,
-  type ResponsiveNavigationMenuItemProps,
-  ResponsiveNavigationMenuItem,
-  type ResponsiveNavigationMenuTriggerProps,
-  ResponsiveNavigationMenuTrigger,
+  type NavigationPresentation,
+  type NavigationRenderProp,
+  type NavigationRootRenderProp,
+  type ResponsiveNavigationMenuChangeEventDetails,
   type ResponsiveNavigationMenuContentProps,
-  ResponsiveNavigationMenuContent,
-  type ResponsiveNavigationMenuLinkState,
-  type ResponsiveNavigationMenuLinkProps,
-  ResponsiveNavigationMenuLink,
-  type ResponsiveNavigationMenuIndicatorProps,
-  ResponsiveNavigationMenuIndicator,
-  type ResponsiveNavigationMenuPositionerProps,
-  ResponsiveNavigationMenuPositioner,
+  type ResponsiveNavigationMenuDrawerProps,
+  type ResponsiveNavigationMenuItemProps,
+  type ResponsiveNavigationMenuProps,
+  type ResponsiveNavigationMenuRootState,
+  type ResponsiveNavigationMenuSheetProps,
+  type ResponsiveNavigationMenuSurface,
+  type ResponsiveNavigationMenuTriggerProps,
 } from "@/components/ui/responsive-navigation-menu-core"
+
+export {
+  ResponsiveNavigationMenuContent,
+  ResponsiveNavigationMenuDescription,
+  ResponsiveNavigationMenuFooter,
+  ResponsiveNavigationMenuHeader,
+  ResponsiveNavigationMenuIndicator,
+  ResponsiveNavigationMenuItem,
+  ResponsiveNavigationMenuLink,
+  ResponsiveNavigationMenuList,
+  ResponsiveNavigationMenuMobileTrigger,
+  ResponsiveNavigationMenuPanel,
+  ResponsiveNavigationMenuPositioner,
+  ResponsiveNavigationMenuTitle,
+  ResponsiveNavigationMenuTrigger,
+  type ResponsiveNavigationMenuDescriptionProps,
+  type ResponsiveNavigationMenuFooterProps,
+  type ResponsiveNavigationMenuHeaderProps,
+  type ResponsiveNavigationMenuIndicatorProps,
+  type ResponsiveNavigationMenuLinkProps,
+  type ResponsiveNavigationMenuLinkState,
+  type ResponsiveNavigationMenuListProps,
+  type ResponsiveNavigationMenuMobileTriggerProps,
+  type ResponsiveNavigationMenuPanelProps,
+  type ResponsiveNavigationMenuPositionerProps,
+  type ResponsiveNavigationMenuTitleProps,
+} from "@/components/ui/responsive-navigation-menu-parts"
 
 const DRILLDOWN_TRIGGER_CLASS =
   "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50"
@@ -121,7 +123,6 @@ interface NavigationDrilldownItemStateValue {
   readonly isInPath: boolean
   readonly isActive: boolean
   readonly capturedTitle: string
-  readonly fallbackTitle: string
 }
 
 interface NavigationDrilldownItemActionsValue {
@@ -203,7 +204,7 @@ function NavigationDrilldownItem({
     "ResponsiveNavigationMenuItem",
   )
   const drilldown = useOptionalActionSheetDrilldown()
-  const { surface, edge } = getAdaptedSurfaceEdge(staticCtx.resolved)
+  const { surface, edge } = useAdaptedSurfaceEdge(staticCtx.resolved)
 
   const [capturedTitle, setCapturedTitle] = useState<string>("")
   const triggerElementRef = useRef<HTMLElement | null>(null)
@@ -211,8 +212,6 @@ function NavigationDrilldownItem({
     triggerElementRef.current = el
   }, [])
   const getTriggerElement = useCallback(() => triggerElementRef.current, [])
-
-  const fallbackTitle = findTriggerLabelInChildren(children)
 
   const isDrawerOpen =
     surface === "drawer" && stateCtx.open && stateCtx.value === itemId
@@ -262,13 +261,11 @@ function NavigationDrilldownItem({
       isInPath: isOpen,
       isActive: surface === "sheet" ? sheetIsActive : isDrawerOpen,
       capturedTitle,
-      fallbackTitle,
     }),
     [
       capturedTitle,
       disabled,
       edge,
-      fallbackTitle,
       isDrawerOpen,
       isOpen,
       itemId,
@@ -573,8 +570,6 @@ function NavigationDrilldownContent({
       resolvedTitle = itemState.capturedTitle
     } else if (stackEntry?.title && stackEntry.title.length > 0) {
       resolvedTitle = stackEntry.title
-    } else if (itemState.fallbackTitle.length > 0) {
-      resolvedTitle = itemState.fallbackTitle
     }
   }
 

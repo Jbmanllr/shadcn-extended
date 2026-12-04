@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react"
 
-import type { BarFocusGuardElementRef } from "@/hooks/use-bar-focus-guard"
+import {
+  isElementInsideBar,
+  type BarFocusGuardElementRef,
+} from "@/hooks/use-bar-focus-guard"
 import {
   isVirtualKeyboardEditableTarget,
   useVirtualKeyboard,
@@ -19,18 +22,12 @@ function resolveEditableFocusScope(
   if (!isVirtualKeyboardEditableTarget(candidate) || candidate === null) {
     return "none"
   }
-  if (navbarEl !== null && navbarEl.contains(candidate)) {
-    return "internal"
-  }
-  for (const accEl of accessoryEls) {
-    if (accEl.contains(candidate)) {
-      return "internal"
-    }
-  }
-  return "external"
+  return isElementInsideBar(candidate, navbarEl, accessoryEls)
+    ? "internal"
+    : "external"
 }
 
-export interface UseBarKeyboardBehaviorOptions {
+interface UseBarKeyboardBehaviorOptions {
   readonly keyboardBehavior: BarKeyboardBehavior
   readonly navbarElementRef: BarFocusGuardElementRef
   readonly accessoryElementsRef: { readonly current: ReadonlySet<HTMLElement> }

@@ -140,6 +140,15 @@ const PANEL_CLOSE_BUTTON_RENDER = (
   />
 )
 
+const PANEL_STATE_ATTRIBUTES_MAPPING = {
+  open() {
+    return null
+  },
+  transitionStatus() {
+    return null
+  },
+} as const
+
 const ResponsiveInspectorHasCloseButtonContext = createContext<boolean>(false)
 
 function isResponsiveInspectorSurface(
@@ -427,10 +436,6 @@ function ResponsiveInspectorPanelContent({
     open: isOpen,
     transitionStatus: undefined,
   }
-  const resolvedRender: useRender.RenderProp | undefined =
-    typeof render === "function"
-      ? (renderProps) => render(renderProps, panelState)
-      : render
 
   const resolvedId = contentIdProp ?? panelPropId ?? panelMeta.panelId
   const resolvedAriaLabelledBy =
@@ -484,9 +489,11 @@ function ResponsiveInspectorPanelContent({
     restHtmlProps,
   )
 
-  return useRender({
+  return useRender<ResponsiveInspectorContentState, HTMLElement>({
     defaultTagName: "aside",
-    render: resolvedRender,
+    render,
+    state: panelState,
+    stateAttributesMapping: PANEL_STATE_ATTRIBUTES_MAPPING,
     ref: combinedPanelRef,
     props: {
       "data-slot": "responsive-inspector-panel",

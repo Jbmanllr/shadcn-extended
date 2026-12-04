@@ -37,14 +37,14 @@ export interface ComputeKeyboardInsetOptions {
   readonly virtualKeyboardHeight?: number | undefined
 }
 
-export interface VirtualKeyboardSnapshot {
+interface VirtualKeyboardSnapshot {
   readonly keyboardOpen: boolean
 }
 
 export const SSR_VIRTUAL_KEYBOARD_SNAPSHOT: VirtualKeyboardSnapshot =
   Object.freeze({ keyboardOpen: false })
 
-export interface VirtualKeyboardDomTarget {
+interface VirtualKeyboardDomTarget {
   readonly style: {
     setProperty(name: string, value: string): void
     removeProperty(name: string): string
@@ -53,7 +53,7 @@ export interface VirtualKeyboardDomTarget {
   removeAttribute(name: string): void
 }
 
-export interface VirtualKeyboardSyncConfig {
+interface VirtualKeyboardSyncConfig {
   readonly enabled: boolean
   readonly target: VirtualKeyboardDomTarget | null
   readonly cssVarName: string
@@ -62,12 +62,12 @@ export interface VirtualKeyboardSyncConfig {
   readonly innerHeightReductionThreshold?: number | undefined
 }
 
-export interface VirtualKeyboardControllerOptions {
+interface VirtualKeyboardControllerOptions {
   readonly window?: Window | null | undefined
   readonly orientationSettleMs?: number | undefined
 }
 
-export interface VirtualKeyboardController {
+interface VirtualKeyboardController {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => boolean
   readonly getServerSnapshot: () => boolean

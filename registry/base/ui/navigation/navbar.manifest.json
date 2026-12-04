@@ -6,6 +6,7 @@
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/media-query-store",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/use-scroll-state",
     "Jbmanllr/shadcn-extended/bar-retraction-lock-context",

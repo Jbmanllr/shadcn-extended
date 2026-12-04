@@ -1,6 +1,6 @@
 import type { EdgeDirection } from "@/lib/responsive-config"
 
-export interface ScrollPaddingStyleTarget {
+interface ScrollPaddingStyleTarget {
   scrollPaddingTop: string
   scrollPaddingBottom: string
   scrollPaddingLeft: string

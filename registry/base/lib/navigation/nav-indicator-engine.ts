@@ -136,6 +136,14 @@ export const NAV_INDICATOR_TRIGGER_RESET_CLASS =
   "**:data-[slot=navigation-menu-trigger]:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:focus:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-popup-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:hover:bg-transparent **:data-[slot=navigation-menu-trigger]:data-open:focus:bg-transparent **:data-[slot=navigation-menu-link]:hover:bg-transparent **:data-[slot=navigation-menu-link]:focus:bg-transparent **:data-[slot=navigation-menu-link]:data-active:hover:bg-transparent **:data-[slot=navigation-menu-link]:data-active:focus:bg-transparent **:data-[slot=navbar-link]:hover:bg-transparent **:data-[slot=navbar-link]:focus:bg-transparent **:data-[slot=navbar-link]:data-active:hover:bg-transparent **:data-[slot=navbar-link]:data-active:focus:bg-transparent"
 
 /**
+ * Scoped resting active-link background reset applied when `activePolicy="rest"`
+ * so the sliding Nav Indicator provides the sole active highlight without
+ * stacking a second translucent background fill on top-level links.
+ */
+export const NAV_INDICATOR_REST_ACTIVE_RESET_CLASS =
+  "**:data-[slot=navbar-link]:data-active:bg-transparent **:data-[slot=navbar-link]:aria-[current]:bg-transparent **:data-[slot=navigation-menu-link]:data-active:bg-transparent **:data-[slot=navigation-menu-link]:aria-[current]:bg-transparent"
+
+/**
  * Measures an item's subpixel bounding box relative to `container`'s
  * padding-box (`clientLeft`/`clientTop` subtracted, `scrollLeft`/`scrollTop`
  * added). Returns `null` when the item has zero width or height.

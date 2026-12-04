@@ -8,7 +8,7 @@ import type {
 } from "@/lib/bar-axis-engine"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
-export interface BarBackdropOptions {
+interface BarBackdropOptions {
   readonly edge: EdgeDirection
   readonly chrome: BarChrome
   readonly fill: BarFill
@@ -18,7 +18,7 @@ export interface BarBackdropOptions {
   readonly radiusClass: string
 }
 
-export interface BarBackdropClasses {
+interface BarBackdropClasses {
   readonly backdropClassName: string
   readonly frameClassName: string
   readonly hasFrameDecoration: boolean
@@ -131,7 +131,7 @@ export function getBarBackdropClasses(
   })
 }
 
-export interface BarTrackLayoutOptions {
+interface BarTrackLayoutOptions {
   readonly edge: EdgeDirection
   readonly behavior: BarBehavior
   readonly flow: BarFlow

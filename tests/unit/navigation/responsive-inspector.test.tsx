@@ -213,6 +213,43 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
     expect(closedPanelHtml).not.toContain("aria-controls=")
     expect(closedPanelHtml).not.toContain("data-popup-open=")
     expect(closedPanelHtml).not.toContain("data-closed=")
+
+    // Function-form render on panel Content receives state { open, transitionStatus }
+    // and emits data-open / data-closed via useRender stateAttributesMapping
+    const fnRenderOpenHtml = renderToString(
+      <ResponsiveInspector defaultOpen>
+        <ResponsiveInspectorContent
+          render={(props, state) => (
+            <section
+              {...props}
+              data-render-open={String(state.open)}
+              data-render-transition={String(state.transitionStatus)}
+            />
+          )}
+        >
+          <ResponsiveInspectorTitle>Open Panel</ResponsiveInspectorTitle>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    expect(fnRenderOpenHtml).toContain('data-render-open="true"')
+    expect(fnRenderOpenHtml).toContain('data-render-transition="undefined"')
+    expect(fnRenderOpenHtml).toContain('data-open=""')
+    expect(fnRenderOpenHtml).not.toContain('data-closed=""')
+
+    const fnRenderClosedHtml = renderToString(
+      <ResponsiveInspector open={false} panelProps={{ keepMounted: true }}>
+        <ResponsiveInspectorContent
+          render={(props, state) => (
+            <section {...props} data-render-open={String(state.open)} />
+          )}
+        >
+          <ResponsiveInspectorTitle>Closed Panel</ResponsiveInspectorTitle>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    expect(fnRenderClosedHtml).toContain('data-render-open="false"')
+    expect(fnRenderClosedHtml).toContain('data-closed=""')
+    expect(fnRenderClosedHtml).not.toContain('data-open=""')
   })
 
   it("renders Drawer and Sheet Surfaces deterministically on SSR when responsive resolves to them", () => {

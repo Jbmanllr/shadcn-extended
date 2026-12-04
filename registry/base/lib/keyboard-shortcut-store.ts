@@ -313,9 +313,37 @@ function isContentEditableTarget(target: EventTarget | null): boolean {
   return false
 }
 
-function shouldIgnoreEditableTarget(
+const EDITABLE_ARIA_ROLES = new Set(["textbox", "combobox", "searchbox"])
+
+function isNativeOrAriaEditableElement(el: ElementLike): boolean {
+  const tag = typeof el.tagName === "string" ? el.tagName.toUpperCase() : ""
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+    return true
+  }
+  if (typeof el.getAttribute === "function") {
+    const role: unknown = el.getAttribute("role")
+    if (
+      typeof role === "string" &&
+      EDITABLE_ARIA_ROLES.has(role.toLowerCase())
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Returns whether `target` (or an ancestor) is an editable element under
+ * `policy`:
+ * - `"none"`: always `false`.
+ * - `"contenteditable"`: `true` inside an active `contenteditable` host.
+ * - `"all"` (default): `true` for `contenteditable`, native `<input>` /
+ *   `<textarea>` / `<select>`, and ARIA `textbox` / `combobox` / `searchbox`
+ *   widgets (or descendants inside them).
+ */
+export function isEditableEventTarget(
   target: EventTarget | null,
-  policy: IgnoreEditablePolicy,
+  policy: IgnoreEditablePolicy = "all",
 ): boolean {
   if (policy === "none" || target === null) {
     return false
@@ -323,10 +351,14 @@ function shouldIgnoreEditableTarget(
   if (isContentEditableTarget(target)) {
     return true
   }
-  if (policy === "all" && isElementLike(target)) {
-    const tag =
-      typeof target.tagName === "string" ? target.tagName.toUpperCase() : ""
-    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+  if (policy === "all") {
+    let current: unknown = target
+    while (isElementLike(current)) {
+      if (isNativeOrAriaEditableElement(current)) {
+        return true
+      }
+      current = current.parentElement
+    }
   }
   return false
 }
@@ -357,7 +389,7 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       if (event.repeat && !entry.allowRepeat) {
         continue
       }
-      if (shouldIgnoreEditableTarget(event.target, entry.ignoreEditable)) {
+      if (isEditableEventTarget(event.target, entry.ignoreEditable)) {
         continue
       }
       if (entry.preventDefault) {

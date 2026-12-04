@@ -6,7 +6,6 @@ import {
   use,
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,40 +14,34 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
-  type ReactNode,
   type Ref,
 } from "react"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import { Separator as SeparatorPrimitive } from "@base-ui/react/separator"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
   getNavbarOffsetTokenStyle,
-  NavbarContentScopeContext,
+  MINIMIZED_SLOT_HIDE_CLASSES,
   NavbarInsetScopeContext,
   NavbarLayoutScopeContext,
   NavbarMinimizedContext,
   useNavbarLayout,
-  useNavbarRuntime,
   useNavbarScroll,
   useOptionalNavbarDisclosure,
   useOptionalNavbarLayout,
   useOptionalNavbarRuntime,
   warnRedundantNavigationLabel,
+  type NavbarMinimizeBehavior,
 } from "@/components/ui/navbar-core"
-import {
-  getBarEdgeOffsetValue,
-  type BarBehavior,
-  type BarChrome,
-  type BarFlow,
-  type BarOrientation,
-  type BarRailMode,
+import type {
+  BarBehavior,
+  BarFlow,
+  BarOrientation,
+  BarRailMode,
 } from "@/lib/bar-axis-engine"
-import {
-  getBarBackdropClasses,
-  getNavbarSurfaceTransformClass,
-} from "@/lib/bar-backdrop"
-import { useBarHidingLifecycle } from "@/lib/bar-hiding"
+import { useIsomorphicLayoutEffect } from "@/lib/bar-hiding"
 import {
   useNavbarHandleSnapshot,
   type BarOpenInteractionModality,
@@ -59,6 +52,7 @@ import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
   NAV_INDICATOR_ELEMENT_CLASS,
   NAV_INDICATOR_PSEUDO_CLASS,
+  NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
   NAV_INDICATOR_TRIGGER_RESET_CLASS,
   useNavIndicator,
   type NavIndicatorActivePolicy,
@@ -67,25 +61,13 @@ import {
   type NavIndicatorStore,
 } from "@/hooks/use-nav-indicator"
 
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
 const EMPTY_STATE: Readonly<Record<string, never>> = Object.freeze({})
 const MAX_WARNED_LINK_ENTRIES = 64
 const warnedUnnamedLinks = new Set<string>()
 
-export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
-
 const NAVBAR_MINIMIZABLE_PART_STATE_MAPPING = {
   minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
 }
-
-// Chrome/Edge 129+ & Safari 26+ (@supports interpolate-size: allow-keywords) hide via
-// `display: none` while NavbarContent smoothly interpolates `w-full` <-> `w-fit`.
-// Firefox & older Safari (@supports not) collapse via pure-CSS 2B (`max-w-0 opacity-0 invisible`)
-// so hidden slots animate smoothly and stay removed from Tab order and the a11y tree.
-const MINIMIZED_SLOT_HIDE_CLASSES =
-  "data-[minimized]:hidden not-supports-[interpolate-size:allow-keywords]:max-w-96 not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility,padding,margin] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:flex not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:opacity-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible not-supports-[interpolate-size:allow-keywords]:data-[minimized]:overflow-hidden not-supports-[interpolate-size:allow-keywords]:data-[minimized]:pointer-events-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:m-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:p-0"
 
 interface NavbarNavContextValue {
   readonly indicatorEnabled: boolean
@@ -589,9 +571,6 @@ const NAVBAR_LIST_STATE_MAPPING = {
 
 export type NavbarListProps = useRender.ComponentProps<"ul", NavbarListState>
 
-const REST_ACTIVE_BG_RESET_CLASS =
-  "**:data-[slot=navbar-link]:data-[active]:bg-transparent"
-
 // Static complete Tailwind class literals (required for Tailwind v4 static scanner).
 // Uses `:is([data-active],[aria-current]:not([aria-current=false]))` and
 // `:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto])` so the
@@ -666,7 +645,7 @@ export function NavbarList({
         NAVBAR_LIST_MINIMIZED_ITEM_CLASSES,
         usePseudoIndicator && NAV_INDICATOR_PSEUDO_CLASS,
         resetTriggerBg && NAV_INDICATOR_TRIGGER_RESET_CLASS,
-        resetActiveBg && REST_ACTIVE_BG_RESET_CLASS,
+        resetActiveBg && NAV_INDICATOR_REST_ACTIVE_RESET_CLASS,
         className,
       ),
       ...props,
@@ -1153,335 +1132,6 @@ export function NavbarSeparator({
   )
 }
 
-export type NavbarAccessoryPlacement =
-  "trailing" | "leading" | "above" | "below"
-
-export type NavbarAccessoryState = {
-  readonly edge: EdgeDirection
-  readonly orientation: BarOrientation
-  readonly placement: NavbarAccessoryPlacement
-  readonly minimizeBehavior: NavbarMinimizeBehavior
-  readonly inContent: boolean
-  readonly railMode: BarRailMode | undefined
-  readonly minimized: boolean
-  readonly hidden: boolean
-}
-
-const NAVBAR_ACCESSORY_STATE_MAPPING = {
-  edge: (value: EdgeDirection) => ({ "data-edge": value }),
-  orientation: (value: BarOrientation) => ({ "data-orientation": value }),
-  placement: (value: NavbarAccessoryPlacement) => ({
-    "data-placement": value,
-  }),
-  minimizeBehavior: (value: NavbarMinimizeBehavior) => ({
-    "data-minimize-behavior": value,
-  }),
-  inContent: (value: boolean) => ({
-    "data-scope": value ? "content" : "sibling",
-  }),
-  railMode: (value: BarRailMode | undefined) =>
-    value !== undefined ? { "data-rail-mode": value } : null,
-  minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
-  hidden: (value: boolean) => (value ? { "data-hidden": "" } : null),
-}
-
-export interface NavbarAccessoryProps extends useRender.ComponentProps<
-  "div",
-  NavbarAccessoryState
-> {
-  /**
-   * Relative placement when `<NavbarAccessory>` is rendered as a sibling of
-   * `<NavbarContent>`. Defaults to `"trailing"`.
-   */
-  readonly placement?: NavbarAccessoryPlacement | undefined
-  /**
-   * Controls minimized behavior (`"auto"` collapses bottom `"above"` inline
-   * beside the pill and keeps `"trailing"`/`"leading"`, `"keep"` keeps
-   * `"above"` stacked, `"hide"` hides). Defaults to `"auto"`.
-   */
-  readonly minimizeBehavior?: NavbarMinimizeBehavior | undefined
-}
-
-function getSiblingAccessoryPlacementClass(
-  edge: EdgeDirection,
-  orientation: BarOrientation,
-  flow: BarFlow,
-  placement: NavbarAccessoryPlacement,
-  minimizeBehavior: NavbarMinimizeBehavior,
-): string {
-  const inlineVerticalRailOrderClass =
-    placement !== "below"
-      ? "group-[[data-orientation=vertical][data-flow=inline]]/navbar:order-first"
-      : ""
-
-  if (orientation === "vertical") {
-    if (flow === "inline") {
-      return placement === "below"
-        ? "w-full justify-center px-2 pt-1 pb-3"
-        : "order-first w-full justify-center px-2 pt-3 pb-1"
-    }
-    const lateralAlign =
-      edge === "left" ? "justify-self-start" : "justify-self-end"
-    if (placement === "above") {
-      return `row-start-1 col-start-2 mb-2 ${lateralAlign} ${inlineVerticalRailOrderClass}`.trim()
-    }
-    if (placement === "below") {
-      return `row-start-3 col-start-2 mt-2 ${lateralAlign}`
-    }
-    if (placement === "leading") {
-      return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
-    }
-    return `row-start-2 col-start-3 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
-  }
-
-  // Horizontal orientation (top / bottom)
-  if (placement === "leading") {
-    return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
-  }
-  if (placement === "trailing") {
-    return `row-start-2 col-start-4 ms-2 self-center ${inlineVerticalRailOrderClass}`.trim()
-  }
-  if (placement === "below") {
-    return "row-start-3 col-span-full mt-2"
-  }
-
-  // placement === "above"
-  const inlineCollapseClass =
-    edge === "bottom" && minimizeBehavior === "auto"
-      ? "data-[minimized]:row-start-2 data-[minimized]:col-start-3 data-[minimized]:col-end-4 data-[minimized]:mb-0 data-[minimized]:ms-2 data-[minimized]:w-auto data-[minimized]:self-center"
-      : ""
-
-  return `row-start-1 col-span-full mb-2 ${inlineCollapseClass} ${inlineVerticalRailOrderClass}`.trim()
-}
-
-type AccessoryTokenStyle = CSSProperties & {
-  [key: `--navbar-${string}`]: string
-}
-
-/**
- * Dual-scope 4-edge companion slot (`data-slot="navbar-accessory"`).
- *
- * Automatically distinguishes sibling-of-`<NavbarContent>` (`inContent === false`,
- * rendering its own double-layer backdrop, safe-area/retraction/`inert`/post-transition
- * `hidden`/virtual-keyboard handling, `>= 16px` input text sizing, bottom
- * `above -> inline` minimized grid collapse, and single-tree `bottom <-> left`
- * `order-first` repositioning) from inside-`<NavbarContent>` **Navigation Rail**
- * placement (`inContent === true`, rendering without a double backdrop and
- * exposing `data-rail-mode` and `state.railMode`).
- */
-export function NavbarAccessory({
-  placement = "trailing",
-  minimizeBehavior = "auto",
-  className,
-  style,
-  render,
-  ref,
-  children,
-  ...props
-}: NavbarAccessoryProps) {
-  const inContent = use(NavbarContentScopeContext)
-  const layout = useNavbarLayout()
-  const scroll = useNavbarScroll()
-  const runtime = useNavbarRuntime()
-  const { registerAccessoryElement } = runtime
-
-  const accessoryRef = useRef<HTMLDivElement | null>(null)
-  const setAccessoryElement = useCallback(
-    (el: HTMLDivElement | null) => {
-      accessoryRef.current = el
-      if (el === null || inContent) {
-        return
-      }
-      const unregister = registerAccessoryElement(el)
-      return () => {
-        unregister()
-        if (accessoryRef.current === el) {
-          accessoryRef.current = null
-        }
-      }
-    },
-    [inContent, registerAccessoryElement],
-  )
-
-  const siblingHidden = !inContent && scroll.hidden
-  const hiding = useBarHidingLifecycle({
-    hidden: siblingHidden,
-    elementRef: accessoryRef,
-  })
-
-  const state = useMemo<NavbarAccessoryState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      placement,
-      minimizeBehavior,
-      inContent,
-      railMode: layout.railMode,
-      minimized: scroll.minimized,
-      hidden: siblingHidden,
-    }),
-    [
-      inContent,
-      layout.edge,
-      layout.orientation,
-      layout.railMode,
-      minimizeBehavior,
-      placement,
-      scroll.minimized,
-      siblingHidden,
-    ],
-  )
-
-  const refs =
-    ref !== undefined ? [setAccessoryElement, ref] : setAccessoryElement
-
-  const mergedStyle = useMemo<AccessoryTokenStyle>(
-    () =>
-      inContent
-        ? ({ ...style } as AccessoryTokenStyle)
-        : {
-            "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
-            ...style,
-          },
-    [inContent, scroll.edgeOffset, style],
-  )
-
-  let accessoryClassName: string
-  let renderedChildren: ReactNode = children
-
-  if (inContent) {
-    accessoryClassName = cn(
-      "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-      "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
-      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
-      className,
-    )
-  } else {
-    const isInlineVerticalRail =
-      layout.orientation === "vertical" && layout.flow === "inline"
-    const isFullHorizontalBand =
-      layout.orientation === "horizontal" &&
-      scroll.chrome === "full" &&
-      !scroll.minimized &&
-      (placement === "above" || placement === "below")
-
-    const effectiveChrome: BarChrome =
-      (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
-        ? "full"
-        : "pill"
-
-    const radiusClass =
-      effectiveChrome === "pill"
-        ? "rounded-(--navbar-pill-radius)"
-        : "rounded-none"
-
-    const isOffscreen =
-      siblingHidden || hiding.startingStyle || hiding.endingStyle
-    const stackedCompanion =
-      (layout.edge === "bottom" && placement === "above") ||
-      (layout.edge === "top" && placement === "below")
-
-    const transformClass = getNavbarSurfaceTransformClass(
-      layout.edge,
-      layout.flow,
-      effectiveChrome,
-      layout.safeArea,
-      isOffscreen,
-      stackedCompanion,
-    )
-
-    const transitionClass =
-      layout.orientation === "horizontal"
-        ? "transition-[max-width,border-radius,height,transform] duration-300 ease-in-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
-        : "transition-[width,max-height,border-radius,transform] duration-300 ease-in-out motion-reduce:transition-none"
-
-    const horizontalPillBandMaxWidth =
-      layout.orientation === "horizontal" &&
-      effectiveChrome === "pill" &&
-      !scroll.minimized &&
-      (placement === "above" || placement === "below")
-        ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
-        : ""
-
-    const sizingClass = isInlineVerticalRail
-      ? layout.edge === "left" && layout.safeArea.left
-        ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
-        : layout.edge === "right" && layout.safeArea.right
-          ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
-          : ""
-      : isFullHorizontalBand
-        ? "w-full min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
-        : placement === "above" && layout.edge === "bottom" && !scroll.minimized
-          ? `w-full min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
-          : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
-
-    const backdrop = getBarBackdropClasses({
-      edge: layout.edge,
-      chrome: effectiveChrome,
-      fill: scroll.fill,
-      border: scroll.border,
-      shadow: scroll.shadow,
-      tierUsesGlass: runtime.tierUsesGlass,
-      radiusClass,
-    })
-
-    accessoryClassName = cn(
-      "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-      siblingHidden ? "pointer-events-none" : "pointer-events-auto",
-      getSiblingAccessoryPlacementClass(
-        layout.edge,
-        layout.orientation,
-        layout.flow,
-        placement,
-        minimizeBehavior,
-      ),
-      sizingClass,
-      radiusClass,
-      transformClass,
-      transitionClass,
-      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
-      className,
-    )
-
-    renderedChildren = (
-      <>
-        <div
-          data-slot="navbar-backdrop"
-          aria-hidden="true"
-          className={backdrop.backdropClassName}
-        />
-        {backdrop.hasFrameDecoration ? (
-          <div aria-hidden="true" className={backdrop.frameClassName} />
-        ) : null}
-        {children}
-      </>
-    )
-  }
-
-  return useRender<NavbarAccessoryState, HTMLDivElement>({
-    defaultTagName: "div",
-    render,
-    ref: refs,
-    state,
-    stateAttributesMapping: NAVBAR_ACCESSORY_STATE_MAPPING,
-    props: {
-      "data-slot": "navbar-accessory",
-      ...(!inContent
-        ? {
-            inert: siblingHidden ? true : undefined,
-            hidden: hiding.domHidden || undefined,
-            ...(hiding.startingStyle ? { "data-starting-style": "" } : {}),
-            ...(hiding.endingStyle ? { "data-ending-style": "" } : {}),
-          }
-        : {}),
-      className: accessoryClassName,
-      style: mergedStyle,
-      ...props,
-      children: renderedChildren,
-    },
-  })
-}
-
 export type NavbarTriggerState = {
   readonly open: boolean
   readonly toggleable: boolean
@@ -1492,51 +1142,8 @@ export type NavbarCloseState = {
   readonly toggleable: boolean
 }
 
-const NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING = {
-  open: (value: boolean): Record<string, string> =>
-    value ? { "data-open": "" } : { "data-closed": "" },
-  toggleable: (value: boolean): Record<string, string> | null =>
-    value ? { "data-toggleable": "" } : null,
-}
-
 const DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS =
   "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
-
-function resolveControlButtonType(
-  explicitType: "button" | "submit" | "reset" | undefined,
-  render: unknown,
-): "button" | "submit" | "reset" | undefined {
-  if (explicitType !== undefined) {
-    return explicitType
-  }
-  if (
-    render === undefined ||
-    (isValidElement(render) && render.type === "button")
-  ) {
-    return "button"
-  }
-  return undefined
-}
-
-function isNonNativeButtonRender(render: unknown): boolean {
-  if (render === undefined) {
-    return false
-  }
-  if (isValidElement(render)) {
-    return render.type !== "button" && render.type !== "a"
-  }
-  return false
-}
-
-function isNativeKeyboardActivableElement(element: Element): boolean {
-  if (element instanceof HTMLButtonElement) {
-    return true
-  }
-  if (element instanceof HTMLAnchorElement && element.hasAttribute("href")) {
-    return true
-  }
-  return false
-}
 
 export interface NavbarTriggerProps extends useRender.ComponentProps<
   "button",
@@ -1549,42 +1156,69 @@ export interface NavbarTriggerProps extends useRender.ComponentProps<
    * and executes safe no-op clicks when non-`toggleable` or unattached.
    */
   readonly handle?: NavbarHandle | undefined
+  /**
+   * Whether the rendered element is a native `<button>`. Defaults to `true`
+   * (automatically inferred as `false` for non-button intrinsic elements such
+   * as `render={<div />}`). Pass `false` when rendering a non-`<button>` via a
+   * function-form `render` prop or custom wrapper component.
+   */
+  readonly nativeButton?: boolean | undefined
 }
 
-interface NavbarTriggerViewProps extends Omit<NavbarTriggerProps, "handle"> {
+export interface NavbarCloseProps extends useRender.ComponentProps<
+  "button",
+  NavbarCloseState
+> {
+  /** Optional detached `NavbarHandle` overriding any ambient `<NavbarProvider>`. */
+  readonly handle?: NavbarHandle | undefined
+  /**
+   * Whether the rendered element is a native `<button>`. Defaults to `true`
+   * (automatically inferred as `false` for non-button intrinsic elements such
+   * as `render={<div />}`). Pass `false` when rendering a non-`<button>` via a
+   * function-form `render` prop or custom wrapper component.
+   */
+  readonly nativeButton?: boolean | undefined
+}
+
+interface NavbarDisclosureControlProps extends Omit<
+  NavbarTriggerProps,
+  "handle"
+> {
+  readonly kind: "trigger" | "close"
   readonly isDetached: boolean
   readonly isOpen: boolean
   readonly isToggleable: boolean
   readonly resolvedBarId: string | null
   readonly onActivate: (
-    triggerEl: HTMLElement | null,
+    controlEl: HTMLElement | null,
     nativeEvent: Event,
     modality: BarOpenInteractionModality,
   ) => void
 }
 
-function NavbarTriggerView({
+function NavbarDisclosureControl({
+  kind,
   isDetached,
   isOpen,
   isToggleable,
   resolvedBarId,
   onActivate,
+  nativeButton,
   type,
   disabled,
   "aria-expanded": ariaExpandedProp,
   "aria-controls": ariaControlsProp,
   className,
+  style,
   render,
   ref,
   onPointerDown,
   onKeyDown,
-  onKeyUp,
   onClick,
   ...props
-}: NavbarTriggerViewProps) {
+}: NavbarDisclosureControlProps) {
   const lastPointerTypeRef = useRef<"mouse" | "touch" | null>(null)
   const lastKeyboardTriggerRef = useRef(false)
-  const spaceKeyDownRef = useRef(false)
 
   const state = useMemo<NavbarTriggerState>(
     () => ({ open: isOpen, toggleable: isToggleable }),
@@ -1593,54 +1227,29 @@ function NavbarTriggerView({
 
   const handlePointerDown = useCallback(
     (event: PointerEvent<HTMLButtonElement>) => {
-      lastKeyboardTriggerRef.current = false
-      lastPointerTypeRef.current =
-        event.pointerType === "touch" ? "touch" : "mouse"
+      if (kind === "trigger") {
+        lastKeyboardTriggerRef.current = false
+        lastPointerTypeRef.current =
+          event.pointerType === "touch" ? "touch" : "mouse"
+      }
       onPointerDown?.(event)
     },
-    [onPointerDown],
+    [kind, onPointerDown],
   )
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent<HTMLButtonElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      if (event.key === "Enter" || event.key === " ") {
+      if (
+        kind === "trigger" &&
+        !disabled &&
+        (event.key === "Enter" || event.key === " ")
+      ) {
         lastKeyboardTriggerRef.current = true
         lastPointerTypeRef.current = null
-        if (!isNativeKeyboardActivableElement(event.currentTarget)) {
-          event.preventDefault()
-          if (event.key === " ") {
-            spaceKeyDownRef.current = true
-            return
-          }
-          lastKeyboardTriggerRef.current = false
-          onActivate(event.currentTarget, event.nativeEvent, "keyboard")
-        }
       }
+      onKeyDown?.(event)
     },
-    [disabled, onActivate, onKeyDown],
-  )
-
-  const handleKeyUp = useCallback(
-    (event: KeyboardEvent<HTMLButtonElement>) => {
-      onKeyUp?.(event)
-      if (event.key !== " " || !spaceKeyDownRef.current) {
-        return
-      }
-      spaceKeyDownRef.current = false
-      lastKeyboardTriggerRef.current = false
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      if (!isNativeKeyboardActivableElement(event.currentTarget)) {
-        event.preventDefault()
-        onActivate(event.currentTarget, event.nativeEvent, "keyboard")
-      }
-    },
-    [disabled, onActivate, onKeyUp],
+    [disabled, kind, onKeyDown],
   )
 
   const handleClick = useCallback(
@@ -1654,53 +1263,70 @@ function NavbarTriggerView({
         return
       }
       const modality: BarOpenInteractionModality =
-        wasKeyboard ||
-        (pointerType === null &&
-          event.nativeEvent.isTrusted &&
-          event.detail === 0)
-          ? "keyboard"
-          : pointerType === "touch"
-            ? "touch"
-            : "mouse"
+        kind === "trigger"
+          ? wasKeyboard ||
+            (pointerType === null &&
+              event.nativeEvent.isTrusted &&
+              event.detail === 0)
+            ? "keyboard"
+            : pointerType === "touch"
+              ? "touch"
+              : "mouse"
+          : "mouse"
       onActivate(event.currentTarget, event.nativeEvent, modality)
     },
-    [disabled, onActivate, onClick],
+    [disabled, kind, onActivate, onClick],
   )
 
-  const resolvedType = resolveControlButtonType(type, render)
-  const nonNativeButton = isNonNativeButtonRender(render)
+  if (!isDetached && !isToggleable) {
+    return null
+  }
 
-  return useRender<NavbarTriggerState, HTMLButtonElement, boolean>({
-    defaultTagName: "button",
-    render,
-    ref,
-    enabled: isDetached || isToggleable,
-    state,
-    stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
-    props: {
-      "data-slot": "navbar-trigger",
-      ...(resolvedType !== undefined ? { type: resolvedType } : {}),
-      ...(nonNativeButton
-        ? { role: "button", tabIndex: disabled ? undefined : 0 }
-        : {}),
-      disabled,
-      "aria-expanded": ariaExpandedProp ?? isOpen,
-      ...(ariaControlsProp !== undefined
-        ? { "aria-controls": ariaControlsProp }
-        : resolvedBarId !== null
-          ? { "aria-controls": resolvedBarId }
-          : {}),
-      className: cn(
-        render === undefined && DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS,
-        className,
-      ),
-      ...props,
-      onPointerDown: handlePointerDown,
-      onKeyDown: handleKeyDown,
-      onKeyUp: handleKeyUp,
-      onClick: handleClick,
-    },
-  })
+  const resolvedNativeButton =
+    nativeButton ??
+    !(
+      isValidElement(render) &&
+      typeof render.type === "string" &&
+      render.type !== "button"
+    )
+
+  const resolvedClassName = cn(
+    render === undefined && DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS,
+    className,
+  )
+  const resolvedRender: ButtonPrimitive.Props["render"] =
+    typeof render === "function"
+      ? (renderProps) => render(renderProps, state)
+      : render
+
+  const ariaExpanded =
+    kind === "trigger" ? (ariaExpandedProp ?? isOpen) : ariaExpandedProp
+  const ariaControls =
+    ariaControlsProp !== undefined
+      ? ariaControlsProp
+      : (resolvedBarId ?? undefined)
+
+  return (
+    <ButtonPrimitive
+      data-slot={kind === "trigger" ? "navbar-trigger" : "navbar-close"}
+      data-open={isOpen ? "" : undefined}
+      data-closed={!isOpen ? "" : undefined}
+      data-toggleable={isToggleable ? "" : undefined}
+      ref={ref}
+      disabled={disabled}
+      nativeButton={resolvedNativeButton}
+      render={resolvedRender}
+      className={resolvedClassName}
+      style={style}
+      {...(type !== undefined ? { type } : {})}
+      {...(ariaExpanded !== undefined ? { "aria-expanded": ariaExpanded } : {})}
+      {...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {})}
+      {...props}
+      onPointerDown={handlePointerDown}
+      onKeyDown={handleKeyDown}
+      onClick={handleClick}
+    />
+  )
 }
 
 function NavbarDetachedTrigger({
@@ -1719,7 +1345,8 @@ function NavbarDetachedTrigger({
     [handle],
   )
   return (
-    <NavbarTriggerView
+    <NavbarDisclosureControl
+      kind="trigger"
       isDetached
       isOpen={handleSnapshot.open}
       isToggleable={handleSnapshot.toggleable}
@@ -1745,15 +1372,14 @@ function NavbarAmbientTrigger(props: Omit<NavbarTriggerProps, "handle">) {
     )
   }
 
-  const { dispatchTriggerPress } = ambientRuntime
-
   return (
-    <NavbarTriggerView
+    <NavbarDisclosureControl
+      kind="trigger"
       isDetached={false}
       isOpen={ambientDisclosure.open}
       isToggleable={ambientDisclosure.toggleable}
       resolvedBarId={ambientLayout.barId}
-      onActivate={dispatchTriggerPress}
+      onActivate={ambientRuntime.dispatchTriggerPress}
       {...props}
     />
   )
@@ -1778,151 +1404,25 @@ export function NavbarTrigger({ handle, ...props }: NavbarTriggerProps) {
   return <NavbarAmbientTrigger {...props} />
 }
 
-export interface NavbarCloseProps extends useRender.ComponentProps<
-  "button",
-  NavbarCloseState
-> {
-  /** Optional detached `NavbarHandle` overriding any ambient `<NavbarProvider>`. */
-  readonly handle?: NavbarHandle | undefined
-}
-
-interface NavbarCloseViewProps extends Omit<NavbarCloseProps, "handle"> {
-  readonly isDetached: boolean
-  readonly isOpen: boolean
-  readonly isToggleable: boolean
-  readonly resolvedBarId: string | null
-  readonly onActivateClose: (nativeEvent: Event) => void
-}
-
-function NavbarCloseView({
-  isDetached,
-  isOpen,
-  isToggleable,
-  resolvedBarId,
-  onActivateClose,
-  type,
-  disabled,
-  "aria-expanded": ariaExpandedProp,
-  "aria-controls": ariaControlsProp,
-  className,
-  render,
-  ref,
-  onKeyDown,
-  onKeyUp,
-  onClick,
-  ...props
-}: NavbarCloseViewProps) {
-  const spaceKeyDownRef = useRef(false)
-  const state = useMemo<NavbarCloseState>(
-    () => ({ open: isOpen, toggleable: isToggleable }),
-    [isOpen, isToggleable],
-  )
-
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLButtonElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      if (
-        (event.key === "Enter" || event.key === " ") &&
-        !isNativeKeyboardActivableElement(event.currentTarget)
-      ) {
-        event.preventDefault()
-        if (event.key === " ") {
-          spaceKeyDownRef.current = true
-          return
-        }
-        onActivateClose(event.nativeEvent)
-      }
-    },
-    [disabled, onActivateClose, onKeyDown],
-  )
-
-  const handleKeyUp = useCallback(
-    (event: KeyboardEvent<HTMLButtonElement>) => {
-      onKeyUp?.(event)
-      if (event.key !== " " || !spaceKeyDownRef.current) {
-        return
-      }
-      spaceKeyDownRef.current = false
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      if (!isNativeKeyboardActivableElement(event.currentTarget)) {
-        event.preventDefault()
-        onActivateClose(event.nativeEvent)
-      }
-    },
-    [disabled, onActivateClose, onKeyUp],
-  )
-
-  const handleClick = useCallback(
-    (event: MouseEvent<HTMLButtonElement>) => {
-      onClick?.(event)
-      if (event.defaultPrevented || disabled) {
-        return
-      }
-      onActivateClose(event.nativeEvent)
-    },
-    [disabled, onActivateClose, onClick],
-  )
-
-  const resolvedType = resolveControlButtonType(type, render)
-  const nonNativeButton = isNonNativeButtonRender(render)
-
-  return useRender<NavbarCloseState, HTMLButtonElement, boolean>({
-    defaultTagName: "button",
-    render,
-    ref,
-    enabled: isDetached || isToggleable,
-    state,
-    stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
-    props: {
-      "data-slot": "navbar-close",
-      ...(resolvedType !== undefined ? { type: resolvedType } : {}),
-      ...(nonNativeButton
-        ? { role: "button", tabIndex: disabled ? undefined : 0 }
-        : {}),
-      disabled,
-      ...(ariaExpandedProp !== undefined
-        ? { "aria-expanded": ariaExpandedProp }
-        : {}),
-      ...(ariaControlsProp !== undefined
-        ? { "aria-controls": ariaControlsProp }
-        : resolvedBarId !== null
-          ? { "aria-controls": resolvedBarId }
-          : {}),
-      className: cn(
-        render === undefined && DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS,
-        className,
-      ),
-      ...props,
-      onKeyDown: handleKeyDown,
-      onKeyUp: handleKeyUp,
-      onClick: handleClick,
-    },
-  })
-}
-
 function NavbarDetachedClose({
   handle,
   ...props
 }: Omit<NavbarCloseProps, "handle"> & { readonly handle: NavbarHandle }) {
   const handleSnapshot = useNavbarHandleSnapshot(handle)
   const activate = useCallback(
-    (nativeEvent: Event) => {
+    (_el: HTMLElement | null, nativeEvent: Event) => {
       handle.dispatchClosePress(nativeEvent)
     },
     [handle],
   )
   return (
-    <NavbarCloseView
+    <NavbarDisclosureControl
+      kind="close"
       isDetached
       isOpen={handleSnapshot.open}
       isToggleable={handleSnapshot.toggleable}
       resolvedBarId={handleSnapshot.barId}
-      onActivateClose={activate}
+      onActivate={activate}
       {...props}
     />
   )
@@ -1944,14 +1444,21 @@ function NavbarAmbientClose(props: Omit<NavbarCloseProps, "handle">) {
   }
 
   const { dispatchClosePress } = ambientRuntime
+  const activate = useCallback(
+    (_el: HTMLElement | null, nativeEvent: Event) => {
+      dispatchClosePress(nativeEvent)
+    },
+    [dispatchClosePress],
+  )
 
   return (
-    <NavbarCloseView
+    <NavbarDisclosureControl
+      kind="close"
       isDetached={false}
       isOpen={ambientDisclosure.open}
       isToggleable={ambientDisclosure.toggleable}
       resolvedBarId={ambientLayout.barId}
-      onActivateClose={dispatchClosePress}
+      onActivate={activate}
       {...props}
     />
   )

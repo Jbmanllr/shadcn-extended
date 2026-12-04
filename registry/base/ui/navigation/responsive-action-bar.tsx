@@ -76,6 +76,7 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import type {
   Breakpoint,
   DefaultResponsiveInput,
+  DefaultResponsiveSurfaceEntry,
   EdgeDirection,
   ResponsiveInput,
   ResponsiveModalProp,
@@ -158,35 +159,25 @@ const OVERFLOW_TRIGGER_TOUCH_TARGET_CLASS =
  * Overflow `responsive` input whenever the Overflow resolves to `"drawer"`
  * without an explicit `edge`, preserving Base UI nested Drawer stacking.
  */
-function applyInheritedDrawerEdge<TBreakpoint extends string>(
+function applyInheritedDrawerEdge(
   responsive:
-    | ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
-    | undefined,
+    ResponsiveInput<ResponsiveActionBarOverflowSurface, string> | undefined,
   defaultResponsive: DefaultResponsiveInput<string>,
   outerSurface: ResponsiveActionBarSurface,
   outerEdge: EdgeDirection | undefined,
-):
-  ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint> | undefined {
+): ResponsiveInput<ResponsiveActionBarOverflowSurface, string> | undefined {
   if (outerSurface !== "drawer" || outerEdge === undefined) {
     return responsive
   }
   const source:
     | string
-    | Readonly<
+    | Partial<
         Record<
           string,
-          SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
+          | SurfaceEntry<ResponsiveActionBarOverflowSurface>
+          | DefaultResponsiveSurfaceEntry
         >
-      > =
-    responsive ??
-    (defaultResponsive as
-      | string
-      | Readonly<
-          Record<
-            string,
-            SurfaceEntry<ResponsiveActionBarOverflowSurface> | undefined
-          >
-        >)
+      > = responsive ?? defaultResponsive
 
   if (typeof source === "string") {
     if (source === "base") {
@@ -195,7 +186,7 @@ function applyInheritedDrawerEdge<TBreakpoint extends string>(
     return {
       base: { surface: "drawer", edge: outerEdge },
       [source]: "dropdown",
-    } as ResponsiveInput<ResponsiveActionBarOverflowSurface, TBreakpoint>
+    }
   }
 
   const nextMap: Record<
@@ -209,7 +200,9 @@ function applyInheritedDrawerEdge<TBreakpoint extends string>(
     if (entry === undefined) {
       continue
     }
-    if (
+    if (entry === "native") {
+      nextMap[tier] = "dropdown"
+    } else if (
       entry === "drawer" ||
       (typeof entry === "object" &&
         entry.surface === "drawer" &&
@@ -221,10 +214,7 @@ function applyInheritedDrawerEdge<TBreakpoint extends string>(
     }
   }
 
-  return nextMap as ResponsiveInput<
-    ResponsiveActionBarOverflowSurface,
-    TBreakpoint
-  >
+  return nextMap
 }
 
 const ResponsiveActionBarOverflowDisabledContext = createContext<
@@ -328,7 +318,7 @@ export function ResponsiveActionBarOverflow<
     ResponsiveActionBarOverflowSurface,
     ResponsiveActionBarOverflowChangeEventDetails,
     unknown,
-    TBreakpoint
+    string
   >({
     responsive: effectiveResponsive,
     nativeSurface: "dropdown",

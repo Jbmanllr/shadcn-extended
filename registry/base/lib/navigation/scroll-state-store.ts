@@ -147,7 +147,7 @@ export interface ScrollProgressSubscriptionOptions {
 
 export type ResolvedScrollContainer = Window | HTMLElement
 
-export interface ScrollStateController<
+interface ScrollStateController<
   TThresholds extends string = string,
   TLandmarks extends string = string,
 > {
@@ -301,13 +301,27 @@ function isScrollElementRef<T extends Element = HTMLElement>(
   )
 }
 
-function isWindowContainer(
-  container: ResolvedScrollContainer,
-): container is Window {
-  return typeof window !== "undefined" && container === window
+/**
+ * Returns `true` when `input` targets viewport (`window`) scrolling —
+ * including `undefined` (SSR-safe default) and `window` on the client.
+ * Acts as a `Window` type guard when given an already-resolved container.
+ */
+export function isWindowScrollContainer(
+  input: ResolvedScrollContainer,
+): input is Window
+export function isWindowScrollContainer(input: ScrollContainerInput): boolean
+export function isWindowScrollContainer(input: ScrollContainerInput): boolean {
+  return (
+    input === undefined || (typeof window !== "undefined" && input === window)
+  )
 }
 
-function resolveScrollContainer(
+/**
+ * Resolves a `ScrollContainerInput` (`undefined` -> `window`, `null` or
+ * unmounted ref -> `null`, direct element/ref -> `Window | HTMLElement`) on
+ * the client, returning `null` during SSR.
+ */
+export function resolveScrollContainer(
   input: ScrollContainerInput,
 ): ResolvedScrollContainer | null {
   if (!isClientEnvironment()) {
@@ -518,7 +532,7 @@ function readClampedPosition(container: ResolvedScrollContainer): {
   readonly y: number
   readonly maxScroll: number
 } {
-  if (isWindowContainer(container)) {
+  if (isWindowScrollContainer(container)) {
     const docEl =
       typeof document !== "undefined" ? document.documentElement : null
     const scrollHeight = docEl?.scrollHeight ?? 0
@@ -702,7 +716,7 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
       return
     }
     const cleanups: Array<() => void> = []
-    if (isWindowContainer(store.container)) {
+    if (isWindowScrollContainer(store.container)) {
       store.container.addEventListener("resize", store.handleScroll, {
         passive: true,
       })
@@ -720,7 +734,11 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
     } else if (typeof ResizeObserver === "function") {
       const ro = new ResizeObserver(store.handleScroll)
       ro.observe(store.container)
-      if (store.container.firstElementChild !== null) {
+      if (store.container.children !== undefined) {
+        for (const child of store.container.children) {
+          ro.observe(child)
+        }
+      } else if (store.container.firstElementChild !== null) {
         ro.observe(store.container.firstElementChild)
       }
       cleanups.push(() => ro.disconnect())
@@ -1281,14 +1299,7 @@ class ScrollStateControllerImpl<
     const resolvedContainer = enabled
       ? resolveScrollContainer(options.container)
       : null
-    const cssVarsEl =
-      options.cssVars === undefined
-        ? null
-        : options.cssVars.element === null
-          ? null
-          : "current" in options.cssVars.element
-            ? options.cssVars.element.current
-            : options.cssVars.element
+    const cssVarsEl = resolveElementInput(options.cssVars?.element)
 
     const prev = this.lastRawOptions
     if (
@@ -1640,7 +1651,7 @@ class ScrollStateControllerImpl<
     resolvedContainer: ResolvedScrollContainer,
     rawLandmarks: Readonly<Record<TLandmarks, ScrollLandmarkInput>> | undefined,
   ): void {
-    const ioRoot: Element | null = isWindowContainer(resolvedContainer)
+    const ioRoot: Element | null = isWindowScrollContainer(resolvedContainer)
       ? null
       : resolvedContainer
     const activeKeySet = new Set<string>(this.landmarkKeys)

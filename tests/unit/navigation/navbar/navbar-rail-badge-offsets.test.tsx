@@ -443,4 +443,57 @@ describe("Dual-Navbar offset merging, stacked same-edge offsetting, NavbarInset 
     expect(optOutHtml).toContain('data-edge="bottom"')
     expect(optOutHtml).not.toContain("syncDocumentScrollPadding")
   })
+
+  it("does not double-apply safe-area-inset-* on stacked same-edge NavbarProviders when safeArea is omitted", () => {
+    const stackedHtml = renderToString(
+      <NavbarProvider edge="bottom" chrome="full">
+        <Navbar data-testid="outer-bottom" aria-label="Outer bottom">
+          <NavbarContent data-testid="outer-bottom-content">
+            Outer
+          </NavbarContent>
+        </Navbar>
+        <NavbarProvider edge="bottom" chrome="full">
+          <NavbarLayout data-testid="inner-layout">
+            <Navbar data-testid="inner-bottom" aria-label="Inner bottom">
+              <NavbarContent data-testid="inner-bottom-content">
+                Inner
+              </NavbarContent>
+            </Navbar>
+            <NavbarInset>
+              <main>Stacked</main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      </NavbarProvider>,
+    )
+
+    const outerNavTag =
+      /<nav [^>]*data-testid="outer-bottom"[^>]*>/.exec(stackedHtml)?.[0] ?? ""
+    const innerNavTag =
+      /<nav [^>]*data-testid="inner-bottom"[^>]*>/.exec(stackedHtml)?.[0] ?? ""
+    const outerContentTag =
+      /<div [^>]*data-testid="outer-bottom-content"[^>]*>/.exec(
+        stackedHtml,
+      )?.[0] ?? ""
+    const innerContentTag =
+      /<div [^>]*data-testid="inner-bottom-content"[^>]*>/.exec(
+        stackedHtml,
+      )?.[0] ?? ""
+    const innerLayoutTag =
+      /<div [^>]*data-testid="inner-layout"[^>]*>/.exec(stackedHtml)?.[0] ?? ""
+
+    // Outer owns bottom safe-area inset; inner disables bottom safe-area by default
+    expect(outerNavTag).toContain(
+      "[--navbar-safe-area-bottom:env(safe-area-inset-bottom,0px)]",
+    )
+    expect(outerContentTag).toContain("pb-(--navbar-safe-area-bottom)")
+
+    expect(innerNavTag).toContain("[--navbar-safe-area-bottom:0px]")
+    expect(innerContentTag).not.toContain("pb-(--navbar-safe-area-bottom)")
+
+    // Combined --navbar-offset-bottom includes env(safe-area-inset-bottom, 0px) exactly once
+    const safeAreaMatches =
+      innerLayoutTag.match(/env\(safe-area-inset-bottom,\s*0px\)/g) ?? []
+    expect(safeAreaMatches).toHaveLength(1)
+  })
 })

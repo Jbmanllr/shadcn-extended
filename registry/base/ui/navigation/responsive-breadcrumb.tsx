@@ -74,6 +74,9 @@ const DEFAULT_ELLIPSIS_ICON = <BreadcrumbEllipsis />
 const DISABLED_BREADCRUMB_LINK_RENDER = (
   <span role="link" aria-disabled="true" />
 )
+const BUTTON_ONLY_BREADCRUMB_LINK_RENDER = (
+  <button type="button" className="cursor-pointer" />
+)
 
 const DEFAULT_BREADCRUMB_COLLAPSE: ResponsiveBreadcrumbCollapseInput =
   Object.freeze({
@@ -356,7 +359,7 @@ function renderVisibleSegment(
   if (isButtonOnlySegment) {
     return (
       <ResponsiveBreadcrumbLink
-        render={<button type="button" className="cursor-pointer" />}
+        render={BUTTON_ONLY_BREADCRUMB_LINK_RENDER}
         onClick={segment.onClick}
       >
         {segment.label}

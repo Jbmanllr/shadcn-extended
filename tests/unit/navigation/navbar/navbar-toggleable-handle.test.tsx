@@ -577,7 +577,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(focusCalls).toEqual([{ preventScroll: true }])
   })
 
-  it("emits type='button' on default and intrinsic <button> controls, omits type on function-form and non-button render props, and preserves explicit type", () => {
+  it("preserves Base UI ButtonPrimitive render parity across default, <button>, <Button>, intrinsic non-button, and function-form render props", () => {
     const receivedTriggerProps: Array<Record<string, unknown>> = []
     const receivedCloseProps: Array<Record<string, unknown>> = []
 
@@ -599,23 +599,43 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
                 Intrinsic trigger
               </NavbarTrigger>
               <NavbarTrigger
+                data-testid="wrapped-button-trigger"
+                render={<Button variant="outline" size="sm" />}
+              >
+                Wrapped button trigger
+              </NavbarTrigger>
+              <NavbarTrigger
+                data-testid="intrinsic-div-trigger"
+                render={<div />}
+              >
+                Intrinsic div trigger
+              </NavbarTrigger>
+              <NavbarTrigger
+                data-testid="intrinsic-anchor-trigger"
+                render={<a />}
+              >
+                Intrinsic anchor trigger
+              </NavbarTrigger>
+              <NavbarTrigger
                 data-testid="fn-div-trigger"
+                nativeButton={false}
                 render={(props) => {
                   receivedTriggerProps.push({
                     ...(props as Record<string, unknown>),
                   })
-                  return <div role="button" {...props} />
+                  return <div {...props} />
                 }}
               >
                 Function trigger
               </NavbarTrigger>
               <NavbarClose
                 data-testid="fn-div-close"
+                nativeButton={false}
                 render={(props) => {
                   receivedCloseProps.push({
                     ...(props as Record<string, unknown>),
                   })
-                  return <div role="button" {...props} />
+                  return <div {...props} />
                 }}
               >
                 Function close
@@ -646,9 +666,31 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       /<button [^>]*data-testid="intrinsic-btn-trigger"[^>]*>/.exec(html)?.[0]
     expect(intrinsicBtnTrigger).toContain('type="button"')
 
+    // Wrapped shadcn <Button /> stays a native button without redundant role="button"
+    const wrappedButtonTrigger =
+      /<button [^>]*data-testid="wrapped-button-trigger"[^>]*>/.exec(html)?.[0]
+    expect(wrappedButtonTrigger).toContain('type="button"')
+    expect(wrappedButtonTrigger).not.toContain('role="button"')
+
+    // Intrinsic non-button <div /> and non-link <a /> auto-infer nativeButton={false}
+    const intrinsicDivTrigger =
+      /<div [^>]*data-testid="intrinsic-div-trigger"[^>]*>/.exec(html)?.[0]
+    expect(intrinsicDivTrigger).toContain('role="button"')
+    expect(intrinsicDivTrigger).toContain('tabindex="0"')
+    expect(intrinsicDivTrigger).not.toContain("type=")
+
+    const intrinsicAnchorTrigger =
+      /<a [^>]*data-testid="intrinsic-anchor-trigger"[^>]*>/.exec(html)?.[0]
+    expect(intrinsicAnchorTrigger).toContain('role="button"')
+    expect(intrinsicAnchorTrigger).toContain('tabindex="0"')
+    expect(intrinsicAnchorTrigger).not.toContain("type=")
+
+    // Function-form non-button render with nativeButton={false} receives role="button", tabIndex=0, and no type
     const fnDivTrigger = /<div [^>]*data-testid="fn-div-trigger"[^>]*>/.exec(
       html,
     )?.[0]
+    expect(fnDivTrigger).toContain('role="button"')
+    expect(fnDivTrigger).toContain('tabindex="0"')
     expect(fnDivTrigger).not.toContain("type=")
     expect(receivedTriggerProps[0]?.["type"]).toBeUndefined()
     expect("type" in (receivedTriggerProps[0] ?? {})).toBe(false)
@@ -656,6 +698,8 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     const fnDivClose = /<div [^>]*data-testid="fn-div-close"[^>]*>/.exec(
       html,
     )?.[0]
+    expect(fnDivClose).toContain('role="button"')
+    expect(fnDivClose).toContain('tabindex="0"')
     expect(fnDivClose).not.toContain("type=")
     expect(receivedCloseProps[0]?.["type"]).toBeUndefined()
     expect("type" in (receivedCloseProps[0] ?? {})).toBe(false)

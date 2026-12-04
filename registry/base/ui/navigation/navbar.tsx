@@ -12,6 +12,7 @@ export {
   type NavbarDisclosureContextValue,
   type NavbarDomProps,
   type NavbarLayoutContextValue,
+  type NavbarMinimizeBehavior,
   type NavbarProps,
   type NavbarProviderProps,
   type NavbarScrollContextValue,
@@ -20,13 +21,16 @@ export {
 } from "@/components/ui/navbar-core"
 
 export {
+  NavbarAccessory,
   NavbarContent,
+  type NavbarAccessoryPlacement,
+  type NavbarAccessoryProps,
+  type NavbarAccessoryState,
   type NavbarContentProps,
   type NavbarContentState,
 } from "@/components/ui/navbar-content"
 
 export {
-  NavbarAccessory,
   NavbarActions,
   NavbarBadge,
   NavbarBrand,
@@ -41,9 +45,6 @@ export {
   NavbarNav,
   NavbarSeparator,
   NavbarTrigger,
-  type NavbarAccessoryPlacement,
-  type NavbarAccessoryProps,
-  type NavbarAccessoryState,
   type NavbarActionsProps,
   type NavbarActionsState,
   type NavbarBadgeProps,
@@ -66,7 +67,6 @@ export {
   type NavbarLinkState,
   type NavbarListProps,
   type NavbarListState,
-  type NavbarMinimizeBehavior,
   type NavbarNavProps,
   type NavbarNavState,
   type NavbarSeparatorProps,

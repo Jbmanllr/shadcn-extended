@@ -20,7 +20,6 @@ import {
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
   hasVerticalDrawerInTable,
-  isDevEnvironment,
   isVerticalEdge,
   resolveAndFocusTarget,
   resolveFinalFocusTarget,
@@ -38,12 +37,13 @@ import {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  OverlayModalMode,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+import {
+  warnDevOnce,
+  type Breakpoint,
+  type EdgeDirection,
+  type OverlayModalMode,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import type {
   ResponsiveOverlayHandle,
@@ -160,6 +160,7 @@ const DEFAULT_INSPECTOR_MODAL: Readonly<
 })
 
 const SNAP_POINT_UNIT_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)(px|rem)$/
+const warnedInvalidSnapPoints = new Set<string>()
 
 /**
  * Validates whether a single snap point value uses a unit supported by Base UI
@@ -341,21 +342,17 @@ export function ResponsiveInspector<
     [rawSnapPoints],
   )
   const effectiveSnapPoints = snapValidation.valid
-  const warnedInvalidSnapRef = useRef(false)
 
   useEffect(() => {
-    if (
-      !isDevEnvironment() ||
-      snapValidation.invalid.length === 0 ||
-      warnedInvalidSnapRef.current
-    ) {
+    if (snapValidation.invalid.length === 0) {
       return
     }
-    warnedInvalidSnapRef.current = true
     const formatted = snapValidation.invalid
       .map((entry) => JSON.stringify(entry))
       .join(", ")
-    console.warn(
+    warnDevOnce(
+      warnedInvalidSnapPoints,
+      formatted,
       `[shadcn-extended] ResponsiveInspector: Unsupported snapPoints unit(s) ${formatted}. Base UI Drawer accepts only finite positive numbers or "px"/"rem" strings (not "dvh" or "%").`,
     )
   }, [snapValidation.invalid])
@@ -613,6 +610,11 @@ export function ResponsiveInspector<
     [],
   )
 
+  const effectiveModal = useMemo(
+    () => resolveForcedNativeNonModal(modal, "panel"),
+    [modal],
+  )
+
   const controller = useResponsiveOverlayController<
     ResponsiveInspectorSurface,
     ResponsiveInspectorChangeEventDetails,
@@ -624,7 +626,7 @@ export function ResponsiveInspector<
     open,
     defaultOpen,
     onOpenChange: handleWrappedOpenChange,
-    modal: resolveForcedNativeNonModal(modal, "panel"),
+    modal: effectiveModal,
     defaultModal: DEFAULT_INSPECTOR_MODAL,
     handle,
     triggerId,

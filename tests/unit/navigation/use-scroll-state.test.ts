@@ -3,6 +3,8 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  isWindowScrollContainer,
+  resolveScrollContainer,
   useScrollState,
   type ScrollStateSnapshot,
 } from "@/hooks/use-scroll-state"
@@ -1554,5 +1556,48 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     controller.getSnapshot().retract()
     expect(controller.getSnapshot().retracted).toBe(false)
     expect(onChange).toHaveBeenCalledTimes(2)
+  })
+
+  it("observes all direct children of a multi-section custom scroll container for progress ResizeObserver updates and exports canonical container helpers", () => {
+    const { win } = createFakeWindow()
+    const observed: unknown[] = []
+    class FakeResizeObserver {
+      readonly callback: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) {
+        this.callback = cb
+      }
+      observe(target: Element) {
+        observed.push(target)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+
+    const childA = { id: "section-a" } as unknown as Element
+    const childB = { id: "section-b" } as unknown as Element
+    const containerEl = Object.assign(
+      createFakeScrollElement({ scrollHeight: 1600, clientHeight: 400 }),
+      {
+        firstElementChild: childA,
+        children: [childA, childB],
+      },
+    ) as unknown as HTMLElement
+
+    expect(isWindowScrollContainer(undefined)).toBe(true)
+    expect(isWindowScrollContainer(win as unknown as Window)).toBe(true)
+    expect(isWindowScrollContainer(containerEl)).toBe(false)
+    expect(resolveScrollContainer(undefined)).toBe(win)
+    expect(resolveScrollContainer(null)).toBeNull()
+    expect(resolveScrollContainer({ current: containerEl })).toBe(containerEl)
+    expect(resolveScrollContainer({ current: null })).toBeNull()
+
+    const unsubscribe = subscribeScrollProgress(vi.fn(), {
+      container: containerEl,
+    })
+    expect(observed).toContain(containerEl)
+    expect(observed).toContain(childA)
+    expect(observed).toContain(childB)
+    unsubscribe()
   })
 })

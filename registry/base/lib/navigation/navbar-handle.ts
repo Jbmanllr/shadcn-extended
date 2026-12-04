@@ -34,7 +34,7 @@ export interface NavbarHandleSnapshot {
   readonly attached: boolean
 }
 
-export interface NavbarHandleBridgeState {
+interface NavbarHandleBridgeState {
   readonly open: boolean
   readonly toggleable: boolean
   readonly barId: string

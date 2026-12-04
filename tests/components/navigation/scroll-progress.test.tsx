@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
+import { Button } from "@/components/ui/button"
 import {
   ScrollProgress,
   ScrollProgressBar,
@@ -245,5 +246,78 @@ describe("ScrollProgress browser behavior", () => {
         () => document.querySelector('[data-testid="late-value"]')?.textContent,
       )
       .toBe("20%")
+  })
+
+  it("supports clickable wrapped <Button /> and function-form render props on ScrollProgressRing without progressbar role or pointer-events-none", async () => {
+    await page.viewport(1024, 768)
+    let wrappedClicks = 0
+    let renderOnClickClicks = 0
+    let fnClicks = 0
+
+    await render(
+      <main className="flex gap-4 p-4">
+        <ScrollProgressRing
+          data-testid="wrapped-btn-ring"
+          render={<Button variant="outline" />}
+          onClick={() => {
+            wrappedClicks += 1
+          }}
+          aria-label="Scroll to top wrapped"
+        >
+          Top
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="render-onclick-btn-ring"
+          render={
+            <Button
+              variant="outline"
+              onClick={() => {
+                renderOnClickClicks += 1
+              }}
+            />
+          }
+          aria-label="Jump to top"
+        >
+          Jump
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="fn-btn-ring"
+          render={(props) => <button type="button" {...props} />}
+          onClick={() => {
+            fnClicks += 1
+          }}
+        >
+          Back up
+        </ScrollProgressRing>
+      </main>,
+    )
+    await waitTwoFrames()
+
+    const wrappedEl = document.querySelector<HTMLElement>(
+      '[data-testid="wrapped-btn-ring"]',
+    )!
+    const renderOnClickEl = document.querySelector<HTMLElement>(
+      '[data-testid="render-onclick-btn-ring"]',
+    )!
+    const fnEl = document.querySelector<HTMLElement>(
+      '[data-testid="fn-btn-ring"]',
+    )!
+
+    expect(wrappedEl.getAttribute("role")).toBeNull()
+    expect(getComputedStyle(wrappedEl).pointerEvents).toBe("auto")
+    expect(renderOnClickEl.getAttribute("role")).toBeNull()
+    expect(getComputedStyle(renderOnClickEl).pointerEvents).toBe("auto")
+    expect(fnEl.getAttribute("role")).toBeNull()
+    expect(getComputedStyle(fnEl).pointerEvents).toBe("auto")
+
+    await page.getByTestId("wrapped-btn-ring").click()
+    await page.getByTestId("render-onclick-btn-ring").click()
+    await page.getByTestId("fn-btn-ring").click()
+    expect(wrappedClicks).toBe(1)
+    expect(renderOnClickClicks).toBe(1)
+    expect(fnClicks).toBe(1)
+
+    const axeResult = await runAxe(document.body)
+    expect(axeResult.violations).toEqual([])
   })
 })
