@@ -892,12 +892,15 @@ describe("ResponsiveDateRangePicker", () => {
     )
     expect(findDayButton("15", 0)?.getAttribute("aria-label")).toBe("Day 15")
 
-    // Single bottom clearance under --drawer-keyboard-inset: 160px
+    // Single bottom clearance under --drawer-keyboard-inset: 160px owned by ResponsivePickerFrame
     const drawerPopup = document.querySelector<HTMLElement>(
       '[data-slot="drawer-popup"]',
     )!
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
+    )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
     )!
     const drawerFooter = document.querySelector<HTMLElement>(
       '[data-slot="selection-commit-footer"]',
@@ -909,8 +912,11 @@ describe("ResponsiveDateRangePicker", () => {
     await nextFrames(2)
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
     expect(
+      Number.parseFloat(getComputedStyle(drawerFrame).paddingBottom),
+    ).toBeCloseTo(160, 1)
+    expect(
       Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
-    ).toBeCloseTo(baseFooterPadding + 160, 1)
+    ).toBeCloseTo(baseFooterPadding, 1)
 
     // Modify staged draft and press Escape while consumer vetoes close:
     // Drawer stays open and dirty draft is neither discarded nor committed

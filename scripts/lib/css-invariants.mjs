@@ -70,6 +70,21 @@ const REQUIRED_PICKER_INSET_CSS_TOKEN =
 
 const FORBIDDEN_PICKER_INNER_PB_ZERO_RE = /(?:^|\s)((?:[^\s]*:)?pb-0)(?=$|\s)/g
 
+const PICKER_ZONE_CLASS_CONST_RE = /^PICKER_\w*CLASS$/
+const PICKER_FRAME_CLASS_CONST_RE = /^PICKER_FRAME(?:_|$)/
+const PICKER_ZONE_TAG_NAMES = new Set([
+  "ResponsivePickerHeader",
+  "ResponsivePickerScrollBody",
+  "ResponsivePickerFooter",
+  "SelectionCommitFooter",
+])
+const PICKER_FOOTER_OR_LIST_TAG_RE =
+  /^(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*(?:Footer|List)$/
+const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
+const PICKER_INSET_VALUE_RE =
+  /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
+const PICKER_FRAME_GROUP_PB_RE = /\/picker-frame:pb-(?:\[|\()/
+
 const ADR_0012_BAR_INDICATOR_MANIFESTS = [
   "registry/base/ui/navigation/navbar.manifest.json",
   "registry/base/hooks/use-nav-indicator.manifest.json",
@@ -1163,25 +1178,30 @@ function unwrapTypeExpressions(expr) {
   return current
 }
 
-function isStaticStylePropertyName(nameNode) {
+function getStaticPropertyName(nameNode) {
   if (ts.isIdentifier(nameNode)) {
-    return nameNode.text === "style"
+    return nameNode.text
   }
   if (
     ts.isStringLiteral(nameNode) ||
     ts.isNoSubstitutionTemplateLiteral(nameNode)
   ) {
-    return nameNode.text === "style"
+    return nameNode.text
   }
   if (ts.isComputedPropertyName(nameNode)) {
     const inner = unwrapTypeExpressions(nameNode.expression)
-    return (
-      (ts.isStringLiteral(inner) ||
-        ts.isNoSubstitutionTemplateLiteral(inner)) &&
-      inner.text === "style"
-    )
+    if (
+      ts.isStringLiteral(inner) ||
+      ts.isNoSubstitutionTemplateLiteral(inner)
+    ) {
+      return inner.text
+    }
   }
-  return false
+  return null
+}
+
+function isStaticStylePropertyName(nameNode) {
+  return getStaticPropertyName(nameNode) === "style"
 }
 
 function bindingPatternContainsIdentifier(bindingName, identifierName) {
@@ -1204,7 +1224,7 @@ function bindingPatternContainsIdentifier(bindingName, identifierName) {
   return false
 }
 
-function resolveMergePropsInitializersInScope(identifierName, fromNode) {
+function resolveLexicalInitializersInScope(identifierName, fromNode) {
   const results = []
   let scope = fromNode?.parent
   while (scope) {
@@ -1226,11 +1246,8 @@ function resolveMergePropsInitializersInScope(identifierName, fromNode) {
       for (const stmt of scope.statements) {
         if (ts.isVariableStatement(stmt)) {
           for (const decl of stmt.declarationList.declarations) {
-            if (
-              ts.isIdentifier(decl.name) &&
-              decl.name.text === identifierName
-            ) {
-              if (decl.initializer) {
+            if (bindingPatternContainsIdentifier(decl.name, identifierName)) {
+              if (ts.isIdentifier(decl.name) && decl.initializer) {
                 results.push(decl.initializer)
               } else {
                 return results
@@ -1311,10 +1328,7 @@ export function validateNoMergePropsUndefinedStyle(
     if (ts.isIdentifier(expr) && !seenIdentifiers.has(expr)) {
       const nextSeen = new Set(seenIdentifiers)
       nextSeen.add(expr)
-      for (const init of resolveMergePropsInitializersInScope(
-        expr.text,
-        expr,
-      )) {
+      for (const init of resolveLexicalInitializersInScope(expr.text, expr)) {
         inspectMergePropsExpr(init, nextSeen)
       }
     }
@@ -1336,7 +1350,7 @@ export function validateNoMergePropsUndefinedStyle(
             inspectMergePropsExpr(elem)
           }
         } else if (ts.isIdentifier(firstArg)) {
-          for (const init of resolveMergePropsInitializersInScope(
+          for (const init of resolveLexicalInitializersInScope(
             firstArg.text,
             firstArg,
           )) {
@@ -1354,5 +1368,304 @@ export function validateNoMergePropsUndefinedStyle(
   }
 
   visit(sourceFile)
+  return errors
+}
+
+function isInsetPaddingBottomToken(token, { requireVariant = false } = {}) {
+  const match = INSET_PADDING_BOTTOM_TOKEN_RE.exec(token)
+  if (!match) {
+    return false
+  }
+  if (requireVariant && !match[0].startsWith(":")) {
+    return false
+  }
+  const value = match[1] ?? match[2] ?? ""
+  return PICKER_INSET_VALUE_RE.test(value)
+}
+
+function collectLexicalClassTextNodes(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [{ text: expr.text, chunkNode: expr }]
+  }
+
+  if (ts.isTemplateExpression(expr)) {
+    const entries = [{ text: expr.head.text, chunkNode: expr.head }]
+    for (const span of expr.templateSpans) {
+      entries.push(...collectLexicalClassTextNodes(span.expression, visited))
+      entries.push({ text: span.literal.text, chunkNode: span.literal })
+    }
+    return entries
+  }
+
+  if (ts.isIdentifier(expr)) {
+    const initializers = resolveLexicalInitializersInScope(expr.text, expr)
+    if (initializers.length === 0) {
+      return []
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const entries = []
+    for (const init of initializers) {
+      entries.push(...collectLexicalClassTextNodes(init, nextVisited))
+    }
+    return entries
+  }
+
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectLexicalClassTextNodes(expr.whenTrue, visited),
+      ...collectLexicalClassTextNodes(expr.whenFalse, visited),
+    ]
+  }
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectLexicalClassTextNodes(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken ||
+      op === ts.SyntaxKind.PlusToken
+    ) {
+      return [
+        ...collectLexicalClassTextNodes(expr.left, visited),
+        ...collectLexicalClassTextNodes(expr.right, visited),
+      ]
+    }
+    return []
+  }
+
+  if (ts.isArrayLiteralExpression(expr)) {
+    const entries = []
+    for (const elem of expr.elements) {
+      entries.push(...collectLexicalClassTextNodes(elem, visited))
+    }
+    return entries
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const entries = []
+    for (const arg of expr.arguments) {
+      entries.push(...collectLexicalClassTextNodes(arg, visited))
+    }
+    return entries
+  }
+
+  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    if (!ts.isBlock(expr.body)) {
+      return collectLexicalClassTextNodes(expr.body, nextVisited)
+    }
+    const entries = []
+    for (const retExpr of collectReturnExpressions(expr.body)) {
+      entries.push(...collectLexicalClassTextNodes(retExpr, nextVisited))
+    }
+    return entries
+  }
+
+  if (ts.isObjectLiteralExpression(expr)) {
+    const entries = []
+    for (const prop of expr.properties) {
+      if (ts.isPropertyAssignment(prop)) {
+        const keyText = getStaticPropertyName(prop.name)
+        if (keyText !== null) {
+          entries.push({ text: keyText, chunkNode: prop.name })
+        }
+      }
+    }
+    return entries
+  }
+
+  return []
+}
+
+function collectSpreadObjects(rawExpr, visited = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+  if (ts.isObjectLiteralExpression(expr)) {
+    return [expr]
+  }
+  if (ts.isIdentifier(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const objs = []
+    for (const init of resolveLexicalInitializersInScope(expr.text, expr)) {
+      objs.push(...collectSpreadObjects(init, nextVisited))
+    }
+    return objs
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectSpreadObjects(expr.whenTrue, visited),
+      ...collectSpreadObjects(expr.whenFalse, visited),
+    ]
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectSpreadObjects(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [
+        ...collectSpreadObjects(expr.left, visited),
+        ...collectSpreadObjects(expr.right, visited),
+      ]
+    }
+  }
+  return []
+}
+
+export function validatePickerZoneNoInsetOverride(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/ui/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+  const reportedSiteTokens = new Set()
+  const reportedChunks = new Set()
+
+  function inspectClassExpr(
+    expr,
+    reportNode,
+    contextLabel,
+    { requireVariant = false } = {},
+  ) {
+    for (const { text, chunkNode } of collectLexicalClassTextNodes(expr)) {
+      for (const token of text.split(/\s+/)) {
+        if (
+          token.length === 0 ||
+          !isInsetPaddingBottomToken(token, { requireVariant })
+        ) {
+          continue
+        }
+        const siteKey = `${reportNode.pos}:${token}`
+        if (reportedSiteTokens.has(siteKey)) {
+          continue
+        }
+        reportedSiteTokens.add(siteKey)
+        reportedChunks.add(chunkNode)
+        const line = getLineNumber(sourceFile, reportNode)
+        errors.push(
+          `[picker-zone-no-inset-override] Forbidden bottom inset override "${token}" on ${contextLabel} in ${relPosix}:${line} — ResponsivePickerFrame owns bottom safe-area and --drawer-keyboard-inset padding via --picker-bottom-inset so inner zones retain design padding and cn() cascade precedence.`,
+        )
+      }
+    }
+  }
+
+  function visit(node) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      PICKER_ZONE_CLASS_CONST_RE.test(node.name.text) &&
+      node.initializer
+    ) {
+      const requireVariant = PICKER_FRAME_CLASS_CONST_RE.test(node.name.text)
+      inspectClassExpr(node.initializer, node, `constant ${node.name.text}`, {
+        requireVariant,
+      })
+    } else if (
+      ts.isJsxOpeningElement(node) ||
+      ts.isJsxSelfClosingElement(node)
+    ) {
+      const tagName = node.tagName.getText(sourceFile)
+      let isPickerFrame = tagName === "ResponsivePickerFrame"
+      let isPickerZone =
+        PICKER_ZONE_TAG_NAMES.has(tagName) ||
+        PICKER_FOOTER_OR_LIST_TAG_RE.test(tagName)
+      const classSources = []
+
+      for (const attr of node.attributes.properties) {
+        if (ts.isJsxAttribute(attr)) {
+          const attrName = attr.name.getText(sourceFile)
+          if (attrName === "data-picker-zone") {
+            isPickerZone = true
+          } else if (attrName === "data-responsive-picker-frame") {
+            isPickerFrame = true
+          } else if (attrName === "className" && attr.initializer) {
+            if (ts.isStringLiteral(attr.initializer)) {
+              classSources.push({ expr: attr.initializer, reportNode: attr })
+            } else if (
+              ts.isJsxExpression(attr.initializer) &&
+              attr.initializer.expression
+            ) {
+              classSources.push({
+                expr: attr.initializer.expression,
+                reportNode: attr,
+              })
+            }
+          }
+        } else if (ts.isJsxSpreadAttribute(attr)) {
+          for (const spreadObj of collectSpreadObjects(attr.expression)) {
+            for (const prop of spreadObj.properties) {
+              if (ts.isShorthandPropertyAssignment(prop)) {
+                if (prop.name.text === "className") {
+                  classSources.push({ expr: prop.name, reportNode: attr })
+                }
+              } else if (ts.isPropertyAssignment(prop)) {
+                const propName = getStaticPropertyName(prop.name)
+                if (propName === "data-picker-zone") {
+                  isPickerZone = true
+                } else if (propName === "data-responsive-picker-frame") {
+                  isPickerFrame = true
+                } else if (propName === "className") {
+                  classSources.push({
+                    expr: prop.initializer,
+                    reportNode: attr,
+                  })
+                }
+              }
+            }
+          }
+        }
+      }
+
+      if (isPickerZone || isPickerFrame) {
+        const requireVariant = isPickerFrame && !isPickerZone
+        const label = isPickerZone ? `picker zone <${tagName}>` : `<${tagName}>`
+        for (const { expr, reportNode } of classSources) {
+          inspectClassExpr(expr, reportNode, label, { requireVariant })
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    if (reportedChunks.has(chunk)) {
+      continue
+    }
+    for (const token of chunk.text.split(/\s+/)) {
+      if (
+        PICKER_FRAME_GROUP_PB_RE.test(token) &&
+        isInsetPaddingBottomToken(token, { requireVariant: true })
+      ) {
+        const line = getLineNumber(sourceFile, chunk)
+        errors.push(
+          `[picker-zone-no-inset-override] Forbidden picker-frame group inset override "${token}" in ${relPosix}:${line} — ResponsivePickerFrame owns bottom safe-area and --drawer-keyboard-inset padding via --picker-bottom-inset.`,
+        )
+      }
+    }
+  }
+
   return errors
 }

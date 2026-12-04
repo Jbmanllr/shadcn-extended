@@ -673,7 +673,7 @@ export function ResponsiveCommandList({
         "scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
         (meta.surface === "embedded" || meta.surface === "dialog") &&
           "max-h-72",
-        "[@media(any-hover:none)]:group-[[data-surface=sheet]:has([data-slot=responsive-command-footer])]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+        meta.surface === "drawer" && "p-1",
         className,
       )}
       {...props}
@@ -1006,7 +1006,6 @@ export function ResponsiveCommandFooter({
       className={cn(
         PICKER_FOOTER_CLASS,
         "flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",
-        "group-data-[surface=sheet]/picker-frame:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
         className,
       )}
       {...props}

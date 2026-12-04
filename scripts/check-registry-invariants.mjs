@@ -21,6 +21,7 @@ import {
   validateNoStaticJsxInspection,
   validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
@@ -55,6 +56,7 @@ export {
   validateNoStaticJsxInspection,
   validateNoTestId,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 }
@@ -849,6 +851,9 @@ function main() {
       )
       errors.push(
         ...validateSingleInsetPaddingOwner(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validatePickerZoneNoInsetOverride(content, relPath, parsedSource),
       )
       errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
       errors.push(...validateNoAsNever(content, relPath, parsedSource))

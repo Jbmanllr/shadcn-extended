@@ -155,7 +155,7 @@ body {
 }
 ```
 
-Whenever `ResponsiveCombobox` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** and mounts `ResponsivePickerFrame` with a pinned `16px` (`any-pointer-coarse:text-base`) Zone 1 header/search, scrollable Zone 2 list (`overscroll-contain`), and sticky Zone 3 footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`. On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
+Whenever `ResponsiveCombobox` resolves to a **Drawer**, it unconditionally wraps host `<DrawerContent>` in `<Drawer.VirtualKeyboardProvider>` across all four **Edge Directions** and mounts `ResponsivePickerFrame` (which owns CSS-gated bottom safe-area and `--drawer-keyboard-inset` clearance directly at the frame level) with a pinned `16px` (`any-pointer-coarse:text-base`) Zone 1 header/search, scrollable Zone 2 list (`overscroll-contain`), and sticky Zone 3 footer carrying design padding only. On **Sheet**, `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)`.
 
 ## Inherited Host Primitive Boundaries
 

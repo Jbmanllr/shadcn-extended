@@ -989,6 +989,9 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const drawerScrollBody = document.querySelector<HTMLElement>(
       '[data-slot="faceted-filter-viewport"]',
     )!
@@ -1004,8 +1007,11 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
     expect(
+      Number.parseFloat(getComputedStyle(drawerFrame).paddingBottom),
+    ).toBeCloseTo(160, 1)
+    expect(
       Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
-    ).toBeCloseTo(baseFooterPadding + 160, 1)
+    ).toBeCloseTo(baseFooterPadding, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerScrollBody).paddingBottom),
     ).toBeLessThan(20)
@@ -1034,7 +1040,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     expect(sheetAxe.violations).toEqual([])
     await stagedView.unmount()
 
-    // 3. Bottom Drawer without footer (immediate mode): scroll body owns the single --drawer-keyboard-inset clearance
+    // 3. Bottom Drawer without footer (immediate mode): frame owns --drawer-keyboard-inset while FacetedFilterList preserves Drawer p-2 (8px) design padding
     await page.viewport(390, 844)
     const immediateView = await render(
       <ResponsiveFacetedFilter
@@ -1079,15 +1085,23 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     const immDrawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const immDrawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const immScrollBody = document.querySelector<HTMLElement>(
       '[data-slot="faceted-filter-viewport"]',
+    )!
+    const immList = document.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-list"]',
     )!
 
     immDrawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
     await nextFrames(2)
 
     expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(immScrollBody).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immDrawerFrame).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immScrollBody).paddingBottom).toBe("0px")
+    expect(getComputedStyle(immList).paddingBottom).toBe("8px")
 
     await immediateView.unmount()
   })

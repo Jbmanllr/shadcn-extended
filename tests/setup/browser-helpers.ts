@@ -92,8 +92,40 @@ export async function resetEmulation(): Promise<void> {
   const session = cdp()
   await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 0, left: 0, bottom: 0, right: 0 },
+  })
   await session.send("Emulation.clearDeviceMetricsOverride")
   await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+export interface SafeAreaInsetsOverride {
+  readonly top?: number
+  readonly left?: number
+  readonly bottom?: number
+  readonly right?: number
+}
+
+/**
+ * Emulates CSS `env(safe-area-inset-*)` values on Chromium via CDP. Returns
+ * `false` on non-CDP engines (such as WebKit).
+ */
+export async function emulateSafeAreaInsets(
+  insets: SafeAreaInsetsOverride,
+): Promise<boolean> {
+  if (!supportsCdp()) {
+    return false
+  }
+  await cdp().send("Emulation.setSafeAreaInsetsOverride", {
+    insets: {
+      top: insets.top ?? 0,
+      left: insets.left ?? 0,
+      bottom: insets.bottom ?? 0,
+      right: insets.right ?? 0,
+    },
+  })
+  await nextFrames(2)
+  return true
 }
 
 /**

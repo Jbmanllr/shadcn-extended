@@ -924,6 +924,7 @@ export function ResponsiveComboboxList({
       data-responsive-overlay-body={isAdapted ? "" : undefined}
       className={cn(
         "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:flex-none data-empty:p-0",
+        staticState.surface === "drawer" && "p-2",
         staticState.surface === "combobox" && "max-h-72",
         isAdapted && PICKER_SCROLL_BODY_CLASS,
         className,

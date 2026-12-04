@@ -31,6 +31,7 @@ import {
   dispatchTouchTap,
   dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
+  emulateSafeAreaInsets,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -63,6 +64,7 @@ function PaletteHarness({
   defaultOpen,
   onSelect,
   includeLongList = false,
+  listClassName,
 }: {
   readonly shortcut?: ResponsiveCommandDialogProps["shortcut"]
   readonly responsive?: ResponsiveCommandDialogProps["responsive"]
@@ -71,6 +73,7 @@ function PaletteHarness({
   readonly defaultOpen?: boolean
   readonly onSelect?: (value: string) => void
   readonly includeLongList?: boolean
+  readonly listClassName?: string
 }) {
   const [open, setOpen] = useState(defaultOpen ?? false)
 
@@ -95,7 +98,10 @@ function PaletteHarness({
             placeholder="Type a command or search..."
           />
           <ResponsiveCommandBreadcrumb data-testid="palette-breadcrumb" />
-          <ResponsiveCommandList data-testid="palette-list">
+          <ResponsiveCommandList
+            data-testid="palette-list"
+            className={listClassName}
+          >
             <ResponsiveCommandPage>
               <ResponsiveCommandGroup heading="Actions">
                 <ResponsiveCommandItem
@@ -618,58 +624,49 @@ describe("ResponsiveCommandDialog", () => {
       getComputedStyle(page.getByTestId("palette-footer").element()).display,
     ).toBe("none")
 
-    // SPEC-7: when ResponsiveCommandFooter is mounted but hidden under touch-only Sheet
-    // (`any-hover: none`), Zone 2 list still carries and matches the bottom safe-area inset rule.
+    // SPEC-7 / #146: when ResponsiveCommandFooter is mounted but hidden under touch-only Sheet
+    // (`any-hover: none`), ResponsivePickerFrame owns bottom safe-area inset cleanly regardless of footer display.
+    await emulateSafeAreaInsets({ bottom: 34 })
+    const touchSheetFrameEl = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const touchSheetListEl = page
       .getByTestId("palette-list")
       .element() as HTMLElement
-    const hasMatchingSafeAreaRule = Array.from(document.styleSheets).some(
-      (sheet) => {
-        try {
-          const visit = (
-            rules: CSSRuleList,
-            inMatchingMedia: boolean,
-          ): boolean =>
-            Array.from(rules).some((rule) => {
-              if (rule instanceof CSSMediaRule) {
-                return (
-                  window.matchMedia(rule.conditionText).matches &&
-                  visit(
-                    rule.cssRules,
-                    inMatchingMedia || rule.conditionText.includes("any-hover"),
-                  )
-                )
-              }
-              if (rule instanceof CSSStyleRule) {
-                if (
-                  inMatchingMedia &&
-                  rule.style.paddingBottom.includes("safe-area-inset-bottom") &&
-                  touchSheetListEl.matches(rule.selectorText)
-                ) {
-                  return true
-                }
-                if (rule.cssRules.length > 0) {
-                  return visit(rule.cssRules, inMatchingMedia)
-                }
-                return false
-              }
-              if ("cssRules" in rule && rule.cssRules instanceof CSSRuleList) {
-                return visit(rule.cssRules, inMatchingMedia)
-              }
-              return false
-            })
-          return visit(sheet.cssRules, false)
-        } catch {
-          return false
-        }
-      },
-    )
-    expect(hasMatchingSafeAreaRule).toBe(true)
+    expect(
+      Number.parseFloat(getComputedStyle(touchSheetFrameEl).paddingBottom),
+    ).toBe(34)
+    expect(
+      Number.parseFloat(getComputedStyle(touchSheetListEl).paddingBottom),
+    ).toBe(0)
+    await emulateSafeAreaInsets({ bottom: 0 })
 
     await hoverView.unmount()
+
+    // Consumer className="p-4" on ResponsiveCommandList preserves 16px padding alongside 34px frame safe-area on touch Sheet with hidden footer
+    const paddedSheetView = await render(
+      <PaletteHarness defaultOpen listClassName="p-4" />,
+    )
+    await nextFrames(4)
+    await emulateSafeAreaInsets({ bottom: 34 })
+    expect(
+      Number.parseFloat(
+        getComputedStyle(
+          document.querySelector("[data-responsive-picker-frame]")!,
+        ).paddingBottom,
+      ),
+    ).toBe(34)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("palette-list").element())
+          .paddingBottom,
+      ),
+    ).toBe(16)
+    await emulateSafeAreaInsets({ bottom: 0 })
+    await paddedSheetView.unmount()
     await resetEmulation()
 
-    // 4. Drawer: Shortcut & Footer return null; Zone 2 scrolls with overscroll-contain + --drawer-keyboard-inset without blocking Drawer swipe!
+    // 4. Drawer: Shortcut & Footer return null; Zone 2 scrolls with overscroll-contain and frame owns --drawer-keyboard-inset without blocking Drawer swipe!
     await page.viewport(390, 700)
 
     const drawerView = await render(
@@ -696,20 +693,23 @@ describe("ResponsiveCommandDialog", () => {
     expect(listStyle.touchAction).toBe("auto")
     expect(listEl.scrollHeight).toBeGreaterThan(listEl.clientHeight)
 
-    // Verify single --drawer-keyboard-inset clearance on Zone 2 (zero double-padding on outer shell).
+    // Verify single --drawer-keyboard-inset clearance on ResponsivePickerFrame (zero double-padding on outer shell; list retains its p-1 Drawer design padding).
     drawerViewport.style.setProperty("--drawer-keyboard-inset", "180px")
     const dialogInnerEl = document.querySelector(
       '[data-slot="responsive-dialog-inner"]',
     ) as HTMLElement
+    const pickerFrameEl = document.querySelector(
+      "[data-responsive-picker-frame]",
+    ) as HTMLElement
     expect(dialogInnerEl).not.toBeNull()
+    expect(pickerFrameEl).not.toBeNull()
     expect(
       Number.parseFloat(getComputedStyle(dialogInnerEl).paddingBottom),
     ).toBe(0)
-    const listPaddingBottom = Number.parseFloat(
-      getComputedStyle(listEl).paddingBottom,
-    )
-    expect(listPaddingBottom).toBeGreaterThanOrEqual(180)
-    expect(listPaddingBottom).toBeLessThan(210)
+    expect(
+      Number.parseFloat(getComputedStyle(pickerFrameEl).paddingBottom),
+    ).toBeCloseTo(180, 1)
+    expect(Number.parseFloat(getComputedStyle(listEl).paddingBottom)).toBe(4)
     drawerViewport.style.removeProperty("--drawer-keyboard-inset")
 
     // Zone 2 scrolls cleanly.

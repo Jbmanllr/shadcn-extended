@@ -1107,6 +1107,9 @@ describe("ResponsiveDatePicker", () => {
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const drawerCalendarBody = document.querySelector<HTMLElement>(
       '[data-slot="date-picker-calendar"]',
     )!
@@ -1122,11 +1125,14 @@ describe("ResponsiveDatePicker", () => {
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
     expect(
+      Number.parseFloat(getComputedStyle(drawerFrame).paddingBottom),
+    ).toBeCloseTo(160, 1)
+    expect(
       Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
-    ).toBeCloseTo(baseFooterPadding + 160, 1)
+    ).toBeCloseTo(baseFooterPadding, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerCalendarBody).paddingBottom),
-    ).toBeLessThan(20)
+    ).toBeCloseTo(8, 1)
 
     // Verify react-day-picker v10 default Today/selected day labels in Chromium
     const dayButtons = Array.from(
@@ -1173,7 +1179,7 @@ describe("ResponsiveDatePicker", () => {
     expect(sheetAxe.violations).toEqual([])
     await stagedView.unmount()
 
-    // 3. Bottom Drawer without footer (immediate mode): calendar body owns the single --drawer-keyboard-inset clearance
+    // 3. Bottom Drawer without footer (immediate mode): frame owns --drawer-keyboard-inset while calendar body retains its px-2 py-2 (8px) design padding
     await page.viewport(390, 844)
     const immediateView = await render(
       <ResponsiveDatePicker
@@ -1209,6 +1215,9 @@ describe("ResponsiveDatePicker", () => {
     const immDrawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const immDrawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const immCalendarBody = document.querySelector<HTMLElement>(
       '[data-slot="date-picker-calendar"]',
     )!
@@ -1217,7 +1226,8 @@ describe("ResponsiveDatePicker", () => {
     await nextFrames(2)
 
     expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(immCalendarBody).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immDrawerFrame).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immCalendarBody).paddingBottom).toBe("8px")
 
     // Verify react-day-picker French locale day labels work unmodified
     const frButtons = Array.from(

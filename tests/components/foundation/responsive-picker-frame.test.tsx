@@ -21,6 +21,11 @@ import {
   useTouchSafeInitialFocus,
 } from "@/components/ui/responsive-picker-frame"
 import {
+  SelectionCommitFooter,
+  SelectionCommitProvider,
+  useSelectionCommit,
+} from "@/components/ui/selection-commit"
+import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -38,6 +43,7 @@ import {
   dispatchTouchTap,
   dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
+  emulateSafeAreaInsets,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -55,11 +61,15 @@ function DrawerPickerFrameHarness({
   showFooter = true,
   defaultOpen = false,
   keyboardInsetPx,
+  bodyClassName,
+  footerClassName,
 }: {
   readonly edge?: EdgeDirection
   readonly showFooter?: boolean
   readonly defaultOpen?: boolean
   readonly keyboardInsetPx?: number
+  readonly bodyClassName?: string
+  readonly footerClassName?: string
 }) {
   const [open, setOpen] = useState(defaultOpen)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -99,7 +109,11 @@ function DrawerPickerFrameHarness({
                 : undefined
             }
           >
-            <ResponsivePickerFrame surface="drawer" edge={edge}>
+            <ResponsivePickerFrame
+              surface="drawer"
+              edge={edge}
+              data-testid="drawer-picker-frame"
+            >
               <ResponsivePickerHeader>
                 <DrawerHeader>
                   <DrawerTitle>Choose an item</DrawerTitle>
@@ -119,7 +133,10 @@ function DrawerPickerFrameHarness({
                   />
                 </div>
               </ResponsivePickerHeader>
-              <ResponsivePickerScrollBody data-testid="picker-scroll-body">
+              <ResponsivePickerScrollBody
+                data-testid="picker-scroll-body"
+                className={bodyClassName}
+              >
                 <ul className="flex flex-col gap-1 px-4 py-2">
                   {ITEMS.map((label) => (
                     <li key={label}>
@@ -136,7 +153,10 @@ function DrawerPickerFrameHarness({
               {showFooter ? (
                 <ResponsivePickerFooter
                   data-testid="picker-footer"
-                  className="flex items-center justify-end gap-2 border-t border-border px-4 pt-2"
+                  className={
+                    footerClassName ??
+                    "flex items-center justify-end gap-2 border-t border-border px-4 pt-2"
+                  }
                 >
                   <Button
                     type="button"
@@ -160,10 +180,14 @@ function SheetPickerFrameHarness({
   edge = "right",
   showFooter = true,
   defaultOpen = true,
+  bodyClassName,
+  footerClassName,
 }: {
   readonly edge?: EdgeDirection
   readonly showFooter?: boolean
   readonly defaultOpen?: boolean
+  readonly bodyClassName?: string
+  readonly footerClassName?: string
 }) {
   return (
     <Sheet defaultOpen={defaultOpen}>
@@ -184,7 +208,10 @@ function SheetPickerFrameHarness({
               </SheetDescription>
             </SheetHeader>
           </ResponsivePickerHeader>
-          <ResponsivePickerScrollBody data-testid="sheet-scroll-body">
+          <ResponsivePickerScrollBody
+            data-testid="sheet-scroll-body"
+            className={bodyClassName}
+          >
             <ul className="flex flex-col gap-1 px-4 py-2">
               {ITEMS.map((label) => (
                 <li key={label}>
@@ -201,7 +228,10 @@ function SheetPickerFrameHarness({
           {showFooter ? (
             <ResponsivePickerFooter
               data-testid="sheet-footer"
-              className="flex items-center justify-end border-t border-border px-4 pt-2"
+              className={
+                footerClassName ??
+                "flex items-center justify-end border-t border-border px-4 pt-2"
+              }
             >
               <Button type="button">Apply</Button>
             </ResponsivePickerFooter>
@@ -209,6 +239,46 @@ function SheetPickerFrameHarness({
         </ResponsivePickerFrame>
       </SheetContent>
     </Sheet>
+  )
+}
+
+function SelectionCommitFooterFrameHarness({
+  keyboardInsetPx,
+}: {
+  readonly keyboardInsetPx: number
+}) {
+  const commit = useSelectionCommit<string[]>({
+    defaultValue: ["a"],
+    emptyValue: [],
+    surface: "drawer",
+    edge: "bottom",
+    commitMode: "staged",
+  })
+
+  return (
+    <div
+      style={
+        {
+          "--drawer-keyboard-inset": `${keyboardInsetPx}px`,
+        } as React.CSSProperties
+      }
+    >
+      <SelectionCommitProvider value={commit}>
+        <ResponsivePickerFrame
+          surface="drawer"
+          edge="bottom"
+          data-testid="commit-picker-frame"
+        >
+          <ResponsivePickerScrollBody
+            data-testid="commit-scroll-body"
+            className="p-4"
+          >
+            <div>Item</div>
+          </ResponsivePickerScrollBody>
+          <SelectionCommitFooter data-testid="commit-footer" className="p-4" />
+        </ResponsivePickerFrame>
+      </SelectionCommitProvider>
+    </div>
   )
 }
 
@@ -337,70 +407,248 @@ describe("responsive-picker-frame in real Chromium", () => {
     await view.unmount()
   })
 
-  it("clears --drawer-keyboard-inset on bottom Drawer Zone 3, falls back to Zone 2 via :has() without footer, and gates off on lateral Drawers", async () => {
+  it("owns bottom safe-area and keyboard inset on frame while preserving zone p-4, nested isolation, lateral safe-area, and hidden footers", async () => {
     await page.viewport(390, 844)
 
-    // 1. Bottom Drawer WITH Zone 3 footer -> footer clears keyboard inset; Zone 2 does NOT double-pad.
+    // 1. Bottom Drawer WITH footer + consumer p-4 + 220px keyboard inset -> frame owns 220px; body & footer retain 16px without double-padding.
     const withFooterView = await render(
       <DrawerPickerFrameHarness
         edge="bottom"
         showFooter
         defaultOpen
         keyboardInsetPx={220}
+        bodyClassName="p-4"
+        footerClassName="flex items-center justify-end gap-2 border-t border-border p-4"
       />,
     )
     await nextFrames(4)
+    const frameWithFooter = page
+      .getByTestId("drawer-picker-frame")
+      .element() as HTMLElement
     const footerEl = page.getByTestId("picker-footer").element() as HTMLElement
     const bodyWithFooter = page
       .getByTestId("picker-scroll-body")
       .element() as HTMLElement
 
     expect(
-      Number.parseFloat(getComputedStyle(footerEl).paddingBottom),
-    ).toBeGreaterThanOrEqual(220)
+      Number.parseFloat(getComputedStyle(frameWithFooter).paddingBottom),
+    ).toBe(220)
+    expect(Number.parseFloat(getComputedStyle(footerEl).paddingBottom)).toBe(16)
     expect(
       Number.parseFloat(getComputedStyle(bodyWithFooter).paddingBottom),
-    ).toBe(0)
+    ).toBe(16)
 
     const drawerAxe = await runAxe()
     expect(drawerAxe.violations).toEqual([])
     await withFooterView.unmount()
 
-    // 2. Bottom Drawer WITHOUT Zone 3 footer -> Zone 2 falls back via :has() to clear keyboard inset.
+    // 2. Bottom Drawer WITHOUT footer + 34px & 220px insets + consumer p-4 -> frame owns inset; scroll body retains full 16px p-4.
     const withoutFooterView = await render(
       <DrawerPickerFrameHarness
         edge="bottom"
+        showFooter={false}
+        defaultOpen
+        keyboardInsetPx={34}
+        bodyClassName="p-4"
+      />,
+    )
+    await nextFrames(4)
+    const frameWithoutFooter = page
+      .getByTestId("drawer-picker-frame")
+      .element() as HTMLElement
+    const bodyWithoutFooter = page
+      .getByTestId("picker-scroll-body")
+      .element() as HTMLElement
+    expect(
+      Number.parseFloat(getComputedStyle(frameWithoutFooter).paddingBottom),
+    ).toBe(34)
+    expect(
+      Number.parseFloat(getComputedStyle(bodyWithoutFooter).paddingBottom),
+    ).toBe(16)
+    await withoutFooterView.unmount()
+
+    // 3. Full-height lateral Drawers (right & left): keyboard inset is CSS-gated OFF (0px), while 34px safe-area-inset-bottom applies cleanly (and edge="top" stays 0px).
+    for (const lateralEdge of ["right", "left"] as const) {
+      const lateralView = await render(
+        <DrawerPickerFrameHarness
+          edge={lateralEdge}
+          showFooter
+          defaultOpen
+          keyboardInsetPx={220}
+          footerClassName="flex items-center justify-end gap-2 border-t border-border p-4"
+        />,
+      )
+      await nextFrames(4)
+      const lateralFrame = page
+        .getByTestId("drawer-picker-frame")
+        .element() as HTMLElement
+      const lateralFooter = page
+        .getByTestId("picker-footer")
+        .element() as HTMLElement
+      expect(
+        Number.parseFloat(getComputedStyle(lateralFrame).paddingBottom),
+      ).toBe(0)
+      expect(
+        Number.parseFloat(getComputedStyle(lateralFooter).paddingBottom),
+      ).toBe(16)
+
+      await emulateSafeAreaInsets({ bottom: 34 })
+      expect(
+        Number.parseFloat(getComputedStyle(lateralFrame).paddingBottom),
+      ).toBe(34)
+      expect(
+        Number.parseFloat(getComputedStyle(lateralFooter).paddingBottom),
+      ).toBe(16)
+      await emulateSafeAreaInsets({ bottom: 0 })
+      await lateralView.unmount()
+    }
+
+    const topDrawerView = await render(
+      <DrawerPickerFrameHarness
+        edge="top"
         showFooter={false}
         defaultOpen
         keyboardInsetPx={220}
       />,
     )
     await nextFrames(4)
-    const bodyWithoutFooter = page
-      .getByTestId("picker-scroll-body")
-      .element() as HTMLElement
+    await emulateSafeAreaInsets({ bottom: 34 })
     expect(
-      Number.parseFloat(getComputedStyle(bodyWithoutFooter).paddingBottom),
-    ).toBeGreaterThanOrEqual(220)
-    await withoutFooterView.unmount()
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("drawer-picker-frame").element())
+          .paddingBottom,
+      ),
+    ).toBe(0)
+    await emulateSafeAreaInsets({ bottom: 0 })
+    await topDrawerView.unmount()
 
-    // 3. Lateral Drawer (edge="right") -> keyboard inset clearance is CSS-gated OFF.
-    const lateralView = await render(
-      <DrawerPickerFrameHarness
+    // 4. Hidden footer (display: none) on Sheet with simulated 34px safe-area + consumer p-4 on body.
+    await emulateSafeAreaInsets({ bottom: 34 })
+    const hiddenFooterSheetView = await render(
+      <SheetPickerFrameHarness
         edge="right"
         showFooter
         defaultOpen
-        keyboardInsetPx={220}
+        bodyClassName="p-4"
+        footerClassName="hidden"
       />,
     )
     await nextFrames(4)
-    const lateralFooter = page
-      .getByTestId("picker-footer")
+    const sheetFrame = page
+      .getByTestId("sheet-picker-frame")
       .element() as HTMLElement
+    const sheetBody = page
+      .getByTestId("sheet-scroll-body")
+      .element() as HTMLElement
+    const sheetFooter = page
+      .getByTestId("sheet-footer")
+      .element() as HTMLElement
+    expect(getComputedStyle(sheetFooter).display).toBe("none")
+    expect(Number.parseFloat(getComputedStyle(sheetFrame).paddingBottom)).toBe(
+      34,
+    )
+    expect(Number.parseFloat(getComputedStyle(sheetBody).paddingBottom)).toBe(
+      16,
+    )
+    await hiddenFooterSheetView.unmount()
+
+    // 5. SelectionCommitFooter with consumer className="p-4" retains 16px while frame owns 220px.
+    const commitView = await render(
+      <SelectionCommitFooterFrameHarness keyboardInsetPx={220} />,
+    )
+    await nextFrames(2)
     expect(
-      Number.parseFloat(getComputedStyle(lateralFooter).paddingBottom),
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("commit-picker-frame").element())
+          .paddingBottom,
+      ),
+    ).toBe(220)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("commit-scroll-body").element())
+          .paddingBottom,
+      ),
+    ).toBe(16)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("commit-footer").element())
+          .paddingBottom,
+      ),
+    ).toBe(16)
+    await commitView.unmount()
+
+    // 6. Nested picker frame & zone isolation: outer frame owns 220px; inner native/drawer frames compute 0px (zero variable leakage / zero double padding).
+    const nestedView = await render(
+      <div
+        style={
+          {
+            "--drawer-keyboard-inset": "220px",
+          } as React.CSSProperties
+        }
+      >
+        <ResponsivePickerFrame
+          surface="drawer"
+          edge="bottom"
+          data-testid="outer-picker-frame"
+        >
+          <ResponsivePickerScrollBody
+            data-testid="outer-scroll-body"
+            className="p-4"
+          >
+            <ResponsivePickerFrame
+              surface="native"
+              data-testid="nested-native-frame"
+            >
+              <ResponsivePickerScrollBody
+                data-testid="nested-native-body"
+                className="p-4"
+              >
+                <div>Nested native</div>
+              </ResponsivePickerScrollBody>
+            </ResponsivePickerFrame>
+            <ResponsivePickerFrame
+              surface="drawer"
+              edge="bottom"
+              data-testid="nested-drawer-frame"
+            >
+              <ResponsivePickerScrollBody
+                data-testid="nested-drawer-body"
+                className="p-4"
+              >
+                <div>Nested drawer</div>
+              </ResponsivePickerScrollBody>
+            </ResponsivePickerFrame>
+          </ResponsivePickerScrollBody>
+        </ResponsivePickerFrame>
+      </div>,
+    )
+    await nextFrames(2)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("outer-picker-frame").element())
+          .paddingBottom,
+      ),
+    ).toBe(220)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("nested-native-frame").element())
+          .paddingBottom,
+      ),
     ).toBe(0)
-    await lateralView.unmount()
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("nested-drawer-frame").element())
+          .paddingBottom,
+      ),
+    ).toBe(0)
+    expect(
+      Number.parseFloat(
+        getComputedStyle(page.getByTestId("nested-drawer-body").element())
+          .paddingBottom,
+      ),
+    ).toBe(16)
+    await emulateSafeAreaInsets({ bottom: 0 })
+    await nestedView.unmount()
   })
 
   it("enforces max-h-dvh overflow-hidden and pinned 3-zone scrolling on Sheet with zero axe violations", async () => {

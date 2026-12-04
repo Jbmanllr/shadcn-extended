@@ -46,6 +46,12 @@ export declare function validateSingleInsetPaddingOwner(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
+export declare function validatePickerZoneNoInsetOverride(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
 export declare function validateNoDirectMatchMedia(
   source: string,
   relPath: string,
