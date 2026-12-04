@@ -34,7 +34,7 @@ jobs:
       reason: ${{ steps.classify.outputs.reason }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -119,15 +119,15 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -137,7 +137,7 @@ jobs:
 
       - name: Cache deslop-please binary
         id: cache-deslop
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.local/deslop-please
           key: deslop-please-${{ runner.os }}-${{ runner.arch }}-${{ env.DESLOP_PLEASE_REV }}
@@ -160,8 +160,8 @@ jobs:
       - name: Run T1 checks
         run: pnpm check:t1
 
-  t2:
-    name: T2 (browser, build & CLI install)
+  t2-browser:
+    name: T2 browser (Chromium)
     needs: [changes, t1]
     if: >-
       needs.changes.result == 'success' &&
@@ -171,15 +171,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -194,7 +194,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright Chromium browser
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
@@ -204,6 +204,33 @@ jobs:
 
       - name: Run browser tests
         run: pnpm test:browser
+
+  t2-build-cli:
+    name: T2 build & CLI install
+    needs: [changes, t1]
+    if: >-
+      needs.changes.result == 'success' &&
+      needs.t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Build registry artifacts
         run: pnpm registry:build
@@ -230,15 +257,15 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -253,7 +280,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright WebKit browser
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-webkit-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}
@@ -266,10 +293,11 @@ jobs:
 
   t3:
     name: T3 (multi-style CLI install)
-    needs: [changes, t2]
+    needs: [changes, t1]
     if: >-
       needs.changes.result == 'success' &&
-      needs.t2.result == 'success' &&
+      needs.t1.result == 'success' &&
+      needs.changes.outputs.docs_only != 'true' &&
       (
         github.event_name == 'push' ||
         github.event_name == 'workflow_dispatch' ||
@@ -279,15 +307,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: ${{ env.PNPM_VERSION }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -300,7 +328,7 @@ jobs:
 
   ci:
     name: ci
-    needs: [changes, t1, t2, browser-webkit, t3]
+    needs: [changes, t1, t2-browser, t2-build-cli, browser-webkit, t3]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -314,13 +342,31 @@ jobs:
           NAVIGATION_WEBKIT: ${{ needs.changes.outputs.navigation_webkit }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
-          T2_RESULT: ${{ needs.t2.result }}
+          T2_BROWSER_RESULT: ${{ needs.t2-browser.result }}
+          T2_BUILD_CLI_RESULT: ${{ needs.t2-build-cli.result }}
           WEBKIT_RESULT: ${{ needs.browser-webkit.result }}
           T3_RESULT: ${{ needs.t3.result }}
         run: |
           set -euo pipefail
 
           failed=0
+
+          check_job() {
+            local job_name="$1"
+            local required="$2"
+            local result="$3"
+            if [ "$required" = "true" ]; then
+              if [ "$result" != "success" ]; then
+                echo "::error::Job '${job_name}' was required but did not succeed (result=${result})"
+                failed=1
+              fi
+            else
+              if [ "$result" != "skipped" ] && [ "$result" != "success" ]; then
+                echo "::error::Job '${job_name}' failed unexpectedly (result=${result})"
+                failed=1
+              fi
+            fi
+          }
 
           if [ "$CHANGES_RESULT" != "success" ]; then
             echo "::error::Job 'changes' did not succeed (result=${CHANGES_RESULT})"
@@ -337,17 +383,8 @@ jobs:
             expect_t2="false"
           fi
 
-          if [ "$expect_t2" = "true" ]; then
-            if [ "$T2_RESULT" != "success" ]; then
-              echo "::error::Job 't2' was required but did not succeed (result=${T2_RESULT})"
-              failed=1
-            fi
-          else
-            if [ "$T2_RESULT" != "skipped" ] && [ "$T2_RESULT" != "success" ]; then
-              echo "::error::Job 't2' failed unexpectedly (result=${T2_RESULT})"
-              failed=1
-            fi
-          fi
+          check_job "t2-browser" "$expect_t2" "$T2_BROWSER_RESULT"
+          check_job "t2-build-cli" "$expect_t2" "$T2_BUILD_CLI_RESULT"
 
           expect_webkit="false"
           if [ "$expect_t2" = "true" ]; then
@@ -356,17 +393,7 @@ jobs:
             fi
           fi
 
-          if [ "$expect_webkit" = "true" ]; then
-            if [ "$WEBKIT_RESULT" != "success" ]; then
-              echo "::error::Job 'browser-webkit' was required but did not succeed (result=${WEBKIT_RESULT})"
-              failed=1
-            fi
-          else
-            if [ "$WEBKIT_RESULT" != "skipped" ] && [ "$WEBKIT_RESULT" != "success" ]; then
-              echo "::error::Job 'browser-webkit' failed unexpectedly (result=${WEBKIT_RESULT})"
-              failed=1
-            fi
-          fi
+          check_job "browser-webkit" "$expect_webkit" "$WEBKIT_RESULT"
 
           expect_t3="false"
           if [ "$expect_t2" = "true" ]; then
@@ -375,17 +402,7 @@ jobs:
             fi
           fi
 
-          if [ "$expect_t3" = "true" ]; then
-            if [ "$T3_RESULT" != "success" ]; then
-              echo "::error::Job 't3' was required but did not succeed (result=${T3_RESULT})"
-              failed=1
-            fi
-          else
-            if [ "$T3_RESULT" != "skipped" ] && [ "$T3_RESULT" != "success" ]; then
-              echo "::error::Job 't3' failed unexpectedly (result=${T3_RESULT})"
-              failed=1
-            fi
-          fi
+          check_job "t3" "$expect_t3" "$T3_RESULT"
 
           {
             echo "## CI Gate Verdict"
@@ -397,7 +414,8 @@ jobs:
             echo "| --- | --- | --- |"
             echo "| changes | yes | \`${CHANGES_RESULT}\` |"
             echo "| t1 | yes | \`${T1_RESULT}\` |"
-            echo "| t2 | ${expect_t2} | \`${T2_RESULT}\` |"
+            echo "| t2-browser | ${expect_t2} | \`${T2_BROWSER_RESULT}\` |"
+            echo "| t2-build-cli | ${expect_t2} | \`${T2_BUILD_CLI_RESULT}\` |"
             echo "| browser-webkit | ${expect_webkit} | \`${WEBKIT_RESULT}\` |"
             echo "| t3 | ${expect_t3} | \`${T3_RESULT}\` |"
           } >> "$GITHUB_STEP_SUMMARY"

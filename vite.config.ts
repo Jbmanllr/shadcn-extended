@@ -97,6 +97,22 @@ export default defineConfig({
               name: "vendor-react",
               test: /node_modules\/(react|react-dom)\//,
             },
+            {
+              name: "registry-foundation",
+              test: /registry\/base\/(ui\/foundation|hooks|lib\/(?!navigation\/))/,
+            },
+            {
+              name: "registry-overlays-menus",
+              test: /registry\/base\/(ui|examples)\/(overlays|menus)\//,
+            },
+            {
+              name: "registry-navigation",
+              test: /registry\/base\/(ui|lib|examples)\/navigation\//,
+            },
+            {
+              name: "registry-pickers",
+              test: /registry\/base\/(ui|examples)\/pickers\//,
+            },
           ],
         },
       },
