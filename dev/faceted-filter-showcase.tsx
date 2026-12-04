@@ -52,7 +52,6 @@ import {
 } from "@/components/ui/responsive-faceted-filter"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import {
   useAsyncFacetItems,
   type AsyncFacetFetchParams,
@@ -61,6 +60,7 @@ import {
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
 
 import { FacetedFilterDemo } from "../registry/base/examples/pickers/faceted-filter-demo"
+import { OptionGroup } from "./option-group"
 
 type AsyncSourceMode = "live" | "local"
 type VirtualDatasetMode = "flat" | "grouped"
@@ -257,41 +257,10 @@ async function fetchLiveDummyJsonProducts(
   }
 }
 
-function ShowcaseOptionGroup<TValue extends string>({
-  ariaLabel,
-  value,
-  options,
-  onValueChange,
-}: {
-  readonly ariaLabel: string
-  readonly value: TValue
-  readonly options: ReadonlyArray<{
-    readonly value: TValue
-    readonly label: string
-  }>
-  readonly onValueChange: (next: TValue) => void
-}) {
-  return (
-    <ToggleGroup
-      variant="outline"
-      size="sm"
-      spacing={0}
-      aria-label={ariaLabel}
-      value={[value]}
-      onValueChange={(next) => {
-        const picked = next[0]
-        if (options.some((opt) => opt.value === picked)) {
-          onValueChange(picked as TValue)
-        }
-      }}
-    >
-      {options.map((opt) => (
-        <ToggleGroupItem key={opt.value} value={opt.value}>
-          {opt.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
-  )
+type VirtualTokenStyle = CSSProperties & {
+  readonly "--virtual-total-size"?: string
+  readonly "--virtual-row-size"?: string
+  readonly "--virtual-row-start"?: string
 }
 
 function VirtualFacetBody({
@@ -314,30 +283,29 @@ function VirtualFacetBody({
     estimateItemHeight: 32,
   })
 
+  const totalSizeStyle: VirtualTokenStyle = {
+    "--virtual-total-size": `${virtual.totalSize}px`,
+  }
+
   return (
     <FacetedFilterViewport className={viewportClassName}>
       <FacetedFilterList className="block">
         <div
           role="presentation"
           className="relative w-full h-(--virtual-total-size)"
-          style={
-            {
-              "--virtual-total-size": `${virtual.totalSize}px`,
-            } as CSSProperties
-          }
+          style={totalSizeStyle}
         >
-          {virtual.virtualRows.map((entry) =>
-            entry.row.kind === "group" ? (
+          {virtual.virtualRows.map((entry) => {
+            const rowStyle: VirtualTokenStyle = {
+              "--virtual-row-size": `${entry.size}px`,
+              "--virtual-row-start": `${entry.start}px`,
+            }
+            return entry.row.kind === "group" ? (
               <div
                 key={entry.key}
                 role="presentation"
                 className="absolute inset-x-0 top-0 h-(--virtual-row-size) translate-y-(--virtual-row-start)"
-                style={
-                  {
-                    "--virtual-row-size": `${entry.size}px`,
-                    "--virtual-row-start": `${entry.start}px`,
-                  } as CSSProperties
-                }
+                style={rowStyle}
               >
                 <FacetedFilterGroupLabel>
                   {entry.row.label}
@@ -348,12 +316,7 @@ function VirtualFacetBody({
                 key={entry.key}
                 role="presentation"
                 className="absolute inset-x-0 top-0 h-(--virtual-row-size) translate-y-(--virtual-row-start) px-1"
-                style={
-                  {
-                    "--virtual-row-size": `${entry.size}px`,
-                    "--virtual-row-start": `${entry.start}px`,
-                  } as CSSProperties
-                }
+                style={rowStyle}
               >
                 <FacetedFilterItem
                   value={entry.row.item.value}
@@ -363,8 +326,8 @@ function VirtualFacetBody({
                   {entry.row.item.label}
                 </FacetedFilterItem>
               </div>
-            ),
-          )}
+            )
+          })}
         </div>
       </FacetedFilterList>
     </FacetedFilterViewport>
@@ -412,6 +375,7 @@ function AsyncRemoteSearchShowcase() {
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
+          {/* Keep h3: FacetedFilterDemo renders an inline FacetedFilterTitle (<h2>) right above, so <h4> skips a level in axe heading-order. */}
           <h3 className="text-sm font-medium text-foreground">
             Live Async Remote Search &amp; Pagination
           </h3>
@@ -433,7 +397,7 @@ function AsyncRemoteSearchShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ShowcaseOptionGroup
+        <OptionGroup
           ariaLabel="Async data source"
           value={source}
           options={[
@@ -443,7 +407,7 @@ function AsyncRemoteSearchShowcase() {
           onValueChange={setSource}
         />
 
-        <ShowcaseOptionGroup
+        <OptionGroup
           ariaLabel="Pagination mode"
           value={paginationMode}
           options={[
@@ -593,7 +557,7 @@ function VirtualizationShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ShowcaseOptionGroup
+        <OptionGroup
           ariaLabel="Virtualized dataset shape"
           value={dataset}
           options={[
@@ -714,7 +678,7 @@ function SelectionBoundsShowcase() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <ShowcaseOptionGroup
+        <OptionGroup
           ariaLabel="Selection commit mode"
           value={surfaceMode}
           options={[
@@ -724,7 +688,7 @@ function SelectionBoundsShowcase() {
           onValueChange={setSurfaceMode}
         />
 
-        <ShowcaseOptionGroup
+        <OptionGroup
           ariaLabel="Selection bounds preset"
           value={preset}
           options={[

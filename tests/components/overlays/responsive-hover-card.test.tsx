@@ -24,13 +24,7 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { InputCapability } from "@/lib/input-capability-context"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
-
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
+import { nextFrames, waitMs } from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

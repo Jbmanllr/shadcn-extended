@@ -15,14 +15,7 @@ import {
 
 import { ScrollProgressDemo } from "../../../registry/base/examples/navigation/scroll-progress-demo"
 import { runAxe } from "../../setup/axe"
-
-async function waitTwoFrames(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => resolve())
-    })
-  })
-}
+import { nextFrames } from "../../setup/browser-helpers"
 
 function ScopedScrollHarness({ onRender }: { readonly onRender: () => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -74,7 +67,7 @@ describe("ScrollProgress browser behavior", () => {
         }}
       />,
     )
-    await waitTwoFrames()
+    await nextFrames(2)
     const rendersAfterMount = renders
 
     const scroller = document.querySelector<HTMLDivElement>(
@@ -88,7 +81,7 @@ describe("ScrollProgress browser behavior", () => {
     for (const ratio of [0.15, 0.3, 0.5]) {
       scroller!.scrollTop = Math.round(maxScroll * ratio)
       scroller!.dispatchEvent(new Event("scroll"))
-      await waitTwoFrames()
+      await nextFrames(2)
     }
 
     expect(renders).toBe(rendersAfterMount)
@@ -129,14 +122,14 @@ describe("ScrollProgress browser behavior", () => {
 
     // Switching edge to vertical ("left") immediately re-applies vertical scale without needing another scroll event
     await page.getByRole("button", { name: "left" }).click()
-    await waitTwoFrames()
+    await nextFrames(2)
     expect(bar.getAttribute("data-orientation")).toBe("vertical")
     expect(barFill.style.scale).toContain("1 0.5")
 
     // Scroll to 100%
     scroller!.scrollTop = maxScroll
     scroller!.dispatchEvent(new Event("scroll"))
-    await waitTwoFrames()
+    await nextFrames(2)
     expect(valueEl.textContent).toBe("100%")
     expect(Number(ringCircle.style.strokeDashoffset)).toBeCloseTo(0, 0)
     expect(segmentFills[3]!.style.scale).toBe("1")
@@ -152,14 +145,14 @@ describe("ScrollProgress browser behavior", () => {
         <ScrollProgressDemo />
       </main>,
     )
-    await waitTwoFrames()
+    await nextFrames(2)
 
     const scroller = document.querySelector<HTMLDivElement>(
       '[data-testid="scroll-progress-demo-container"]',
     )!
     scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight
     scroller.dispatchEvent(new Event("scroll"))
-    await waitTwoFrames()
+    await nextFrames(2)
 
     const valueEl = document.querySelector<HTMLElement>(
       '[data-slot="scroll-progress-value"]',
@@ -168,7 +161,7 @@ describe("ScrollProgress browser behavior", () => {
 
     // Switch edge in demo to right and bottom
     await page.getByRole("button", { name: "right" }).click()
-    await waitTwoFrames()
+    await nextFrames(2)
     expect(
       document
         .querySelector('[data-slot="scroll-progress-bar"]')
@@ -216,7 +209,7 @@ describe("ScrollProgress browser behavior", () => {
 
     await page.viewport(1024, 768)
     await render(<LateContainerHarness />)
-    await waitTwoFrames()
+    await nextFrames(2)
 
     expect(
       document.querySelector('[data-testid="late-value"]')?.textContent,
@@ -224,13 +217,13 @@ describe("ScrollProgress browser behavior", () => {
 
     // Mount scroller AFTER initial render and scroll to 200px (50% of 400px maxScroll, 100% of [0..200] range)
     await page.getByRole("button", { name: "Mount scroller" }).click()
-    await waitTwoFrames()
+    await nextFrames(2)
     const scroller = document.querySelector<HTMLDivElement>(
       '[data-testid="late-scroller"]',
     )!
     scroller.scrollTop = 200
     scroller.dispatchEvent(new Event("scroll"))
-    await waitTwoFrames()
+    await nextFrames(2)
 
     expect(
       document.querySelector('[data-testid="late-value"]')?.textContent,
@@ -291,7 +284,7 @@ describe("ScrollProgress browser behavior", () => {
         </ScrollProgressRing>
       </main>,
     )
-    await waitTwoFrames()
+    await nextFrames(2)
 
     const wrappedEl = document.querySelector<HTMLElement>(
       '[data-testid="wrapped-btn-ring"]',

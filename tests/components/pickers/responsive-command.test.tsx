@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   ResponsiveCommand,
@@ -24,7 +24,11 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { runAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -364,16 +368,9 @@ describe("ResponsiveCommand embedded core in real Chromium", () => {
     await fineView.unmount()
 
     // 2. Coarse pointer + pure touch emulation (any-hover: none): hover does NOT highlight, Shortcut & Footer hidden via CSS.
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
     })
 
     const coarseView = await render(

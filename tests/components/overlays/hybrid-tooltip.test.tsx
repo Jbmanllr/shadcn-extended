@@ -25,14 +25,11 @@ import {
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
+  waitMs,
 } from "../../setup/browser-helpers"
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
-
-async function sleep(ms: number): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 async function tapElement(element: Element): Promise<void> {
   const rect = element.getBoundingClientRect()
@@ -570,7 +567,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     )
 
     await page.getByRole("button", { name: "Disabled tooltip" }).hover()
-    await sleep(60)
+    await waitMs(60)
     expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull()
 
     const disabledPopoverBtn = page.getByRole("button", {
@@ -581,7 +578,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
     expect(disabledPopoverEl.getAttribute("data-trigger-disabled")).toBe("")
     await disabledPopoverBtn.hover()
     await disabledPopoverBtn.click()
-    await sleep(60)
+    await waitMs(60)
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
     await disabledView.unmount()
 
@@ -669,7 +666,7 @@ describe("HybridTooltip & HybridActionTooltip in Playwright Chromium", () => {
       .toBeNull()
 
     await page.getByRole("button", { name: "Overridden delay" }).hover()
-    await sleep(100)
+    await waitMs(100)
     expect(document.querySelector('[data-slot="popover-content"]')).toBeNull()
     await expect
       .element(page.getByText("Overridden delay content"))

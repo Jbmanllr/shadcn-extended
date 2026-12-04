@@ -4,7 +4,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -41,6 +41,7 @@ import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
+  dispatchTouchDrag,
   dispatchTouchTap,
   nextFrames,
   resetEmulation,
@@ -79,35 +80,6 @@ function visibleComboboxInputs(): NodeListOf<HTMLInputElement> {
 
 function queryComboboxContent(): HTMLElement | null {
   return document.querySelector<HTMLElement>("[data-combobox-content]")
-}
-
-async function dispatchTouchSwipeDown(
-  startX: number,
-  startY: number,
-  distanceY: number,
-): Promise<void> {
-  const session = cdp()
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-  const steps = 6
-  for (let step = 1; step <= steps; step += 1) {
-    const y = Math.round(startY + (distanceY * step) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
 }
 
 afterEach(async () => {
@@ -544,14 +516,14 @@ describe("ResponsiveCombobox Pattern A multi-select and Staged Draft", () => {
       .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
       .toBe("drawer")
     await nextFrames(4)
-    const railRect = document
-      .querySelector('[data-testid="content-summary-chips"]')!
-      .getBoundingClientRect()
-    await dispatchTouchSwipeDown(
-      Math.round(railRect.left + railRect.width / 2),
-      Math.round(railRect.top + railRect.height / 2),
-      260,
-    )
+    const railEl = document.querySelector(
+      '[data-testid="content-summary-chips"]',
+    )!
+    await dispatchTouchDrag(railEl, 0, 260, {
+      enableTouch: true,
+      steps: 6,
+      settleFrames: 0,
+    })
     await expect
       .poll(() => queryComboboxContent(), { timeout: 3000 })
       .toBeNull()

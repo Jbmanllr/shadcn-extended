@@ -30,6 +30,7 @@ import {
   emulateFineDesktop,
   expectCenteredVerticalSeparator,
   expectFocusRingUnclipped,
+  getTransformTranslate,
   nextFrames,
   parsePx,
   pressTab,
@@ -50,18 +51,6 @@ interface LayoutShiftEntry extends PerformanceEntry {
   readonly value: number
   readonly hadRecentInput: boolean
   readonly sources?: readonly LayoutShiftAttribution[]
-}
-
-function getTransformTranslate(element: HTMLElement): {
-  readonly x: number
-  readonly y: number
-} {
-  const raw = getComputedStyle(element).transform
-  if (raw === "none") {
-    return { x: 0, y: 0 }
-  }
-  const matrix = new DOMMatrixReadOnly(raw)
-  return { x: matrix.e, y: matrix.f }
 }
 
 afterEach(async () => {

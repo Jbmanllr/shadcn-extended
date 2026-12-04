@@ -4,7 +4,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
@@ -34,48 +34,11 @@ import {
 import { ResponsiveSelectDemo } from "../../../registry/base/examples/pickers/responsive-select-demo"
 import { runAxe } from "../../setup/axe"
 import {
+  dispatchTouchDrag,
   dispatchTouchTap,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-async function dispatchVerticalTouchDrag(
-  element: HTMLElement,
-  deltaY: number,
-  startOffsetY = 48,
-): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(
-    rect.top + Math.min(startOffsetY, Math.max(16, rect.height / 3)),
-  )
-  const endY = Math.round(startY + deltaY)
-
-  const session = cdp()
-  await session.send("Emulation.setTouchEmulationEnabled", {
-    enabled: true,
-    maxTouchPoints: 5,
-  })
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -789,14 +752,22 @@ describe("ResponsiveSelect in real Chromium", () => {
     const drawerPopup = document.querySelector(
       '[data-slot="drawer-popup"]',
     ) as HTMLElement
-    await dispatchVerticalTouchDrag(scrollBody, 160, 120)
+    await dispatchTouchDrag(scrollBody, 0, 160, {
+      enableTouch: true,
+      maxStartYOffset: 120,
+      settleFrames: 0,
+    })
     await nextFrames(6)
     await expect.element(trigger).toHaveAttribute("aria-expanded", "true")
 
     // Now return to top (scrollTop = 0) and swipe down on Drawer header -> dismisses Drawer!
     scrollBody.scrollTop = 0
     await nextFrames(2)
-    await dispatchVerticalTouchDrag(drawerPopup, 260, 24)
+    await dispatchTouchDrag(drawerPopup, 0, 260, {
+      enableTouch: true,
+      maxStartYOffset: 24,
+      settleFrames: 0,
+    })
     await expect
       .poll(() => trigger.element().getAttribute("aria-expanded"), {
         timeout: 2500,

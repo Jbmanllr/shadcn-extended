@@ -34,6 +34,7 @@ import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
+  emulateCoarseTouch,
   nextFrames,
   resetEmulation,
   waitForSettledOpacity,
@@ -394,33 +395,13 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     )
 
     // Pure touch at desktop width (mobile + touch -> pointer: coarse + any-hover: none) hides Shortcut via CSS
-    await session.send("Emulation.setEmitTouchEventsForMouse", {
-      enabled: false,
-    })
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 1200,
-      height: 800,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
-    await nextFrames(2)
+    await emulateCoarseTouch(1200, 800, { setViewport: false })
     expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
     expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
     expect(getComputedStyle(dropdownShortcut.element()).display).toBe("none")
 
     // 2. Tablet "sheet": default aria-label="Menu" applies, Shortcut hides under any-hover: none and shows under hybrid
-    await page.viewport(720, 800)
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 720,
-      height: 800,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await nextFrames(3)
+    await emulateCoarseTouch(720, 800, { settleFrames: 3 })
     const sheetDialog = page.getByRole("dialog", { name: "Menu" })
     await expect.element(sheetDialog).toHaveAttribute("data-surface", "sheet")
     await expect.element(sheetDialog).toHaveAttribute("aria-label", "Menu")

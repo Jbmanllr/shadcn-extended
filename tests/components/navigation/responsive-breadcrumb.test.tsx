@@ -10,7 +10,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { ResponsiveBreadcrumbDemo } from "../../../registry/base/examples/navigation/responsive-breadcrumb-demo"
 import { Button } from "@/components/ui/button"
@@ -34,7 +34,11 @@ import {
 } from "@/components/ui/responsive-breadcrumb"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runAxe, runPortalAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 interface RouterLinkProps extends ComponentProps<"a"> {
   readonly to: string
@@ -531,18 +535,7 @@ describe("ResponsiveBreadcrumb in Playwright Chromium", () => {
     matchMediaSpy.mockRestore()
 
     // 2. Coarse pointer 44x44px hit-area geometry via CSS ::after without stretching row height
-    const session = cdp()
-    await page.viewport(390, 844)
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
+    await emulateCoarseTouch(390, 844, { settleFrames: 0 })
 
     const coarseView = await render(
       <main className="p-8">

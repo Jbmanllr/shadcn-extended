@@ -3,7 +3,7 @@ import { hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page } from "vitest/browser"
+import { page } from "vitest/browser"
 
 import {
   ResponsiveProvider,
@@ -19,7 +19,11 @@ import type {
   ResolvedSurfaceVariant,
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import {
+  emulateCoarseTouch,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 const activeHydratedRoots: Root[] = []
 const activeContainers: HTMLElement[] = []
@@ -375,16 +379,9 @@ describe("useResponsiveSurface, ResponsiveProvider, and useInputCapability in Ch
     await expect.element(output).toHaveAttribute("data-hover", "true")
 
     // Emulate a coarse-pointer touch-only mobile device in Blink via CDP.
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
     })
 
     await expect.element(output).toHaveAttribute("data-capability", "coarse")
@@ -406,18 +403,7 @@ describe("useResponsiveSurface, ResponsiveProvider, and useInputCapability in Ch
     expect(ssrHtml).toContain('data-hover="true"')
 
     // Emulate a narrow coarse-pointer device so BOTH Breakpoint and Input Capability differ from SSR ("md" + "fine").
-    await page.viewport(390, 844)
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
+    await emulateCoarseTouch(390, 844, { settleFrames: 0 })
 
     const container = document.createElement("div")
     container.innerHTML = ssrHtml

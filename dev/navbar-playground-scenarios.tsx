@@ -1,12 +1,6 @@
 "use client"
 
-import {
-  Profiler,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-} from "react"
+import { Profiler, useState, type ReactNode, type RefObject } from "react"
 import {
   BellIcon,
   BookmarkIcon,
@@ -24,18 +18,11 @@ import {
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  HybridActionTooltip,
-  HybridActionTooltipTrigger,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-} from "@/components/ui/hybrid-tooltip"
 import { Input } from "@/components/ui/input"
 import {
   Navbar,
   NavbarAccessory,
   NavbarActions,
-  NavbarBadge,
   NavbarBrand,
   NavbarClose,
   NavbarContent,
@@ -44,10 +31,8 @@ import {
   NavbarLabel,
   NavbarLayout,
   NavbarLink,
-  NavbarList,
   NavbarNav,
   NavbarProvider,
-  NavbarSeparator,
   NavbarTrigger,
   createNavbarHandle,
   type BarBehavior,
@@ -59,13 +44,9 @@ import {
   type NavbarProviderProps,
 } from "@/components/ui/navbar"
 import {
-  ResponsiveNavigationMenu,
   ResponsiveNavigationMenuContent,
   ResponsiveNavigationMenuItem,
   ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuList,
-  ResponsiveNavigationMenuMobileTrigger,
-  ResponsiveNavigationMenuPanel,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
 import {
@@ -83,10 +64,14 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "@/components/ui/sidebar"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { Breakpoint, EdgeDirection } from "@/lib/responsive-config"
 import type { ScrollLandmarkInput } from "@/hooks/use-scroll-state"
 
+import {
+  PlaygroundNavList,
+  PlaygroundResponsiveNavMenu,
+  PlaygroundTooltipNav,
+} from "./navbar-playground-nav"
 import {
   PlaygroundPageSections,
   SECTION_LINKS,
@@ -97,29 +82,121 @@ import {
   type ScrollContainerChoice,
   type SectionId,
 } from "./navbar-playground-sections"
+import { OptionGroup, type OptionGroupItem } from "./option-group"
 
-const RAW_SCENARIO_LINES = [
-  "1|top · morph-pill|1 · Hero marketing morph-pill|Full-width transparent top bar morphing into a glass pill on scroll with Scroll Landmarks and Bar Density.",
-  "2|top · retractable|2 · SaaS / Docs top bar + ResponsiveNavigationMenu|Retractable top banner composing ResponsiveNavigationMenu with automatic Retraction Lock and fixed popups.",
-  "3|bottom · floating-pill|3 · iOS 26 Liquid Glass mobile floating pill|5 icon-only accessible bottom links with resting 2D Nav Indicator, NavbarBadge counters/dots, and 44px targets.",
-  "4|bottom · retractable|4 · Retractable mobile reading bottom bar|Slides off-screen on downward scroll with Safari 26 inert + post-transition hidden and keyboardBehavior='hide'.",
-  "5|bottom · minimizable|5 · Minimizable iOS 26 bottom pill + NavbarAccessory|Compacts to the active-item pill (never inert) while collapsing an above mini-player inline beside a trailing search button.",
-  "6|bottom · toggleable|6 · On-demand toggleable bar|Toggleable overlay bar with NavbarTrigger, NavbarClose, opt-in shortcut, LIFO Escape, and triggerRef restoration.",
-  "7|right · overlay pill|7 · Floating lateral rail retracted by landmarks|Right-edge floating pill rail retracting along the lateral edge via Scroll Landmarks and directional visibility.",
-  "8|left · rail|8 · Anchored vertical Navigation Rail|Inline left Navigation Rail (icon / collapsed / expanded) with inner FAB NavbarAccessory, scrollable list, and HybridActionTooltip.",
-  "9|base:bottom -> md:left|9 · Material 3 single-tree bottom <-> left|Single-tree Breakpoint transition from mobile bottom floating pill to desktop left Navigation Rail with zero unmount.",
-  "10|base:bottom -> md:top|10 · Single-tree adaptive bottom <-> top|Single-tree Breakpoint transition from mobile bottom pill to desktop top bar with static landmark='navigation'.",
-  "11|dual · createNavbarHandle|11 · Dual Navbar + cross-bar createNavbarHandle()|Nested top masthead and toggleable bottom bar merging --navbar-offset-* tokens with cross-bar createNavbarHandle() trigger.",
-  "12|Sidebar + bottom Navbar|12 · Stock Sidebar desktop + mobile bottom Navbar|Host stock Sidebar at md+ paired with a 4-item mobile bottom Navbar (md:hidden) and single <main> SidebarInset.",
-  "13|Sidebar + More Sheet|13 · Stock Sidebar + bottom 'More' Sheet trigger|5th mobile NavbarLink opens stock Sidebar Sheet (z-50 > z-40) via useSidebar().setOpenMobile(true) with retractionLocked.",
-  "14|SidebarTrigger + NavbarTrigger|14 · Stock Sidebar + mobile NavbarTrigger toggleable|Desktop SidebarTrigger (Cmd/Ctrl+B preserved) paired with mobile handle-wired NavbarTrigger controlling a toggleable bottom bar.",
-] as const
+export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] = [
+  {
+    id: "1",
+    badge: "top · morph-pill",
+    title: "1 · Hero marketing morph-pill",
+    summary:
+      "Full-width transparent top bar morphing into a glass pill on scroll with Scroll Landmarks and Bar Density.",
+  },
+  {
+    id: "2",
+    badge: "top · retractable",
+    title: "2 · SaaS / Docs top bar + ResponsiveNavigationMenu",
+    summary:
+      "Retractable top banner composing ResponsiveNavigationMenu with automatic Retraction Lock and fixed popups.",
+  },
+  {
+    id: "3",
+    badge: "bottom · floating-pill",
+    title: "3 · iOS 26 Liquid Glass mobile floating pill",
+    summary:
+      "5 icon-only accessible bottom links with resting 2D Nav Indicator, NavbarBadge counters/dots, and 44px targets.",
+  },
+  {
+    id: "4",
+    badge: "bottom · retractable",
+    title: "4 · Retractable mobile reading bottom bar",
+    summary:
+      "Slides off-screen on downward scroll with Safari 26 inert + post-transition hidden and keyboardBehavior='hide'.",
+  },
+  {
+    id: "5",
+    badge: "bottom · minimizable",
+    title: "5 · Minimizable iOS 26 bottom pill + NavbarAccessory",
+    summary:
+      "Compacts to the active-item pill (never inert) while collapsing an above mini-player inline beside a trailing search button.",
+  },
+  {
+    id: "6",
+    badge: "bottom · toggleable",
+    title: "6 · On-demand toggleable bar",
+    summary:
+      "Toggleable overlay bar with NavbarTrigger, NavbarClose, opt-in shortcut, LIFO Escape, and triggerRef restoration.",
+  },
+  {
+    id: "7",
+    badge: "right · overlay pill",
+    title: "7 · Floating lateral rail retracted by landmarks",
+    summary:
+      "Right-edge floating pill rail retracting along the lateral edge via Scroll Landmarks and directional visibility.",
+  },
+  {
+    id: "8",
+    badge: "left · rail",
+    title: "8 · Anchored vertical Navigation Rail",
+    summary:
+      "Inline left Navigation Rail (icon / collapsed / expanded) with inner FAB NavbarAccessory, scrollable list, and HybridActionTooltip.",
+  },
+  {
+    id: "9",
+    badge: "base:bottom -> md:left",
+    title: "9 · Material 3 single-tree bottom <-> left",
+    summary:
+      "Single-tree Breakpoint transition from mobile bottom floating pill to desktop left Navigation Rail with zero unmount.",
+  },
+  {
+    id: "10",
+    badge: "base:bottom -> md:top",
+    title: "10 · Single-tree adaptive bottom <-> top",
+    summary:
+      "Single-tree Breakpoint transition from mobile bottom pill to desktop top bar with static landmark='navigation'.",
+  },
+  {
+    id: "11",
+    badge: "dual · createNavbarHandle",
+    title: "11 · Dual Navbar + cross-bar createNavbarHandle()",
+    summary:
+      "Nested top masthead and toggleable bottom bar merging --navbar-offset-* tokens with cross-bar createNavbarHandle() trigger.",
+  },
+  {
+    id: "12",
+    badge: "Sidebar + bottom Navbar",
+    title: "12 · Stock Sidebar desktop + mobile bottom Navbar",
+    summary:
+      "Host stock Sidebar at md+ paired with a 4-item mobile bottom Navbar (md:hidden) and single <main> SidebarInset.",
+  },
+  {
+    id: "13",
+    badge: "Sidebar + More Sheet",
+    title: "13 · Stock Sidebar + bottom 'More' Sheet trigger",
+    summary:
+      "5th mobile NavbarLink opens stock Sidebar Sheet (z-50 > z-40) via useSidebar().setOpenMobile(true) with retractionLocked.",
+  },
+  {
+    id: "14",
+    badge: "SidebarTrigger + NavbarTrigger",
+    title: "14 · Stock Sidebar + mobile NavbarTrigger toggleable",
+    summary:
+      "Desktop SidebarTrigger (Cmd/Ctrl+B preserved) paired with mobile handle-wired NavbarTrigger controlling a toggleable bottom bar.",
+  },
+]
 
-export const SCENARIO_CATALOG: readonly ScenarioCatalogEntry[] =
-  RAW_SCENARIO_LINES.map((line) => {
-    const [id = "1", badge = "", title = "", summary = ""] = line.split("|")
-    return { id: id as ScenarioId, badge, title, summary }
-  })
+const TOGGLE_EDGE_OPTIONS: readonly OptionGroupItem<EdgeDirection>[] = [
+  { value: "top", label: "top" },
+  { value: "bottom", label: "bottom" },
+  { value: "left", label: "left" },
+  { value: "right", label: "right" },
+]
+
+const SCENARIO_RAIL_MODE_OPTIONS: readonly OptionGroupItem<BarRailMode>[] = [
+  { value: "icon", label: "icon" },
+  { value: "collapsed", label: "collapsed" },
+  { value: "expanded", label: "expanded" },
+]
 
 const RAIL_EXTRA_ITEMS = [
   { id: "saved", label: "Saved", Icon: BookmarkIcon },
@@ -237,61 +314,6 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
   },
 }
 
-function ScenarioNavList({
-  activeSection,
-  includeFifthItem = false,
-  includeSeparator = false,
-  extraEndItem,
-  onJumpToSection,
-}: {
-  readonly activeSection: SectionId
-  readonly includeFifthItem?: boolean
-  readonly includeSeparator?: boolean
-  readonly extraEndItem?: ReactNode
-  readonly onJumpToSection: (sectionId: SectionId) => void
-}) {
-  const onLink = (id: SectionId) => (event: MouseEvent<HTMLAnchorElement>) => {
-    event.preventDefault()
-    onJumpToSection(id)
-  }
-
-  return (
-    <NavbarList>
-      {SECTION_LINKS.map((item, idx) => (
-        <NavbarItem key={item.value}>
-          <NavbarLink
-            href={`#${item.value}`}
-            active={activeSection === item.value}
-            onClick={onLink(item.value)}
-          >
-            <item.Icon aria-hidden="true" />
-            <NavbarLabel>{item.label}</NavbarLabel>
-            {item.badgeCount !== undefined ? (
-              <NavbarBadge
-                count={item.badgeCount}
-                srLabel={item.badgeSrLabel}
-              />
-            ) : null}
-            {item.badgeDot === true ? (
-              <NavbarBadge dot srLabel={item.badgeSrLabel} />
-            ) : null}
-          </NavbarLink>
-          {includeSeparator && idx === 2 ? <NavbarSeparator /> : null}
-        </NavbarItem>
-      ))}
-      {includeFifthItem ? (
-        <NavbarItem>
-          <NavbarLink href="#hero" onClick={onLink("hero")}>
-            <BookmarkIcon aria-hidden="true" />
-            <NavbarLabel>Saved</NavbarLabel>
-          </NavbarLink>
-        </NavbarItem>
-      ) : null}
-      {extraEndItem}
-    </NavbarList>
-  )
-}
-
 function AppStockSidebar({
   activeSection,
   onJumpToSection,
@@ -381,7 +403,7 @@ function StockSidebarCompositionBody({
           >
             <NavbarContent>
               <NavbarNav>
-                <ScenarioNavList
+                <PlaygroundNavList
                   activeSection={activeSection}
                   onJumpToSection={onJumpToSection}
                   extraEndItem={
@@ -541,7 +563,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
             </NavbarBrand>
           ) : null}
           <NavbarNav aria-label={navAria}>
-            <ScenarioNavList
+            <PlaygroundNavList
               activeSection={activeSection}
               includeFifthItem={simple.includeFifthItem}
               includeSeparator={simple.includeSeparator}
@@ -616,41 +638,28 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
             <CompassIcon aria-hidden="true" />
             <NavbarLabel>Docs</NavbarLabel>
           </NavbarBrand>
-          <ResponsiveNavigationMenu
-            aria-label="Primary"
-            responsive={{ base: "drawer", sm: "sheet", md: "navigation-menu" }}
-          >
-            <ResponsiveNavigationMenuMobileTrigger
-              render={<Button type="button" variant="outline" size="sm" />}
-            >
-              <MenuIcon aria-hidden="true" data-icon="inline-start" />
-              <NavbarLabel>Menu</NavbarLabel>
-            </ResponsiveNavigationMenuMobileTrigger>
-            <ResponsiveNavigationMenuPanel>
-              <ResponsiveNavigationMenuList indicator>
-                <ResponsiveNavigationMenuItem value="guides">
-                  <ResponsiveNavigationMenuTrigger>
-                    <NavbarLabel>Guides</NavbarLabel>
-                  </ResponsiveNavigationMenuTrigger>
-                  <ResponsiveNavigationMenuContent>
-                    <div className="grid w-64 gap-1 p-2">
-                      <ResponsiveNavigationMenuLink href="#hero">
-                        Quickstart
-                      </ResponsiveNavigationMenuLink>
-                      <ResponsiveNavigationMenuLink href="#features">
-                        4-Edge Architecture
-                      </ResponsiveNavigationMenuLink>
-                    </div>
-                  </ResponsiveNavigationMenuContent>
-                </ResponsiveNavigationMenuItem>
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink href="#pricing">
-                    <NavbarLabel>Pricing</NavbarLabel>
+          <PlaygroundResponsiveNavMenu ariaLabel="Primary" indicator>
+            <ResponsiveNavigationMenuItem value="guides">
+              <ResponsiveNavigationMenuTrigger>
+                <NavbarLabel>Guides</NavbarLabel>
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <div className="grid w-64 gap-1 p-2">
+                  <ResponsiveNavigationMenuLink href="#hero">
+                    Quickstart
                   </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-              </ResponsiveNavigationMenuList>
-            </ResponsiveNavigationMenuPanel>
-          </ResponsiveNavigationMenu>
+                  <ResponsiveNavigationMenuLink href="#features">
+                    4-Edge Architecture
+                  </ResponsiveNavigationMenuLink>
+                </div>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink href="#pricing">
+                <NavbarLabel>Pricing</NavbarLabel>
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+          </PlaygroundResponsiveNavMenu>
         </>
       ),
     })
@@ -669,29 +678,17 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
       ariaLabel: "On-demand",
       showAmbientTrigger: true,
       headerSlot: (
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          aria-label="Toggleable edge"
-          value={[toggleEdge]}
-          onValueChange={(next) => {
-            const v = next[0] as EdgeDirection | undefined
-            if (v !== undefined) {
-              setToggleEdge(v)
-            }
-          }}
-        >
-          {(["top", "bottom", "left", "right"] as const).map((edge) => (
-            <ToggleGroupItem key={edge} value={edge}>
-              {edge}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <OptionGroup
+          ariaLabel="Toggleable edge"
+          value={toggleEdge}
+          options={TOGGLE_EDGE_OPTIONS}
+          onValueChange={setToggleEdge}
+        />
       ),
       content: (
         <>
           <NavbarNav>
-            <ScenarioNavList
+            <PlaygroundNavList
               activeSection={activeSection}
               onJumpToSection={onJumpToSection}
             />
@@ -716,24 +713,12 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
       },
       ariaLabel: "Workspace",
       headerSlot: (
-        <ToggleGroup
-          variant="outline"
-          size="sm"
-          aria-label="Scenario railMode"
-          value={[railMode]}
-          onValueChange={(next) => {
-            const v = next[0] as BarRailMode | undefined
-            if (v !== undefined) {
-              setRailMode(v)
-            }
-          }}
-        >
-          {(["icon", "collapsed", "expanded"] as const).map((m) => (
-            <ToggleGroupItem key={m} value={m}>
-              {m}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <OptionGroup
+          ariaLabel="Scenario railMode"
+          value={railMode}
+          options={SCENARIO_RAIL_MODE_OPTIONS}
+          onValueChange={setRailMode}
+        />
       ),
       content: (
         <>
@@ -751,44 +736,19 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
               <NavbarLabel>New</NavbarLabel>
             </Button>
           </NavbarAccessory>
-          <HybridTooltipProvider>
-            <NavbarNav>
-              <NavbarList>
-                {SECTION_LINKS.map((item) => (
-                  <NavbarItem key={item.value}>
-                    <HybridActionTooltip>
-                      <HybridActionTooltipTrigger
-                        render={
-                          <NavbarLink
-                            href={`#${item.value}`}
-                            active={activeSection === item.value}
-                            onClick={(e) => {
-                              e.preventDefault()
-                              onJumpToSection(item.value)
-                            }}
-                          />
-                        }
-                      >
-                        <item.Icon aria-hidden="true" />
-                        <NavbarLabel>{item.label}</NavbarLabel>
-                      </HybridActionTooltipTrigger>
-                      <HybridTooltipContent side="right">
-                        {item.label}
-                      </HybridTooltipContent>
-                    </HybridActionTooltip>
-                  </NavbarItem>
-                ))}
-                {RAIL_EXTRA_ITEMS.map((extra) => (
-                  <NavbarItem key={extra.id}>
-                    <NavbarLink href="#hero">
-                      <extra.Icon aria-hidden="true" />
-                      <NavbarLabel>{extra.label}</NavbarLabel>
-                    </NavbarLink>
-                  </NavbarItem>
-                ))}
-              </NavbarList>
-            </NavbarNav>
-          </HybridTooltipProvider>
+          <PlaygroundTooltipNav
+            activeSection={activeSection}
+            tooltipSide="right"
+            onJumpToSection={onJumpToSection}
+            extraItems={RAIL_EXTRA_ITEMS.map((extra) => (
+              <NavbarItem key={extra.id}>
+                <NavbarLink href="#hero">
+                  <extra.Icon aria-hidden="true" />
+                  <NavbarLabel>{extra.label}</NavbarLabel>
+                </NavbarLink>
+              </NavbarItem>
+            ))}
+          />
           <NavbarActions>
             <Button
               type="button"
@@ -829,7 +789,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
               Quick Dock
             </NavbarTrigger>
             <NavbarNav aria-label="Primary">
-              <ScenarioNavList
+              <PlaygroundNavList
                 activeSection={activeSection}
                 onJumpToSection={onJumpToSection}
               />
@@ -854,7 +814,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
               >
                 <NavbarContent>
                   <NavbarNav>
-                    <ScenarioNavList
+                    <PlaygroundNavList
                       activeSection={activeSection}
                       onJumpToSection={onJumpToSection}
                     />

@@ -16,7 +16,6 @@ import {
   CompassIcon,
   CreditCardIcon,
   LayersIcon,
-  MenuIcon,
   MusicIcon,
   PlusIcon,
   SearchIcon,
@@ -26,31 +25,20 @@ import {
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
-import {
-  HybridActionTooltip,
-  HybridActionTooltipTrigger,
-  HybridTooltipContent,
-  HybridTooltipProvider,
-} from "@/components/ui/hybrid-tooltip"
 import { Input } from "@/components/ui/input"
 import {
   Navbar,
   NavbarAccessory,
   NavbarActions,
-  NavbarBadge,
   NavbarBrand,
   NavbarClose,
   NavbarContent,
   NavbarIndicator,
   NavbarInset,
-  NavbarItem,
   NavbarLabel,
   NavbarLayout,
-  NavbarLink,
-  NavbarList,
   NavbarNav,
   NavbarProvider,
-  NavbarSeparator,
   useNavbarLayout,
   useNavbarScroll,
   type BarLandmark,
@@ -65,21 +53,22 @@ import {
   NavigationMenuTrigger,
 } from "@/components/ui/navigation-menu"
 import {
-  ResponsiveNavigationMenu,
   ResponsiveNavigationMenuContent,
   ResponsiveNavigationMenuDescription,
   ResponsiveNavigationMenuFooter,
   ResponsiveNavigationMenuHeader,
   ResponsiveNavigationMenuItem,
   ResponsiveNavigationMenuLink,
-  ResponsiveNavigationMenuList,
-  ResponsiveNavigationMenuMobileTrigger,
-  ResponsiveNavigationMenuPanel,
   ResponsiveNavigationMenuTitle,
   ResponsiveNavigationMenuTrigger,
 } from "@/components/ui/responsive-navigation-menu"
 
 import { PlaygroundControlDock } from "./navbar-playground-dock"
+import {
+  PlaygroundNavList,
+  PlaygroundResponsiveNavMenu,
+  PlaygroundTooltipNav,
+} from "./navbar-playground-nav"
 import {
   PlaygroundScenarioScene,
   SCENARIO_CATALOG,
@@ -87,7 +76,6 @@ import {
 import {
   INITIAL_WORKBENCH_CONFIG,
   PlaygroundPageSections,
-  SECTION_LINKS,
   WORKBENCH_THRESHOLDS,
   buildWorkbenchProviderProps,
   createDomRenderCounter,
@@ -110,12 +98,6 @@ export interface NavbarPlaygroundProps {
   readonly initialMode?: PlaygroundMode
   readonly initialScenarioId?: ScenarioId
 }
-
-const NAV_MENU_RESPONSIVE = {
-  base: "drawer",
-  sm: "sheet",
-  md: "navigation-menu",
-} as const
 
 function WorkbenchBarSurface({
   navigationKind,
@@ -195,81 +177,33 @@ function WorkbenchBarSurface({
             indicatorSyncKey={activeSection}
           >
             {customIndicator ? <NavbarIndicator /> : null}
-            <NavbarList>
-              {SECTION_LINKS.map((item, idx) => (
-                <NavbarItem key={item.value}>
-                  <NavbarLink
-                    href={`#${item.value}`}
-                    active={activeSection === item.value}
-                    onClick={handleLinkClick(item.value)}
-                  >
-                    <item.Icon aria-hidden="true" />
-                    <NavbarLabel>{item.label}</NavbarLabel>
-                    {item.badgeCount !== undefined ? (
-                      <NavbarBadge
-                        count={item.badgeCount}
-                        srLabel={item.badgeSrLabel}
-                      />
-                    ) : null}
-                    {item.badgeDot === true ? (
-                      <NavbarBadge dot srLabel={item.badgeSrLabel} />
-                    ) : null}
-                  </NavbarLink>
-                  {idx === 2 ? <NavbarSeparator /> : null}
-                </NavbarItem>
-              ))}
-            </NavbarList>
+            <PlaygroundNavList
+              activeSection={activeSection}
+              includeSeparator
+              onJumpToSection={onJumpToSection}
+            />
           </NavbarNav>
         ) : null}
 
         {navigationKind === "tooltips" ? (
-          <HybridTooltipProvider>
-            <NavbarNav
-              aria-label={navAriaLabel}
-              indicator={indicatorEnabled}
-              indicatorActivePolicy={resolvedPolicy}
-              indicatorSyncKey={activeSection}
-            >
-              {customIndicator ? <NavbarIndicator /> : null}
-              <NavbarList>
-                {SECTION_LINKS.map((item) => (
-                  <NavbarItem key={item.value}>
-                    <HybridActionTooltip>
-                      <HybridActionTooltipTrigger
-                        render={
-                          <NavbarLink
-                            href={`#${item.value}`}
-                            active={activeSection === item.value}
-                            onClick={handleLinkClick(item.value)}
-                          />
-                        }
-                      >
-                        <item.Icon aria-hidden="true" />
-                        <NavbarLabel>{item.label}</NavbarLabel>
-                      </HybridActionTooltipTrigger>
-                      <HybridTooltipContent side={layout.popupSide}>
-                        {item.label}
-                      </HybridTooltipContent>
-                    </HybridActionTooltip>
-                  </NavbarItem>
-                ))}
-              </NavbarList>
-            </NavbarNav>
-          </HybridTooltipProvider>
+          <PlaygroundTooltipNav
+            activeSection={activeSection}
+            tooltipSide={layout.popupSide}
+            ariaLabel={navAriaLabel}
+            indicator={indicatorEnabled}
+            indicatorActivePolicy={resolvedPolicy}
+            indicatorSyncKey={activeSection}
+            customIndicator={customIndicator}
+            onJumpToSection={onJumpToSection}
+          />
         ) : null}
 
         {navigationKind === "responsive-menu" ? (
-          <ResponsiveNavigationMenu
-            aria-label={navAriaLabel}
-            responsive={NAV_MENU_RESPONSIVE}
-          >
-            <ResponsiveNavigationMenuMobileTrigger
-              render={<Button type="button" variant="outline" size="sm" />}
-            >
-              <MenuIcon aria-hidden="true" data-icon="inline-start" />
-              <NavbarLabel>Menu</NavbarLabel>
-            </ResponsiveNavigationMenuMobileTrigger>
-            <ResponsiveNavigationMenuPanel>
+          <PlaygroundResponsiveNavMenu
+            ariaLabel={navAriaLabel}
+            indicator={indicatorEnabled}
+            indicatorActivePolicy={resolvedPolicy}
+            header={
               <ResponsiveNavigationMenuHeader>
                 <ResponsiveNavigationMenuTitle>
                   4-Edge Navigation Menu
@@ -279,65 +213,8 @@ function WorkbenchBarSurface({
                   Retraction Lock and inward popupSide ({layout.popupSide}).
                 </ResponsiveNavigationMenuDescription>
               </ResponsiveNavigationMenuHeader>
-              <ResponsiveNavigationMenuList
-                indicator={indicatorEnabled}
-                indicatorActivePolicy={resolvedPolicy}
-              >
-                <ResponsiveNavigationMenuItem value="sections">
-                  <ResponsiveNavigationMenuTrigger>
-                    <LayersIcon aria-hidden="true" />
-                    <NavbarLabel>Sections</NavbarLabel>
-                  </ResponsiveNavigationMenuTrigger>
-                  <ResponsiveNavigationMenuContent>
-                    <div className="grid w-72 gap-1 p-2">
-                      <ResponsiveNavigationMenuLink
-                        href="#hero"
-                        active={activeSection === "hero"}
-                        onClick={handleLinkClick("hero")}
-                      >
-                        <span className="flex flex-col gap-0.5">
-                          <span className="font-medium">Hero Landmark</span>
-                          <span className="text-xs text-muted-foreground">
-                            4-edge shell entry and glass backdrop layer
-                          </span>
-                        </span>
-                      </ResponsiveNavigationMenuLink>
-                      <ResponsiveNavigationMenuLink
-                        href="#features"
-                        active={activeSection === "features"}
-                        onClick={handleLinkClick("features")}
-                      >
-                        <span className="flex flex-col gap-0.5">
-                          <span className="font-medium">Architecture</span>
-                          <span className="text-xs text-muted-foreground">
-                            Zero-CLS grid, split contexts, and Retraction Lock
-                          </span>
-                        </span>
-                      </ResponsiveNavigationMenuLink>
-                    </div>
-                  </ResponsiveNavigationMenuContent>
-                </ResponsiveNavigationMenuItem>
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink
-                    href="#pricing"
-                    active={activeSection === "pricing"}
-                    onClick={handleLinkClick("pricing")}
-                  >
-                    <CreditCardIcon aria-hidden="true" />
-                    <NavbarLabel>Pricing</NavbarLabel>
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-                <ResponsiveNavigationMenuItem>
-                  <ResponsiveNavigationMenuLink
-                    href="#footer"
-                    active={activeSection === "footer"}
-                    onClick={handleLinkClick("footer")}
-                  >
-                    <BellIcon aria-hidden="true" />
-                    <NavbarLabel>Runway</NavbarLabel>
-                  </ResponsiveNavigationMenuLink>
-                </ResponsiveNavigationMenuItem>
-              </ResponsiveNavigationMenuList>
+            }
+            footer={
               <ResponsiveNavigationMenuFooter>
                 <Button
                   type="button"
@@ -347,8 +224,63 @@ function WorkbenchBarSurface({
                   Jump to Pricing
                 </Button>
               </ResponsiveNavigationMenuFooter>
-            </ResponsiveNavigationMenuPanel>
-          </ResponsiveNavigationMenu>
+            }
+          >
+            <ResponsiveNavigationMenuItem value="sections">
+              <ResponsiveNavigationMenuTrigger>
+                <LayersIcon aria-hidden="true" />
+                <NavbarLabel>Sections</NavbarLabel>
+              </ResponsiveNavigationMenuTrigger>
+              <ResponsiveNavigationMenuContent>
+                <div className="grid w-72 gap-1 p-2">
+                  <ResponsiveNavigationMenuLink
+                    href="#hero"
+                    active={activeSection === "hero"}
+                    onClick={handleLinkClick("hero")}
+                  >
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-medium">Hero Landmark</span>
+                      <span className="text-xs text-muted-foreground">
+                        4-edge shell entry and glass backdrop layer
+                      </span>
+                    </span>
+                  </ResponsiveNavigationMenuLink>
+                  <ResponsiveNavigationMenuLink
+                    href="#features"
+                    active={activeSection === "features"}
+                    onClick={handleLinkClick("features")}
+                  >
+                    <span className="flex flex-col gap-0.5">
+                      <span className="font-medium">Architecture</span>
+                      <span className="text-xs text-muted-foreground">
+                        Zero-CLS grid, split contexts, and Retraction Lock
+                      </span>
+                    </span>
+                  </ResponsiveNavigationMenuLink>
+                </div>
+              </ResponsiveNavigationMenuContent>
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink
+                href="#pricing"
+                active={activeSection === "pricing"}
+                onClick={handleLinkClick("pricing")}
+              >
+                <CreditCardIcon aria-hidden="true" />
+                <NavbarLabel>Pricing</NavbarLabel>
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+            <ResponsiveNavigationMenuItem>
+              <ResponsiveNavigationMenuLink
+                href="#footer"
+                active={activeSection === "footer"}
+                onClick={handleLinkClick("footer")}
+              >
+                <BellIcon aria-hidden="true" />
+                <NavbarLabel>Runway</NavbarLabel>
+              </ResponsiveNavigationMenuLink>
+            </ResponsiveNavigationMenuItem>
+          </PlaygroundResponsiveNavMenu>
         ) : null}
 
         {navigationKind === "stock-menu" ? (
@@ -495,17 +427,14 @@ function useVirtualKeyboardSimulator(
     if (typeof window === "undefined") {
       return
     }
-    const nav = window.navigator as Navigator & {
-      virtualKeyboard?: unknown
-    }
     const previousDescriptor = Object.getOwnPropertyDescriptor(
-      nav,
+      window.navigator,
       "virtualKeyboard",
     )
     if (!simulatedOskOpen) {
       return
     }
-    Object.defineProperty(nav, "virtualKeyboard", {
+    Object.defineProperty(window.navigator, "virtualKeyboard", {
       configurable: true,
       value: { boundingRect: { height: 280 } },
     })
@@ -513,9 +442,13 @@ function useVirtualKeyboardSimulator(
 
     return () => {
       if (previousDescriptor !== undefined) {
-        Object.defineProperty(nav, "virtualKeyboard", previousDescriptor)
+        Object.defineProperty(
+          window.navigator,
+          "virtualKeyboard",
+          previousDescriptor,
+        )
       } else {
-        delete nav.virtualKeyboard
+        Reflect.deleteProperty(window.navigator, "virtualKeyboard")
       }
       window.dispatchEvent(new Event("resize"))
     }

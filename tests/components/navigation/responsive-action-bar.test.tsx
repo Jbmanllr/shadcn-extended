@@ -60,6 +60,7 @@ import { subscribeCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
+  emulateCoarseTouch,
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
@@ -1185,20 +1186,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       expect(getComputedStyle(shortcut.element()).display).not.toBe("none")
 
       // Pure touch hardware (pointer: coarse + any-hover: none): hidden via CSS
-      await session.send("Emulation.setEmitTouchEventsForMouse", {
-        enabled: false,
-      })
-      await session.send("Emulation.setDeviceMetricsOverride", {
-        width: 1200,
-        height: 800,
-        deviceScaleFactor: 2,
-        mobile: true,
-      })
-      await session.send("Emulation.setTouchEmulationEnabled", {
-        enabled: true,
-        maxTouchPoints: 5,
-      })
-      await nextFrames(2)
+      await emulateCoarseTouch(1200, 800, { setViewport: false })
       expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
       expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
       expect(getComputedStyle(shortcut.element()).display).toBe("none")

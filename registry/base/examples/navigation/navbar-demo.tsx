@@ -337,107 +337,158 @@ function NavbarLiveStatusStrip({
   )
 }
 
-function DemoDestinationItems({
-  activeSection,
-  onSelectSection,
-  showFifthItem = false,
-}: {
+interface DemoSharedState {
   readonly activeSection: string
   readonly onSelectSection: (sectionId: string) => void
+  readonly landmarkRef: { current: HTMLDivElement | null }
+}
+
+interface DemoDestinationSpec {
+  readonly id: string
+  readonly label: string
+  readonly Icon: typeof HomeIcon
+  readonly badgeDot?: boolean
+  readonly badgeCount?: number
+  readonly badgeSrLabel?: string
+}
+
+const DEMO_DESTINATIONS: readonly DemoDestinationSpec[] = [
+  { id: "overview", label: "Home", Icon: HomeIcon },
+  { id: "explore", label: "Explore", Icon: CompassIcon },
+  {
+    id: "projects",
+    label: "Projects",
+    Icon: FolderKanbanIcon,
+    badgeDot: true,
+    badgeSrLabel: "Updated projects",
+  },
+  {
+    id: "inbox",
+    label: "Inbox",
+    Icon: BellIcon,
+    badgeCount: 3,
+    badgeSrLabel: "3 unread notifications",
+  },
+]
+
+const FIFTH_DEMO_DESTINATION: DemoDestinationSpec = {
+  id: "saved",
+  label: "Saved",
+  Icon: BookmarkIcon,
+}
+
+function DemoDestinationNav({
+  shared,
+  ariaLabel,
+  showFifthItem = false,
+}: {
+  readonly shared: DemoSharedState
+  readonly ariaLabel?: string
   readonly showFifthItem?: boolean
 }) {
+  const items = showFifthItem
+    ? [...DEMO_DESTINATIONS, FIFTH_DEMO_DESTINATION]
+    : DEMO_DESTINATIONS
+
   return (
-    <>
-      <NavbarItem>
-        <NavbarLink
-          active={activeSection === "overview"}
-          render={
-            <DemoSectionAnchor
-              sectionId="overview"
-              onSelectSection={onSelectSection}
+    <NavbarNav aria-label={ariaLabel}>
+      <NavbarList>
+        {items.map((item) => (
+          <NavbarItem key={item.id}>
+            <NavbarLink
+              active={shared.activeSection === item.id}
+              render={
+                <DemoSectionAnchor
+                  sectionId={item.id}
+                  onSelectSection={shared.onSelectSection}
+                />
+              }
+            >
+              <item.Icon aria-hidden="true" />
+              <NavbarLabel>{item.label}</NavbarLabel>
+              {item.badgeDot === true ? (
+                <NavbarBadge dot srLabel={item.badgeSrLabel} />
+              ) : null}
+              {item.badgeCount !== undefined ? (
+                <NavbarBadge
+                  count={item.badgeCount}
+                  srLabel={item.badgeSrLabel}
+                />
+              ) : null}
+            </NavbarLink>
+          </NavbarItem>
+        ))}
+      </NavbarList>
+    </NavbarNav>
+  )
+}
+
+interface DemoScenarioShellProps {
+  readonly scenario: NavbarDemoScenario
+  readonly shared: DemoSharedState
+  readonly navbarAriaLabel?: string
+  readonly navAriaLabel?: string
+  readonly showFifthItem?: boolean
+  readonly brand?: ReactNode
+  readonly actions?: ReactNode
+  readonly beforeContent?: ReactNode
+  readonly afterContent?: ReactNode
+  readonly headerSlot?: ReactNode
+  readonly padTopForOverlay?: boolean
+  readonly children?: ReactNode
+}
+
+function DemoScenarioShell({
+  scenario,
+  shared,
+  navbarAriaLabel,
+  navAriaLabel,
+  showFifthItem,
+  brand,
+  actions,
+  beforeContent,
+  afterContent,
+  headerSlot,
+  padTopForOverlay,
+  children,
+}: DemoScenarioShellProps) {
+  return (
+    <NavbarLayout>
+      <Navbar aria-label={navbarAriaLabel}>
+        {beforeContent}
+        <NavbarContent>
+          {brand}
+          {children ?? (
+            <DemoDestinationNav
+              shared={shared}
+              ariaLabel={navAriaLabel}
+              showFifthItem={showFifthItem}
             />
-          }
-        >
-          <HomeIcon aria-hidden="true" />
-          <NavbarLabel>Home</NavbarLabel>
-        </NavbarLink>
-      </NavbarItem>
-      <NavbarItem>
-        <NavbarLink
-          active={activeSection === "explore"}
-          render={
-            <DemoSectionAnchor
-              sectionId="explore"
-              onSelectSection={onSelectSection}
-            />
-          }
-        >
-          <CompassIcon aria-hidden="true" />
-          <NavbarLabel>Explore</NavbarLabel>
-        </NavbarLink>
-      </NavbarItem>
-      <NavbarItem>
-        <NavbarLink
-          active={activeSection === "projects"}
-          render={
-            <DemoSectionAnchor
-              sectionId="projects"
-              onSelectSection={onSelectSection}
-            />
-          }
-        >
-          <FolderKanbanIcon aria-hidden="true" />
-          <NavbarLabel>Projects</NavbarLabel>
-          <NavbarBadge dot srLabel="Updated projects" />
-        </NavbarLink>
-      </NavbarItem>
-      <NavbarItem>
-        <NavbarLink
-          active={activeSection === "inbox"}
-          render={
-            <DemoSectionAnchor
-              sectionId="inbox"
-              onSelectSection={onSelectSection}
-            />
-          }
-        >
-          <BellIcon aria-hidden="true" />
-          <NavbarLabel>Inbox</NavbarLabel>
-          <NavbarBadge count={3} srLabel="3 unread notifications" />
-        </NavbarLink>
-      </NavbarItem>
-      {showFifthItem ? (
-        <NavbarItem>
-          <NavbarLink
-            active={activeSection === "saved"}
-            render={
-              <DemoSectionAnchor
-                sectionId="saved"
-                onSelectSection={onSelectSection}
-              />
-            }
-          >
-            <BookmarkIcon aria-hidden="true" />
-            <NavbarLabel>Saved</NavbarLabel>
-          </NavbarLink>
-        </NavbarItem>
-      ) : null}
-    </>
+          )}
+          {actions}
+        </NavbarContent>
+        {afterContent}
+      </Navbar>
+      <NavbarInset>
+        <DemoScrollableFeed
+          scenario={scenario}
+          shared={shared}
+          headerSlot={headerSlot}
+          padTopForOverlay={padTopForOverlay}
+        />
+      </NavbarInset>
+    </NavbarLayout>
   )
 }
 
 function DemoScrollableFeed({
   scenario,
-  activeSection,
-  onSelectSection,
-  landmarkRef,
+  shared,
   headerSlot,
   padTopForOverlay = false,
 }: {
   readonly scenario: NavbarDemoScenario
-  readonly activeSection: string
-  readonly onSelectSection: (sectionId: string) => void
-  readonly landmarkRef: { current: HTMLDivElement | null }
+  readonly shared: DemoSharedState
   readonly headerSlot?: ReactNode
   readonly padTopForOverlay?: boolean
 }) {
@@ -446,7 +497,7 @@ function DemoScrollableFeed({
       {padTopForOverlay ? <div className="h-14 shrink-0" /> : null}
       <NavbarLiveStatusStrip
         scenario={scenario}
-        activeSection={activeSection}
+        activeSection={shared.activeSection}
       />
       {headerSlot !== undefined ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
@@ -457,7 +508,7 @@ function DemoScrollableFeed({
         {PREVIEW_SECTIONS.map((section, index) => (
           <div
             key={section.id}
-            ref={index === 2 ? landmarkRef : undefined}
+            ref={index === 2 ? shared.landmarkRef : undefined}
             data-preview-section={section.id}
             className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4"
           >
@@ -468,7 +519,7 @@ function DemoScrollableFeed({
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => onSelectSection(section.id)}
+                onClick={() => shared.onSelectSection(section.id)}
               >
                 Focus section
               </Button>
@@ -487,11 +538,9 @@ function DemoScrollableFeed({
 }
 
 function DemoResponsiveMenuContent({
-  activeSection,
-  onSelectSection,
+  shared,
 }: {
-  readonly activeSection: string
-  readonly onSelectSection: (sectionId: string) => void
+  readonly shared: DemoSharedState
 }) {
   return (
     <ResponsiveNavigationMenu
@@ -523,11 +572,11 @@ function DemoResponsiveMenuContent({
             <ResponsiveNavigationMenuContent>
               <div className="grid w-64 gap-1.5 p-2">
                 <ResponsiveNavigationMenuLink
-                  active={activeSection === "overview"}
+                  active={shared.activeSection === "overview"}
                   render={
                     <DemoSectionAnchor
                       sectionId="overview"
-                      onSelectSection={onSelectSection}
+                      onSelectSection={shared.onSelectSection}
                     />
                   }
                 >
@@ -539,11 +588,11 @@ function DemoResponsiveMenuContent({
                   </span>
                 </ResponsiveNavigationMenuLink>
                 <ResponsiveNavigationMenuLink
-                  active={activeSection === "explore"}
+                  active={shared.activeSection === "explore"}
                   render={
                     <DemoSectionAnchor
                       sectionId="explore"
-                      onSelectSection={onSelectSection}
+                      onSelectSection={shared.onSelectSection}
                     />
                   }
                 >
@@ -559,11 +608,11 @@ function DemoResponsiveMenuContent({
           </ResponsiveNavigationMenuItem>
           <ResponsiveNavigationMenuItem>
             <ResponsiveNavigationMenuLink
-              active={activeSection === "projects"}
+              active={shared.activeSection === "projects"}
               render={
                 <DemoSectionAnchor
                   sectionId="projects"
-                  onSelectSection={onSelectSection}
+                  onSelectSection={shared.onSelectSection}
                 />
               }
             >
@@ -572,11 +621,11 @@ function DemoResponsiveMenuContent({
           </ResponsiveNavigationMenuItem>
           <ResponsiveNavigationMenuItem>
             <ResponsiveNavigationMenuLink
-              active={activeSection === "inbox"}
+              active={shared.activeSection === "inbox"}
               render={
                 <DemoSectionAnchor
                   sectionId="inbox"
-                  onSelectSection={onSelectSection}
+                  onSelectSection={shared.onSelectSection}
                 />
               }
             >
@@ -656,6 +705,12 @@ export function NavbarDemo({
     }
   }
 
+  const shared: DemoSharedState = {
+    activeSection,
+    onSelectSection: handleSelectSection,
+    landmarkRef,
+  }
+
   const activeViewMeta =
     DEMO_VIEWS.find((entry) => entry.id === activeView) ?? DEMO_VIEWS[0]
   const activeScenarioMeta =
@@ -726,42 +781,29 @@ export function NavbarDemo({
             density={MORPH_DENSITY}
             landmarks={landmarksMap}
           >
-            <NavbarLayout>
-              <Navbar>
-                <NavbarContent>
-                  <NavbarBrand>
-                    <LayersIcon aria-hidden="true" />
-                    <span>Acme</span>
-                  </NavbarBrand>
-                  <NavbarNav aria-label="Primary">
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                  <NavbarActions>
-                    <NavbarSeparator />
-                    <Button
-                      size="sm"
-                      onClick={() => handleSelectSection("projects")}
-                    >
-                      Start
-                    </Button>
-                  </NavbarActions>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={1}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                  padTopForOverlay
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={1}
+              shared={shared}
+              navAriaLabel="Primary"
+              padTopForOverlay
+              brand={
+                <NavbarBrand>
+                  <LayersIcon aria-hidden="true" />
+                  <span>Acme</span>
+                </NavbarBrand>
+              }
+              actions={
+                <NavbarActions>
+                  <NavbarSeparator />
+                  <Button
+                    size="sm"
+                    onClick={() => handleSelectSection("projects")}
+                  >
+                    Start
+                  </Button>
+                </NavbarActions>
+              }
+            />
           </NavbarProvider>
         ) : null}
 
@@ -772,37 +814,29 @@ export function NavbarDemo({
             behavior="retractable"
             landmark="banner"
           >
-            <NavbarLayout>
-              <Navbar>
-                <NavbarContent>
-                  <NavbarBrand>
-                    <LayersIcon aria-hidden="true" />
-                    <span>Acme Docs</span>
-                  </NavbarBrand>
-                  <DemoResponsiveMenuContent
-                    activeSection={activeSection}
-                    onSelectSection={handleSelectSection}
-                  />
-                  <NavbarActions>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleSelectSection("inbox")}
-                    >
-                      Deploy
-                    </Button>
-                  </NavbarActions>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={2}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={2}
+              shared={shared}
+              brand={
+                <NavbarBrand>
+                  <LayersIcon aria-hidden="true" />
+                  <span>Acme Docs</span>
+                </NavbarBrand>
+              }
+              actions={
+                <NavbarActions>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleSelectSection("inbox")}
+                  >
+                    Deploy
+                  </Button>
+                </NavbarActions>
+              }
+            >
+              <DemoResponsiveMenuContent shared={shared} />
+            </DemoScenarioShell>
           </NavbarProvider>
         ) : null}
 
@@ -814,29 +848,12 @@ export function NavbarDemo({
             itemDisplay="icon"
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="App destinations">
-                <NavbarContent>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                        showFifthItem
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={3}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={3}
+              shared={shared}
+              navbarAriaLabel="App destinations"
+              showFifthItem
+            />
           </NavbarProvider>
         ) : null}
 
@@ -851,28 +868,11 @@ export function NavbarDemo({
             keyboardBehavior="hide"
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Reading destinations">
-                <NavbarContent>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={4}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={4}
+              shared={shared}
+              navbarAriaLabel="Reading destinations"
+            />
           </NavbarProvider>
         ) : null}
 
@@ -884,35 +884,19 @@ export function NavbarDemo({
             behavior="minimizable"
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Media destinations">
+            <DemoScenarioShell
+              scenario={5}
+              shared={shared}
+              navbarAriaLabel="Media destinations"
+              beforeContent={
                 <NavbarAccessory placement="above">
                   <PlayIcon aria-hidden="true" />
                   <span className="truncate text-xs font-medium">
                     Design Systems Ep. 26
                   </span>
                 </NavbarAccessory>
-                <NavbarContent>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                  <NavbarActions>
-                    <NavbarSeparator />
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Settings"
-                      onClick={() => handleSelectSection("overview")}
-                    >
-                      <SettingsIcon aria-hidden="true" />
-                    </Button>
-                  </NavbarActions>
-                </NavbarContent>
+              }
+              afterContent={
                 <NavbarAccessory placement="trailing">
                   <Button
                     variant="ghost"
@@ -923,16 +907,21 @@ export function NavbarDemo({
                     <SearchIcon aria-hidden="true" />
                   </Button>
                 </NavbarAccessory>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={5}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+              }
+              actions={
+                <NavbarActions>
+                  <NavbarSeparator />
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Settings"
+                    onClick={() => handleSelectSection("overview")}
+                  >
+                    <SettingsIcon aria-hidden="true" />
+                  </Button>
+                </NavbarActions>
+              }
+            />
           </NavbarProvider>
         ) : null}
 
@@ -946,50 +935,35 @@ export function NavbarDemo({
             shortcut="mod+shift+k"
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="On-demand workspace dock">
-                <NavbarContent>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                  <NavbarActions>
-                    <NavbarSeparator />
-                    <NavbarClose aria-label="Close dock">
-                      <XIcon aria-hidden="true" />
-                    </NavbarClose>
-                  </NavbarActions>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={6}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                  headerSlot={
-                    <>
-                      <span className="text-xs text-muted-foreground">
-                        Toggle the overlay dock with the trigger or Escape:
-                      </span>
-                      <NavbarTrigger
-                        render={<Button variant="outline" size="sm" />}
-                      >
-                        <PanelBottomIcon
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />
-                        Toggle Bottom Dock
-                      </NavbarTrigger>
-                    </>
-                  }
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={6}
+              shared={shared}
+              navbarAriaLabel="On-demand workspace dock"
+              headerSlot={
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    Toggle the overlay dock with the trigger or Escape:
+                  </span>
+                  <NavbarTrigger
+                    render={<Button variant="outline" size="sm" />}
+                  >
+                    <PanelBottomIcon
+                      data-icon="inline-start"
+                      aria-hidden="true"
+                    />
+                    Toggle Bottom Dock
+                  </NavbarTrigger>
+                </>
+              }
+              actions={
+                <NavbarActions>
+                  <NavbarSeparator />
+                  <NavbarClose aria-label="Close dock">
+                    <XIcon aria-hidden="true" />
+                  </NavbarClose>
+                </NavbarActions>
+              }
+            />
           </NavbarProvider>
         ) : null}
 
@@ -1005,28 +979,11 @@ export function NavbarDemo({
             landmarks={landmarksMap}
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Floating tools">
-                <NavbarContent>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={7}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={7}
+              shared={shared}
+              navbarAriaLabel="Floating tools"
+            />
           </NavbarProvider>
         ) : null}
 
@@ -1037,81 +994,68 @@ export function NavbarDemo({
             railMode={railMode}
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Workspace rail">
-                <NavbarContent>
-                  <NavbarBrand>
-                    <LayersIcon aria-hidden="true" />
-                    <NavbarLabel>Acme</NavbarLabel>
-                  </NavbarBrand>
-                  <NavbarAccessory>
-                    <Button
-                      size="sm"
-                      aria-label="Create item"
-                      onClick={() => handleSelectSection("projects")}
-                    >
-                      <PlusIcon data-icon="inline-start" aria-hidden="true" />
-                      <NavbarLabel>Create</NavbarLabel>
-                    </Button>
-                  </NavbarAccessory>
-                  <NavbarSeparator />
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                  <NavbarSeparator />
-                  <NavbarActions>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Settings"
-                      onClick={() => handleSelectSection("overview")}
-                    >
-                      <SettingsIcon aria-hidden="true" />
-                    </Button>
-                  </NavbarActions>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={8}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                  headerSlot={
-                    <>
-                      <span className="text-xs text-muted-foreground">
-                        Navigation Rail width &amp; Bar Item Display:
-                      </span>
-                      <ToggleGroup
-                        aria-label="Navigation rail mode"
-                        variant="outline"
-                        size="sm"
-                        value={[railMode]}
-                        onValueChange={(values) => {
-                          const next = values[0]
-                          if (isRailMode(next)) {
-                            setRailMode(next)
-                          }
-                        }}
-                      >
-                        <ToggleGroupItem value="icon">Icon</ToggleGroupItem>
-                        <ToggleGroupItem value="collapsed">
-                          Collapsed
-                        </ToggleGroupItem>
-                        <ToggleGroupItem value="expanded">
-                          Expanded
-                        </ToggleGroupItem>
-                      </ToggleGroup>
-                    </>
-                  }
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={8}
+              shared={shared}
+              navbarAriaLabel="Workspace rail"
+              brand={
+                <NavbarBrand>
+                  <LayersIcon aria-hidden="true" />
+                  <NavbarLabel>Acme</NavbarLabel>
+                </NavbarBrand>
+              }
+              actions={
+                <NavbarActions>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Settings"
+                    onClick={() => handleSelectSection("overview")}
+                  >
+                    <SettingsIcon aria-hidden="true" />
+                  </Button>
+                </NavbarActions>
+              }
+              headerSlot={
+                <>
+                  <span className="text-xs text-muted-foreground">
+                    Navigation Rail width &amp; Bar Item Display:
+                  </span>
+                  <ToggleGroup
+                    aria-label="Navigation rail mode"
+                    variant="outline"
+                    size="sm"
+                    value={[railMode]}
+                    onValueChange={(values) => {
+                      const next = values[0]
+                      if (isRailMode(next)) {
+                        setRailMode(next)
+                      }
+                    }}
+                  >
+                    <ToggleGroupItem value="icon">Icon</ToggleGroupItem>
+                    <ToggleGroupItem value="collapsed">
+                      Collapsed
+                    </ToggleGroupItem>
+                    <ToggleGroupItem value="expanded">Expanded</ToggleGroupItem>
+                  </ToggleGroup>
+                </>
+              }
+            >
+              <NavbarAccessory>
+                <Button
+                  size="sm"
+                  aria-label="Create item"
+                  onClick={() => handleSelectSection("projects")}
+                >
+                  <PlusIcon data-icon="inline-start" aria-hidden="true" />
+                  <NavbarLabel>Create</NavbarLabel>
+                </Button>
+              </NavbarAccessory>
+              <NavbarSeparator />
+              <DemoDestinationNav shared={shared} />
+              <NavbarSeparator />
+            </DemoScenarioShell>
           </NavbarProvider>
         ) : null}
 
@@ -1124,22 +1068,17 @@ export function NavbarDemo({
             flow={BOTTOM_TO_LEFT_FLOW}
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Adaptive workspace">
-                <NavbarContent>
-                  <NavbarBrand>
-                    <SparklesIcon aria-hidden="true" />
-                    <NavbarLabel>Studio</NavbarLabel>
-                  </NavbarBrand>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                </NavbarContent>
+            <DemoScenarioShell
+              scenario={9}
+              shared={shared}
+              navbarAriaLabel="Adaptive workspace"
+              brand={
+                <NavbarBrand>
+                  <SparklesIcon aria-hidden="true" />
+                  <NavbarLabel>Studio</NavbarLabel>
+                </NavbarBrand>
+              }
+              afterContent={
                 <NavbarAccessory placement="trailing">
                   <Button
                     size="icon-sm"
@@ -1149,16 +1088,8 @@ export function NavbarDemo({
                     <PlusIcon aria-hidden="true" />
                   </Button>
                 </NavbarAccessory>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={9}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+              }
+            />
           </NavbarProvider>
         ) : null}
 
@@ -1170,32 +1101,17 @@ export function NavbarDemo({
             flow={BOTTOM_TO_TOP_FLOW}
             landmark="navigation"
           >
-            <NavbarLayout>
-              <Navbar aria-label="Primary">
-                <NavbarContent>
-                  <NavbarBrand>
-                    <LayersIcon aria-hidden="true" />
-                    <NavbarLabel>Acme</NavbarLabel>
-                  </NavbarBrand>
-                  <NavbarNav>
-                    <NavbarList>
-                      <DemoDestinationItems
-                        activeSection={activeSection}
-                        onSelectSection={handleSelectSection}
-                      />
-                    </NavbarList>
-                  </NavbarNav>
-                </NavbarContent>
-              </Navbar>
-              <NavbarInset>
-                <DemoScrollableFeed
-                  scenario={10}
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  landmarkRef={landmarkRef}
-                />
-              </NavbarInset>
-            </NavbarLayout>
+            <DemoScenarioShell
+              scenario={10}
+              shared={shared}
+              navbarAriaLabel="Primary"
+              brand={
+                <NavbarBrand>
+                  <LayersIcon aria-hidden="true" />
+                  <NavbarLabel>Acme</NavbarLabel>
+                </NavbarBrand>
+              }
+            />
           </NavbarProvider>
         ) : null}
 
@@ -1212,10 +1128,7 @@ export function NavbarDemo({
                   <LayersIcon aria-hidden="true" />
                   <span>Acme Cloud</span>
                 </NavbarBrand>
-                <DemoResponsiveMenuContent
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                />
+                <DemoResponsiveMenuContent shared={shared} />
                 <NavbarActions>
                   <NavbarTrigger
                     handle={dualBottomHandle}
@@ -1239,34 +1152,19 @@ export function NavbarDemo({
               handle={dualBottomHandle}
               landmark="navigation"
             >
-              <NavbarLayout>
-                <Navbar aria-label="Secondary dock">
-                  <NavbarContent>
-                    <NavbarNav>
-                      <NavbarList>
-                        <DemoDestinationItems
-                          activeSection={activeSection}
-                          onSelectSection={handleSelectSection}
-                        />
-                      </NavbarList>
-                    </NavbarNav>
-                    <NavbarActions>
-                      <NavbarSeparator />
-                      <NavbarClose aria-label="Close secondary dock">
-                        <XIcon aria-hidden="true" />
-                      </NavbarClose>
-                    </NavbarActions>
-                  </NavbarContent>
-                </Navbar>
-                <NavbarInset>
-                  <DemoScrollableFeed
-                    scenario={11}
-                    activeSection={activeSection}
-                    onSelectSection={handleSelectSection}
-                    landmarkRef={landmarkRef}
-                  />
-                </NavbarInset>
-              </NavbarLayout>
+              <DemoScenarioShell
+                scenario={11}
+                shared={shared}
+                navbarAriaLabel="Secondary dock"
+                actions={
+                  <NavbarActions>
+                    <NavbarSeparator />
+                    <NavbarClose aria-label="Close secondary dock">
+                      <XIcon aria-hidden="true" />
+                    </NavbarClose>
+                  </NavbarActions>
+                }
+              />
             </NavbarProvider>
           </NavbarProvider>
         ) : null}

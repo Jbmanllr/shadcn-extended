@@ -28,7 +28,10 @@ import {
 import { Slider } from "@/components/ui/slider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  dispatchTouchDragFromPoint,
+  nextFrames,
+} from "../../setup/browser-helpers"
 
 function parseCssPx(raw: string): number {
   const trimmed = raw.trim()
@@ -37,43 +40,6 @@ function parseCssPx(raw: string): number {
   }
   const parsed = Number.parseFloat(trimmed)
   return Number.isFinite(parsed) ? parsed : 0
-}
-
-async function dispatchTouchDragFromPoint(
-  startX: number,
-  startY: number,
-  dx: number,
-  dy: number,
-  options?: {
-    readonly steps?: number
-    readonly onMidDrag?: () => void
-  },
-): Promise<void> {
-  const steps = options?.steps ?? 10
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: Math.round(startX), y: Math.round(startY), id: 1 }],
-  })
-
-  for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x, y, id: 1 }],
-    })
-    await nextFrames(1)
-    if (i === Math.floor(steps / 2)) {
-      options?.onMidDrag?.()
-    }
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-  await nextFrames(4)
 }
 
 async function dispatchPointerDragFromPoint(
@@ -719,6 +685,8 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
         0,
         120,
         {
+          steps: 10,
+          settleFrames: 4,
           onMidDrag: () => {
             peekMidDragY = parseCssPx(
               getComputedStyle(popup).getPropertyValue(
@@ -809,6 +777,8 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
         0,
         120,
         {
+          steps: 10,
+          settleFrames: 4,
           onMidDrag: () => {
             dismissMidDragY = parseCssPx(
               getComputedStyle(popup).getPropertyValue(
@@ -1154,7 +1124,7 @@ describe("ResponsiveInspector in Playwright Chromium", () => {
         headerRect.top + headerRect.height / 2,
         0,
         90,
-        { onMidDrag: sampleHeaderSwipeY },
+        { steps: 10, settleFrames: 4, onMidDrag: sampleHeaderSwipeY },
       )
       expect(maxHeaderSwipeY).toBeGreaterThan(0)
     } finally {

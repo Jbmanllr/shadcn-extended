@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -27,38 +27,12 @@ import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
 import {
+  dispatchTouchDrag,
   dispatchTouchTap,
+  emulateCoarseTouch,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-async function dispatchVerticalSwipeDown(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
-  const endY = Math.round(startY + 260)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
 
 function dispatchModK(): void {
   const isMac = /mac|iphone|ipad|ipod/i.test(navigator.platform)
@@ -403,16 +377,9 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
       .toBe("false")
 
     // 3. Touch tap on ResponsiveCommandTrigger focuses popupRef (NOT inputRef) so mobile virtual keyboard stays closed.
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
     })
 
     await dispatchTouchTap(triggerEl, { enableTouch: false })
@@ -640,19 +607,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     ).not.toBe("none")
 
     // 3. Sheet under pure touch emulation (`any-hover: none`) -> Shortcut & Footer hidden via CSS.
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 720,
-      height: 800,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
-    await page.viewport(720, 800)
-    await nextFrames(3)
+    await emulateCoarseTouch(720, 800, { settleFrames: 3 })
 
     expect(window.matchMedia("(any-hover: none)").matches).toBe(true)
     expect(
@@ -715,10 +670,6 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
 
     // 4. Drawer: Shortcut & Footer return null; Zone 2 scrolls with overscroll-contain + --drawer-keyboard-inset without blocking Drawer swipe!
     await page.viewport(390, 700)
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
 
     const drawerView = await render(
       <PaletteHarness defaultOpen includeLongList />,
@@ -766,14 +717,21 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     listEl.scrollTop = 0
 
     // Swipe starting on Zone 1 input (`data-base-ui-swipe-ignore`) does NOT dismiss Drawer.
-    await dispatchVerticalSwipeDown(inputEl)
+    await dispatchTouchDrag(inputEl, 0, 260, {
+      enableTouch: true,
+      maxStartYOffset: 48,
+      settleFrames: 0,
+    })
     await nextFrames(6)
     await expect
       .element(page.getByTestId("palette-state"))
       .toHaveAttribute("data-open", "true")
 
     // Swipe starting on Zone 2 list at scrollTop=0 DOES dismiss Drawer.
-    await dispatchVerticalSwipeDown(listEl)
+    await dispatchTouchDrag(listEl, 0, 260, {
+      maxStartYOffset: 48,
+      settleFrames: 0,
+    })
     await expect
       .poll(
         () =>

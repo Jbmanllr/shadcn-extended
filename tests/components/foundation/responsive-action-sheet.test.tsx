@@ -54,6 +54,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
+  emulateReducedMotion,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -784,13 +785,9 @@ describe("responsive-action-sheet in Chromium", () => {
     await expect.poll(() => document.activeElement).toBe(level2Back)
 
     // prefers-reduced-motion disables transitions on active sub-panel
-    const session = cdp()
-    await session.send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-    })
-    await nextFrames(2)
+    await emulateReducedMotion("reduce")
     expect(getComputedStyle(subPanels[1]!).transitionProperty).toBe("none")
-    await session.send("Emulation.setEmulatedMedia", { features: [] })
+    await emulateReducedMotion("no-preference")
 
     const depth2Axe = await runAxe(document.body)
     expect(depth2Axe.violations).toEqual([])

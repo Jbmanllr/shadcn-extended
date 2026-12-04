@@ -12,6 +12,7 @@ import {
   type UseAsyncFacetItemsResult,
 } from "@/hooks/use-async-facet-items"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
+import { waitMs } from "../../setup/browser-helpers"
 
 interface Deferred<T> {
   readonly promise: Promise<T>
@@ -27,12 +28,6 @@ function createDeferred<T>(): Deferred<T> {
     reject = rej
   })
   return { promise, resolve, reject }
-}
-
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 }
 
 function makeOption(

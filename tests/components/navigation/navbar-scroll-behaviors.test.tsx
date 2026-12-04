@@ -30,11 +30,13 @@ import { runAxe } from "../../setup/axe"
 import {
   emulateFineDesktop,
   emulateReducedMotion,
+  getTransformTranslate,
   nextFrames,
   pressTab,
   resetEmulation,
   scrollElementTo,
   scrollWindowTo,
+  waitMs,
 } from "../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -44,24 +46,6 @@ afterEach(async () => {
   await page.viewport(1280, 800)
   await nextFrames(2)
 })
-
-function waitMs(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
-}
-
-function getTransformTranslate(element: HTMLElement): {
-  readonly x: number
-  readonly y: number
-} {
-  const raw = getComputedStyle(element).transform
-  if (raw === "none") {
-    return { x: 0, y: 0 }
-  }
-  const matrix = new DOMMatrixReadOnly(raw)
-  return { x: matrix.e, y: matrix.f }
-}
 
 describe("Navbar Scroll & Minimizable Behaviors", () => {
   it("supports 4-edge retractable behavior with zero layout/inset scroll re-renders", async () => {

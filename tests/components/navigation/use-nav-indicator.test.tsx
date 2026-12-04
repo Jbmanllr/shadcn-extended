@@ -7,7 +7,7 @@ import {
 } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import {
   NAV_INDICATOR_PSEUDO_CLASS,
@@ -20,6 +20,7 @@ import {
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
+  emulateReducedMotion,
   nextFrames,
   parsePx,
   resetEmulation,
@@ -707,10 +708,7 @@ describe("useNavIndicator in Chromium", () => {
   })
 
   it("disables transitions completely under prefers-reduced-motion: reduce", async () => {
-    const session = cdp()
-    await session.send("Emulation.setEmulatedMedia", {
-      features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-    })
+    await emulateReducedMotion("reduce")
 
     function ReducedMotionDemo() {
       const listRef = useRef<HTMLUListElement | null>(null)

@@ -43,7 +43,6 @@ import {
 } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
 import {
@@ -67,125 +66,124 @@ import {
   type WorkbenchConfig,
   type WorkbenchThreshold,
 } from "./navbar-playground-sections"
+import { OptionGroup, type OptionGroupItem } from "./option-group"
 
-interface LabeledOption<TValue extends string> {
-  readonly value: TValue
-  readonly label: string
+function literalOptions<const TValue extends string>(
+  values: readonly TValue[],
+): readonly OptionGroupItem<TValue>[] {
+  return values.map((value) => ({ value, label: value }))
 }
 
-function csvOptions<TValue extends string>(
-  csv: string,
-): readonly LabeledOption<TValue>[] {
-  return csv.split(",").map((v) => ({ value: v as TValue, label: v }))
-}
-
-function csvPresetOptions<TValue extends string>(
-  csv: string,
-): readonly LabeledOption<PresetOr<TValue>>[] {
+function presetOptions<const TValue extends string>(
+  values: readonly TValue[],
+): readonly OptionGroupItem<PresetOr<TValue>>[] {
   return [
     { value: "preset", label: "Preset default" },
-    ...csvOptions<TValue>(csv),
+    ...literalOptions(values),
   ]
 }
 
-const MODE_OPTIONS: readonly LabeledOption<PlaygroundMode>[] = [
+const MODE_OPTIONS: readonly OptionGroupItem<PlaygroundMode>[] = [
   { value: "workbench", label: "4-Edge Workbench" },
   { value: "scenarios", label: "14 Scenarios" },
 ]
-const EDGE_OPTIONS = csvOptions<EdgeDirection>("top,bottom,left,right")
-const RESPONSIVE_EDGE_OPTIONS: readonly LabeledOption<ResponsiveEdgeChoice>[] =
+const EDGE_OPTIONS: readonly OptionGroupItem<EdgeDirection>[] = literalOptions([
+  "top",
+  "bottom",
+  "left",
+  "right",
+])
+const RESPONSIVE_EDGE_OPTIONS: readonly OptionGroupItem<ResponsiveEdgeChoice>[] =
   [
     { value: "static", label: "Static" },
     { value: "bottom-left", label: "bottom <-> left" },
     { value: "bottom-top", label: "bottom <-> top" },
   ]
-const PRESET_OPTIONS = csvOptions<BarPreset>(
-  "solid,glass,morph-pill,floating-pill,minimal,rail",
-)
-const BEHAVIOR_OPTIONS = csvPresetOptions<BarBehavior>(
-  "static,pinned,retractable,minimizable,toggleable",
-)
-const FLOW_OPTIONS = csvPresetOptions<BarFlow>("inline,overlay")
-const CHROME_OPTIONS = csvPresetOptions<BarChrome>("full,contained,pill")
-const FILL_OPTIONS = csvPresetOptions<BarFill>("transparent,solid,glass")
-const BORDER_OPTIONS = csvPresetOptions<BarBorder>("none,hairline")
-const SHADOW_OPTIONS = csvPresetOptions<BarShadow>("none,sm,md")
-const EDGE_OFFSET_OPTIONS = csvPresetOptions<BarEdgeOffset>("none,sm,md")
-const ITEM_DISPLAY_OPTIONS: readonly LabeledOption<AutoOr<BarItemDisplay>>[] = [
-  { value: "auto", label: "Derived default" },
-  ...csvOptions<BarItemDisplay>("icon-label,stacked,icon,label"),
-]
-const RAIL_MODE_OPTIONS: readonly LabeledOption<AutoOr<BarRailMode>>[] = [
+const PRESET_OPTIONS: readonly OptionGroupItem<BarPreset>[] = literalOptions([
+  "solid",
+  "glass",
+  "morph-pill",
+  "floating-pill",
+  "minimal",
+  "rail",
+])
+const BEHAVIOR_OPTIONS: readonly OptionGroupItem<PresetOr<BarBehavior>>[] =
+  presetOptions([
+    "static",
+    "pinned",
+    "retractable",
+    "minimizable",
+    "toggleable",
+  ])
+const FLOW_OPTIONS: readonly OptionGroupItem<PresetOr<BarFlow>>[] =
+  presetOptions(["inline", "overlay"])
+const CHROME_OPTIONS: readonly OptionGroupItem<PresetOr<BarChrome>>[] =
+  presetOptions(["full", "contained", "pill"])
+const FILL_OPTIONS: readonly OptionGroupItem<PresetOr<BarFill>>[] =
+  presetOptions(["transparent", "solid", "glass"])
+const BORDER_OPTIONS: readonly OptionGroupItem<PresetOr<BarBorder>>[] =
+  presetOptions(["none", "hairline"])
+const SHADOW_OPTIONS: readonly OptionGroupItem<PresetOr<BarShadow>>[] =
+  presetOptions(["none", "sm", "md"])
+const EDGE_OFFSET_OPTIONS: readonly OptionGroupItem<PresetOr<BarEdgeOffset>>[] =
+  presetOptions(["none", "sm", "md"])
+const ITEM_DISPLAY_OPTIONS: readonly OptionGroupItem<AutoOr<BarItemDisplay>>[] =
+  [
+    { value: "auto", label: "Derived default" },
+    ...literalOptions(["icon-label", "stacked", "icon", "label"]),
+  ]
+const RAIL_MODE_OPTIONS: readonly OptionGroupItem<AutoOr<BarRailMode>>[] = [
   { value: "auto", label: "Derived default" },
   { value: "icon", label: "icon (64px)" },
   { value: "collapsed", label: "collapsed (80px)" },
   { value: "expanded", label: "expanded (240px)" },
 ]
-const LANDMARK_OPTIONS = csvOptions<BarLandmark>("navigation,banner,none")
-const VISIBILITY_OPTIONS: readonly LabeledOption<VisibilityRuleChoice>[] = [
+const LANDMARK_OPTIONS: readonly OptionGroupItem<BarLandmark>[] =
+  literalOptions(["navigation", "banner", "none"])
+const VISIBILITY_OPTIONS: readonly OptionGroupItem<VisibilityRuleChoice>[] = [
   { value: "auto", label: "Auto (behavior)" },
   { value: "reveal-scrolled", label: "Reveal on scroll" },
   { value: "retract-pricing", label: "Retract at pricing" },
   { value: "directional", label: "Directional (up/down)" },
   { value: "threshold-240", label: "Threshold 240px" },
 ]
-const KEYBOARD_OPTIONS = csvOptions<BarKeyboardBehavior>("hide,lift,none")
-const DENSITY_OPTIONS = csvOptions<DensityChoice>("neutral,xs,sm,md,lg")
-const SCROLL_PHASE_OPTIONS: readonly LabeledOption<ScrollPhaseScope>[] = [
+const KEYBOARD_OPTIONS: readonly OptionGroupItem<BarKeyboardBehavior>[] =
+  literalOptions(["hide", "lift", "none"])
+const DENSITY_OPTIONS: readonly OptionGroupItem<DensityChoice>[] =
+  literalOptions(["neutral", "xs", "sm", "md", "lg"])
+const SCROLL_PHASE_OPTIONS: readonly OptionGroupItem<ScrollPhaseScope>[] = [
   { value: "both", label: "Both" },
   { value: "atTop", label: "At Top" },
   { value: "scrolled", label: "Scrolled" },
 ]
-const CONTAINER_SIZE_OPTIONS: readonly LabeledOption<ContainerSizeChoice>[] = [
-  { value: "default", label: "Default" },
-  { value: "tall", label: "Tall" },
-  { value: "narrow", label: "Narrow" },
-]
-const ACCESSORY_OPTIONS: readonly LabeledOption<AccessoryChoice>[] = [
+const CONTAINER_SIZE_OPTIONS: readonly OptionGroupItem<ContainerSizeChoice>[] =
+  [
+    { value: "default", label: "Default" },
+    { value: "tall", label: "Tall" },
+    { value: "narrow", label: "Narrow" },
+  ]
+const ACCESSORY_OPTIONS: readonly OptionGroupItem<AccessoryChoice>[] = [
   { value: "none", label: "None" },
-  ...csvOptions<Exclude<AccessoryChoice, "none" | "rail-fab">>(
-    "trailing,leading,above,below",
-  ),
+  ...literalOptions(["trailing", "leading", "above", "below"]),
   { value: "rail-fab", label: "Rail FAB (inner)" },
 ]
-const NAVIGATION_OPTIONS: readonly LabeledOption<NavigationChoice>[] = [
+const NAVIGATION_OPTIONS: readonly OptionGroupItem<NavigationChoice>[] = [
   { value: "links", label: "NavbarNav Links" },
   { value: "responsive-menu", label: "ResponsiveMenu" },
   { value: "stock-menu", label: "Stock Menu" },
   { value: "tooltips", label: "HybridActionTooltip" },
 ]
-const ACTIVE_POLICY_OPTIONS: readonly LabeledOption<
+const ACTIVE_POLICY_OPTIONS: readonly OptionGroupItem<
   AutoOr<NavIndicatorActivePolicy>
 >[] = [
   { value: "auto", label: "Auto" },
-  ...csvOptions<NavIndicatorActivePolicy>("separate,rest,none"),
+  ...literalOptions(["separate", "rest", "none"]),
 ]
-const SCROLL_CONTAINER_OPTIONS: readonly LabeledOption<ScrollContainerChoice>[] =
+const SCROLL_CONTAINER_OPTIONS: readonly OptionGroupItem<ScrollContainerChoice>[] =
   [
     { value: "window", label: "Window" },
     { value: "custom", label: "Custom Container" },
   ]
-
-const OVERRIDE_SELECT_SPECS: readonly {
-  readonly label: string
-  readonly key: keyof AxisOverrides
-  readonly options: readonly LabeledOption<string>[]
-}[] = [
-  { label: "Bar Behavior", key: "behavior", options: BEHAVIOR_OPTIONS },
-  { label: "Bar Flow", key: "flow", options: FLOW_OPTIONS },
-  { label: "Bar Chrome", key: "chrome", options: CHROME_OPTIONS },
-  { label: "Bar Fill", key: "fill", options: FILL_OPTIONS },
-  { label: "Border", key: "border", options: BORDER_OPTIONS },
-  { label: "Shadow", key: "shadow", options: SHADOW_OPTIONS },
-  { label: "Edge Offset", key: "edgeOffset", options: EDGE_OFFSET_OPTIONS },
-]
-
-function isOptionValue<TValue extends string>(
-  value: string | null,
-  options: readonly LabeledOption<TValue>[],
-): value is TValue {
-  return value !== null && options.some((option) => option.value === value)
-}
 
 function PlaygroundAxisSelect<TValue extends string>({
   label,
@@ -195,7 +193,7 @@ function PlaygroundAxisSelect<TValue extends string>({
 }: {
   readonly label: string
   readonly value: TValue
-  readonly options: readonly LabeledOption<TValue>[]
+  readonly options: readonly OptionGroupItem<TValue>[]
   readonly onChange: (next: TValue) => void
 }) {
   const items = useMemo(
@@ -209,8 +207,9 @@ function PlaygroundAxisSelect<TValue extends string>({
         value={value}
         items={items}
         onValueChange={(next) => {
-          if (isOptionValue(next, options)) {
-            onChange(next)
+          const matched = options.find((opt) => opt.value === next)
+          if (matched !== undefined) {
+            onChange(matched.value)
           }
         }}
       >
@@ -228,46 +227,6 @@ function PlaygroundAxisSelect<TValue extends string>({
         </SelectContent>
       </Select>
     </div>
-  )
-}
-
-function PlaygroundOptionGroup<TValue extends string>({
-  ariaLabel,
-  value,
-  options,
-  disabled = false,
-  wrap = false,
-  onChange,
-}: {
-  readonly ariaLabel: string
-  readonly value: TValue
-  readonly options: readonly LabeledOption<TValue>[]
-  readonly disabled?: boolean
-  readonly wrap?: boolean
-  readonly onChange: (next: TValue) => void
-}) {
-  return (
-    <ToggleGroup
-      variant="outline"
-      size="sm"
-      spacing={wrap ? 1 : 0}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      className={cn(wrap && "flex-wrap")}
-      value={[value]}
-      onValueChange={(next) => {
-        const picked = next[0] ?? null
-        if (isOptionValue(picked, options)) {
-          onChange(picked)
-        }
-      }}
-    >
-      {options.map((opt) => (
-        <ToggleGroupItem key={opt.value} value={opt.value}>
-          {opt.label}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
   )
 }
 
@@ -488,6 +447,20 @@ export function PlaygroundControlDock({
     }
   }
 
+  const renderOverrideSelect = <TKey extends keyof AxisOverrides>(
+    key: TKey,
+    label: string,
+    options: readonly OptionGroupItem<AxisOverrides[TKey]>[],
+  ) => (
+    <PlaygroundAxisSelect
+      key={key}
+      label={label}
+      value={config.overrides[key]}
+      options={options}
+      onChange={(next) => onUpdateOverride(key, next)}
+    />
+  )
+
   return (
     <aside
       aria-label="Playground controls"
@@ -534,11 +507,11 @@ export function PlaygroundControlDock({
           </div>
 
           <div className="flex flex-col gap-4 overflow-y-auto p-4">
-            <PlaygroundOptionGroup
+            <OptionGroup
               ariaLabel="Playground mode"
               value={mode}
               options={MODE_OPTIONS}
-              onChange={onModeChange}
+              onValueChange={onModeChange}
             />
             <NavbarLiveInspector
               navbarCounter={navbarCounter}
@@ -626,19 +599,19 @@ export function PlaygroundControlDock({
             ) : (
               <>
                 <DockSection title="Edge Direction & Single-Tree Transitions">
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Edge Direction"
                     value={config.edge}
                     options={EDGE_OPTIONS}
                     disabled={config.responsiveEdge !== "static"}
-                    onChange={(edge) => onUpdateConfig({ edge })}
+                    onValueChange={(edge) => onUpdateConfig({ edge })}
                   />
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Responsive edge transition"
                     value={config.responsiveEdge}
                     options={RESPONSIVE_EDGE_OPTIONS}
                     wrap
-                    onChange={(responsiveEdge) =>
+                    onValueChange={(responsiveEdge) =>
                       onUpdateConfig({ responsiveEdge })
                     }
                   />
@@ -646,12 +619,12 @@ export function PlaygroundControlDock({
                 <Separator />
 
                 <DockSection title="6 Presets & Cascade">
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Bar preset"
                     value={config.preset}
                     options={PRESET_OPTIONS}
                     wrap
-                    onChange={(preset) =>
+                    onValueChange={(preset) =>
                       onUpdateConfig(
                         preset === "rail" &&
                           config.edge !== "left" &&
@@ -687,29 +660,34 @@ export function PlaygroundControlDock({
                 <Separator />
 
                 <DockSection title="Orthogonal Axes & Visibility">
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Visual override scroll scope"
                     value={config.scrollPhaseScope}
                     options={SCROLL_PHASE_OPTIONS}
-                    onChange={(scrollPhaseScope) =>
+                    onValueChange={(scrollPhaseScope) =>
                       onUpdateConfig({ scrollPhaseScope })
                     }
                   />
                   <div className="grid grid-cols-2 gap-2">
-                    {OVERRIDE_SELECT_SPECS.map((spec) => (
-                      <PlaygroundAxisSelect
-                        key={spec.key}
-                        label={spec.label}
-                        value={config.overrides[spec.key]}
-                        options={spec.options}
-                        onChange={(v) =>
-                          onUpdateOverride(
-                            spec.key,
-                            v as AxisOverrides[typeof spec.key],
-                          )
-                        }
-                      />
-                    ))}
+                    {renderOverrideSelect(
+                      "behavior",
+                      "Bar Behavior",
+                      BEHAVIOR_OPTIONS,
+                    )}
+                    {renderOverrideSelect("flow", "Bar Flow", FLOW_OPTIONS)}
+                    {renderOverrideSelect(
+                      "chrome",
+                      "Bar Chrome",
+                      CHROME_OPTIONS,
+                    )}
+                    {renderOverrideSelect("fill", "Bar Fill", FILL_OPTIONS)}
+                    {renderOverrideSelect("border", "Border", BORDER_OPTIONS)}
+                    {renderOverrideSelect("shadow", "Shadow", SHADOW_OPTIONS)}
+                    {renderOverrideSelect(
+                      "edgeOffset",
+                      "Edge Offset",
+                      EDGE_OFFSET_OPTIONS,
+                    )}
                     <PlaygroundAxisSelect
                       label="Bar Item Display"
                       value={config.itemDisplay}
@@ -751,12 +729,12 @@ export function PlaygroundControlDock({
                 <Separator />
 
                 <DockSection title="Bar Density, Accessory & Navigation">
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Bar Density"
                     value={config.densityChoice}
                     options={DENSITY_OPTIONS}
                     disabled={config.scrollMorphDensity}
-                    onChange={(densityChoice) =>
+                    onValueChange={(densityChoice) =>
                       onUpdateConfig({ densityChoice })
                     }
                   />
@@ -771,11 +749,11 @@ export function PlaygroundControlDock({
                     >
                       Scroll-morph density
                     </Toggle>
-                    <PlaygroundOptionGroup
+                    <OptionGroup
                       ariaLabel="Container dimensions"
                       value={config.containerSize}
                       options={CONTAINER_SIZE_OPTIONS}
-                      onChange={(containerSize) =>
+                      onValueChange={(containerSize) =>
                         onUpdateConfig({ containerSize })
                       }
                     />
@@ -820,12 +798,12 @@ export function PlaygroundControlDock({
                     >
                       Custom Indicator
                     </Toggle>
-                    <PlaygroundOptionGroup
+                    <OptionGroup
                       ariaLabel="Nav Indicator activePolicy"
                       value={config.activePolicy}
                       options={ACTIVE_POLICY_OPTIONS}
                       disabled={!config.indicatorEnabled}
-                      onChange={(activePolicy) =>
+                      onValueChange={(activePolicy) =>
                         onUpdateConfig({ activePolicy })
                       }
                     />
@@ -834,11 +812,11 @@ export function PlaygroundControlDock({
                 <Separator />
 
                 <DockSection title="Scroll Container">
-                  <PlaygroundOptionGroup
+                  <OptionGroup
                     ariaLabel="Scroll container"
                     value={config.scrollContainer}
                     options={SCROLL_CONTAINER_OPTIONS}
-                    onChange={onScrollContainerChange}
+                    onValueChange={onScrollContainerChange}
                   />
                 </DockSection>
               </>

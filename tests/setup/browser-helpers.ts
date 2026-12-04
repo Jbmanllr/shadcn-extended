@@ -39,6 +39,31 @@ export function supportsLayoutShiftObserver(): boolean {
 }
 
 /**
+ * Waits for `ms` milliseconds using `setTimeout`.
+ */
+export function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms)
+  })
+}
+
+/**
+ * Parses an element's computed CSS `transform` into its 2D `(x, y)` translation
+ * offsets in pixels (`{ x: 0, y: 0 }` when `transform` is `"none"`).
+ */
+export function getTransformTranslate(element: Element): {
+  readonly x: number
+  readonly y: number
+} {
+  const raw = getComputedStyle(element).transform
+  if (raw === "none") {
+    return { x: 0, y: 0 }
+  }
+  const matrix = new DOMMatrixReadOnly(raw)
+  return { x: matrix.e, y: matrix.f }
+}
+
+/**
  * Waits for `count` consecutive `requestAnimationFrame` ticks.
  */
 export function nextFrames(count = 3): Promise<void> {
@@ -214,47 +239,56 @@ export async function dispatchTouchTap(
   }
 }
 
-export interface DispatchTouchDragOptions {
+export interface DispatchTouchDragFromPointOptions {
   /** Number of intermediate `touchMove` steps. Defaults to `8`. */
   readonly steps?: number
-  /** Clamp the starting Y offset from the top of the element (e.g. `32` for top-edge drag handles). */
-  readonly maxStartYOffset?: number
+  /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
+  readonly enableTouch?: boolean
+  /** Extra animation frames to wait after `touchEnd`. Defaults to `3`. */
+  readonly settleFrames?: number
   /** Optional callback invoked halfway through the drag (`step === Math.floor(steps / 2)`). */
   readonly onMidDrag?: () => void
 }
 
 /**
- * Dispatches a multi-step CDP touch drag starting inside `element` by `(dx, dy)`.
+ * Dispatches a multi-step CDP touch drag starting at viewport coordinates
+ * `(startX, startY)` by `(dx, dy)` (no-op on non-CDP engines).
  */
-export async function dispatchTouchDrag(
-  element: HTMLElement,
+export async function dispatchTouchDragFromPoint(
+  startX: number,
+  startY: number,
   dx: number,
   dy: number,
-  options: DispatchTouchDragOptions = {},
+  options: DispatchTouchDragFromPointOptions = {},
 ): Promise<void> {
   if (!supportsCdp()) {
     return
   }
-  const { steps = 8, maxStartYOffset, onMidDrag } = options
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(
-    rect.top +
-      (maxStartYOffset !== undefined
-        ? Math.min(rect.height / 2, maxStartYOffset)
-        : rect.height / 2),
-  )
+  const {
+    steps = 8,
+    enableTouch = false,
+    settleFrames = 3,
+    onMidDrag,
+  } = options
+  const originX = Math.round(startX)
+  const originY = Math.round(startY)
 
   const session = cdp()
+  if (enableTouch) {
+    await session.send("Emulation.setTouchEmulationEnabled", {
+      enabled: true,
+      maxTouchPoints: 5,
+    })
+  }
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
+    touchPoints: [{ x: originX, y: originY, id: 1 }],
   })
 
   const midStep = Math.floor(steps / 2)
   for (let i = 1; i <= steps; i += 1) {
-    const x = Math.round(startX + (dx * i) / steps)
-    const y = Math.round(startY + (dy * i) / steps)
+    const x = Math.round(originX + (dx * i) / steps)
+    const y = Math.round(originY + (dy * i) / steps)
     await session.send("Input.dispatchTouchEvent", {
       type: "touchMove",
       touchPoints: [{ x, y, id: 1 }],
@@ -269,7 +303,39 @@ export async function dispatchTouchDrag(
     type: "touchEnd",
     touchPoints: [],
   })
-  await nextFrames(3)
+  if (settleFrames > 0) {
+    await nextFrames(settleFrames)
+  }
+}
+
+export interface DispatchTouchDragOptions extends DispatchTouchDragFromPointOptions {
+  /** Clamp the starting Y offset from the top of the element (e.g. `32` for top-edge drag handles). */
+  readonly maxStartYOffset?: number
+}
+
+/**
+ * Dispatches a multi-step CDP touch drag starting inside `element` by `(dx, dy)`.
+ */
+export async function dispatchTouchDrag(
+  element: Element,
+  dx: number,
+  dy: number,
+  options: DispatchTouchDragOptions = {},
+): Promise<void> {
+  if (!supportsCdp()) {
+    return
+  }
+  const { maxStartYOffset, ...dragOptions } = options
+  const rect = element.getBoundingClientRect()
+  const startX = Math.round(rect.left + rect.width / 2)
+  const startY = Math.round(
+    rect.top +
+      (maxStartYOffset !== undefined
+        ? Math.min(rect.height / 2, maxStartYOffset)
+        : rect.height / 2),
+  )
+
+  await dispatchTouchDragFromPoint(startX, startY, dx, dy, dragOptions)
 }
 
 /**
@@ -295,8 +361,8 @@ export async function dispatchVerticalSwipeDismiss(
         ) {
           return false
         }
-        const matrix = new DOMMatrixReadOnly(getComputedStyle(popup).transform)
-        return Math.abs(matrix.e) < 1 && Math.abs(matrix.f) < 1
+        const translate = getTransformTranslate(popup)
+        return Math.abs(translate.x) < 1 && Math.abs(translate.y) < 1
       })
       .toBe(true)
     await nextFrames(1)
@@ -307,27 +373,10 @@ export async function dispatchVerticalSwipeDismiss(
   const startX = Math.round(rect.left + rect.width / 2)
   const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
   const distance = Math.max(260, Math.round(popupHeight * 0.65))
-  const endY = startY + distance
 
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 6
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
+  await dispatchTouchDragFromPoint(startX, startY, 0, distance, {
+    steps: 6,
+    settleFrames: 0,
   })
 }
 

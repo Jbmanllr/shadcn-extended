@@ -34,6 +34,7 @@ import {
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
 import {
+  emulateCoarseTouch,
   isScrollUnlocked,
   nextFrames,
   resetEmulation,
@@ -803,17 +804,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
     const session = cdp()
 
     // 1. Pure touch (pointer: coarse + any-hover: none) on "menubar" -> Shortcut hidden, rows >= 44px
-    await page.viewport(1200, 800)
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 1200,
-      height: 800,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
+    await emulateCoarseTouch(1200, 800, { settleFrames: 0 })
     const pureTouchMenubarView = await render(<InputCapabilityHarness />)
     await nextFrames(2)
 
@@ -857,17 +848,7 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
 
     // 3. Sheet Surface: pure touch hides Shortcut, hybrid keeps Shortcut visible, rows >= 44px
     await resetEmulation()
-    await page.viewport(700, 800)
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 700,
-      height: 800,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
+    await emulateCoarseTouch(700, 800, { settleFrames: 0 })
     const sheetView = await render(<InputCapabilityHarness />)
     await nextFrames(2)
     expect(window.matchMedia("(any-hover: none)").matches).toBe(true)

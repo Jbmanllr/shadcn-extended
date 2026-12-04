@@ -2,7 +2,7 @@ import { useRef, useState } from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { cdp, page, userEvent } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -34,38 +34,12 @@ import {
 } from "@/lib/responsive-engine"
 import { runAxe } from "../../setup/axe"
 import {
+  dispatchTouchDrag,
   dispatchTouchTap,
+  emulateCoarseTouch,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
-
-async function dispatchVerticalSwipeDown(element: HTMLElement): Promise<void> {
-  const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
-  const endY = Math.round(startY + 260)
-
-  const session = cdp()
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: startX, y: startY, id: 1 }],
-  })
-
-  const steps = 8
-  for (let i = 1; i <= steps; i += 1) {
-    const y = Math.round(startY + ((endY - startY) * i) / steps)
-    await session.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: startX, y, id: 1 }],
-    })
-    await nextFrames(1)
-  }
-
-  await session.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  })
-}
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -286,16 +260,9 @@ describe("responsive-picker-frame in real Chromium", () => {
       .toBe("false")
 
     // 3. Touch tap open -> focuses popupRef (NOT the search input, avoiding software keyboard pop-up).
-    const session = cdp()
-    await session.send("Emulation.setDeviceMetricsOverride", {
-      width: 390,
-      height: 844,
-      deviceScaleFactor: 2,
-      mobile: true,
-    })
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
+    await emulateCoarseTouch(390, 844, {
+      setViewport: false,
+      settleFrames: 0,
     })
 
     await dispatchTouchTap(trigger, { enableTouch: false })
@@ -325,11 +292,6 @@ describe("responsive-picker-frame in real Chromium", () => {
 
   it("scrolls Zone 2 with overscroll-contain without blocking Drawer swipe, while swipe-ignoring Zone 1 input", async () => {
     await page.viewport(390, 700)
-    const session = cdp()
-    await session.send("Emulation.setTouchEmulationEnabled", {
-      enabled: true,
-      maxTouchPoints: 5,
-    })
 
     const view = await render(<DrawerPickerFrameHarness defaultOpen />)
     const stateEl = page.getByTestId("drawer-state")
@@ -354,12 +316,19 @@ describe("responsive-picker-frame in real Chromium", () => {
     scrollBody.scrollTop = 0
 
     // Swipe starting on Zone 1 input with data-base-ui-swipe-ignore does NOT dismiss Drawer.
-    await dispatchVerticalSwipeDown(searchInput)
+    await dispatchTouchDrag(searchInput, 0, 260, {
+      enableTouch: true,
+      maxStartYOffset: 48,
+      settleFrames: 0,
+    })
     await nextFrames(6)
     await expect.element(stateEl).toHaveAttribute("data-open", "true")
 
     // Swipe starting on Zone 2 scroll body (at scrollTop=0) DOES dismiss Drawer!
-    await dispatchVerticalSwipeDown(scrollBody)
+    await dispatchTouchDrag(scrollBody, 0, 260, {
+      maxStartYOffset: 48,
+      settleFrames: 0,
+    })
     await expect
       .poll(() => stateEl.element().getAttribute("data-open"), {
         timeout: 2000,
