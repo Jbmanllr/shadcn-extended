@@ -1177,6 +1177,75 @@ describe(
           `Expected responsive-time-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
+
+      const responsiveTimeRangePickerGraph = resolveTransitiveRegistryGraph(
+        "responsive-time-range-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsiveTimeRangePickerGraph.found).toBe(true)
+      for (const expectedDep of [
+        "time-range-picker-base",
+        "responsive-picker-shell",
+        "responsive-picker-frame",
+        "picker-tabs",
+        "tabs",
+      ]) {
+        expect(
+          responsiveTimeRangePickerGraph.registryDependencies.has(expectedDep),
+        ).toBe(true)
+      }
+      for (const forbidden of [
+        "calendar",
+        "date-picker-base",
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+      ]) {
+        expect(
+          responsiveTimeRangePickerGraph.registryDependencies.has(forbidden),
+        ).toBe(false)
+      }
+      for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
+        expect(
+          Array.from(
+            responsiveTimeRangePickerGraph.transitiveDependencies,
+          ).some(
+            (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
+          ),
+        ).toBe(false)
+      }
+
+      const poisonedResponsiveTimeRangePicker = [
+        {
+          name: "responsive-time-range-picker",
+          type: "registry:ui",
+          dependencies: ["date-fns", "react-day-picker"],
+          registryDependencies: [
+            "calendar",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+      const rtrpErrors = validateCapabilityIsolation(
+        poisonedResponsiveTimeRangePicker,
+      )
+      for (const forbidden of [
+        "calendar",
+        "date-picker-base",
+        "date-fns",
+        "react-day-picker",
+      ]) {
+        expect(
+          rtrpErrors.some(
+            (e) =>
+              e.includes("responsive-time-range-picker") &&
+              e.includes(forbidden),
+          ),
+          `Expected responsive-time-range-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
     })
   },
 )

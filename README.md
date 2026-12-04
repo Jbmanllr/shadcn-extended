@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (80 registry items across Tiers 1–3: 26 public UI components, 7 public hooks, and 26 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (82 registry items across Tiers 1–3: 27 public UI components, 7 public hooks, and 27 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,14 +12,14 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 26 component demos plus fullscreen `Navbar` playground):
+Run the interactive local dev showcase (all 27 component demos plus fullscreen `Navbar` playground):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (26 Public UI Components · 80 Registry Items)
+## Components (27 Public UI Components · 82 Registry Items)
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (16 items)
 
@@ -28,7 +28,7 @@ pnpm dev
 - [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
 - [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (40 items)
+### Tier 2 — SaaS Pickers & Menus (42 items)
 
 - [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
 - [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)
@@ -37,6 +37,7 @@ pnpm dev
 - [TimePicker](./docs/components/time-picker.md) (`time-picker`)
 - [ResponsiveTimePicker](./docs/components/responsive-time-picker.md) (`responsive-time-picker`)
 - [TimeRangePicker](./docs/components/time-range-picker.md) (`time-range-picker`)
+- [ResponsiveTimeRangePicker](./docs/components/responsive-time-range-picker.md) (`responsive-time-range-picker`)
 - [ResponsiveSelect](./docs/components/responsive-select.md) (`responsive-select`)
 - [ResponsiveContextMenu](./docs/components/responsive-context-menu.md) (`responsive-context-menu`)
 - [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.md) (`faceted-filter`)

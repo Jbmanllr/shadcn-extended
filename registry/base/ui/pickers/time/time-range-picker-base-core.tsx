@@ -237,6 +237,7 @@ export interface TimeRangePickerActionsContextValue {
     event: FocusEvent<HTMLInputElement>,
   ) => void
   readonly registerApplyButton: () => () => void
+  readonly registerOverlayBody: () => () => void
   readonly registerTabsAdvanceHandler: (
     fn: ((bound: TimeRangeBound) => void) | null,
   ) => () => void
@@ -471,6 +472,7 @@ interface TimeRangePickerBaseInnerProps {
   readonly form: string | undefined
   readonly startInputRef: Ref<HTMLInputElement> | undefined
   readonly endInputRef: Ref<HTMLInputElement> | undefined
+  readonly controlledTriggerId: string | null | undefined
   readonly setOpenImperative: (nextOpen: boolean) => void
   readonly bindLifecycleHooks: (hooks: {
     readonly onBeforeOpen: (triggerId?: string) => void
@@ -492,6 +494,7 @@ function TimeRangePickerBaseInner({
   form,
   startInputRef,
   endInputRef,
+  controlledTriggerId,
   setOpenImperative,
   bindLifecycleHooks,
   children,
@@ -505,6 +508,7 @@ function TimeRangePickerBaseInner({
   const [externalPartial, setExternalPartial] = useState<TimeRangeValue>(null)
   const externalPartialRef = useRef<TimeRangeValue>(null)
   const [partialBlurError, setPartialBlurError] = useState(false)
+  const [overlayBodyMounted, setOverlayBodyMounted] = useState(false)
 
   const regsRef = useRef({
     stickyDurationSeconds: null as number | null,
@@ -530,6 +534,7 @@ function TimeRangePickerBaseInner({
     >(),
     lastTriggerId: null as string | null,
     applyButtonCount: 0,
+    overlayBodyCount: 0,
     tabsAdvanceHandler: null as ((bound: TimeRangeBound) => void) | null,
   })
   const startProxyRef = useRef<HTMLInputElement | null>(null)
@@ -610,6 +615,7 @@ function TimeRangePickerBaseInner({
     defaultActiveBound,
     open: shell.state.open,
     commitState: commit.state,
+    controlledTriggerId,
     setOpenImperative,
     setActiveBound,
   }
@@ -631,20 +637,20 @@ function TimeRangePickerBaseInner({
     if (
       commit.state.mode === "staged" &&
       staticConfig.dismissPolicy !== "commit" &&
-      (shell.state.open || !shell.state.hasOverlayContent) &&
+      (overlayBodyMounted || !shell.state.hasOverlayContent) &&
       regsRef.current.applyButtonCount === 0
     ) {
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${staticConfig.componentName}:staged-without-apply`,
-        `[shadcn-extended] ${staticConfig.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount TimeRangePickerApply or switch dismissPolicy="commit".`,
+        `[shadcn-extended] ${staticConfig.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${staticConfig.componentName}Apply or switch dismissPolicy="commit".`,
       )
     }
   }, [
     commit.state.mode,
     endName,
+    overlayBodyMounted,
     shell.state.hasOverlayContent,
-    shell.state.open,
     startName,
     staticConfig.componentName,
     staticConfig.dismissPolicy,
@@ -1012,7 +1018,9 @@ function TimeRangePickerBaseInner({
         }
       },
       getLastTriggerElement: () => {
-        const id = regsRef.current.lastTriggerId
+        const controlled = latestRef.current.controlledTriggerId
+        const id =
+          controlled !== undefined ? controlled : regsRef.current.lastTriggerId
         return id === null
           ? null
           : (regsRef.current.triggers.get(id)?.element ??
@@ -1067,20 +1075,26 @@ function TimeRangePickerBaseInner({
         }
       },
       registerApplyButton: () => {
-        regsRef.current.applyButtonCount += 1
+        const r = regsRef.current
+        r.applyButtonCount += 1
         return () => {
-          regsRef.current.applyButtonCount = Math.max(
-            0,
-            regsRef.current.applyButtonCount - 1,
-          )
+          r.applyButtonCount = Math.max(0, r.applyButtonCount - 1)
+        }
+      },
+      registerOverlayBody: () => {
+        const r = regsRef.current
+        r.overlayBodyCount += 1
+        setOverlayBodyMounted(true)
+        return () => {
+          r.overlayBodyCount = Math.max(0, r.overlayBodyCount - 1)
+          if (r.overlayBodyCount === 0) setOverlayBodyMounted(false)
         }
       },
       registerTabsAdvanceHandler: (fn) => {
-        regsRef.current.tabsAdvanceHandler = fn
+        const r = regsRef.current
+        r.tabsAdvanceHandler = fn
         return () => {
-          if (regsRef.current.tabsAdvanceHandler === fn) {
-            regsRef.current.tabsAdvanceHandler = null
-          }
+          if (r.tabsAdvanceHandler === fn) r.tabsAdvanceHandler = null
         }
       },
     }
@@ -1466,6 +1480,7 @@ export function TimeRangePickerRootBase<
         form={props.form}
         startInputRef={props.startInputRef}
         endInputRef={props.endInputRef}
+        controlledTriggerId={props.triggerId}
         setOpenImperative={openState.setOpenImperative}
         bindLifecycleHooks={bindLifecycleHooks}
       >

@@ -66,6 +66,7 @@ import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsi
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
 import { ResponsiveTimePickerDemo } from "../registry/base/examples/pickers/time/responsive-time-picker-demo"
+import { ResponsiveTimeRangePickerDemo } from "../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
 import { TimePickerDemo } from "../registry/base/examples/pickers/time/time-picker-demo"
 import { TimeRangePickerDemo } from "../registry/base/examples/pickers/time/time-range-picker-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
@@ -294,6 +295,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Popover · Inline · Tabs · Input",
         fullWidth: true,
         Demo: TimeRangePickerDemo,
+      },
+      {
+        id: "demo-responsive-time-range-picker",
+        title: "ResponsiveTimeRangePicker",
+        description:
+          "3-Surface Wall Time range picker adapting across Popover, Drawer, and Sheet with STAGED_ADAPTED_COMMIT_DEFAULTS, 44 px PickerTabs, 48 px List duration hints, Presets rail, multi-trigger coordination, and allowOvernight +1d.",
+        surfaces: "Popover · Drawer · Sheet · Tabs",
+        fullWidth: true,
+        Demo: ResponsiveTimeRangePickerDemo,
       },
       {
         id: "demo-responsive-select",

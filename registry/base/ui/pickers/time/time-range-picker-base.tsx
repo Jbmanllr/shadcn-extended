@@ -119,6 +119,7 @@ export type {
 } from "@/components/ui/time-picker-base"
 export {
   TimeRangePickerRootBase,
+  useTimeRangeActions,
   useTimeRangePicker,
   type TimeRangeBound,
   type TimeRangeDurationPolicy,
@@ -150,23 +151,17 @@ function NextDayBadge({
   readonly label: string
   readonly announcement: string
 }) {
-  if (!show) {
-    return null
-  }
+  if (!show) return null
   return (
     <>
       {" "}
-      <span className="text-xs text-muted-foreground" aria-hidden="true">
+      <span className="text-xs font-normal" aria-hidden="true">
         {label}
       </span>
       <span className="sr-only"> {announcement}</span>
     </>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Trigger, Value, Duration & Overlay/Inline Containers
-// ---------------------------------------------------------------------------
 
 export interface TimeRangePickerTriggerBaseProps extends PickerShellTriggerProps {
   readonly bound?: TimeRangeBound | undefined
@@ -369,6 +364,20 @@ export function TimeRangePickerDurationBase({
   )
 }
 
+export function TimeRangePickerOverlayScope({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const actions = useTimeRangeActions()
+  useIsomorphicLayoutEffect(() => actions.registerOverlayBody(), [actions])
+  return (
+    <TimePickerContainerContext value="overlay">
+      {children}
+    </TimePickerContainerContext>
+  )
+}
+
 export type TimeRangePickerContentBaseProps = PickerShellContentProps
 
 export function TimeRangePickerContentBase({
@@ -395,9 +404,7 @@ export function TimeRangePickerContentBase({
       )}
       {...props}
     >
-      <TimePickerContainerContext value="overlay">
-        {children}
-      </TimePickerContainerContext>
+      <TimeRangePickerOverlayScope>{children}</TimeRangePickerOverlayScope>
     </PickerShellContent>
   )
 }
@@ -497,10 +504,6 @@ export type TimeRangePickerCloseBaseProps = PickerShellCloseProps
 export function TimeRangePickerCloseBase(props: TimeRangePickerCloseBaseProps) {
   return <PickerShellClose data-time-range-picker-part="close" {...props} />
 }
-
-// ---------------------------------------------------------------------------
-// Tabs (`TimeRangePickerTabs` / `TabsList` / `Tab` / `TabPanel`)
-// ---------------------------------------------------------------------------
 
 export type TimeRangePickerTabsBaseProps = Omit<
   PickerTabsProps,
@@ -683,9 +686,7 @@ export function TimeRangePickerTabBase({
             {bound === "from" ? config.labels.start : config.labels.end}
           </span>
           {boundVal !== null ? (
-            <span className="text-muted-foreground">
-              {config.format(boundVal)}
-            </span>
+            <span className="font-normal">{config.format(boundVal)}</span>
           ) : null}
           <NextDayBadge
             show={isNextDay}
@@ -759,10 +760,6 @@ export function TimeRangePickerTabPanelBase({
     </PickerTabsPanel>
   )
 }
-
-// ---------------------------------------------------------------------------
-// Bound Bridge & Four Reused Time Views (`Columns`, `Input`, `Slots`, `List`)
-// ---------------------------------------------------------------------------
 
 function TimeRangeBoundBridge({
   bound,
