@@ -181,8 +181,6 @@ describe("ResponsiveActionBar SSR", () => {
             state: {
               resolved: { surface: "dropdown" },
               surface: "dropdown",
-              edge: undefined,
-              swipeDirection: undefined,
               open: true,
               modal: false,
               hasTitle: false,

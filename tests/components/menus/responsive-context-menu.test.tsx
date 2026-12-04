@@ -30,6 +30,7 @@ import {
   ResponsiveContextMenuTitle,
   ResponsiveContextMenuTrigger,
   type ResponsiveContextMenuActions,
+  type ResponsiveContextMenuProps,
 } from "@/components/ui/responsive-context-menu"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
@@ -517,9 +518,8 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
 
     function HybridHarness() {
       const [open, setOpen] = useState(false)
-      const [coarseSurface, setCoarseSurface] = useState<"drawer" | "sheet">(
-        "drawer",
-      )
+      const [coarseSurface, setCoarseSurface] =
+        useState<ResponsiveContextMenuProps["coarseSurface"]>(undefined)
       return (
         <ResponsiveProvider inputCapability="fine">
           <div>
@@ -533,9 +533,34 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
             <Button
               type="button"
               variant="outline"
+              onClick={() => setCoarseSurface("context-menu")}
+            >
+              Use ContextMenu Coarse
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setCoarseSurface({ surface: "drawer", edge: "top" })
+              }
+            >
+              Use Top Drawer Fallback
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
               onClick={() => setCoarseSurface("sheet")}
             >
               Use Sheet Fallback
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() =>
+                setCoarseSurface({ surface: "sheet", edge: "left" })
+              }
+            >
+              Use Left Sheet Fallback
             </Button>
             <ResponsiveContextMenu
               open={open}
@@ -605,6 +630,7 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     await expect
       .element(fallbackDrawer)
       .toHaveAttribute("data-surface", "drawer")
+    await expect.element(fallbackDrawer).toHaveAttribute("data-edge", "bottom")
     expect(
       document.querySelector('[data-slot="context-menu-content"]'),
     ).toBeNull()
@@ -661,9 +687,50 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     const fallbackSheet = page.getByRole("dialog", { name: "Hybrid Actions" })
     await expect.element(fallbackSheet).toBeVisible()
     await expect.element(fallbackSheet).toHaveAttribute("data-surface", "sheet")
+    await expect.element(fallbackSheet).toHaveAttribute("data-edge", "right")
     expect(
       document.querySelector('[data-slot="context-menu-content"]'),
     ).toBeNull()
+    expect(mountSpy).toHaveBeenCalledTimes(1)
+    expect(unmountSpy).toHaveBeenCalledTimes(0)
+
+    const additionalFallbacks = [
+      {
+        button: "Use ContextMenu Coarse",
+        surface: "drawer",
+        edge: "bottom",
+      },
+      {
+        button: "Use Top Drawer Fallback",
+        surface: "drawer",
+        edge: "top",
+      },
+      {
+        button: "Use Left Sheet Fallback",
+        surface: "sheet",
+        edge: "left",
+      },
+    ] as const
+
+    for (const variant of additionalFallbacks) {
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() =>
+          document.querySelector(
+            '[data-slot="drawer-popup"], [data-slot="sheet-content"]',
+          ),
+        )
+        .toBeNull()
+      await page.getByRole("button", { name: variant.button }).click()
+      await page.getByRole("button", { name: "Programmatic Open" }).click()
+      const dialog = page.getByRole("dialog", { name: "Hybrid Actions" })
+      await expect.element(dialog).toBeVisible()
+      await expect
+        .element(dialog)
+        .toHaveAttribute("data-surface", variant.surface)
+      await expect.element(dialog).toHaveAttribute("data-edge", variant.edge)
+    }
+
     expect(mountSpy).toHaveBeenCalledTimes(1)
     expect(unmountSpy).toHaveBeenCalledTimes(0)
 

@@ -73,14 +73,15 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { SheetTrigger } from "@/components/ui/sheet"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
-import type {
-  Breakpoint,
-  DefaultResponsiveInput,
-  DefaultResponsiveSurfaceEntry,
-  EdgeDirection,
-  ResponsiveInput,
-  ResponsiveModalProp,
-  SurfaceEntry,
+import {
+  getResolvedSurfaceEdge,
+  type Breakpoint,
+  type DefaultResponsiveInput,
+  type DefaultResponsiveSurfaceEntry,
+  type EdgeDirection,
+  type ResponsiveInput,
+  type ResponsiveModalProp,
+  type SurfaceEntry,
 } from "@/lib/responsive-engine"
 import {
   type ResponsiveActionBarSurface,
@@ -445,7 +446,7 @@ export function ResponsiveActionBarOverflowTrigger({
       ref={mergedTriggerRef}
       data-slot="responsive-action-bar-overflow-trigger"
       data-surface={state.surface}
-      data-edge={state.edge}
+      data-edge={getResolvedSurfaceEdge(state.resolved)}
       data-bar-surface={actionBarConfig.surface}
       disabled={Boolean(disabledProp) || overflowDisabled}
       focusableWhenDisabled={focusableWhenDisabled}
@@ -510,7 +511,7 @@ export function ResponsiveActionBarOverflowContent({
   const { state: menuState } =
     useResponsiveMenu<ResponsiveActionBarOverflowSurface>()
 
-  if (state.surface === "dropdown") {
+  if (state.resolved.surface === "dropdown") {
     return (
       <DropdownMenuContent
         ref={ref}
@@ -535,8 +536,8 @@ export function ResponsiveActionBarOverflowContent({
   return (
     <ActionSheetSurfaceContent
       ref={ref}
-      surface={state.surface}
-      edge={state.edge}
+      surface={state.resolved.surface}
+      edge={state.resolved.edge}
       open={menuState.open}
       modal={state.modal}
       showCloseButton={showCloseButton}

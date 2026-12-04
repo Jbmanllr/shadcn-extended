@@ -400,8 +400,6 @@ describe("resolveOverlayTriggerSurface", () => {
       state: {
         resolved,
         surface: "sheet",
-        edge: "right",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,

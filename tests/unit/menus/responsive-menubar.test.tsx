@@ -253,8 +253,6 @@ describe("ResponsiveMenubar SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "right" },
         surface: "sheet",
-        edge: "right",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,
@@ -316,7 +314,6 @@ describe("ResponsiveMenubar SSR", () => {
         ...sheetContext.state,
         resolved: { surface: "menubar" },
         surface: "menubar",
-        edge: undefined,
       },
     }
     const nativeCloseHtml = renderToString(
@@ -498,8 +495,6 @@ describe("ResponsiveMenubar SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "right" },
         surface: "sheet",
-        edge: "right",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,
@@ -641,8 +636,6 @@ describe("ResponsiveMenubar SSR", () => {
               ? { surface: "drawer", edge: "bottom", swipeDirection: "down" }
               : { surface: "sheet", edge: "right" },
           surface,
-          edge: surface === "drawer" ? "bottom" : "right",
-          swipeDirection: surface === "drawer" ? "down" : undefined,
           open: true,
           modal: true,
           payload: undefined,

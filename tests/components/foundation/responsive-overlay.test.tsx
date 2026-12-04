@@ -366,7 +366,7 @@ function TestOverlayContent({
     componentName: "TestOverlayHarness",
   })
 
-  if (state.surface === "dialog") {
+  if (state.resolved.surface === "dialog") {
     return (
       <DialogContent
         ref={mergeRefs(dialogPopupRef)}
@@ -388,10 +388,10 @@ function TestOverlayContent({
     )
   }
 
-  if (state.surface === "drawer") {
+  if (state.resolved.surface === "drawer") {
     return (
       <ResponsiveDrawerContentShell
-        edge={state.edge ?? "bottom"}
+        edge={state.resolved.edge}
         aria-label={ariaLabel}
         warnMissingAccessibleName={warnMissingAccessibleName}
         componentName="TestOverlayHarness"
@@ -418,10 +418,10 @@ function TestOverlayContent({
 
   return (
     <ResponsiveNonModalSheetContent
-      side={state.edge ?? "right"}
+      side={state.resolved.edge}
       modal={state.modal}
       data-surface="sheet"
-      data-edge={state.edge ?? "right"}
+      data-edge={state.resolved.edge}
       aria-label={ariaLabel}
       closeIcon={closeIcon}
       warnMissingAccessibleName={warnMissingAccessibleName}

@@ -18,10 +18,9 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 
 import {
+  getResolvedSurfaceEdge,
   isDevEnvironment,
-  isEdgeDirection,
   type CompiledResponsiveTable,
-  type DrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
   type ResolvedSurfaceVariant,
@@ -321,14 +320,6 @@ const EMPTY_SNAP_POINTS_PROPS: DrawerSnapPointsConfig = Object.freeze({
   snapToSequentialPoints: undefined,
 })
 
-export function isDrawerSwipeDirection(
-  value: unknown,
-): value is DrawerSwipeDirection {
-  return (
-    value === "down" || value === "up" || value === "left" || value === "right"
-  )
-}
-
 function isOverlayModalMode(value: unknown): value is OverlayModalMode {
   return typeof value === "boolean" || value === "trap-focus"
 }
@@ -390,11 +381,9 @@ export function isVerticalEdge(edge: EdgeDirection): boolean {
 function isVerticalDrawerVariant(
   variant: ResolvedSurfaceVariant<string>,
 ): boolean {
+  const edge = getResolvedSurfaceEdge(variant)
   return (
-    variant.surface === "drawer" &&
-    "edge" in variant &&
-    isEdgeDirection(variant.edge) &&
-    isVerticalEdge(variant.edge)
+    variant.surface === "drawer" && edge !== undefined && isVerticalEdge(edge)
   )
 }
 
@@ -476,13 +465,12 @@ export function resolveDrawerSnapPoints<S extends string>(
     }
   }
 
+  const resolvedEdge = getResolvedSurfaceEdge(resolved)
   const snapPointsProps =
-    resolved.surface === "drawer" &&
-    "edge" in resolved &&
-    isEdgeDirection(resolved.edge)
+    resolved.surface === "drawer" && resolvedEdge !== undefined
       ? resolveVerticalSnapPointsForEdge(
           drawerSnapConfig,
-          resolved.edge,
+          resolvedEdge,
           hasVertical,
         )
       : EMPTY_SNAP_POINTS_PROPS
@@ -931,8 +919,7 @@ export function isOpenTriggerKey(key: string): boolean {
 }
 
 export interface OverlayTriggerSurfaceLike {
-  readonly surface: string
-  readonly edge: EdgeDirection | undefined
+  readonly resolved: ResolvedSurfaceVariant<string>
 }
 
 export interface OverlayTriggerContextLike {
@@ -984,14 +971,15 @@ export function resolveOverlayTriggerSurface<S extends string>({
   isSurface,
   fallbackSurface,
 }: ResolveOverlayTriggerSurfaceOptions<S>): ResolvedOverlayTriggerSurface<S> {
-  const surfaceState = overlaySurface ?? overlayContext?.state ?? null
-  if (!isDetached && surfaceState !== null && isSurface(surfaceState.surface)) {
-    const surface = surfaceState.surface
+  const resolved =
+    overlaySurface?.resolved ?? overlayContext?.state.resolved ?? null
+  if (!isDetached && resolved !== null && isSurface(resolved.surface)) {
+    const surface = resolved.surface
     return {
       surface,
       edge:
         surface === "drawer" || surface === "sheet"
-          ? surfaceState.edge
+          ? getResolvedSurfaceEdge(resolved)
           : undefined,
     }
   }

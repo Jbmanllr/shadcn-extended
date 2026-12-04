@@ -114,8 +114,6 @@ describe("ResponsiveDialog SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "left" },
         surface: "sheet",
-        edge: "left",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,

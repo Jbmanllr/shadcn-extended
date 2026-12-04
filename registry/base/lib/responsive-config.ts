@@ -5,7 +5,7 @@ import {
 
 export type EdgeDirection = "bottom" | "top" | "left" | "right"
 
-export { ssrInputCapability, type InputCapability }
+export type { InputCapability }
 
 /**
  * Canonical Tailwind CSS v4 breakpoints declared in ascending order.

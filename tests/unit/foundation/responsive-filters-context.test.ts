@@ -13,9 +13,8 @@ import {
   createResponsiveFiltersStore,
   deriveEmptyFilters,
   resolveSliceEmptyValue,
-  useOptionalResponsiveFilterSlice,
+  useHasResponsiveFiltersHub,
   useOptionalResponsiveFiltersMeta,
-  useOptionalResponsiveFiltersSelector,
   useResponsiveFilterSlice,
   useResponsiveFilters,
   useResponsiveFiltersActions,
@@ -497,14 +496,16 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     let selectedSurface = ""
     let actionsMatched = false
     let metaMatched = false
-    let optionalOutside: unknown = "unset"
+    let hasHubOutside: boolean | null = null
+    let hasHubInside: boolean | null = null
 
     function StandaloneProbe() {
-      optionalOutside = useOptionalResponsiveFilterSlice("status")
+      hasHubOutside = useHasResponsiveFiltersHub()
       return null
     }
 
     function InheritedSliceProbe() {
+      hasHubInside = useHasResponsiveFiltersHub()
       const slice = useResponsiveFilterSlice<number | null>()
       const surface = useResponsiveFiltersSelector<HubModel, string>(
         (state) => state.surface,
@@ -523,7 +524,7 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     }
 
     renderToString(createElement(StandaloneProbe))
-    expect(optionalOutside).toBeNull()
+    expect(hasHubOutside).toBe(false)
 
     const html = renderToString(
       createElement(
@@ -538,6 +539,7 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     )
 
     expect(html).toContain("80")
+    expect(hasHubInside).toBe(true)
     expect(inheritedValue).toBe(80)
     expect(inheritedIsDirty).toBe(true)
     expect(selectedSurface).toBe("drawer")
@@ -553,20 +555,12 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     )
 
     let hubFromRawContext: ResponsiveFiltersContextValue<HubModel> | null = null
-    let optionalSliceFromRaw: unknown = "unset"
-    let optionalSelectorFromRaw: unknown = "unset"
+    let hasHubFromRaw: boolean | null = null
     let optionalMetaFromRaw: unknown = "unset"
 
     function RawContextProbe() {
       hubFromRawContext = useResponsiveFilters<HubModel>()
-      optionalSliceFromRaw = useOptionalResponsiveFilterSlice<
-        HubModel,
-        "status"
-      >("status")
-      optionalSelectorFromRaw = useOptionalResponsiveFiltersSelector<
-        HubModel,
-        string
-      >((state) => state.surface)
+      hasHubFromRaw = useHasResponsiveFiltersHub()
       optionalMetaFromRaw = useOptionalResponsiveFiltersMeta<HubModel>()
       return null
     }
@@ -582,8 +576,7 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     )
 
     expect(hubFromRawContext).toBe(hub)
-    expect(optionalSliceFromRaw).toBeNull()
-    expect(optionalSelectorFromRaw).toBeNull()
+    expect(hasHubFromRaw).toBe(false)
     expect(optionalMetaFromRaw).toBeNull()
 
     function RequiredSliceFromRawProbe() {

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
+  getResolvedSurfaceEdge,
   resolveSurfaceEdge,
   type EdgeDirection,
   type ResponsiveConfig,
@@ -142,7 +143,7 @@ export function handleActionSheetRowKeyDown(
   }
 }
 
-export function resolveMenuSurfaceAttrs(
+function resolveMenuSurfaceAttrs(
   menuContext: {
     readonly state: {
       readonly surface: string
@@ -508,7 +509,8 @@ export function ResponsiveMenuProvider<S extends string = string>({
   const rawEdge =
     edgeProp !== undefined
       ? edgeProp
-      : (parentMenuStable?.state.edge ?? overlaySurface?.edge)
+      : (parentMenuStable?.state.edge ??
+        getResolvedSurfaceEdge(overlaySurface?.resolved))
   const resolvedEdge =
     resolvedSurface === "drawer" || resolvedSurface === "sheet"
       ? resolveSurfaceEdge(resolvedSurface, rawEdge, defaultEdge)

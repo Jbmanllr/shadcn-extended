@@ -5,12 +5,12 @@ import {
   responsiveConfig,
 } from "@/lib/responsive-config"
 import {
-  areResponsiveEntriesEqual,
   areResponsiveInputsEqual,
   buildTransitionQueries,
   cloneAndFreezeResponsiveInput,
   compileResponsiveTable,
-  resolveBreakpointValue,
+  getResolvedSurfaceEdge,
+  resolveAdaptedSurfaceVariant,
   toDrawerSwipeDirection,
   type EdgeDirection,
   type OverlayModalMode,
@@ -496,13 +496,17 @@ describe("resolveBreakpointValue and buildTransitionQueries caching", () => {
     expect(second).toEqual(first)
     expect(getComputedStyle).toHaveBeenCalledTimes(1)
     expect(getPropertyValue).toHaveBeenCalledTimes(2)
-    expect(resolveBreakpointValue("md", "48rem")).toBe("500px")
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 500px)" },
+    ])
     expect(getPropertyValue).toHaveBeenCalledTimes(2)
 
     // Updating :root inline style invalidates the cache immediately.
     cssVars["--breakpoint-md"] = "600px"
     rootStyleObj.cssText = "--breakpoint-md: 600px;"
-    expect(resolveBreakpointValue("md", "48rem")).toBe("600px")
+    expect(buildTransitionQueries(["md"], responsiveBreakpoints)).toEqual([
+      { tier: "md", query: "(min-width: 600px)" },
+    ])
     expect(getComputedStyle).toHaveBeenCalledTimes(2)
   })
 })
@@ -618,30 +622,36 @@ describe("dev-only unknown Breakpoint diagnostics", () => {
   })
 })
 
-describe("areResponsiveEntriesEqual, areResponsiveInputsEqual, and cloneAndFreezeResponsiveInput", () => {
+describe("areResponsiveInputsEqual, cloneAndFreezeResponsiveInput, resolveAdaptedSurfaceVariant, and getResolvedSurfaceEdge", () => {
   it("equates shorthand strings with edge-less surface objects and ignores undefined map keys", () => {
-    expect(areResponsiveEntriesEqual("drawer", { surface: "drawer" })).toBe(
-      true,
-    )
     expect(
-      areResponsiveEntriesEqual("drawer", {
-        surface: "drawer",
-        edge: undefined,
-      }),
-    ).toBe(true)
-    expect(
-      areResponsiveEntriesEqual(
-        { surface: "drawer", edge: "left" },
-        { surface: "drawer", edge: "left" },
+      areResponsiveInputsEqual(
+        { base: "drawer" },
+        { base: { surface: "drawer" } },
       ),
     ).toBe(true)
     expect(
-      areResponsiveEntriesEqual("drawer", { surface: "drawer", edge: "left" }),
+      areResponsiveInputsEqual(
+        { base: "drawer" },
+        { base: { surface: "drawer", edge: undefined } },
+      ),
+    ).toBe(true)
+    expect(
+      areResponsiveInputsEqual(
+        { base: { surface: "drawer", edge: "left" } },
+        { base: { surface: "drawer", edge: "left" } },
+      ),
+    ).toBe(true)
+    expect(
+      areResponsiveInputsEqual(
+        { base: "drawer" },
+        { base: { surface: "drawer", edge: "left" } },
+      ),
     ).toBe(false)
     expect(
-      areResponsiveEntriesEqual(
-        { surface: "sheet", edge: "left" },
-        { surface: "sheet", edge: "right" },
+      areResponsiveInputsEqual(
+        { base: { surface: "sheet", edge: "left" } },
+        { base: { surface: "sheet", edge: "right" } },
       ),
     ).toBe(false)
 
@@ -668,6 +678,53 @@ describe("areResponsiveEntriesEqual, areResponsiveInputsEqual, and cloneAndFreez
         { base: "drawer", sm: "sheet", md: "dialog" },
       ),
     ).toBe(false)
+  })
+
+  it("resolves all 8 adapted surface variants as frozen singletons and extracts edges safely", () => {
+    const edges: readonly EdgeDirection[] = ["bottom", "top", "left", "right"]
+    const seen = new Set<object>()
+
+    for (const edge of edges) {
+      const drawer = resolveAdaptedSurfaceVariant({ surface: "drawer", edge })
+      expect(drawer).toEqual({
+        surface: "drawer",
+        edge,
+        swipeDirection: toDrawerSwipeDirection(edge),
+      })
+      expect(Object.isFrozen(drawer)).toBe(true)
+      expect(resolveAdaptedSurfaceVariant({ surface: "drawer", edge })).toBe(
+        drawer,
+      )
+      expect(getResolvedSurfaceEdge(drawer)).toBe(edge)
+      seen.add(drawer)
+
+      const sheet = resolveAdaptedSurfaceVariant({ surface: "sheet", edge })
+      expect(sheet).toEqual({ surface: "sheet", edge })
+      expect(Object.isFrozen(sheet)).toBe(true)
+      expect(resolveAdaptedSurfaceVariant({ surface: "sheet", edge })).toBe(
+        sheet,
+      )
+      expect(getResolvedSurfaceEdge(sheet)).toBe(edge)
+      seen.add(sheet)
+    }
+
+    expect(seen.size).toBe(8)
+    expect(resolveAdaptedSurfaceVariant("drawer")).toBe(
+      resolveAdaptedSurfaceVariant({ surface: "drawer", edge: "bottom" }),
+    )
+    expect(
+      resolveAdaptedSurfaceVariant("drawer", { drawer: "top", sheet: "left" }),
+    ).toBe(resolveAdaptedSurfaceVariant({ surface: "drawer", edge: "top" }))
+    expect(resolveAdaptedSurfaceVariant("sheet")).toBe(
+      resolveAdaptedSurfaceVariant({ surface: "sheet", edge: "right" }),
+    )
+    expect(
+      resolveAdaptedSurfaceVariant("sheet", { drawer: "top", sheet: "left" }),
+    ).toBe(resolveAdaptedSurfaceVariant({ surface: "sheet", edge: "left" }))
+
+    expect(getResolvedSurfaceEdge({ surface: "dialog" })).toBeUndefined()
+    expect(getResolvedSurfaceEdge(null)).toBeUndefined()
+    expect(getResolvedSurfaceEdge(undefined)).toBeUndefined()
   })
 
   it("clones, normalizes, and deeply freezes responsive input maps against caller mutation", () => {

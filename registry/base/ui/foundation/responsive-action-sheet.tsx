@@ -52,6 +52,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
+  getResolvedSurfaceEdge,
   resolveSurfaceEdge,
   toDrawerSwipeDirection,
   type EdgeDirection,
@@ -108,7 +109,6 @@ export {
   type ResponsiveMenuActions,
   type ResponsiveMenuContextValue,
   useResponsiveMenu,
-  useOptionalResponsiveMenu,
   useOptionalResponsiveMenuStable,
   type ResponsiveMenuProviderProps,
   ResponsiveMenuProvider,
@@ -1561,7 +1561,9 @@ function useResolvedActionSheetChromeSurface(
     surfaceProp ?? (inheritedSurface === "sheet" ? "sheet" : "drawer")
   const edge = resolveSurfaceEdge(
     surface,
-    edgeProp ?? menuContext?.state.edge ?? overlaySurface?.edge,
+    edgeProp ??
+      menuContext?.state.edge ??
+      getResolvedSurfaceEdge(overlaySurface?.resolved),
     defaultEdge,
   )
 
@@ -1839,7 +1841,9 @@ export function ActionSheetClose({
     resolvedSurface === "drawer" || resolvedSurface === "sheet"
       ? resolveSurfaceEdge(
           resolvedSurface,
-          edgeProp ?? menuContext?.state.edge ?? overlaySurface?.edge,
+          edgeProp ??
+            menuContext?.state.edge ??
+            getResolvedSurfaceEdge(overlaySurface?.resolved),
           defaultEdge,
         )
       : undefined

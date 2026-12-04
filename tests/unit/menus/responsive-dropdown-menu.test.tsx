@@ -191,8 +191,6 @@ describe("ResponsiveDropdownMenu SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "left" },
         surface: "sheet",
-        edge: "left",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,
@@ -254,8 +252,6 @@ describe("ResponsiveDropdownMenu SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "right" },
         surface: "sheet",
-        edge: "right",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,
@@ -333,7 +329,6 @@ describe("ResponsiveDropdownMenu SSR", () => {
         ...sheetContext.state,
         resolved: { surface: "dropdown" },
         surface: "dropdown",
-        edge: undefined,
       },
     }
 

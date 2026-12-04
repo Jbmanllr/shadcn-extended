@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
-  RESPONSIVE_POPOVER_DEFAULT_MODAL,
   ResponsivePopover,
   ResponsivePopoverBody,
   ResponsivePopoverClose,
@@ -14,16 +13,33 @@ import {
   ResponsivePopoverTitle,
   ResponsivePopoverTrigger,
 } from "@/components/ui/responsive-popover"
+import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-describe("RESPONSIVE_POPOVER_DEFAULT_MODAL", () => {
+describe("ResponsivePopover default modal contract", () => {
   it("defaults popover to non-modal and Drawer/Sheet to modal", () => {
-    expect(RESPONSIVE_POPOVER_DEFAULT_MODAL).toEqual({
-      popover: false,
-      drawer: true,
-      sheet: true,
-    })
+    function readDefaultModal(ssrBreakpoint: "base" | "sm" | "md") {
+      let observed: unknown
+      function ModalProbe() {
+        observed = useResponsiveOverlay().state.modal
+        return null
+      }
+      renderToString(
+        <ResponsiveProvider ssrBreakpoint={ssrBreakpoint}>
+          <ResponsivePopover
+            responsive={{ base: "drawer", sm: "sheet", md: "popover" }}
+          >
+            <ModalProbe />
+          </ResponsivePopover>
+        </ResponsiveProvider>,
+      )
+      return observed
+    }
+
+    expect(readDefaultModal("md")).toBe(false)
+    expect(readDefaultModal("base")).toBe(true)
+    expect(readDefaultModal("sm")).toBe(true)
   })
 })
 

@@ -26,47 +26,79 @@ import {
   ResponsiveContextMenuSubTrigger,
   ResponsiveContextMenuTitle,
   ResponsiveContextMenuTrigger,
-  resolveContextMenuFallbackSurface,
-  resolveContextMenuSurface,
+  type ResponsiveContextMenuProps,
+  type ResponsiveContextMenuSurface,
 } from "@/components/ui/responsive-context-menu"
 import {
   ResponsiveOverlayProvider,
+  useResponsiveOverlay,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
-import { responsiveConfig } from "@/lib/responsive-config"
+import type {
+  InputCapability,
+  ResolvedSurfaceVariant,
+  ResponsiveConfig,
+} from "@/lib/responsive-engine"
 
-describe("resolveContextMenuSurface (Stage 1 x Stage 2 arbitration)", () => {
-  const defaultEdge = responsiveConfig.defaultEdge
+function resolveContextMenuViaSsr(options: {
+  readonly ssrBreakpoint?: "base" | "sm" | "md"
+  readonly inputCapability?: InputCapability
+  readonly defaultEdge?: Partial<ResponsiveConfig["defaultEdge"]>
+  readonly responsive?: ResponsiveContextMenuProps["responsive"]
+  readonly coarseSurface?: ResponsiveContextMenuProps["coarseSurface"]
+}): ResolvedSurfaceVariant<ResponsiveContextMenuSurface> {
+  let observed: ResolvedSurfaceVariant<ResponsiveContextMenuSurface> | undefined
 
+  function Probe() {
+    observed =
+      useResponsiveOverlay<ResponsiveContextMenuSurface>().state.resolved
+    return null
+  }
+
+  renderToString(
+    <ResponsiveProvider
+      ssrBreakpoint={options.ssrBreakpoint ?? "md"}
+      inputCapability={options.inputCapability ?? "fine"}
+      defaultEdge={options.defaultEdge}
+    >
+      <ResponsiveContextMenu
+        responsive={options.responsive}
+        coarseSurface={options.coarseSurface}
+      >
+        <Probe />
+      </ResponsiveContextMenu>
+    </ResponsiveProvider>,
+  )
+
+  return observed!
+}
+
+describe("ResponsiveContextMenu Stage 1 x Stage 2 arbitration", () => {
   it('keeps "context-menu" when inputCapability is "fine"', () => {
-    const stage1 = { surface: "context-menu" } as const
+    expect(resolveContextMenuViaSsr({ inputCapability: "fine" })).toEqual({
+      surface: "context-menu",
+    })
     expect(
-      resolveContextMenuSurface(stage1, "fine", undefined, defaultEdge),
-    ).toEqual({ surface: "context-menu" })
-    expect(
-      resolveContextMenuSurface(stage1, "fine", "sheet", defaultEdge),
+      resolveContextMenuViaSsr({
+        inputCapability: "fine",
+        coarseSurface: "sheet",
+      }),
     ).toEqual({ surface: "context-menu" })
   })
 
   it('escalates Stage 1 "context-menu" to Drawer (default) or configured coarseSurface when inputCapability is "coarse"', () => {
-    const stage1 = { surface: "context-menu" } as const
-
-    expect(
-      resolveContextMenuSurface(stage1, "coarse", undefined, defaultEdge),
-    ).toEqual({
+    expect(resolveContextMenuViaSsr({ inputCapability: "coarse" })).toEqual({
       surface: "drawer",
       edge: "bottom",
       swipeDirection: "down",
     })
 
     expect(
-      resolveContextMenuSurface(
-        stage1,
-        "coarse",
-        { surface: "drawer", edge: "left" },
-        defaultEdge,
-      ),
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "drawer", edge: "left" },
+      }),
     ).toEqual({
       surface: "drawer",
       edge: "left",
@@ -74,109 +106,79 @@ describe("resolveContextMenuSurface (Stage 1 x Stage 2 arbitration)", () => {
     })
 
     expect(
-      resolveContextMenuSurface(stage1, "coarse", "sheet", defaultEdge),
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "sheet",
+      }),
     ).toEqual({
       surface: "sheet",
       edge: "right",
     })
 
     expect(
-      resolveContextMenuSurface(
-        stage1,
-        "coarse",
-        { surface: "sheet", edge: "left" },
-        defaultEdge,
-      ),
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "sheet", edge: "left" },
+      }),
     ).toEqual({
       surface: "sheet",
       edge: "left",
     })
 
     expect(
-      resolveContextMenuSurface(stage1, "coarse", "context-menu", defaultEdge),
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "context-menu",
+      }),
     ).toEqual({
       surface: "context-menu",
     })
   })
 
   it("never downgrades a Stage 1 Drawer or Sheet regardless of inputCapability or coarseSurface", () => {
-    const stage1Drawer = {
-      surface: "drawer",
-      edge: "bottom",
-      swipeDirection: "down",
-    } as const
-    const stage1Sheet = {
-      surface: "sheet",
-      edge: "left",
-    } as const
+    const stage1Drawer = resolveContextMenuViaSsr({
+      ssrBreakpoint: "base",
+      inputCapability: "fine",
+      responsive: { base: { surface: "drawer", edge: "bottom" } },
+    })
+    const stage1Sheet = resolveContextMenuViaSsr({
+      ssrBreakpoint: "base",
+      inputCapability: "fine",
+      responsive: { base: { surface: "sheet", edge: "left" } },
+    })
 
     expect(
-      resolveContextMenuSurface(
-        stage1Drawer,
-        "coarse",
-        "context-menu",
-        defaultEdge,
-      ),
+      resolveContextMenuViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "coarse",
+        responsive: { base: { surface: "drawer", edge: "bottom" } },
+        coarseSurface: "context-menu",
+      }),
     ).toBe(stage1Drawer)
     expect(
-      resolveContextMenuSurface(stage1Drawer, "coarse", "sheet", defaultEdge),
+      resolveContextMenuViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "coarse",
+        responsive: { base: { surface: "drawer", edge: "bottom" } },
+        coarseSurface: "sheet",
+      }),
     ).toBe(stage1Drawer)
     expect(
-      resolveContextMenuSurface(
-        stage1Sheet,
-        "coarse",
-        "context-menu",
-        defaultEdge,
-      ),
+      resolveContextMenuViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "coarse",
+        responsive: { base: { surface: "sheet", edge: "left" } },
+        coarseSurface: "context-menu",
+      }),
     ).toBe(stage1Sheet)
     expect(
-      resolveContextMenuSurface(stage1Sheet, "coarse", "drawer", defaultEdge),
+      resolveContextMenuViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "coarse",
+        responsive: { base: { surface: "sheet", edge: "left" } },
+        coarseSurface: "drawer",
+      }),
     ).toBe(stage1Sheet)
-  })
-})
-
-describe("resolveContextMenuFallbackSurface", () => {
-  const defaultEdge = responsiveConfig.defaultEdge
-
-  it('defaults to Drawer when coarseSurface is omitted or "context-menu"', () => {
-    expect(resolveContextMenuFallbackSurface(undefined, defaultEdge)).toEqual({
-      surface: "drawer",
-      edge: "bottom",
-      swipeDirection: "down",
-    })
-    expect(
-      resolveContextMenuFallbackSurface("context-menu", defaultEdge),
-    ).toEqual({
-      surface: "drawer",
-      edge: "bottom",
-      swipeDirection: "down",
-    })
-  })
-
-  it("honors coarseSurface Drawer/Sheet and explicit Edge Direction", () => {
-    expect(
-      resolveContextMenuFallbackSurface(
-        { surface: "drawer", edge: "top" },
-        defaultEdge,
-      ),
-    ).toEqual({
-      surface: "drawer",
-      edge: "top",
-      swipeDirection: "up",
-    })
-    expect(resolveContextMenuFallbackSurface("sheet", defaultEdge)).toEqual({
-      surface: "sheet",
-      edge: "right",
-    })
-    expect(
-      resolveContextMenuFallbackSurface(
-        { surface: "sheet", edge: "left" },
-        defaultEdge,
-      ),
-    ).toEqual({
-      surface: "sheet",
-      edge: "left",
-    })
   })
 })
 
@@ -322,31 +324,30 @@ describe("ResponsiveContextMenu SSR", () => {
     expect(html).toContain("Invoice #2048")
   })
 
-  it("returns referentially stable frozen singletons from surface resolvers", () => {
-    const defaultEdge = responsiveConfig.defaultEdge
-    const stage1 = { surface: "context-menu" } as const
+  it("returns referentially stable frozen singletons across repeated renders", () => {
+    const drawerFirst = resolveContextMenuViaSsr({
+      inputCapability: "coarse",
+      coarseSurface: "drawer",
+    })
+    expect(Object.isFrozen(drawerFirst)).toBe(true)
+    expect(
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "drawer",
+      }),
+    ).toBe(drawerFirst)
 
+    const sheetLeftFirst = resolveContextMenuViaSsr({
+      inputCapability: "coarse",
+      coarseSurface: { surface: "sheet", edge: "left" },
+    })
+    expect(Object.isFrozen(sheetLeftFirst)).toBe(true)
     expect(
-      resolveContextMenuSurface(stage1, "coarse", "drawer", defaultEdge),
-    ).toBe(resolveContextMenuSurface(stage1, "coarse", "drawer", defaultEdge))
-    expect(
-      resolveContextMenuSurface(
-        stage1,
-        "coarse",
-        { surface: "sheet", edge: "left" },
-        defaultEdge,
-      ),
-    ).toBe(
-      resolveContextMenuSurface(
-        stage1,
-        "coarse",
-        { surface: "sheet", edge: "left" },
-        defaultEdge,
-      ),
-    )
-    expect(resolveContextMenuFallbackSurface(undefined, defaultEdge)).toBe(
-      resolveContextMenuFallbackSurface("context-menu", defaultEdge),
-    )
+      resolveContextMenuViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "sheet", edge: "left" },
+      }),
+    ).toBe(sheetLeftFirst)
   })
 
   it("sizes MobileTrigger cleanly for text children vs icon-only, reflects aria-expanded, and propagates disabled/loopFocus/render", () => {
@@ -399,8 +400,6 @@ describe("ResponsiveContextMenu SSR", () => {
       state: {
         resolved: { surface: "sheet", edge: "right" },
         surface: "sheet",
-        edge: "right",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,
@@ -453,7 +452,6 @@ describe("ResponsiveContextMenu SSR", () => {
         ...sheetContext.state,
         resolved: { surface: "context-menu" },
         surface: "context-menu",
-        edge: undefined,
       },
     }
 

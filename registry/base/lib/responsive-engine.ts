@@ -384,6 +384,17 @@ export function toDrawerSwipeDirection(
   return EDGE_TO_SWIPE_DIRECTION[edge]
 }
 
+export function getResolvedSurfaceEdge(
+  variant: ResolvedSurfaceVariant<string> | null | undefined,
+): EdgeDirection | undefined {
+  if (variant == null) {
+    return undefined
+  }
+  return "edge" in variant && isEdgeDirection(variant.edge)
+    ? variant.edge
+    : undefined
+}
+
 interface NormalizedEntry {
   readonly surface: string
   readonly edge: EdgeDirection | undefined
@@ -427,7 +438,7 @@ function normalizeRawEntry(
  * Compares two responsive `SurfaceEntry` values semantically, equating string
  * shorthand (e.g. `"drawer"`) with an edge-less object entry (`{ surface: "drawer" }`).
  */
-export function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
+function areResponsiveEntriesEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) {
     return true
   }
@@ -522,9 +533,8 @@ export function cloneAndFreezeResponsiveInput<
 }
 
 function getVariantKey(variant: ResolvedSurfaceVariant<string>): string {
-  return "edge" in variant && isEdgeDirection(variant.edge)
-    ? `${variant.surface}:${variant.edge}`
-    : variant.surface
+  const edge = getResolvedSurfaceEdge(variant)
+  return edge !== undefined ? `${variant.surface}:${edge}` : variant.surface
 }
 
 function resolveFrozenVariant(
@@ -692,10 +702,7 @@ function getRootBreakpointCacheEntry(): RootBreakpointCacheEntry | null {
   return next
 }
 
-export function resolveBreakpointValue(
-  tier: string,
-  fallbackValue: string,
-): string {
+function resolveBreakpointValue(tier: string, fallbackValue: string): string {
   const cacheEntry = getRootBreakpointCacheEntry()
   if (cacheEntry === null) {
     return fallbackValue

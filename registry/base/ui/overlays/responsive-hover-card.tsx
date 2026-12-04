@@ -94,7 +94,7 @@ import {
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 
-export type ResponsiveHoverCardStage1Surface = "hover-card" | "drawer" | "sheet"
+type ResponsiveHoverCardStage1Surface = "hover-card" | "drawer" | "sheet"
 
 export type ResponsiveHoverCardSurface =
   "hover-card" | "popover" | "drawer" | "sheet"
@@ -125,7 +125,7 @@ export type ResponsiveHoverCardHoverProps = Pick<
   readonly openOnHover?: boolean | undefined
 }
 
-export const RESPONSIVE_HOVER_CARD_DEFAULT_MODAL: Readonly<
+const RESPONSIVE_HOVER_CARD_DEFAULT_MODAL: Readonly<
   Record<ResponsiveHoverCardSurface, OverlayModalMode>
 > = Object.freeze({
   "hover-card": false,
@@ -162,7 +162,7 @@ function isResponsiveHoverCardSurface(
   )
 }
 
-export function resolveHoverCardSurface(
+function resolveHoverCardSurface(
   stage1: ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>,
   inputCapability: InputCapability,
   coarseSurface: ResponsiveHoverCardCoarseSurface,

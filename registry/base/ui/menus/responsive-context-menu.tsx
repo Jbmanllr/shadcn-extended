@@ -136,7 +136,7 @@ const MORE_VERTICAL_ICON = <MoreVerticalIcon aria-hidden="true" />
  * - Escalates Stage 1 `"context-menu"` to `coarseSurface` (default `"drawer"`)
  *   only when `inputCapability === "coarse"`, returning a frozen singleton.
  */
-export function resolveContextMenuSurface(
+function resolveContextMenuSurface(
   stage1: ResolvedSurfaceVariant<ResponsiveContextMenuSurface>,
   inputCapability: InputCapability,
   coarseSurface: SurfaceEntry<ResponsiveContextMenuSurface> | undefined,
@@ -158,7 +158,7 @@ export function resolveContextMenuSurface(
  * `visibility="always"`) or when opened programmatically without pointer
  * coordinates: uses `coarseSurface` if `"drawer" | "sheet"`, else `"drawer"`.
  */
-export function resolveContextMenuFallbackSurface(
+function resolveContextMenuFallbackSurface(
   coarseSurface: SurfaceEntry<ResponsiveContextMenuSurface> | undefined,
   defaultEdge: ResponsiveConfig["defaultEdge"],
 ): ResolvedSurfaceVariant<"drawer" | "sheet"> {
@@ -665,11 +665,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     ],
   )
 
-  const fallbackEdge = fallbackResolved.edge
-  const fallbackSwipeDirection =
-    "swipeDirection" in fallbackResolved
-      ? fallbackResolved.swipeDirection
-      : undefined
   const fallbackOpen =
     surface === "context-menu" &&
     activeOpenSource !== "context-menu" &&
@@ -683,8 +678,6 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
         ...controllerContextValue.state,
         resolved: fallbackResolved,
         surface: fallbackResolved.surface,
-        edge: fallbackEdge,
-        swipeDirection: fallbackSwipeDirection,
         open: fallbackOpen,
         modal: fallbackModal,
       },
@@ -702,11 +695,9 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       controllerContextValue.actions,
       controllerContextValue.meta,
       controllerContextValue.state,
-      fallbackEdge,
       fallbackModal,
       fallbackOpen,
       fallbackResolved,
-      fallbackSwipeDirection,
       resolveFinalFocus,
       setOpenImperative,
     ],

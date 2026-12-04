@@ -2,7 +2,6 @@ import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
 import {
-  RESPONSIVE_HOVER_CARD_DEFAULT_MODAL,
   ResponsiveHoverCard,
   ResponsiveHoverCardBody,
   ResponsiveHoverCardClose,
@@ -13,23 +12,58 @@ import {
   ResponsiveHoverCardTitle,
   ResponsiveHoverCardTrigger,
   ResponsiveLinkHoverCard,
-  resolveHoverCardSurface,
   type ResponsiveHoverCardCoarseSurface,
-  type ResponsiveHoverCardStage1Surface,
+  type ResponsiveHoverCardProps,
+  type ResponsiveHoverCardSurface,
 } from "@/components/ui/responsive-hover-card"
+import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   compileResponsiveTable,
   type EdgeDirection,
   type InputCapability,
   type ResolvedSurfaceVariant,
+  type ResponsiveConfig,
 } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-describe("resolveHoverCardSurface", () => {
-  const stage1HoverCard: ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface> =
-    Object.freeze({ surface: "hover-card" })
+function resolveHoverCardViaSsr(options: {
+  readonly ssrBreakpoint?: "base" | "sm" | "md"
+  readonly inputCapability?: InputCapability
+  readonly defaultEdge?: Partial<ResponsiveConfig["defaultEdge"]>
+  readonly responsive?: ResponsiveHoverCardProps["responsive"]
+  readonly coarseSurface?: ResponsiveHoverCardCoarseSurface
+}) {
+  let observedResolved:
+    ResolvedSurfaceVariant<ResponsiveHoverCardSurface> | undefined
+  let observedModal: unknown
 
+  function Probe() {
+    const { state } = useResponsiveOverlay<ResponsiveHoverCardSurface>()
+    observedResolved = state.resolved
+    observedModal = state.modal
+    return null
+  }
+
+  renderToString(
+    <ResponsiveProvider
+      ssrBreakpoint={options.ssrBreakpoint ?? "md"}
+      inputCapability={options.inputCapability ?? "fine"}
+      defaultEdge={options.defaultEdge}
+    >
+      <ResponsiveHoverCard
+        responsive={options.responsive}
+        coarseSurface={options.coarseSurface}
+      >
+        <Probe />
+      </ResponsiveHoverCard>
+    </ResponsiveProvider>,
+  )
+
+  return { resolved: observedResolved!, modal: observedModal }
+}
+
+describe("ResponsiveHoverCard Stage 1 x Stage 2 arbitration", () => {
   const drawerEdges: readonly EdgeDirection[] = [
     "bottom",
     "top",
@@ -61,7 +95,8 @@ describe("resolveHoverCardSurface", () => {
   it("keeps hover-card whenever Input Capability is fine regardless of coarseSurface", () => {
     for (const coarseSurface of coarseSurfaces) {
       expect(
-        resolveHoverCardSurface(stage1HoverCard, "fine", coarseSurface),
+        resolveHoverCardViaSsr({ inputCapability: "fine", coarseSurface })
+          .resolved,
       ).toEqual({ surface: "hover-card" })
     }
   })
@@ -69,20 +104,32 @@ describe("resolveHoverCardSurface", () => {
   it("resolves every coarseSurface entry from a frozen 10-entry singleton table when Stage 1 is hover-card and capability is coarse", () => {
     const seenSingletons = new Set<object>()
 
-    const hc = resolveHoverCardSurface(stage1HoverCard, "coarse", "hover-card")
+    const hc = resolveHoverCardViaSsr({
+      inputCapability: "coarse",
+      coarseSurface: "hover-card",
+    }).resolved
     expect(hc).toEqual({ surface: "hover-card" })
     expect(Object.isFrozen(hc)).toBe(true)
     expect(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", "hover-card"),
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "hover-card",
+      }).resolved,
     ).toBe(hc)
     seenSingletons.add(hc)
 
-    const pop = resolveHoverCardSurface(stage1HoverCard, "coarse", "popover")
+    const pop = resolveHoverCardViaSsr({
+      inputCapability: "coarse",
+      coarseSurface: "popover",
+    }).resolved
     expect(pop).toEqual({ surface: "popover" })
     expect(Object.isFrozen(pop)).toBe(true)
-    expect(resolveHoverCardSurface(stage1HoverCard, "coarse", "popover")).toBe(
-      pop,
-    )
+    expect(
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "popover",
+      }).resolved,
+    ).toBe(pop)
     seenSingletons.add(pop)
 
     const expectedSwipes = {
@@ -93,10 +140,10 @@ describe("resolveHoverCardSurface", () => {
     } as const
 
     for (const edge of drawerEdges) {
-      const resolved = resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "drawer",
-        edge,
-      })
+      const resolved = resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "drawer", edge },
+      }).resolved
       expect(resolved).toEqual({
         surface: "drawer",
         edge,
@@ -104,67 +151,79 @@ describe("resolveHoverCardSurface", () => {
       })
       expect(Object.isFrozen(resolved)).toBe(true)
       expect(
-        resolveHoverCardSurface(stage1HoverCard, "coarse", {
-          surface: "drawer",
-          edge,
-        }),
+        resolveHoverCardViaSsr({
+          inputCapability: "coarse",
+          coarseSurface: { surface: "drawer", edge },
+        }).resolved,
       ).toBe(resolved)
       seenSingletons.add(resolved)
     }
 
     for (const edge of sheetEdges) {
-      const resolved = resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "sheet",
-        edge,
-      })
+      const resolved = resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "sheet", edge },
+      }).resolved
       expect(resolved).toEqual({
         surface: "sheet",
         edge,
       })
       expect(Object.isFrozen(resolved)).toBe(true)
       expect(
-        resolveHoverCardSurface(stage1HoverCard, "coarse", {
-          surface: "sheet",
-          edge,
-        }),
+        resolveHoverCardViaSsr({
+          inputCapability: "coarse",
+          coarseSurface: { surface: "sheet", edge },
+        }).resolved,
       ).toBe(resolved)
       seenSingletons.add(resolved)
     }
 
     // Bare "drawer" / "sheet" use defaultEdge and return the exact same singletons.
-    expect(resolveHoverCardSurface(stage1HoverCard, "coarse", "drawer")).toBe(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "drawer",
-        edge: "bottom",
-      }),
+    expect(
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "drawer",
+      }).resolved,
+    ).toBe(
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "drawer", edge: "bottom" },
+      }).resolved,
     )
     expect(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", "drawer", {
-        drawer: "top",
-        sheet: "left",
-      }),
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "drawer",
+        defaultEdge: { drawer: "top", sheet: "left" },
+      }).resolved,
     ).toBe(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "drawer",
-        edge: "top",
-      }),
-    )
-    expect(resolveHoverCardSurface(stage1HoverCard, "coarse", "sheet")).toBe(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "sheet",
-        edge: "right",
-      }),
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "drawer", edge: "top" },
+      }).resolved,
     )
     expect(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", "sheet", {
-        drawer: "top",
-        sheet: "left",
-      }),
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "sheet",
+      }).resolved,
     ).toBe(
-      resolveHoverCardSurface(stage1HoverCard, "coarse", {
-        surface: "sheet",
-        edge: "left",
-      }),
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "sheet", edge: "right" },
+      }).resolved,
+    )
+    expect(
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: "sheet",
+        defaultEdge: { drawer: "top", sheet: "left" },
+      }).resolved,
+    ).toBe(
+      resolveHoverCardViaSsr({
+        inputCapability: "coarse",
+        coarseSurface: { surface: "sheet", edge: "left" },
+      }).resolved,
     )
 
     expect(seenSingletons.size).toBe(10)
@@ -172,79 +231,112 @@ describe("resolveHoverCardSurface", () => {
 
   it("never downgrades a Stage 1 Drawer or Sheet across any Input Capability or coarseSurface", () => {
     const capabilities: readonly InputCapability[] = ["fine", "coarse"]
-    const stage1DrawerVariants: readonly ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>[] =
-      drawerEdges.map((edge) =>
-        Object.freeze({
-          surface: "drawer",
-          edge,
-          swipeDirection:
-            edge === "bottom"
-              ? "down"
-              : edge === "top"
-                ? "up"
-                : edge === "left"
-                  ? "left"
-                  : "right",
-        }),
-      )
-    const stage1SheetVariants: readonly ResolvedSurfaceVariant<ResponsiveHoverCardStage1Surface>[] =
-      sheetEdges.map((edge) => Object.freeze({ surface: "sheet", edge }))
+    const stage1Entries: readonly (
+      | { readonly surface: "drawer"; readonly edge: EdgeDirection }
+      | { readonly surface: "sheet"; readonly edge: EdgeDirection }
+    )[] = [
+      ...drawerEdges.map((edge) => ({ surface: "drawer" as const, edge })),
+      ...sheetEdges.map((edge) => ({ surface: "sheet" as const, edge })),
+    ]
 
-    for (const stage1 of [...stage1DrawerVariants, ...stage1SheetVariants]) {
+    for (const stage1Entry of stage1Entries) {
+      const expected = resolveHoverCardViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "fine",
+        responsive: { base: stage1Entry },
+      }).resolved
       for (const capability of capabilities) {
         for (const coarseSurface of coarseSurfaces) {
           expect(
-            resolveHoverCardSurface(stage1, capability, coarseSurface),
-          ).toBe(stage1)
+            resolveHoverCardViaSsr({
+              ssrBreakpoint: "base",
+              inputCapability: capability,
+              responsive: { base: stage1Entry },
+              coarseSurface,
+            }).resolved,
+          ).toBe(expected)
         }
       }
     }
   })
 
   it("resolves the full Breakpoint x Input Capability x coarseSurface matrix cleanly", () => {
-    const compiled = compileResponsiveTable<ResponsiveHoverCardStage1Surface>(
-      {
-        base: { surface: "drawer", edge: "bottom" },
-        sm: { surface: "sheet", edge: "left" },
-        md: "hover-card",
-      },
-      "hover-card",
-    )
+    const responsive: ResponsiveHoverCardProps["responsive"] = {
+      base: { surface: "drawer", edge: "bottom" },
+      sm: { surface: "sheet", edge: "left" },
+      md: "hover-card",
+    }
 
     expect(
-      resolveHoverCardSurface(compiled.table.base, "coarse", "popover"),
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "base",
+        inputCapability: "coarse",
+        responsive,
+        coarseSurface: "popover",
+      }).resolved,
     ).toEqual({
       surface: "drawer",
       edge: "bottom",
       swipeDirection: "down",
     })
     expect(
-      resolveHoverCardSurface(compiled.table.sm, "coarse", "hover-card"),
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "sm",
+        inputCapability: "coarse",
+        responsive,
+        coarseSurface: "hover-card",
+      }).resolved,
     ).toEqual({
       surface: "sheet",
       edge: "left",
     })
     expect(
-      resolveHoverCardSurface(compiled.table.md, "fine", "popover"),
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "md",
+        inputCapability: "fine",
+        responsive,
+        coarseSurface: "popover",
+      }).resolved,
     ).toEqual({
       surface: "hover-card",
     })
     expect(
-      resolveHoverCardSurface(compiled.table.md, "coarse", "popover"),
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "md",
+        inputCapability: "coarse",
+        responsive,
+        coarseSurface: "popover",
+      }).resolved,
     ).toEqual({
       surface: "popover",
     })
   })
 })
 
-describe("RESPONSIVE_HOVER_CARD_DEFAULT_MODAL & anchor guard", () => {
+describe("ResponsiveHoverCard default modal & anchor guard", () => {
   it("defaults hover-card and popover to non-modal and Drawer/Sheet to modal", () => {
-    expect(RESPONSIVE_HOVER_CARD_DEFAULT_MODAL).toEqual({
-      "hover-card": false,
-      popover: false,
-      drawer: true,
-      sheet: true,
-    })
+    expect(
+      resolveHoverCardViaSsr({ ssrBreakpoint: "md", inputCapability: "fine" })
+        .modal,
+    ).toBe(false)
+    expect(
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "md",
+        inputCapability: "coarse",
+        coarseSurface: "popover",
+      }).modal,
+    ).toBe(false)
+    expect(
+      resolveHoverCardViaSsr({ ssrBreakpoint: "base", inputCapability: "fine" })
+        .modal,
+    ).toBe(true)
+    expect(
+      resolveHoverCardViaSsr({
+        ssrBreakpoint: "md",
+        inputCapability: "coarse",
+        coarseSurface: "sheet",
+      }).modal,
+    ).toBe(true)
   })
 })
 

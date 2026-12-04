@@ -81,7 +81,11 @@ import {
   useCommandShortcut,
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
-import { normalizeSurfaceKind, type Breakpoint } from "@/lib/responsive-engine"
+import {
+  getResolvedSurfaceEdge,
+  normalizeSurfaceKind,
+  type Breakpoint,
+} from "@/lib/responsive-engine"
 
 const DEFAULT_COMMAND_DIALOG_TITLE = "Command Palette"
 const DEFAULT_COMMAND_DIALOG_DESCRIPTION = "Search for a command to run..."
@@ -504,7 +508,7 @@ export function ResponsiveCommandDialogContent({
       ) : null}
       <ResponsivePickerFrame
         surface={normalizeSurfaceKind(overlay.state.surface)}
-        edge={overlay.state.edge}
+        edge={getResolvedSurfaceEdge(overlay.state.resolved)}
       >
         <ResponsiveCommandBody
           nav={dialogCtx.nav}

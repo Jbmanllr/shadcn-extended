@@ -73,9 +73,6 @@ export {
   type ResponsiveInspectorDrawerProps,
   type ResponsiveInspectorSheetProps,
   type ResponsiveInspectorProps,
-  type InspectorSnapPointValidationResult,
-  isValidInspectorSnapPoint,
-  validateInspectorSnapPoints,
   useResponsiveInspector,
 } from "@/components/ui/responsive-inspector-root"
 

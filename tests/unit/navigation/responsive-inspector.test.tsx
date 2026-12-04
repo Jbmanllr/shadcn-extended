@@ -12,9 +12,7 @@ import {
   ResponsiveInspectorHeader,
   ResponsiveInspectorTitle,
   ResponsiveInspectorTrigger,
-  isValidInspectorSnapPoint,
   useResponsiveInspector,
-  validateInspectorSnapPoints,
   type InspectorDismissBehavior,
   type ResponsiveInspectorContentProps,
   type ResponsiveInspectorDrawerProps,
@@ -29,41 +27,57 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 
-describe("ResponsiveInspector snap-point validator, SSR, and type contracts", () => {
-  it("validates snap-point units strictly (accepts px, rem, finite positive numbers; rejects dvh, %, non-positive, non-finite)", () => {
-    expect(isValidInspectorSnapPoint("148px")).toBe(true)
-    expect(isValidInspectorSnapPoint(" 240.5px ")).toBe(true)
-    expect(isValidInspectorSnapPoint("18rem")).toBe(true)
-    expect(isValidInspectorSnapPoint("12.25rem")).toBe(true)
-    expect(isValidInspectorSnapPoint(0.5)).toBe(true)
-    expect(isValidInspectorSnapPoint(1)).toBe(true)
-    expect(isValidInspectorSnapPoint(320)).toBe(true)
+describe("ResponsiveInspector snap-point validation, SSR, and type contracts", () => {
+  it("filters snap-point units strictly (accepts px, rem, finite positive numbers; rejects dvh, %, non-positive, non-finite)", () => {
+    function readValidSnapPoints(
+      snapPoints: ResponsiveInspectorProps["snapPoints"],
+    ) {
+      let observed: readonly (string | number)[] = []
+      function Probe() {
+        observed = useResponsiveInspector().state.snapPoints
+        return null
+      }
+      renderToString(
+        <ResponsiveInspector defaultOpen snapPoints={snapPoints}>
+          <Probe />
+        </ResponsiveInspector>,
+      )
+      return observed
+    }
 
-    expect(isValidInspectorSnapPoint("50dvh")).toBe(false)
-    expect(isValidInspectorSnapPoint("50%")).toBe(false)
-    expect(isValidInspectorSnapPoint("80vh")).toBe(false)
-    expect(isValidInspectorSnapPoint("10em")).toBe(false)
-    expect(isValidInspectorSnapPoint("0px")).toBe(false)
-    expect(isValidInspectorSnapPoint("-24px")).toBe(false)
-    expect(isValidInspectorSnapPoint("0rem")).toBe(false)
-    expect(isValidInspectorSnapPoint("auto")).toBe(false)
-    expect(isValidInspectorSnapPoint("148")).toBe(false)
-    expect(isValidInspectorSnapPoint(0)).toBe(false)
-    expect(isValidInspectorSnapPoint(-0.5)).toBe(false)
-    expect(isValidInspectorSnapPoint(Number.NaN)).toBe(false)
-    expect(isValidInspectorSnapPoint(Number.POSITIVE_INFINITY)).toBe(false)
+    expect(
+      readValidSnapPoints([
+        "148px",
+        " 240.5px ",
+        "18rem",
+        "12.25rem",
+        0.5,
+        1,
+        320,
+      ]),
+    ).toEqual(["148px", " 240.5px ", "18rem", "12.25rem", 0.5, 1, 320])
 
-    const validation = validateInspectorSnapPoints([
-      "148px",
-      "50dvh",
-      0.5,
-      "75%",
-      "20rem",
-      1,
-      0,
-    ])
-    expect(validation.valid).toEqual(["148px", 0.5, "20rem", 1])
-    expect(validation.invalid).toEqual(["50dvh", "75%", 0])
+    expect(
+      readValidSnapPoints([
+        "148px",
+        "50dvh",
+        "50%",
+        "80vh",
+        "10em",
+        "0px",
+        "-24px",
+        "0rem",
+        "auto",
+        "148",
+        0,
+        -0.5,
+        Number.NaN,
+        Number.POSITIVE_INFINITY,
+        0.5,
+        "20rem",
+        1,
+      ]),
+    ).toEqual(["148px", 0.5, "20rem", 1])
   })
 
   it("exports all 9 compound parts and useResponsiveInspector, rendering zero extra root wrapper DOM on SSR panel", () => {
@@ -331,8 +345,6 @@ describe("ResponsiveInspector snap-point validator, SSR, and type contracts", ()
       state: {
         resolved: { surface: "sheet", edge: "left" },
         surface: "sheet",
-        edge: "left",
-        swipeDirection: undefined,
         open: true,
         modal: true,
         payload: undefined,

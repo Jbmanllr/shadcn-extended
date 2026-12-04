@@ -67,7 +67,7 @@ function isResponsivePopoverSurface(
   return value === "popover" || value === "drawer" || value === "sheet"
 }
 
-export const RESPONSIVE_POPOVER_DEFAULT_MODAL: Readonly<
+const RESPONSIVE_POPOVER_DEFAULT_MODAL: Readonly<
   Record<ResponsivePopoverSurface, OverlayModalMode>
 > = Object.freeze({
   popover: false,

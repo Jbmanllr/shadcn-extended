@@ -143,7 +143,7 @@ export interface ResponsiveInspectorProps<
     ReactNode | ResponsiveOverlayPayloadRenderFn<Payload> | undefined
 }
 
-export interface InspectorSnapPointValidationResult {
+interface InspectorSnapPointValidationResult {
   readonly valid: readonly InspectorSnapPoint[]
   readonly invalid: readonly InspectorSnapPoint[]
 }
@@ -167,7 +167,7 @@ const warnedInvalidSnapPoints = new Set<string>()
  * `Drawer` (`px`, `rem`, or a finite positive number). Rejects `dvh`, `%`,
  * non-positive, and non-finite values.
  */
-export function isValidInspectorSnapPoint(value: InspectorSnapPoint): boolean {
+function isValidInspectorSnapPoint(value: InspectorSnapPoint): boolean {
   if (typeof value === "number") {
     return Number.isFinite(value) && value > 0
   }
@@ -183,7 +183,7 @@ export function isValidInspectorSnapPoint(value: InspectorSnapPoint): boolean {
  * Partitions a list of snap points into supported (`valid`) and unsupported
  * (`invalid`) entries per Base UI `Drawer`'s snap-point unit contract.
  */
-export function validateInspectorSnapPoints(
+function validateInspectorSnapPoints(
   snapPoints: readonly InspectorSnapPoint[],
 ): InspectorSnapPointValidationResult {
   const valid: InspectorSnapPoint[] = []

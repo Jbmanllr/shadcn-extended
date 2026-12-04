@@ -40,7 +40,7 @@ import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
-  isEdgeDirection,
+  getResolvedSurfaceEdge,
   resolveSurfaceEdge,
   type Breakpoint,
   type CompiledResponsiveTable,
@@ -60,7 +60,6 @@ import {
 import {
   createOverlayChangeEventDetails,
   EMPTY_INLINE_TRIGGER_IDS,
-  isDrawerSwipeDirection,
   resolveSurfaceModal,
   useAccessibleDialogNameWarning,
   useAnchoredNativeTriggerGuard,
@@ -101,7 +100,6 @@ export {
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
   useDrawerSnapPointsGuard,
-  useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useNativeOverlayLifecycle,
@@ -186,8 +184,6 @@ function useSyncOverlayPrimitiveHandle<Payload = unknown>(
 export interface ResponsiveOverlaySurfaceState<S extends string = string> {
   readonly resolved: ResolvedSurfaceVariant<S>
   readonly surface: S
-  readonly edge: EdgeDirection | undefined
-  readonly swipeDirection: DrawerSwipeDirection | undefined
   readonly modal: OverlayModalMode
 }
 
@@ -309,17 +305,9 @@ export function ResponsiveOverlayProvider<
     () => ({
       resolved: state.resolved,
       surface: state.surface,
-      edge: state.edge,
-      swipeDirection: state.swipeDirection,
       modal: state.modal,
     }),
-    [
-      state.edge,
-      state.modal,
-      state.resolved,
-      state.surface,
-      state.swipeDirection,
-    ],
+    [state.modal, state.resolved, state.surface],
   )
   const actionsValue = useMemo<ResponsiveOverlayActionsContextValue>(
     () => ({
@@ -504,15 +492,7 @@ export function useResponsiveOverlayController({
       : stage1Resolved
 
   const resolvedSurface = resolved.surface
-  const edge =
-    "edge" in resolved && isEdgeDirection(resolved.edge)
-      ? resolved.edge
-      : undefined
-  const swipeDirection =
-    "swipeDirection" in resolved &&
-    isDrawerSwipeDirection(resolved.swipeDirection)
-      ? resolved.swipeDirection
-      : undefined
+  const edge = getResolvedSurfaceEdge(resolved)
 
   const resolvedModal = resolveSurfaceModal<string>(
     modalProp,
@@ -962,8 +942,6 @@ export function useResponsiveOverlayController({
       state: {
         resolved,
         surface: resolvedSurface,
-        edge,
-        swipeDirection,
         open: effectiveOpen,
         modal: resolvedModal,
         payload: effectivePayload,
@@ -976,7 +954,6 @@ export function useResponsiveOverlayController({
       meta: overlayMeta,
     }),
     [
-      edge,
       effectiveOpen,
       effectivePayload,
       handle,
@@ -987,7 +964,6 @@ export function useResponsiveOverlayController({
       resolved,
       resolvedModal,
       resolvedSurface,
-      swipeDirection,
     ],
   )
 

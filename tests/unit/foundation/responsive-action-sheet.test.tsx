@@ -45,8 +45,6 @@ function createMockOverlayContext(
         swipeDirection: "down",
       },
       surface: "drawer",
-      edge: "bottom",
-      swipeDirection: "down",
       open: true,
       modal: true,
       payload: undefined,
@@ -107,8 +105,11 @@ function MenuContextProbe() {
 describe("responsive-action-sheet unit contract", () => {
   it("layers ResponsiveMenuContext over ResponsiveOverlayContext and supports nested submenu and loopFocus overrides", () => {
     const overlayCtx = createMockOverlayContext({
+      resolved: {
+        surface: "sheet",
+        edge: "right",
+      },
       surface: "sheet",
-      edge: "right",
       open: true,
     })
 
@@ -446,7 +447,6 @@ describe("responsive-action-sheet unit contract", () => {
         "drawer" | "sheet"
       >["state"]["resolved"],
       surface: "dropdown" as unknown as "drawer",
-      edge: undefined,
     })
     const nativeHtml = renderToString(
       <ResponsiveOverlayProvider value={nativeOverlayCtx}>
@@ -458,7 +458,6 @@ describe("responsive-action-sheet unit contract", () => {
 
     const drawerOverlayCtx = createMockOverlayContext({
       surface: "drawer",
-      edge: "bottom",
     })
     const adaptedHtml = renderToString(
       <ResponsiveOverlayProvider value={drawerOverlayCtx}>
@@ -500,8 +499,6 @@ describe("responsive-action-sheet unit contract", () => {
         edge: "right",
       },
       surface: "sheet",
-      edge: "right",
-      swipeDirection: undefined,
     })
 
     const html = renderToString(
