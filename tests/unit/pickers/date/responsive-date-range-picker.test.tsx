@@ -335,4 +335,20 @@ describe("ResponsiveDateRangePicker SSR", () => {
     expect(capturedCommit!.canClear).toBe(false)
     expect(capturedCommit!.canReset).toBe(true)
   })
+
+  it("guards invalid DateRange dates upstream on SSR without throwing RangeError", () => {
+    const invalidHtml = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={{ from: new Date(Number.NaN), to: new Date(Number.NaN) }}
+        defaultMonth={new Date(Number.NaN)}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Safe range empty" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerCalendar />
+      </ResponsiveDateRangePicker>,
+    )
+    expect(invalidHtml).toContain("Safe range empty")
+    expect(invalidHtml).toContain('data-placeholder=""')
+  })
 })

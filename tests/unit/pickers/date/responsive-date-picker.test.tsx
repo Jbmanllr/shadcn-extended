@@ -373,4 +373,53 @@ describe("ResponsiveDatePicker SSR", () => {
     expect(capturedCommit!.canReset).toBe(true)
     expect(typeof capturedBase!.actions.announceReset).toBe("function")
   })
+
+  it("re-zones uncontrolledMonth in resolvedTimeZone and guards invalid Date/timeZone inputs on SSR", () => {
+    // 2026-12-01T00:00:00.000Z is Dec 1 in Asia/Tokyo and Nov 30 in America/New_York
+    const boundary = new Date("2026-12-01T00:00:00.000Z")
+
+    let tokyoMonth: Date | undefined
+    let nyMonth: Date | undefined
+
+    function MonthProbe({
+      onRead,
+    }: {
+      readonly onRead: (month: Date) => void
+    }) {
+      const { state } = useDatePickerBase("single")
+      onRead(state.month)
+      return null
+    }
+
+    renderToString(
+      <ResponsiveDatePicker defaultValue={boundary} timeZone="Asia/Tokyo">
+        <MonthProbe onRead={(m) => (tokyoMonth = m)} />
+      </ResponsiveDatePicker>,
+    )
+    renderToString(
+      <ResponsiveDatePicker defaultValue={boundary} timeZone="America/New_York">
+        <MonthProbe onRead={(m) => (nyMonth = m)} />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(tokyoMonth?.getFullYear()).toBe(2026)
+    expect(tokyoMonth?.getMonth()).toBe(11)
+    expect(nyMonth?.getFullYear()).toBe(2026)
+    expect(nyMonth?.getMonth()).toBe(10)
+
+    // Invalid defaultValue and defaultMonth fall back safely without RangeError
+    const invalidHtml = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={new Date(Number.NaN)}
+        defaultMonth={new Date(Number.NaN)}
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Safe empty" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerCalendar />
+      </ResponsiveDatePicker>,
+    )
+    expect(invalidHtml).toContain("Safe empty")
+    expect(invalidHtml).toContain('data-placeholder=""')
+  })
 })

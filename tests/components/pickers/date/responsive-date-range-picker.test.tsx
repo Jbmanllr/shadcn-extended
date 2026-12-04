@@ -541,7 +541,7 @@ describe("ResponsiveDateRangePicker", () => {
       <ResponsiveDateRangePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
         defaultOpen
-        defaultMonth={new Date(2026, 6, 1)}
+        defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
         timeZone="Asia/Tokyo"
         today={fixedInstant}
         commitMode="staged"
@@ -1125,5 +1125,161 @@ describe("ResponsiveDateRangePicker", () => {
     expect(liveRegion.textContent).toBe("Range:5-8")
 
     await view.unmount()
+  })
+
+  it("enforces uniform 44px adapted cells across 7-col and 8-col showWeekNumber with left-radius branching and timezone month alignment", async () => {
+    // 1. 8-column showWeekNumber Drawer at 360px: >= 44px height (min-h-11), zero overflow, :nth-child(2) left radius
+    await page.viewport(360, 740)
+    const weekNumView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        defaultValue={{
+          from: new Date("2026-02-08T12:00:00.000Z"),
+          to: new Date("2026-02-14T12:00:00.000Z"),
+        }}
+        defaultMonth={new Date("2026-02-01T12:00:00.000Z")}
+        timeZone="UTC"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Week range
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar showWeekNumber />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const weekCal = document.querySelector<HTMLElement>(
+      '[data-slot="calendar"]',
+    )!
+    expect(weekCal.scrollWidth).toBeLessThanOrEqual(weekCal.clientWidth + 1)
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(360)
+
+    const weekDayBtn =
+      weekCal.querySelector<HTMLButtonElement>("button[data-day]")!
+    const weekBtnRect = weekDayBtn.getBoundingClientRect()
+    expect(weekBtnRect.height).toBeGreaterThanOrEqual(44)
+    expect(weekBtnRect.height).toBeLessThanOrEqual(45)
+
+    // Selected Sunday Feb 8 is td:nth-child(2) under showWeekNumber -> rounded-l applied
+    const selectedLeftBtn8 = weekCal.querySelector<HTMLButtonElement>(
+      "tbody tr:nth-child(2) td:nth-child(2) button[data-day]",
+    )!
+    expect(selectedLeftBtn8.closest("td")?.getAttribute("data-selected")).toBe(
+      "true",
+    )
+    expect(
+      Number.parseFloat(getComputedStyle(selectedLeftBtn8).borderTopLeftRadius),
+    ).toBeGreaterThan(0)
+    await weekNumView.unmount()
+
+    // 2. 7-column Drawer at 390x664 -> Sheet -> Native Popover (aspect-square) + :first-child left radius
+    await page.viewport(390, 664)
+    const sevenColView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
+        defaultOpen
+        defaultValue={{
+          from: new Date("2026-02-08T12:00:00.000Z"),
+          to: new Date("2026-02-14T12:00:00.000Z"),
+        }}
+        defaultMonth={new Date("2026-02-01T12:00:00.000Z")}
+        timeZone="UTC"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerHeader>
+            <ResponsiveDateRangePickerTitle>
+              Compact range
+            </ResponsiveDateRangePickerTitle>
+          </ResponsiveDateRangePickerHeader>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() =>
+        document.querySelector<HTMLButtonElement>(
+          '[data-slot="calendar"] button[data-day]',
+        ),
+      )
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const drawerDayBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] button[data-day]',
+    )!
+    const drawerRect = drawerDayBtn.getBoundingClientRect()
+    expect(drawerRect.width).toBeGreaterThanOrEqual(44)
+    expect(drawerRect.height).toBeGreaterThanOrEqual(44)
+    expect(drawerRect.height).toBeLessThanOrEqual(45)
+
+    const selectedLeftBtn7 = document.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] tbody tr:nth-child(2) td:first-child button[data-day]',
+    )!
+    expect(selectedLeftBtn7.closest("td")?.getAttribute("data-selected")).toBe(
+      "true",
+    )
+    expect(
+      Number.parseFloat(getComputedStyle(selectedLeftBtn7).borderTopLeftRadius),
+    ).toBeGreaterThan(0)
+
+    await page.viewport(1280, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+    await nextFrames(4)
+
+    const popDayBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] button[data-day]',
+    )!
+    const popRect = popDayBtn.getBoundingClientRect()
+    expect(Math.abs(popRect.width - popRect.height)).toBeLessThanOrEqual(1)
+    await sevenColView.unmount()
+
+    // 3. Retroactive uncontrolledMonth re-zoning for UTC boundary instant in Asia/Tokyo
+    const tzRangeView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultValue={{
+          from: new Date("2026-12-01T00:00:00.000Z"),
+          to: new Date("2026-12-05T00:00:00.000Z"),
+        }}
+        timeZone="Asia/Tokyo"
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="TZ range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => getMonthCaptions())
+      .toEqual(["December 2026", "January 2027"])
+    await tzRangeView.unmount()
   })
 })

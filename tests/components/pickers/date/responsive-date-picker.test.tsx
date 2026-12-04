@@ -258,6 +258,7 @@ describe("ResponsiveDatePicker", () => {
       <ResponsiveDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
         defaultOpen
+        defaultValue={new Date(2026, 1, 8)}
         defaultMonth={new Date(2026, 1, 1)}
       >
         <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
@@ -305,20 +306,34 @@ describe("ResponsiveDatePicker", () => {
     // Day buttons keep >= 44px touch height (min-h-11)
     const weekNumDayBtn =
       calendarEl.querySelector<HTMLButtonElement>("button[data-day]")
+    const weekNumBtnRect = weekNumDayBtn!.getBoundingClientRect()
+    expect(weekNumBtnRect.height).toBeGreaterThanOrEqual(44)
+    expect(weekNumBtnRect.height).toBeLessThanOrEqual(45)
+
+    // Left-edge selected day under showWeekNumber uses :nth-child(2) for rounded-l
+    const firstRowFirstDayBtn = calendarEl.querySelector<HTMLButtonElement>(
+      "tbody tr:nth-child(2) td:nth-child(2) button[data-day]",
+    )!
     expect(
-      weekNumDayBtn?.getBoundingClientRect().height ?? 0,
-    ).toBeGreaterThanOrEqual(44)
+      firstRowFirstDayBtn.closest("td")?.getAttribute("data-selected"),
+    ).toBe("true")
+    expect(
+      Number.parseFloat(
+        getComputedStyle(firstRowFirstDayBtn).borderTopLeftRadius,
+      ),
+    ).toBeGreaterThan(0)
 
     const drawerAxe = await runAxe()
     expect(drawerAxe.violations).toEqual([])
     await weekNumView.unmount()
 
-    // 2. Standard 7-column Drawer (390px) & Sheet (800px): >= 44px width & height cells
-    await page.viewport(390, 844)
+    // 2. Standard 7-column Drawer (390x664) & Sheet (800x800): uniform 44px compact cells & :first-child left radius
+    await page.viewport(390, 664)
     const adaptedView = await render(
       <ResponsiveDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
         defaultOpen
+        defaultValue={new Date(2026, 1, 8)}
         defaultMonth={new Date(2026, 1, 1)}
       >
         <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
@@ -349,6 +364,18 @@ describe("ResponsiveDatePicker", () => {
     const drawerBtnRect = drawerDayBtn!.getBoundingClientRect()
     expect(drawerBtnRect.width).toBeGreaterThanOrEqual(44)
     expect(drawerBtnRect.height).toBeGreaterThanOrEqual(44)
+    expect(drawerBtnRect.height).toBeLessThanOrEqual(45)
+
+    // 7-column adapted day branches left radius on :first-child (not :nth-child(2))
+    const sevenColFirstDay = document.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] tbody tr:nth-child(2) td:first-child button[data-day]',
+    )!
+    expect(sevenColFirstDay.closest("td")?.getAttribute("data-selected")).toBe(
+      "true",
+    )
+    expect(
+      Number.parseFloat(getComputedStyle(sevenColFirstDay).borderTopLeftRadius),
+    ).toBeGreaterThan(0)
 
     // Resize to Sheet (800x800)
     await page.viewport(800, 800)
@@ -373,9 +400,29 @@ describe("ResponsiveDatePicker", () => {
     const sheetBtnRect = sheetDayBtn!.getBoundingClientRect()
     expect(sheetBtnRect.width).toBeGreaterThanOrEqual(44)
     expect(sheetBtnRect.height).toBeGreaterThanOrEqual(44)
+    expect(sheetBtnRect.height).toBeLessThanOrEqual(45)
 
-    const sheetAxe = await runAxe()
-    expect(sheetAxe.violations).toEqual([])
+    // Resize to Native Surface Popover (1280x800): preserves aspect-square cells
+    await page.viewport(1280, 800)
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[data-slot="date-picker-calendar"]')
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("popover")
+    await nextFrames(4)
+
+    const popoverDayBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] button[data-day]',
+    )!
+    const popoverRect = popoverDayBtn.getBoundingClientRect()
+    expect(
+      Math.abs(popoverRect.width - popoverRect.height),
+    ).toBeLessThanOrEqual(1)
+
+    const popoverAxe = await runAxe()
+    expect(popoverAxe.violations).toEqual([])
     await adaptedView.unmount()
   })
 
@@ -389,7 +436,7 @@ describe("ResponsiveDatePicker", () => {
       <ResponsiveDatePicker
         responsive={{ base: "drawer", md: "sheet", lg: "popover" }}
         defaultOpen
-        defaultMonth={new Date(2026, 6, 1)}
+        defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
         timeZone="Asia/Tokyo"
         today={fixedInstant}
         commitMode="staged"
@@ -726,8 +773,8 @@ describe("ResponsiveDatePicker", () => {
     const stagedView = await render(
       <ResponsiveDatePicker
         responsive={{ base: "drawer", lg: "popover" }}
-        defaultValue={new Date(2026, 6, 10)}
-        defaultMonth={new Date(2026, 6, 1)}
+        defaultValue={new Date("2026-07-10T00:00:00.000Z")}
+        defaultMonth={new Date("2026-07-01T00:00:00.000Z")}
         locale={{ code: "en-US" }}
         timeZone="UTC"
         commitMode="staged"
@@ -807,7 +854,7 @@ describe("ResponsiveDatePicker", () => {
     ) as HTMLButtonElement
     await userEvent.click(applyBtn)
     expect(onStagedChange).toHaveBeenCalledTimes(1)
-    expect(onStagedChange.mock.calls[0]?.[0]?.getDate()).toBe(22)
+    expect(onStagedChange.mock.calls[0]?.[0]?.getUTCDate()).toBe(22)
     await expect
       .poll(() => document.querySelector('[data-slot="calendar"]'), {
         timeout: 2000,
@@ -1570,5 +1617,72 @@ describe("ResponsiveDatePicker", () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it("re-zones uncontrolledMonth and static UTC presets in resolvedTimeZone regardless of host timezone", async () => {
+    await page.viewport(1280, 800)
+    // 2026-12-01T00:00:00.000Z is Dec 1 in Asia/Tokyo (+09:00) and Nov 30 in America/New_York (-05:00)
+    const boundaryInstant = new Date("2026-12-01T00:00:00.000Z")
+
+    const tokyoView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultValue={boundaryInstant}
+        timeZone="Asia/Tokyo"
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Tokyo" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerCalendar />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+    await expect
+      .poll(() =>
+        document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+      )
+      .toContain("December 2026")
+    await tokyoView.unmount()
+
+    const nyView = await render(
+      <ResponsiveDatePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date("2026-07-01T12:00:00.000Z")}
+        timeZone="America/New_York"
+        commitMode="staged"
+      >
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="NY" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerContent>
+          <ResponsiveDatePickerPresets aria-label="TZ presets">
+            <ResponsiveDatePickerPreset
+              data-testid="static-boundary"
+              value={boundaryInstant}
+            >
+              Boundary
+            </ResponsiveDatePickerPreset>
+          </ResponsiveDatePickerPresets>
+          <ResponsiveDatePickerCalendar />
+          <ResponsiveDatePickerFooter />
+        </ResponsiveDatePickerContent>
+      </ResponsiveDatePicker>,
+    )
+
+    await expect
+      .poll(() =>
+        document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+      )
+      .toContain("July 2026")
+    await page.getByTestId("static-boundary").click()
+    await expect
+      .poll(() =>
+        document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+      )
+      .toContain("November 2026")
+    await nyView.unmount()
   })
 })

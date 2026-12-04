@@ -1,9 +1,14 @@
 import { isSameMonth } from "date-fns/isSameMonth"
-import { startOfDay } from "date-fns/startOfDay"
 import { startOfMonth } from "date-fns/startOfMonth"
 import { subMonths } from "date-fns/subMonths"
-import { TZDate, type DateRange, type Locale } from "react-day-picker"
+import { TZDate, type DateRange } from "react-day-picker"
 
+import {
+  getCachedDateTimeFormat,
+  startOfMonthInTimeZone,
+  type DatePickerFormatOptions,
+} from "@/lib/calendar-date-helpers"
+import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
@@ -27,11 +32,6 @@ export const DATE_RANGE_DEFAULT_MONTHS: Readonly<
   drawer: 1,
   sheet: 1,
 })
-
-export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
-  Object.freeze({
-    dateStyle: "full",
-  })
 
 function clampMonths(value: number): number {
   if (!Number.isFinite(value) || value < 1) {
@@ -58,41 +58,21 @@ export function resolveNumberOfMonths(
   return clampMonths(numberOfMonths[surface] ?? fallback)
 }
 
-/**
- * Resolves start-of-day for "today" (or an explicit reference instant) in the
- * requested IANA `timeZone`, preserving `TZDate` so downstream `date-fns/*`
- * operations stay anchored in that zone.
- */
-export function getTodayInTimeZone(
-  timeZone?: string,
-  referenceDate?: Date,
-): Date {
-  if (timeZone) {
-    const zoned =
-      referenceDate !== undefined
-        ? new TZDate(referenceDate, timeZone)
-        : TZDate.tz(timeZone)
-    return startOfDay(zoned)
-  }
-  return startOfDay(
-    referenceDate !== undefined
-      ? new Date(referenceDate.getTime())
-      : new Date(),
-  )
+export interface ResolveDatePresetMonthOptions {
+  readonly timeZone?: string | undefined
 }
 
 export function resolveDatePresetMonth(
   value: Date | undefined,
+  options?: ResolveDatePresetMonthOptions,
 ): Date | undefined {
-  if (value === undefined) {
-    return undefined
-  }
-  return startOfMonth(value)
+  return startOfMonthInTimeZone(value, options?.timeZone)
 }
 
 export interface ResolveDateRangePresetMonthOptions {
   readonly numberOfMonths?: number | undefined
   readonly today?: Date | undefined
+  readonly timeZone?: string | undefined
 }
 
 /**
@@ -106,132 +86,46 @@ export function resolveDateRangePresetMonth(
   range: DateRange | undefined,
   options?: ResolveDateRangePresetMonthOptions,
 ): Date | undefined {
-  if (range?.from === undefined) {
+  if (!isValidDate(range?.from)) {
     return undefined
   }
 
+  const resolvedTimeZone = normalizeTimeZone(options?.timeZone)
+  const zonedFrom =
+    resolvedTimeZone !== undefined
+      ? new TZDate(range.from.getTime(), resolvedTimeZone)
+      : new Date(range.from.getTime())
+
   const numberOfMonths = options?.numberOfMonths ?? 1
-  if (
-    range.to !== undefined &&
-    numberOfMonths >= 2 &&
-    isSameMonth(range.from, range.to)
-  ) {
-    const referenceToday = options?.today ?? new Date()
-    const targetMonthStart = startOfMonth(range.to)
-    const todayMonthStart = startOfMonth(referenceToday)
-    if (targetMonthStart.getTime() <= todayMonthStart.getTime()) {
-      return subMonths(targetMonthStart, 1)
+  if (isValidDate(range.to) && numberOfMonths >= 2) {
+    const zonedTo =
+      resolvedTimeZone !== undefined
+        ? new TZDate(range.to.getTime(), resolvedTimeZone)
+        : new Date(range.to.getTime())
+    if (isSameMonth(zonedFrom, zonedTo)) {
+      const validToday = isValidDate(options?.today)
+        ? options.today
+        : new Date()
+      const zonedToday =
+        resolvedTimeZone !== undefined
+          ? new TZDate(validToday.getTime(), resolvedTimeZone)
+          : new Date(validToday.getTime())
+      const targetMonthStart = startOfMonth(zonedTo)
+      const todayMonthStart = startOfMonth(zonedToday)
+      if (targetMonthStart.getTime() <= todayMonthStart.getTime()) {
+        return subMonths(targetMonthStart, 1)
+      }
     }
   }
 
-  return startOfMonth(range.from)
-}
-
-const MAX_FORMATTER_CACHE_SIZE = 64
-const DATE_TIME_FORMAT_CACHE = new Map<string, Intl.DateTimeFormat>()
-const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
-  Intl.DateTimeFormatOptions,
-  string
->()
-
-function normalizeLocaleCode(
-  locale: string | Partial<Locale> | undefined,
-): string | undefined {
-  if (typeof locale === "string") {
-    return locale.length > 0 ? locale : undefined
-  }
-  return locale?.code && locale.code.length > 0 ? locale.code : undefined
-}
-
-function serializeFormatOptions(
-  options: Intl.DateTimeFormatOptions | undefined,
-): string {
-  if (options === undefined) {
-    return ""
-  }
-  const cached = FORMAT_OPTIONS_KEY_CACHE.get(options)
-  if (cached !== undefined) {
-    return cached
-  }
-  const entries = Object.entries(options).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )
-  const parts: string[] = []
-  for (const [key, value] of entries) {
-    if (value !== undefined) {
-      parts.push(`${key}=${String(value)}`)
-    }
-  }
-  const serialized = parts.join("&")
-  FORMAT_OPTIONS_KEY_CACHE.set(options, serialized)
-  return serialized
-}
-
-export function getCachedDateTimeFormat(
-  locale?: string | Partial<Locale>,
-  timeZone?: string,
-  formatOptions?: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat {
-  const localeCode = normalizeLocaleCode(locale)
-  const optionsSuffix = serializeFormatOptions(formatOptions)
-  const cacheKey = optionsSuffix
-    ? `${localeCode ?? ""}|${timeZone ?? ""}|${optionsSuffix}`
-    : `${localeCode ?? ""}|${timeZone ?? ""}`
-
-  const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
-  if (cached !== undefined) {
-    return cached
-  }
-
-  let resolvedOptions: Intl.DateTimeFormatOptions
-  if (formatOptions !== undefined) {
-    resolvedOptions =
-      timeZone !== undefined && formatOptions.timeZone === undefined
-        ? { ...formatOptions, timeZone }
-        : formatOptions
-  } else {
-    resolvedOptions =
-      timeZone !== undefined
-        ? { dateStyle: "medium", timeZone }
-        : { dateStyle: "medium" }
-  }
-
-  const formatter = new Intl.DateTimeFormat(localeCode, resolvedOptions)
-
-  if (DATE_TIME_FORMAT_CACHE.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = DATE_TIME_FORMAT_CACHE.keys().next().value
-    if (oldestKey !== undefined) {
-      DATE_TIME_FORMAT_CACHE.delete(oldestKey)
-    }
-  }
-  DATE_TIME_FORMAT_CACHE.set(cacheKey, formatter)
-
-  return formatter
-}
-
-export interface DatePickerFormatOptions {
-  readonly locale?: string | Partial<Locale> | undefined
-  readonly timeZone?: string | undefined
-  readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
-}
-
-export function formatDateValue(
-  date: Date,
-  options?: DatePickerFormatOptions,
-): string {
-  const formatter = getCachedDateTimeFormat(
-    options?.locale,
-    options?.timeZone,
-    options?.formatOptions,
-  )
-  return formatter.format(date)
+  return startOfMonth(zonedFrom)
 }
 
 export function formatDateRangeValue(
   range: DateRange,
   options?: DatePickerFormatOptions,
 ): string {
-  if (range.from === undefined) {
+  if (!isValidDate(range.from)) {
     return ""
   }
   const formatter = getCachedDateTimeFormat(
@@ -239,7 +133,7 @@ export function formatDateRangeValue(
     options?.timeZone,
     options?.formatOptions,
   )
-  if (range.to === undefined) {
+  if (!isValidDate(range.to)) {
     return formatter.format(range.from)
   }
   return formatter.formatRange(range.from, range.to)

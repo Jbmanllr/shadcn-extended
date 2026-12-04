@@ -2,6 +2,7 @@
 
 import { useCallback } from "react"
 
+import type { DatePickerCalendarBaseProps } from "@/components/ui/calendar-adapter"
 import {
   DatePickerApplyBase,
   DatePickerCalendarAdapter,
@@ -21,7 +22,6 @@ import {
   DatePickerValueBase,
   useDatePickerBase,
   type DatePickerActionBaseProps,
-  type DatePickerCalendarBaseProps,
   type DatePickerCloseBaseProps,
   type DatePickerContentBaseProps,
   type DatePickerDescriptionBaseProps,
@@ -39,26 +39,27 @@ import {
   areDatesEqual,
   useSelectionCommitContext,
 } from "@/components/ui/selection-commit"
+import { formatDateValue } from "@/lib/calendar-date-helpers"
 import {
   SINGLE_DATE_DEFAULT_MONTHS,
-  formatDateValue,
   resolveDatePresetMonth,
 } from "@/lib/date-picker-helpers"
+import { isValidDate } from "@/lib/datetime-helpers"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type ResponsiveDatePickerProps<TBreakpoint extends string = Breakpoint> =
   DatePickerRootSharedProps<Date | undefined, TBreakpoint>
 
 function isSingleDateEmpty(value: Date | undefined): boolean {
-  return value === undefined
+  return !isValidDate(value)
 }
 
 function hasSingleDateValue(value: Date | undefined): value is Date {
-  return value !== undefined
+  return isValidDate(value)
 }
 
 function getSingleInitialMonthDate(value: Date | undefined): Date | undefined {
-  return value
+  return isValidDate(value) ? value : undefined
 }
 
 export function ResponsiveDatePicker<TBreakpoint extends string = Breakpoint>(
@@ -68,7 +69,7 @@ export function ResponsiveDatePicker<TBreakpoint extends string = Breakpoint>(
   const { required = false, ...rest } = props
 
   const isDraftValid = useCallback(
-    (draft: Date | undefined) => (required ? draft !== undefined : true),
+    (draft: Date | undefined) => (required ? isValidDate(draft) : true),
     [required],
   )
 
@@ -202,7 +203,9 @@ export function ResponsiveDatePickerCalendar({
       selection={{
         mode: "single",
         required: state.required,
-        selected: commit.state.value,
+        selected: isValidDate(commit.state.value)
+          ? commit.state.value
+          : undefined,
         onSelect: handleSelect,
       }}
     />

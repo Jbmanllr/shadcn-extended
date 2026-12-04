@@ -427,7 +427,7 @@ describe(
       ).toBe("registry-navigation")
     })
 
-    it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting date-picker-base.tsx", () => {
+    it("forbids Base UI data-selected Tailwind variants in registry/base/ui/ while exempting calendar-adapter.tsx", () => {
       const badSource = `
       // Comment mentioning data-selected: should not trigger
       export function Item() {
@@ -471,13 +471,21 @@ describe(
         ),
       ).toEqual([])
 
-      // date-picker-base.tsx is explicitly exempted because react-day-picker emits data-selected="true".
+      // calendar-adapter.tsx is explicitly exempted because react-day-picker emits data-selected="true".
       expect(
         validateNoBaseUiDataSelectedVariant(
           badSource,
-          "registry/base/ui/pickers/date-picker-base.tsx",
+          "registry/base/ui/pickers/shared/calendar-adapter.tsx",
         ),
       ).toEqual([])
+
+      // date-picker-base.tsx is no longer exempted once host Calendar moves to calendar-adapter.tsx.
+      expect(
+        validateNoBaseUiDataSelectedVariant(
+          badSource,
+          "registry/base/ui/pickers/date/date-picker-base.tsx",
+        ),
+      ).toHaveLength(4)
 
       // Non-UI registry files (e.g. examples) are outside registry/base/ui/.
       expect(

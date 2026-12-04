@@ -6,18 +6,20 @@ import { describe, expect, expectTypeOf, it } from "vitest"
 import {
   STABLE_CALENDAR_COMPONENTS,
   type DatePickerCalendarBaseProps,
-} from "@/components/ui/date-picker-base"
+} from "@/components/ui/calendar-adapter"
 import {
   areDateRangesEqual,
   areDatesEqual,
 } from "@/components/ui/selection-commit"
 import {
-  DATE_RANGE_DEFAULT_MONTHS,
-  SINGLE_DATE_DEFAULT_MONTHS,
-  formatDateRangeValue,
   formatDateValue,
   getCachedDateTimeFormat,
   getTodayInTimeZone,
+} from "@/lib/calendar-date-helpers"
+import {
+  DATE_RANGE_DEFAULT_MONTHS,
+  SINGLE_DATE_DEFAULT_MONTHS,
+  formatDateRangeValue,
   resolveDatePresetMonth,
   resolveDateRangePresetMonth,
   resolveNumberOfMonths,

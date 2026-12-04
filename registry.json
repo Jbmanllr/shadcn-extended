@@ -28,6 +28,36 @@
       }
     },
     {
+      "name": "calendar-date-helpers",
+      "type": "registry:lib",
+      "title": "Calendar Date Helpers",
+      "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
+      "dependencies": [
+        "date-fns",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/datetime-helpers"
+      ],
+      "files": [
+        {
+          "path": "registry/base/lib/pickers/calendar-date-helpers.ts",
+          "type": "registry:lib",
+          "target": "@lib/calendar-date-helpers.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `datetime-helpers`, subpath `date-fns/*` imports, and `react-day-picker` (`TZDate`) with zero responsive-engine or UI imports.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "datetime-helpers",
       "type": "registry:lib",
       "title": "Date Time Helpers",
@@ -519,10 +549,10 @@
       }
     },
     {
-      "name": "date-picker-base",
+      "name": "calendar-adapter",
       "type": "registry:ui",
-      "title": "Date Picker Base",
-      "description": "Internal shared date-picker foundation wrapping unmodified host Calendar (react-day-picker v10) with module-level hoisted overrides, full stock classNames composition, responsive cell sizing and fixedWeeks, composable adaptive presets, lifted controlled month alignment, touch-safe initialFocus, and cached Intl.DateTimeFormat formatting.",
+      "title": "Calendar Adapter",
+      "description": "Props-driven internal wrapper around unmodified host Calendar (react-day-picker v10) exporting module-level hoisted STABLE_CALENDAR_COMPONENTS, DatePickerCalendarBaseProps, uniform 44 px adapted mobile cells, cardinal WCAG day labels, and timezone-guarded dropdown year bounds.",
       "dependencies": [
         "cn",
         "date-fns",
@@ -532,6 +562,41 @@
       "registryDependencies": [
         "button",
         "calendar",
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
+        "Jbmanllr/shadcn-extended/react-utils"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+          "type": "registry:ui",
+          "target": "@ui/calendar-adapter.tsx"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "picker",
+        "date"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Props-driven internal shared wrapper around unmodified host `Calendar` (`react-day-picker` v10) and `Button` with hoisted `STABLE_CALENDAR_COMPONENTS`, uniform `44 px` adapted mobile cells (`aspect-auto h-(--cell-size) min-h-11`), `showWeekNumber`-branched left selection radius, and timezone/TimeClip guards.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-picker-base",
+      "type": "registry:ui",
+      "title": "Date Picker Base",
+      "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
+      "dependencies": [
+        "date-fns",
+        "react-day-picker@^10.0.0"
+      ],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-engine",
@@ -557,7 +622,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` wrapping unmodified host `Calendar` (`react-day-picker` v10) and `Button` primitives using subpath `date-fns/*` imports only.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` using subpath `date-fns/*` imports only.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1101,10 +1166,13 @@
       "name": "responsive-date-picker",
       "type": "registry:ui",
       "title": "Responsive Date Picker",
-      "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with responsive touch cells, composable adaptive presets, lifted month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
+      "description": "3-way responsive single-date picker (Date | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with uniform 44 px adapted cells, composable adaptive presets, lifted timezone-aware month state, cached Intl.DateTimeFormat formatting, and opt-in staged Selection Commit.",
       "dependencies": [],
       "registryDependencies": [
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
         "Jbmanllr/shadcn-extended/date-picker-base",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1121,7 +1189,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `1` and `commitMode` to `\"immediate\"` across `popover`, `drawer`, and `sheet` Surfaces, with uniform `44 px` adapted mobile cells, opt-in `\"staged\"` Selection Commit, zero hardcoded English strings, and optional `getSelectionAnnouncement` `aria-live=\"polite\"` announcements.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1131,12 +1199,14 @@
       "name": "responsive-date-range-picker",
       "type": "registry:ui",
       "title": "Responsive Date Range Picker",
-      "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+      "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
       "dependencies": [
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
+        "Jbmanllr/shadcn-extended/calendar-adapter",
         "Jbmanllr/shadcn-extended/date-picker-base",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1154,7 +1224,7 @@
         "date",
         "date-range"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
       "meta": {
         "base": "base",
         "tier": 2

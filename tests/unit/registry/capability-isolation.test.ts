@@ -1163,5 +1163,124 @@ describe(
         responsivePickerShellGraph.registryDependencies.has("calendar"),
       ).toBe(false)
     })
+
+    it("enforces strict capability isolation on calendar-date-helpers, calendar-adapter (INTERNAL_UI_ITEMS), and trimmed date-picker-base", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("calendar-adapter")).toBe(true)
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "calendar-date-helpers",
+      )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("calendar-adapter")
+
+      const calDateHelpersGraph = resolveTransitiveRegistryGraph(
+        "calendar-date-helpers",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(calDateHelpersGraph.found).toBe(true)
+      expect(Array.from(calDateHelpersGraph.registryDependencies)).toEqual([
+        "datetime-helpers",
+      ])
+
+      const calAdapterGraph = resolveTransitiveRegistryGraph(
+        "calendar-adapter",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(calAdapterGraph.found).toBe(true)
+      expect(Array.from(calAdapterGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "calendar",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "react-utils",
+      ])
+
+      const datePickerBase = itemsByName.get("date-picker-base") as
+        | {
+            readonly dependencies?: readonly string[]
+            readonly registryDependencies?: readonly string[]
+          }
+        | undefined
+      expect(datePickerBase).toBeDefined()
+      expect(datePickerBase?.dependencies ?? []).not.toContain("lucide-react")
+      expect(datePickerBase?.registryDependencies ?? []).not.toContain(
+        "calendar",
+      )
+      expect(datePickerBase?.registryDependencies ?? []).not.toContain("button")
+      expect(datePickerBase?.registryDependencies ?? []).toContain(
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+      )
+      expect(datePickerBase?.registryDependencies ?? []).toContain(
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+      )
+
+      const poisonedCalendarItems = [
+        {
+          name: "calendar-date-helpers",
+          type: "registry:lib",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/datetime-helpers",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/calendar-adapter",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "drawer",
+            "calendar",
+            "button",
+            "tabs",
+          ],
+          files: [],
+        },
+        {
+          name: "calendar-adapter",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "calendar",
+            "button",
+            "drawer",
+            "sheet",
+            "popover",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/shadcn-extended/responsive-picker-frame",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/picker-shell",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedCalendarItems)
+      for (const [itemName, forbidden] of [
+        ["calendar-date-helpers", "responsive-engine"],
+        ["calendar-date-helpers", "calendar-adapter"],
+        ["calendar-date-helpers", "date-picker-base"],
+        ["calendar-date-helpers", "drawer"],
+        ["calendar-date-helpers", "calendar"],
+        ["calendar-date-helpers", "button"],
+        ["calendar-date-helpers", "tabs"],
+        ["calendar-date-helpers", "lucide-react"],
+        ["calendar-adapter", "drawer"],
+        ["calendar-adapter", "sheet"],
+        ["calendar-adapter", "popover"],
+        ["calendar-adapter", "date-picker-base"],
+        ["calendar-adapter", "responsive-picker-frame"],
+        ["calendar-adapter", "responsive-engine"],
+        ["calendar-adapter", "selection-commit"],
+        ["calendar-adapter", "picker-shell"],
+        ["calendar-adapter", "picker-tabs"],
+        ["calendar-adapter", "use-input-capability"],
+        ["calendar-adapter", "vaul"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
   },
 )

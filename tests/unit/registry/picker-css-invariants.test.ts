@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  validateNoBaseUiDataSelectedVariant,
   validateNoOverlayShellDataSlotOverride,
   validatePickerZoneNoInsetOverride,
 } from "../../../scripts/check-registry-invariants.mjs"
@@ -228,5 +229,97 @@ describe("picker governance closures", () => {
         "registry/base/ui/pickers/time/sample.tsx",
       ),
     ).toEqual([])
+  })
+
+  it("migrates [no-base-ui-data-selected-variant] exemption to calendar-adapter.tsx and covers lexical bindings, shadowing, as/satisfies, computed keys, hoisted JSX, cross-function non-interference, and duplicates", () => {
+    const indirectAndDuplicates = [
+      'const SHARED_CLASS = "data-selected:bg-primary" as const',
+      'const SATISFIES_CLASS = "not-data-selected:opacity-50" satisfies string',
+      "const COMPUTED_PROPS = {",
+      '  ["className"]: ("group-data-selected/row:text-white" as string),',
+      "} satisfies Record<string, string>",
+      "const hoistedNode = <div className={cn(SHARED_CLASS, SATISFIES_CLASS)} />",
+      "export function Indirect({ active }: { active: boolean }) {",
+      "  return (",
+      "    <>",
+      "      {hoistedNode}",
+      "      <div {...(COMPUTED_PROPS as Record<string, unknown>)} />",
+      '      <span className={cn({ [("data-selected:font-medium" as const)]: active })} />',
+      "      <div className={SHARED_CLASS} />",
+      "    </>",
+      "  )",
+      "}",
+    ].join("\n")
+
+    const parsedIndirect = parseSourceFile(
+      indirectAndDuplicates,
+      "registry/base/ui/pickers/date/date-picker-base.tsx",
+      true,
+    )
+    const indirectErrors = validateNoBaseUiDataSelectedVariant(
+      indirectAndDuplicates,
+      "registry/base/ui/pickers/date/date-picker-base.tsx",
+      parsedIndirect,
+    )
+    // Expect 5 distinct site-level violations:
+    // line 6 (hoistedNode SHARED_CLASS + SATISFIES_CLASS = 2), line 11 (COMPUTED_PROPS), line 12 (computed cn key), line 13 (duplicate SHARED_CLASS usage)
+    expect(indirectErrors).toHaveLength(5)
+    expect(
+      indirectErrors.every((e) =>
+        e.includes("[no-base-ui-data-selected-variant]"),
+      ),
+    ).toBe(true)
+    expect(indirectErrors.filter((e) => e.includes(":6 ")).length).toBe(2)
+    expect(indirectErrors.some((e) => e.includes(":11 "))).toBe(true)
+    expect(indirectErrors.some((e) => e.includes(":12 "))).toBe(true)
+    expect(indirectErrors.some((e) => e.includes(":13 "))).toBe(true)
+
+    // calendar-adapter.tsx is exempted for react-day-picker data-selected="true"
+    expect(
+      validateNoBaseUiDataSelectedVariant(
+        indirectAndDuplicates,
+        "registry/base/ui/pickers/shared/calendar-adapter.tsx",
+        parsedIndirect,
+      ),
+    ).toEqual([])
+
+    // Parameter shadowing and cross-function non-interference:
+    // - ShadowedParam(BAD_CLASS) must NOT attribute line 1's BAD_CLASS to line 4's JSX
+    // - FnB's clean local `cls` must NOT inherit FnA's bad local `cls`
+    const scopingSource = [
+      'const BAD_CLASS = "data-selected:bg-primary" as const',
+      "",
+      "export function ShadowedParam(BAD_CLASS: string) {",
+      "  return <div className={BAD_CLASS} />",
+      "}",
+      "",
+      "export function ShadowedLocal() {",
+      '  const BAD_CLASS = "aria-selected:bg-primary"',
+      "  return <div className={BAD_CLASS} />",
+      "}",
+      "",
+      "export function FnA() {",
+      '  const cls = "data-selected:text-primary-foreground"',
+      "  return <div className={cls} />",
+      "}",
+      "",
+      "export function FnB() {",
+      '  const cls = "aria-selected:text-primary-foreground"',
+      "  return <div className={cls} />",
+      "}",
+    ].join("\n")
+
+    const scopingErrors = validateNoBaseUiDataSelectedVariant(
+      scopingSource,
+      "registry/base/ui/pickers/date/date-picker-base.tsx",
+    )
+    // Line 1 (unused top-level forbidden constant) and line 14 (FnA JSX) are flagged;
+    // lines 4 (ShadowedParam), 9 (ShadowedLocal), and 19 (FnB) are never flagged.
+    expect(scopingErrors).toHaveLength(2)
+    expect(scopingErrors.some((e) => e.includes(":1 "))).toBe(true)
+    expect(scopingErrors.some((e) => e.includes(":14 "))).toBe(true)
+    expect(scopingErrors.some((e) => e.includes(":4 "))).toBe(false)
+    expect(scopingErrors.some((e) => e.includes(":9 "))).toBe(false)
+    expect(scopingErrors.some((e) => e.includes(":19 "))).toBe(false)
   })
 })
