@@ -5,6 +5,7 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterEach, describe, expect, it } from "vitest"
 
+import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import {
   parseHeavyLockArgs,
   resolveLockFilePath,
@@ -675,17 +676,24 @@ describe("with-heavy-lock", { timeout: 15_000 }, () => {
       navigation_webkit: "false",
     })
 
-    // 4. Nested navigation modules and all 4 flat navigation hooks trigger navigation_webkit
-    for (const navPath of [
-      "registry/base/ui/navigation/navbar-core.tsx",
-      "registry/base/lib/navigation/bar-hiding.ts",
+    // 4. Nested navigation modules, shared nav hooks, and EVERY file in navbar.manifest.json trigger navigation_webkit
+    const navbarManifest = getAssembledRegistryMap().get("navbar") as
+      { readonly files?: ReadonlyArray<{ readonly path?: string }> } | undefined
+    const navbarManifestPaths = (navbarManifest?.files ?? [])
+      .map((entry) => entry.path)
+      .filter((entry): entry is string => typeof entry === "string")
+    expect(navbarManifestPaths.length).toBeGreaterThan(0)
+
+    const navPaths = new Set([
       "registry/base/examples/navigation/navbar-demo.tsx",
       "tests/components/navigation/navbar-layout-scroll.test.tsx",
       "registry/base/hooks/use-scroll-state.ts",
       "registry/base/hooks/use-nav-indicator.ts",
       "registry/base/hooks/use-virtual-keyboard.ts",
-      "registry/base/hooks/use-bar-focus-guard.ts",
-    ]) {
+      ...navbarManifestPaths,
+    ])
+
+    for (const navPath of navPaths) {
       expect(
         runClassify("pull_request", [navPath]),
         `Expected navigation_webkit=true for ${navPath}`,

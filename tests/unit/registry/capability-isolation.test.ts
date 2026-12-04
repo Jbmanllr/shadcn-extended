@@ -1,0 +1,961 @@
+import { describe, expect, it } from "vitest"
+
+import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
+import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import {
+  ALL_CAPABILITY_ISOLATION_RULES,
+  resolveTransitiveRegistryGraph,
+  TIER1_CAPABILITY_ISOLATION_RULES,
+  validateCapabilityIsolation,
+} from "../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+
+describe(
+  "capability-isolation transitive dependency rules",
+  { timeout: 15_000 },
+  () => {
+    it("verifies Tier 2 capability isolation across the full transitive registry graph", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(validateCapabilityIsolation(itemsByName)).toEqual([])
+
+      const facetedGraph = resolveTransitiveRegistryGraph(
+        "faceted-filter",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(facetedGraph.found).toBe(true)
+      expect(facetedGraph.registryDependencies.has("facet-items")).toBe(true)
+      expect(facetedGraph.registryDependencies.has("popover")).toBe(true)
+      expect(facetedGraph.registryDependencies.has("drawer")).toBe(false)
+      expect(facetedGraph.registryDependencies.has("sheet")).toBe(false)
+      expect(facetedGraph.registryDependencies.has("responsive-overlay")).toBe(
+        false,
+      )
+      expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
+        false,
+      )
+      expect(
+        facetedGraph.registryDependencies.has("responsive-filters-context"),
+      ).toBe(false)
+
+      const filtersContextGraph = resolveTransitiveRegistryGraph(
+        "responsive-filters-context",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(filtersContextGraph.found).toBe(true)
+      expect(
+        filtersContextGraph.registryDependencies.has("selection-commit-core"),
+      ).toBe(true)
+      expect(
+        filtersContextGraph.registryDependencies.has("selection-commit"),
+      ).toBe(false)
+      expect(filtersContextGraph.registryDependencies.has("button")).toBe(false)
+      expect(filtersContextGraph.transitiveDependencies.has("cn")).toBe(false)
+
+      const scrollProgressDemo = itemsByName.get("scroll-progress-demo") as
+        | {
+            readonly categories?: readonly string[]
+            readonly files?: ReadonlyArray<{ readonly target?: string }>
+          }
+        | undefined
+      expect(scrollProgressDemo).toBeDefined()
+      expect(scrollProgressDemo?.categories).toContain("demo")
+      expect(scrollProgressDemo?.files?.[0]?.target).toBeUndefined()
+
+      const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
+        "responsive-faceted-filter",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsiveFacetedGraph.found).toBe(true)
+      expect(
+        responsiveFacetedGraph.registryDependencies.has("faceted-filter"),
+      ).toBe(true)
+      expect(
+        responsiveFacetedGraph.registryDependencies.has(
+          "use-async-facet-items",
+        ),
+      ).toBe(false)
+      expect(
+        responsiveFacetedGraph.registryDependencies.has(
+          "use-virtual-facet-list",
+        ),
+      ).toBe(false)
+
+      const leakyItems = [
+        {
+          name: "responsive-faceted-filter",
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/shadcn-extended/helper-a"],
+        },
+        {
+          name: "helper-a",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/responsive-filters",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-command",
+            "Jbmanllr/shadcn-extended/use-async-facet-items",
+            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+          ],
+        },
+        {
+          name: "responsive-command",
+          dependencies: ["cmdk", "@radix-ui/react-dialog"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/selection-commit"],
+        },
+        {
+          name: "responsive-context-menu",
+          dependencies: [],
+          registryDependencies: ["dropdown-menu"],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(leakyItems)
+      for (const [itemName, forbidden] of [
+        ["responsive-faceted-filter", "responsive-filters"],
+        ["responsive-faceted-filter", "responsive-action-sheet"],
+        ["responsive-faceted-filter", "responsive-command"],
+        ["responsive-faceted-filter", "use-async-facet-items"],
+        ["responsive-faceted-filter", "use-virtual-facet-list"],
+        ["responsive-command", "selection-commit"],
+        ["responsive-command", "cmdk"],
+        ["responsive-command", "@radix-ui/"],
+        ["responsive-context-menu", "dropdown-menu"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+
+      const poisonedFacetedFilter = [
+        {
+          name: "faceted-filter",
+          dependencies: ["@tanstack/react-query", "swr"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "Jbmanllr/shadcn-extended/responsive-overlay",
+            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/responsive-filters-context",
+            "Jbmanllr/shadcn-extended/use-async-facet-items",
+            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+          ],
+        },
+      ]
+
+      const ffErrors = validateCapabilityIsolation(poisonedFacetedFilter)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "responsive-overlay",
+        "selection-commit",
+        "responsive-filters-context",
+        "use-async-facet-items",
+        "use-virtual-facet-list",
+        "@tanstack/react-query",
+        "swr",
+      ]) {
+        expect(
+          ffErrors.some(
+            (e) => e.includes("faceted-filter") && e.includes(forbidden),
+          ),
+          `Expected faceted-filter isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+
+      const virtualHookGraph = resolveTransitiveRegistryGraph(
+        "use-virtual-facet-list",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(virtualHookGraph.found).toBe(true)
+      expect(Array.from(virtualHookGraph.registryDependencies)).toEqual([
+        "facet-items",
+      ])
+      expect(
+        virtualHookGraph.transitiveDependencies.has("@base-ui/react"),
+      ).toBe(false)
+      expect(virtualHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+        false,
+      )
+
+      const poisonedVirtualHook = [
+        {
+          name: "use-virtual-facet-list",
+          type: "registry:hook",
+          dependencies: ["@tanstack/react-virtual", "swr"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/facet-items",
+            "Jbmanllr/shadcn-extended/use-async-facet-items",
+            "Jbmanllr/shadcn-extended/faceted-filter",
+            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+            "Jbmanllr/shadcn-extended/custom-ui-widget",
+          ],
+          files: [
+            {
+              path: "registry/base/hooks/use-virtual-facet-list.ts",
+              content: [
+                'import { Combobox } from "@base-ui/react/combobox"',
+                'import { Check } from "lucide-react"',
+                "export { Combobox, Check }",
+              ].join("\n"),
+            },
+          ],
+        },
+        {
+          name: "custom-ui-widget",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      ]
+
+      const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
+      for (const forbidden of [
+        "faceted-filter",
+        "responsive-faceted-filter",
+        "use-async-facet-items",
+        "custom-ui-widget",
+        "@base-ui/react/combobox",
+        "lucide-react",
+        "@tanstack/react-virtual",
+        "swr",
+      ]) {
+        expect(
+          virtualHookErrors.some(
+            (e) =>
+              e.includes("use-virtual-facet-list") && e.includes(forbidden),
+          ),
+          `Expected capability isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+
+      const asyncHookGraph = resolveTransitiveRegistryGraph(
+        "use-async-facet-items",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(asyncHookGraph.found).toBe(true)
+      expect(Array.from(asyncHookGraph.registryDependencies)).toEqual([
+        "facet-items",
+      ])
+      expect(asyncHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
+        false,
+      )
+      expect(asyncHookGraph.transitiveDependencies.has("lucide-react")).toBe(
+        false,
+      )
+
+      const poisonedAsyncHook = [
+        {
+          name: "use-async-facet-items",
+          type: "registry:hook",
+          dependencies: ["@tanstack/react-query", "swr"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/facet-items",
+            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+            "Jbmanllr/shadcn-extended/faceted-filter",
+            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
+            "Jbmanllr/shadcn-extended/responsive-overlay",
+            "Jbmanllr/shadcn-extended/custom-ui-widget",
+          ],
+          files: [
+            {
+              path: "registry/base/hooks/use-async-facet-items.ts",
+              content: [
+                'import { Combobox } from "@base-ui/react/combobox"',
+                'import { Search } from "lucide-react"',
+                "export { Combobox, Search }",
+              ].join("\n"),
+            },
+          ],
+        },
+        {
+          name: "custom-ui-widget",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      ]
+
+      const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
+      for (const forbidden of [
+        "faceted-filter",
+        "responsive-faceted-filter",
+        "use-virtual-facet-list",
+        "responsive-overlay",
+        "custom-ui-widget",
+        "@base-ui/react/combobox",
+        "lucide-react",
+        "@tanstack/react-query",
+        "swr",
+      ]) {
+        expect(
+          asyncHookErrors.some(
+            (e) => e.includes("use-async-facet-items") && e.includes(forbidden),
+          ),
+          `Expected capability isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces zero-dependency capability isolation on bar-retraction-lock-context", () => {
+      const itemsByName = getAssembledRegistryMap()
+
+      const lockGraph = resolveTransitiveRegistryGraph(
+        "bar-retraction-lock-context",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(lockGraph.found).toBe(true)
+      expect(Array.from(lockGraph.registryDependencies)).toEqual([])
+      expect(Array.from(lockGraph.transitiveDependencies)).toEqual(["react"])
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const poisonedLockItems = [
+        {
+          name: "bar-retraction-lock-context",
+          type: "registry:lib",
+          dependencies: ["cn", "lucide-react@^1.0.0"],
+          devDependencies: ["clsx"],
+          registryDependencies: [
+            "drawer",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [
+            {
+              path: "registry/base/lib/navigation/bar-retraction-lock-context.ts",
+              content: [
+                'import { createContext } from "react"',
+                'import { flushSync } from "react-dom"',
+                'import { useRender } from "@base-ui/react/use-render"',
+                'import { FiLock } from "react-icons/fi"',
+                "export { createContext, flushSync, useRender, FiLock }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedLockItems)
+      for (const forbidden of [
+        "drawer",
+        "responsive-engine",
+        "cn",
+        "lucide-react@^1.0.0",
+        "clsx",
+        "@base-ui/react/use-render",
+        "react-icons/fi",
+      ]) {
+        expect(
+          errors.some(
+            (e) =>
+              e.includes("bar-retraction-lock-context") &&
+              e.includes(forbidden),
+          ),
+          `Expected bar-retraction-lock-context isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+
+      const cleanWithReactAndInternalAlias = [
+        {
+          name: "custom-zero-dep-hook",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: [],
+          files: [
+            {
+              path: "registry/base/hooks/custom-zero-dep-hook.ts",
+              content: [
+                'import { useEffect } from "react"',
+                'import { jsx } from "react/jsx-runtime"',
+                'import { createPortal } from "react-dom"',
+                'import { createRoot } from "react-dom/client"',
+                'import { helper } from "@/lib/bundled-helper"',
+                "export { useEffect, jsx, createPortal, createRoot, helper }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ]
+
+      expect(
+        validateCapabilityIsolation(cleanWithReactAndInternalAlias, {
+          rules: {
+            "custom-zero-dep-hook": {
+              forbidAllRegistryDeps: true,
+              forbidAllNonReactPackages: true,
+            },
+          },
+        }),
+      ).toEqual([])
+    })
+
+    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened responsive-navigation-menu", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(itemsByName.size).toBe(assembleRegistryObject().items.length)
+
+      const scrollGraph = resolveTransitiveRegistryGraph(
+        "use-scroll-state",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(scrollGraph.found).toBe(true)
+      expect(Array.from(scrollGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(scrollGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual(["react"])
+
+      const indicatorGraph = resolveTransitiveRegistryGraph(
+        "use-nav-indicator",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(indicatorGraph.found).toBe(true)
+      expect(Array.from(indicatorGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(indicatorGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual(["react"])
+
+      const navMenuGraph = resolveTransitiveRegistryGraph(
+        "responsive-navigation-menu",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(navMenuGraph.found).toBe(true)
+      expect(
+        navMenuGraph.registryDependencies.has("bar-retraction-lock-context"),
+      ).toBe(true)
+      expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
+        true,
+      )
+      expect(navMenuGraph.registryDependencies.has("navbar")).toBe(false)
+      expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
+        false,
+      )
+      expect(
+        navMenuGraph.registryDependencies.has("use-virtual-keyboard"),
+      ).toBe(false)
+      expect(
+        navMenuGraph.registryDependencies.has("use-input-capability"),
+      ).toBe(false)
+
+      const cleanNavbarGraph = [
+        {
+          name: "navbar",
+          type: "registry:ui",
+          dependencies: ["@base-ui/react", "cn"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+            "Jbmanllr/shadcn-extended/use-nav-indicator",
+            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+            "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
+          ],
+          files: [
+            {
+              path: "registry/base/ui/navigation/navbar.tsx",
+              content: [
+                'import { useRender } from "@base-ui/react/use-render"',
+                'import { cn } from "cn"',
+                "export { useRender, cn }",
+              ].join("\n"),
+            },
+          ],
+        },
+        {
+          name: "responsive-engine",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+        {
+          name: "use-responsive-surface",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          files: [],
+        },
+        {
+          name: "use-scroll-state",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+        {
+          name: "bar-retraction-lock-context",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+        {
+          name: "use-nav-indicator",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+        {
+          name: "use-virtual-keyboard",
+          type: "registry:hook",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+        {
+          name: "keyboard-shortcut-store",
+          type: "registry:lib",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      ]
+      expect(validateCapabilityIsolation(cleanNavbarGraph)).toEqual([])
+
+      const poisonedTier3 = [
+        {
+          name: "use-scroll-state",
+          type: "registry:hook",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
+          registryDependencies: [
+            "navigation-menu",
+            "Jbmanllr/shadcn-extended/navbar",
+            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+            "Jbmanllr/shadcn-extended/use-nav-indicator",
+            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+            "Jbmanllr/shadcn-extended/sample-ui",
+          ],
+          files: [],
+        },
+        {
+          name: "use-nav-indicator",
+          type: "registry:hook",
+          dependencies: ["@base-ui/react", "cn", "motion"],
+          registryDependencies: [
+            "navigation-menu",
+            "Jbmanllr/shadcn-extended/navbar",
+            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+            "Jbmanllr/shadcn-extended/sample-ui",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-navigation-menu",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/shadcn-extended/navbar",
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
+          ],
+          files: [],
+        },
+        {
+          name: "sample-ui",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedTier3)
+      for (const [itemName, forbidden] of [
+        ["use-scroll-state", "navigation-menu"],
+        ["use-scroll-state", "navbar"],
+        ["use-scroll-state", "responsive-navigation-menu"],
+        ["use-scroll-state", "use-nav-indicator"],
+        ["use-scroll-state", "bar-retraction-lock-context"],
+        ["use-scroll-state", "sample-ui"],
+        ["use-scroll-state", "@base-ui/react"],
+        ["use-scroll-state", "cn"],
+        ["use-scroll-state", "lucide-react"],
+        ["use-nav-indicator", "navigation-menu"],
+        ["use-nav-indicator", "navbar"],
+        ["use-nav-indicator", "responsive-navigation-menu"],
+        ["use-nav-indicator", "use-scroll-state"],
+        ["use-nav-indicator", "bar-retraction-lock-context"],
+        ["use-nav-indicator", "sample-ui"],
+        ["use-nav-indicator", "@base-ui/react"],
+        ["use-nav-indicator", "cn"],
+        ["use-nav-indicator", "motion"],
+        ["responsive-navigation-menu", "use-input-capability"],
+        ["responsive-navigation-menu", "navbar"],
+        ["responsive-navigation-menu", "use-scroll-state"],
+        ["responsive-navigation-menu", "use-virtual-keyboard"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on responsive-action-bar", () => {
+      const itemsByName = getAssembledRegistryMap()
+
+      const vkGraph = resolveTransitiveRegistryGraph(
+        "use-virtual-keyboard",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(vkGraph.found).toBe(true)
+      expect(Array.from(vkGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(vkGraph.transitiveDependencies).filter(
+          (dep) => !dep.startsWith("@/"),
+        ),
+      ).toEqual(["react"])
+
+      const actionBarGraph = resolveTransitiveRegistryGraph(
+        "responsive-action-bar",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(actionBarGraph.found).toBe(true)
+      expect(
+        actionBarGraph.registryDependencies.has("use-virtual-keyboard"),
+      ).toBe(true)
+      for (const forbidden of [
+        "navbar",
+        "use-scroll-state",
+        "bar-retraction-lock-context",
+        "use-nav-indicator",
+      ]) {
+        expect(actionBarGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const poisonedItems = [
+        {
+          name: "use-virtual-keyboard",
+          type: "registry:hook",
+          dependencies: ["@base-ui/react", "cn", "lucide-react"],
+          registryDependencies: [
+            "drawer",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/responsive-action-bar",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-action-bar",
+          type: "registry:ui",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/navbar",
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
+            "Jbmanllr/shadcn-extended/use-nav-indicator",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedItems)
+      for (const [itemName, forbidden] of [
+        ["use-virtual-keyboard", "drawer"],
+        ["use-virtual-keyboard", "responsive-engine"],
+        ["use-virtual-keyboard", "responsive-action-bar"],
+        ["use-virtual-keyboard", "@base-ui/react"],
+        ["use-virtual-keyboard", "cn"],
+        ["use-virtual-keyboard", "lucide-react"],
+        ["responsive-action-bar", "navbar"],
+        ["responsive-action-bar", "use-scroll-state"],
+        ["responsive-action-bar", "bar-retraction-lock-context"],
+        ["responsive-action-bar", "use-nav-indicator"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces Tier 3 capability isolation on navbar (forbidding overlays, menus, sidebar, input-capability, and icon libraries)", () => {
+      const itemsByName = getAssembledRegistryMap()
+      const navbarGraph = resolveTransitiveRegistryGraph(
+        "navbar",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(navbarGraph.found).toBe(true)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "sidebar",
+        "navigation-menu",
+        "accordion",
+        "responsive-overlay",
+        "responsive-action-sheet",
+        "responsive-navigation-menu",
+        "use-input-capability",
+      ]) {
+        expect(navbarGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedNavbar = [
+        {
+          name: "navbar",
+          type: "registry:ui",
+          dependencies: ["lucide-react", "vaul", "motion"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "sidebar",
+            "navigation-menu",
+            "accordion",
+            "Jbmanllr/shadcn-extended/responsive-overlay",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedNavbar)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "sidebar",
+        "navigation-menu",
+        "accordion",
+        "responsive-overlay",
+        "responsive-action-sheet",
+        "responsive-navigation-menu",
+        "use-input-capability",
+        "lucide-react",
+        "vaul",
+        "motion",
+      ]) {
+        expect(
+          errors.some((e) => e.includes("navbar") && e.includes(forbidden)),
+          `Expected navbar isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces allowedTransitiveRegistryDeps, TIER1_CAPABILITY_ISOLATION_RULES, expanded Tier 2 rules, and strict scroll-progress isolation", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      for (const tier1Key of [
+        "input-capability-context",
+        "media-query-store",
+        "responsive-engine",
+        "use-responsive-surface",
+        "use-input-capability",
+        "responsive-overlay",
+        "responsive-action-sheet",
+        "responsive-dialog",
+        "responsive-popover",
+        "responsive-sheet",
+        "responsive-dropdown-menu",
+      ]) {
+        expect(TIER1_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
+        expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier1Key)
+      }
+
+      for (const tier2Key of [
+        "keyboard-shortcut-store",
+        "responsive-picker-frame",
+        "selection-commit",
+        "date-picker-base",
+        "responsive-date-picker",
+        "responsive-date-range-picker",
+        "responsive-select",
+      ]) {
+        expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(tier2Key)
+      }
+
+      expect(
+        ALL_CAPABILITY_ISOLATION_RULES["scroll-progress"]
+          ?.allowedTransitiveRegistryDeps,
+      ).toEqual(["use-scroll-state"])
+
+      const poisoned = [
+        {
+          name: "input-capability-context",
+          dependencies: ["cn"],
+          registryDependencies: ["media-query-store"],
+          files: [],
+        },
+        {
+          name: "responsive-engine",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/input-capability-context",
+            "Jbmanllr/shadcn-extended/media-query-store",
+          ],
+          files: [],
+        },
+        {
+          name: "use-input-capability",
+          dependencies: ["cn"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          files: [],
+        },
+        {
+          name: "use-responsive-surface",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-dialog",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-popover",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-sheet",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-dropdown-menu",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "keyboard-shortcut-store",
+          dependencies: ["cn"],
+          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
+          files: [],
+        },
+        {
+          name: "responsive-picker-frame",
+          dependencies: ["lucide-react"],
+          registryDependencies: ["drawer"],
+          files: [],
+        },
+        {
+          name: "selection-commit",
+          dependencies: ["lucide-react"],
+          registryDependencies: ["popover"],
+          files: [],
+        },
+        {
+          name: "responsive-select",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-date-picker",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-date-range-picker",
+          dependencies: [],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+        {
+          name: "scroll-progress",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-scroll-state",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "popover",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisoned)
+      for (const [itemName, forbidden] of [
+        ["input-capability-context", "cn"],
+        ["input-capability-context", "media-query-store"],
+        ["responsive-engine", "media-query-store"],
+        ["use-input-capability", "responsive-engine"],
+        ["use-input-capability", "cn"],
+        ["use-responsive-surface", "use-input-capability"],
+        ["responsive-dialog", "lucide-react"],
+        ["responsive-dialog", "use-input-capability"],
+        ["responsive-popover", "lucide-react"],
+        ["responsive-popover", "use-input-capability"],
+        ["responsive-sheet", "lucide-react"],
+        ["responsive-sheet", "use-input-capability"],
+        ["responsive-dropdown-menu", "use-input-capability"],
+        ["keyboard-shortcut-store", "cn"],
+        ["keyboard-shortcut-store", "responsive-engine"],
+        ["responsive-picker-frame", "drawer"],
+        ["responsive-picker-frame", "lucide-react"],
+        ["selection-commit", "popover"],
+        ["selection-commit", "lucide-react"],
+        ["responsive-select", "use-input-capability"],
+        ["responsive-date-picker", "use-input-capability"],
+        ["responsive-date-range-picker", "use-input-capability"],
+        ["scroll-progress", "use-responsive-surface"],
+        ["scroll-progress", "popover"],
+        ["scroll-progress", "lucide-react"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+  },
+)

@@ -10,11 +10,10 @@ import {
   ScrollProgressValue,
 } from "@/components/ui/scroll-progress"
 
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
 import { resolveTransitiveRegistryGraph } from "../../../scripts/lib/capability-isolation.mjs"
+import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
 import { ScrollProgressDemo } from "../../../registry/base/examples/navigation/scroll-progress-demo"
-
-const ROOT_DIR = process.cwd()
 
 describe("ScrollProgress SSR & capability isolation", () => {
   it("renders ScrollProgressBar across all four edges with deterministic SSR attributes", () => {
@@ -208,13 +207,7 @@ describe("ScrollProgress SSR & capability isolation", () => {
   })
 
   it("isolates scroll-progress strictly to use-scroll-state with zero navbar, overlay, or icon-library coupling", () => {
-    const registry = assembleRegistryObject()
-    const itemsByName = new Map<string, Record<string, unknown>>()
-    for (const item of registry.items) {
-      if (typeof item.name === "string") {
-        itemsByName.set(item.name, item)
-      }
-    }
+    const itemsByName = getAssembledRegistryMap()
 
     const graph = resolveTransitiveRegistryGraph(
       "scroll-progress",

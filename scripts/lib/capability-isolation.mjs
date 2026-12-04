@@ -52,10 +52,138 @@ const OPT_IN_FACET_HOOK_FORBIDDEN_PACKAGES = [
   ...FORBIDDEN_PACKAGES,
 ]
 
+export const TIER1_CAPABILITY_ISOLATION_RULES = {
+  "input-capability-context": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  "media-query-store": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  "responsive-engine": {
+    allowedTransitiveRegistryDeps: ["input-capability-context"],
+    forbidAllNonReactPackages: true,
+  },
+  "use-input-capability": {
+    allowedTransitiveRegistryDeps: [
+      "input-capability-context",
+      "media-query-store",
+    ],
+    forbidAllNonReactPackages: true,
+  },
+  "use-responsive-surface": {
+    allowedTransitiveRegistryDeps: [
+      "input-capability-context",
+      "media-query-store",
+      "responsive-engine",
+    ],
+    forbidAllNonReactPackages: true,
+  },
+  "responsive-overlay": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "responsive-action-sheet": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "responsive-dialog": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "responsive-popover": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "responsive-sheet": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "responsive-dropdown-menu": {
+    forbiddenTransitiveRegistryDeps: ["use-input-capability", "context-menu"],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+}
+
 const TIER2_CAPABILITY_ISOLATION_RULES = {
   "facet-items": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
+  },
+  "keyboard-shortcut-store": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  "responsive-picker-frame": {
+    allowedTransitiveRegistryDeps: [
+      "input-capability-context",
+      "responsive-engine",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "selection-commit": {
+    allowedTransitiveRegistryDeps: [
+      "button",
+      "input-capability-context",
+      "responsive-engine",
+      "selection-commit-core",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
+  "date-picker-base": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "responsive-date-picker": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "responsive-date-range-picker": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
+  "responsive-select": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+      "combobox",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
   "selection-commit-core": {
     forbidAllNonReactPackages: true,
@@ -241,6 +369,7 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "scroll-progress": {
+    allowedTransitiveRegistryDeps: ["use-scroll-state"],
     forbiddenTransitiveRegistryDeps: [
       "navbar",
       "drawer",
@@ -257,12 +386,16 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   },
 }
 
-const ALL_CAPABILITY_ISOLATION_RULES = {
+export const ALL_CAPABILITY_ISOLATION_RULES = {
+  ...TIER1_CAPABILITY_ISOLATION_RULES,
   ...TIER2_CAPABILITY_ISOLATION_RULES,
   ...TIER3_CAPABILITY_ISOLATION_RULES,
 }
 
-function collectItemSourceSpecifiers(item, rootDir) {
+function collectItemSourceSpecifiers(item, rootDir, specifierCache) {
+  if (specifierCache?.has(item)) {
+    return specifierCache.get(item)
+  }
   const specifiers = new Set()
   for (const file of item.files ?? []) {
     if (typeof file.content === "string") {
@@ -284,10 +417,16 @@ function collectItemSourceSpecifiers(item, rootDir) {
       }
     }
   }
+  specifierCache?.set(item, specifiers)
   return specifiers
 }
 
-export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
+function resolveTransitiveRegistryGraphInternal(
+  itemName,
+  itemsByName,
+  rootDir,
+  specifierCache,
+) {
   const rootItem = itemsByName.get(itemName)
   const visitedInternal = new Set()
   const registryDependencies = new Set()
@@ -323,7 +462,11 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
         transitiveDependencies.add(dep)
       }
     }
-    for (const spec of collectItemSourceSpecifiers(currentItem, rootDir)) {
+    for (const spec of collectItemSourceSpecifiers(
+      currentItem,
+      rootDir,
+      specifierCache,
+    )) {
       if (isRoot) {
         directDependencies.add(spec)
       }
@@ -352,6 +495,10 @@ export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
   }
 }
 
+export function resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir) {
+  return resolveTransitiveRegistryGraphInternal(itemName, itemsByName, rootDir)
+}
+
 function toItemsMap(itemsOrMap) {
   if (itemsOrMap instanceof Map) {
     return itemsOrMap
@@ -374,6 +521,7 @@ export function validateCapabilityIsolation(
   } = {},
 ) {
   const itemsByName = toItemsMap(itemsOrMap)
+  const specifierCache = new Map()
   const errors = []
 
   for (const [itemName, rule] of Object.entries(rules)) {
@@ -386,13 +534,29 @@ export function validateCapabilityIsolation(
       continue
     }
 
-    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName, rootDir)
+    const graph = resolveTransitiveRegistryGraphInternal(
+      itemName,
+      itemsByName,
+      rootDir,
+      specifierCache,
+    )
 
     if (rule.forbidAllRegistryDeps) {
       for (const depName of graph.registryDependencies) {
         errors.push(
           `Capability isolation violation: "${itemName}" forbids all registry dependencies (found "${depName}")`,
         )
+      }
+    }
+
+    if (Array.isArray(rule.allowedTransitiveRegistryDeps)) {
+      const allowedDeps = new Set(rule.allowedTransitiveRegistryDeps)
+      for (const depName of graph.registryDependencies) {
+        if (!allowedDeps.has(depName)) {
+          errors.push(
+            `Capability isolation violation: "${itemName}" transitively depends on disallowed registry item "${depName}" (allowed: ${rule.allowedTransitiveRegistryDeps.length > 0 ? rule.allowedTransitiveRegistryDeps.join(", ") : "none"})`,
+          )
+        }
       }
     }
 

@@ -14,6 +14,7 @@ export interface RegistryItemLike {
 }
 
 export interface CapabilityIsolationRule {
+  readonly allowedTransitiveRegistryDeps?: readonly string[] | undefined
   readonly forbiddenTransitiveRegistryDeps?: readonly string[] | undefined
   readonly forbiddenTransitiveRegistryTypes?: readonly string[] | undefined
   readonly forbiddenTransitivePackages?: readonly string[] | undefined
@@ -31,6 +32,12 @@ export interface TransitiveRegistryGraph {
 }
 
 export declare const ICON_LIBRARY_PACKAGES: readonly string[]
+export declare const TIER1_CAPABILITY_ISOLATION_RULES: Readonly<
+  Record<string, CapabilityIsolationRule>
+>
+export declare const ALL_CAPABILITY_ISOLATION_RULES: Readonly<
+  Record<string, CapabilityIsolationRule>
+>
 
 export declare function resolveTransitiveRegistryGraph(
   itemName: string,

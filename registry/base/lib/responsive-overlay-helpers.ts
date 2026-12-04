@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  Fragment,
   isValidElement,
   useCallback,
   useEffect,
@@ -33,8 +32,6 @@ import type {
   ResponsiveOverlayHandleRootBridge,
   ResponsiveOverlayHandleSnapshot,
 } from "@/lib/responsive-overlay-handle"
-
-export { isDevEnvironment }
 
 export const useIsomorphicLayoutEffect =
   typeof window !== "undefined" ? useLayoutEffect : useEffect
@@ -847,144 +844,6 @@ export function useTitleRegistry(): TitleRegistryResult {
     hasMountedTitle: entries.length > 0,
     registerTitle,
   }
-}
-
-export interface PartitionedElementChildren {
-  readonly leading: readonly ReactNode[]
-  readonly body: readonly ReactNode[]
-  readonly trailing: readonly ReactNode[]
-}
-
-export interface PartitionElementChildrenOptions {
-  readonly leadingTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>
-  readonly trailingTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>
-}
-
-function toTypeSet(
-  types: ReadonlySet<unknown> | ReadonlyArray<unknown> | undefined,
-): ReadonlySet<unknown> | null {
-  if (types === undefined) {
-    return null
-  }
-  return types instanceof Set ? types : new Set(types)
-}
-
-function collectPartitionedChildren(
-  node: ReactNode,
-  leadingSet: ReadonlySet<unknown> | null,
-  trailingSet: ReadonlySet<unknown> | null,
-  leading: ReactNode[],
-  body: ReactNode[],
-  trailing: ReactNode[],
-): void {
-  if (node === null || node === undefined || typeof node === "boolean") {
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      collectPartitionedChildren(
-        child,
-        leadingSet,
-        trailingSet,
-        leading,
-        body,
-        trailing,
-      )
-    }
-    return
-  }
-  if (isValidElement<{ readonly children?: ReactNode }>(node)) {
-    if (node.type === Fragment) {
-      collectPartitionedChildren(
-        node.props.children,
-        leadingSet,
-        trailingSet,
-        leading,
-        body,
-        trailing,
-      )
-      return
-    }
-    if (leadingSet !== null && leadingSet.has(node.type)) {
-      leading.push(node)
-      return
-    }
-    if (trailingSet !== null && trailingSet.has(node.type)) {
-      trailing.push(node)
-      return
-    }
-  }
-  body.push(node)
-}
-
-/**
- * Flattens arrays and `React.Fragment` wrappers and partitions elements into
- * `{ leading, body, trailing }` slots with zero type assertions.
- */
-export function partitionElementChildren(
-  children: ReactNode,
-  options: PartitionElementChildrenOptions,
-): PartitionedElementChildren {
-  const leading: ReactNode[] = []
-  const body: ReactNode[] = []
-  const trailing: ReactNode[] = []
-  collectPartitionedChildren(
-    children,
-    toTypeSet(options.leadingTypes),
-    toTypeSet(options.trailingTypes),
-    leading,
-    body,
-    trailing,
-  )
-  return { leading, body, trailing }
-}
-
-/**
- * Recursively checks whether `node` contains a React element whose `type`
- * matches `targetTypes`, flattening arrays, `React.Fragment`, and optional
- * `descendIntoTypes` wrapper components with zero type assertions.
- */
-export function containsElementOfType(
-  node: ReactNode,
-  targetTypes: unknown | ReadonlySet<unknown> | ReadonlyArray<unknown>,
-  descendIntoTypes?: ReadonlySet<unknown> | ReadonlyArray<unknown>,
-): boolean {
-  let targetSet: ReadonlySet<unknown>
-  if (targetTypes instanceof Set) {
-    targetSet = targetTypes
-  } else if (Array.isArray(targetTypes)) {
-    targetSet = new Set(targetTypes)
-  } else {
-    targetSet = new Set([targetTypes])
-  }
-  const descendSet = toTypeSet(descendIntoTypes)
-
-  const visit = (current: ReactNode): boolean => {
-    if (
-      current === null ||
-      current === undefined ||
-      typeof current === "boolean"
-    ) {
-      return false
-    }
-    if (Array.isArray(current)) {
-      return current.some(visit)
-    }
-    if (isValidElement<{ readonly children?: ReactNode }>(current)) {
-      if (targetSet.has(current.type)) {
-        return true
-      }
-      if (
-        current.type === Fragment ||
-        (descendSet !== null && descendSet.has(current.type))
-      ) {
-        return visit(current.props.children)
-      }
-    }
-    return false
-  }
-
-  return visit(node)
 }
 
 export interface UseNativeOverlayLifecycleOptions {

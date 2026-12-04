@@ -1,15 +1,12 @@
-import { Fragment, type ReactNode } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
 import {
   ResponsiveOverlayProvider,
-  containsElementOfType,
   createOverlayChangeEventDetails,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   mergeRefs,
-  partitionElementChildren,
   resolveAnchoredTriggerId,
   resolveAndFocusTarget,
   resolveDrawerSnapPoints,
@@ -384,64 +381,6 @@ describe("toBooleanModal and createOverlayChangeEventDetails", () => {
     const defaultDetails = createOverlayChangeEventDetails()
     expect(defaultDetails.reason).toBe("none")
     expect(defaultDetails.event).toBeInstanceOf(Event)
-  })
-})
-
-describe("partitionElementChildren and containsElementOfType", () => {
-  function MockHeader({ children }: { readonly children?: ReactNode }) {
-    return <div>{children}</div>
-  }
-  function MockTitle({ children }: { readonly children?: ReactNode }) {
-    return <h2>{children}</h2>
-  }
-  function MockFooter({ children }: { readonly children?: ReactNode }) {
-    return <div>{children}</div>
-  }
-  function MockItem({ children }: { readonly children?: ReactNode }) {
-    return <div>{children}</div>
-  }
-
-  it("flattens nested Fragments and arrays into leading, body, and trailing slots", () => {
-    const tree = (
-      <Fragment>
-        <MockHeader>
-          <MockTitle>Title</MockTitle>
-        </MockHeader>
-        <Fragment>
-          <MockItem>One</MockItem>
-          {[<MockItem key="2">Two</MockItem>, false, null]}
-        </Fragment>
-        <MockFooter>Done</MockFooter>
-      </Fragment>
-    )
-
-    const partitioned = partitionElementChildren(tree, {
-      leadingTypes: [MockHeader, MockTitle],
-      trailingTypes: [MockFooter],
-    })
-
-    expect(partitioned.leading).toHaveLength(1)
-    expect(partitioned.body).toHaveLength(2)
-    expect(partitioned.trailing).toHaveLength(1)
-  })
-
-  it("detects nested element types across Fragments and descendIntoTypes wrappers", () => {
-    const withTitleInHeader = (
-      <Fragment>
-        <MockHeader>
-          <MockTitle>Heading</MockTitle>
-        </MockHeader>
-        <MockItem>Body</MockItem>
-      </Fragment>
-    )
-
-    expect(
-      containsElementOfType(withTitleInHeader, MockTitle, [MockHeader]),
-    ).toBe(true)
-    expect(containsElementOfType(withTitleInHeader, MockTitle)).toBe(false)
-    expect(containsElementOfType(<MockItem>Body</MockItem>, MockTitle)).toBe(
-      false,
-    )
   })
 })
 

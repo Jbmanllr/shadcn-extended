@@ -1,23 +1,65 @@
 import fs from "node:fs"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "vitest"
 
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import { validateManifestItemMetadata } from "../../../scripts/check-registry-invariants.mjs"
+import {
+  extractImportSpecifiers,
+  INTERNAL_UI_ITEMS,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 
-const rootDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "../../..",
-)
+function collectDevAppImportedDemos(
+  entryFilePath: string,
+): ReadonlySet<string> {
+  const visitedFiles = new Set<string>()
+  const importedDemos = new Set<string>()
+  const queue = [path.resolve(entryFilePath)]
 
-const INTERNAL_UI_ITEMS = new Set<string>([
-  "responsive-overlay",
-  "responsive-action-sheet",
-  "responsive-picker-frame",
-  "selection-commit",
-  "date-picker-base",
-])
+  while (queue.length > 0) {
+    const currentFile = queue.shift()
+    if (
+      currentFile === undefined ||
+      visitedFiles.has(currentFile) ||
+      !fs.existsSync(currentFile)
+    ) {
+      continue
+    }
+    visitedFiles.add(currentFile)
+
+    const content = fs.readFileSync(currentFile, "utf8")
+    for (const spec of extractImportSpecifiers(content, currentFile)) {
+      if (!spec.startsWith("./") && !spec.startsWith("../")) {
+        continue
+      }
+      const resolvedBase = path.resolve(path.dirname(currentFile), spec)
+      const candidates = [
+        resolvedBase,
+        `${resolvedBase}.tsx`,
+        `${resolvedBase}.ts`,
+      ]
+      const resolvedFile = candidates.find(
+        (candidate) =>
+          fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
+      )
+      if (resolvedFile === undefined) {
+        continue
+      }
+      const relPosix = path
+        .relative(ROOT_DIR, resolvedFile)
+        .split(path.sep)
+        .join("/")
+      if (relPosix.startsWith("registry/base/examples/")) {
+        importedDemos.add(path.basename(relPosix).replace(/\.(ts|tsx)$/, ""))
+      } else if (relPosix.startsWith("dev/")) {
+        queue.push(resolvedFile)
+      }
+    }
+  }
+
+  return importedDemos
+}
 
 describe("Registry documentation & metadata coverage", () => {
   it("validates complete metadata across every assembled registry item", () => {
@@ -54,16 +96,17 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("ships docs/components/<name>.md for every public registry:ui item and indexes the finalized 66 · 23 · 7 · 23 catalog and ADRs in public/llms.txt and README.md", () => {
+  it("keeps docs/components, public/llms.txt, README.md, demos, and dev/App.tsx bidirectionally aligned with the assembled catalog", () => {
     const registry = assembleRegistryObject()
-    expect(registry.items).toHaveLength(66)
+    const totalCount = registry.items.length
+    expect(totalCount).toBeGreaterThan(0)
 
-    const llmsPath = path.join(rootDir, "public", "llms.txt")
+    const llmsPath = path.join(ROOT_DIR, "public", "llms.txt")
     expect(fs.existsSync(llmsPath), "Missing public/llms.txt").toBe(true)
 
     const llmsContent = fs.readFileSync(llmsPath, "utf8")
     const readmeContent = fs.readFileSync(
-      path.join(rootDir, "README.md"),
+      path.join(ROOT_DIR, "README.md"),
       "utf8",
     )
 
@@ -74,40 +117,56 @@ describe("Registry documentation & metadata coverage", () => {
       )
     }
 
-    const publicUiItems = registry.items.filter(
-      (item) =>
-        item.type === "registry:ui" &&
-        typeof item.name === "string" &&
-        !INTERNAL_UI_ITEMS.has(item.name),
-    )
-    const publicHookItems = registry.items.filter(
-      (item) => item.type === "registry:hook",
-    )
-    const demoItems = registry.items.filter(
-      (item) => item.type === "registry:component",
-    )
-    expect(publicUiItems).toHaveLength(23)
-    expect(publicHookItems).toHaveLength(7)
-    expect(demoItems).toHaveLength(23)
+    const publicUiNames = registry.items
+      .filter(
+        (item) =>
+          item.type === "registry:ui" &&
+          typeof item.name === "string" &&
+          !INTERNAL_UI_ITEMS.has(item.name),
+      )
+      .map((item) => String(item.name))
+      .sort((a, b) => a.localeCompare(b, "en"))
+    const publicHookNames = registry.items
+      .filter((item) => item.type === "registry:hook")
+      .map((item) => String(item.name))
+      .sort((a, b) => a.localeCompare(b, "en"))
+    const demoNames = registry.items
+      .filter((item) => item.type === "registry:component")
+      .map((item) => String(item.name))
+      .sort((a, b) => a.localeCompare(b, "en"))
 
-    expect(readmeContent).toContain("66 registry items")
-    expect(readmeContent).toContain("23 public UI components")
-    expect(readmeContent).toContain("7 public hooks")
-    expect(readmeContent).toContain("23 runnable demos")
-    expect(readmeContent).toContain("use-virtual-keyboard")
+    expect(publicUiNames.length).toBeGreaterThan(0)
+    expect(publicHookNames.length).toBeGreaterThan(0)
+    expect(demoNames.length).toBeGreaterThan(0)
 
-    expect(llmsContent).toContain("66 Registry Items")
-    expect(llmsContent).toContain("23 Public UI Components")
-    expect(llmsContent).toContain("7 Public Hooks")
-    expect(llmsContent).toContain("23 Runnable Demos")
+    // Dynamic catalog counts in README.md and public/llms.txt
+    expect(readmeContent).toContain(`${totalCount} registry items`)
+    expect(readmeContent).toContain(
+      `${publicUiNames.length} public UI components`,
+    )
+    expect(readmeContent).toContain(`${publicHookNames.length} public hooks`)
+    expect(readmeContent).toContain(`${demoNames.length} runnable demos`)
+
+    expect(llmsContent).toContain(`${totalCount} Registry Items`)
+    expect(llmsContent).toContain(
+      `${publicUiNames.length} Public UI Components`,
+    )
+    expect(llmsContent).toContain(`${publicHookNames.length} Public Hooks`)
+    expect(llmsContent).toContain(`${demoNames.length} Runnable Demos`)
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
 
-    for (const item of publicUiItems) {
-      const name = String(item.name)
+    // Bidirectional docs/components/*.md check (every public UI has a doc, zero orphan docs)
+    const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
+    const docNames = fs
+      .readdirSync(docsComponentsDir)
+      .filter((entry) => entry.endsWith(".md"))
+      .map((entry) => entry.slice(0, -".md".length))
+      .sort((a, b) => a.localeCompare(b, "en"))
+    expect(docNames).toEqual(publicUiNames)
+
+    for (const name of publicUiNames) {
       const docRelPath = `docs/components/${name}.md`
-      const docAbsPath = path.join(rootDir, docRelPath)
-      expect(fs.existsSync(docAbsPath), `Missing doc: ${docRelPath}`).toBe(true)
       expect(llmsContent, `public/llms.txt missing ${docRelPath}`).toContain(
         docRelPath,
       )
@@ -116,7 +175,32 @@ describe("Registry documentation & metadata coverage", () => {
       )
     }
 
-    const adrDir = path.join(rootDir, "docs", "adr")
+    // Every public registry:hook is indexed in README.md
+    for (const hookName of publicHookNames) {
+      expect(readmeContent, `README.md missing hook ${hookName}`).toContain(
+        hookName,
+      )
+    }
+
+    // Bidirectional public UI <-> <name>-demo manifest 1:1 correspondence
+    expect(demoNames).toEqual(
+      publicUiNames
+        .map((name) => `${name}-demo`)
+        .sort((a, b) => a.localeCompare(b, "en")),
+    )
+
+    // dev/App.tsx (and its local showcase modules) mounts every *-demo
+    const importedDemos = collectDevAppImportedDemos(
+      path.join(ROOT_DIR, "dev", "App.tsx"),
+    )
+    for (const demoName of demoNames) {
+      expect(
+        importedDemos.has(demoName),
+        `dev/App.tsx missing import for demo "${demoName}"`,
+      ).toBe(true)
+    }
+
+    const adrDir = path.join(ROOT_DIR, "docs", "adr")
     const adrFiles = fs
       .readdirSync(adrDir)
       .filter((entry) => entry.endsWith(".md"))

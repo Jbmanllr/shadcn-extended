@@ -7,8 +7,10 @@ import { fileURLToPath } from "node:url"
 
 import { assembleRegistryObject } from "./build-registry.mjs"
 import {
+  ALL_CAPABILITY_ISOLATION_RULES,
   ICON_LIBRARY_PACKAGES,
   loadBuiltRegistryItemsMap,
+  resolveTransitiveRegistryGraph,
   validateCapabilityIsolation,
 } from "./lib/capability-isolation.mjs"
 import {
@@ -16,6 +18,7 @@ import {
   extractImportSpecifiers,
   FORBIDDEN_PACKAGES,
   INTERNAL_GITHUB_PREFIX,
+  INTERNAL_UI_ITEMS,
   isPackageMatch,
   ROOT_DIR,
   SOURCE_EXTENSIONS_RE,
@@ -26,14 +29,6 @@ const rootDir = ROOT_DIR
 const repoPkg = JSON.parse(
   fs.readFileSync(path.join(rootDir, "package.json"), "utf8"),
 )
-
-const INTERNAL_UI_ITEMS = new Set([
-  "responsive-overlay",
-  "responsive-action-sheet",
-  "responsive-picker-frame",
-  "selection-commit",
-  "date-picker-base",
-])
 
 const PRECUSTOMIZED_SYNTHETIC_HOST_FILES = {
   command: [
@@ -388,9 +383,14 @@ export function scaffoldPrecustomizedHostPrimitives(uiDir) {
   return sentinels
 }
 
-export function verifyBuiltCapabilityIsolation(builtDir) {
+export function verifyBuiltCapabilityIsolation(
+  builtDir,
+  { strictRuleKeys = true } = {},
+) {
   const builtItemsMap = loadBuiltRegistryItemsMap(builtDir)
-  const errors = validateCapabilityIsolation(builtItemsMap)
+  const errors = validateCapabilityIsolation(builtItemsMap, {
+    strictRuleKeys,
+  })
   if (errors.length > 0) {
     throw new Error(
       `Built registry capability isolation failed:\n${errors.map((err) => `  - ${err}`).join("\n")}`,
@@ -952,39 +952,6 @@ async function verifyIsolatedCapabilityInstall({
   }
 }
 
-const FACETED_FILTER_REQUIRED_BASENAMES = [
-  "faceted-filter.tsx",
-  "faceted-filter-core.tsx",
-  "faceted-filter-parts.tsx",
-  "faceted-filter-helpers.ts",
-  "facet-items.ts",
-  "popover.tsx",
-  "badge.tsx",
-  "button.tsx",
-  "input-group.tsx",
-  "separator.tsx",
-]
-
-const FACETED_FILTER_FORBIDDEN_BASENAMES = [
-  "drawer.tsx",
-  "sheet.tsx",
-  "responsive-engine.ts",
-  "media-query-store.ts",
-  "input-capability-context.ts",
-  "use-responsive-surface.ts",
-  "use-input-capability.ts",
-  "responsive-overlay.tsx",
-  "responsive-popover.tsx",
-  "responsive-picker-frame.tsx",
-  "selection-commit.tsx",
-  "selection-commit-core.ts",
-  "responsive-filters-context.ts",
-  "responsive-filters.tsx",
-  "responsive-faceted-filter.tsx",
-  "use-async-facet-items.ts",
-  "use-virtual-facet-list.ts",
-]
-
 const THIRD_PARTY_FORBIDDEN_PACKAGES = [
   "@tanstack/react-query",
   "@tanstack/react-virtual",
@@ -1002,141 +969,180 @@ const ZERO_DEP_HOOK_FORBIDDEN_PACKAGES = [
   ...THIRD_PARTY_FORBIDDEN_PACKAGES,
 ]
 
-const ZERO_DEP_BAR_HOOK_COMMON_FORBIDDEN_BASENAMES = [
-  "utils.ts",
-  "navbar.tsx",
-  "navbar-core.tsx",
-  "navbar-content.tsx",
-  "navbar-parts.tsx",
-  "bar-axis-engine.ts",
-  "bar-backdrop.ts",
-  "bar-hiding.ts",
-  "bar-scroll-padding.ts",
-  "navbar-handle.ts",
-  "use-bar-focus-guard.ts",
-  "use-bar-keyboard-behavior.ts",
-  "use-navbar-toggleable.ts",
-  "responsive-action-bar.tsx",
-  "responsive-navigation-menu.tsx",
-  "responsive-navigation-menu-core.tsx",
-  "navigation-menu.tsx",
-  "drawer.tsx",
-  "sheet.tsx",
-  "sidebar.tsx",
-  "popover.tsx",
-  "dialog.tsx",
-  "toolbar.tsx",
-  "responsive-overlay.tsx",
-  "responsive-action-sheet.tsx",
-  "responsive-engine.ts",
-  "use-responsive-surface.ts",
-  "use-input-capability.ts",
-  "bar-retraction-lock-context.ts",
-  "keyboard-shortcut-store.ts",
+const ZERO_DEP_BAR_HOOK_NAMES = [
+  "use-scroll-state",
+  "use-nav-indicator",
+  "use-virtual-keyboard",
 ]
 
-const NAVBAR_REQUIRED_BASENAMES = [
-  "navbar.tsx",
-  "navbar-core.tsx",
-  "navbar-content.tsx",
-  "navbar-parts.tsx",
-  "bar-axis-engine.ts",
-  "bar-backdrop.ts",
-  "bar-hiding.ts",
-  "bar-scroll-padding.ts",
-  "navbar-handle.ts",
-  "use-bar-focus-guard.ts",
-  "use-bar-keyboard-behavior.ts",
-  "use-navbar-toggleable.ts",
-  "keyboard-shortcut-store.ts",
-  "responsive-engine.ts",
-  "media-query-store.ts",
-  "use-responsive-surface.ts",
-  "use-scroll-state.ts",
-  "scroll-state-store.ts",
-  "bar-retraction-lock-context.ts",
-  "use-nav-indicator.ts",
-  "nav-indicator-engine.ts",
-  "use-virtual-keyboard.ts",
-  "virtual-keyboard.ts",
+const ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS = [
+  "drawer",
+  "sheet",
+  "sidebar",
+  "popover",
+  "dialog",
+  "navigation-menu",
+  "toolbar",
 ]
 
-const NAVBAR_FORBIDDEN_BASENAMES = [
-  "drawer.tsx",
-  "sheet.tsx",
-  "sidebar.tsx",
-  "navigation-menu.tsx",
-  "accordion.tsx",
-  "responsive-overlay.tsx",
-  "responsive-action-sheet.tsx",
-  "responsive-navigation-menu.tsx",
-  "responsive-navigation-menu-core.tsx",
-  "use-input-capability.ts",
-]
-
-const NAVBAR_COMBINED_REQUIRED_BASENAMES = [
-  ...NAVBAR_REQUIRED_BASENAMES,
-  "responsive-navigation-menu.tsx",
-  "responsive-navigation-menu-core.tsx",
-  "navigation-menu.tsx",
-  "accordion.tsx",
-  "drawer.tsx",
-  "sheet.tsx",
-]
-
-const NAVBAR_COMBINED_FIXTURE_BASE = {
-  itemNames: ["navbar", "responsive-navigation-menu"],
-  itemKind: "ui",
-  requiredBasenames: NAVBAR_COMBINED_REQUIRED_BASENAMES,
-  forbiddenBasenames: ["use-input-capability.ts", "sidebar.tsx"],
-  forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
-  smokeSourceFactory: buildNavbarNavigationMenuSmokeSource,
+function buildRegistryItemsMap(registryObj) {
+  const map = new Map()
+  for (const item of registryObj.items ?? []) {
+    if (typeof item?.name === "string") {
+      map.set(item.name, item)
+    }
+  }
+  return map
 }
 
-export const ZERO_DEP_BAR_HOOK_SPECS = Object.freeze([
-  Object.freeze({
-    itemName: "use-scroll-state",
-    files: Object.freeze(["use-scroll-state.ts", "scroll-state-store.ts"]),
-    peerFiles: Object.freeze([
-      "use-nav-indicator.ts",
-      "nav-indicator-engine.ts",
-      "use-virtual-keyboard.ts",
-      "virtual-keyboard.ts",
-    ]),
+function getItemBasenames(itemName, itemsByName) {
+  const item = itemsByName.get(itemName)
+  if (item) {
+    return (item.files ?? [])
+      .filter((file) => typeof file?.path === "string")
+      .map((file) => path.basename(file.path))
+  }
+  return [`${itemName}.tsx`]
+}
+
+function deriveRequiredBasenames(itemNames, itemsByName) {
+  const basenames = new Set()
+  for (const itemName of itemNames) {
+    const graph = resolveTransitiveRegistryGraph(itemName, itemsByName)
+    for (const internalName of graph.visitedInternal) {
+      for (const base of getItemBasenames(internalName, itemsByName)) {
+        basenames.add(base)
+      }
+    }
+    for (const depName of graph.registryDependencies) {
+      if (!itemsByName.has(depName)) {
+        basenames.add(`${depName}.tsx`)
+      }
+    }
+  }
+  return [...basenames].sort((a, b) => a.localeCompare(b, "en"))
+}
+
+function deriveForbiddenBasenames(
+  itemNames,
+  itemsByName,
+  { includeUtilsWhenZeroDep = false } = {},
+) {
+  const requiredSet = new Set(deriveRequiredBasenames(itemNames, itemsByName))
+  const itemNameSet = new Set(itemNames)
+  const forbidden = new Set()
+
+  const addItemBasenames = (targetName) => {
+    for (const base of getItemBasenames(targetName, itemsByName)) {
+      if (!requiredSet.has(base)) {
+        forbidden.add(base)
+      }
+    }
+  }
+
+  for (const itemName of itemNames) {
+    const rule = ALL_CAPABILITY_ISOLATION_RULES[itemName]
+    if (!rule) {
+      continue
+    }
+
+    if (rule.forbidAllRegistryDeps) {
+      if (includeUtilsWhenZeroDep) {
+        forbidden.add("utils.ts")
+      }
+      for (const [otherName, otherItem] of itemsByName.entries()) {
+        if (
+          !itemNameSet.has(otherName) &&
+          otherItem.type !== "registry:component"
+        ) {
+          addItemBasenames(otherName)
+        }
+      }
+      for (const stockHost of ZERO_DEP_STOCK_HOST_FORBIDDEN_ITEMS) {
+        addItemBasenames(stockHost)
+      }
+    }
+
+    if (Array.isArray(rule.allowedTransitiveRegistryDeps)) {
+      const allowedSet = new Set([
+        ...itemNames,
+        ...rule.allowedTransitiveRegistryDeps,
+      ])
+      for (const [otherName, otherItem] of itemsByName.entries()) {
+        if (
+          !allowedSet.has(otherName) &&
+          otherItem.type !== "registry:component"
+        ) {
+          addItemBasenames(otherName)
+        }
+      }
+    }
+
+    for (const forbiddenDep of rule.forbiddenTransitiveRegistryDeps ?? []) {
+      addItemBasenames(forbiddenDep)
+    }
+  }
+
+  return [...forbidden].sort((a, b) => a.localeCompare(b, "en"))
+}
+
+const DEFAULT_REGISTRY_ITEMS_MAP = buildRegistryItemsMap(
+  assembleRegistryObject(),
+)
+
+export const ZERO_DEP_BAR_HOOK_SPECS = Object.freeze(
+  ZERO_DEP_BAR_HOOK_NAMES.map((itemName) => {
+    const files = Object.freeze(
+      deriveRequiredBasenames([itemName], DEFAULT_REGISTRY_ITEMS_MAP),
+    )
+    const peerFiles = Object.freeze(
+      deriveRequiredBasenames(
+        ZERO_DEP_BAR_HOOK_NAMES.filter((peer) => peer !== itemName),
+        DEFAULT_REGISTRY_ITEMS_MAP,
+      ),
+    )
+    return Object.freeze({ itemName, files, peerFiles })
   }),
-  Object.freeze({
-    itemName: "use-nav-indicator",
-    files: Object.freeze(["use-nav-indicator.ts", "nav-indicator-engine.ts"]),
-    peerFiles: Object.freeze([
-      "use-scroll-state.ts",
-      "scroll-state-store.ts",
-      "use-virtual-keyboard.ts",
-      "virtual-keyboard.ts",
-    ]),
-  }),
-  Object.freeze({
-    itemName: "use-virtual-keyboard",
-    files: Object.freeze(["use-virtual-keyboard.ts", "virtual-keyboard.ts"]),
-    peerFiles: Object.freeze([
-      "use-scroll-state.ts",
-      "scroll-state-store.ts",
-      "use-nav-indicator.ts",
-      "nav-indicator-engine.ts",
-    ]),
-  }),
-])
+)
 
 export function buildIsolatedCapabilityFixtures({
   targets,
   mode,
   authoredBasenames = [],
+  registryObj,
 }) {
+  const itemsByName = registryObj
+    ? buildRegistryItemsMap(registryObj)
+    : DEFAULT_REGISTRY_ITEMS_MAP
   const targetOverlaySet = new Set(targets.overlays)
   const targetHookSet = new Set(targets.hooks)
   const fixtures = []
 
+  const navbarCombinedBase = {
+    itemNames: ["navbar", "responsive-navigation-menu"],
+    itemKind: "ui",
+    requiredBasenames: deriveRequiredBasenames(
+      ["navbar", "responsive-navigation-menu"],
+      itemsByName,
+    ),
+    forbiddenBasenames: deriveForbiddenBasenames(
+      ["navbar", "responsive-navigation-menu"],
+      itemsByName,
+    ),
+    forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+    smokeSourceFactory: buildNavbarNavigationMenuSmokeSource,
+  }
+
   if (mode === "t2") {
     if (targetOverlaySet.has("faceted-filter")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["faceted-filter"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["faceted-filter"],
+        itemsByName,
+      )
       for (const variant of [
         {
           name: "faceted-filter-base-nova-standard",
@@ -1158,56 +1164,38 @@ export function buildIsolatedCapabilityFixtures({
           ...variant,
           itemName: "faceted-filter",
           itemKind: "ui",
-          requiredBasenames: FACETED_FILTER_REQUIRED_BASENAMES,
-          forbiddenBasenames: FACETED_FILTER_FORBIDDEN_BASENAMES,
+          requiredBasenames,
+          forbiddenBasenames,
           forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
         })
       }
     }
 
-    if (targetHookSet.has("use-async-facet-items")) {
-      for (const aliasMode of ["standard", "tilde"]) {
-        fixtures.push({
-          name: `use-async-facet-items-${aliasMode}`,
-          itemName: "use-async-facet-items",
-          itemKind: "hook",
-          style: "base-nova",
-          aliasMode,
-          includeBaseShadcnDeps: false,
-          requiredBasenames: ["use-async-facet-items.ts", "facet-items.ts"],
-          forbiddenBasenames: [
-            "faceted-filter.tsx",
-            "responsive-faceted-filter.tsx",
-            "use-virtual-facet-list.ts",
-            "popover.tsx",
-            "drawer.tsx",
-            "sheet.tsx",
-            "responsive-overlay.tsx",
-          ],
-          forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
-        })
+    for (const facetHook of [
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+    ]) {
+      if (!targetHookSet.has(facetHook)) {
+        continue
       }
-    }
-
-    if (targetHookSet.has("use-virtual-facet-list")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        [facetHook],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        [facetHook],
+        itemsByName,
+      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
-          name: `use-virtual-facet-list-${aliasMode}`,
-          itemName: "use-virtual-facet-list",
+          name: `${facetHook}-${aliasMode}`,
+          itemName: facetHook,
           itemKind: "hook",
           style: "base-nova",
           aliasMode,
           includeBaseShadcnDeps: false,
-          requiredBasenames: ["use-virtual-facet-list.ts", "facet-items.ts"],
-          forbiddenBasenames: [
-            "faceted-filter.tsx",
-            "responsive-faceted-filter.tsx",
-            "use-async-facet-items.ts",
-            "popover.tsx",
-            "drawer.tsx",
-            "sheet.tsx",
-            "responsive-overlay.tsx",
-          ],
+          requiredBasenames,
+          forbiddenBasenames,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
         })
       }
@@ -1220,36 +1208,14 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
-        requiredBasenames: [
-          "responsive-faceted-filter.tsx",
-          "faceted-filter.tsx",
-          "faceted-filter-core.tsx",
-          "faceted-filter-parts.tsx",
-          "faceted-filter-helpers.ts",
-          "facet-items.ts",
-          "media-query-store.ts",
-          "responsive-engine.ts",
-          "use-responsive-surface.ts",
-          "input-capability-context.ts",
-          "use-input-capability.ts",
-          "responsive-overlay.tsx",
-          "responsive-popover.tsx",
-          "selection-commit.tsx",
-          "selection-commit-core.ts",
-          "responsive-picker-frame.tsx",
-          "responsive-filters-context.ts",
-          "popover.tsx",
-          "drawer.tsx",
-          "sheet.tsx",
-        ],
-        forbiddenBasenames: [
-          "responsive-filters.tsx",
-          "responsive-filters-root.tsx",
-          "responsive-action-sheet.tsx",
-          "responsive-command.tsx",
-          "use-async-facet-items.ts",
-          "use-virtual-facet-list.ts",
-        ],
+        requiredBasenames: deriveRequiredBasenames(
+          ["responsive-faceted-filter"],
+          itemsByName,
+        ),
+        forbiddenBasenames: deriveForbiddenBasenames(
+          ["responsive-faceted-filter"],
+          itemsByName,
+        ),
         forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
       })
     }
@@ -1261,21 +1227,14 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
-        requiredBasenames: [
-          "hybrid-tooltip.tsx",
-          "tooltip.tsx",
-          "popover.tsx",
-          "use-input-capability.ts",
-          "media-query-store.ts",
-          "input-capability-context.ts",
-        ],
-        forbiddenBasenames: [
-          "drawer.tsx",
-          "sheet.tsx",
-          "responsive-engine.ts",
-          "use-responsive-surface.ts",
-          "responsive-overlay.tsx",
-        ],
+        requiredBasenames: deriveRequiredBasenames(
+          ["hybrid-tooltip"],
+          itemsByName,
+        ),
+        forbiddenBasenames: deriveForbiddenBasenames(
+          ["hybrid-tooltip"],
+          itemsByName,
+        ),
       })
     }
 
@@ -1286,15 +1245,14 @@ export function buildIsolatedCapabilityFixtures({
         itemKind: "ui",
         style: "base-nova",
         aliasMode: "standard",
-        requiredBasenames: [
-          "responsive-alert-dialog.tsx",
-          "responsive-overlay.tsx",
-          "input-capability-context.ts",
-          "alert-dialog.tsx",
-          "drawer.tsx",
-          "sheet.tsx",
-        ],
-        forbiddenBasenames: ["use-input-capability.ts"],
+        requiredBasenames: deriveRequiredBasenames(
+          ["responsive-alert-dialog"],
+          itemsByName,
+        ),
+        forbiddenBasenames: deriveForbiddenBasenames(
+          ["responsive-alert-dialog"],
+          itemsByName,
+        ),
         forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
         installHostIconLibraryForTypecheck: true,
         forbidIconImportsInBasenames: [...authoredBasenames],
@@ -1305,6 +1263,11 @@ export function buildIsolatedCapabilityFixtures({
       if (!targetHookSet.has(spec.itemName)) {
         continue
       }
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        [spec.itemName],
+        itemsByName,
+        { includeUtilsWhenZeroDep: true },
+      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `${spec.itemName}-${aliasMode}`,
@@ -1314,10 +1277,7 @@ export function buildIsolatedCapabilityFixtures({
           aliasMode,
           includeBaseShadcnDeps: false,
           requiredBasenames: spec.files,
-          forbiddenBasenames: [
-            ...ZERO_DEP_BAR_HOOK_COMMON_FORBIDDEN_BASENAMES,
-            ...spec.peerFiles,
-          ],
+          forbiddenBasenames,
           forbidPackageJsonDeps: ZERO_DEP_HOOK_FORBIDDEN_PACKAGES,
           forbidIconImportsInBasenames: spec.files,
         })
@@ -1325,6 +1285,11 @@ export function buildIsolatedCapabilityFixtures({
     }
 
     if (targetOverlaySet.has("navbar")) {
+      const requiredBasenames = deriveRequiredBasenames(["navbar"], itemsByName)
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["navbar"],
+        itemsByName,
+      )
       for (const aliasMode of ["standard", "tilde"]) {
         fixtures.push({
           name: `navbar-${aliasMode}`,
@@ -1332,14 +1297,41 @@ export function buildIsolatedCapabilityFixtures({
           itemKind: "ui",
           style: "base-nova",
           aliasMode,
-          requiredBasenames: NAVBAR_REQUIRED_BASENAMES,
-          forbiddenBasenames: NAVBAR_FORBIDDEN_BASENAMES,
+          requiredBasenames,
+          forbiddenBasenames,
           forbidPackageJsonDeps: [
             ...ICON_LIBRARY_PACKAGES,
             ...THIRD_PARTY_FORBIDDEN_PACKAGES,
           ],
-          forbidIconImportsInBasenames: NAVBAR_REQUIRED_BASENAMES,
+          forbidIconImportsInBasenames: requiredBasenames,
           smokeSourceFactory: buildNavbarSmokeSource,
+        })
+      }
+    }
+
+    if (targetOverlaySet.has("scroll-progress")) {
+      const requiredBasenames = deriveRequiredBasenames(
+        ["scroll-progress"],
+        itemsByName,
+      )
+      const forbiddenBasenames = deriveForbiddenBasenames(
+        ["scroll-progress"],
+        itemsByName,
+      )
+      for (const aliasMode of ["standard", "tilde"]) {
+        fixtures.push({
+          name: `scroll-progress-${aliasMode}`,
+          itemName: "scroll-progress",
+          itemKind: "ui",
+          style: "base-nova",
+          aliasMode,
+          requiredBasenames,
+          forbiddenBasenames,
+          forbidPackageJsonDeps: [
+            ...ICON_LIBRARY_PACKAGES,
+            ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+          ],
+          forbidIconImportsInBasenames: requiredBasenames,
         })
       }
     }
@@ -1367,7 +1359,7 @@ export function buildIsolatedCapabilityFixtures({
       ]) {
         fixtures.push({
           ...variant,
-          ...NAVBAR_COMBINED_FIXTURE_BASE,
+          ...navbarCombinedBase,
         })
       }
     }
@@ -1390,7 +1382,7 @@ export function buildIsolatedCapabilityFixtures({
     ]) {
       fixtures.push({
         ...variant,
-        ...NAVBAR_COMBINED_FIXTURE_BASE,
+        ...navbarCombinedBase,
       })
     }
   }
@@ -1424,7 +1416,7 @@ async function runCliVerification({ mode, tier }) {
     )
     await runCommandOrThrow(
       "node",
-      ["scripts/build-registry.mjs", "--output", builtDir],
+      ["scripts/build-registry.mjs", "--no-sync", "--output", builtDir],
       {
         cwd: rootDir,
         env: {
@@ -1507,6 +1499,7 @@ async function runCliVerification({ mode, tier }) {
       targets,
       mode,
       authoredBasenames: [...authoredBasenames],
+      registryObj,
     })
 
     for (const fixture of isolationFixtures) {

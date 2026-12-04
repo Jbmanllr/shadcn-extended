@@ -31,6 +31,8 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/tooltip",
   "@base-ui/react/use-render",
   "axe-core",
+  "class-variance-authority",
+  "cn",
   "date-fns/addDays",
   "date-fns/addMonths",
   "date-fns/format",
@@ -39,6 +41,7 @@ const BROWSER_OPTIMIZE_DEPS = [
   "date-fns/startOfMonth",
   "date-fns/subDays",
   "date-fns/subMonths",
+  "lucide-react",
   "react-day-picker",
   "react-day-picker/locale",
 ]

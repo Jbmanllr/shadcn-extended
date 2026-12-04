@@ -1,6 +1,20 @@
-import type ts from "typescript"
 import type { ManifestEntry } from "./build-registry.mjs"
 import type { RegistryItemLike } from "./lib/capability-isolation.mjs"
+
+export {
+  ADR_0012_BAR_INDICATOR_FILES,
+  isOverlayShellTagName,
+  validateActionSheetRowClassSync,
+  validateBarAndIndicatorCssInvariants,
+  validateNoAsNever,
+  validateNoBaseUiDataSelectedVariant,
+  validateNoDirectMatchMedia,
+  validateNoOverlayShellDataSlotOverride,
+  validateNoStaticJsxInspection,
+  validateOverflowYAutoHorizontalClearance,
+  validateSingleInsetPaddingOwner,
+  validateVerticalSeparatorAlignment,
+} from "./lib/css-invariants.mjs"
 
 export declare function validateManifestItemMetadata(
   item: Record<string, unknown>,
@@ -38,36 +52,4 @@ export declare function validateManifestDependencySync(
     readonly rootDir?: string | undefined
     readonly stockUiNames?: ReadonlySet<string> | undefined
   },
-): string[]
-
-export declare function validateNoBaseUiDataSelectedVariant(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateNoOverlayShellDataSlotOverride(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateVerticalSeparatorAlignment(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare function validateOverflowYAutoHorizontalClearance(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
-): string[]
-
-export declare const ADR_0012_BAR_INDICATOR_FILES: ReadonlySet<string>
-
-export declare function validateBarAndIndicatorCssInvariants(
-  source: string,
-  relPath: string,
-  parsedSourceFile?: ts.SourceFile,
 ): string[]

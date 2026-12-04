@@ -1,7 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import ts from "typescript"
 
 import {
   assembleRegistryObject,
@@ -9,6 +8,20 @@ import {
   serializeRegistry,
 } from "./build-registry.mjs"
 import { validateCapabilityIsolation } from "./lib/capability-isolation.mjs"
+import {
+  ADR_0012_BAR_INDICATOR_FILES,
+  isOverlayShellTagName,
+  validateActionSheetRowClassSync,
+  validateBarAndIndicatorCssInvariants,
+  validateNoAsNever,
+  validateNoBaseUiDataSelectedVariant,
+  validateNoDirectMatchMedia,
+  validateNoOverlayShellDataSlotOverride,
+  validateNoStaticJsxInspection,
+  validateOverflowYAutoHorizontalClearance,
+  validateSingleInsetPaddingOwner,
+  validateVerticalSeparatorAlignment,
+} from "./lib/css-invariants.mjs"
 import {
   ALLOWED_REACT_PACKAGES,
   BARREL_FILENAMES,
@@ -22,13 +35,31 @@ import {
   ROOT_DIR,
   ROOT_REGISTRY_PATH,
   SOURCE_EXTENSIONS_RE,
+  toPosixPath,
+  VALID_SHADCN_TARGET_ALIASES,
   walkFiles,
 } from "./lib/registry-scan.mjs"
+
+export {
+  ADR_0012_BAR_INDICATOR_FILES,
+  isOverlayShellTagName,
+  validateActionSheetRowClassSync,
+  validateBarAndIndicatorCssInvariants,
+  validateNoAsNever,
+  validateNoBaseUiDataSelectedVariant,
+  validateNoDirectMatchMedia,
+  validateNoOverlayShellDataSlotOverride,
+  validateNoStaticJsxInspection,
+  validateOverflowYAutoHorizontalClearance,
+  validateSingleInsetPaddingOwner,
+  validateVerticalSeparatorAlignment,
+}
 
 const rootDir = ROOT_DIR
 const registryBaseDir = REGISTRY_BASE_DIR
 const devDir = path.join(rootDir, "dev")
 const stockUiDir = path.join(rootDir, "src", "components", "ui")
+const stockHooksDir = path.join(rootDir, "src", "hooks")
 const rootRegistryPath = ROOT_REGISTRY_PATH
 const packageJsonPath = path.join(rootDir, "package.json")
 
@@ -38,508 +69,29 @@ const FORBIDDEN_REGISTRY_DEPENDENCIES = new Set(["command"])
 
 const IMPLICIT_PEER_PACKAGES = new Set(ALLOWED_REACT_PACKAGES)
 
-const OVERLAY_SHELL_TAG_NAMES = new Set([
-  "DrawerContent",
-  "SheetContent",
-  "DialogContent",
-  "AlertDialogContent",
-  "PopoverContent",
-  "HoverCardContent",
-  "DropdownMenuContent",
-  "ContextMenuContent",
-  "MenubarContent",
-  "NavigationMenuContent",
-  "ResponsiveDrawerContentShell",
-  "ResponsiveSheetContentShell",
-  "ResponsiveNonModalSheetContent",
-  "ResponsivePopoverContent",
-  "ResponsiveDialogContent",
-  "ResponsiveAlertDialogContent",
-  "ResponsiveSheetContent",
+const VALID_MANIFEST_ITEM_TYPES = new Set([
+  "registry:lib",
+  "registry:hook",
+  "registry:ui",
+  "registry:component",
 ])
 
-const ADR_0012_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
-const INTERNAL_SPLIT_UI_MODULE_RE = /-(?:core|parts|root|items)$/
+const VALID_MANIFEST_TIERS = new Set([1, 2, 3])
 
-const BASE_UI_DATA_SELECTED_VARIANT_RE =
-  /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
+const SHARED_INTERNAL_UI_ALLOWLIST = new Set([
+  "responsive-menu-parts",
+  "faceted-filter-core",
+])
 
-const FIXED_HEIGHT_CLASS_RE =
-  /(?:^|[\s:])h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=$|\s)/
-
-const VERTICAL_SEPARATOR_CENTER_RE =
-  /(?:^|\s)(?:data-vertical:self-center|(?:data-vertical:)?my-auto)(?=$|\s)/
-
-const OVERFLOW_Y_AUTO_CLASS_RE = /(?:^|[\s:])overflow-y-auto(?=$|\s)/
-
-const NON_ZERO_SPACE_VALUE =
-  "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
-
-const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
-  `(?:^|\\s)(?:px|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_LEFT_RE = new RegExp(
-  `(?:^|\\s)pl-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_RIGHT_RE = new RegExp(
-  `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-
-const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
+const INTERNAL_SPLIT_UI_MODULE_RE =
+  /-(?:core|parts|content|controls|root|items)$/
 
 function parseWithParents(source, relPosix) {
   return parseSourceFile(source, relPosix, true)
 }
 
-function getLineNumber(sourceFile, node) {
-  return (
-    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
-  )
-}
-
-function collectStringChunks(root) {
-  const chunks = []
-  function visit(node) {
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
-      chunks.push(node)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(root)
-  return chunks
-}
-
-function unwrapParens(node) {
-  let current = node
-  while (current && ts.isParenthesizedExpression(current)) {
-    current = current.expression
-  }
-  return current
-}
-
-function extractStaticTemplateText(expr) {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return expr.text
-  }
-  if (ts.isTemplateExpression(expr)) {
-    return [
-      expr.head.text,
-      ...expr.templateSpans.map((span) => span.literal.text),
-    ].join(" ")
-  }
-  return null
-}
-
-function collectClassBranches(rawExpr) {
-  const expr = unwrapParens(rawExpr)
-  if (!expr) {
-    return []
-  }
-
-  const staticText = extractStaticTemplateText(expr)
-  if (staticText !== null) {
-    return [staticText]
-  }
-
-  if (ts.isConditionalExpression(expr)) {
-    return [
-      ...collectClassBranches(expr.whenTrue),
-      ...collectClassBranches(expr.whenFalse),
-    ]
-  }
-
-  if (ts.isBinaryExpression(expr)) {
-    const op = expr.operatorToken.kind
-    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
-      return collectClassBranches(expr.right)
-    }
-    if (
-      op === ts.SyntaxKind.BarBarToken ||
-      op === ts.SyntaxKind.QuestionQuestionToken
-    ) {
-      return [
-        ...collectClassBranches(expr.left),
-        ...collectClassBranches(expr.right),
-      ]
-    }
-    return []
-  }
-
-  if (ts.isCallExpression(expr)) {
-    const unconditional = []
-    const conditionalGroups = []
-    for (const arg of expr.arguments) {
-      const branches = collectClassBranches(arg)
-      if (branches.length === 1) {
-        unconditional.push(branches[0])
-      } else if (branches.length > 1) {
-        conditionalGroups.push(branches)
-      }
-    }
-    const base = unconditional.join(" ")
-    if (conditionalGroups.length === 0) {
-      return base.length > 0 ? [base] : []
-    }
-    const combined = []
-    for (const group of conditionalGroups) {
-      for (const branch of group) {
-        combined.push(base.length > 0 ? `${base} ${branch}` : branch)
-      }
-    }
-    return combined
-  }
-
-  return []
-}
-
-function hasHorizontalPadding(classText) {
-  if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
-    return true
-  }
-  return PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)
-}
-
-function hasOverflowCommentNearLine(lines, oneBasedLine) {
-  const idx = oneBasedLine - 1
-  if (idx < 0 || idx >= lines.length) {
-    return false
-  }
-  if (OVERFLOW_Y_AUTO_COMMENT_RE.test(lines[idx])) {
-    return true
-  }
-  for (let i = idx - 1; i >= 0; i -= 1) {
-    const trimmed = lines[i].trim()
-    if (OVERFLOW_Y_AUTO_COMMENT_RE.test(trimmed)) {
-      return true
-    }
-    if (
-      !trimmed.startsWith("//") &&
-      !trimmed.startsWith("/*") &&
-      !trimmed.startsWith("*")
-    ) {
-      break
-    }
-  }
-  return false
-}
-
-function hasDocumentedOverflowReason(node, sourceFile, lines) {
-  const candidateLines = new Set([getLineNumber(sourceFile, node)])
-  let current = node.parent
-  while (current) {
-    if (
-      ts.isJsxAttribute(current) ||
-      ts.isJsxOpeningElement(current) ||
-      ts.isJsxSelfClosingElement(current) ||
-      ts.isVariableStatement(current) ||
-      ts.isPropertyAssignment(current)
-    ) {
-      candidateLines.add(getLineNumber(sourceFile, current))
-      if (ts.isVariableStatement(current)) {
-        break
-      }
-    }
-    current = current.parent
-  }
-
-  for (const line of candidateLines) {
-    if (hasOverflowCommentNearLine(lines, line)) {
-      return true
-    }
-  }
-  return false
-}
-
-function getEffectiveClassTextForChunk(chunk) {
-  let expr = chunk
-  if (
-    (ts.isTemplateHead(chunk) ||
-      ts.isTemplateMiddle(chunk) ||
-      ts.isTemplateTail(chunk)) &&
-    chunk.parent
-  ) {
-    expr = ts.isTemplateSpan(chunk.parent) ? chunk.parent.parent : chunk.parent
-  }
-
-  const baseText = extractStaticTemplateText(expr) ?? chunk.text
-
-  let argNode = expr
-  while (argNode.parent && ts.isParenthesizedExpression(argNode.parent)) {
-    argNode = argNode.parent
-  }
-
-  if (
-    argNode.parent &&
-    ts.isCallExpression(argNode.parent) &&
-    ts.isIdentifier(argNode.parent.expression) &&
-    argNode.parent.expression.text === "cn"
-  ) {
-    const parts = [baseText]
-    for (const sibling of argNode.parent.arguments) {
-      if (sibling === argNode) {
-        continue
-      }
-      const staticSibling = extractStaticTemplateText(unwrapParens(sibling))
-      if (staticSibling !== null) {
-        parts.push(staticSibling)
-      }
-    }
-    return parts.join(" ")
-  }
-
-  return baseText
-}
-
-export function validateNoBaseUiDataSelectedVariant(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (
-    (!relPosix.startsWith("registry/base/ui/") &&
-      !relPosix.startsWith("registry/base/lib/")) ||
-    // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
-    path.posix.basename(relPosix) === "date-picker-base.tsx"
-  ) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  for (const chunk of collectStringChunks(sourceFile)) {
-    BASE_UI_DATA_SELECTED_VARIANT_RE.lastIndex = 0
-    let match
-    while (
-      (match = BASE_UI_DATA_SELECTED_VARIANT_RE.exec(chunk.text)) !== null
-    ) {
-      const variant = match[1]
-      const line = getLineNumber(sourceFile, chunk)
-      errors.push(
-        `[no-base-ui-data-selected-variant] Forbidden Tailwind variant "${variant}:" in ${relPosix}:${line} — shadcn/tailwind.css only matches [data-selected="true"], whereas @base-ui/react emits empty data-selected="". Use aria-selected: or data-[selected]: instead.`,
-      )
-    }
-  }
-
-  return errors
-}
-
-export function validateNoOverlayShellDataSlotOverride(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tagName = node.tagName.getText(sourceFile)
-      if (OVERLAY_SHELL_TAG_NAMES.has(tagName)) {
-        for (const attr of node.attributes.properties) {
-          if (
-            ts.isJsxAttribute(attr) &&
-            attr.name.getText(sourceFile) === "data-slot"
-          ) {
-            const line = getLineNumber(sourceFile, attr)
-            errors.push(
-              `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
-            )
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
-export function validateVerticalSeparatorAlignment(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  function visit(node) {
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
-      const tagName = node.tagName.getText(sourceFile)
-      if (tagName === "Separator") {
-        let orientationAttr = null
-        let classNameAttr = null
-        for (const attr of node.attributes.properties) {
-          if (!ts.isJsxAttribute(attr)) {
-            continue
-          }
-          const attrName = attr.name.getText(sourceFile)
-          if (attrName === "orientation") {
-            orientationAttr = attr
-          } else if (attrName === "className") {
-            classNameAttr = attr
-          }
-        }
-
-        if (orientationAttr && classNameAttr && classNameAttr.initializer) {
-          let isStaticallyHorizontal = false
-          if (orientationAttr.initializer) {
-            if (
-              ts.isStringLiteral(orientationAttr.initializer) &&
-              orientationAttr.initializer.text === "horizontal"
-            ) {
-              isStaticallyHorizontal = true
-            } else if (
-              ts.isJsxExpression(orientationAttr.initializer) &&
-              orientationAttr.initializer.expression
-            ) {
-              const staticOrientation = extractStaticTemplateText(
-                unwrapParens(orientationAttr.initializer.expression),
-              )
-              if (staticOrientation === "horizontal") {
-                isStaticallyHorizontal = true
-              }
-            }
-          }
-
-          if (!isStaticallyHorizontal) {
-            let branches = []
-            if (ts.isStringLiteral(classNameAttr.initializer)) {
-              branches = [classNameAttr.initializer.text]
-            } else if (
-              ts.isJsxExpression(classNameAttr.initializer) &&
-              classNameAttr.initializer.expression
-            ) {
-              branches = collectClassBranches(
-                classNameAttr.initializer.expression,
-              )
-            }
-
-            const hasUnalignedFixedHeight = branches.some(
-              (branch) =>
-                FIXED_HEIGHT_CLASS_RE.test(branch) &&
-                !VERTICAL_SEPARATOR_CENTER_RE.test(branch),
-            )
-
-            if (hasUnalignedFixedHeight) {
-              const line = getLineNumber(sourceFile, node)
-              errors.push(
-                `[vertical-separator-alignment] Vertical <Separator> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
-              )
-            }
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
-  return errors
-}
-
-export function validateOverflowYAutoHorizontalClearance(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!relPosix.startsWith("registry/base/ui/")) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const lines = source.split(/\r?\n/)
-  const errors = []
-
-  for (const chunk of collectStringChunks(sourceFile)) {
-    if (!OVERFLOW_Y_AUTO_CLASS_RE.test(chunk.text)) {
-      continue
-    }
-
-    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
-    if (hasHorizontalPadding(effectiveClassText)) {
-      continue
-    }
-
-    if (hasDocumentedOverflowReason(chunk, sourceFile, lines)) {
-      continue
-    }
-
-    const line = getLineNumber(sourceFile, chunk)
-    errors.push(
-      `[overflow-y-auto-horizontal-clearance] "overflow-y-auto" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
-    )
-  }
-
-  return errors
-}
-
-export const ADR_0012_BAR_INDICATOR_FILES = new Set([
-  "registry/base/ui/navigation/navbar.tsx",
-  "registry/base/ui/navigation/navbar-core.tsx",
-  "registry/base/ui/navigation/navbar-content.tsx",
-  "registry/base/ui/navigation/navbar-parts.tsx",
-  "registry/base/lib/navigation/bar-axis-engine.ts",
-  "registry/base/lib/navigation/bar-backdrop.ts",
-  "registry/base/lib/navigation/bar-hiding.ts",
-  "registry/base/lib/navigation/bar-scroll-padding.ts",
-  "registry/base/lib/navigation/navbar-handle.ts",
-  "registry/base/lib/navigation/nav-indicator-engine.ts",
-])
-
-export function validateBarAndIndicatorCssInvariants(
-  source,
-  relPath,
-  parsedSourceFile,
-) {
-  const relPosix = toPosixPath(relPath)
-  if (!ADR_0012_BAR_INDICATOR_FILES.has(relPosix)) {
-    return []
-  }
-
-  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
-  const errors = []
-
-  for (const chunk of collectStringChunks(sourceFile)) {
-    ADR_0012_FORBIDDEN_CSS_RE.lastIndex = 0
-    let match
-    while ((match = ADR_0012_FORBIDDEN_CSS_RE.exec(chunk.text)) !== null) {
-      const token = match[0]
-      const line = getLineNumber(sourceFile, chunk)
-      errors.push(
-        `[adr-0012-bar-css] Forbidden CSS token "${token}" in ${relPosix}:${line} — ADR-0012 requires explicit transition property lists (never transition-all) and true pixel width/height geometry (never scaleX/scaleY).`,
-      )
-    }
-  }
-
-  return errors
-}
-
 function isForbiddenSpecifier(specifier) {
   return FORBIDDEN_PACKAGES.some((pkg) => isPackageMatch(specifier, pkg))
-}
-
-function toPosixPath(filePath) {
-  return filePath.split(path.sep).join("/")
 }
 
 function stripTsExtension(specifier) {
@@ -658,6 +210,25 @@ const FORBIDDEN_CSS_VARS_KEYS = new Set(["light", "dark", ":root", ".dark"])
 export function validateManifestItemMetadata(item, relManifest) {
   const errors = []
 
+  const manifestFileName = path.posix.basename(toPosixPath(relManifest))
+  if (manifestFileName.endsWith(".manifest.json")) {
+    const expectedName = manifestFileName.slice(0, -".manifest.json".length)
+    if (item.name !== expectedName) {
+      errors.push(
+        `Manifest "${item.name}" name does not match manifest filename "${expectedName}": ${relManifest}`,
+      )
+    }
+  }
+
+  if (
+    typeof item.type !== "string" ||
+    !VALID_MANIFEST_ITEM_TYPES.has(item.type)
+  ) {
+    errors.push(
+      `Manifest "${item.name}" has invalid "type" (${JSON.stringify(item.type)}; expected one of ${[...VALID_MANIFEST_ITEM_TYPES].join(", ")}): ${relManifest}`,
+    )
+  }
+
   if (typeof item.title !== "string" || item.title.trim().length === 0) {
     errors.push(
       `Manifest "${item.name}" missing non-empty "title": ${relManifest}`,
@@ -700,10 +271,10 @@ export function validateManifestItemMetadata(item, relManifest) {
     item.meta === null ||
     Array.isArray(item.meta) ||
     item.meta.base !== "base" ||
-    typeof item.meta.tier !== "number"
+    !VALID_MANIFEST_TIERS.has(item.meta.tier)
   ) {
     errors.push(
-      `Manifest "${item.name}" missing valid "meta" ({ base: "base", tier: number }): ${relManifest}`,
+      `Manifest "${item.name}" missing valid "meta" ({ base: "base", tier: 1 | 2 | 3 }): ${relManifest}`,
     )
   }
 
@@ -763,6 +334,7 @@ export function validateManifestFilesCoverage(
   for (const { fullPath } of manifestEntries) {
     const relManifest = toPosixPath(path.relative(scanRootDir, fullPath))
     const item = JSON.parse(fs.readFileSync(fullPath, "utf8"))
+    let hasExampleFile = false
     for (const file of item.files ?? []) {
       if (typeof file.path !== "string") {
         continue
@@ -771,6 +343,15 @@ export function validateManifestFilesCoverage(
       claimedSourcePaths.add(absTarget)
 
       const filePosix = toPosixPath(file.path)
+      if (typeof file.target === "string") {
+        const aliasMatch = /^@([^/]+)\//.exec(file.target)
+        if (aliasMatch && !VALID_SHADCN_TARGET_ALIASES.has(aliasMatch[1])) {
+          errors.push(
+            `Manifest ${relManifest} file "${filePosix}" declares unknown shadcn target alias "@${aliasMatch[1]}/" (valid: ${[...VALID_SHADCN_TARGET_ALIASES].map((alias) => `@${alias}/`).join(", ")})`,
+          )
+        }
+      }
+
       const uiMatch = /^registry\/base\/ui\/.+\/([^/]+)$/.exec(filePosix)
       if (uiMatch) {
         const expectedTarget = `@ui/${uiMatch[1]}`
@@ -790,6 +371,35 @@ export function validateManifestFilesCoverage(
           )
         }
       }
+
+      const hookMatch = /^registry\/base\/hooks\/.+\/([^/]+)$/.exec(filePosix)
+      if (hookMatch) {
+        const expectedTarget = `@hooks/${hookMatch[1]}`
+        if (file.target !== expectedTarget) {
+          errors.push(
+            `Manifest ${relManifest} nested hook file "${filePosix}" must declare target "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+          )
+        }
+      }
+
+      if (filePosix.startsWith("registry/base/examples/")) {
+        hasExampleFile = true
+        const expectedTarget = `@components/${path.posix.basename(filePosix)}`
+        if (file.target !== undefined && file.target !== expectedTarget) {
+          errors.push(
+            `Manifest ${relManifest} example file "${filePosix}" must omit target or declare "${expectedTarget}" (got ${JSON.stringify(file.target)})`,
+          )
+        }
+      }
+    }
+
+    if (
+      hasExampleFile &&
+      (!Array.isArray(item.categories) || !item.categories.includes("demo"))
+    ) {
+      errors.push(
+        `Manifest ${relManifest} owns example file(s) and must include "demo" in categories`,
+      )
     }
   }
 
@@ -820,6 +430,74 @@ export function validateManifestFilesCoverage(
   return errors
 }
 
+function collectNonEntryUiAliases(items) {
+  const nonEntryUiAliases = new Map()
+  for (const item of items) {
+    if (typeof item?.name !== "string") {
+      continue
+    }
+    for (const file of item.files ?? []) {
+      if (typeof file?.path !== "string") {
+        continue
+      }
+      const filePosix = toPosixPath(file.path)
+      if (
+        filePosix.startsWith("registry/base/ui/") ||
+        file.type === "registry:ui"
+      ) {
+        const baseName = stripTsExtension(path.posix.basename(filePosix))
+        if (baseName !== item.name && baseName !== "responsive-provider") {
+          nonEntryUiAliases.set(`@/components/ui/${baseName}`, {
+            owner: item.name,
+            baseName,
+          })
+        }
+      }
+    }
+  }
+  return nonEntryUiAliases
+}
+
+function detectInternalDependencyCycles(internalDepsGraph) {
+  const errors = []
+  const state = new Map()
+  const stack = []
+  const reportedCycles = new Set()
+
+  function dfs(node) {
+    state.set(node, 1)
+    stack.push(node)
+
+    for (const dep of internalDepsGraph.get(node) ?? []) {
+      const depState = state.get(dep) ?? 0
+      if (depState === 1) {
+        const startIdx = stack.indexOf(dep)
+        const cycleNodes = [...stack.slice(startIdx), dep]
+        const cycleKey = [...cycleNodes.slice(0, -1)].sort().join("->")
+        if (!reportedCycles.has(cycleKey)) {
+          reportedCycles.add(cycleKey)
+          errors.push(
+            `Cycle detected in internal registryDependencies: ${cycleNodes.join(" -> ")}`,
+          )
+        }
+      } else if (depState === 0) {
+        dfs(dep)
+      }
+    }
+
+    stack.pop()
+    state.set(node, 2)
+  }
+
+  for (const node of internalDepsGraph.keys()) {
+    if ((state.get(node) ?? 0) === 0) {
+      dfs(node)
+    }
+  }
+
+  return errors
+}
+
 export function validateManifestDependencySync(
   items,
   { rootDir: scanRootDir = rootDir, stockUiNames = new Set() } = {},
@@ -827,6 +505,8 @@ export function validateManifestDependencySync(
   const errors = []
   const itemByName = new Map()
   const aliasToOwner = new Map()
+  const nonEntryUiAliases = collectNonEntryUiAliases(items)
+  const internalDepsGraph = new Map()
 
   for (const item of items) {
     if (typeof item?.name !== "string") {
@@ -883,6 +563,49 @@ export function validateManifestDependencySync(
       }
     }
 
+    internalDepsGraph.set(item.name, [...declaredInternalDeps])
+
+    if (item.type === "registry:lib") {
+      for (const internalDep of declaredInternalDeps) {
+        const depItem = itemByName.get(internalDep)
+        if (
+          depItem?.type === "registry:ui" ||
+          depItem?.type === "registry:hook" ||
+          depItem?.type === "registry:component"
+        ) {
+          errors.push(
+            `Layer violation: registry:lib manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+          )
+        }
+      }
+      for (const hostDep of declaredHostDeps) {
+        if (stockUiNames.has(hostDep)) {
+          errors.push(
+            `Layer violation: registry:lib manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
+          )
+        }
+      }
+    } else if (item.type === "registry:hook") {
+      for (const internalDep of declaredInternalDeps) {
+        const depItem = itemByName.get(internalDep)
+        if (
+          depItem?.type === "registry:ui" ||
+          depItem?.type === "registry:component"
+        ) {
+          errors.push(
+            `Layer violation: registry:hook manifest "${item.name}" must not declare ${depItem.type} dependency "${INTERNAL_GITHUB_PREFIX}${internalDep}"`,
+          )
+        }
+      }
+      for (const hostDep of declaredHostDeps) {
+        if (stockUiNames.has(hostDep)) {
+          errors.push(
+            `Layer violation: registry:hook manifest "${item.name}" must not declare stock host UI dependency "${hostDep}"`,
+          )
+        }
+      }
+    }
+
     const declaredNpmDeps = new Set(
       [...(item.dependencies ?? []), ...(item.devDependencies ?? [])].map(
         getNpmPackageName,
@@ -906,6 +629,8 @@ export function validateManifestDependencySync(
         content = fs.readFileSync(fullPath, "utf8")
       }
 
+      const filePosix = toPosixPath(file.path)
+      const isExampleFile = filePosix.startsWith("registry/base/examples/")
       const specifiers = extractImportSpecifiers(content, file.path)
       for (const spec of specifiers) {
         if (spec.startsWith("@/")) {
@@ -918,6 +643,17 @@ export function validateManifestDependencySync(
                 errors.push(
                   `Manifest "${item.name}" imports "${spec}" (owned by "${owner}") in ${file.path} without declaring "${INTERNAL_GITHUB_PREFIX}${owner}" in registryDependencies`,
                 )
+              }
+              const nonEntry = nonEntryUiAliases.get(normalized)
+              if (nonEntry) {
+                const isAllowedShared =
+                  !isExampleFile &&
+                  SHARED_INTERNAL_UI_ALLOWLIST.has(nonEntry.baseName)
+                if (!isAllowedShared) {
+                  errors.push(
+                    `Manifest "${item.name}" imports non-entry internal UI module "${spec}" (owned by "${owner}") in ${file.path} — import the public entry point "@/components/ui/${owner}" instead`,
+                  )
+                }
               }
             }
             continue
@@ -978,13 +714,19 @@ export function validateManifestDependencySync(
     }
 
     for (const hostDep of declaredHostDeps) {
-      if (stockUiNames.has(hostDep) && !importedHostDeps.has(hostDep)) {
+      if (!stockUiNames.has(hostDep)) {
+        errors.push(
+          `Manifest "${item.name}" declares unknown host registryDependency "${hostDep}" (not found in src/components/ui/)`,
+        )
+      } else if (!importedHostDeps.has(hostDep)) {
         errors.push(
           `Manifest "${item.name}" declares unused host registryDependency "${hostDep}"`,
         )
       }
     }
   }
+
+  errors.push(...detectInternalDependencyCycles(internalDepsGraph))
 
   return errors
 }
@@ -1017,6 +759,15 @@ function main() {
         if (SOURCE_EXTENSIONS_RE.test(entry.name)) {
           stockUiNames.add(stripTsExtension(entry.name))
         }
+      }
+    }
+  }
+  if (fs.existsSync(stockHooksDir)) {
+    for (const entry of fs.readdirSync(stockHooksDir, {
+      withFileTypes: true,
+    })) {
+      if (entry.isFile()) {
+        stockBasenames.add(entry.name)
       }
     }
   }
@@ -1089,18 +840,36 @@ function main() {
       errors.push(
         ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),
       )
+      errors.push(
+        ...validateNoStaticJsxInspection(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validateSingleInsetPaddingOwner(content, relPath, parsedSource),
+      )
+      errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
+      errors.push(...validateNoAsNever(content, relPath, parsedSource))
     }
   }
 
-  const devFiles = walkFiles(devDir)
-  for (const filePath of devFiles) {
-    const baseName = path.basename(filePath)
-    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
-      continue
-    }
-    const relPath = toPosixPath(path.relative(rootDir, filePath))
-    const content = fs.readFileSync(filePath, "utf8")
-    errors.push(...validateVerticalSeparatorAlignment(content, relPath))
+  const actionSheetCorePath = path.join(
+    registryBaseDir,
+    "ui",
+    "foundation",
+    "responsive-action-sheet-core.tsx",
+  )
+  const actionSheetPath = path.join(
+    registryBaseDir,
+    "ui",
+    "foundation",
+    "responsive-action-sheet.tsx",
+  )
+  if (fs.existsSync(actionSheetCorePath) && fs.existsSync(actionSheetPath)) {
+    errors.push(
+      ...validateActionSheetRowClassSync(
+        fs.readFileSync(actionSheetCorePath, "utf8"),
+        fs.readFileSync(actionSheetPath, "utf8"),
+      ),
+    )
   }
 
   const manifestEntries = discoverManifestPaths()
@@ -1178,6 +947,42 @@ function main() {
   const itemByName = new Map(
     assembledRegistry.items.map((item) => [item.name, item]),
   )
+  const nonEntryUiAliases = collectNonEntryUiAliases(assembledRegistry.items)
+
+  const devFiles = walkFiles(devDir)
+  for (const filePath of devFiles) {
+    const baseName = path.basename(filePath)
+    if (!SOURCE_EXTENSIONS_RE.test(baseName)) {
+      continue
+    }
+    const relPath = toPosixPath(path.relative(rootDir, filePath))
+    const content = fs.readFileSync(filePath, "utf8")
+    const parsedSource = parseWithParents(content, relPath)
+    for (const spec of extractImportSpecifiers(parsedSource)) {
+      const importError = validateImportSpecifier(spec, relPath)
+      if (importError !== null) {
+        errors.push(importError)
+      }
+      if (spec.startsWith("@/components/ui/")) {
+        const normalized = stripTsExtension(spec)
+        const nonEntry = nonEntryUiAliases.get(normalized)
+        if (nonEntry) {
+          errors.push(
+            `Layer violation: dev module ${relPath} must not import non-entry internal UI module "${spec}" (import "@/components/ui/${nonEntry.owner}" instead)`,
+          )
+        }
+      }
+    }
+    errors.push(
+      ...validateVerticalSeparatorAlignment(content, relPath, parsedSource),
+    )
+    errors.push(
+      ...validateNoOverlayShellDataSlotOverride(content, relPath, parsedSource),
+    )
+    errors.push(
+      ...validateNoBaseUiDataSelectedVariant(content, relPath, parsedSource),
+    )
+  }
   errors.push(
     ...validateManifestDependencySync(assembledRegistry.items, {
       rootDir,

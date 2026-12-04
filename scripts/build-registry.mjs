@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process"
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -148,45 +149,85 @@ export function cleanStaleRegistryOutputs(outputDir) {
   return removed
 }
 
-function parseArgs(argv) {
+export function parseBuildRegistryArgs(argv) {
   let syncOnly = false
+  let noSync = false
   let outputDir = path.join(ROOT_DIR, "public", "r")
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
     if (arg === "--sync-only") {
       syncOnly = true
+    } else if (arg === "--no-sync") {
+      noSync = true
     } else if (arg === "--output" && argv[i + 1]) {
       outputDir = path.resolve(ROOT_DIR, argv[i + 1])
       i += 1
     }
   }
 
-  return { syncOnly, outputDir }
+  return { syncOnly, noSync, outputDir }
+}
+
+export function runRegistryBuild({
+  serialized,
+  outputDir,
+  noSync = false,
+  runCommand = (command, args, options) => spawnSync(command, args, options),
+}) {
+  cleanStaleRegistryOutputs(outputDir)
+
+  let tempRegistryDir = null
+  let registryInputPath = "./registry.json"
+  try {
+    if (noSync) {
+      tempRegistryDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "shadcn-extended-registry-input-"),
+      )
+      registryInputPath = path.join(tempRegistryDir, "registry.json")
+      fs.writeFileSync(registryInputPath, serialized, "utf8")
+    }
+
+    const result = runCommand(
+      "pnpm",
+      ["exec", "shadcn", "build", registryInputPath, "--output", outputDir],
+      {
+        cwd: ROOT_DIR,
+        stdio: "inherit",
+      },
+    )
+    if (result.error) {
+      throw result.error
+    }
+    return result.status ?? 1
+  } finally {
+    if (tempRegistryDir !== null) {
+      fs.rmSync(tempRegistryDir, { recursive: true, force: true })
+    }
+  }
 }
 
 function main() {
-  const { syncOnly, outputDir } = parseArgs(process.argv.slice(2))
-  const registryObj = assembleRegistryObject()
-  const serialized = serializeRegistry(registryObj)
-  fs.writeFileSync(ROOT_REGISTRY_PATH, serialized, "utf8")
-
-  if (syncOnly) {
-    return
+  const { syncOnly, noSync, outputDir } = parseBuildRegistryArgs(
+    process.argv.slice(2),
+  )
+  if (syncOnly && noSync) {
+    throw new Error("Cannot combine --sync-only and --no-sync")
   }
 
-  cleanStaleRegistryOutputs(outputDir)
-  const result = spawnSync(
-    "pnpm",
-    ["exec", "shadcn", "build", "./registry.json", "--output", outputDir],
-    {
-      cwd: ROOT_DIR,
-      stdio: "inherit",
-    },
-  )
+  const registryObj = assembleRegistryObject()
+  const serialized = serializeRegistry(registryObj)
 
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1)
+  if (!noSync) {
+    fs.writeFileSync(ROOT_REGISTRY_PATH, serialized, "utf8")
+    if (syncOnly) {
+      return
+    }
+  }
+
+  const exitStatus = runRegistryBuild({ serialized, outputDir, noSync })
+  if (exitStatus !== 0) {
+    process.exit(exitStatus)
   }
 
   const depPrefix = process.env.REGISTRY_DEP_PREFIX?.trim()

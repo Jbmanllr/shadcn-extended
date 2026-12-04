@@ -21,12 +21,12 @@ import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 import {
   createOverlayChangeEventDetails,
-  isDevEnvironment,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { Separator } from "@/components/ui/separator"
+import { isDevEnvironment } from "@/lib/responsive-engine"
 import {
   subscribeNoop,
   ACTION_SHEET_ROW_BASE_CLASS,

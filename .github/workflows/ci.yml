@@ -96,7 +96,7 @@ jobs:
               registry_or_scripts="true"
             fi
 
-            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard)|tests/components/navigation/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|tests/components/navigation/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
               navigation_webkit="true"
             fi
           done <<< "$CHANGED_FILES"

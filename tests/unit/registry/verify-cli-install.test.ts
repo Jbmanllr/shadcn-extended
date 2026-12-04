@@ -1,5 +1,4 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import ts from "typescript"
 import { describe, expect, it } from "vitest"
@@ -7,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import * as NavbarPublicExports from "@/components/ui/navbar"
 import * as ResponsiveNavMenuPublicExports from "@/components/ui/responsive-navigation-menu"
 
+import { withTempDir } from "../../setup/registry-test-helpers"
 import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
 import {
   loadBuiltRegistryItemsMap,
@@ -127,11 +127,8 @@ describe("verify-cli-install helpers", () => {
     )
   })
 
-  it("loads built flat JSON artifacts with loopback URLs and throws on capability-isolation violations", () => {
-    const tmpDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-built-isolation-"),
-    )
-    try {
+  it("loads built flat JSON artifacts with loopback URLs, enforces strictRuleKeys by default, and throws on capability-isolation violations", () => {
+    withTempDir("shadcn-extended-built-isolation-", (tmpDir) => {
       fs.writeFileSync(
         path.join(tmpDir, "hybrid-tooltip.json"),
         JSON.stringify({
@@ -171,7 +168,13 @@ describe("verify-cli-install helpers", () => {
 
       const builtMap = loadBuiltRegistryItemsMap(tmpDir)
       expect(validateCapabilityIsolation(builtMap)).toEqual([])
-      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).not.toThrow()
+      // Default strictRuleKeys: true fails when expected catalog items are missing from builtDir.
+      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(
+        /unknown registry item/i,
+      )
+      expect(() =>
+        verifyBuiltCapabilityIsolation(tmpDir, { strictRuleKeys: false }),
+      ).not.toThrow()
 
       // Poison hybrid-tooltip with forbidden drawer dependency
       fs.writeFileSync(
@@ -185,10 +188,10 @@ describe("verify-cli-install helpers", () => {
         "utf8",
       )
 
-      expect(() => verifyBuiltCapabilityIsolation(tmpDir)).toThrow(/drawer/i)
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true })
-    }
+      expect(() =>
+        verifyBuiltCapabilityIsolation(tmpDir, { strictRuleKeys: false }),
+      ).toThrow(/drawer/i)
+    })
   })
 
   it("builds standard @/ and custom ~/ fixture configs without leaking @/ into ~/ tsconfig", () => {
@@ -213,10 +216,7 @@ describe("verify-cli-install helpers", () => {
   })
 
   it("detects unrewritten @/ imports in custom-alias fixtures", () => {
-    const tmpDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-alias-scan-"),
-    )
-    try {
+    withTempDir("shadcn-extended-alias-scan-", (tmpDir) => {
       const srcDir = path.join(tmpDir, "src")
       fs.mkdirSync(srcDir, { recursive: true })
       fs.writeFileSync(
@@ -234,42 +234,35 @@ describe("verify-cli-install helpers", () => {
       expect(violations).toEqual([
         { file: "bad.tsx", specifier: "@/components/ui/drawer" },
       ])
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("serves built flat registry JSON on an ephemeral 127.0.0.1 loopback server and returns 404 for unknown paths", async () => {
-    const tmpDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-loopback-"),
-    )
-    const server = await startLoopbackRegistryServer(tmpDir)
-    try {
-      expect(server.urlPrefix).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r$/)
+    await withTempDir("shadcn-extended-loopback-", async (tmpDir) => {
+      const server = await startLoopbackRegistryServer(tmpDir)
+      try {
+        expect(server.urlPrefix).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/r$/)
 
-      fs.writeFileSync(
-        path.join(tmpDir, "sample.json"),
-        JSON.stringify({ name: "sample", ok: true }),
-        "utf8",
-      )
+        fs.writeFileSync(
+          path.join(tmpDir, "sample.json"),
+          JSON.stringify({ name: "sample", ok: true }),
+          "utf8",
+        )
 
-      const okRes = await fetch(`${server.urlPrefix}/sample.json`)
-      expect(okRes.status).toBe(200)
-      expect(await okRes.json()).toEqual({ name: "sample", ok: true })
+        const okRes = await fetch(`${server.urlPrefix}/sample.json`)
+        expect(okRes.status).toBe(200)
+        expect(await okRes.json()).toEqual({ name: "sample", ok: true })
 
-      const missingRes = await fetch(`${server.urlPrefix}/missing.json`)
-      expect(missingRes.status).toBe(404)
-    } finally {
-      await server.close()
-      fs.rmSync(tmpDir, { recursive: true, force: true })
-    }
+        const missingRes = await fetch(`${server.urlPrefix}/missing.json`)
+        expect(missingRes.status).toBe(404)
+      } finally {
+        await server.close()
+      }
+    })
   })
 
   it("scaffolds sentinels for every pre-customized host primitive", () => {
-    const tmpDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-precustom-"),
-    )
-    try {
+    withTempDir("shadcn-extended-precustom-", (tmpDir) => {
       const uiDir = path.join(tmpDir, "ui")
       const sentinels = scaffoldPrecustomizedHostPrimitives(uiDir)
 
@@ -282,9 +275,7 @@ describe("verify-cli-install helpers", () => {
         )
         expect(fs.readFileSync(filePath, "utf8")).toBe(expected)
       }
-    } finally {
-      fs.rmSync(tmpDir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("plans t2 vs multi-style isolated capability fixtures for ZERO_DEP_BAR_HOOK_SPECS, isolated navbar, and combined navbar + responsive-navigation-menu without @/ leaks", () => {
@@ -295,17 +286,23 @@ describe("verify-cli-install helpers", () => {
     ])
 
     const targets = {
-      overlays: ["navbar", "responsive-navigation-menu"],
+      overlays: ["navbar", "responsive-navigation-menu", "scroll-progress"],
       hooks: ["use-nav-indicator", "use-scroll-state", "use-virtual-keyboard"],
-      demos: ["navbar-demo", "responsive-navigation-menu-demo"],
+      demos: [
+        "navbar-demo",
+        "responsive-navigation-menu-demo",
+        "scroll-progress-demo",
+      ],
       allTargetNames: [
         "navbar",
         "responsive-navigation-menu",
+        "scroll-progress",
         "use-nav-indicator",
         "use-scroll-state",
         "use-virtual-keyboard",
         "navbar-demo",
         "responsive-navigation-menu-demo",
+        "scroll-progress-demo",
       ],
     }
 
@@ -344,6 +341,7 @@ describe("verify-cli-install helpers", () => {
         expect.arrayContaining([
           "navbar.tsx",
           "navbar-core.tsx",
+          "navbar-content.tsx",
           "navbar-parts.tsx",
           "bar-axis-engine.ts",
           "bar-backdrop.ts",
@@ -351,6 +349,8 @@ describe("verify-cli-install helpers", () => {
           "bar-scroll-padding.ts",
           "navbar-handle.ts",
           "use-bar-focus-guard.ts",
+          "use-bar-keyboard-behavior.ts",
+          "use-navbar-toggleable.ts",
           "keyboard-shortcut-store.ts",
           "responsive-engine.ts",
           "media-query-store.ts",
@@ -378,6 +378,29 @@ describe("verify-cli-install helpers", () => {
         ]),
       )
       expect(navbarFixture?.forbidPackageJsonDeps).toContain("lucide-react")
+
+      // Isolated scroll-progress (@/ and ~/)
+      const spFixture = t2Fixtures.find(
+        (f) => f.name === `scroll-progress-${aliasMode}`,
+      )
+      expect(spFixture, `Missing scroll-progress-${aliasMode}`).toBeDefined()
+      expect(spFixture?.requiredBasenames).toEqual([
+        "scroll-progress.tsx",
+        "scroll-state-store.ts",
+        "use-scroll-state.ts",
+      ])
+      expect(spFixture?.forbiddenBasenames).toEqual(
+        expect.arrayContaining([
+          "navbar.tsx",
+          "drawer.tsx",
+          "sheet.tsx",
+          "responsive-engine.ts",
+          "responsive-overlay.tsx",
+          "use-responsive-surface.ts",
+          "use-nav-indicator.ts",
+        ]),
+      )
+      expect(spFixture?.forbidPackageJsonDeps).toContain("lucide-react")
     }
 
     // Combined navbar + responsive-navigation-menu across T2 (base-nova standard/tilde + base-vega standard)

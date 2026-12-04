@@ -17,7 +17,7 @@ import {
   NavbarProvider,
   NavbarSeparator,
 } from "@/components/ui/navbar"
-import { assembleRegistryObject } from "../../../../scripts/build-registry.mjs"
+import { getAssembledRegistryMap } from "../../../setup/registry-test-helpers"
 import { resolveTransitiveRegistryGraph } from "../../../../scripts/lib/capability-isolation.mjs"
 import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
 
@@ -280,10 +280,7 @@ describe("NavbarAccessory 4-edge dual-scope detection (sibling vs inner Navigati
 
 describe("Navbar virtual-keyboard integration (use-virtual-keyboard manifest & safe-area cancellation)", () => {
   it("declares use-virtual-keyboard in navbar.manifest.json and wires keyboardBehavior & safe-area cancellation classes on bottom bars", () => {
-    const assembled = assembleRegistryObject()
-    const itemsByName = new Map(
-      assembled.items.map((item) => [String(item.name), item]),
-    )
+    const itemsByName = getAssembledRegistryMap()
     const navbarGraph = resolveTransitiveRegistryGraph(
       "navbar",
       itemsByName,

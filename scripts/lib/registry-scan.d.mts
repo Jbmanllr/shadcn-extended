@@ -5,6 +5,8 @@ export declare const REGISTRY_BASE_DIR: string
 export declare const ROOT_REGISTRY_PATH: string
 export declare const INTERNAL_GITHUB_PREFIX: string
 export declare const ALLOWED_REACT_PACKAGES: readonly string[]
+export declare const INTERNAL_UI_ITEMS: ReadonlySet<string>
+export declare const VALID_SHADCN_TARGET_ALIASES: ReadonlySet<string>
 export declare const BARREL_FILENAMES: ReadonlySet<string>
 export declare const SOURCE_EXTENSIONS_RE: RegExp
 export declare const FORBIDDEN_PACKAGES: readonly string[]
@@ -17,6 +19,8 @@ export declare function isPackageMatch(
 export declare function getNpmPackageName(specifier: string): string
 
 export declare function normalizeRegistryDependencyName(dep: unknown): string
+
+export declare function toPosixPath(filePath: string): string
 
 export declare function walkFiles(dir: string): string[]
 

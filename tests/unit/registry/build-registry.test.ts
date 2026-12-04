@@ -1,12 +1,19 @@
+import { spawnSync } from "node:child_process"
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
+import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   cleanStaleRegistryOutputs,
+  parseBuildRegistryArgs,
   rewriteDependency,
+  runRegistryBuild,
 } from "../../../scripts/build-registry.mjs"
+import {
+  ROOT_DIR,
+  ROOT_REGISTRY_PATH,
+} from "../../../scripts/lib/registry-scan.mjs"
 
 describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
   it("rewrites internal GitHub dependencies for loopback CI and HTTPS URLs", () => {
@@ -44,10 +51,7 @@ describe("build-registry REGISTRY_DEP_PREFIX rewriting", () => {
 
 describe("build-registry stale output cleanup", () => {
   it("deterministically removes stale .json files in outputDir while preserving non-json files and creating missing directories", () => {
-    const tmpBase = fs.mkdtempSync(
-      path.join(os.tmpdir(), "shadcn-extended-build-clean-"),
-    )
-    try {
+    withTempDir("shadcn-extended-build-clean-", (tmpBase) => {
       const missingOut = path.join(tmpBase, "nested", "r")
       expect(cleanStaleRegistryOutputs(missingOut)).toEqual([])
       expect(fs.existsSync(missingOut)).toBe(true)
@@ -75,8 +79,93 @@ describe("build-registry stale output cleanup", () => {
       )
       expect(fs.existsSync(path.join(missingOut, ".gitkeep"))).toBe(true)
       expect(fs.existsSync(path.join(missingOut, "subdir.json"))).toBe(true)
-    } finally {
-      fs.rmSync(tmpBase, { recursive: true, force: true })
-    }
+    })
+  })
+})
+
+describe("build-registry CLI args and --no-sync mode", () => {
+  it("parses --sync-only, --no-sync, and --output flags", () => {
+    expect(parseBuildRegistryArgs([])).toEqual({
+      syncOnly: false,
+      noSync: false,
+      outputDir: path.join(ROOT_DIR, "public", "r"),
+    })
+    expect(parseBuildRegistryArgs(["--sync-only"])).toMatchObject({
+      syncOnly: true,
+      noSync: false,
+    })
+    expect(
+      parseBuildRegistryArgs(["--no-sync", "--output", "/tmp/custom-r"]),
+    ).toEqual({
+      syncOnly: false,
+      noSync: true,
+      outputDir: path.resolve(ROOT_DIR, "/tmp/custom-r"),
+    })
+  })
+
+  it(
+    "builds flat registry outputs with --no-sync without modifying root registry.json",
+    { timeout: 15_000 },
+    () => {
+      withTempDir("shadcn-extended-no-sync-", (tmpOut) => {
+        const beforeStat = fs.statSync(ROOT_REGISTRY_PATH)
+        const beforeContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
+
+        const result = spawnSync(
+          process.execPath,
+          ["scripts/build-registry.mjs", "--no-sync", "--output", tmpOut],
+          {
+            cwd: ROOT_DIR,
+            encoding: "utf8",
+          },
+        )
+        expect(result.status, result.stderr).toBe(0)
+        expect(fs.existsSync(path.join(tmpOut, "scroll-progress.json"))).toBe(
+          true,
+        )
+
+        const afterStat = fs.statSync(ROOT_REGISTRY_PATH)
+        const afterContent = fs.readFileSync(ROOT_REGISTRY_PATH, "utf8")
+        expect(afterStat.mtimeMs).toBe(beforeStat.mtimeMs)
+        expect(afterContent).toBe(beforeContent)
+      })
+    },
+  )
+
+  it("removes the temporary --no-sync registry directory even when shadcn build exits non-zero or throws", () => {
+    withTempDir("shadcn-extended-no-sync-fail-", (tmpOut) => {
+      let capturedInputDir: string | null = null
+      const exitStatus = runRegistryBuild({
+        serialized: '{"items":[]}\n',
+        outputDir: tmpOut,
+        noSync: true,
+        runCommand: (_command, args) => {
+          const inputPath = args[3]
+          expect(typeof inputPath).toBe("string")
+          capturedInputDir = path.dirname(String(inputPath))
+          expect(fs.existsSync(String(inputPath))).toBe(true)
+          return { status: 2 }
+        },
+      })
+      expect(exitStatus).toBe(2)
+      expect(capturedInputDir).not.toBeNull()
+      expect(fs.existsSync(capturedInputDir ?? "")).toBe(false)
+
+      let capturedThrowDir: string | null = null
+      expect(() =>
+        runRegistryBuild({
+          serialized: '{"items":[]}\n',
+          outputDir: tmpOut,
+          noSync: true,
+          runCommand: (_command, args) => {
+            capturedThrowDir = path.dirname(String(args[3]))
+            expect(fs.existsSync(String(args[3]))).toBe(true)
+            return { status: null, error: new Error("spawn EACCES") }
+          },
+        }),
+      ).toThrow(/spawn EACCES/)
+      expect(capturedThrowDir).not.toBeNull()
+      expect(fs.existsSync(capturedThrowDir ?? "")).toBe(false)
+    })
   })
 })

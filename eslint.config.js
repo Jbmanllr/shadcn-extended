@@ -125,20 +125,15 @@ export default defineConfig(
     },
   },
   {
-    // `Navbar` core preserves safe-area padding expressions alongside both
+    // `Navbar` content preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
-    files: [
-      "registry/base/ui/navigation/navbar-core.tsx",
-      "registry/base/ui/navigation/navbar-content.tsx",
-    ],
+    files: ["registry/base/ui/navigation/navbar-content.tsx"],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
         {
           allow: [
             "layout",
-            "p*-[*env(safe-area-inset-*)*]",
-            "p*-[env(safe-area-inset-*)]",
             "p*-[*var(--navbar-safe-area-*)*]",
             "transition-[max-width,border-radius,height,transform]",
             "transition-[width,max-width,border-radius,height,transform]",
@@ -159,8 +154,6 @@ export default defineConfig(
         {
           allow: [
             "layout",
-            "p*-[*env(safe-area-inset-*)*]",
-            "p*-[env(safe-area-inset-*)]",
             "p*-[*var(--navbar-safe-area-*)*]",
             "bg-[Highlight]",
             "text-[HighlightText]",

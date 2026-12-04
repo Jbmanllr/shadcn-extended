@@ -1,27 +1,29 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { ALIAS_ROOTS } from "../../../vite.config"
-import { assembleRegistryObject } from "../../../scripts/build-registry.mjs"
+import { withTempDir } from "../../setup/registry-test-helpers"
 import {
   ADR_0012_BAR_INDICATOR_FILES,
+  validateActionSheetRowClassSync,
   validateBarAndIndicatorCssInvariants,
   validateImportSpecifier,
   validateLayerImport,
   validateManifestDependencySync,
   validateManifestFilesCoverage,
+  validateManifestItemMetadata,
   validateManifestRegistryDependency,
+  validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
+  validateNoDirectMatchMedia,
   validateNoOverlayShellDataSlotOverride,
+  validateNoStaticJsxInspection,
   validateOverflowYAutoHorizontalClearance,
+  validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "../../../scripts/check-registry-invariants.mjs"
-import {
-  resolveTransitiveRegistryGraph,
-  validateCapabilityIsolation,
-} from "../../../scripts/lib/capability-isolation.mjs"
+import { validateCapabilityIsolation } from "../../../scripts/lib/capability-isolation.mjs"
 import {
   extractImportSpecifiers,
   ROOT_DIR,
@@ -113,344 +115,6 @@ describe(
           "registry/base/ui/pickers/date-picker-base.manifest.json",
         ),
       ).toBeNull()
-    })
-
-    it("verifies Tier 2 capability isolation across the full transitive registry graph", () => {
-      const registry = assembleRegistryObject()
-      expect(validateCapabilityIsolation(registry.items)).toEqual([])
-
-      const itemsByName = new Map<string, Record<string, unknown>>()
-      for (const item of registry.items) {
-        if (typeof item.name === "string") {
-          itemsByName.set(item.name, item)
-        }
-      }
-      const facetedGraph = resolveTransitiveRegistryGraph(
-        "faceted-filter",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(facetedGraph.found).toBe(true)
-      expect(facetedGraph.registryDependencies.has("facet-items")).toBe(true)
-      expect(facetedGraph.registryDependencies.has("popover")).toBe(true)
-      expect(facetedGraph.registryDependencies.has("drawer")).toBe(false)
-      expect(facetedGraph.registryDependencies.has("sheet")).toBe(false)
-      expect(facetedGraph.registryDependencies.has("responsive-overlay")).toBe(
-        false,
-      )
-      expect(facetedGraph.registryDependencies.has("selection-commit")).toBe(
-        false,
-      )
-      expect(
-        facetedGraph.registryDependencies.has("responsive-filters-context"),
-      ).toBe(false)
-
-      const filtersContextGraph = resolveTransitiveRegistryGraph(
-        "responsive-filters-context",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(filtersContextGraph.found).toBe(true)
-      expect(
-        filtersContextGraph.registryDependencies.has("selection-commit-core"),
-      ).toBe(true)
-      expect(
-        filtersContextGraph.registryDependencies.has("selection-commit"),
-      ).toBe(false)
-      expect(filtersContextGraph.registryDependencies.has("button")).toBe(false)
-      expect(filtersContextGraph.transitiveDependencies.has("cn")).toBe(false)
-
-      const scrollProgressDemo = itemsByName.get("scroll-progress-demo") as
-        | {
-            readonly categories?: readonly string[]
-            readonly files?: ReadonlyArray<{ readonly target?: string }>
-          }
-        | undefined
-      expect(scrollProgressDemo).toBeDefined()
-      expect(scrollProgressDemo?.categories).toContain("demo")
-      expect(scrollProgressDemo?.files?.[0]?.target).toBeUndefined()
-
-      const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
-        "responsive-faceted-filter",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(responsiveFacetedGraph.found).toBe(true)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has("faceted-filter"),
-      ).toBe(true)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has(
-          "use-async-facet-items",
-        ),
-      ).toBe(false)
-      expect(
-        responsiveFacetedGraph.registryDependencies.has(
-          "use-virtual-facet-list",
-        ),
-      ).toBe(false)
-
-      const leakyItems = [
-        {
-          name: "responsive-faceted-filter",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/helper-a"],
-        },
-        {
-          name: "helper-a",
-          dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-filters",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-command",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
-          ],
-        },
-        {
-          name: "responsive-command",
-          dependencies: ["cmdk", "@radix-ui/react-dialog"],
-          registryDependencies: ["Jbmanllr/shadcn-extended/selection-commit"],
-        },
-        {
-          name: "responsive-context-menu",
-          dependencies: [],
-          registryDependencies: ["dropdown-menu"],
-        },
-      ]
-
-      const errors = validateCapabilityIsolation(leakyItems)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-faceted-filter") &&
-            e.includes("responsive-filters"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-faceted-filter") &&
-            e.includes("responsive-action-sheet"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-faceted-filter") &&
-            e.includes("responsive-command"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-faceted-filter") &&
-            e.includes("use-async-facet-items"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-faceted-filter") &&
-            e.includes("use-virtual-facet-list"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-command") && e.includes("selection-commit"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) => e.includes("responsive-command") && e.includes("cmdk"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) => e.includes("responsive-command") && e.includes("@radix-ui/"),
-        ),
-      ).toBe(true)
-      expect(
-        errors.some(
-          (e) =>
-            e.includes("responsive-context-menu") &&
-            e.includes("dropdown-menu"),
-        ),
-      ).toBe(true)
-
-      const poisonedFacetedFilter = [
-        {
-          name: "faceted-filter",
-          dependencies: ["@tanstack/react-query", "swr"],
-          registryDependencies: [
-            "drawer",
-            "sheet",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/selection-commit",
-            "Jbmanllr/shadcn-extended/responsive-filters-context",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
-          ],
-        },
-      ]
-
-      const ffErrors = validateCapabilityIsolation(poisonedFacetedFilter)
-      for (const forbidden of [
-        "drawer",
-        "sheet",
-        "responsive-overlay",
-        "selection-commit",
-        "responsive-filters-context",
-        "use-async-facet-items",
-        "use-virtual-facet-list",
-        "@tanstack/react-query",
-        "swr",
-      ]) {
-        expect(
-          ffErrors.some(
-            (e) => e.includes("faceted-filter") && e.includes(forbidden),
-          ),
-          `Expected faceted-filter isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
-
-      const virtualHookGraph = resolveTransitiveRegistryGraph(
-        "use-virtual-facet-list",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(virtualHookGraph.found).toBe(true)
-      expect(Array.from(virtualHookGraph.registryDependencies)).toEqual([
-        "facet-items",
-      ])
-      expect(
-        virtualHookGraph.transitiveDependencies.has("@base-ui/react"),
-      ).toBe(false)
-      expect(virtualHookGraph.transitiveDependencies.has("lucide-react")).toBe(
-        false,
-      )
-
-      const poisonedVirtualHook = [
-        {
-          name: "use-virtual-facet-list",
-          type: "registry:hook",
-          dependencies: ["@tanstack/react-virtual", "swr"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/facet-items",
-            "Jbmanllr/shadcn-extended/use-async-facet-items",
-            "Jbmanllr/shadcn-extended/faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
-            "Jbmanllr/shadcn-extended/custom-ui-widget",
-          ],
-          files: [
-            {
-              path: "registry/base/hooks/use-virtual-facet-list.ts",
-              content: [
-                'import { Combobox } from "@base-ui/react/combobox"',
-                'import { Check } from "lucide-react"',
-                "export { Combobox, Check }",
-              ].join("\n"),
-            },
-          ],
-        },
-        {
-          name: "custom-ui-widget",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-      ]
-
-      const virtualHookErrors = validateCapabilityIsolation(poisonedVirtualHook)
-      for (const forbidden of [
-        "faceted-filter",
-        "responsive-faceted-filter",
-        "use-async-facet-items",
-        "custom-ui-widget",
-        "@base-ui/react/combobox",
-        "lucide-react",
-        "@tanstack/react-virtual",
-        "swr",
-      ]) {
-        expect(
-          virtualHookErrors.some(
-            (e) =>
-              e.includes("use-virtual-facet-list") && e.includes(forbidden),
-          ),
-          `Expected capability isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
-
-      const asyncHookGraph = resolveTransitiveRegistryGraph(
-        "use-async-facet-items",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(asyncHookGraph.found).toBe(true)
-      expect(Array.from(asyncHookGraph.registryDependencies)).toEqual([
-        "facet-items",
-      ])
-      expect(asyncHookGraph.transitiveDependencies.has("@base-ui/react")).toBe(
-        false,
-      )
-      expect(asyncHookGraph.transitiveDependencies.has("lucide-react")).toBe(
-        false,
-      )
-
-      const poisonedAsyncHook = [
-        {
-          name: "use-async-facet-items",
-          type: "registry:hook",
-          dependencies: ["@tanstack/react-query", "swr"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/facet-items",
-            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
-            "Jbmanllr/shadcn-extended/faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-faceted-filter",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/custom-ui-widget",
-          ],
-          files: [
-            {
-              path: "registry/base/hooks/use-async-facet-items.ts",
-              content: [
-                'import { Combobox } from "@base-ui/react/combobox"',
-                'import { Search } from "lucide-react"',
-                "export { Combobox, Search }",
-              ].join("\n"),
-            },
-          ],
-        },
-        {
-          name: "custom-ui-widget",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-      ]
-
-      const asyncHookErrors = validateCapabilityIsolation(poisonedAsyncHook)
-      for (const forbidden of [
-        "faceted-filter",
-        "responsive-faceted-filter",
-        "use-virtual-facet-list",
-        "responsive-overlay",
-        "custom-ui-widget",
-        "@base-ui/react/combobox",
-        "lucide-react",
-        "@tanstack/react-query",
-        "swr",
-      ]) {
-        expect(
-          asyncHookErrors.some(
-            (e) => e.includes("use-async-facet-items") && e.includes(forbidden),
-          ),
-          `Expected capability isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
     })
 
     it("extracts import specifiers via TypeScript AST without false positives in comments or strings", () => {
@@ -551,8 +215,7 @@ describe(
     })
 
     it("detects orphan source files, missing nested UI targets, and manifest-import dependency drift", () => {
-      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "shadcn-inv-test-"))
-      try {
+      withTempDir("shadcn-inv-test-", (tmpDir) => {
         const manifestPath = path.join(
           tmpDir,
           "registry/base/ui/overlays/demo-ui.manifest.json",
@@ -594,9 +257,7 @@ describe(
             (e) => e.includes("Orphan") && e.includes("orphan-helper.tsx"),
           ),
         ).toBe(true)
-      } finally {
-        fs.rmSync(tmpDir, { recursive: true, force: true })
-      }
+      })
 
       const syncErrors = validateManifestDependencySync(
         [
@@ -916,329 +577,6 @@ describe(
       ).toEqual([])
     })
 
-    it("enforces zero-dependency capability isolation on bar-retraction-lock-context", () => {
-      const registry = assembleRegistryObject()
-      const itemsByName = new Map<string, Record<string, unknown>>()
-      for (const item of registry.items) {
-        if (typeof item.name === "string") {
-          itemsByName.set(item.name, item)
-        }
-      }
-
-      const lockGraph = resolveTransitiveRegistryGraph(
-        "bar-retraction-lock-context",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(lockGraph.found).toBe(true)
-      expect(Array.from(lockGraph.registryDependencies)).toEqual([])
-      expect(Array.from(lockGraph.transitiveDependencies)).toEqual(["react"])
-      expect(
-        validateCapabilityIsolation(registry.items, {
-          rootDir: ROOT_DIR,
-          strictRuleKeys: true,
-        }),
-      ).toEqual([])
-
-      const poisonedLockItems = [
-        {
-          name: "bar-retraction-lock-context",
-          type: "registry:lib",
-          dependencies: ["cn", "lucide-react@^1.0.0"],
-          devDependencies: ["clsx"],
-          registryDependencies: [
-            "drawer",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-          ],
-          files: [
-            {
-              path: "registry/base/lib/navigation/bar-retraction-lock-context.ts",
-              content: [
-                'import { createContext } from "react"',
-                'import { flushSync } from "react-dom"',
-                'import { useRender } from "@base-ui/react/use-render"',
-                'import { FiLock } from "react-icons/fi"',
-                "export { createContext, flushSync, useRender, FiLock }",
-              ].join("\n"),
-            },
-          ],
-        },
-      ]
-
-      const errors = validateCapabilityIsolation(poisonedLockItems)
-      for (const forbidden of [
-        "drawer",
-        "responsive-engine",
-        "cn",
-        "lucide-react@^1.0.0",
-        "clsx",
-        "@base-ui/react/use-render",
-        "react-icons/fi",
-      ]) {
-        expect(
-          errors.some(
-            (e) =>
-              e.includes("bar-retraction-lock-context") &&
-              e.includes(forbidden),
-          ),
-          `Expected bar-retraction-lock-context isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
-
-      // react, react/*, react-dom, react-dom/*, and internal @/ aliases stay allowed under forbidAllNonReactPackages
-      const cleanWithReactAndInternalAlias = [
-        {
-          name: "custom-zero-dep-hook",
-          type: "registry:hook",
-          dependencies: [],
-          registryDependencies: [],
-          files: [
-            {
-              path: "registry/base/hooks/custom-zero-dep-hook.ts",
-              content: [
-                'import { useEffect } from "react"',
-                'import { jsx } from "react/jsx-runtime"',
-                'import { createPortal } from "react-dom"',
-                'import { createRoot } from "react-dom/client"',
-                'import { helper } from "@/lib/bundled-helper"',
-                "export { useEffect, jsx, createPortal, createRoot, helper }",
-              ].join("\n"),
-            },
-          ],
-        },
-      ]
-
-      expect(
-        validateCapabilityIsolation(cleanWithReactAndInternalAlias, {
-          rules: {
-            "custom-zero-dep-hook": {
-              forbidAllRegistryDeps: true,
-              forbidAllNonReactPackages: true,
-            },
-          },
-        }),
-      ).toEqual([])
-    })
-
-    it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened responsive-navigation-menu", () => {
-      const registry = assembleRegistryObject()
-      expect(registry.items).toHaveLength(66)
-      const itemsByName = new Map<string, Record<string, unknown>>()
-      for (const item of registry.items) {
-        if (typeof item.name === "string") {
-          itemsByName.set(item.name, item)
-        }
-      }
-
-      const scrollGraph = resolveTransitiveRegistryGraph(
-        "use-scroll-state",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(scrollGraph.found).toBe(true)
-      expect(Array.from(scrollGraph.registryDependencies)).toEqual([])
-      expect(
-        Array.from(scrollGraph.transitiveDependencies).filter(
-          (dep) => !dep.startsWith("@/"),
-        ),
-      ).toEqual(["react"])
-
-      const indicatorGraph = resolveTransitiveRegistryGraph(
-        "use-nav-indicator",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(indicatorGraph.found).toBe(true)
-      expect(Array.from(indicatorGraph.registryDependencies)).toEqual([])
-      expect(
-        Array.from(indicatorGraph.transitiveDependencies).filter(
-          (dep) => !dep.startsWith("@/"),
-        ),
-      ).toEqual(["react"])
-
-      const navMenuGraph = resolveTransitiveRegistryGraph(
-        "responsive-navigation-menu",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(navMenuGraph.found).toBe(true)
-      expect(
-        navMenuGraph.registryDependencies.has("bar-retraction-lock-context"),
-      ).toBe(true)
-      expect(navMenuGraph.registryDependencies.has("use-nav-indicator")).toBe(
-        true,
-      )
-      expect(navMenuGraph.registryDependencies.has("navbar")).toBe(false)
-      expect(navMenuGraph.registryDependencies.has("use-scroll-state")).toBe(
-        false,
-      )
-      expect(
-        navMenuGraph.registryDependencies.has("use-virtual-keyboard"),
-      ).toBe(false)
-      expect(
-        navMenuGraph.registryDependencies.has("use-input-capability"),
-      ).toBe(false)
-
-      // Clean synthetic navbar graph passes all capability isolation rules.
-      const cleanNavbarGraph = [
-        {
-          name: "navbar",
-          type: "registry:ui",
-          dependencies: ["@base-ui/react", "cn"],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/use-responsive-surface",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
-            "Jbmanllr/shadcn-extended/keyboard-shortcut-store",
-          ],
-          files: [
-            {
-              path: "registry/base/ui/navigation/navbar.tsx",
-              content: [
-                'import { useRender } from "@base-ui/react/use-render"',
-                'import { cn } from "cn"',
-                "export { useRender, cn }",
-              ].join("\n"),
-            },
-          ],
-        },
-        {
-          name: "responsive-engine",
-          type: "registry:lib",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-        {
-          name: "use-responsive-surface",
-          type: "registry:hook",
-          dependencies: [],
-          registryDependencies: ["Jbmanllr/shadcn-extended/responsive-engine"],
-          files: [],
-        },
-        {
-          name: "use-scroll-state",
-          type: "registry:hook",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-        {
-          name: "bar-retraction-lock-context",
-          type: "registry:lib",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-        {
-          name: "use-nav-indicator",
-          type: "registry:hook",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-        {
-          name: "use-virtual-keyboard",
-          type: "registry:hook",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-        {
-          name: "keyboard-shortcut-store",
-          type: "registry:lib",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-      ]
-      expect(validateCapabilityIsolation(cleanNavbarGraph)).toEqual([])
-
-      const poisonedTier3 = [
-        {
-          name: "use-scroll-state",
-          type: "registry:hook",
-          dependencies: ["@base-ui/react", "cn", "lucide-react"],
-          registryDependencies: [
-            "navigation-menu",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/sample-ui",
-          ],
-          files: [],
-        },
-        {
-          name: "use-nav-indicator",
-          type: "registry:hook",
-          dependencies: ["@base-ui/react", "cn", "motion"],
-          registryDependencies: [
-            "navigation-menu",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/sample-ui",
-          ],
-          files: [],
-        },
-        {
-          name: "responsive-navigation-menu",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/use-input-capability",
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/use-virtual-keyboard",
-          ],
-          files: [],
-        },
-        {
-          name: "sample-ui",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [],
-          files: [],
-        },
-      ]
-
-      const errors = validateCapabilityIsolation(poisonedTier3)
-      for (const [itemName, forbidden] of [
-        ["use-scroll-state", "navigation-menu"],
-        ["use-scroll-state", "navbar"],
-        ["use-scroll-state", "responsive-navigation-menu"],
-        ["use-scroll-state", "use-nav-indicator"],
-        ["use-scroll-state", "bar-retraction-lock-context"],
-        ["use-scroll-state", "sample-ui"],
-        ["use-scroll-state", "@base-ui/react"],
-        ["use-scroll-state", "cn"],
-        ["use-scroll-state", "lucide-react"],
-        ["use-nav-indicator", "navigation-menu"],
-        ["use-nav-indicator", "navbar"],
-        ["use-nav-indicator", "responsive-navigation-menu"],
-        ["use-nav-indicator", "use-scroll-state"],
-        ["use-nav-indicator", "bar-retraction-lock-context"],
-        ["use-nav-indicator", "sample-ui"],
-        ["use-nav-indicator", "@base-ui/react"],
-        ["use-nav-indicator", "cn"],
-        ["use-nav-indicator", "motion"],
-        ["responsive-navigation-menu", "use-input-capability"],
-        ["responsive-navigation-menu", "navbar"],
-        ["responsive-navigation-menu", "use-scroll-state"],
-        ["responsive-navigation-menu", "use-virtual-keyboard"],
-      ] as const) {
-        expect(
-          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
-          `Expected ${itemName} isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
-    })
-
     it("enforces unused npm dependencies, examples internal-module boundaries, lib data-selected ban, expanded overlay shells, ADR-0012 bar/indicator CSS guard, facet-items/responsive-filters isolation, and strictRuleKeys", () => {
       // 1. Unused npm dependency detection in validateManifestDependencySync
       const unusedNpmErrors = validateManifestDependencySync(
@@ -1430,164 +768,566 @@ describe(
       expect(strictKeyErrors[0]).toContain("non-existent-item")
     })
 
-    it("enforces zero-dependency capability isolation on use-virtual-keyboard and tightened boundaries on responsive-action-bar", () => {
-      const registry = assembleRegistryObject()
-      const itemsByName = new Map<string, Record<string, unknown>>()
-      for (const item of registry.items) {
-        if (typeof item.name === "string") {
-          itemsByName.set(item.name, item)
-        }
+    it("enforces hardened overlay shell patterns, vertical SeparatorPrimitive/NavbarSeparator, overflow-y-scroll/overflow-auto, and dynamic ADR-0012 navigation CSS rules", () => {
+      // 1. Pattern-matched overlay shells catch all wrapper Content/Shell tags & dev/ while excluding NavbarContent & ResponsiveSelectItemContent
+      const wrapperShellBad = `
+      export function Shells() {
+        return (
+          <>
+            <TooltipContent data-slot="bad-tip" />
+            <SelectContent data-slot="bad-select" />
+            <DropdownMenuSubContent data-slot="bad-dd-sub" />
+            <ContextMenuSubContent data-slot="bad-cm-sub" />
+            <MenubarSubContent data-slot="bad-mb-sub" />
+            <ActionSheetSurfaceContent data-slot="bad-as" />
+            <ActionSheetSubContent data-slot="bad-sub" />
+            <HybridTooltipContent data-slot="bad-ht" />
+            <FacetedFilterContent data-slot="bad-ff" />
+            <ResponsiveHoverCardContent data-slot="bad-hc" />
+            <ResponsiveDropdownMenuSubContent data-slot="bad-dd" />
+            <ResponsiveCommandDialogContent data-slot="bad-cmd" />
+            <ResponsiveInspectorContent data-slot="bad-insp" />
+            <NavbarContent data-slot="navbar-content" />
+            <ResponsiveSelectItemContent data-slot="select-item-content" />
+          </>
+        )
       }
-
-      const vkGraph = resolveTransitiveRegistryGraph(
-        "use-virtual-keyboard",
-        itemsByName,
-        ROOT_DIR,
+    `
+      const shellErrors = validateNoOverlayShellDataSlotOverride(
+        wrapperShellBad,
+        "registry/base/ui/overlays/sample.tsx",
       )
-      expect(vkGraph.found).toBe(true)
-      expect(Array.from(vkGraph.registryDependencies)).toEqual([])
+      expect(shellErrors).toHaveLength(13)
+      expect(shellErrors.some((e) => e.includes("NavbarContent"))).toBe(false)
       expect(
-        Array.from(vkGraph.transitiveDependencies).filter(
-          (dep) => !dep.startsWith("@/"),
+        shellErrors.some((e) => e.includes("ResponsiveSelectItemContent")),
+      ).toBe(false)
+      expect(
+        validateNoOverlayShellDataSlotOverride(
+          `export const D = <ResponsiveDialogContent data-slot="bad" />`,
+          "dev/sample.tsx",
         ),
-      ).toEqual(["react"])
+      ).toHaveLength(1)
 
-      const actionBarGraph = resolveTransitiveRegistryGraph(
-        "responsive-action-bar",
-        itemsByName,
-        ROOT_DIR,
+      // 2. Vertical SeparatorPrimitive and NavbarSeparator require vertical centering on fixed height (including const + arrow-function className)
+      const sepBad = `
+      const UNCENTERED_SEP_CLASS = "shrink-0 data-vertical:h-5 data-vertical:w-px"
+      const CENTERED_SEP_CLASS = "shrink-0 data-vertical:h-5 data-vertical:w-px data-vertical:self-center"
+
+      export function Dividers({ className }: { className?: ((s: unknown) => string) | string }) {
+        return (
+          <>
+            <SeparatorPrimitive orientation="vertical" className="h-4" />
+            <NavbarSeparator orientation="vertical" className="h-5" />
+            <SeparatorPrimitive
+              orientation="vertical"
+              className={
+                typeof className === "function"
+                  ? (state) => cn(UNCENTERED_SEP_CLASS, className(state))
+                  : cn(UNCENTERED_SEP_CLASS, className)
+              }
+            />
+            <SeparatorPrimitive
+              orientation="vertical"
+              className={
+                typeof className === "function"
+                  ? (state) => cn(CENTERED_SEP_CLASS, className(state))
+                  : cn(CENTERED_SEP_CLASS, className)
+              }
+            />
+            <SeparatorPrimitive orientation="vertical" className="h-4 data-vertical:self-center" />
+            <NavbarSeparator orientation="vertical" className="h-5 my-auto" />
+          </>
+        )
+      }
+    `
+      expect(
+        validateVerticalSeparatorAlignment(
+          sepBad,
+          "registry/base/ui/navigation/sample.tsx",
+        ),
+      ).toHaveLength(3)
+
+      // 3. overflow-y-scroll and overflow-auto also require horizontal padding or comment
+      const scrollBad = `
+      export function ScrollBoxes() {
+        return (
+          <>
+            <div className="min-h-0 overflow-y-scroll" />
+            <div className="min-h-0 overflow-auto" />
+            <div className="min-h-0 overflow-y-scroll px-2" />
+            <div className="min-h-0 overflow-auto p-1" />
+          </>
+        )
+      }
+    `
+      const scrollErrors = validateOverflowYAutoHorizontalClearance(
+        scrollBad,
+        "registry/base/ui/overlays/sample.tsx",
       )
-      expect(actionBarGraph.found).toBe(true)
-      expect(
-        actionBarGraph.registryDependencies.has("use-virtual-keyboard"),
-      ).toBe(true)
-      for (const forbidden of [
-        "navbar",
-        "use-scroll-state",
-        "bar-retraction-lock-context",
-        "use-nav-indicator",
+      expect(scrollErrors).toHaveLength(2)
+      expect(scrollErrors[0]).toContain("overflow-y-scroll")
+      expect(scrollErrors[1]).toContain("overflow-auto")
+
+      // 4. ADR_0012_BAR_INDICATOR_FILES dynamically includes navbar & use-nav-indicator hooks and bans transition-all on all navigation/* while allowing scale on scroll-progress.tsx
+      for (const hookFile of [
+        "registry/base/hooks/use-bar-focus-guard.ts",
+        "registry/base/hooks/use-bar-keyboard-behavior.ts",
+        "registry/base/hooks/use-navbar-toggleable.ts",
+        "registry/base/hooks/use-nav-indicator.ts",
+        "registry/base/ui/navigation/navbar-content.tsx",
       ]) {
-        expect(actionBarGraph.registryDependencies.has(forbidden)).toBe(false)
+        expect(ADR_0012_BAR_INDICATOR_FILES.has(hookFile), hookFile).toBe(true)
       }
-
       expect(
-        validateCapabilityIsolation(registry.items, {
-          rootDir: ROOT_DIR,
-          strictRuleKeys: true,
-        }),
+        validateBarAndIndicatorCssInvariants(
+          'export const BAD = "transition-all"',
+          "registry/base/ui/navigation/scroll-progress.tsx",
+        ),
+      ).toHaveLength(1)
+      expect(
+        validateBarAndIndicatorCssInvariants(
+          'export const OK = "scale-x-0 scaleX(0.5) scaleY(0.5)"',
+          "registry/base/ui/navigation/scroll-progress.tsx",
+        ),
       ).toEqual([])
+      expect(
+        validateBarAndIndicatorCssInvariants(
+          'export const BAD = "transition-all"',
+          "registry/base/hooks/use-bar-keyboard-behavior.ts",
+        ),
+      ).toHaveLength(1)
 
-      const poisonedItems = [
-        {
-          name: "use-virtual-keyboard",
-          type: "registry:hook",
-          dependencies: ["@base-ui/react", "cn", "lucide-react"],
-          registryDependencies: [
-            "drawer",
-            "Jbmanllr/shadcn-extended/responsive-engine",
-            "Jbmanllr/shadcn-extended/responsive-action-bar",
-          ],
-          files: [],
-        },
-        {
-          name: "responsive-action-bar",
-          type: "registry:ui",
-          dependencies: [],
-          registryDependencies: [
-            "Jbmanllr/shadcn-extended/navbar",
-            "Jbmanllr/shadcn-extended/use-scroll-state",
-            "Jbmanllr/shadcn-extended/bar-retraction-lock-context",
-            "Jbmanllr/shadcn-extended/use-nav-indicator",
-          ],
-          files: [],
-        },
-      ]
-
-      const errors = validateCapabilityIsolation(poisonedItems)
-      for (const [itemName, forbidden] of [
-        ["use-virtual-keyboard", "drawer"],
-        ["use-virtual-keyboard", "responsive-engine"],
-        ["use-virtual-keyboard", "responsive-action-bar"],
-        ["use-virtual-keyboard", "@base-ui/react"],
-        ["use-virtual-keyboard", "cn"],
-        ["use-virtual-keyboard", "lucide-react"],
-        ["responsive-action-bar", "navbar"],
-        ["responsive-action-bar", "use-scroll-state"],
-        ["responsive-action-bar", "bar-retraction-lock-context"],
-        ["responsive-action-bar", "use-nav-indicator"],
-      ] as const) {
-        expect(
-          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
-          `Expected ${itemName} isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
+      // 5. dev/ files are scanned for data-selected: variant
+      expect(
+        validateNoBaseUiDataSelectedVariant(
+          'export const BAD = "data-selected:bg-primary"',
+          "dev/sample.tsx",
+        ),
+      ).toHaveLength(1)
     })
 
-    it("enforces Tier 3 capability isolation on navbar (forbidding overlays, menus, sidebar, input-capability, and icon libraries)", () => {
-      const assembled = assembleRegistryObject()
-      const itemsByName = new Map(
-        assembled.items.map((item) => [String(item.name), item]),
-      )
-      const navbarGraph = resolveTransitiveRegistryGraph(
-        "navbar",
-        itemsByName,
-        ROOT_DIR,
-      )
-      expect(navbarGraph.found).toBe(true)
-      for (const forbidden of [
-        "drawer",
-        "sheet",
-        "sidebar",
-        "navigation-menu",
-        "accordion",
-        "responsive-overlay",
-        "responsive-action-sheet",
-        "responsive-navigation-menu",
-        "use-input-capability",
-      ]) {
-        expect(navbarGraph.registryDependencies.has(forbidden)).toBe(false)
+    it("enforces [no-static-jsx-inspection], [single-inset-padding-owner], [no-direct-match-media], [no-as-never], and [action-sheet-row-class-sync]", () => {
+      // 1. [no-static-jsx-inspection]
+      const jsxBad = `
+      import { Children } from "react"
+      import { containsElementOfType, partitionElementChildren } from "@/lib/responsive-overlay-helpers"
+      export function Bad(props: { children: unknown }) {
+        containsElementOfType(props.children, "div")
+        partitionElementChildren(props.children, {})
+        Children.toArray(props.children)
+        React.Children.map(props.children, (x) => x)
+        return null
       }
+    `
+      const jsxErrors = validateNoStaticJsxInspection(
+        jsxBad,
+        "registry/base/ui/overlays/bad.tsx",
+      )
+      expect(jsxErrors.length).toBeGreaterThanOrEqual(4)
+      expect(jsxErrors[0]).toContain("[no-static-jsx-inspection]")
+      expect(
+        validateNoStaticJsxInspection(
+          `// Children.toArray and containsElementOfType in comment\nexport function Good() { return <div /> }`,
+          "registry/base/ui/overlays/good.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateNoStaticJsxInspection(jsxBad, "registry/base/lib/not-ui.ts"),
+      ).toEqual([])
 
-      const poisonedNavbar = [
-        {
-          name: "navbar",
-          type: "registry:ui",
-          dependencies: ["lucide-react", "vaul", "motion"],
-          registryDependencies: [
-            "drawer",
-            "sheet",
-            "sidebar",
-            "navigation-menu",
-            "accordion",
-            "Jbmanllr/shadcn-extended/responsive-overlay",
-            "Jbmanllr/shadcn-extended/responsive-action-sheet",
-            "Jbmanllr/shadcn-extended/responsive-navigation-menu",
-            "Jbmanllr/shadcn-extended/use-input-capability",
+      // 2. [single-inset-padding-owner]
+      const missingTokenOverlay = `
+      export function ResponsiveDrawerContentShell() { return <div className="data-[edge=bottom]:pb-4" /> }
+      export function ResponsiveSheetContentShell() { return <div className="data-[edge=bottom]:pb-4" /> }
+    `
+      const overlayShellErrors = validateSingleInsetPaddingOwner(
+        missingTokenOverlay,
+        "registry/base/ui/foundation/responsive-overlay.tsx",
+      )
+      expect(overlayShellErrors).toHaveLength(2)
+      expect(overlayShellErrors[0]).toContain("[single-inset-padding-owner]")
+
+      const realOverlaySource = fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/foundation/responsive-overlay.tsx",
+        ),
+        "utf8",
+      )
+      expect(
+        validateSingleInsetPaddingOwner(
+          realOverlaySource,
+          "registry/base/ui/foundation/responsive-overlay.tsx",
+        ),
+      ).toEqual([])
+
+      const pickerBad = `
+      export function Picker() {
+        const pickerFrame = <ResponsivePickerFrame surface="drawer" />
+        return (
+          <>
+            <ResponsivePopoverContent innerClassName="pb-0">
+              <ResponsivePickerFrame surface="drawer" />
+            </ResponsivePopoverContent>
+            <ResponsiveDialogContent innerClassName={cn("gap-0", "data-[edge=bottom]:pb-0")}>
+              <ResponsivePickerFrame surface="sheet" />
+            </ResponsiveDialogContent>
+            <ResponsiveDrawerContentShell edge="bottom" innerClassName="data-[surface=drawer]:pb-0">
+              {pickerFrame}
+            </ResponsiveDrawerContentShell>
+            <ResponsiveSheetContentShell edge="bottom" innerClassName="data-[surface=sheet]:data-[edge=bottom]:pb-0">
+              {pickerFrame}
+            </ResponsiveSheetContentShell>
+          </>
+        )
+      }
+    `
+      const pickerErrors = validateSingleInsetPaddingOwner(
+        pickerBad,
+        "registry/base/ui/pickers/bad-picker.tsx",
+      )
+      expect(pickerErrors).toHaveLength(4)
+      expect(pickerErrors[0]).toContain("[single-inset-padding-owner]")
+      expect(
+        pickerErrors.some((e) => e.includes("data-[surface=drawer]:pb-0")),
+      ).toBe(true)
+      expect(
+        pickerErrors.some((e) =>
+          e.includes("data-[surface=sheet]:data-[edge=bottom]:pb-0"),
+        ),
+      ).toBe(true)
+
+      const pickerGood = `
+      export function Picker() {
+        return (
+          <ResponsiveDialogContent innerClassName={cn("gap-0", innerClassName)}>
+            <ResponsivePickerFrame surface="drawer" />
+          </ResponsiveDialogContent>
+        )
+      }
+    `
+      expect(
+        validateSingleInsetPaddingOwner(
+          pickerGood,
+          "registry/base/ui/pickers/good-picker.tsx",
+        ),
+      ).toEqual([])
+
+      // 3. [no-direct-match-media]
+      const matchMediaBad = `
+      export function probe() {
+        return window.matchMedia("(min-width: 768px)").matches || globalThis.matchMedia("(hover: hover)").matches
+      }
+    `
+      const mmErrors = validateNoDirectMatchMedia(
+        matchMediaBad,
+        "registry/base/hooks/use-bad.ts",
+      )
+      expect(mmErrors).toHaveLength(2)
+      expect(mmErrors[0]).toContain("[no-direct-match-media]")
+      expect(
+        validateNoDirectMatchMedia(
+          matchMediaBad,
+          "registry/base/lib/media-query-store.ts",
+        ),
+      ).toEqual([])
+
+      // 4. [no-as-never]
+      const asNeverBad = `export const x = ({} as never)`
+      const asNeverErrors = validateNoAsNever(
+        asNeverBad,
+        "registry/base/ui/overlays/bad.tsx",
+      )
+      expect(asNeverErrors).toHaveLength(1)
+      expect(asNeverErrors[0]).toContain("[no-as-never]")
+      expect(
+        validateNoAsNever(
+          `// as never in comment\nexport type Empty = Record<string, never>`,
+          "registry/base/ui/overlays/good.tsx",
+        ),
+      ).toEqual([])
+
+      // 5. [action-sheet-row-class-sync]
+      const realCoreSource = fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+        ),
+        "utf8",
+      )
+      const realSheetSource = fs.readFileSync(
+        path.join(
+          ROOT_DIR,
+          "registry/base/ui/foundation/responsive-action-sheet.tsx",
+        ),
+        "utf8",
+      )
+      expect(
+        validateActionSheetRowClassSync(realCoreSource, realSheetSource),
+      ).toEqual([])
+
+      const driftedSheetSource = realSheetSource.replace("min-h-11", "min-h-10")
+      const driftErrors = validateActionSheetRowClassSync(
+        realCoreSource,
+        driftedSheetSource,
+      )
+      expect(driftErrors).toHaveLength(1)
+      expect(driftErrors[0]).toContain("[action-sheet-row-class-sync]")
+    })
+
+    it("enforces hardened manifest coverage, metadata shape, layer direction, non-entry UI bans, unknown host deps, and dependency cycles", () => {
+      // 1. validateManifestFilesCoverage: unknown @alias/, examples target/demo category, nested hooks target
+      withTempDir("shadcn-cov-hardened-", (tmpDir) => {
+        const exManifest = path.join(
+          tmpDir,
+          "registry/base/examples/nav/sample-demo.manifest.json",
+        )
+        const exFile = path.join(
+          tmpDir,
+          "registry/base/examples/nav/sample-demo.tsx",
+        )
+        const hookManifest = path.join(
+          tmpDir,
+          "registry/base/hooks/sub/use-nested.manifest.json",
+        )
+        const hookFile = path.join(
+          tmpDir,
+          "registry/base/hooks/sub/use-nested.ts",
+        )
+        fs.mkdirSync(path.dirname(exManifest), { recursive: true })
+        fs.mkdirSync(path.dirname(hookManifest), { recursive: true })
+        fs.writeFileSync(
+          exManifest,
+          JSON.stringify({
+            name: "sample-demo",
+            categories: ["example"],
+            files: [
+              {
+                path: "registry/base/examples/nav/sample-demo.tsx",
+                type: "registry:component",
+                target: "@examples/sample-demo.tsx",
+              },
+            ],
+          }),
+        )
+        fs.writeFileSync(
+          hookManifest,
+          JSON.stringify({
+            name: "use-nested",
+            categories: ["hooks"],
+            files: [
+              {
+                path: "registry/base/hooks/sub/use-nested.ts",
+                type: "registry:hook",
+              },
+            ],
+          }),
+        )
+        fs.writeFileSync(exFile, "export const A = 1\n")
+        fs.writeFileSync(hookFile, "export const B = 2\n")
+
+        const covErrors = validateManifestFilesCoverage(
+          [
+            { category: "examples", fullPath: exManifest },
+            { category: "hooks", fullPath: hookManifest },
           ],
-          files: [],
-        },
-      ]
+          [exManifest, exFile, hookManifest, hookFile],
+          tmpDir,
+        )
+        expect(covErrors.some((e) => e.includes("@examples/"))).toBe(true)
+        expect(covErrors.some((e) => e.includes('"demo"'))).toBe(true)
+        expect(covErrors.some((e) => e.includes("@hooks/use-nested.ts"))).toBe(
+          true,
+        )
+      })
 
-      const errors = validateCapabilityIsolation(poisonedNavbar)
-      for (const forbidden of [
-        "drawer",
-        "sheet",
-        "sidebar",
-        "navigation-menu",
-        "accordion",
-        "responsive-overlay",
-        "responsive-action-sheet",
-        "responsive-navigation-menu",
-        "use-input-capability",
-        "lucide-react",
-        "vaul",
-        "motion",
-      ]) {
-        expect(
-          errors.some((e) => e.includes("navbar") && e.includes(forbidden)),
-          `Expected navbar isolation error for "${forbidden}"`,
-        ).toBe(true)
-      }
+      // 2. validateManifestItemMetadata: name === filename, tier 1|2|3, valid item.type
+      const metaErrors = validateManifestItemMetadata(
+        {
+          name: "wrong-name",
+          type: "registry:block",
+          title: "T",
+          description: "D",
+          categories: ["responsive"],
+          docs: "Requires Base UI base-* style.",
+          meta: { base: "base", tier: 9 },
+        },
+        "registry/base/ui/overlays/expected-name.manifest.json",
+      )
+      expect(metaErrors.some((e) => e.includes("expected-name"))).toBe(true)
+      expect(metaErrors.some((e) => e.includes("tier"))).toBe(true)
+      expect(metaErrors.some((e) => e.includes("registry:block"))).toBe(true)
+
+      // 3. validateManifestDependencySync: layer direction, non-entry UI ban (with allowlist), unknown host dep, DFS cycle
+      const depErrors = validateManifestDependencySync(
+        [
+          {
+            name: "bad-lib",
+            type: "registry:lib",
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/some-ui",
+              "button",
+            ],
+            files: [
+              {
+                path: "registry/base/lib/bad-lib.ts",
+                content:
+                  'import { A } from "@/components/ui/some-ui"\nimport { B } from "@/components/ui/button"\nexport { A, B }',
+              },
+            ],
+          },
+          {
+            name: "bad-hook",
+            type: "registry:hook",
+            registryDependencies: ["Jbmanllr/shadcn-extended/some-ui"],
+            files: [
+              {
+                path: "registry/base/hooks/bad-hook.ts",
+                content:
+                  'import { A } from "@/components/ui/some-ui"\nexport { A }',
+              },
+            ],
+          },
+          {
+            name: "some-ui",
+            type: "registry:ui",
+            registryDependencies: ["dialogg"],
+            files: [
+              {
+                path: "registry/base/ui/overlays/some-ui.tsx",
+                content: "export const A = 1",
+              },
+              {
+                path: "registry/base/ui/overlays/some-ui-content.tsx",
+                content: "export const Private = 2",
+              },
+            ],
+          },
+          {
+            name: "other-ui",
+            type: "registry:ui",
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/some-ui",
+              "Jbmanllr/shadcn-extended/cycle-b",
+            ],
+            files: [
+              {
+                path: "registry/base/ui/overlays/other-ui.tsx",
+                content:
+                  'import { Private } from "@/components/ui/some-ui-content"\nimport { CB } from "@/components/ui/cycle-b"\nexport { Private, CB }',
+              },
+            ],
+          },
+          {
+            name: "cycle-b",
+            type: "registry:ui",
+            registryDependencies: ["Jbmanllr/shadcn-extended/other-ui"],
+            files: [
+              {
+                path: "registry/base/ui/overlays/cycle-b.tsx",
+                content:
+                  'import { Private } from "@/components/ui/other-ui"\nexport const CB = Private',
+              },
+            ],
+          },
+        ],
+        { stockUiNames: new Set(["button", "dialog"]) },
+      )
+      expect(
+        depErrors.some(
+          (e) => e.includes("bad-lib") && e.includes("registry:ui"),
+        ),
+      ).toBe(true)
+      expect(
+        depErrors.some((e) => e.includes("bad-lib") && e.includes("button")),
+      ).toBe(true)
+      expect(
+        depErrors.some(
+          (e) => e.includes("bad-hook") && e.includes("registry:ui"),
+        ),
+      ).toBe(true)
+      expect(depErrors.some((e) => e.includes("some-ui-content"))).toBe(true)
+      expect(
+        depErrors.some(
+          (e) => e.includes("unknown host") && e.includes("dialogg"),
+        ),
+      ).toBe(true)
+      expect(
+        depErrors.some(
+          (e) =>
+            /cycle/i.test(e) && e.includes("other-ui") && e.includes("cycle-b"),
+        ),
+      ).toBe(true)
+
+      // Allowlisted shared internals (responsive-menu-parts) are allowed for UI, banned for examples
+      const sharedAllowErrors = validateManifestDependencySync(
+        [
+          {
+            name: "responsive-action-sheet",
+            type: "registry:ui",
+            files: [
+              {
+                path: "registry/base/ui/foundation/responsive-action-sheet.tsx",
+                content: "export const AS = 1",
+              },
+              {
+                path: "registry/base/ui/foundation/responsive-menu-parts.tsx",
+                content: "export const MP = 2",
+              },
+            ],
+          },
+          {
+            name: "menu-ui",
+            type: "registry:ui",
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            ],
+            files: [
+              {
+                path: "registry/base/ui/menus/menu-ui.tsx",
+                content:
+                  'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
+              },
+            ],
+          },
+          {
+            name: "menu-demo",
+            type: "registry:component",
+            registryDependencies: [
+              "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            ],
+            files: [
+              {
+                path: "registry/base/examples/menus/menu-demo.tsx",
+                content:
+                  'import { MP } from "@/components/ui/responsive-menu-parts"\nexport { MP }',
+              },
+            ],
+          },
+        ],
+        { stockUiNames: new Set() },
+      )
+      expect(sharedAllowErrors.some((e) => e.includes("menu-ui"))).toBe(false)
+      expect(
+        sharedAllowErrors.some(
+          (e) => e.includes("menu-demo") && e.includes("responsive-menu-parts"),
+        ),
+      ).toBe(true)
+
+      // 4. INTERNAL_SPLIT_UI_MODULE_RE covers -content and -controls in validateLayerImport
+      expect(
+        validateLayerImport(
+          "registry/base/examples/navigation/navbar-demo.tsx",
+          "@/components/ui/navbar-content",
+        ),
+      ).toContain("internal split module")
+      expect(
+        validateLayerImport(
+          "registry/base/examples/navigation/navbar-demo.tsx",
+          "@/components/ui/navbar-controls",
+        ),
+      ).toContain("internal split module")
     })
   },
 )

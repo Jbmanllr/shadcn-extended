@@ -80,16 +80,13 @@ import {
 } from "@/lib/responsive-overlay-helpers"
 
 export {
-  containsElementOfType,
   createOverlayChangeEventDetails,
   extractPlainText,
   hasAccessibleDialogName,
   hasVerticalDrawerInTable,
-  isDevEnvironment,
   isOpenTriggerKey,
   isVerticalEdge,
   mergeRefs,
-  partitionElementChildren,
   resolveAnchoredTriggerId,
   resolveAndFocusTarget,
   resolveDrawerSnapPoints,
@@ -118,8 +115,6 @@ export {
   type InlineTriggerRegistry,
   type OverlayPrimitiveHandleBridge,
   type OverlayPrimitiveHandleLike,
-  type PartitionElementChildrenOptions,
-  type PartitionedElementChildren,
   type ResolveAndFocusTargetOptions,
   type ResolvedDrawerSnapPointsResult,
   type ResolvedFinalFocusTarget,

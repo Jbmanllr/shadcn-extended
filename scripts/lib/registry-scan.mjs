@@ -16,6 +16,21 @@ export const INTERNAL_GITHUB_PREFIX = "Jbmanllr/shadcn-extended/"
 
 export const ALLOWED_REACT_PACKAGES = Object.freeze(["react", "react-dom"])
 
+export const INTERNAL_UI_ITEMS = new Set([
+  "responsive-overlay",
+  "responsive-action-sheet",
+  "responsive-picker-frame",
+  "selection-commit",
+  "date-picker-base",
+])
+
+export const VALID_SHADCN_TARGET_ALIASES = new Set([
+  "ui",
+  "lib",
+  "hooks",
+  "components",
+])
+
 export const BARREL_FILENAMES = new Set([
   "index.ts",
   "index.tsx",
@@ -62,6 +77,10 @@ export function getNpmPackageName(specifier) {
     return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : normalized
   }
   return normalized.split("/")[0] ?? normalized
+}
+
+export function toPosixPath(filePath) {
+  return filePath.split(path.sep).join("/")
 }
 
 export function walkFiles(dir) {

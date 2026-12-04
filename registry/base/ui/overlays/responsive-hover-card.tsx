@@ -41,7 +41,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import {
-  isDevEnvironment,
   resolveAndFocusTarget,
   resolveOverlayTriggerSurface,
   ResponsiveAdaptedOverlayClose,
@@ -78,6 +77,7 @@ import {
 import { responsiveConfig } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
+  isDevEnvironment,
   resolveAdaptedSurfaceVariant,
   type Breakpoint,
   type EdgeDirection,

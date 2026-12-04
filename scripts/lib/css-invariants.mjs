@@ -1,0 +1,1102 @@
+import fs from "node:fs"
+import path from "node:path"
+import ts from "typescript"
+
+import { parseSourceFile, ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
+
+const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
+  "NavbarContent",
+  "ResponsiveSelectItemContent",
+])
+
+const STOCK_OVERLAY_SHELL_TAG_RE =
+  /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
+
+const AUTHORED_OVERLAY_SHELL_TAG_RE =
+  /^(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter)\w*(?:Content|Shell)$/
+
+const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
+  "Separator",
+  "SeparatorPrimitive",
+  "NavbarSeparator",
+])
+
+const ADR_0012_FORBIDDEN_CSS_RE = /\b(?:transition-all|scaleX|scaleY)\b/g
+const NAVIGATION_FORBIDDEN_TRANSITION_RE = /\btransition-all\b/g
+const NAVIGATION_SOURCE_RE = /^registry\/base\/(?:ui|lib|hooks)\/navigation\//
+
+const BASE_UI_DATA_SELECTED_VARIANT_RE =
+  /(?:^|[\s:])((?:(?:group|peer|in|has)-)?(?:not-)?data-selected(?:\/[^\s:]+)?):/g
+
+const FIXED_HEIGHT_CLASS_RE =
+  /(?:^|[\s:])h-(?:\d+(?:\.\d+)?|\[[^\]]+\])(?=$|\s)/
+
+const VERTICAL_SEPARATOR_CENTER_RE =
+  /(?:^|\s)(?:data-vertical:self-center|(?:data-vertical:)?my-auto)(?=$|\s)/
+
+const OVERFLOW_Y_AUTO_CLASS_RE =
+  /(?:^|[\s:])(overflow-y-auto|overflow-y-scroll|overflow-auto)(?=$|\s)/
+
+const NON_ZERO_SPACE_VALUE =
+  "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
+
+const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
+  `(?:^|\\s)(?:px|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_LEFT_RE = new RegExp(
+  `(?:^|\\s)pl-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_RIGHT_RE = new RegExp(
+  `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+
+const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
+
+const FORBIDDEN_STATIC_JSX_HELPERS = new Set([
+  "containsElementOfType",
+  "partitionElementChildren",
+])
+
+const FORBIDDEN_CHILDREN_METHODS = new Set([
+  "forEach",
+  "map",
+  "toArray",
+  "only",
+  "count",
+])
+
+const REQUIRED_PICKER_INSET_CSS_TOKEN =
+  "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]"
+
+const FORBIDDEN_PICKER_INNER_PB_ZERO_RE = /(?:^|\s)((?:[^\s]*:)?pb-0)(?=$|\s)/g
+
+const ADR_0012_BAR_INDICATOR_MANIFESTS = [
+  "registry/base/ui/navigation/navbar.manifest.json",
+  "registry/base/hooks/use-nav-indicator.manifest.json",
+]
+
+function loadAdr0012BarIndicatorFiles() {
+  const files = new Set()
+  for (const relManifest of ADR_0012_BAR_INDICATOR_MANIFESTS) {
+    const absPath = path.join(ROOT_DIR, relManifest)
+    if (!fs.existsSync(absPath)) {
+      continue
+    }
+    const manifest = JSON.parse(fs.readFileSync(absPath, "utf8"))
+    for (const entry of manifest.files ?? []) {
+      if (typeof entry?.path === "string") {
+        files.add(toPosixPath(entry.path))
+      }
+    }
+  }
+  return files
+}
+
+export const ADR_0012_BAR_INDICATOR_FILES = loadAdr0012BarIndicatorFiles()
+
+export function isOverlayShellTagName(tagName) {
+  if (OVERLAY_SHELL_TAG_EXCLUSIONS.has(tagName)) {
+    return false
+  }
+  return (
+    STOCK_OVERLAY_SHELL_TAG_RE.test(tagName) ||
+    AUTHORED_OVERLAY_SHELL_TAG_RE.test(tagName)
+  )
+}
+
+function parseWithParents(source, relPosix) {
+  return parseSourceFile(source, relPosix, true)
+}
+
+function getLineNumber(sourceFile, node) {
+  return (
+    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
+  )
+}
+
+function collectStringChunks(root) {
+  const chunks = []
+  function visit(node) {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      chunks.push(node)
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(root)
+  return chunks
+}
+
+function unwrapParens(node) {
+  let current = node
+  while (current && ts.isParenthesizedExpression(current)) {
+    current = current.expression
+  }
+  return current
+}
+
+function extractStaticTemplateText(expr) {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return expr.text
+  }
+  if (ts.isTemplateExpression(expr)) {
+    return [
+      expr.head.text,
+      ...expr.templateSpans.map((span) => span.literal.text),
+    ].join(" ")
+  }
+  return null
+}
+
+function resolveConstInitializersInScope(identifierName, fromNode) {
+  const results = []
+  let scope = fromNode?.parent
+  while (scope) {
+    if (
+      ts.isBlock(scope) ||
+      ts.isSourceFile(scope) ||
+      ts.isModuleBlock(scope) ||
+      ts.isCaseClause(scope) ||
+      ts.isDefaultClause(scope)
+    ) {
+      for (const stmt of scope.statements) {
+        if (
+          ts.isVariableStatement(stmt) &&
+          (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
+        ) {
+          for (const decl of stmt.declarationList.declarations) {
+            if (
+              ts.isIdentifier(decl.name) &&
+              decl.name.text === identifierName &&
+              decl.initializer
+            ) {
+              results.push(decl.initializer)
+            }
+          }
+        }
+      }
+      if (results.length > 0) {
+        return results
+      }
+    }
+    scope = scope.parent
+  }
+  return results
+}
+
+function collectReturnExpressions(block) {
+  const expressions = []
+  function visit(node) {
+    if (
+      ts.isFunctionDeclaration(node) ||
+      ts.isFunctionExpression(node) ||
+      ts.isArrowFunction(node)
+    ) {
+      return
+    }
+    if (ts.isReturnStatement(node) && node.expression) {
+      expressions.push(node.expression)
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  ts.forEachChild(block, visit)
+  return expressions
+}
+
+function collectClassBranches(rawExpr, visited = new Set()) {
+  const expr = unwrapParens(rawExpr)
+  if (!expr || visited.has(expr)) {
+    return []
+  }
+
+  const staticText = extractStaticTemplateText(expr)
+  if (staticText !== null) {
+    return [staticText]
+  }
+
+  if (ts.isIdentifier(expr)) {
+    const initializers = resolveConstInitializersInScope(expr.text, expr)
+    if (initializers.length === 0) {
+      return []
+    }
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const branches = []
+    for (const init of initializers) {
+      branches.push(...collectClassBranches(init, nextVisited))
+    }
+    return branches
+  }
+
+  if (ts.isArrowFunction(expr)) {
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    if (!ts.isBlock(expr.body)) {
+      return collectClassBranches(expr.body, nextVisited)
+    }
+    const branches = []
+    for (const retExpr of collectReturnExpressions(expr.body)) {
+      branches.push(...collectClassBranches(retExpr, nextVisited))
+    }
+    return branches
+  }
+
+  if (ts.isConditionalExpression(expr)) {
+    return [
+      ...collectClassBranches(expr.whenTrue, visited),
+      ...collectClassBranches(expr.whenFalse, visited),
+    ]
+  }
+
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return collectClassBranches(expr.right, visited)
+    }
+    if (
+      op === ts.SyntaxKind.BarBarToken ||
+      op === ts.SyntaxKind.QuestionQuestionToken
+    ) {
+      return [
+        ...collectClassBranches(expr.left, visited),
+        ...collectClassBranches(expr.right, visited),
+      ]
+    }
+    return []
+  }
+
+  if (ts.isCallExpression(expr)) {
+    const unconditional = []
+    const conditionalGroups = []
+    for (const arg of expr.arguments) {
+      const branches = collectClassBranches(arg, visited)
+      if (branches.length === 1) {
+        unconditional.push(branches[0])
+      } else if (branches.length > 1) {
+        conditionalGroups.push(branches)
+      }
+    }
+    const base = unconditional.join(" ")
+    if (conditionalGroups.length === 0) {
+      return base.length > 0 ? [base] : []
+    }
+    const combined = []
+    for (const group of conditionalGroups) {
+      for (const branch of group) {
+        combined.push(base.length > 0 ? `${base} ${branch}` : branch)
+      }
+    }
+    return combined
+  }
+
+  return []
+}
+
+function hasHorizontalPadding(classText) {
+  if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
+    return true
+  }
+  return PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)
+}
+
+function hasOverflowCommentNearLine(lines, oneBasedLine) {
+  const idx = oneBasedLine - 1
+  if (idx < 0 || idx >= lines.length) {
+    return false
+  }
+  if (OVERFLOW_Y_AUTO_COMMENT_RE.test(lines[idx])) {
+    return true
+  }
+  for (let i = idx - 1; i >= 0; i -= 1) {
+    const trimmed = lines[i].trim()
+    if (OVERFLOW_Y_AUTO_COMMENT_RE.test(trimmed)) {
+      return true
+    }
+    if (
+      !trimmed.startsWith("//") &&
+      !trimmed.startsWith("/*") &&
+      !trimmed.startsWith("*")
+    ) {
+      break
+    }
+  }
+  return false
+}
+
+function hasDocumentedOverflowReason(node, sourceFile, lines) {
+  const candidateLines = new Set([getLineNumber(sourceFile, node)])
+  let current = node.parent
+  while (current) {
+    if (
+      ts.isJsxAttribute(current) ||
+      ts.isJsxOpeningElement(current) ||
+      ts.isJsxSelfClosingElement(current) ||
+      ts.isVariableStatement(current) ||
+      ts.isPropertyAssignment(current)
+    ) {
+      candidateLines.add(getLineNumber(sourceFile, current))
+      if (ts.isVariableStatement(current)) {
+        break
+      }
+    }
+    current = current.parent
+  }
+
+  for (const line of candidateLines) {
+    if (hasOverflowCommentNearLine(lines, line)) {
+      return true
+    }
+  }
+  return false
+}
+
+function getEffectiveClassTextForChunk(chunk) {
+  let expr = chunk
+  if (
+    (ts.isTemplateHead(chunk) ||
+      ts.isTemplateMiddle(chunk) ||
+      ts.isTemplateTail(chunk)) &&
+    chunk.parent
+  ) {
+    expr = ts.isTemplateSpan(chunk.parent) ? chunk.parent.parent : chunk.parent
+  }
+
+  const baseText = extractStaticTemplateText(expr) ?? chunk.text
+
+  let argNode = expr
+  while (argNode.parent && ts.isParenthesizedExpression(argNode.parent)) {
+    argNode = argNode.parent
+  }
+
+  if (
+    argNode.parent &&
+    ts.isCallExpression(argNode.parent) &&
+    ts.isIdentifier(argNode.parent.expression) &&
+    argNode.parent.expression.text === "cn"
+  ) {
+    const parts = [baseText]
+    for (const sibling of argNode.parent.arguments) {
+      if (sibling === argNode) {
+        continue
+      }
+      const staticSibling = extractStaticTemplateText(unwrapParens(sibling))
+      if (staticSibling !== null) {
+        parts.push(staticSibling)
+      }
+    }
+    return parts.join(" ")
+  }
+
+  return baseText
+}
+
+export function validateNoBaseUiDataSelectedVariant(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (
+    (!relPosix.startsWith("registry/base/ui/") &&
+      !relPosix.startsWith("registry/base/lib/") &&
+      !relPosix.startsWith("dev/")) ||
+    // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
+    path.posix.basename(relPosix) === "date-picker-base.tsx"
+  ) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    BASE_UI_DATA_SELECTED_VARIANT_RE.lastIndex = 0
+    let match
+    while (
+      (match = BASE_UI_DATA_SELECTED_VARIANT_RE.exec(chunk.text)) !== null
+    ) {
+      const variant = match[1]
+      const line = getLineNumber(sourceFile, chunk)
+      errors.push(
+        `[no-base-ui-data-selected-variant] Forbidden Tailwind variant "${variant}:" in ${relPosix}:${line} — shadcn/tailwind.css only matches [data-selected="true"], whereas @base-ui/react emits empty data-selected="". Use aria-selected: or data-[selected]: instead.`,
+      )
+    }
+  }
+
+  return errors
+}
+
+export function validateNoOverlayShellDataSlotOverride(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tagName = node.tagName.getText(sourceFile)
+      if (isOverlayShellTagName(tagName)) {
+        for (const attr of node.attributes.properties) {
+          if (
+            ts.isJsxAttribute(attr) &&
+            attr.name.getText(sourceFile) === "data-slot"
+          ) {
+            const line = getLineNumber(sourceFile, attr)
+            errors.push(
+              `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+            )
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateVerticalSeparatorAlignment(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/") && !relPosix.startsWith("dev/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tagName = node.tagName.getText(sourceFile)
+      if (VERTICAL_SEPARATOR_TAG_NAMES.has(tagName)) {
+        let orientationAttr = null
+        let classNameAttr = null
+        for (const attr of node.attributes.properties) {
+          if (!ts.isJsxAttribute(attr)) {
+            continue
+          }
+          const attrName = attr.name.getText(sourceFile)
+          if (attrName === "orientation") {
+            orientationAttr = attr
+          } else if (attrName === "className") {
+            classNameAttr = attr
+          }
+        }
+
+        if (orientationAttr && classNameAttr && classNameAttr.initializer) {
+          let isStaticallyHorizontal = false
+          if (orientationAttr.initializer) {
+            if (
+              ts.isStringLiteral(orientationAttr.initializer) &&
+              orientationAttr.initializer.text === "horizontal"
+            ) {
+              isStaticallyHorizontal = true
+            } else if (
+              ts.isJsxExpression(orientationAttr.initializer) &&
+              orientationAttr.initializer.expression
+            ) {
+              const staticOrientation = extractStaticTemplateText(
+                unwrapParens(orientationAttr.initializer.expression),
+              )
+              if (staticOrientation === "horizontal") {
+                isStaticallyHorizontal = true
+              }
+            }
+          }
+
+          if (!isStaticallyHorizontal) {
+            let branches = []
+            if (ts.isStringLiteral(classNameAttr.initializer)) {
+              branches = [classNameAttr.initializer.text]
+            } else if (
+              ts.isJsxExpression(classNameAttr.initializer) &&
+              classNameAttr.initializer.expression
+            ) {
+              branches = collectClassBranches(
+                classNameAttr.initializer.expression,
+              )
+            }
+
+            const hasUnalignedFixedHeight = branches.some(
+              (branch) =>
+                FIXED_HEIGHT_CLASS_RE.test(branch) &&
+                !VERTICAL_SEPARATOR_CENTER_RE.test(branch),
+            )
+
+            if (hasUnalignedFixedHeight) {
+              const line = getLineNumber(sourceFile, node)
+              errors.push(
+                `[vertical-separator-alignment] Vertical <${tagName}> with fixed height in ${relPosix}:${line} must include "data-vertical:self-center" or "my-auto" to prevent stock "data-vertical:self-stretch" from pinning it to the top edge.`,
+              )
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateOverflowYAutoHorizontalClearance(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/ui/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const lines = source.split(/\r?\n/)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    const overflowMatch = OVERFLOW_Y_AUTO_CLASS_RE.exec(chunk.text)
+    if (!overflowMatch) {
+      continue
+    }
+
+    const effectiveClassText = getEffectiveClassTextForChunk(chunk)
+    if (hasHorizontalPadding(effectiveClassText)) {
+      continue
+    }
+
+    if (hasDocumentedOverflowReason(chunk, sourceFile, lines)) {
+      continue
+    }
+
+    const matchedClass = overflowMatch[1]
+    const line = getLineNumber(sourceFile, chunk)
+    errors.push(
+      `[overflow-y-auto-horizontal-clearance] "${matchedClass}" without horizontal padding (px-* / p-*) in ${relPosix}:${line} clips descendant focus rings — add horizontal clearance (e.g. "-mx-4 px-4" or "p-1") or document caller/child padding ownership with a "// overflow-y-auto: <reason>" comment.`,
+    )
+  }
+
+  return errors
+}
+
+export function validateBarAndIndicatorCssInvariants(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  const isBarOrIndicatorFile = ADR_0012_BAR_INDICATOR_FILES.has(relPosix)
+  const isNavigationFile = NAVIGATION_SOURCE_RE.test(relPosix)
+  if (!isBarOrIndicatorFile && !isNavigationFile) {
+    return []
+  }
+
+  const pattern = isBarOrIndicatorFile
+    ? ADR_0012_FORBIDDEN_CSS_RE
+    : NAVIGATION_FORBIDDEN_TRANSITION_RE
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  for (const chunk of collectStringChunks(sourceFile)) {
+    pattern.lastIndex = 0
+    let match
+    while ((match = pattern.exec(chunk.text)) !== null) {
+      const token = match[0]
+      const line = getLineNumber(sourceFile, chunk)
+      errors.push(
+        `[adr-0012-bar-css] Forbidden CSS token "${token}" in ${relPosix}:${line} — ADR-0012 requires explicit transition property lists (never transition-all) and true pixel width/height geometry (never scaleX/scaleY).`,
+      )
+    }
+  }
+
+  return errors
+}
+
+export function validateNoStaticJsxInspection(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/ui/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (
+      ts.isImportDeclaration(node) &&
+      node.importClause?.namedBindings &&
+      ts.isNamedImports(node.importClause.namedBindings)
+    ) {
+      const moduleSpec = ts.isStringLiteralLike(node.moduleSpecifier)
+        ? node.moduleSpecifier.text
+        : ""
+      for (const spec of node.importClause.namedBindings.elements) {
+        const importedName = spec.propertyName?.text ?? spec.name.text
+        if (FORBIDDEN_STATIC_JSX_HELPERS.has(importedName)) {
+          const line = getLineNumber(sourceFile, spec)
+          errors.push(
+            `[no-static-jsx-inspection] Forbidden static JSX inspection import "${importedName}" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+          )
+        } else if (moduleSpec === "react" && importedName === "Children") {
+          const line = getLineNumber(sourceFile, spec)
+          errors.push(
+            `[no-static-jsx-inspection] Forbidden React.Children import in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+          )
+        }
+      }
+    } else if (ts.isCallExpression(node)) {
+      const expr = unwrapParens(node.expression)
+      if (
+        ts.isIdentifier(expr) &&
+        FORBIDDEN_STATIC_JSX_HELPERS.has(expr.text)
+      ) {
+        const line = getLineNumber(sourceFile, node)
+        errors.push(
+          `[no-static-jsx-inspection] Forbidden static JSX inspection call "${expr.text}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+        )
+      } else if (ts.isPropertyAccessExpression(expr)) {
+        const memberName = expr.name.text
+        if (FORBIDDEN_STATIC_JSX_HELPERS.has(memberName)) {
+          const line = getLineNumber(sourceFile, node)
+          errors.push(
+            `[no-static-jsx-inspection] Forbidden static JSX inspection call "${memberName}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+          )
+        } else if (FORBIDDEN_CHILDREN_METHODS.has(memberName)) {
+          const receiver = unwrapParens(expr.expression)
+          const isChildrenReceiver =
+            (ts.isIdentifier(receiver) && receiver.text === "Children") ||
+            (ts.isPropertyAccessExpression(receiver) &&
+              receiver.name.text === "Children")
+          if (isChildrenReceiver) {
+            const line = getLineNumber(sourceFile, node)
+            errors.push(
+              `[no-static-jsx-inspection] Forbidden static JSX inspection call "Children.${memberName}()" in ${relPosix}:${line} — coordinate compound components through context or registration instead.`,
+            )
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+function findNamedFunctionNode(sourceFile, name) {
+  let found = null
+  function visit(node) {
+    if (found) {
+      return
+    }
+    if (ts.isFunctionDeclaration(node) && node.name?.text === name) {
+      found = node
+      return
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === name &&
+      node.initializer &&
+      (ts.isArrowFunction(node.initializer) ||
+        ts.isFunctionExpression(node.initializer))
+    ) {
+      found = node.initializer
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return found
+}
+
+function hasDescendantJsxTag(rootNode, targetTagName, sourceFile) {
+  let found = false
+  const visitedInits = new Set()
+
+  function visitJsxNode(node) {
+    if (found || !node) {
+      return
+    }
+    if (ts.isJsxSelfClosingElement(node)) {
+      if (node.tagName.getText(sourceFile) === targetTagName) {
+        found = true
+      }
+      return
+    }
+    if (ts.isJsxElement(node)) {
+      if (node.openingElement.tagName.getText(sourceFile) === targetTagName) {
+        found = true
+        return
+      }
+      for (const child of node.children) {
+        visitJsxNode(child)
+        if (found) {
+          return
+        }
+      }
+      return
+    }
+    if (ts.isJsxFragment(node)) {
+      for (const child of node.children) {
+        visitJsxNode(child)
+        if (found) {
+          return
+        }
+      }
+      return
+    }
+    if (ts.isJsxExpression(node) && node.expression) {
+      visitChildExpression(node.expression)
+    }
+  }
+
+  function visitChildExpression(rawExpr) {
+    if (found) {
+      return
+    }
+    const expr = unwrapParens(rawExpr)
+    if (!expr) {
+      return
+    }
+    if (
+      ts.isJsxElement(expr) ||
+      ts.isJsxSelfClosingElement(expr) ||
+      ts.isJsxFragment(expr)
+    ) {
+      visitJsxNode(expr)
+      return
+    }
+    if (ts.isIdentifier(expr)) {
+      for (const init of resolveConstInitializersInScope(expr.text, expr)) {
+        if (!visitedInits.has(init)) {
+          visitedInits.add(init)
+          visitChildExpression(init)
+          if (found) {
+            return
+          }
+        }
+      }
+      return
+    }
+    if (ts.isConditionalExpression(expr)) {
+      visitChildExpression(expr.whenTrue)
+      visitChildExpression(expr.whenFalse)
+      return
+    }
+    if (ts.isBinaryExpression(expr)) {
+      visitChildExpression(expr.left)
+      visitChildExpression(expr.right)
+      return
+    }
+    if (ts.isArrayLiteralExpression(expr)) {
+      for (const elem of expr.elements) {
+        visitChildExpression(elem)
+        if (found) {
+          return
+        }
+      }
+    }
+  }
+
+  for (const child of rootNode.children ?? []) {
+    visitJsxNode(child)
+    if (found) {
+      break
+    }
+  }
+  return found
+}
+
+export function validateSingleInsetPaddingOwner(
+  source,
+  relPath,
+  parsedSourceFile,
+) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/ui/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  if (relPosix === "registry/base/ui/foundation/responsive-overlay.tsx") {
+    for (const shellName of [
+      "ResponsiveDrawerContentShell",
+      "ResponsiveSheetContentShell",
+    ]) {
+      const shellNode = findNamedFunctionNode(sourceFile, shellName)
+      const hasInsetGate =
+        shellNode !== null &&
+        collectStringChunks(shellNode).some((chunk) =>
+          chunk.text.includes(REQUIRED_PICKER_INSET_CSS_TOKEN),
+        )
+      if (!hasInsetGate) {
+        errors.push(
+          `[single-inset-padding-owner] ${shellName} in ${relPosix} must preserve "${REQUIRED_PICKER_INSET_CSS_TOKEN}" so ResponsivePickerFrame remains the single bottom inset owner.`,
+        )
+      }
+    }
+  }
+
+  function visit(node) {
+    if (ts.isJsxElement(node)) {
+      const tagName = node.openingElement.tagName.getText(sourceFile)
+      if (
+        isOverlayShellTagName(tagName) &&
+        hasDescendantJsxTag(node, "ResponsivePickerFrame", sourceFile)
+      ) {
+        for (const attr of node.openingElement.attributes.properties) {
+          if (
+            !ts.isJsxAttribute(attr) ||
+            attr.name.getText(sourceFile) !== "innerClassName" ||
+            !attr.initializer
+          ) {
+            continue
+          }
+          for (const chunk of collectStringChunks(attr.initializer)) {
+            FORBIDDEN_PICKER_INNER_PB_ZERO_RE.lastIndex = 0
+            let match
+            while (
+              (match = FORBIDDEN_PICKER_INNER_PB_ZERO_RE.exec(chunk.text)) !==
+              null
+            ) {
+              const token = match[1]
+              const line = getLineNumber(sourceFile, chunk)
+              errors.push(
+                `[single-inset-padding-owner] Forbidden "${token}" in innerClassName on <${tagName}> wrapping <ResponsivePickerFrame> in ${relPosix}:${line} — overlay shells zero bottom inset automatically via CSS :has([data-responsive-picker-frame]).`,
+              )
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateNoDirectMatchMedia(source, relPath, parsedSourceFile) {
+  const relPosix = toPosixPath(relPath)
+  if (
+    !relPosix.startsWith("registry/base/") ||
+    relPosix === "registry/base/lib/media-query-store.ts"
+  ) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (ts.isCallExpression(node)) {
+      const expr = unwrapParens(node.expression)
+      if (
+        ts.isPropertyAccessExpression(expr) &&
+        expr.name.text === "matchMedia"
+      ) {
+        const target = unwrapParens(expr.expression)
+        if (
+          ts.isIdentifier(target) &&
+          (target.text === "window" || target.text === "globalThis")
+        ) {
+          const line = getLineNumber(sourceFile, node)
+          errors.push(
+            `[no-direct-match-media] Direct "${target.text}.matchMedia()" call is forbidden in ${relPosix}:${line} — subscribe through "@/lib/media-query-store" instead.`,
+          )
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+export function validateNoAsNever(source, relPath, parsedSourceFile) {
+  const relPosix = toPosixPath(relPath)
+  if (!relPosix.startsWith("registry/base/")) {
+    return []
+  }
+
+  const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
+  const errors = []
+
+  function visit(node) {
+    if (
+      ts.isAsExpression(node) &&
+      node.type.kind === ts.SyntaxKind.NeverKeyword
+    ) {
+      const line = getLineNumber(sourceFile, node)
+      errors.push(
+        `[no-as-never] Forbidden "as never" type cast in ${relPosix}:${line} — model the interface or narrow safely without bypassing type checking.`,
+      )
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+  return errors
+}
+
+function extractConstStringInitializer(sourceFile, varName) {
+  let value = null
+  function visit(node) {
+    if (value !== null) {
+      return
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === varName &&
+      node.initializer
+    ) {
+      const init = unwrapParens(node.initializer)
+      if (
+        ts.isStringLiteral(init) ||
+        ts.isNoSubstitutionTemplateLiteral(init)
+      ) {
+        value = init.text
+      }
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(sourceFile)
+  return value
+}
+
+function extractDrawerTriggerStaticClass(subTriggerNode, sourceFile) {
+  let literal = null
+  function visit(node) {
+    if (literal !== null) {
+      return
+    }
+    if (
+      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
+      node.tagName.getText(sourceFile) === "DrawerTrigger"
+    ) {
+      for (const attr of node.attributes.properties) {
+        if (
+          !ts.isJsxAttribute(attr) ||
+          attr.name.getText(sourceFile) !== "className" ||
+          !attr.initializer
+        ) {
+          continue
+        }
+        if (ts.isStringLiteral(attr.initializer)) {
+          literal = attr.initializer.text
+          return
+        }
+        if (
+          ts.isJsxExpression(attr.initializer) &&
+          attr.initializer.expression
+        ) {
+          const expr = unwrapParens(attr.initializer.expression)
+          if (
+            ts.isStringLiteral(expr) ||
+            ts.isNoSubstitutionTemplateLiteral(expr)
+          ) {
+            literal = expr.text
+            return
+          }
+          if (
+            ts.isCallExpression(expr) &&
+            ts.isIdentifier(expr.expression) &&
+            expr.expression.text === "cn" &&
+            expr.arguments.length > 0
+          ) {
+            const firstArg = unwrapParens(expr.arguments[0])
+            if (
+              ts.isStringLiteral(firstArg) ||
+              ts.isNoSubstitutionTemplateLiteral(firstArg)
+            ) {
+              literal = firstArg.text
+              return
+            }
+          }
+        }
+      }
+      return
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(subTriggerNode)
+  return literal
+}
+
+export function validateActionSheetRowClassSync(
+  coreSource,
+  sheetSource,
+  {
+    corePath = "registry/base/ui/foundation/responsive-action-sheet-core.tsx",
+    sheetPath = "registry/base/ui/foundation/responsive-action-sheet.tsx",
+  } = {},
+) {
+  const coreFile = parseWithParents(coreSource, toPosixPath(corePath))
+  const sheetFile = parseWithParents(sheetSource, toPosixPath(sheetPath))
+
+  const coreClass = extractConstStringInitializer(
+    coreFile,
+    "ACTION_SHEET_ROW_BASE_CLASS",
+  )
+  if (coreClass === null) {
+    return [
+      `[action-sheet-row-class-sync] Could not extract static string literal ACTION_SHEET_ROW_BASE_CLASS from ${corePath}.`,
+    ]
+  }
+
+  const subTriggerNode = findNamedFunctionNode(
+    sheetFile,
+    "ActionSheetSubTrigger",
+  )
+  if (subTriggerNode === null) {
+    return [
+      `[action-sheet-row-class-sync] Could not find ActionSheetSubTrigger in ${sheetPath}.`,
+    ]
+  }
+
+  const triggerClass = extractDrawerTriggerStaticClass(
+    subTriggerNode,
+    sheetFile,
+  )
+  if (triggerClass === null) {
+    return [
+      `[action-sheet-row-class-sync] Could not extract static className literal on <DrawerTrigger> in ActionSheetSubTrigger (${sheetPath}).`,
+    ]
+  }
+
+  if (triggerClass !== coreClass) {
+    return [
+      `[action-sheet-row-class-sync] <DrawerTrigger> static className literal in ActionSheetSubTrigger (${sheetPath}) drifted from ACTION_SHEET_ROW_BASE_CLASS (${corePath}). Keep them verbatim identical.`,
+    ]
+  }
+
+  return []
+}

@@ -77,7 +77,12 @@ export function scaffoldPrecustomizedHostPrimitives(
   uiDir: string,
 ): Map<string, string>
 
-export function verifyBuiltCapabilityIsolation(builtDir: string): number
+export function verifyBuiltCapabilityIsolation(
+  builtDir: string,
+  options?: {
+    readonly strictRuleKeys?: boolean | undefined
+  },
+): number
 
 export interface IsolatedCapabilityFixtureSpec {
   readonly name: string
@@ -116,6 +121,11 @@ export function buildIsolatedCapabilityFixtures(options: {
   readonly targets: TargetRegistryItems
   readonly mode: "t2" | "multi-style"
   readonly authoredBasenames?: readonly string[] | undefined
+  readonly registryObj?:
+    | {
+        readonly items: readonly Record<string, unknown>[]
+      }
+    | undefined
 }): IsolatedCapabilityFixtureSpec[]
 
 export function startLoopbackRegistryServer(
