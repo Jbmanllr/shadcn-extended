@@ -125,6 +125,10 @@ export function createBlockedTriggerHandlers<
   }
 }
 
+function isReadonlyArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
 interface ComboboxCollectionMeta {
   readonly resolveLabel: (
     value: unknown,
@@ -157,23 +161,20 @@ export function createComboboxItems<Item, Value extends ComboboxPrimitiveValue>(
   data: CreateComboboxItemsData<Item>,
   options: CreateComboboxItemsOptions<Item, Value>,
 ): ResponsiveComboboxItemCollection<Item, Value> {
-  const collection = Combobox.createItems(
-    data as Parameters<typeof Combobox.createItems<Item, Value>>[0],
-    options,
-  )
+  const collection = Combobox.createItems(data, options)
 
   let labelMap: Map<unknown, string> | null = null
   const ensureLabelMap = () => {
     if (labelMap === null) {
       const map = new Map<unknown, string>()
-      if (Array.isArray(data)) {
+      if (isReadonlyArray(data)) {
         for (const item of flattenLabeledItems(data)) {
           if (item == null) {
             continue
           }
-          const derivedValue = options.getValue(item as Item)
+          const derivedValue = options.getValue(item)
           if (!map.has(derivedValue)) {
-            map.set(derivedValue, options.getLabel(item as Item))
+            map.set(derivedValue, options.getLabel(item))
           }
         }
       }
@@ -182,7 +183,7 @@ export function createComboboxItems<Item, Value extends ComboboxPrimitiveValue>(
     return labelMap
   }
 
-  COLLECTION_META.set(collection as unknown as object, {
+  COLLECTION_META.set(collection, {
     resolveLabel(value, isEqual) {
       const map = ensureLabelMap()
       const direct = map.get(value)
@@ -222,7 +223,7 @@ export function createComboboxItems<Item, Value extends ComboboxPrimitiveValue>(
 function buildComboboxItemsIndex(
   items: unknown,
 ): ReadonlyMap<unknown, string> | undefined {
-  if (!Array.isArray(items)) {
+  if (!isReadonlyArray(items)) {
     return undefined
   }
   const map = new Map<unknown, string>()
@@ -300,7 +301,7 @@ function resolveComboboxValueLabel(
   multiple = false,
 ): string {
   if (multiple) {
-    if (!Array.isArray(value) || value.length === 0) {
+    if (!isReadonlyArray(value) || value.length === 0) {
       return ""
     }
     return value
@@ -338,7 +339,7 @@ function hasNullComboboxItemLabel(
       return meta.hasNullLabel()
     }
   }
-  if (!Array.isArray(items)) {
+  if (!isReadonlyArray(items)) {
     return false
   }
   for (const entry of flattenLabeledItems(items)) {
@@ -362,14 +363,14 @@ const DEFAULT_COMBOBOX_MODAL: Readonly<
 
 function normalizeComboboxValue(raw: unknown, multiple: boolean): unknown {
   if (multiple) {
-    return Array.isArray(raw) ? raw : EMPTY_VALUES
+    return isReadonlyArray(raw) ? raw : EMPTY_VALUES
   }
   return raw === undefined ? null : raw
 }
 
 function isComboboxValueEmpty(value: unknown, multiple: boolean): boolean {
   if (multiple) {
-    return !Array.isArray(value) || value.length === 0
+    return !isReadonlyArray(value) || value.length === 0
   }
   return value === null || value === undefined
 }
@@ -592,6 +593,10 @@ export function ResponsiveCombobox<
   ...rootProps
 }: ResponsiveComboboxProps<Value, Multiple, Item, TBreakpoint>) {
   const isMultiple = multiple === true
+  const erasedItemToStringLabel = itemToStringLabel as
+    ((value: unknown) => string) | undefined
+  const erasedIsItemEqualToValue = isItemEqualToValue as
+    ((itemValue: unknown, value: unknown) => boolean) | undefined
   const inputCapability = useInputCapability()
   const isCoarse = inputCapability === "coarse"
 
@@ -648,9 +653,8 @@ export function ResponsiveCombobox<
           initialCommittedValue,
           items,
           itemsIndex,
-          itemToStringLabel as ((value: unknown) => string) | undefined,
-          isItemEqualToValue as
-            ((itemValue: unknown, value: unknown) => boolean) | undefined,
+          erasedItemToStringLabel,
+          erasedIsItemEqualToValue,
           false,
         )
       }
@@ -714,11 +718,8 @@ export function ResponsiveCombobox<
 
   const isEqual = useMemo(
     () =>
-      createSelectionEquality<unknown>(
-        isMultiple,
-        isItemEqualToValue as ((x: unknown, y: unknown) => boolean) | undefined,
-      ),
-    [isItemEqualToValue, isMultiple],
+      createSelectionEquality<unknown>(isMultiple, erasedIsItemEqualToValue),
+    [erasedIsItemEqualToValue, isMultiple],
   )
 
   const isEmpty = useCallback(
@@ -780,16 +781,15 @@ export function ResponsiveCombobox<
         committedValue,
         items,
         itemsIndex,
-        itemToStringLabel as ((value: unknown) => string) | undefined,
-        isItemEqualToValue as
-          ((itemValue: unknown, value: unknown) => boolean) | undefined,
+        erasedItemToStringLabel,
+        erasedIsItemEqualToValue,
         isMultiple,
       ),
     [
       committedValue,
-      isItemEqualToValue,
+      erasedIsItemEqualToValue,
+      erasedItemToStringLabel,
       isMultiple,
-      itemToStringLabel,
       items,
       itemsIndex,
     ],
@@ -833,9 +833,8 @@ export function ResponsiveCombobox<
                 resetTargetValue,
                 items,
                 itemsIndex,
-                itemToStringLabel as ((value: unknown) => string) | undefined,
-                isItemEqualToValue as
-                  ((itemValue: unknown, value: unknown) => boolean) | undefined,
+                erasedItemToStringLabel,
+                erasedIsItemEqualToValue,
                 false,
               )
             : ""
@@ -971,10 +970,7 @@ export function ResponsiveCombobox<
   }, [disabled, isInputControlled, onInputValueChangeProp])
 
   const handleComboboxValueChange = useCallback(
-    (
-      next: ComboboxOutputValue<Value, Multiple>,
-      eventDetails: Combobox.Root.ChangeEventDetails,
-    ) => {
+    (next: unknown, eventDetails: Combobox.Root.ChangeEventDetails) => {
       if (disabled || readOnly) {
         return
       }
@@ -1102,19 +1098,17 @@ export function ResponsiveCombobox<
       rootId,
       items,
       hasNullItemLabel,
-      itemToStringLabel: itemToStringLabel as
-        ((value: unknown) => string) | undefined,
-      isItemEqualToValue: isItemEqualToValue as
-        ((itemValue: unknown, value: unknown) => boolean) | undefined,
+      itemToStringLabel: erasedItemToStringLabel,
+      isItemEqualToValue: erasedIsItemEqualToValue,
       initialFocus,
       hasInitialFocusTarget,
     }),
     [
+      erasedIsItemEqualToValue,
+      erasedItemToStringLabel,
       hasInitialFocusTarget,
       hasNullItemLabel,
       initialFocus,
-      isItemEqualToValue,
-      itemToStringLabel,
       items,
       rootId,
     ],
@@ -1165,7 +1159,7 @@ export function ResponsiveCombobox<
         <ResponsiveComboboxStaticContext value={comboboxStatic}>
           <ResponsiveComboboxContext value={comboboxContextValue}>
             <Combobox.Root<Value, Multiple, Item>
-              {...(rootProps as Combobox.Root.Props<Value, Multiple, Item>)}
+              {...rootProps}
               id={rootId}
               form={form}
               inline={isAdapted}
@@ -1191,13 +1185,7 @@ export function ResponsiveCombobox<
                   Item
                 >["value"]
               }
-              onValueChange={
-                handleComboboxValueChange as Combobox.Root.Props<
-                  Value,
-                  Multiple,
-                  Item
-                >["onValueChange"]
-              }
+              onValueChange={handleComboboxValueChange}
               inputValue={currentInputValue}
               onInputValueChange={handleInputValueChange}
             >

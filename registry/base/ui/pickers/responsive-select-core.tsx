@@ -113,6 +113,17 @@ export type ResponsiveSelectItems<Value = unknown> =
 const MISSING_SELECT_LABEL_WARNING =
   "[shadcn-extended] ResponsiveSelectValue: Received a primitive value without `items`, `itemToStringLabel`, or `children`. Pass `items` (Record or `{ value, label }[]`), `itemToStringLabel`, or `children` so closed and SSR triggers render human-readable labels deterministically without DOM registration."
 
+function isReadonlyArray(value: unknown): value is readonly unknown[] {
+  return Array.isArray(value)
+}
+
+function normalizeSelectValue<Value>(
+  raw: Value | readonly Value[] | null | undefined,
+  multiple: boolean,
+): Value | readonly Value[] | null {
+  return raw ?? (multiple ? EMPTY_MULTI_VALUE : null)
+}
+
 function serializeSelectValue(value: unknown): string {
   if (value == null) {
     return ""
@@ -128,7 +139,7 @@ function serializeSelectValue(value: unknown): string {
 }
 
 function stringifySelectValue<Value = unknown>(
-  item: Value,
+  item: Value | null | undefined,
   itemToStringValue?: ((itemValue: Value) => string) | undefined,
 ): string {
   if (itemToStringValue !== undefined && item != null) {
@@ -141,7 +152,7 @@ function stringifySelectValue<Value = unknown>(
 }
 
 function stringifySelectLabel<Value = unknown>(
-  item: Value,
+  item: Value | null | undefined,
   itemToStringLabel?: ((itemValue: Value) => string) | undefined,
 ): string {
   if (itemToStringLabel !== undefined && item != null) {
@@ -172,7 +183,7 @@ function hasSelectValue<Value = unknown>(
   if (value == null) {
     return false
   }
-  if (multiple && Array.isArray(value)) {
+  if (multiple && isReadonlyArray(value)) {
     return value.length > 0
   }
   return stringifySelectValue(value as Value, itemToStringValue) !== ""
@@ -188,11 +199,8 @@ function hasNullSelectItemLabel(
   if (items == null) {
     return false
   }
-  if (!Array.isArray(items)) {
-    return (
-      Object.hasOwn(items, "null") &&
-      (items as Readonly<Record<string, ReactNode>>).null != null
-    )
+  if (!isReadonlyArray(items)) {
+    return Object.hasOwn(items, "null") && items.null != null
   }
   const flat = flattenLabeledItems(items)
   for (const item of flat) {
@@ -212,7 +220,7 @@ function hasNullSelectItemLabel(
 export function buildSelectItemsIndex(
   items: ResponsiveSelectItems | undefined,
 ): ReadonlyMap<unknown, ReactNode> | undefined {
-  if (!Array.isArray(items)) {
+  if (!isReadonlyArray(items)) {
     return undefined
   }
   const map = new Map<unknown, ReactNode>()
@@ -239,7 +247,7 @@ function shouldWarnMissingSelectLabelSource<Value = unknown>(options: {
   ) {
     return false
   }
-  if (options.multiple && Array.isArray(options.value)) {
+  if (options.multiple && isReadonlyArray(options.value)) {
     return options.value.some(isPrimitiveValue)
   }
   return isPrimitiveValue(options.value)
@@ -260,7 +268,7 @@ export interface ResolveSelectValueLabelOptions<Value = unknown> {
 }
 
 function resolveSingleSelectLabel<Value>(
-  itemValue: Value,
+  itemValue: Value | null | undefined,
   items: ResponsiveSelectItems | undefined,
   itemsIndex: ReadonlyMap<unknown, ReactNode> | undefined,
   itemToStringLabel: ((v: Value) => string) | undefined,
@@ -274,10 +282,10 @@ function resolveSingleSelectLabel<Value>(
     return itemValue.label
   }
 
-  if (items !== undefined && !Array.isArray(items)) {
+  if (items !== undefined && !isReadonlyArray(items)) {
     const key = String(itemValue)
     if (Object.hasOwn(items, key)) {
-      const label = (items as Readonly<Record<string, ReactNode>>)[key]
+      const label = items[key]
       if (label != null) {
         return label
       }
@@ -293,12 +301,17 @@ function resolveSingleSelectLabel<Value>(
     if (hasValueProp(itemValue) && effectiveIndex.has(itemValue.value)) {
       return effectiveIndex.get(itemValue.value)
     }
-    if (isItemEqualToValue !== undefined && Array.isArray(items)) {
+    if (
+      isItemEqualToValue !== undefined &&
+      itemValue != null &&
+      isReadonlyArray(items)
+    ) {
       const flat = flattenLabeledItems(items)
       for (const candidate of flat) {
         if (
           candidate != null &&
           candidate.label != null &&
+          candidate.value != null &&
           isItemEqualToValue(candidate.value as Value, itemValue)
         ) {
           return candidate.label
@@ -364,14 +377,14 @@ export function resolveSelectValueLabel<Value = unknown>({
     return placeholder
   }
 
-  if (Array.isArray(value)) {
+  if (isReadonlyArray(value)) {
     if (value.length === 0) {
       return ""
     }
     const effectiveIndex = itemsIndex ?? buildSelectItemsIndex(items)
     const resolved = value.map((entry) =>
       resolveSingleSelectLabel(
-        entry as Value,
+        entry,
         items,
         effectiveIndex,
         itemToStringLabel,
@@ -392,7 +405,7 @@ export function resolveSelectValueLabel<Value = unknown>({
   }
 
   return resolveSingleSelectLabel(
-    value as Value,
+    value,
     items,
     itemsIndex,
     itemToStringLabel,
@@ -504,8 +517,8 @@ export interface ResponsiveSelectStructureValue<Value = unknown> {
   readonly meta: ResponsiveSelectMeta<Value>
 }
 
-interface ResponsiveSelectCommittedSlice<Value = unknown> {
-  readonly committedValue: Value | readonly Value[] | null
+interface ResponsiveSelectCommittedSlice {
+  readonly committedValue: unknown
   readonly open: boolean
 }
 
@@ -541,14 +554,12 @@ export function useResponsiveSelectStructure<
   return ctx as ResponsiveSelectStructureValue<Value>
 }
 
-function useResponsiveSelectCommitted<
-  Value = unknown,
->(): ResponsiveSelectCommittedSlice<Value> {
+function useResponsiveSelectCommitted(): ResponsiveSelectCommittedSlice {
   const ctx = use(ResponsiveSelectCommittedContext)
   if (ctx === null) {
     throw new Error(SELECT_CONTEXT_ERROR)
   }
-  return ctx as ResponsiveSelectCommittedSlice<Value>
+  return ctx
 }
 
 export interface ResponsiveSelectProps<
@@ -671,28 +682,20 @@ export function ResponsiveSelect<
   const listboxId = `${id ?? generatedListboxId}-listbox`
 
   const isControlled = valueProp !== undefined
-  const initialDefaultValue: Value | readonly Value[] | null = multiple
-    ? ((defaultValue as readonly Value[] | undefined) ?? EMPTY_MULTI_VALUE)
-    : ((defaultValue as Value | null | undefined) ?? null)
+  const initialDefaultValue = normalizeSelectValue<Value>(
+    defaultValue,
+    multiple,
+  )
   const initialDefaultValueRef = useRef<Value | readonly Value[] | null>(
     initialDefaultValue,
   )
-
-  let controlledValue: Value | readonly Value[] | null | undefined
-  if (isControlled) {
-    controlledValue = multiple
-      ? ((valueProp as readonly Value[] | null | undefined) ??
-        EMPTY_MULTI_VALUE)
-      : ((valueProp as Value | null | undefined) ?? null)
-  }
-
-  let normalizedResetValue: Value | readonly Value[] | null | undefined
-  if (resetValueProp !== undefined) {
-    normalizedResetValue = multiple
-      ? ((resetValueProp as readonly Value[] | null | undefined) ??
-        EMPTY_MULTI_VALUE)
-      : ((resetValueProp as Value | null | undefined) ?? null)
-  }
+  const controlledValue = isControlled
+    ? normalizeSelectValue<Value>(valueProp, multiple)
+    : undefined
+  const normalizedResetValue =
+    resetValueProp !== undefined
+      ? normalizeSelectValue<Value>(resetValueProp, multiple)
+      : undefined
 
   const itemsIndex = useMemo(() => buildSelectItemsIndex(items), [items])
 
@@ -804,7 +807,7 @@ export function ResponsiveSelect<
       }
       if (multiple) {
         commit.actions.select((prev) => {
-          const current = Array.isArray(prev) ? (prev as readonly Value[]) : []
+          const current: readonly Value[] = isReadonlyArray(prev) ? prev : []
           const exists = current.some((entry) =>
             itemsMatch(entry, itemValue, isItemEqualToValue),
           )
@@ -966,7 +969,7 @@ export function ResponsiveSelect<
     [disabled, edge, multiple, readOnly, required, selectMeta, surface],
   )
 
-  const selectCommitted = useMemo<ResponsiveSelectCommittedSlice<Value>>(
+  const selectCommitted = useMemo<ResponsiveSelectCommittedSlice>(
     () => ({
       committedValue: commit.state.committedValue,
       open: controller.open,
@@ -988,30 +991,25 @@ export function ResponsiveSelect<
   }
 
   const proxyInputValue = useMemo(() => {
+    const committed = commit.state.committedValue
     if (!multiple) {
-      return stringifySelectValue(
-        commit.state.committedValue as Value,
-        itemToStringValue,
-      )
+      return stringifySelectValue(committed as Value, itemToStringValue)
     }
-    if (
-      !Array.isArray(commit.state.committedValue) ||
-      commit.state.committedValue.length === 0
-    ) {
+    if (!isReadonlyArray(committed) || committed.length === 0) {
       return ""
     }
-    const joined = (commit.state.committedValue as readonly Value[])
+    const joined = committed
       .map((entry) => stringifySelectValue(entry, itemToStringValue))
       .join(",")
     return joined.length > 0 ? joined : "1"
   }, [commit.state.committedValue, itemToStringValue, multiple])
 
   const handleNativeValueChange = useCallback(
-    (nextValue: unknown) => {
+    (nextValue: Value | readonly Value[] | null) => {
       if (disabled || readOnly) {
         return
       }
-      commit.actions.select(nextValue as Value | readonly Value[] | null)
+      commit.actions.select(nextValue)
     },
     [commit.actions, disabled, readOnly],
   )
@@ -1040,38 +1038,28 @@ export function ResponsiveSelect<
             type="hidden"
             name={name}
             form={form}
-            value={stringifySelectValue(
-              commit.state.committedValue as Value,
-              itemToStringValue,
-            )}
+            value={proxyInputValue}
             disabled={disabled}
           />
         )}
         {name !== undefined &&
           multiple &&
-          Array.isArray(commit.state.committedValue) &&
-          (commit.state.committedValue as readonly Value[]).map(
-            (entry, idx) => {
-              const serialized = stringifySelectValue(entry, itemToStringValue)
-              return (
-                <input
-                  key={`${serialized}-${idx}`}
-                  type="hidden"
-                  name={name}
-                  form={form}
-                  value={serialized}
-                  disabled={disabled}
-                />
-              )
-            },
-          )}
+          isReadonlyArray(commit.state.committedValue) &&
+          commit.state.committedValue.map((entry, idx) => {
+            const serialized = stringifySelectValue(entry, itemToStringValue)
+            return (
+              <input
+                key={`${serialized}-${idx}`}
+                type="hidden"
+                name={name}
+                form={form}
+                value={serialized}
+                disabled={disabled}
+              />
+            )
+          })}
       </>
     ) : null
-
-  const nativeSelectValue = commit.state.value as SelectPrimitive.Root.Props<
-    Value,
-    boolean
-  >["value"]
 
   let surfaceRoot: ReactNode
   if (surface === "select") {
@@ -1092,7 +1080,7 @@ export function ResponsiveSelect<
         itemToStringLabel={itemToStringLabel}
         itemToStringValue={itemToStringValue}
         isItemEqualToValue={isItemEqualToValue}
-        value={nativeSelectValue}
+        value={commit.state.value}
         onValueChange={handleNativeValueChange}
         open={controller.open}
         onOpenChange={controller.onOpenChange}
@@ -1129,9 +1117,7 @@ export function ResponsiveSelect<
         <ResponsiveSelectStructureContext
           value={selectStructure as ResponsiveSelectStructureValue}
         >
-          <ResponsiveSelectCommittedContext
-            value={selectCommitted as ResponsiveSelectCommittedSlice}
-          >
+          <ResponsiveSelectCommittedContext value={selectCommitted}>
             <ResponsiveSelectContext
               value={selectContextValue as ResponsiveSelectContextValue}
             >
@@ -1361,17 +1347,17 @@ function AdaptedSelectValue({
   return useRender({
     defaultTagName: "span",
     render,
-    props: mergeProps<"span">(
-      {
-        className: cn("flex flex-1 text-left", className),
-        children: resolvedLabel,
-      },
-      props,
-      {
-        "data-slot": "select-value",
-        "data-placeholder": isCommittedEmpty ? "" : undefined,
-      } as ComponentProps<"span">,
-    ),
+    props: {
+      ...mergeProps<"span">(
+        {
+          className: cn("flex flex-1 text-left", className),
+          children: resolvedLabel,
+        },
+        props,
+      ),
+      "data-slot": "select-value",
+      "data-placeholder": isCommittedEmpty ? "" : undefined,
+    },
   })
 }
 
