@@ -2,7 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
-- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md)
+- **Related:** [ADR-0002](0002-shared-overlay-runtime-and-host-primitive-wrapping.md), [ADR-0004](0004-registry-architecture-and-verification.md), [ADR-0006](0006-action-sheet-primitives-and-nested-submenu-navigation.md), [ADR-0013](0013-architectural-entropy-normalization-and-enforceable-invariants.md)
 
 ## Context
 

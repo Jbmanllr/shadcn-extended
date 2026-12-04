@@ -88,7 +88,7 @@ export function ArticleProgress() {
 ## Composable Parts & Key Exports
 
 - **`ScrollProgress`**: Optional context provider accepting `container`, `range`, `enabled`, and `onProgress`. Shares a single rAF-batched subscription across any number of child indicators. Every indicator also works standalone outside `<ScrollProgress>` with the same props.
-- **`ScrollProgressBar`**: Linear GPU-composited bar (`scaleX` on `top`/`bottom`, `scaleY` on `left`/`right`). Supports `edge` (`"top" | "bottom" | "left" | "right"`), `position` (`"sticky"` default on horizontal edges, `"fixed"` default on vertical edges, or `"static"` inline), `size` (`"xs" | "sm" | "md"`), `indicatorClassName`, and Base UI `render`.
+- **`ScrollProgressBar`**: Linear GPU-composited bar (CSS `scale` via `scale-x-0` on `top`/`bottom`, `scale-y-0` on `left`/`right`). Supports `edge` (`"top" | "bottom" | "left" | "right"`), `position` (`"sticky"` default on horizontal edges, `"fixed"` default on vertical edges, or `"static"` inline), `size` (`"xs" | "sm" | "md"`), `indicatorClassName`, and Base UI `render`.
 - **`ScrollProgressRing`**: Clockwise SVG ring filling from 12 o'clock via normalized `pathLength={100}` `stroke-dashoffset`. Supports `size` (`"sm" | "md" | "lg"`), `placement` (`"inline" | "top-left" | "top-right" | "bottom-left" | "bottom-right"`), `strokeWidth` (`1`–`6`), `trackClassName`, `indicatorClassName`, centered `children`, and `render={<button />}` (automatically omits `role="progressbar"` / `aria-valuenow` when rendered as a custom interactive element).
 - **`ScrollProgressSegments`**: Multi-segment stepped progress track (`segments` clamped to `2`–`24`, default `5`) anchored to any of the four edges (`top`, `bottom`, `left`, `right`) in `sticky`, `fixed`, or `static` flow. Each segment fills progressively across its `[i / N, (i + 1) / N]` slice via GPU transforms.
 - **`ScrollProgressValue`**: Zero-re-render `tabular-nums` percentage readout (`<span>`) updating `textContent` imperatively, with an optional `format?: (progress: number) => string` prop.
@@ -99,5 +99,5 @@ Pass a `RefObject<HTMLElement | null>` (or `HTMLElement`) to `container` to trac
 
 ## Architecture & Capability Isolation
 
-- **Zero React re-renders per scroll pixel**: All DOM writes (`scaleX` / `scaleY`, SVG `strokeDashoffset`, `textContent`, and deduplicated integer `aria-valuenow`) happen inside the passive `subscribeScrollProgress` rAF pipeline.
+- **Zero React re-renders per scroll pixel**: All DOM writes (CSS `scale`, SVG `strokeDashoffset`, `textContent`, and deduplicated integer `aria-valuenow`) happen inside the passive `subscribeScrollProgress` rAF pipeline.
 - **No coupling to `Navbar`**: `ScrollProgress` lives in its own registry item and never pulls in `navbar`, `drawer`, `sheet`, or Breakpoint/media-query stores.

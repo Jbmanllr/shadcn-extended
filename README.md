@@ -68,7 +68,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0012](./docs/adr/0012-unified-4-edge-navbar-and-shared-bar-primitives.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0013](./docs/adr/0013-architectural-entropy-normalization-and-enforceable-invariants.md))
 
 ## Verification
 
