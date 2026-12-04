@@ -63,10 +63,15 @@ import {
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import {
+  emulateSafeAreaInsets,
+  nextFrames,
+  resetEmulation,
+} from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  await resetEmulation()
   await page.viewport(1024, 768)
 })
 
@@ -829,10 +834,14 @@ describe("responsive-overlay runtime", () => {
     expect(inputAfterMorph).toBe(inputEl)
     expect(inputAfterMorph.value).toBe("Keep across morph")
 
-    // On edge="right": bottom keyboard inset clearance is gated off (0px) and snapPoints stripped
+    // On edge="right": bottom keyboard inset clearance is gated off (0px) and snapPoints stripped,
+    // while simulated env(safe-area-inset-bottom) still clears full-height lateral Drawers
     expect(getComputedStyle(innerEl).paddingBottom).toBe("0px")
     expect(popupEl.hasAttribute("data-snap-points")).toBe(false)
     expect(Number.parseFloat(getComputedStyle(popupEl).paddingBottom)).toBe(0)
+    await emulateSafeAreaInsets({ bottom: 34 })
+    expect(getComputedStyle(innerEl).paddingBottom).toBe("34px")
+    await emulateSafeAreaInsets({ bottom: 0 })
 
     // Morph back right -> bottom: snapPoints re-engage cleanly with zero console errors
     await page.viewport(390, 844)

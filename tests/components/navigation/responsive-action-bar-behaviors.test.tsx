@@ -911,4 +911,75 @@ describe("ResponsiveActionBar behaviors", () => {
       await escapeView.unmount()
     }
   })
+
+  it("keeps all 4 ActionBar peek buttons unclipped at 390x844, wraps OverflowTitle in Header with zero warnings, and shows desktop Surface hint", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    await page.viewport(1280, 800)
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveActionBarDemo />
+      </main>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Non-Modal Drawer" }).click()
+      await expect.element(page.getByText(/Surface: bar/i)).toBeVisible()
+      await expect.element(page.getByText(/below md/i)).toBeVisible()
+
+      await page.viewport(390, 844)
+      const drawer = page.getByRole("dialog", { name: "Bulk Actions" })
+      await expect.element(drawer).toHaveAttribute("data-surface", "drawer")
+
+      const actionButtons = [
+        drawer.getByRole("button", { name: /Clear/i }),
+        drawer.getByRole("button", { name: "Archive" }),
+        drawer.getByRole("button", { name: "Delete" }),
+        drawer.getByRole("button", { name: "More actions" }),
+      ] as const
+
+      for (const button of actionButtons) {
+        await expect.element(button).toBeVisible()
+      }
+
+      // Wait for 450ms Drawer entrance transition to settle
+      await expect
+        .poll(() => actionButtons[0].element().getBoundingClientRect().bottom)
+        .toBeLessThanOrEqual(window.innerHeight - 12)
+
+      for (const button of actionButtons) {
+        const el = button.element() as HTMLElement
+        const rect = el.getBoundingClientRect()
+        expect(rect.bottom).toBeLessThanOrEqual(window.innerHeight - 12)
+        const hit = document.elementFromPoint(
+          rect.left + rect.width / 2,
+          rect.top + rect.height / 2,
+        )
+        expect(hit !== null && el.contains(hit)).toBe(true)
+      }
+
+      // Open Overflow Drawer -> title must sit inside padded DrawerHeader with zero dev warnings
+      await actionButtons[3].click()
+      const overflowDrawer = page.getByRole("dialog", { name: "More Actions" })
+      await expect.element(overflowDrawer).toBeVisible()
+      await nextFrames(6)
+
+      const overflowTitle = overflowDrawer.getByText("More Actions").element()
+      const overflowHeader = overflowTitle.closest(
+        '[data-slot="drawer-header"]',
+      )
+      expect(overflowHeader).not.toBeNull()
+      const overflowPopupRect = overflowDrawer.element().getBoundingClientRect()
+      const titleRect = overflowTitle.getBoundingClientRect()
+      expect(titleRect.left).toBeGreaterThanOrEqual(overflowPopupRect.left + 12)
+      expect(titleRect.top).toBeGreaterThanOrEqual(overflowPopupRect.top + 12)
+
+      expect((await runPortalAxe()).violations).toEqual([])
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

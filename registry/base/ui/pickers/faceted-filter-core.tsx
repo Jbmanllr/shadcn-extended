@@ -323,6 +323,7 @@ export function useFacetedFilter(): FacetedFilterContextValue {
     () => ({
       state: {
         selectionMode: state.selectionMode,
+        surface: state.surface,
         open: state.open,
         disabled: state.disabled,
         virtualized: state.virtualized,

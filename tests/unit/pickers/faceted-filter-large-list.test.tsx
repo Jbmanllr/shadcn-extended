@@ -37,6 +37,7 @@ function FacetStateProbe() {
   return (
     <div
       data-probe=""
+      data-surface={state.surface}
       data-virtualized={String(state.virtualized)}
       data-has-more={String(state.hasMore)}
       data-is-incomplete={String(state.isIncomplete)}
@@ -84,6 +85,7 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
       </FacetedFilterInline>,
     )
 
+    expect(html).toContain('data-surface="inline"')
     expect(html).toContain('data-virtualized="true"')
     expect(html).toContain('data-has-more="true"')
     expect(html).toContain('data-is-incomplete="true"')

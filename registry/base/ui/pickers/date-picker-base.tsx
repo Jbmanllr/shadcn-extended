@@ -116,6 +116,7 @@ import {
 } from "@/lib/responsive-engine"
 
 const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()
+const DEFAULT_DROPDOWN_FUTURE_YEARS = 10
 
 function StableCalendarRoot({ className, rootRef, ...props }: RootProps) {
   return (
@@ -1331,6 +1332,8 @@ export function DatePickerCalendarAdapter({
   locale: localeProp,
   timeZone: timeZoneProp,
   today: todayProp,
+  startMonth: startMonthProp,
+  endMonth: endMonthProp,
   dateLib: dateLibProp,
   showWeekNumber,
   ref,
@@ -1460,6 +1463,34 @@ export function DatePickerCalendarAdapter({
     }
   }, [dateLibProp, resolvedLocale, resolvedTimeZone])
 
+  const hasYearDropdown =
+    captionLayout === "dropdown" || captionLayout === "dropdown-years"
+  const effectiveToday =
+    todayProp !== undefined || timeZoneProp !== undefined
+      ? getTodayInTimeZone(resolvedTimeZone, todayProp ?? state.today)
+      : state.resolvedToday
+  const anchorYear = effectiveToday.getFullYear()
+  const startMonthYear = startMonthProp?.getFullYear()
+
+  const defaultEndMonth = useMemo(() => {
+    if (!hasYearDropdown || endMonthProp !== undefined) {
+      return undefined
+    }
+    const endYear = Math.max(
+      anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
+      startMonthYear ?? anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
+    )
+    return resolvedTimeZone
+      ? new TZDate(endYear, 11, 1, resolvedTimeZone)
+      : new Date(endYear, 11, 1)
+  }, [
+    anchorYear,
+    endMonthProp,
+    hasYearDropdown,
+    resolvedTimeZone,
+    startMonthYear,
+  ])
+
   const sharedCalendarProps = {
     captionLayout,
     buttonVariant,
@@ -1470,6 +1501,8 @@ export function DatePickerCalendarAdapter({
     locale: resolvedLocale,
     timeZone: resolvedTimeZone,
     today: todayProp ?? state.today,
+    startMonth: startMonthProp,
+    endMonth: endMonthProp ?? defaultEndMonth,
     dateLib: mergedDateLib,
     showWeekNumber,
     classNames: mergedClassNames,

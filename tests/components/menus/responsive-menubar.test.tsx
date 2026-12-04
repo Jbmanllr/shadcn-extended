@@ -1481,16 +1481,49 @@ describe("ResponsiveMenubar", () => {
       .element(page.getByRole("menuitem", { name: "New File" }))
       .toBeVisible()
 
-    // 4. Swap live to Sheet -> drill-down works and nativeButton does not leak on Sheet
+    // 4. Swap live to Sheet -> root header clears SheetClose; drill-down hides root header/footer & aligns SubHeader
     await page.viewport(700, 800)
     const sheetFileItem = page.getByRole("menuitem", { name: "File" })
     await expect.element(sheetFileItem).toBeVisible()
     expect(sheetFileItem.element().hasAttribute("nativebutton")).toBe(false)
+
+    const sheetCloseBtn = page.getByRole("button", { name: "Close" }).element()
+    const sheetRootHeader = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-header"]',
+    )!
+    const sheetRootTitle = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-title"]',
+    )!
+    const sheetRootFooter = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-footer"]',
+    )!
+    expect(sheetRootTitle.getBoundingClientRect().right).toBeLessThanOrEqual(
+      sheetCloseBtn.getBoundingClientRect().left - 8,
+    )
+
     await sheetFileItem.click()
     await expect
       .element(page.getByRole("menuitem", { name: "New File" }))
       .toBeVisible()
+    expect(sheetRootHeader.getBoundingClientRect().height).toBe(0)
+    expect(sheetRootFooter.getBoundingClientRect().height).toBe(0)
 
+    const subHeader = document.querySelector<HTMLElement>(
+      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
+    )!
+    const subHeaderRect = subHeader.getBoundingClientRect()
+    const closeRect = sheetCloseBtn.getBoundingClientRect()
+    expect(
+      Math.abs(
+        subHeaderRect.top +
+          subHeaderRect.height / 2 -
+          (closeRect.top + closeRect.height / 2),
+      ),
+    ).toBeLessThanOrEqual(2)
+
+    // Escape unwinds 1 drill-down level back to root, restoring root footer ("Close Menu")
+    await userEvent.keyboard("{Escape}")
+    await expect.element(sheetFileItem).toBeVisible()
     await page.getByRole("button", { name: "Close Menu" }).click()
     await expect
       .poll(

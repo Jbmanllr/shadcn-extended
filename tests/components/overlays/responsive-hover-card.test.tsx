@@ -1677,4 +1677,37 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
   })
+
+  it("fills full Drawer width in ResponsiveHoverCardDemo under Always Drawer at 1280x800 and displays per-item Surface cues", async () => {
+    await page.viewport(1280, 800)
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveProvider
+          defaultResponsive={{ base: "drawer" }}
+          defaultEdge={{ drawer: "bottom", sheet: "right" }}
+        >
+          <ResponsiveHoverCardDemo />
+        </ResponsiveProvider>
+      </main>,
+    )
+
+    try {
+      const surfaceBadges = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+      ).map((el) => el.textContent?.trim())
+      expect(surfaceBadges).toContain("Drawer")
+      expect(surfaceBadges).toContain("HoverCard")
+
+      await page.getByRole("button", { name: "@ada_lovelace" }).click()
+      const drawer = page.getByRole("dialog", { name: "Ada Lovelace" })
+      await expect.element(drawer).toHaveAttribute("data-surface", "drawer")
+      expect(drawer.element().getBoundingClientRect().width).toBeGreaterThan(
+        900,
+      )
+      expect((await runAxe(document.body)).violations).toEqual([])
+      await page.getByRole("button", { name: "Close" }).click()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

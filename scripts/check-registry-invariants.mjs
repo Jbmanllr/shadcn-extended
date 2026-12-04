@@ -20,7 +20,9 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"
@@ -54,7 +56,9 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 }
@@ -842,6 +846,9 @@ function main() {
         ),
       )
       errors.push(
+        ...validateOverflowXAutoClearance(content, relPath, parsedSource),
+      )
+      errors.push(
         ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),
       )
       errors.push(
@@ -849,6 +856,9 @@ function main() {
       )
       errors.push(
         ...validateSingleInsetPaddingOwner(content, relPath, parsedSource),
+      )
+      errors.push(
+        ...validatePickerZoneNoInsetOverride(content, relPath, parsedSource),
       )
       errors.push(...validateNoDirectMatchMedia(content, relPath, parsedSource))
       errors.push(...validateNoAsNever(content, relPath, parsedSource))

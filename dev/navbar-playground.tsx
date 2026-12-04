@@ -232,7 +232,7 @@ function WorkbenchBarSurface({
                 <NavbarLabel>Sections</NavbarLabel>
               </ResponsiveNavigationMenuTrigger>
               <ResponsiveNavigationMenuContent>
-                <div className="grid w-72 gap-1 p-2">
+                <div className="grid w-full gap-1 p-2 md:w-72">
                   <ResponsiveNavigationMenuLink
                     href="#hero"
                     active={activeSection === "hero"}

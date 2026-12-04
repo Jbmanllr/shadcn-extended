@@ -48,7 +48,9 @@ import { ResponsiveFiltersDemo } from "../../../registry/base/examples/pickers/r
 import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
+  expectFocusRingUnclipped,
   nextFrames,
+  parsePx,
   resetEmulation,
 } from "../../setup/browser-helpers"
 
@@ -175,6 +177,9 @@ function MultiFacetHubHarness({
   initialFilters = { status: ["todo"], priority: null, minScore: null },
   resetValue,
   responsive = { base: "drawer", sm: "sheet", lg: "bar" },
+  commitMode,
+  listClassName,
+  defaultOpen,
   dismissPolicy = "discard",
   showProgrammaticNav = false,
   showCommandJump = false,
@@ -185,6 +190,9 @@ function MultiFacetHubHarness({
   readonly initialFilters?: HubFilters
   readonly resetValue?: HubFilters
   readonly responsive?: ResponsiveOverlayInput<"bar">
+  readonly commitMode?: "immediate" | "staged"
+  readonly listClassName?: string
+  readonly defaultOpen?: boolean
   readonly dismissPolicy?: StagedDismissPolicy
   readonly showProgrammaticNav?: boolean
   readonly showCommandJump?: boolean
@@ -200,6 +208,8 @@ function MultiFacetHubHarness({
         value={filters}
         resetValue={resetValue ?? initialFilters}
         emptyValue={EMPTY_HUB_FILTERS}
+        commitMode={commitMode}
+        defaultOpen={defaultOpen}
         onValueChange={(next) => {
           setFilters(next)
           onValueChange?.(next)
@@ -219,7 +229,7 @@ function MultiFacetHubHarness({
           </ResponsiveFiltersHeader>
           {showProgrammaticNav ? <HubProgrammaticNavControls /> : null}
           {showCommandJump ? <CommandQuickJump /> : null}
-          <ResponsiveFiltersList>
+          <ResponsiveFiltersList className={listClassName}>
             <ResponsiveFacetedFilter
               name="status"
               title="Status"
@@ -1180,6 +1190,7 @@ describe("ResponsiveFilters resize & navigation", () => {
         .querySelector("[data-filters-content]")
         ?.getAttribute("data-surface"),
     ).toBe("bar")
+    await expect.element(page.getByText("Min score")).toBeVisible()
     const desktopAxe = await runAxe(document.body)
     expect(desktopAxe.violations).toEqual([])
     await desktopView.unmount()
@@ -1204,6 +1215,12 @@ describe("ResponsiveFilters resize & navigation", () => {
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
+    await page.getByRole("button", { name: /Min Score/i }).click()
+    const scoreButtons = page.getByRole("button", { name: /^(50|80|95)\+$/ })
+    await expect.element(scoreButtons.first()).toBeVisible()
+    expect(
+      scoreButtons.first().element().getBoundingClientRect().height,
+    ).toBeGreaterThanOrEqual(44)
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
 
@@ -1921,5 +1938,63 @@ describe("ResponsiveFilters resize & navigation", () => {
       priority: "high",
     })
     await invalidView.unmount()
+  })
+
+  it("preserves Min Score bottom padding and unclipped focus rings across Drawer (390x844, 375x667) and Sheet (640x844), plus immediate ResponsiveFiltersList clearance", async () => {
+    const qs = (sel: string) => document.querySelector<HTMLElement>(sel)!
+    const pb = (el: Element) => parsePx(getComputedStyle(el).paddingBottom)
+    const contentSel =
+      '[data-filters-part="facet-content"][data-facet="minScore"]'
+    const triggerSel =
+      '[data-slot="responsive-filters-facet-trigger"][data-facet="minScore"]'
+    const cases = [
+      [390, 844, "drawer", contentSel],
+      [375, 667, "drawer", contentSel],
+      [640, 844, "sheet", '[data-slot="sheet-content"]'],
+    ] as const
+
+    for (const [w, h, surface, popupSel] of cases) {
+      await page.viewport(w, h)
+      const view = await render(<MultiFacetHubHarness />)
+      await userEvent.click(view.getByTestId("hub-trigger"))
+      await expect
+        .poll(() => qs("[data-filters-content]")?.getAttribute("data-surface"))
+        .toBe(surface)
+      await userEvent.click(qs(triggerSel))
+      await expect.poll(() => document.querySelector(contentSel)).not.toBeNull()
+      await nextFrames(4)
+      const body = qs('[data-slot="responsive-filters-item-body"]')
+      const btns = Array.from(
+        body.querySelectorAll<HTMLButtonElement>("button"),
+      )
+      expect(pb(body)).toBeGreaterThanOrEqual(16)
+      const lastBottom = btns.at(-1)!.getBoundingClientRect().bottom
+      expect(
+        qs(popupSel).getBoundingClientRect().bottom - lastBottom,
+      ).toBeGreaterThanOrEqual(16)
+      btns[0]!.focus()
+      await nextFrames(2)
+      expectFocusRingUnclipped(btns[0]!, 3)
+      await view.unmount()
+    }
+
+    await page.viewport(390, 844)
+    const immView = await render(
+      <MultiFacetHubHarness
+        commitMode="immediate"
+        defaultOpen
+        listClassName="p-4"
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+      />,
+    )
+    const listSel = '[data-slot="responsive-filters-list"]'
+    await expect.poll(() => document.querySelector(listSel)).not.toBeNull()
+    await nextFrames(4)
+    const drawer = qs('[data-slot="drawer-popup"]')
+    drawer.style.setProperty("--drawer-keyboard-inset", "220px")
+    await nextFrames(2)
+    expect(pb(qs(listSel))).toBe(16)
+    expect(pb(qs('[data-slot="responsive-filters-frame"]'))).toBe(220)
+    await immView.unmount()
   })
 })

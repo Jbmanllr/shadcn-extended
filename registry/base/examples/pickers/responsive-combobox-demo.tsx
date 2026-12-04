@@ -95,7 +95,7 @@ export function ResponsiveComboboxDemo() {
     <FieldGroup className="w-full max-w-md">
       <Field>
         <FieldLabel htmlFor={`${id}-primary-framework`}>
-          Primary framework (Pattern A · single)
+          Primary framework (single-select)
         </FieldLabel>
         <ResponsiveCombobox
           items={FRAMEWORK_ITEMS}
@@ -134,7 +134,7 @@ export function ResponsiveComboboxDemo() {
 
       <Field>
         <FieldLabel htmlFor={`${id}-supported-runtimes`}>
-          Supported runtimes (Pattern A · multi-select staged)
+          Supported runtimes (multi-select with Staged Draft)
         </FieldLabel>
         <ResponsiveCombobox
           multiple
@@ -200,7 +200,7 @@ export function ResponsiveComboboxDemo() {
 
       <Field>
         <FieldLabel htmlFor={`${id}-deployment-region`}>
-          Deployment region (Pattern B · async ergonomics)
+          Deployment region (button trigger &amp; filtered list)
         </FieldLabel>
         <ResponsiveCombobox
           items={regionItems}

@@ -740,6 +740,7 @@ export type FacetedFilterVirtualScrollAlign =
 
 export interface FacetedFilterPublicState {
   readonly selectionMode: FacetedFilterSelectionMode
+  readonly surface: FacetedFilterSurfaceKind
   readonly open: boolean
   readonly disabled: boolean
   readonly virtualized: boolean

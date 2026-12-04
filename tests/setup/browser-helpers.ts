@@ -92,8 +92,40 @@ export async function resetEmulation(): Promise<void> {
   const session = cdp()
   await session.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: false })
+  await session.send("Emulation.setSafeAreaInsetsOverride", {
+    insets: { top: 0, left: 0, bottom: 0, right: 0 },
+  })
   await session.send("Emulation.clearDeviceMetricsOverride")
   await session.send("Emulation.setEmulatedMedia", { features: [] })
+}
+
+export interface SafeAreaInsetsOverride {
+  readonly top?: number
+  readonly left?: number
+  readonly bottom?: number
+  readonly right?: number
+}
+
+/**
+ * Emulates CSS `env(safe-area-inset-*)` values on Chromium via CDP. Returns
+ * `false` on non-CDP engines (such as WebKit).
+ */
+export async function emulateSafeAreaInsets(
+  insets: SafeAreaInsetsOverride,
+): Promise<boolean> {
+  if (!supportsCdp()) {
+    return false
+  }
+  await cdp().send("Emulation.setSafeAreaInsetsOverride", {
+    insets: {
+      top: insets.top ?? 0,
+      left: insets.left ?? 0,
+      bottom: insets.bottom ?? 0,
+      right: insets.right ?? 0,
+    },
+  })
+  await nextFrames(2)
+  return true
 }
 
 /**
@@ -423,26 +455,40 @@ export async function waitForNoEndingOverlays(): Promise<void> {
 }
 
 /**
- * Finds the nearest ancestor with `overflow-y: auto | scroll` and asserts that
- * `element` maintains at least `minClearancePx` on all four edges so focus rings
- * (such as Tailwind `ring-3`) are never clipped by the scroll container.
+ * Finds the nearest scrollable ancestor (`overflow-y: auto | scroll`), falling
+ * back to the nearest clipping ancestor (`overflow-x/y: hidden | clip`), and
+ * asserts that `element` maintains at least `minClearancePx` on all four edges
+ * so focus rings (such as Tailwind `ring-3`) are never clipped.
  */
 export function expectFocusRingUnclipped(
   element: HTMLElement,
   minClearancePx = 3,
 ): void {
-  let ancestor: HTMLElement | null = element.parentElement
-  while (ancestor !== null) {
-    const { overflowY } = getComputedStyle(ancestor)
+  let scrollAncestor: HTMLElement | null = null
+  let clipAncestor: HTMLElement | null = null
+  let current: HTMLElement | null = element.parentElement
+  while (current !== null) {
+    const { overflowX, overflowY } = getComputedStyle(current)
     if (overflowY === "auto" || overflowY === "scroll") {
+      scrollAncestor = current
       break
     }
-    ancestor = ancestor.parentElement
+    if (
+      clipAncestor === null &&
+      (overflowX === "hidden" ||
+        overflowX === "clip" ||
+        overflowY === "hidden" ||
+        overflowY === "clip")
+    ) {
+      clipAncestor = current
+    }
+    current = current.parentElement
   }
 
+  const ancestor = scrollAncestor ?? clipAncestor
   expect(
     ancestor,
-    'Expected a scrollable ancestor with overflow-y "auto" or "scroll"',
+    'Expected a scrollable or clipping ancestor with overflow "auto", "scroll", "hidden", or "clip"',
   ).not.toBeNull()
   if (ancestor === null) {
     return

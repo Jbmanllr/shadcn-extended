@@ -1107,6 +1107,9 @@ describe("ResponsiveDatePicker", () => {
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const drawerCalendarBody = document.querySelector<HTMLElement>(
       '[data-slot="date-picker-calendar"]',
     )!
@@ -1122,11 +1125,14 @@ describe("ResponsiveDatePicker", () => {
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
     expect(
+      Number.parseFloat(getComputedStyle(drawerFrame).paddingBottom),
+    ).toBeCloseTo(160, 1)
+    expect(
       Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
-    ).toBeCloseTo(baseFooterPadding + 160, 1)
+    ).toBeCloseTo(baseFooterPadding, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerCalendarBody).paddingBottom),
-    ).toBeLessThan(20)
+    ).toBeCloseTo(8, 1)
 
     // Verify react-day-picker v10 default Today/selected day labels in Chromium
     const dayButtons = Array.from(
@@ -1173,7 +1179,7 @@ describe("ResponsiveDatePicker", () => {
     expect(sheetAxe.violations).toEqual([])
     await stagedView.unmount()
 
-    // 3. Bottom Drawer without footer (immediate mode): calendar body owns the single --drawer-keyboard-inset clearance
+    // 3. Bottom Drawer without footer (immediate mode): frame owns --drawer-keyboard-inset while calendar body retains its px-2 py-2 (8px) design padding
     await page.viewport(390, 844)
     const immediateView = await render(
       <ResponsiveDatePicker
@@ -1209,6 +1215,9 @@ describe("ResponsiveDatePicker", () => {
     const immDrawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const immDrawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const immCalendarBody = document.querySelector<HTMLElement>(
       '[data-slot="date-picker-calendar"]',
     )!
@@ -1217,7 +1226,8 @@ describe("ResponsiveDatePicker", () => {
     await nextFrames(2)
 
     expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(immCalendarBody).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immDrawerFrame).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immCalendarBody).paddingBottom).toBe("8px")
 
     // Verify react-day-picker French locale day labels work unmodified
     const frButtons = Array.from(
@@ -1381,5 +1391,184 @@ describe("ResponsiveDatePicker", () => {
     expect(immLiveRegion.textContent).toBe("Day:10")
 
     await immediateView2.unmount()
+  })
+
+  it("keeps future dropdown years reachable in December for captionLayout='dropdown', 'dropdown-years', and ResponsiveDatePickerDemo while respecting explicit endMonth", async () => {
+    await page.viewport(1280, 800)
+    const defaultClasses = getDefaultClassNames()
+    const decToday = new Date(2026, 11, 4, 12, 0, 0)
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(decToday)
+
+    try {
+      const getYearSelect = (): HTMLSelectElement => {
+        const selects = Array.from(
+          document.querySelectorAll<HTMLSelectElement>(
+            `select.${defaultClasses.dropdown}`,
+          ),
+        )
+        const yearSelect = selects.find((el) =>
+          Array.from(el.options).some((opt) => opt.value === "2026"),
+        )
+        expect(yearSelect).toBeDefined()
+        return yearSelect!
+      }
+
+      const assertNextMonthEnabled = () => {
+        const nextBtn = document.querySelector<HTMLButtonElement>(
+          `.${defaultClasses.button_next}`,
+        )!
+        expect(nextBtn).not.toBeNull()
+        expect(nextBtn.disabled).toBe(false)
+        expect(nextBtn.getAttribute("aria-disabled")).not.toBe("true")
+      }
+
+      // 1. Both captionLayout="dropdown" and "dropdown-years" allow navigating into 2027 without explicit endMonth
+      for (const layout of ["dropdown", "dropdown-years"] as const) {
+        function DecemberDropdownHarness() {
+          const [date, setDate] = useState<Date | undefined>(undefined)
+          return (
+            <div className="p-4">
+              <ResponsiveDatePicker
+                responsive={{ base: "drawer", lg: "popover" }}
+                value={date}
+                onValueChange={setDate}
+                today={decToday}
+              >
+                <ResponsiveDatePickerTrigger
+                  render={<Button variant="outline" />}
+                  data-testid={`dec-trigger-${layout}`}
+                >
+                  <ResponsiveDatePickerValue placeholder="Pick date" />
+                </ResponsiveDatePickerTrigger>
+                <ResponsiveDatePickerContent>
+                  <ResponsiveDatePickerPresets aria-label="Quick presets">
+                    <ResponsiveDatePickerPreset
+                      value={(today) => addDays(today, 30)}
+                    >
+                      In 30 days
+                    </ResponsiveDatePickerPreset>
+                  </ResponsiveDatePickerPresets>
+                  <ResponsiveDatePickerCalendar
+                    captionLayout={layout}
+                    navLayout="after"
+                  />
+                </ResponsiveDatePickerContent>
+              </ResponsiveDatePicker>
+            </div>
+          )
+        }
+
+        const view = await render(<DecemberDropdownHarness />)
+        await page.getByTestId(`dec-trigger-${layout}`).click()
+        await expect
+          .poll(() => document.querySelector('[data-slot="calendar"]'))
+          .not.toBeNull()
+
+        assertNextMonthEnabled()
+        const yearOptionsBefore = Array.from(getYearSelect().options).map(
+          (opt) => opt.value,
+        )
+        expect(yearOptionsBefore).toContain("2027")
+
+        await page.getByRole("button", { name: "In 30 days" }).click()
+        await expect
+          .poll(() => document.querySelector('[data-slot="calendar"]'))
+          .toBeNull()
+
+        // Re-open and confirm Jan 3, 2027 is displayed, highlighted, and next-month arrow stays enabled
+        await page.getByTestId(`dec-trigger-${layout}`).click()
+        await expect
+          .poll(() => document.querySelector('[data-slot="calendar"]'))
+          .not.toBeNull()
+
+        expect(getYearSelect().value).toBe("2027")
+        assertNextMonthEnabled()
+        const selectedDay = document.querySelector<HTMLButtonElement>(
+          '[data-slot="calendar"] button[data-selected-single="true"]',
+        )
+        expect(selectedDay).not.toBeNull()
+        expect(selectedDay?.textContent?.trim()).toBe("3")
+
+        await view.unmount()
+      }
+
+      // 2. ResponsiveDatePickerDemo passes explicit startMonth/endMonth (year - 5 .. year + 5) and lands on Jan 3, 2027
+      const demoView = await render(
+        <div className="p-4">
+          <ResponsiveDatePickerDemo />
+        </div>,
+      )
+      await page.getByRole("button", { name: "Pick a date" }).click()
+      await expect
+        .poll(() => document.querySelector('[data-slot="calendar"]'))
+        .not.toBeNull()
+
+      assertNextMonthEnabled()
+      const demoYears = Array.from(getYearSelect().options).map(
+        (opt) => opt.value,
+      )
+      expect(demoYears[0]).toBe("2021")
+      expect(demoYears.at(-1)).toBe("2031")
+
+      await page.getByRole("button", { name: "In 30 days" }).click()
+      await expect
+        .poll(() => document.querySelector('[data-slot="calendar"]'))
+        .toBeNull()
+
+      const triggerAfterDemo = document.querySelector<HTMLButtonElement>(
+        "[data-date-picker-trigger]",
+      )!
+      await userEvent.click(triggerAfterDemo)
+      await expect
+        .poll(() => document.querySelector('[data-slot="calendar"]'))
+        .not.toBeNull()
+
+      expect(getYearSelect().value).toBe("2027")
+      const demoSelectedDay = document.querySelector<HTMLButtonElement>(
+        '[data-slot="calendar"] button[data-selected-single="true"]',
+      )
+      expect(demoSelectedDay?.textContent?.trim()).toBe("3")
+      await demoView.unmount()
+
+      // 3. Explicit consumer endMonth is preserved verbatim (never overridden by default future bound)
+      const cappedView = await render(
+        <div className="p-4">
+          <ResponsiveDatePicker
+            responsive={{ base: "drawer", lg: "popover" }}
+            defaultOpen
+            today={decToday}
+          >
+            <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+              <ResponsiveDatePickerValue placeholder="Pick date" />
+            </ResponsiveDatePickerTrigger>
+            <ResponsiveDatePickerContent>
+              <ResponsiveDatePickerCalendar
+                captionLayout="dropdown"
+                endMonth={new Date(2026, 11, 1)}
+              />
+            </ResponsiveDatePickerContent>
+          </ResponsiveDatePicker>
+        </div>,
+      )
+      await expect
+        .poll(() => document.querySelector('[data-slot="calendar"]'))
+        .not.toBeNull()
+
+      const cappedYears = Array.from(getYearSelect().options).map(
+        (opt) => opt.value,
+      )
+      expect(cappedYears).not.toContain("2027")
+      const cappedNextBtn = document.querySelector<HTMLButtonElement>(
+        `.${defaultClasses.button_next}`,
+      )!
+      expect(
+        cappedNextBtn.disabled ||
+          cappedNextBtn.getAttribute("aria-disabled") === "true",
+      ).toBe(true)
+      await cappedView.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

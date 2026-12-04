@@ -156,6 +156,11 @@ const SCROLL_MORPH_DENSITY = {
   PlaygroundLandmark
 >
 
+const WORKBENCH_TOP_AUTO_ITEM_DISPLAY = {
+  base: "icon",
+  md: "icon-label",
+} as const
+
 export const DEFAULT_OVERRIDES: AxisOverrides = {
   behavior: "preset",
   flow: "preset",
@@ -240,7 +245,7 @@ export interface CompiledWorkbenchProps {
   readonly shadow: WorkbenchVisual<BarShadow>
   readonly edgeOffset: WorkbenchVisual<BarEdgeOffset>
   readonly density: WorkbenchVisual<BarDensity>
-  readonly itemDisplay: BarItemDisplay | undefined
+  readonly itemDisplay: WorkbenchVisual<BarItemDisplay>
   readonly railMode: BarRailMode | undefined
   readonly visibility: WorkbenchVisual<BarVisibility>
   readonly landmark: BarLandmark
@@ -358,7 +363,9 @@ export function buildWorkbenchProviderProps(
       config.scrollPhaseScope,
     ),
     density,
-    itemDisplay,
+    itemDisplay:
+      itemDisplay ??
+      (edge === "top" ? WORKBENCH_TOP_AUTO_ITEM_DISPLAY : undefined),
     railMode:
       isLateral && config.railMode !== "auto" ? config.railMode : undefined,
     visibility,

@@ -276,7 +276,6 @@ export function ResponsiveSheetContent({
         ref={ref}
         edge={resolved.edge}
         innerDataSlot="responsive-sheet-inner"
-        innerClassName="gap-4"
         componentName="ResponsiveSheet"
         className={className}
         {...props}
@@ -369,7 +368,12 @@ export function ResponsiveSheetBody({
       dataSlot="responsive-sheet-body"
       data-surface={resolved.surface}
       data-edge={resolved.edge}
-      className={cn("-my-1 px-4 py-1", className)}
+      className={cn(
+        resolved.surface === "drawer"
+          ? "px-4 py-4"
+          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        className,
+      )}
       {...props}
     />
   )

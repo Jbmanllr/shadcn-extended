@@ -13,7 +13,9 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "./lib/css-invariants.mjs"

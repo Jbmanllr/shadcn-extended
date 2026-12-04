@@ -43,6 +43,7 @@ import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
   dispatchTouchTap,
   dispatchVerticalSwipeDismiss,
+  emulateSafeAreaInsets,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -1825,5 +1826,133 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
     )
 
     await view.unmount()
+  })
+
+  it("preserves ResponsiveComboboxList design padding and consumer p-4 alongside frame-owned bottom inset on Drawer and Sheet", async () => {
+    await page.viewport(390, 844)
+    const defaultView = await render(
+      <ResponsiveCombobox<FrameworkOption>
+        items={FRAMEWORKS}
+        itemToStringLabel={(item) => item.name}
+        itemToStringValue={(item) => item.id}
+        defaultOpen
+        responsive={{
+          base: { surface: "drawer", edge: "bottom" },
+          sm: "sheet",
+        }}
+      >
+        <ResponsiveComboboxTrigger render={<Button variant="outline" />}>
+          <ResponsiveComboboxValue placeholder="Pick framework" />
+        </ResponsiveComboboxTrigger>
+        <ResponsiveComboboxContent>
+          <ResponsiveComboboxHeader>
+            <ResponsiveComboboxTitle>Framework</ResponsiveComboboxTitle>
+          </ResponsiveComboboxHeader>
+          <ResponsiveComboboxList>
+            {(item: FrameworkOption) => (
+              <ResponsiveComboboxItem key={item.id} value={item}>
+                {item.name}
+              </ResponsiveComboboxItem>
+            )}
+          </ResponsiveComboboxList>
+        </ResponsiveComboboxContent>
+      </ResponsiveCombobox>,
+    )
+    await expect
+      .poll(() => document.querySelector('[data-slot="combobox-list"]'))
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const drawerPopup = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-popup"]',
+    )!
+    const drawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="responsive-combobox-inner"]',
+    )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
+    const listEl = document.querySelector<HTMLElement>(
+      '[data-slot="combobox-list"]',
+    )!
+    const items = Array.from(
+      listEl.querySelectorAll<HTMLElement>('[data-slot="combobox-item"]'),
+    )
+    expect(Number.parseFloat(getComputedStyle(listEl).paddingBottom)).toBe(8)
+    expect(
+      drawerPopup.getBoundingClientRect().bottom -
+        items.at(-1)!.getBoundingClientRect().bottom,
+    ).toBeGreaterThanOrEqual(8)
+
+    drawerPopup.style.setProperty("--drawer-keyboard-inset", "220px")
+    await nextFrames(2)
+    expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
+    expect(getComputedStyle(drawerFrame).paddingBottom).toBe("220px")
+    expect(getComputedStyle(listEl).paddingBottom).toBe("8px")
+
+    // Resize to Sheet (640x844): list retains p-1 (4px) while frame owns simulated 34px safe-area
+    await page.viewport(640, 844)
+    await expect
+      .poll(() =>
+        document
+          .querySelector("[data-combobox-content]")
+          ?.getAttribute("data-surface"),
+      )
+      .toBe("sheet")
+    await emulateSafeAreaInsets({ bottom: 34 })
+    expect(
+      getComputedStyle(
+        document.querySelector("[data-responsive-picker-frame]")!,
+      ).paddingBottom,
+    ).toBe("34px")
+    expect(
+      getComputedStyle(document.querySelector('[data-slot="combobox-list"]')!)
+        .paddingBottom,
+    ).toBe("4px")
+    await emulateSafeAreaInsets({ bottom: 0 })
+    await defaultView.unmount()
+
+    // Consumer className="p-4" override retains 16px while frame keeps 220px clearance
+    await page.viewport(390, 844)
+    const customView = await render(
+      <ResponsiveCombobox<FrameworkOption>
+        items={FRAMEWORKS}
+        itemToStringLabel={(item) => item.name}
+        itemToStringValue={(item) => item.id}
+        defaultOpen
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+      >
+        <ResponsiveComboboxTrigger render={<Button variant="outline" />}>
+          <ResponsiveComboboxValue placeholder="Pick framework" />
+        </ResponsiveComboboxTrigger>
+        <ResponsiveComboboxContent>
+          <ResponsiveComboboxList className="p-4">
+            {(item: FrameworkOption) => (
+              <ResponsiveComboboxItem key={item.id} value={item}>
+                {item.name}
+              </ResponsiveComboboxItem>
+            )}
+          </ResponsiveComboboxList>
+        </ResponsiveComboboxContent>
+      </ResponsiveCombobox>,
+    )
+    await expect
+      .poll(() => document.querySelector('[data-slot="combobox-list"]'))
+      .not.toBeNull()
+    await nextFrames(4)
+    document
+      .querySelector<HTMLElement>('[data-slot="drawer-popup"]')!
+      .style.setProperty("--drawer-keyboard-inset", "220px")
+    await nextFrames(2)
+    expect(
+      getComputedStyle(document.querySelector('[data-slot="combobox-list"]')!)
+        .paddingBottom,
+    ).toBe("16px")
+    expect(
+      getComputedStyle(
+        document.querySelector("[data-responsive-picker-frame]")!,
+      ).paddingBottom,
+    ).toBe("220px")
+    await customView.unmount()
   })
 })

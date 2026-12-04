@@ -924,6 +924,7 @@ export function ResponsiveComboboxList({
       data-responsive-overlay-body={isAdapted ? "" : undefined}
       className={cn(
         "min-h-0 flex-1 scroll-py-1 overflow-y-auto overscroll-contain p-1 data-empty:flex-none data-empty:p-0",
+        staticState.surface === "drawer" && "p-2",
         staticState.surface === "combobox" && "max-h-72",
         isAdapted && PICKER_SCROLL_BODY_CLASS,
         className,
@@ -1202,8 +1203,10 @@ export function ResponsiveComboboxChip({
           aria-label={resolvedRemoveLabel}
           render={<Button variant="ghost" size="icon-xs" />}
           className={cn(
-            "relative -ml-0.5 min-h-7 min-w-7 opacity-60 hover:opacity-100 any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-2",
-            isAdapted && "after:absolute after:-inset-2",
+            "relative -ml-0.5 min-h-7 min-w-7 opacity-60 hover:opacity-100 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2",
+            isAdapted
+              ? "after:content-['']"
+              : "after:content-none any-pointer-coarse:after:content-['']",
           )}
           data-slot="combobox-chip-remove"
         >

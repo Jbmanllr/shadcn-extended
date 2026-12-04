@@ -18,8 +18,8 @@ import {
 } from "@/components/ui/responsive-dialog"
 
 const THREE_WAY_RESPONSIVE = {
-  base: { surface: "drawer", edge: "bottom" },
-  sm: { surface: "sheet", edge: "right" },
+  base: "drawer",
+  sm: "sheet",
   lg: "dialog",
 } as const
 
@@ -52,8 +52,8 @@ export function ResponsiveDialogDemo() {
         <ResponsiveDialogHeader>
           <ResponsiveDialogTitle>Edit profile</ResponsiveDialogTitle>
           <ResponsiveDialogDescription>
-            Changes adapt from a bottom Drawer on phones to a side Sheet on
-            tablets and a centered Dialog on desktop.
+            Changes adapt from a Drawer on phones to a Sheet on tablets and a
+            centered Dialog on desktop.
           </ResponsiveDialogDescription>
         </ResponsiveDialogHeader>
         <ResponsiveDialogBody>

@@ -21,6 +21,7 @@ import {
   ResponsiveAlertDialogTrigger,
   type ResponsiveAlertDialogChangeEventDetails,
 } from "@/components/ui/responsive-alert-dialog"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveAlertDialogDemo } from "../../../registry/base/examples/overlays/responsive-alert-dialog-demo"
@@ -1096,5 +1097,49 @@ describe("ResponsiveAlertDialog", () => {
     await expect
       .element(page.getByRole("status"))
       .toHaveTextContent("Revoked Staging API key.")
+  })
+
+  it("honors Top Drawer / Left Sheet preset in ResponsiveAlertDialogDemo without leaking VirtualKeyboardProvider copy", async () => {
+    await page.viewport(390, 844)
+    const view = await render(
+      <ResponsiveProvider
+        defaultResponsive="md"
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+      >
+        <ResponsiveAlertDialogDemo />
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Delete project" }).click()
+      const deleteDialog = page.getByRole("alertdialog", {
+        name: "Delete project?",
+      })
+      await expect
+        .element(deleteDialog)
+        .toHaveAttribute("data-surface", "drawer")
+      await expect.element(deleteDialog).toHaveAttribute("data-edge", "top")
+
+      await page.viewport(720, 800)
+      await expect
+        .element(deleteDialog)
+        .toHaveAttribute("data-surface", "sheet")
+      await expect.element(deleteDialog).toHaveAttribute("data-edge", "left")
+      await page.getByRole("button", { name: "Cancel" }).click()
+      await expect.element(deleteDialog).not.toBeInTheDocument()
+
+      await page.viewport(390, 844)
+      await page.getByRole("button", { name: "Purge environment" }).click()
+      const purgeDialog = page.getByRole("alertdialog", {
+        name: "Purge production environment?",
+      })
+      await expect.element(purgeDialog).toHaveAttribute("data-edge", "top")
+      expect(purgeDialog.element().textContent).not.toContain(
+        "VirtualKeyboardProvider",
+      )
+      await page.getByRole("button", { name: "Cancel" }).click()
+    } finally {
+      await view.unmount()
+    }
   })
 })

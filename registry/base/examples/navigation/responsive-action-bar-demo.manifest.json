@@ -5,10 +5,12 @@
   "description": "Runnable ResponsiveActionBar demo featuring a selectable data table driving a bulk-selection bar with primary actions, disabled action, responsive Overflow with nested Sub, and opt-in non-modal Drawer and Sheet presets.",
   "dependencies": ["lucide-react"],
   "registryDependencies": [
+    "badge",
     "button",
     "toggle-group",
     "Jbmanllr/shadcn-extended/responsive-action-bar",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

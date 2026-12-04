@@ -17,20 +17,20 @@ const EDGES: readonly ScrollProgressEdge[] = ["top", "bottom", "left", "right"]
 
 const DEMO_CHAPTERS = [
   {
-    title: "1. Shared rAF Store",
-    body: "A single ScrollProgress provider shares one passive scroll subscription across linear bars, rings, segments, and percentage readouts with zero React re-renders per pixel.",
+    title: "1. Synchronized Scroll Tracking",
+    body: "One ScrollProgress container updates the linear bar, circular rings, segmented track, and live percentage readout together as you scroll.",
   },
   {
     title: "2. Four Edge Directions",
-    body: "Anchor ScrollProgressBar or ScrollProgressSegments to top, bottom, left, or right in sticky, fixed, or static layout flow.",
+    body: "Switch between top, bottom, left, and right above to anchor the progress bar along any edge of the reading container.",
   },
   {
-    title: "3. Circular SVG Ring",
-    body: "ScrollProgressRing uses normalized pathLength={100} stroke-dashoffset so any size fills smoothly clockwise from 12 o'clock while composing ScrollProgressValue or a Back-to-Top button.",
+    title: "3. Circular Progress Ring",
+    body: "ScrollProgressRing fills clockwise from 12 o'clock and can wrap either a live percentage readout or a scroll-to-top button.",
   },
   {
     title: "4. Segmented Track",
-    body: "ScrollProgressSegments splits continuous scroll progress into crisp stepped slices with GPU scale transforms and full Base UI useRender parity.",
+    body: "ScrollProgressSegments splits continuous reading progress into discrete chapter slices that fill smoothly in sequence.",
   },
 ] as const
 
@@ -51,6 +51,7 @@ export function ScrollProgressDemo() {
             variant="outline"
             size="sm"
             aria-label="Scroll progress edge"
+            className="max-w-full flex-wrap"
             value={[edge]}
             onValueChange={(next) => {
               const picked = EDGES.find((dir) => dir === next[0])

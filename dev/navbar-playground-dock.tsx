@@ -1,6 +1,12 @@
 "use client"
 
-import { useCallback, useId, useMemo, type ReactNode } from "react"
+import {
+  useCallback,
+  useId,
+  useMemo,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 import {
   ArrowLeftIcon,
   ChevronDownIcon,
@@ -467,10 +473,16 @@ export function PlaygroundControlDock({
       data-testid="playground-control-dock"
       data-dock-corner={corner}
       data-active-edge={layout.edge}
+      style={
+        {
+          "--navbar-offset-top": layout.offsets.top,
+        } as CSSProperties
+      }
       className={cn(
         "fixed z-50 flex max-w-[calc(100vw-2rem)] gap-2",
         corner === "bottom-right" && "right-4 bottom-4 flex-col items-end",
-        corner === "top-right" && "top-4 right-4 flex-col-reverse items-end",
+        corner === "top-right" &&
+          "top-[calc(1rem+var(--navbar-offset-top,0px))] right-4 flex-col-reverse items-end",
         corner === "bottom-left" && "bottom-4 left-4 flex-col items-start",
       )}
     >

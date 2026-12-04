@@ -34,13 +34,13 @@ const INITIAL_API_KEYS: readonly ApiKeyRow[] = [
 ]
 
 const THREE_WAY_RESPONSIVE = {
-  base: { surface: "drawer", edge: "bottom" },
-  sm: { surface: "sheet", edge: "right" },
+  base: "drawer",
+  sm: "sheet",
   lg: "alert-dialog",
 } as const
 
 const TWO_WAY_RESPONSIVE = {
-  base: { surface: "drawer", edge: "bottom" },
+  base: "drawer",
   md: "alert-dialog",
 } as const
 
@@ -168,8 +168,8 @@ export function ResponsiveAlertDialogDemo() {
                 Purge production environment?
               </ResponsiveAlertDialogTitle>
               <ResponsiveAlertDialogDescription>
-                Type DELETE to confirm. On mobile, VirtualKeyboardProvider keeps
-                the confirmation field above the software keyboard.
+                Type DELETE to confirm. On mobile, the confirmation field stays
+                visible above the on-screen keyboard.
               </ResponsiveAlertDialogDescription>
             </ResponsiveAlertDialogHeader>
             <FieldGroup>
@@ -216,7 +216,7 @@ export function ResponsiveAlertDialogDemo() {
               payload={row}
               render={<Button variant="outline" size="sm" />}
             >
-              Revoke {row.name}
+              Revoke<span className="sr-only"> {row.name}</span>
             </ResponsiveAlertDialogTrigger>
           </li>
         ))}

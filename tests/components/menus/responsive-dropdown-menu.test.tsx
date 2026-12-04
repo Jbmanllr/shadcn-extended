@@ -1060,6 +1060,13 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
                 </ResponsiveDropdownMenuSub>
               </ResponsiveDropdownMenuSubContent>
             </ResponsiveDropdownMenuSub>
+            <ResponsiveDropdownMenuFooter>
+              <ResponsiveDropdownMenuClose
+                render={<Button variant="outline" />}
+              >
+                Cancel
+              </ResponsiveDropdownMenuClose>
+            </ResponsiveDropdownMenuFooter>
           </ResponsiveDropdownMenuContent>
         </ResponsiveDropdownMenu>
       </main>,
@@ -1072,13 +1079,28 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     const descRadio = page.getByRole("menuitemradio", { name: "Descending" })
     await expect.element(rootPin).toBeVisible()
 
+    // Root SheetHeader clears top-right SheetClose
+    const sheetClose = page.getByRole("button", { name: "Close" }).element()
+    const rootHeader = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-header"]',
+    )!
+    const rootTitle = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-title"]',
+    )!
+    const rootFooter = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-footer"]',
+    )!
+    expect(rootTitle.getBoundingClientRect().right).toBeLessThanOrEqual(
+      sheetClose.getBoundingClientRect().left - 8,
+    )
+
     // Mutate uncontrolled root checkbox + radio state
     await rootPin.click()
     await descRadio.click()
     await expect.element(rootPin).toHaveAttribute("aria-checked", "true")
     await expect.element(descRadio).toHaveAttribute("aria-checked", "true")
 
-    // Drill into Level 1
+    // Drill into Level 1 -> root SheetHeader & SheetFooter hide; SubHeader sits at top aligned with SheetClose
     const level1Trigger = page.getByRole("menuitem", { name: "More Options" })
     await level1Trigger.click()
     expect(
@@ -1087,6 +1109,27 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
     expect(
       document.querySelectorAll('[data-slot="sheet-content"]').length,
     ).toBe(1)
+    expect(rootHeader.getBoundingClientRect().height).toBe(0)
+    expect(rootFooter.getBoundingClientRect().height).toBe(0)
+
+    const sheetContentEl = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-content"]',
+    )!
+    const subHeaderEl = document.querySelector<HTMLElement>(
+      '[data-slot="action-sheet-sub-content"][data-active] [data-slot="action-sheet-sub-header"]',
+    )!
+    const subHeaderRect = subHeaderEl.getBoundingClientRect()
+    const closeRect = sheetClose.getBoundingClientRect()
+    expect(
+      Math.abs(subHeaderRect.top - sheetContentEl.getBoundingClientRect().top),
+    ).toBeLessThanOrEqual(1)
+    expect(
+      Math.abs(
+        subHeaderRect.top +
+          subHeaderRect.height / 2 -
+          (closeRect.top + closeRect.height / 2),
+      ),
+    ).toBeLessThanOrEqual(2)
 
     const level1Notify = page.getByRole("menuitemcheckbox", {
       name: "Level 1 Notify",

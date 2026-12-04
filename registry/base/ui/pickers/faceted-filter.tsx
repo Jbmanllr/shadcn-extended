@@ -98,6 +98,7 @@ import {
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
+  type FacetedFilterSurfaceKind,
   type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
 import {
@@ -192,6 +193,7 @@ export {
   type FacetedFilterSelectionMode,
   type FacetedFilterSeparatorProps,
   type FacetedFilterStatusProps,
+  type FacetedFilterSurfaceKind,
   type FacetedFilterViewportProps,
   type FacetedFilterVirtualScrollAlign,
   type FlatFacetItemCollection,
@@ -1018,7 +1020,7 @@ export function FacetedFilterContent({
       {...contentAriaProps}
       data-faceted-filter-part="content"
       className={cn(
-        "flex max-h-80 w-64 flex-col gap-0 overflow-hidden p-0",
+        "flex max-h-[min(20rem,var(--available-height))] w-64 flex-col gap-0 overflow-hidden p-0",
         className,
       )}
       {...props}

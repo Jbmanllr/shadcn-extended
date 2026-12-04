@@ -186,7 +186,9 @@ export interface NavigationDrilldownStrategy {
   readonly controller: ActionSheetDrilldownController
   readonly SheetBody: ComponentType<{
     readonly controller: ActionSheetDrilldownController
+    readonly leadingSlot: ReactNode
     readonly body: ReactNode
+    readonly trailingSlot: ReactNode
     readonly needsSheetCloseClearance: boolean
   }>
   readonly Item: ComponentType<

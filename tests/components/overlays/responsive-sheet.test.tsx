@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/responsive-sheet"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { runAxe } from "../../setup/axe"
-import { nextFrames } from "../../setup/browser-helpers"
+import { nextFrames, parsePx } from "../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -750,5 +750,170 @@ describe("ResponsiveSheet in Playwright Chromium", () => {
 
     handle.close()
     await expect.element(directDialog).not.toBeInTheDocument()
+  })
+
+  it("preserves 16px Drawer header-to-body and footerless bottom spacing, Sheet last:pb-4 breathing room, and unclipped Footer under consumer snapPoints", async () => {
+    // 1. Drawer with Header, without Footer -> 0px inner gap, 16px top & bottom body padding
+    await page.viewport(390, 844)
+    const headerNoFooterView = await render(
+      <ResponsiveSheet defaultOpen>
+        <ResponsiveSheetContent>
+          <ResponsiveSheetHeader data-testid="sheet-drawer-header">
+            <ResponsiveSheetTitle>Footerless Drawer</ResponsiveSheetTitle>
+            <ResponsiveSheetDescription>
+              Verifies header-to-body and bottom breathing room.
+            </ResponsiveSheetDescription>
+          </ResponsiveSheetHeader>
+          <ResponsiveSheetBody data-testid="sheet-drawer-body">
+            <p data-testid="sheet-drawer-body-text">Body content</p>
+          </ResponsiveSheetBody>
+        </ResponsiveSheetContent>
+      </ResponsiveSheet>,
+    )
+    try {
+      await nextFrames(3)
+      const inner = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-sheet-inner"]',
+      )!
+      const header = page
+        .getByTestId("sheet-drawer-header")
+        .element() as HTMLElement
+      const body = page
+        .getByTestId("sheet-drawer-body")
+        .element() as HTMLElement
+      const bodyText = page
+        .getByTestId("sheet-drawer-body-text")
+        .element() as HTMLElement
+
+      const bodyStyle = getComputedStyle(body)
+      expect(parsePx(getComputedStyle(inner).rowGap) || 0).toBe(0)
+      expect(parsePx(bodyStyle.paddingTop)).toBe(16)
+      expect(parsePx(bodyStyle.paddingBottom)).toBe(16)
+      expect(parsePx(bodyStyle.marginTop)).toBe(0)
+      expect(parsePx(bodyStyle.marginBottom)).toBe(0)
+      expect(
+        Math.round(
+          bodyText.getBoundingClientRect().top -
+            header.getBoundingClientRect().bottom,
+        ),
+      ).toBe(16)
+    } finally {
+      await headerNoFooterView.unmount()
+    }
+
+    // 2. Drawer without Header and without Footer -> 16px top & bottom body padding
+    const bareDrawerView = await render(
+      <ResponsiveSheet defaultOpen>
+        <ResponsiveSheetContent aria-label="Bare Drawer">
+          <ResponsiveSheetBody data-testid="bare-drawer-body">
+            <p>Bare body content</p>
+          </ResponsiveSheetBody>
+        </ResponsiveSheetContent>
+      </ResponsiveSheet>,
+    )
+    try {
+      await nextFrames(3)
+      const body = page.getByTestId("bare-drawer-body").element() as HTMLElement
+      const bodyStyle = getComputedStyle(body)
+      expect(parsePx(bodyStyle.paddingTop)).toBe(16)
+      expect(parsePx(bodyStyle.paddingBottom)).toBe(16)
+    } finally {
+      await bareDrawerView.unmount()
+    }
+
+    // 3. Drawer with Header + Body + Footer under consumer snapPoints -> unclipped Footer & positive inner body height
+    const snapView = await render(
+      <ResponsiveSheet
+        defaultOpen
+        drawerProps={{ snapPoints: [0.3, 0.6, 1], defaultSnapPoint: 0.3 }}
+      >
+        <ResponsiveSheetContent>
+          <ResponsiveSheetHeader>
+            <ResponsiveSheetTitle>Snap Sheet Drawer</ResponsiveSheetTitle>
+            <ResponsiveSheetDescription>
+              Consumer snap points with header, body, and footer.
+            </ResponsiveSheetDescription>
+          </ResponsiveSheetHeader>
+          <ResponsiveSheetBody data-testid="snap-drawer-body">
+            <p>Snap body content</p>
+          </ResponsiveSheetBody>
+          <ResponsiveSheetFooter>
+            <ResponsiveSheetClose
+              render={<Button variant="outline" data-testid="snap-close-btn" />}
+            >
+              Done
+            </ResponsiveSheetClose>
+          </ResponsiveSheetFooter>
+        </ResponsiveSheetContent>
+      </ResponsiveSheet>,
+    )
+    try {
+      const popup = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-popup"]',
+      )!
+      const drawerContent = document.querySelector<HTMLElement>(
+        '[data-slot="drawer-content"]',
+      )!
+      const body = page.getByTestId("snap-drawer-body").element() as HTMLElement
+      const closeBtn = page
+        .getByTestId("snap-close-btn")
+        .element() as HTMLElement
+
+      await expect
+        .poll(() =>
+          Math.abs(
+            window.innerHeight - popup.getBoundingClientRect().top - 844 * 0.3,
+          ),
+        )
+        .toBeLessThanOrEqual(4)
+      await nextFrames(2)
+
+      expect(drawerContent.scrollHeight).toBeLessThanOrEqual(
+        drawerContent.clientHeight + 1,
+      )
+      expect(closeBtn.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        window.innerHeight - 12,
+      )
+      const bodyStyle = getComputedStyle(body)
+      expect(
+        body.clientHeight -
+          parsePx(bodyStyle.paddingTop) -
+          parsePx(bodyStyle.paddingBottom),
+      ).toBeGreaterThan(0)
+    } finally {
+      await snapView.unmount()
+    }
+
+    // 4. Desktop Sheet keeps gap-4 and footerless last:pb-4 (16px bottom breathing room)
+    await page.viewport(1024, 768)
+    const sheetView = await render(
+      <ResponsiveSheet defaultOpen>
+        <ResponsiveSheetContent>
+          <ResponsiveSheetHeader>
+            <ResponsiveSheetTitle>Footerless Sheet</ResponsiveSheetTitle>
+          </ResponsiveSheetHeader>
+          <ResponsiveSheetBody data-testid="footerless-sheet-body">
+            <p>Sheet body</p>
+          </ResponsiveSheetBody>
+        </ResponsiveSheetContent>
+      </ResponsiveSheet>,
+    )
+    try {
+      await nextFrames(3)
+      const inner = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-sheet-inner"]',
+      )!
+      const body = page
+        .getByTestId("footerless-sheet-body")
+        .element() as HTMLElement
+      const bodyStyle = getComputedStyle(body)
+      expect(parsePx(getComputedStyle(inner).rowGap)).toBe(16)
+      expect(parsePx(bodyStyle.marginTop)).toBe(-4)
+      expect(parsePx(bodyStyle.paddingTop)).toBe(4)
+      expect(parsePx(bodyStyle.marginBottom)).toBe(0)
+      expect(parsePx(bodyStyle.paddingBottom)).toBe(16)
+    } finally {
+      await sheetView.unmount()
+    }
   })
 })

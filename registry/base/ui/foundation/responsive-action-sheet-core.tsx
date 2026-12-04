@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -11,6 +12,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import { createPortal } from "react-dom"
 import { cn } from "cn"
 import {
   createOverlayChangeEventDetails,
@@ -25,9 +27,82 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   getResolvedSurfaceEdge,
   resolveSurfaceEdge,
+  warnDevOnce,
   type EdgeDirection,
   type ResponsiveConfig,
 } from "@/lib/responsive-engine"
+
+const warnedStandaloneActionSheetChrome = new Set<string>()
+const SR_ONLY_TOKEN_RE = /(?:^|\s)sr-only(?=$|\s)/
+const NOT_SR_ONLY_TOKEN_RE = /(?:^|\s)not-sr-only(?=$|\s)/
+
+export function renderInOptionalActionSheetSlot(
+  content: ReactNode,
+  hasSlotHost: boolean,
+  targetSlot: HTMLDivElement | null | undefined,
+): ReactNode {
+  if (!hasSlotHost) {
+    return content
+  }
+  if (targetSlot !== null && targetSlot !== undefined) {
+    return createPortal(content, targetSlot)
+  }
+  return typeof document === "undefined" ? content : null
+}
+
+export function useSlotRegistrationCounter(): {
+  readonly count: number
+  readonly register: () => () => void
+} {
+  const [count, setCount] = useState(0)
+  const register = useCallback(() => {
+    setCount((prev) => prev + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      setCount((prev) => Math.max(0, prev - 1))
+    }
+  }, [])
+  return { count, register }
+}
+
+export function useWarnStandaloneActionSheetChrome(
+  part: "ActionSheetTitle" | "ActionSheetDescription",
+  insideHeader: boolean,
+  canRender: boolean,
+  elementRef: RefObject<HTMLElement | null>,
+  className: unknown,
+): void {
+  useEffect(() => {
+    if (insideHeader || !canRender) {
+      return
+    }
+    const element = elementRef.current
+    if (
+      element !== null &&
+      ((element.classList.contains("sr-only") &&
+        !element.classList.contains("not-sr-only")) ||
+        element.hidden)
+    ) {
+      return
+    }
+    if (
+      typeof className === "string" &&
+      SR_ONLY_TOKEN_RE.test(className) &&
+      !NOT_SR_ONLY_TOKEN_RE.test(className)
+    ) {
+      return
+    }
+    warnDevOnce(
+      warnedStandaloneActionSheetChrome,
+      part,
+      `[shadcn-extended] <${part}> rendered outside <ActionSheetHeader> without \`sr-only\`. Wrap visible Action Sheet titles and descriptions inside <ActionSheetHeader> (or the corresponding *Header part) so Drawer/Sheet chrome padding and close-button clearance apply.`,
+    )
+  }, [canRender, className, elementRef, insideHeader, part])
+}
 
 function noop(): void {}
 

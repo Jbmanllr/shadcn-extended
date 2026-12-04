@@ -775,8 +775,9 @@ export interface SelectionCommitFooterProps extends ComponentProps<"div"> {
  * Sticky Zone 3 footer for staged pickers.
  * - Defaults `visibility="staged"`, returning `null` in `"immediate"` mode.
  * - Renders `SelectionCommitClear` + `SelectionCommitApply` when given no children.
- * - Clears `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))`
- *   on bottom Drawers and `env(safe-area-inset-bottom, 0px)` on Sheets.
+ * - Carries design padding only (`px-3 py-2.5`); the enclosing
+ *   `ResponsivePickerFrame` owns bottom safe-area and `--drawer-keyboard-inset`
+ *   clearance underneath.
  */
 export function SelectionCommitFooter({
   visibility = "staged",
@@ -800,8 +801,6 @@ export function SelectionCommitFooter({
       data-mode={mode}
       className={cn(
         "flex shrink-0 items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
-        "data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]",
-        "data-[surface=sheet]:pb-[calc(0.625rem+env(safe-area-inset-bottom,0px))]",
         className,
       )}
       {...props}

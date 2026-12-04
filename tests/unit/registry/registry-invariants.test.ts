@@ -21,7 +21,9 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
+  validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
   validateVerticalSeparatorAlignment,
 } from "../../../scripts/check-registry-invariants.mjs"
@@ -1090,7 +1092,10 @@ describe(
         validateActionSheetRowClassSync(realCoreSource, realSheetSource),
       ).toEqual([])
 
-      const driftedSheetSource = realSheetSource.replace("min-h-11", "min-h-10")
+      const driftedSheetSource = realSheetSource.replace(
+        "flex min-h-11 w-full",
+        "flex min-h-10 w-full",
+      )
       const driftErrors = validateActionSheetRowClassSync(
         realCoreSource,
         driftedSheetSource,
@@ -1427,6 +1432,260 @@ describe(
           "registry/base/ui/pickers/example.tsx",
         ),
       ).toHaveLength(3)
+    })
+
+    it("forbids safe-area/keyboard pb-[...] inset rules in picker zone constants, picker zones, and footers (including const bindings, as/satisfies, computed keys, hoisted JSX, shadowing, and duplicates)", () => {
+      // 1. Direct violations in PICKER_*_CLASS constants & duplicate violations in one file
+      const badConstantsAndFooters = `
+        export const PICKER_SCROLL_BODY_CLASS =
+          "min-h-0 flex-1 group-[[data-surface=drawer][data-edge=bottom]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] group-[[data-surface=sheet]:not(:has([data-picker-zone=footer]))]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
+        export const PICKER_FOOTER_CLASS =
+          "shrink-0 group-data-[surface=sheet]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]"
+        export function Footer() {
+          return (
+            <>
+              <SelectionCommitFooter className="data-[surface=drawer]:data-[edge=bottom]:pb-[calc(0.625rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]" />
+              <ResponsiveCommandFooter className="data-[surface=sheet]:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
+            </>
+          )
+        }
+      `
+      const directErrors = validatePickerZoneNoInsetOverride(
+        badConstantsAndFooters,
+        "registry/base/ui/foundation/responsive-picker-frame.tsx",
+      )
+      expect(directErrors).toHaveLength(5)
+      expect(directErrors[0]).toContain("[picker-zone-no-inset-override]")
+
+      // 2. Same-file const bindings, as/satisfies unwrapping, computed keys, hoisted JSX variables, and same-const duplicate sites
+      const badIndirect = `
+        const SHEET_INSET =
+          "group-data-[surface=sheet]/picker-frame:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" as const
+        const ZONE_PROPS = {
+          ["data-picker-zone"]: "footer" as const,
+          ["className"]: (
+            "data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]" satisfies string
+          ),
+        }
+        export function Picker() {
+          const hoistedFooter = <div {...ZONE_PROPS} />
+          const hoistedBody = <ResponsivePickerScrollBody className={cn("p-2", SHEET_INSET)} />
+          const secondBody = <ResponsivePickerScrollBody className={cn("p-2", SHEET_INSET)} />
+          return (
+            <ResponsivePickerFrame
+              surface="drawer"
+              className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]"
+            >
+              {hoistedBody}
+              {secondBody}
+              {hoistedFooter}
+            </ResponsivePickerFrame>
+          )
+        }
+      `
+      const indirectErrors = validatePickerZoneNoInsetOverride(
+        badIndirect,
+        "registry/base/ui/pickers/bad-picker.tsx",
+      )
+      expect(indirectErrors).toHaveLength(4)
+      expect(
+        indirectErrors.every((e) =>
+          e.includes("[picker-zone-no-inset-override]"),
+        ),
+      ).toBe(true)
+
+      // 3. Cross-function non-interference (parameter & local shadowing) and allowed frame-owned CSS variable pattern
+      const goodSource = `
+        const ZONE_CLASS = "data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]"
+        export function ShadowedParam(ZONE_CLASS: string) {
+          return <ResponsivePickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
+        }
+        export function ShadowedLocal() {
+          const ZONE_CLASS = "px-3 py-2"
+          return <SelectionCommitFooter className={ZONE_CLASS} />
+        }
+        export function FrameOwned() {
+          return (
+            <ResponsivePickerFrame
+              surface="drawer"
+              edge="bottom"
+              className="data-[surface=drawer]:data-[edge=bottom]:[--picker-bottom-inset:max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] pb-[var(--picker-bottom-inset,0px)]"
+            >
+              <ResponsivePickerScrollBody className="p-4" />
+              <ResponsivePickerFooter className="px-3 py-2" />
+            </ResponsivePickerFrame>
+          )
+        }
+      `
+      expect(
+        validatePickerZoneNoInsetOverride(
+          goodSource,
+          "registry/base/ui/foundation/responsive-picker-frame.tsx",
+        ),
+      ).toEqual([])
+
+      // 4. Non-UI registry files are ignored; real shipped picker files pass cleanly
+      expect(
+        validatePickerZoneNoInsetOverride(
+          badConstantsAndFooters,
+          "registry/base/examples/pickers/demo.tsx",
+        ),
+      ).toEqual([])
+      for (const realRelPath of [
+        "registry/base/ui/foundation/responsive-picker-frame.tsx",
+        "registry/base/ui/foundation/selection-commit.tsx",
+        "registry/base/ui/pickers/responsive-command.tsx",
+      ]) {
+        const realSource = fs.readFileSync(
+          path.join(ROOT_DIR, realRelPath),
+          "utf8",
+        )
+        expect(
+          validatePickerZoneNoInsetOverride(realSource, realRelPath),
+          realRelPath,
+        ).toEqual([])
+      }
+    })
+
+    it("requires both vertical and horizontal focus-ring clearance (or // overflow-x-auto: comment) on overflow-x-auto/scroll in registry/base/ui/", () => {
+      const badDirectAndDuplicates = `
+        export function Strip() {
+          return (
+            <>
+              <div className="flex overflow-x-auto" />
+              <div className="flex overflow-x-auto px-2" />
+              <div className="flex overflow-x-scroll py-1" />
+              <div className="flex overflow-x-auto p-0" />
+              <div className="flex overflow-x-auto px-0 py-0" />
+              <div className="flex overflow-x-auto md:px-2 md:py-1" />
+              <div className="flex overflow-x-auto" />
+            </>
+          )
+        }
+      `
+      const directErrors = validateOverflowXAutoClearance(
+        badDirectAndDuplicates,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(directErrors).toHaveLength(7)
+      expect(directErrors[0]).toContain("[overflow-x-auto-clearance]")
+      expect(directErrors[0]).toContain("// overflow-x-auto:")
+      expect(directErrors[2]).toContain("overflow-x-scroll")
+
+      // Same-file const bindings, hoisted JSX variables, TS casts/satisfies, computed keys, and conditional && non-pairing
+      const badIndirect = `
+        const UNPADDED_CONST = "flex overflow-x-auto px-1" as const
+        const BARE_SCROLL = "flex overflow-x-scroll" satisfies string
+        const hoistedStrip = <div className="flex overflow-x-auto py-1" />
+
+        export function UsesBindings({ condA, condB }: { condA: boolean; condB: boolean }) {
+          const computedProps = { ["className"]: ("flex overflow-x-auto px-2" as string) }
+          return (
+            <>
+              {hoistedStrip}
+              <div className={UNPADDED_CONST} />
+              <div className={cn(BARE_SCROLL, "px-1")} />
+              <div {...computedProps} />
+              <div className={cn(condA && "overflow-x-auto", condB && "px-1 py-1")} />
+            </>
+          )
+        }
+      `
+      const indirectErrors = validateOverflowXAutoClearance(
+        badIndirect,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(indirectErrors).toHaveLength(5)
+      expect(
+        indirectErrors.every((e) => e.includes("[overflow-x-auto-clearance]")),
+      ).toBe(true)
+
+      // Lexical parameter shadowing & cross-function non-interference
+      const scopingSource = `
+        const SHARED_PAD = "px-2 py-1"
+        const SHARED_SCROLL = "flex overflow-x-auto"
+
+        export function SafeUsesOuterPad() {
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+
+        export function BadShadowedParam(SHARED_PAD: string) {
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+
+        export function BadShadowedLocal() {
+          const SHARED_PAD = "px-2"
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+      `
+      const scopingErrors = validateOverflowXAutoClearance(
+        scopingSource,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(scopingErrors).toHaveLength(2)
+
+      // Exported unconsumed const without padding or comment fails too
+      const exportedUnconsumed = `
+        export const ORPHAN_SCROLL = "flex overflow-x-auto px-2"
+      `
+      expect(
+        validateOverflowXAutoClearance(
+          exportedUnconsumed,
+          "registry/base/ui/navigation/sample.tsx",
+        ),
+      ).toHaveLength(1)
+
+      // Valid patterns: px+py, p-*, pl+pr+pt+pb, ps+pe+pt+pb, useRender props, const composed in cn(), and documented // overflow-x-auto: comment
+      const goodSource = `
+        const X_STRIP = "flex overflow-x-auto" as const
+        // overflow-x-auto: shared helper; callers own focus-ring padding
+        export const DOCUMENTED_STRIP = "flex overflow-x-auto"
+
+        export function ValidStrips({ isTop }: { isTop: boolean }) {
+          const rendered = useRender({
+            props: {
+              className: cn(
+                "m-0 flex",
+                isTop ? "min-w-0 overflow-x-auto -mx-1 -my-1 px-1 py-1" : "p-0",
+              ),
+            },
+          })
+          return (
+            <>
+              {rendered}
+              <div className="flex overflow-x-auto -mx-1 -my-1 px-1 py-1" />
+              <div className="flex overflow-x-scroll p-1" />
+              <div className="flex overflow-x-auto pl-1 pr-1 pt-1 pb-1" />
+              <div className="flex overflow-x-auto ps-1 pe-1 pt-1 pb-1" />
+              <div className={cn(X_STRIP, "px-2 py-1")} />
+              <div
+                // overflow-x-auto: inner wrapper owns horizontal and vertical clearance
+                className="flex overflow-x-auto"
+              />
+            </>
+          )
+        }
+      `
+      expect(
+        validateOverflowXAutoClearance(
+          goodSource,
+          "registry/base/ui/navigation/sample.tsx",
+        ),
+      ).toEqual([])
+
+      // Non-registry/base/ui/ paths are ignored
+      expect(
+        validateOverflowXAutoClearance(
+          badDirectAndDuplicates,
+          "registry/base/examples/navigation/sample-demo.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateOverflowXAutoClearance(
+          badDirectAndDuplicates,
+          "dev/sample.tsx",
+        ),
+      ).toEqual([])
     })
   },
 )

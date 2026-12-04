@@ -52,8 +52,8 @@ export function ResponsiveContextMenuDemo() {
               Invoice #2048 — Acme Corp
             </p>
             <p className="text-xs text-muted-foreground">
-              Select text freely or right-click for actions. Priority:{" "}
-              {priority}
+              Right-click for actions, or tap the menu button on touch.
+              Priority: {priority}
               {pinned ? " · Pinned" : ""}
             </p>
           </div>

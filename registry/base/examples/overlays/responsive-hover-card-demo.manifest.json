@@ -7,7 +7,9 @@
   "registryDependencies": [
     "badge",
     "button",
-    "Jbmanllr/shadcn-extended/responsive-hover-card"
+    "Jbmanllr/shadcn-extended/responsive-hover-card",
+    "Jbmanllr/shadcn-extended/use-input-capability",
+    "Jbmanllr/shadcn-extended/use-responsive-surface"
   ],
   "files": [
     {

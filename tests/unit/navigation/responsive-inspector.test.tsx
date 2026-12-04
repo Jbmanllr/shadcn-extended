@@ -122,11 +122,13 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     expect(first).toContain('data-slot="sheet-header"')
     expect(first).toContain('data-slot="sheet-footer"')
     expect(first).toContain("Node Details")
-    expect(first).toContain("panel:true:148px")
+    expect(first).toContain("panel:true:0.3")
     // Header renders inner pe-8 clearance wrapper when close button is visible (without overriding SheetHeader spacing) and decorative icon has aria-hidden
     expect(first).toContain("pe-8")
     expect(first).toContain('aria-hidden="true"')
-    expect(first).toContain("pointer-coarse:after:-inset-2")
+    expect(first).toContain("after:min-h-11")
+    expect(first).toContain("after:min-w-11")
+    expect(first).toContain("pointer-coarse:after:content-")
     // Zero dangling aria-labelledby/aria-describedby on SSR before layout registration
     expect(first).not.toContain("aria-labelledby=")
     expect(first).not.toContain("aria-describedby=")

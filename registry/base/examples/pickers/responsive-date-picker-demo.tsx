@@ -27,6 +27,13 @@ const THREE_WAY_RESPONSIVE = {
 
 export function ResponsiveDatePickerDemo() {
   const [date, setDate] = useState<Date | undefined>(undefined)
+  const [{ startMonth, endMonth }] = useState(() => {
+    const currentYear = new Date().getFullYear()
+    return {
+      startMonth: new Date(currentYear - 5, 0),
+      endMonth: new Date(currentYear + 5, 11),
+    }
+  })
 
   return (
     <ResponsiveDatePicker
@@ -67,6 +74,8 @@ export function ResponsiveDatePickerDemo() {
         <ResponsiveDatePickerCalendar
           captionLayout="dropdown"
           navLayout="after"
+          startMonth={startMonth}
+          endMonth={endMonth}
         />
         <ResponsiveDatePickerFooter />
       </ResponsiveDatePickerContent>

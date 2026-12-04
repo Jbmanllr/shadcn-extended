@@ -61,6 +61,7 @@ import {
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
+import { FacetedFilterShowcase } from "../../../dev/faceted-filter-showcase"
 import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -989,6 +990,9 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     const drawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const drawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const drawerScrollBody = document.querySelector<HTMLElement>(
       '[data-slot="faceted-filter-viewport"]',
     )!
@@ -1004,8 +1008,11 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
 
     expect(getComputedStyle(drawerInner).paddingBottom).toBe("0px")
     expect(
+      Number.parseFloat(getComputedStyle(drawerFrame).paddingBottom),
+    ).toBeCloseTo(160, 1)
+    expect(
       Number.parseFloat(getComputedStyle(drawerFooter).paddingBottom),
-    ).toBeCloseTo(baseFooterPadding + 160, 1)
+    ).toBeCloseTo(baseFooterPadding, 1)
     expect(
       Number.parseFloat(getComputedStyle(drawerScrollBody).paddingBottom),
     ).toBeLessThan(20)
@@ -1034,7 +1041,7 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     expect(sheetAxe.violations).toEqual([])
     await stagedView.unmount()
 
-    // 3. Bottom Drawer without footer (immediate mode): scroll body owns the single --drawer-keyboard-inset clearance
+    // 3. Bottom Drawer without footer (immediate mode): frame owns --drawer-keyboard-inset while FacetedFilterList preserves Drawer p-2 (8px) design padding
     await page.viewport(390, 844)
     const immediateView = await render(
       <ResponsiveFacetedFilter
@@ -1079,15 +1086,23 @@ describe("ResponsiveFacetedFilterDemo hydration and interactive smoke", () => {
     const immDrawerInner = document.querySelector<HTMLElement>(
       '[data-slot="responsive-popover-inner"]',
     )!
+    const immDrawerFrame = document.querySelector<HTMLElement>(
+      "[data-responsive-picker-frame]",
+    )!
     const immScrollBody = document.querySelector<HTMLElement>(
       '[data-slot="faceted-filter-viewport"]',
+    )!
+    const immList = document.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-list"]',
     )!
 
     immDrawerPopup.style.setProperty("--drawer-keyboard-inset", "160px")
     await nextFrames(2)
 
     expect(getComputedStyle(immDrawerInner).paddingBottom).toBe("0px")
-    expect(getComputedStyle(immScrollBody).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immDrawerFrame).paddingBottom).toBe("160px")
+    expect(getComputedStyle(immScrollBody).paddingBottom).toBe("0px")
+    expect(getComputedStyle(immList).paddingBottom).toBe("8px")
 
     await immediateView.unmount()
   })
@@ -1745,5 +1760,117 @@ describe("ResponsiveFacetedFilter interop & bounds", () => {
     await expect
       .element(page.getByRole("option", { name: "Done" }))
       .toHaveAttribute("aria-selected", "true")
+  })
+
+  it("clamps Popover height to --available-height so tall lists stay inside short 375x667 viewports", async () => {
+    await page.viewport(375, 667)
+    const manyItems = createFacetItems<FacetOption<string>>(
+      Array.from({ length: 24 }, (_, idx) => ({
+        value: `item-${idx}`,
+        label: `Option ${idx + 1}`,
+      })),
+    )
+
+    const view = await render(
+      <div className="pt-[315px] px-4">
+        <ResponsiveFacetedFilter
+          title="Many Options"
+          items={manyItems}
+          responsive={{ base: "popover" }}
+        >
+          <ResponsiveFacetedFilterTrigger data-testid="short-vp-resp-trigger" />
+          <ResponsiveFacetedFilterContent side="bottom" sideOffset={6}>
+            <ResponsiveFacetedFilterHeader>
+              <ResponsiveFacetedFilterTitle>
+                Many Options
+              </ResponsiveFacetedFilterTitle>
+            </ResponsiveFacetedFilterHeader>
+            <ResponsiveFacetedFilterInput placeholder="Filter..." />
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+            <ResponsiveFacetedFilterFooter visibility="always" />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </div>,
+    )
+
+    await userEvent.click(view.getByTestId("short-vp-resp-trigger"))
+    await expect
+      .poll(() =>
+        document.querySelector('[data-faceted-filter-part="content"]'),
+      )
+      .not.toBeNull()
+    await nextFrames(4)
+
+    const popup = document.querySelector<HTMLElement>(
+      '[data-faceted-filter-part="content"]',
+    )!
+    const popupRect = popup.getBoundingClientRect()
+    expect(popupRect.top).toBeGreaterThanOrEqual(0)
+    expect(popupRect.bottom).toBeLessThanOrEqual(window.innerHeight)
+
+    const viewport = popup.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-viewport"]',
+    )!
+    expect(viewport.scrollHeight).toBeGreaterThan(viewport.clientHeight)
+  })
+
+  it("renders Virtual (Responsive) in FacetedFilterShowcase with zero row overlap across Drawer, Sheet, and Popover surfaces", async () => {
+    const surfaceCases = [
+      { width: 390, height: 844, surface: "drawer", minRowHeight: 44 },
+      { width: 375, height: 667, surface: "drawer", minRowHeight: 44 },
+      { width: 640, height: 844, surface: "sheet", minRowHeight: 44 },
+      { width: 1280, height: 800, surface: "popover", minRowHeight: 32 },
+    ] as const
+
+    for (const { width, height, surface, minRowHeight } of surfaceCases) {
+      await page.viewport(width, height)
+      const view = await render(<FacetedFilterShowcase />)
+      const trigger = page.getByRole("button", {
+        name: /Virtual \(Responsive\)/i,
+      })
+      await userEvent.click(trigger)
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-faceted-filter-part="content"]')
+            ?.getAttribute("data-surface"),
+        )
+        .toBe(surface)
+      await nextFrames(4)
+
+      const content = document.querySelector<HTMLElement>(
+        '[data-faceted-filter-part="content"]',
+      )!
+      const options = Array.from(
+        content.querySelectorAll<HTMLElement>('[role="option"]'),
+      )
+      expect(options.length).toBeGreaterThanOrEqual(4)
+
+      for (const option of options) {
+        expect(option.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+          minRowHeight - 0.5,
+        )
+      }
+
+      for (let i = 1; i < options.length; i += 1) {
+        const prevRect = options[i - 1]!.getBoundingClientRect()
+        const currRect = options[i]!.getBoundingClientRect()
+        expect(
+          currRect.top,
+          `${surface} (${width}x${height}) row ${i} overlapped row ${i - 1}`,
+        ).toBeGreaterThanOrEqual(prevRect.bottom - 0.5)
+      }
+
+      await view.unmount()
+    }
   })
 })

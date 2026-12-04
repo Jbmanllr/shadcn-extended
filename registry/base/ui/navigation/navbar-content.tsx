@@ -595,6 +595,7 @@ export function NavbarAccessory({
   if (inContent) {
     accessoryClassName = cn(
       "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+      "data-[orientation=vertical]:min-w-0 data-[orientation=vertical]:max-w-full data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
       "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
       minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
       className,
@@ -653,13 +654,14 @@ export function NavbarAccessory({
           ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
           : ""
       : isFullHorizontalBand
-        ? "w-full min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
+        ? "w-full min-w-0 min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
         : placement === "above" && layout.edge === "bottom" && !scroll.minimized
-          ? `w-full min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
+          ? `w-full min-w-0 min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
           : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
 
     accessoryClassName = cn(
       "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+      "data-[orientation=vertical]:min-w-0 data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
       siblingHidden ? "pointer-events-none" : "pointer-events-auto",
       getSiblingAccessoryPlacementClass(
         layout.edge,

@@ -56,6 +56,7 @@ import {
   type ResponsiveNavigationMenuProps,
   type ResponsiveNavigationMenuTriggerProps,
 } from "@/components/ui/responsive-navigation-menu-core"
+import { useNavigationPanelShowCloseButton } from "@/components/ui/responsive-navigation-menu-parts"
 
 const CHEVRON_RIGHT_ICON = (
   <ChevronRightIcon
@@ -137,12 +138,16 @@ const NavigationDrilldownItemActionsContext =
   createContext<NavigationDrilldownItemActionsValue | null>(null)
 
 function NavigationDrilldownSheetBody({
+  leadingSlot,
   body,
+  trailingSlot,
   needsSheetCloseClearance,
   controller,
 }: {
   readonly controller: ActionSheetDrilldownController
+  readonly leadingSlot: ReactNode
   readonly body: ReactNode
+  readonly trailingSlot: ReactNode
   readonly needsSheetCloseClearance: boolean
 }) {
   const { setValue } = useRequiredContext(
@@ -173,12 +178,14 @@ function NavigationDrilldownSheetBody({
       initialSectionId={value}
       onRootSectionChange={handleRootSectionChange}
     >
+      {leadingSlot}
       <ResponsiveOverlayBody
         dataSlot="responsive-navigation-menu-body"
         className={cn(needsSheetCloseClearance && "pt-12")}
       >
         {body}
       </ResponsiveOverlayBody>
+      {trailingSlot}
     </ActionSheetDrilldownProvider>
   )
 }
@@ -557,6 +564,7 @@ function NavigationDrilldownContent({
     "ResponsiveNavigationMenuItem",
   )
   const drilldown = useOptionalActionSheetDrilldown()
+  const showCloseButton = useNavigationPanelShowCloseButton()
   const titleId = useId()
 
   const stackEntry =
@@ -650,6 +658,7 @@ function NavigationDrilldownContent({
         title={resolvedTitle}
         titleId={titleId}
         backLabel={backLabel}
+        clearSheetCloseButton={showCloseButton}
         onBack={handleSheetBack}
         backButtonRef={attachSheetBackButtonRef}
         data-navigation-menu-part="drilldown-header"

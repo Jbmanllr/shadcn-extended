@@ -28,6 +28,12 @@ export declare function validateOverflowYAutoHorizontalClearance(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
+export declare function validateOverflowXAutoClearance(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
 export declare function validateBarAndIndicatorCssInvariants(
   source: string,
   relPath: string,
@@ -41,6 +47,12 @@ export declare function validateNoStaticJsxInspection(
 ): string[]
 
 export declare function validateSingleInsetPaddingOwner(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
+export declare function validatePickerZoneNoInsetOverride(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,

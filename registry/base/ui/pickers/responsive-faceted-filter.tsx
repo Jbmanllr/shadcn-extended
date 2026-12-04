@@ -86,6 +86,7 @@ import {
   type FacetedFilterSeparatorProps,
   type FacetedFilterSharedProps,
   type FacetedFilterStatusProps,
+  type FacetedFilterSurfaceKind,
   type FacetedFilterTriggerBadgesProps,
   type FacetedFilterTriggerClearProps,
   type FacetedFilterTriggerGroupProps,
@@ -211,6 +212,7 @@ export {
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
+  type FacetedFilterSurfaceKind,
   type FlatFacetItemCollection,
   type GroupFacetOptionsConfig,
   type GroupedFacetItemCollection,
@@ -1202,7 +1204,11 @@ export function ResponsiveFacetedFilterContent({
         surface={state.pickerSurface}
         edge={shell.edge}
         data-slot="responsive-faceted-filter-frame"
-        className={state.pickerSurface === "native" ? "max-h-80" : undefined}
+        className={
+          state.pickerSurface === "native"
+            ? "max-h-[min(20rem,var(--available-height))]"
+            : undefined
+        }
       >
         <FacetedFilterComboboxEngine>{children}</FacetedFilterComboboxEngine>
       </ResponsivePickerFrame>

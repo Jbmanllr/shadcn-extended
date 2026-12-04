@@ -572,7 +572,13 @@ export function ResponsiveCommandInput({
     <div
       data-slot="responsive-command-input-wrapper"
       data-picker-zone="header"
-      className={cn("shrink-0 p-1 pb-0", wrapperClassName)}
+      className={cn(
+        "shrink-0",
+        meta.surface === "drawer" || meta.surface === "sheet"
+          ? "p-2 pb-1"
+          : "p-1 pb-0",
+        wrapperClassName,
+      )}
     >
       <InputGroup>
         <InputGroupAddon align="inline-start">{SEARCH_ICON}</InputGroupAddon>
@@ -673,7 +679,7 @@ export function ResponsiveCommandList({
         "scroll-py-1 overflow-x-hidden outline-none data-empty:hidden",
         (meta.surface === "embedded" || meta.surface === "dialog") &&
           "max-h-72",
-        "[@media(any-hover:none)]:group-[[data-surface=sheet]:has([data-slot=responsive-command-footer])]/picker-frame:pb-[env(safe-area-inset-bottom,0px)]",
+        (meta.surface === "drawer" || meta.surface === "sheet") && "p-1 pb-2",
         className,
       )}
       {...props}
@@ -957,7 +963,7 @@ export function ResponsiveCommandSeparator({
     <Autocomplete.Separator
       data-slot="responsive-command-separator"
       hidden={isHidden}
-      className={cn("-mx-1 h-px bg-border", className)}
+      className={cn("h-px bg-border", groupId !== null && "-mx-1", className)}
       {...props}
     />
   )
@@ -1006,7 +1012,6 @@ export function ResponsiveCommandFooter({
       className={cn(
         PICKER_FOOTER_CLASS,
         "flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted-foreground [@media(any-hover:none)]:hidden",
-        "group-data-[surface=sheet]/picker-frame:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]",
         className,
       )}
       {...props}

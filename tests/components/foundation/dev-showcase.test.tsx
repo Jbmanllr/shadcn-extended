@@ -422,4 +422,86 @@ describe("Vite dev harness showcase", () => {
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })
+
+  it("renders all 23 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+
+    await page.viewport(390, 844)
+    const view = await render(<App />)
+
+    await expect
+      .element(page.getByTestId("showcase-breakpoint"))
+      .toHaveTextContent("Breakpoint: base")
+    await expect
+      .element(page.getByTestId("showcase-input-capability"))
+      .toBeVisible()
+
+    const demoSections = Array.from(
+      document.querySelectorAll<HTMLElement>(
+        'section[aria-labelledby^="demo-"]',
+      ),
+    )
+    expect(demoSections).toHaveLength(ALL_DEMO_REGIONS.length)
+
+    const clippedBadges: string[] = []
+    const narrowDescriptions: string[] = []
+    const overflowingControls: string[] = []
+
+    for (const section of demoSections) {
+      const heading = section.querySelector("h3")?.textContent ?? "unknown"
+      const card = section.querySelector<HTMLElement>('[data-slot="card"]')
+      expect(card).not.toBeNull()
+      const cardRect = card!.getBoundingClientRect()
+
+      const header = section.querySelector<HTMLElement>(
+        '[data-slot="card-header"]',
+      )
+      const headerBadges = Array.from(
+        header?.querySelectorAll<HTMLElement>('[data-slot="badge"]') ?? [],
+      )
+      for (const badge of headerBadges) {
+        const rect = badge.getBoundingClientRect()
+        if (rect.right > cardRect.right + 1) {
+          clippedBadges.push(
+            `${heading}: badge right ${Math.round(rect.right)} > card right ${Math.round(cardRect.right)}`,
+          )
+        }
+      }
+
+      const description = header?.querySelector<HTMLElement>(
+        '[data-slot="card-description"]',
+      )
+      expect(description).not.toBeNull()
+      const descWidth = description!.getBoundingClientRect().width
+      if (descWidth < 240) {
+        narrowDescriptions.push(`${heading}: width ${Math.round(descWidth)}px`)
+      }
+
+      const toggleGroups = Array.from(
+        section.querySelectorAll<HTMLElement>('[data-slot="toggle-group"]'),
+      )
+      for (const group of toggleGroups) {
+        const rect = group.getBoundingClientRect()
+        if (
+          group.scrollWidth > group.clientWidth + 1 ||
+          rect.right > cardRect.right + 1
+        ) {
+          overflowingControls.push(
+            `${heading} (${group.getAttribute("aria-label") ?? "group"}): scrollWidth=${group.scrollWidth} clientWidth=${group.clientWidth} right=${Math.round(rect.right)} cardRight=${Math.round(cardRect.right)}`,
+          )
+        }
+      }
+    }
+
+    expect(clippedBadges).toEqual([])
+    expect(narrowDescriptions).toEqual([])
+    expect(overflowingControls).toEqual([])
+
+    const mobileAxe = await runAxe(document.body)
+    expect(mobileAxe.violations).toEqual([])
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
 })

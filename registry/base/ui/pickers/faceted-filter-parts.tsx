@@ -390,7 +390,8 @@ export function FacetedFilterList({
       }
       onKeyDown={handleKeyDown}
       className={cn(
-        "flex flex-col gap-0.5 p-1 outline-none data-empty:hidden",
+        "flex flex-col gap-0.5 outline-none data-empty:hidden",
+        state.pickerSurface === "drawer" ? "p-2" : "p-1",
         className,
       )}
       {...props}

@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { ArchiveIcon, CopyIcon, DownloadIcon, Trash2Icon } from "lucide-react"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   ResponsiveActionBar,
@@ -16,6 +17,7 @@ import {
   ResponsiveActionBarOverflowCheckboxItem,
   ResponsiveActionBarOverflowContent,
   ResponsiveActionBarOverflowGroup,
+  ResponsiveActionBarOverflowHeader,
   ResponsiveActionBarOverflowItem,
   ResponsiveActionBarOverflowLabel,
   ResponsiveActionBarOverflowSeparator,
@@ -32,6 +34,7 @@ import {
   type ResponsiveActionBarSurface,
 } from "@/components/ui/responsive-action-bar"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import type { ResponsiveInput } from "@/lib/responsive-engine"
 
 interface DemoItem {
@@ -64,6 +67,9 @@ function isBarPreset(value: string | undefined): value is BarPreset {
   return value === "bar" || value === "drawer" || value === "sheet"
 }
 
+const DEFAULT_BAR_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
+  base: "bar",
+}
 const DRAWER_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> =
   "md"
 const SHEET_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
@@ -71,7 +77,7 @@ const SHEET_PRESET_RESPONSIVE: ResponsiveInput<ResponsiveActionBarSurface> = {
   lg: "bar",
 }
 const DRAWER_PRESET_DRAWER_PROPS: ResponsiveActionBarDrawerProps = {
-  snapPoints: ["96px", 0.45],
+  snapPoints: ["168px", 0.45],
   showSwipeHandle: true,
 }
 
@@ -108,26 +114,45 @@ export function ResponsiveActionBarDemo() {
       : preset === "sheet"
         ? SHEET_PRESET_RESPONSIVE
         : undefined
+  const resolvedSurface = useResponsiveSurface(
+    activeResponsive ?? DEFAULT_BAR_RESPONSIVE,
+    "bar",
+  )
+  const desktopPresetHint =
+    resolvedSurface.surface === "bar" && preset === "drawer"
+      ? "Drawer activates below md"
+      : resolvedSurface.surface === "bar" && preset === "sheet"
+        ? "Sheet activates below lg"
+        : null
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ToggleGroup
-          aria-label="Action bar surface preset"
-          variant="outline"
-          size="sm"
-          value={[preset]}
-          onValueChange={(nextValues) => {
-            const selected = nextValues[0]
-            if (isBarPreset(selected)) {
-              setPreset(selected)
-            }
-          }}
-        >
-          <ToggleGroupItem value="bar">Floating Bar</ToggleGroupItem>
-          <ToggleGroupItem value="drawer">Non-Modal Drawer</ToggleGroupItem>
-          <ToggleGroupItem value="sheet">Non-Modal Sheet</ToggleGroupItem>
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center gap-2">
+          <ToggleGroup
+            aria-label="Action bar surface preset"
+            variant="outline"
+            size="sm"
+            className="max-w-full flex-wrap"
+            value={[preset]}
+            onValueChange={(nextValues) => {
+              const selected = nextValues[0]
+              if (isBarPreset(selected)) {
+                setPreset(selected)
+              }
+            }}
+          >
+            <ToggleGroupItem value="bar">Floating Bar</ToggleGroupItem>
+            <ToggleGroupItem value="drawer">Non-Modal Drawer</ToggleGroupItem>
+            <ToggleGroupItem value="sheet">Non-Modal Sheet</ToggleGroupItem>
+          </ToggleGroup>
+          <Badge variant="secondary">Surface: {resolvedSurface.surface}</Badge>
+          {desktopPresetHint !== null ? (
+            <span className="text-xs text-muted-foreground">
+              {desktopPresetHint}
+            </span>
+          ) : null}
+        </div>
         <span className="text-xs text-muted-foreground">
           Selected: {selectedCount} · Last action: {lastAction}
         </span>
@@ -177,8 +202,7 @@ export function ResponsiveActionBarDemo() {
         <ResponsiveActionBarContent position="sticky" anchor="bottom">
           <ResponsiveActionBarTitle>Bulk Actions</ResponsiveActionBarTitle>
           <ResponsiveActionBarDescription>
-            Apply an action to the selected documents while continuing to edit
-            your selection.
+            Run bulk actions on selected documents.
           </ResponsiveActionBarDescription>
 
           <ResponsiveActionBarSelection>
@@ -213,9 +237,11 @@ export function ResponsiveActionBarDemo() {
             <ResponsiveActionBarOverflow>
               <ResponsiveActionBarOverflowTrigger />
               <ResponsiveActionBarOverflowContent>
-                <ResponsiveActionBarOverflowTitle>
-                  More Actions
-                </ResponsiveActionBarOverflowTitle>
+                <ResponsiveActionBarOverflowHeader>
+                  <ResponsiveActionBarOverflowTitle>
+                    More Actions
+                  </ResponsiveActionBarOverflowTitle>
+                </ResponsiveActionBarOverflowHeader>
                 <ResponsiveActionBarOverflowGroup>
                   <ResponsiveActionBarOverflowLabel>
                     Bulk Operations
