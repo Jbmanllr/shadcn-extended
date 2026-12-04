@@ -1442,5 +1442,76 @@ describe(
         ).toBe(true)
       }
     })
+
+    it("enforces strict capability isolation on responsive-date-time-picker (forbidding use-input-capability, responsive-action-sheet, responsive-command, and date-picker-base)", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "responsive-date-time-picker",
+      )
+
+      const rdtpGraph = resolveTransitiveRegistryGraph(
+        "responsive-date-time-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(rdtpGraph.found).toBe(true)
+
+      for (const required of [
+        "calendar-adapter",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "date-time-picker-base",
+        "responsive-picker-shell",
+        "picker-tabs",
+        "tabs",
+      ]) {
+        expect(
+          rdtpGraph.registryDependencies.has(required),
+          `Expected responsive-date-time-picker to include "${required}"`,
+        ).toBe(true)
+      }
+
+      for (const forbidden of [
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+        "date-picker-base",
+      ]) {
+        expect(rdtpGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedResponsiveDateTime = [
+        {
+          name: "responsive-date-time-picker",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-command",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedResponsiveDateTime)
+      for (const forbidden of [
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+        "date-picker-base",
+        "vaul",
+      ]) {
+        expect(
+          errors.some(
+            (e) =>
+              e.includes("responsive-date-time-picker") &&
+              e.includes(forbidden),
+          ),
+          `Expected responsive-date-time-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
   },
 )

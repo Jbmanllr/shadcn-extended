@@ -392,6 +392,15 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     ],
     forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
   },
+  "responsive-date-time-picker": {
+    forbiddenTransitiveRegistryDeps: [
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+      "date-picker-base",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
   "responsive-select": {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",

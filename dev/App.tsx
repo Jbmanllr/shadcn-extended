@@ -53,6 +53,7 @@ import { ResponsiveCommandDemo } from "../registry/base/examples/pickers/respons
 import { ResponsiveContextMenuDemo } from "../registry/base/examples/menus/responsive-context-menu-demo"
 import { ResponsiveDatePickerDemo } from "../registry/base/examples/pickers/responsive-date-picker-demo"
 import { ResponsiveDateRangePickerDemo } from "../registry/base/examples/pickers/responsive-date-range-picker-demo"
+import { ResponsiveDateTimePickerDemo } from "../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
 import { ResponsiveDialogDemo } from "../registry/base/examples/overlays/responsive-dialog-demo"
 import { ResponsiveDropdownMenuDemo } from "../registry/base/examples/menus/responsive-dropdown-menu-demo"
 import { ResponsiveFacetedFilterDemo } from "../registry/base/examples/pickers/responsive-faceted-filter-demo"
@@ -284,6 +285,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Popover · Drawer · Sheet",
         fullWidth: true,
         Demo: ResponsiveTimePickerDemo,
+      },
+      {
+        id: "demo-responsive-date-time-picker",
+        title: "ResponsiveDateTimePicker",
+        description:
+          "3-Surface Date & Time picker with pure-CSS 0 px ResponsiveDateTimePickerTabs, America/New_York DST disambiguation, min/max bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
+        surfaces: "Popover · Drawer · Sheet",
+        fullWidth: true,
+        Demo: ResponsiveDateTimePickerDemo,
       },
       {
         id: "demo-responsive-select",
