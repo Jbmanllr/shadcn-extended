@@ -793,6 +793,7 @@ describe(
 
       for (const tier2Key of [
         "keyboard-shortcut-store",
+        "picker-roving-navigation",
         "time-grid",
         "responsive-picker-frame",
         "selection-commit",
@@ -934,6 +935,16 @@ describe(
           files: [],
         },
         {
+          name: "picker-roving-navigation",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
           name: "time-grid",
           type: "registry:lib",
           dependencies: ["react", "react-dom", "date-fns", "react-day-picker"],
@@ -956,6 +967,15 @@ describe(
         "react",
       ])
 
+      const pickerRovingGraph = resolveTransitiveRegistryGraph(
+        "picker-roving-navigation",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerRovingGraph.found).toBe(true)
+      expect(Array.from(pickerRovingGraph.registryDependencies)).toEqual([])
+      expect(Array.from(pickerRovingGraph.transitiveDependencies)).toEqual([])
+
       const timeGridGraph = resolveTransitiveRegistryGraph(
         "time-grid",
         itemsByName,
@@ -977,6 +997,10 @@ describe(
         ["react-utils", "@base-ui/react"],
         ["react-utils", "button"],
         ["react-utils", "responsive-engine"],
+        ["picker-roving-navigation", "cn"],
+        ["picker-roving-navigation", "@base-ui/react"],
+        ["picker-roving-navigation", "button"],
+        ["picker-roving-navigation", "responsive-engine"],
         ["time-grid", "react"],
         ["time-grid", "react-dom"],
         ["time-grid", "date-fns"],

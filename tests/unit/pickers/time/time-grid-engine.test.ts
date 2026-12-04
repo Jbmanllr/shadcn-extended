@@ -26,91 +26,73 @@ import {
 
 /**
  * Independent brute-force reference oracle that scans every second of the
- * 24-hour clock [0, 86400) without sharing any arithmetic with `hasEnabledTime`.
+ * 24-hour clock in chronological window order without sharing any carry/borrow
+ * arithmetic with `hasEnabledTime`, `firstEnabledTime`, or `lastEnabledTime`.
  */
-function bruteForceHasEnabledTime(
+function bruteForceOracle(
   grid: TimeGrid,
   filter?: TimeGridFilter,
-): boolean {
-  for (let sec = 0; sec < SECONDS_PER_DAY; sec += 1) {
-    const parts = secondsToTimeParts(sec)
-    if (parts.hour % grid.hourStep !== 0) continue
-    if (grid.granularity === "hour") {
-      if (parts.minute !== 0 || parts.second !== 0) continue
-    } else if (grid.granularity === "minute") {
-      if (parts.minute % grid.minuteStep !== 0 || parts.second !== 0) continue
-    } else {
-      if (
-        parts.minute % grid.minuteStep !== 0 ||
-        parts.second % grid.secondStep !== 0
-      ) {
-        continue
+): {
+  readonly hasEnabled: boolean
+  readonly first: TimeParts | null
+  readonly last: TimeParts | null
+} {
+  let firstSec = -1
+  let lastSec = -1
+
+  const checkRange = (startSec: number, endSec: number) => {
+    for (let sec = startSec; sec <= endSec; sec += 1) {
+      const hour = (sec / 3_600) | 0
+      if (hour % grid.hourStep !== 0) continue
+      if (filter?.period === "am" && hour >= 12) continue
+      if (filter?.period === "pm" && hour < 12) continue
+      if (filter?.hour !== undefined && hour !== filter.hour) continue
+
+      const rem = sec - hour * 3_600
+      const minute = (rem / 60) | 0
+      const second = rem - minute * 60
+
+      if (grid.granularity === "hour") {
+        if (minute !== 0 || second !== 0) continue
+      } else if (grid.granularity === "minute") {
+        if (second !== 0 || minute % grid.minuteStep !== 0) continue
+      } else {
+        if (minute % grid.minuteStep !== 0 || second % grid.secondStep !== 0) {
+          continue
+        }
       }
+
+      if (filter?.minute !== undefined && minute !== filter.minute) continue
+      if (filter?.second !== undefined && second !== filter.second) continue
+
+      if (grid.isTimeDisabled !== undefined) {
+        const parts: TimeParts = { hour, minute, second }
+        if (
+          grid.isTimeDisabled(parts, formatTimeValue(parts, grid.granularity))
+        ) {
+          continue
+        }
+      }
+
+      if (firstSec === -1) {
+        firstSec = sec
+      }
+      lastSec = sec
     }
-
-    const inWindow = grid.isOvernight
-      ? sec >= grid.minSeconds || sec <= grid.maxSeconds
-      : sec >= grid.minSeconds && sec <= grid.maxSeconds
-    if (!inWindow) continue
-
-    if (filter?.period === "am" && parts.hour >= 12) continue
-    if (filter?.period === "pm" && parts.hour < 12) continue
-    if (filter?.hour !== undefined && parts.hour !== filter.hour) continue
-    if (filter?.minute !== undefined && parts.minute !== filter.minute) continue
-    if (filter?.second !== undefined && parts.second !== filter.second) continue
-
-    if (
-      grid.isTimeDisabled !== undefined &&
-      grid.isTimeDisabled(parts, formatTimeValue(parts, grid.granularity))
-    ) {
-      continue
-    }
-
-    return true
   }
-  return false
-}
 
-function bruteForceFirstAndLast(
-  grid: TimeGrid,
-  filter?: TimeGridFilter,
-): { readonly first: TimeParts | null; readonly last: TimeParts | null } {
-  const orderedSeconds: number[] = []
   if (grid.isOvernight) {
-    for (let s = grid.minSeconds; s < SECONDS_PER_DAY; s += 1) {
-      orderedSeconds.push(s)
-    }
-    for (let s = 0; s <= grid.maxSeconds; s += 1) {
-      orderedSeconds.push(s)
-    }
+    checkRange(grid.minSeconds, SECONDS_PER_DAY - 1)
+    checkRange(0, grid.maxSeconds)
   } else {
-    for (let s = grid.minSeconds; s <= grid.maxSeconds; s += 1) {
-      orderedSeconds.push(s)
-    }
+    checkRange(grid.minSeconds, grid.maxSeconds)
   }
 
-  let first: TimeParts | null = null
-  let last: TimeParts | null = null
-  for (const sec of orderedSeconds) {
-    const parts = secondsToTimeParts(sec)
-    if (!isTimeOnGrid(grid, parts)) continue
-    if (filter?.period === "am" && parts.hour >= 12) continue
-    if (filter?.period === "pm" && parts.hour < 12) continue
-    if (filter?.hour !== undefined && parts.hour !== filter.hour) continue
-    if (filter?.minute !== undefined && parts.minute !== filter.minute) continue
-    if (filter?.second !== undefined && parts.second !== filter.second) continue
-    if (
-      grid.isTimeDisabled !== undefined &&
-      grid.isTimeDisabled(parts, formatTimeValue(parts, grid.granularity))
-    ) {
-      continue
-    }
-    if (first === null) {
-      first = parts
-    }
-    last = parts
+  return {
+    hasEnabled: firstSec !== -1,
+    first: firstSec === -1 ? null : secondsToTimeParts(firstSec),
+    last: lastSec === -1 ? null : secondsToTimeParts(lastSec),
   }
-  return { first, last }
 }
 
 describe("TimeGrid creation, step anchoring, and overnight window detection", () => {
@@ -330,15 +312,13 @@ describe("TimeGrid O(1) hasEnabledTime, firstEnabledTime, lastEnabledTime, and c
 
     for (const grid of grids) {
       for (const filter of filters) {
-        const expectedHas = bruteForceHasEnabledTime(grid, filter)
+        const expected = bruteForceOracle(grid, filter)
         expect(
           hasEnabledTime(grid, filter),
           `hasEnabledTime mismatch for min=${grid.minSeconds}, max=${grid.maxSeconds}, steps=${grid.hourStep}/${grid.minuteStep}/${grid.secondStep}, filter=${JSON.stringify(filter)}`,
-        ).toBe(expectedHas)
-
-        const { first, last } = bruteForceFirstAndLast(grid, filter)
-        expect(firstEnabledTime(grid, filter)).toEqual(first)
-        expect(lastEnabledTime(grid, filter)).toEqual(last)
+        ).toBe(expected.hasEnabled)
+        expect(firstEnabledTime(grid, filter)).toEqual(expected.first)
+        expect(lastEnabledTime(grid, filter)).toEqual(expected.last)
       }
     }
   })
