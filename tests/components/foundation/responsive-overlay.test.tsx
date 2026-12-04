@@ -36,7 +36,6 @@ import {
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
-  mergeRefs,
   useAccessibleDialogNameWarning,
   useResponsiveOverlay,
   useResponsiveOverlayActions,
@@ -45,6 +44,7 @@ import {
   type DrawerSnapPointsConfig,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
+import { mergeRefs } from "@/lib/responsive-overlay-helpers"
 import {
   Sheet,
   SheetClose,

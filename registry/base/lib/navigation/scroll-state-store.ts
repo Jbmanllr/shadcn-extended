@@ -1319,7 +1319,7 @@ class ScrollStateControllerImpl<
       prev.cssVars === options.cssVars &&
       prev.cssVarsElement === cssVarsEl &&
       prev.onProgress === options.onProgress &&
-      options.landmarks === undefined
+      this.landmarksUnchanged(resolvedContainer, options.landmarks)
     ) {
       return
     }
@@ -1645,6 +1645,50 @@ class ScrollStateControllerImpl<
         }),
       )
     }
+  }
+
+  private landmarksUnchanged(
+    resolvedContainer: ResolvedScrollContainer | null,
+    rawLandmarks: Readonly<Record<TLandmarks, ScrollLandmarkInput>> | undefined,
+  ): boolean {
+    if (rawLandmarks === undefined) {
+      return this.landmarkKeys.length === 0 && this.landmarkBindings.size === 0
+    }
+    if (resolvedContainer === null) {
+      return this.landmarkBindings.size === 0
+    }
+    const ioRoot: Element | null = isWindowScrollContainer(resolvedContainer)
+      ? null
+      : resolvedContainer
+    for (const key of this.landmarkKeys) {
+      const rawInput = rawLandmarks[key]
+      const normalized =
+        rawInput !== undefined
+          ? normalizeLandmarkInput(rawInput)
+          : {
+              element: null,
+              rootMargin: DEFAULT_ROOT_MARGIN,
+              thresholdKey: "0",
+              thresholdInit: 0,
+            }
+      const existing = this.landmarkBindings.get(key)
+      if (normalized.element === null) {
+        if (existing !== undefined) {
+          return false
+        }
+        continue
+      }
+      if (
+        existing === undefined ||
+        existing.element !== normalized.element ||
+        existing.root !== ioRoot ||
+        existing.rootMargin !== normalized.rootMargin ||
+        existing.thresholdKey !== normalized.thresholdKey
+      ) {
+        return false
+      }
+    }
+    return true
   }
 
   private reconcileLandmarks(

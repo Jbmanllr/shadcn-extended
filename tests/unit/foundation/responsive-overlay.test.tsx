@@ -4,10 +4,7 @@ import { describe, expect, it, vi } from "vitest"
 import {
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
-  hasAccessibleDialogName,
   hasVerticalDrawerInTable,
-  mergeRefs,
-  resolveAnchoredTriggerId,
   resolveAndFocusTarget,
   resolveDrawerSnapPoints,
   resolveFinalFocusTarget,
@@ -23,6 +20,11 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
+import {
+  hasAccessibleDialogName,
+  mergeRefs,
+  resolveAnchoredTriggerId,
+} from "@/lib/responsive-overlay-helpers"
 
 describe("resolveSurfaceModal", () => {
   const popoverDefaults = {

@@ -95,7 +95,6 @@ const CHEVRON_LEFT_ICON = (
 
 export {
   type ActionSheetEscapeDismissTarget,
-  interceptActionSheetEscapeDismiss,
   type ActionSheetDrilldownControllerBinding,
   type ActionSheetDrilldownController,
   useActionSheetDrilldownController,

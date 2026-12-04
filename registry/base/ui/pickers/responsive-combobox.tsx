@@ -1,7 +1,16 @@
 "use client"
 
-import { useId, type ComponentProps, type Ref } from "react"
+import {
+  isValidElement,
+  useId,
+  useRef,
+  useState,
+  type ComponentProps,
+  type Ref,
+} from "react"
 import { Combobox } from "@base-ui/react/combobox"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -673,15 +682,13 @@ export function ResponsiveComboboxHeader({
 
   if (staticState.surface === "sheet") {
     return (
-      <div className="shrink-0 pr-8">
-        <ResponsiveAdaptedOverlayHeader
-          surface="sheet"
-          edge={staticState.edge}
-          data-slot="responsive-combobox-header"
-          className={className}
-          {...props}
-        />
-      </div>
+      <ResponsiveAdaptedOverlayHeader
+        surface="sheet"
+        edge={staticState.edge}
+        data-slot="responsive-combobox-header"
+        className={cn("shrink-0 pe-12", className)}
+        {...props}
+      />
     )
   }
 
@@ -697,54 +704,150 @@ export function ResponsiveComboboxHeader({
   )
 }
 
-export interface ResponsiveComboboxTitleProps extends ComponentProps<"h2"> {
+const EMPTY_COMBOBOX_TEXT_STATE: Record<string, never> = Object.freeze({})
+
+function getRenderElementId(
+  render: ResponsiveComboboxTitleProps["render"],
+): string | undefined {
+  if (
+    isValidElement<{ readonly id?: unknown }>(render) &&
+    typeof render.props.id === "string" &&
+    render.props.id.length > 0
+  ) {
+    return render.props.id
+  }
+  return undefined
+}
+
+export interface ResponsiveComboboxTitleProps extends Omit<
+  ComponentProps<typeof ResponsiveAdaptedOverlayTitle>,
+  "className" | "surface" | "edge"
+> {
   readonly className?: string | undefined
+}
+
+function ResponsiveComboboxNativeTitle({
+  id,
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: ResponsiveComboboxTitleProps & { readonly id: string }) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_COMBOBOX_TEXT_STATE) : style
+
+  return useRender({
+    defaultTagName: "h2",
+    render,
+    ref,
+    state: EMPTY_COMBOBOX_TEXT_STATE,
+    props: {
+      "data-slot": "responsive-combobox-title",
+      ...mergeProps<"h2">(
+        {
+          id,
+          className: cn("text-sm font-medium text-foreground", className),
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+        },
+        props,
+      ),
+    },
+  })
 }
 
 export function ResponsiveComboboxTitle({
   id: idProp,
   className,
+  render,
+  ref,
   ...props
 }: ResponsiveComboboxTitleProps) {
   const staticState = useResponsiveComboboxStatic()
   const { registerTitle } = staticState
   const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
+  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
+  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
+  const [mountedId, setMountedId] = useState<string | null>(null)
+  const effectiveId = mountedId ?? fallbackId
+  const mergedRef = useMergedRefs(titleNodeRef, ref)
 
-  useIsomorphicLayoutEffect(
-    () => registerTitle(resolvedId),
-    [registerTitle, resolvedId],
-  )
+  useIsomorphicLayoutEffect(() => {
+    const domId = titleNodeRef.current?.id
+    const nextMountedId =
+      domId !== undefined && domId.length > 0 && domId !== fallbackId
+        ? domId
+        : null
+    if (nextMountedId !== mountedId) {
+      setMountedId(nextMountedId)
+    }
+    return registerTitle(nextMountedId ?? fallbackId)
+  }, [fallbackId, mountedId, registerTitle, render, staticState.surface])
 
   if (staticState.surface !== "combobox") {
     return (
       <ResponsiveAdaptedOverlayTitle
         surface={staticState.surface}
         edge={staticState.edge}
-        id={resolvedId}
+        ref={mergedRef}
+        id={effectiveId}
         data-slot="responsive-combobox-title"
         className={className}
+        render={render}
         {...props}
       />
     )
   }
 
   return (
-    <h2
-      id={resolvedId}
-      data-slot="responsive-combobox-title"
-      className={cn("text-sm font-medium text-foreground", className)}
+    <ResponsiveComboboxNativeTitle
+      ref={mergedRef}
+      id={effectiveId}
+      className={className}
+      render={render}
       {...props}
     />
   )
 }
 
-export interface ResponsiveComboboxDescriptionProps extends ComponentProps<"p"> {
+export interface ResponsiveComboboxDescriptionProps extends Omit<
+  ComponentProps<typeof ResponsiveAdaptedOverlayDescription>,
+  "className" | "surface" | "edge"
+> {
   readonly className?: string | undefined
+}
+
+function ResponsiveComboboxNativeDescription({
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: ResponsiveComboboxDescriptionProps) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_COMBOBOX_TEXT_STATE) : style
+
+  return useRender({
+    defaultTagName: "p",
+    render,
+    ref,
+    state: EMPTY_COMBOBOX_TEXT_STATE,
+    props: {
+      "data-slot": "responsive-combobox-description",
+      ...mergeProps<"p">(
+        {
+          className: cn("text-xs text-muted-foreground", className),
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+        },
+        props,
+      ),
+    },
+  })
 }
 
 export function ResponsiveComboboxDescription({
   className,
+  render,
   ...props
 }: ResponsiveComboboxDescriptionProps) {
   const staticState = useResponsiveComboboxStatic()
@@ -756,15 +859,16 @@ export function ResponsiveComboboxDescription({
         edge={staticState.edge}
         data-slot="responsive-combobox-description"
         className={className}
+        render={render}
         {...props}
       />
     )
   }
 
   return (
-    <p
-      data-slot="responsive-combobox-description"
-      className={cn("text-xs text-muted-foreground", className)}
+    <ResponsiveComboboxNativeDescription
+      className={className}
+      render={render}
       {...props}
     />
   )

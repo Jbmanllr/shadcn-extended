@@ -799,8 +799,8 @@ function ActionSheetSelectableRow({
       event.stopPropagation()
       return
     }
-    onActivate(event)
     onClick?.(event)
+    onActivate(event)
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {

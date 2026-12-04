@@ -529,10 +529,11 @@ type AsyncFacetAction<
 function buildFacetCollectionFromPages<TItem extends FacetOption<string>>(
   pages: readonly AsyncFacetPageItems<TItem>[],
 ): FacetItemCollection<TItem, string> {
-  if (pages.length === 0) {
+  const [firstPage] = pages
+  if (firstPage === undefined) {
     return EMPTY_FACET_COLLECTION as FacetItemCollection<TItem, string>
   }
-  const merged = pages.length === 1 ? pages[0]! : mergeFacetPages<TItem>(pages)
+  const merged = pages.length === 1 ? firstPage : mergeFacetPages<TItem>(pages)
   if (merged.length === 0) {
     return EMPTY_FACET_COLLECTION as FacetItemCollection<TItem, string>
   }

@@ -1600,4 +1600,58 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
     expect(observed).toContain(childB)
     unsubscribe()
   })
+
+  it("keeps ScrollStateController.sync fast-path active when landmarks refs are unchanged while still detecting late ref mounts", () => {
+    createFakeWindow()
+    let observeCalls = 0
+    let unobserveCalls = 0
+    class CountingIntersectionObserver {
+      readonly callback: IntersectionObserverCallback
+      constructor(cb: IntersectionObserverCallback) {
+        this.callback = cb
+      }
+      observe() {
+        observeCalls += 1
+      }
+      unobserve() {
+        unobserveCalls += 1
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", CountingIntersectionObserver)
+
+    const heroRef: { current: Element | null } = { current: null }
+    const landmarks = { hero: heroRef } as const
+    const controller = createScrollStateController(
+      createInitialScrollSnapshot([], ["hero"]),
+    )
+
+    // Initial sync with unmounted ref: no observer yet.
+    controller.sync({ enabled: true, landmarks })
+    expect(observeCalls).toBe(0)
+
+    // Repeat sync while still null -> fast-path skips without errors.
+    controller.sync({ enabled: true, landmarks })
+    expect(observeCalls).toBe(0)
+
+    // Late ref mount with the SAME landmarks object identity -> must detect and observe.
+    const heroEl = {
+      getBoundingClientRect: () => ({ top: 200, bottom: 400 }),
+    } as unknown as Element
+    heroRef.current = heroEl
+    controller.sync({ enabled: true, landmarks })
+    expect(observeCalls).toBe(1)
+
+    // Repeat sync with unchanged mounted element -> fast-path skips re-observing.
+    controller.sync({ enabled: true, landmarks })
+    expect(observeCalls).toBe(1)
+    expect(unobserveCalls).toBe(0)
+
+    // Unmount ref -> must detect and unobserve.
+    heroRef.current = null
+    controller.sync({ enabled: true, landmarks })
+    expect(unobserveCalls).toBe(1)
+
+    controller.dispose()
+  })
 })

@@ -8,12 +8,15 @@ import {
   ResponsiveComboboxChips,
   ResponsiveComboboxChipsInput,
   ResponsiveComboboxContent,
+  ResponsiveComboboxDescription,
   ResponsiveComboboxEmpty,
   ResponsiveComboboxFooter,
+  ResponsiveComboboxHeader,
   ResponsiveComboboxInput,
   ResponsiveComboboxItem,
   ResponsiveComboboxList,
   ResponsiveComboboxSearch,
+  ResponsiveComboboxTitle,
   ResponsiveComboboxTrigger,
   ResponsiveComboboxValue,
   createComboboxItems,
@@ -438,5 +441,43 @@ describe("ResponsiveCombobox audit fixes", () => {
     expect(explicitResetCommit!.resetValue).toEqual(["astro"])
     expect(explicitResetCommit!.canReset).toBe(true)
     expect(explicitResetCommit!.canClear).toBe(true)
+  })
+
+  it("supports Base UI render on ResponsiveComboboxTitle and ResponsiveComboboxDescription on native combobox surface", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="lg">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxHeader>
+            <ResponsiveComboboxTitle
+              render={<h4 id="custom-combobox-title" />}
+              className="tracking-tight"
+            >
+              Pick framework
+            </ResponsiveComboboxTitle>
+            <ResponsiveComboboxTitle
+              render={(props) => (
+                <h3 {...props} style={{ color: "blue", ...props.style }} />
+              )}
+            >
+              Fn heading
+            </ResponsiveComboboxTitle>
+            <ResponsiveComboboxDescription render={<span />}>
+              Choose one option
+            </ResponsiveComboboxDescription>
+          </ResponsiveComboboxHeader>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('<h4 id="custom-combobox-title"')
+    expect(html).toContain('data-slot="responsive-combobox-title"')
+    expect(html).toContain("tracking-tight")
+    expect(html).toMatch(
+      /<h3[^>]*data-slot="responsive-combobox-title"[^>]*id="[^"]+"[^>]*style="color:blue"/,
+    )
+    expect(html).toContain('<span data-slot="responsive-combobox-description"')
   })
 })

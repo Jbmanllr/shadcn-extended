@@ -19,9 +19,9 @@ import {
   ActionSheetSubHeader,
   ActionSheetSubTrigger,
   ResponsiveMenuProvider,
-  interceptActionSheetEscapeDismiss,
   useResponsiveMenu,
 } from "@/components/ui/responsive-action-sheet"
+import { interceptActionSheetEscapeDismiss } from "@/components/ui/responsive-action-sheet-core"
 import {
   ResponsiveOverlayProvider,
   type ResponsiveOverlayChangeEventDetails,

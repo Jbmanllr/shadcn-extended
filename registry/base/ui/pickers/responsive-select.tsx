@@ -1257,14 +1257,12 @@ export function ResponsiveSelectHeader({
         {...props}
       />
     ) : (
-      <div className="shrink-0 pr-8">
-        <SheetHeader
-          data-surface="sheet"
-          data-edge={structure.edge ?? "right"}
-          className={className}
-          {...props}
-        />
-      </div>
+      <SheetHeader
+        data-surface="sheet"
+        data-edge={structure.edge ?? "right"}
+        className={cn("shrink-0 pe-12", className)}
+        {...props}
+      />
     )
 
   return createPortal(header, slots.headerSlot)

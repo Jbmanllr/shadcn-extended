@@ -1725,4 +1725,80 @@ describe("ResponsiveCombobox input cancelation, post-exit reset, and valid trigg
     expect(onUncontrolledChange.mock.calls.at(-1)?.[0]).toEqual(["next"])
     await uncontrolledView.unmount()
   })
+
+  it("supports render on ComboboxTitle/Description with id sync and logical SheetHeader padding", async () => {
+    await page.viewport(1280, 800)
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+        >
+          <ResponsiveComboboxTrigger>
+            <ResponsiveComboboxValue placeholder="Pick framework" />
+          </ResponsiveComboboxTrigger>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle
+                render={(props) => (
+                  <h4
+                    {...props}
+                    id="fn-combobox-title"
+                    style={{ letterSpacing: "1px", ...props.style }}
+                  />
+                )}
+              >
+                Frameworks
+              </ResponsiveComboboxTitle>
+              <ResponsiveComboboxDescription render={<span />}>
+                Filter the list
+              </ResponsiveComboboxDescription>
+            </ResponsiveComboboxHeader>
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    await userEvent.click(view.getByRole("button", { name: "Pick framework" }))
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("combobox")
+
+    const heading = document.querySelector(
+      '[data-slot="responsive-combobox-title"]',
+    ) as HTMLElement | null
+    expect(heading?.tagName).toBe("H4")
+    expect(heading?.id).toBe("fn-combobox-title")
+    expect(heading?.style.letterSpacing).toBe("1px")
+    expect(queryComboboxContent()?.getAttribute("aria-labelledby")).toBe(
+      "fn-combobox-title",
+    )
+    const description = document.querySelector(
+      '[data-slot="responsive-combobox-description"]',
+    )
+    expect(description?.tagName).toBe("SPAN")
+
+    // Switch to Sheet and verify SheetHeader renders directly with logical pe-12 (no wrapper div)
+    await page.viewport(700, 800)
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("sheet")
+    const sheetHeader = document.querySelector(
+      '[data-slot="responsive-combobox-header"]',
+    )
+    expect(sheetHeader?.className).toContain("pe-12")
+    expect(sheetHeader?.parentElement?.getAttribute("data-slot")).toBe(
+      "responsive-picker-frame",
+    )
+
+    await view.unmount()
+  })
 })

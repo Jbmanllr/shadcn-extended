@@ -81,12 +81,9 @@ import {
 export {
   createOverlayChangeEventDetails,
   extractPlainText,
-  hasAccessibleDialogName,
   hasVerticalDrawerInTable,
   isOpenTriggerKey,
   isVerticalEdge,
-  mergeRefs,
-  resolveAnchoredTriggerId,
   resolveAndFocusTarget,
   resolveDrawerSnapPoints,
   resolveFinalFocusTarget,

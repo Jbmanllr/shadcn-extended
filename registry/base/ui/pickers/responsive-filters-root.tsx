@@ -1183,7 +1183,14 @@ export function ResponsiveFilters<
   const discardAllFilters = selectionCommit.actions.discard
   const cancelFilters = selectionCommit.actions.cancel
   const committedFilters = selectionCommit.state.committedValue
-  const resolvedResetFilters = selectionCommit.state.resetValue
+  const rawResetFilters = selectionCommit.state.resetValue
+  const [stableResetFilters, setStableResetFilters] = useState<TFilters>(
+    () => rawResetFilters,
+  )
+  if (!areFilterRecordsEqual(stableResetFilters, rawResetFilters)) {
+    setStableResetFilters(rawResetFilters)
+  }
+  const resolvedResetFilters = stableResetFilters
 
   const committedFiltersRef = useRef<TFilters>(committedFilters)
   const resolvedResetFiltersRef = useRef<TFilters>(resolvedResetFilters)
