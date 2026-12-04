@@ -30,6 +30,7 @@ export {
   type TimePickerScrollBodyProps,
   type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
+  type TimePickerShellRenderProps,
   type TimePickerTriggerAdapter,
   type UseTimePickerResult,
 } from "@/components/ui/time-picker-base-core"

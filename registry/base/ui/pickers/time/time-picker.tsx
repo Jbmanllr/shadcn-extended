@@ -70,6 +70,7 @@ export type TimePickerProps = Omit<
   | "surface"
   | "edge"
   | "renderOverlay"
+  | "shellComponent"
   | "scrollBodyAdapter"
   | "triggerAdapter"
   | "componentName"
