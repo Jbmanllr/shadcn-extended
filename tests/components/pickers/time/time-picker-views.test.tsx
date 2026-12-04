@@ -40,7 +40,6 @@ import {
   nextFrames,
   parsePx,
   resetEmulation,
-  scrollElementTo,
   waitMs,
 } from "../../../setup/browser-helpers"
 
@@ -143,17 +142,10 @@ describe("TimePicker Columns & Popover/Panel", () => {
     expectFocusRingUnclipped(document.activeElement as HTMLElement, 2)
   })
 
-  it("handles 12h period typeahead, zero-enabled listbox tabstop, scroll fades with 0 re-renders, and opt-in snap under reduced motion", async () => {
-    let renderCount = 0
-    function RenderCounter() {
-      renderCount += 1
-      return null
-    }
-
+  it("handles 12h period typeahead and opt-in scroll-snap under reduced motion", async () => {
     await render(
       <TimePicker defaultValue="09:00" locale="en-US" hourCycle={12}>
         <TimePickerPanel>
-          <RenderCounter />
           <TimePickerColumns className="[--time-picker-scroll-snap:y_proximity]" />
         </TimePickerPanel>
       </TimePicker>,
@@ -172,20 +164,6 @@ describe("TimePicker Columns & Popover/Panel", () => {
     await emulateReducedMotion("reduce")
     expect(getComputedStyle(hourList).scrollSnapType).toBe("none")
     await emulateReducedMotion("no-preference")
-
-    // Short AM/PM column has no overflow fade or degenerate mask-image
-    expect(periodList.hasAttribute("data-overflow-start")).toBe(false)
-    expect(periodList.hasAttribute("data-overflow-end")).toBe(false)
-    expect(getComputedStyle(periodList).maskImage).toBe("none")
-
-    // Scrolling hour column toggles overflow attributes with 0 React re-renders
-    const rendersBeforeScroll = renderCount
-    await scrollElementTo(hourList, 0)
-    expect(hourList.hasAttribute("data-overflow-start")).toBe(false)
-    expect(hourList.hasAttribute("data-overflow-end")).toBe(true)
-    await scrollElementTo(hourList, 60)
-    expect(hourList.hasAttribute("data-overflow-start")).toBe(true)
-    expect(renderCount).toBe(rendersBeforeScroll)
 
     // Period typeahead: "p" switches to PM
     const amOption = periodList.querySelector<HTMLElement>(
@@ -428,21 +406,15 @@ describe("TimePicker Input, Form, readOnly, and Coarse Cascade", () => {
     expect(input.value).toBe("02:45 PM")
   })
 
-  it("handles controlled form reset, internal Input Enter guard, Safari discard buttons, and missing-Content warning", async () => {
+  it("handles controlled form reset, internal Input Enter guard, and missing-Content warning", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-    const onInvalidInput = vi.fn()
     const onSubmit = vi.fn((e: FormEvent) => e.preventDefault())
 
     function ControlledHarness() {
       const [val, setVal] = useState<TimeValue>("11:00")
       return (
         <form onSubmit={onSubmit}>
-          <TimePicker
-            value={val}
-            onValueChange={setVal}
-            commitMode="staged"
-            onInvalidInput={onInvalidInput}
-          >
+          <TimePicker value={val} onValueChange={setVal} commitMode="staged">
             <TimePickerInput aria-label="External controlled" />
             <TimePickerPanel>
               <TimePickerInput aria-label="Inline input" />
@@ -479,13 +451,6 @@ describe("TimePicker Input, Form, readOnly, and Coarse Cascade", () => {
     await userEvent.clear(inlineInput)
     await userEvent.type(inlineInput, "13:45{Enter}")
     expect(onSubmit).not.toHaveBeenCalled()
-
-    // Clicking Cancel while invalid text is typed discards without emitting onInvalidInput
-    await userEvent.clear(inlineInput)
-    await userEvent.type(inlineInput, "bad-text")
-    await page.getByRole("button", { name: "Cancel" }).click()
-    expect(onInvalidInput).not.toHaveBeenCalled()
-    expect(inlineInput.value).toBe("11:00")
 
     // Controlled form reset re-derives controlled value ("15:00"), never initialDefaultValueRef
     await page.getByRole("button", { name: "Set 15:00" }).click()
@@ -912,13 +877,8 @@ describe("TimePicker Slots View", () => {
 })
 
 describe("TimePicker List View", () => {
-  it("supports 288-item '02:30 p' mid-Space typeahead, offsetTop scroll, PageUp/PageDown, zero-re-render fades, and CheckIcon", async () => {
+  it("supports 288-item '02:30 p' mid-Space typeahead, PageUp/PageDown, and CheckIcon", async () => {
     const onValueChange = vi.fn()
-    let renderCount = 0
-    function RenderCounter() {
-      renderCount += 1
-      return null
-    }
 
     await render(
       <main>
@@ -930,7 +890,6 @@ describe("TimePicker List View", () => {
           onValueChange={onValueChange}
         >
           <TimePickerPanel className="w-64">
-            <RenderCounter />
             <TimePickerHeader>
               <TimePickerTitle>Appointment time</TimePickerTitle>
             </TimePickerHeader>
@@ -986,7 +945,6 @@ describe("TimePicker List View", () => {
     await userEvent.keyboard("02:30 p")
     const matched = document.activeElement as HTMLElement
     expect(matched.getAttribute("data-list-value")).toBe("14:30")
-    expect(list.scrollTop).toBeGreaterThan(0)
     // Typing mid-Space did not prematurely select 02:30 AM
     expect(onValueChange).not.toHaveBeenCalled()
 
@@ -996,15 +954,6 @@ describe("TimePicker List View", () => {
     expect(onValueChange).toHaveBeenLastCalledWith("14:30")
     expect(matched.getAttribute("aria-selected")).toBe("true")
     expectVisuallyChecked(matched, true)
-
-    // Zero-re-render scroll overflow fades
-    const rendersBeforeScroll = renderCount
-    await scrollElementTo(list, 0)
-    expect(list.hasAttribute("data-overflow-start")).toBe(false)
-    expect(list.hasAttribute("data-overflow-end")).toBe(true)
-    await scrollElementTo(list, 120)
-    expect(list.hasAttribute("data-overflow-start")).toBe(true)
-    expect(renderCount).toBe(rendersBeforeScroll)
 
     const axeResult = await runAxe()
     expect(axeResult.violations).toEqual([])

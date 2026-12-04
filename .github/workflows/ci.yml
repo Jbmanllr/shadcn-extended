@@ -30,7 +30,7 @@ jobs:
     outputs:
       docs_only: ${{ steps.classify.outputs.docs_only }}
       registry_or_scripts: ${{ steps.classify.outputs.registry_or_scripts }}
-      navigation_webkit: ${{ steps.classify.outputs.navigation_webkit }}
+      webkit_parity: ${{ steps.classify.outputs.webkit_parity }}
       reason: ${{ steps.classify.outputs.reason }}
     steps:
       - name: Checkout repository
@@ -49,15 +49,15 @@ jobs:
           write_outputs() {
             local docs_only="$1"
             local registry_or_scripts="$2"
-            local navigation_webkit="$3"
+            local webkit_parity="$3"
             local reason="$4"
             {
               echo "docs_only=${docs_only}"
               echo "registry_or_scripts=${registry_or_scripts}"
-              echo "navigation_webkit=${navigation_webkit}"
+              echo "webkit_parity=${webkit_parity}"
               echo "reason=${reason}"
             } >> "$GITHUB_OUTPUT"
-            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} navigation_webkit=${navigation_webkit} (${reason})"
+            echo "[changes] docs_only=${docs_only} registry_or_scripts=${registry_or_scripts} webkit_parity=${webkit_parity} (${reason})"
           }
 
           if [ "$EVENT_NAME" != "pull_request" ]; then
@@ -83,7 +83,7 @@ jobs:
 
           docs_only="true"
           registry_or_scripts="false"
-          navigation_webkit="false"
+          webkit_parity="false"
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
@@ -96,19 +96,19 @@ jobs:
               registry_or_scripts="true"
             fi
 
-            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|tests/components/navigation/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
-              navigation_webkit="true"
+            if [[ "$file" =~ ^(registry/base/(ui|lib|examples)/navigation/|registry/base/hooks/use-(scroll-state|nav-indicator|virtual-keyboard|bar-focus-guard|bar-keyboard-behavior|navbar-toggleable)|registry/base/ui/pickers/(shared|time|datetime)/|registry/base/lib/pickers/|registry/base/examples/pickers/(time|datetime)/|registry/base/ui/foundation/(selection-commit|responsive-picker-frame)|registry/base/lib/selection-commit-core|tests/components/navigation/|tests/components/pickers/(time|datetime)/|tests/setup/|vitest\.config\.ts$|scripts/with-heavy-lock|package\.json$|pnpm-lock\.yaml$|\.github/workflows/) ]]; then
+              webkit_parity="true"
             fi
           done <<< "$CHANGED_FILES"
 
           if [ "$docs_only" = "true" ]; then
             write_outputs "true" "false" "false" "docs-only PR: skipping heavy T2/T3/WebKit suites"
-          elif [ "$registry_or_scripts" = "true" ] && [ "$navigation_webkit" = "true" ]; then
-            write_outputs "false" "true" "true" "PR touches navigation/bar or shared browser infrastructure: running T1 + T2 + WebKit + T3"
+          elif [ "$registry_or_scripts" = "true" ] && [ "$webkit_parity" = "true" ]; then
+            write_outputs "false" "true" "true" "PR touches navigation, time/datetime pickers, or shared browser infrastructure: running T1 + T2 + WebKit + T3"
           elif [ "$registry_or_scripts" = "true" ]; then
             write_outputs "false" "true" "false" "PR touches registry, scripts, dependencies, or CI: running T1 + T2 + T3"
-          elif [ "$navigation_webkit" = "true" ]; then
-            write_outputs "false" "false" "true" "PR touches navigation browser tests or setup: running T1 + T2 + WebKit"
+          elif [ "$webkit_parity" = "true" ]; then
+            write_outputs "false" "false" "true" "PR touches navigation or time/datetime picker browser tests or setup: running T1 + T2 + WebKit"
           else
             write_outputs "false" "false" "false" "standard PR: running T1 + T2"
           fi
@@ -242,7 +242,7 @@ jobs:
         run: pnpm build
 
   browser-webkit:
-    name: Browser WebKit (4-edge Navbar parity)
+    name: Browser WebKit (Navbar & Time/DateTime parity)
     needs: [changes, t1]
     if: >-
       needs.changes.result == 'success' &&
@@ -251,7 +251,7 @@ jobs:
       (
         github.event_name == 'push' ||
         github.event_name == 'workflow_dispatch' ||
-        needs.changes.outputs.navigation_webkit == 'true'
+        needs.changes.outputs.webkit_parity == 'true'
       )
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -339,7 +339,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
           REGISTRY_OR_SCRIPTS: ${{ needs.changes.outputs.registry_or_scripts }}
-          NAVIGATION_WEBKIT: ${{ needs.changes.outputs.navigation_webkit }}
+          WEBKIT_PARITY: ${{ needs.changes.outputs.webkit_parity }}
           CHANGE_REASON: ${{ needs.changes.outputs.reason }}
           T1_RESULT: ${{ needs.t1.result }}
           T2_BROWSER_RESULT: ${{ needs.t2-browser.result }}
@@ -388,7 +388,7 @@ jobs:
 
           expect_webkit="false"
           if [ "$expect_t2" = "true" ]; then
-            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$NAVIGATION_WEBKIT" = "true" ]; then
+            if [ "$EVENT_NAME" = "push" ] || [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$WEBKIT_PARITY" = "true" ]; then
               expect_webkit="true"
             fi
           fi

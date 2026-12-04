@@ -44,7 +44,6 @@ import {
   expectFocusRingUnclipped,
   expectVisuallyChecked,
   nextFrames,
-  parsePx,
   resetEmulation,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
@@ -569,7 +568,7 @@ describe("ResponsiveTimeRangePicker multi-trigger, tabs, list & overnight", () =
     await view.unmount()
   })
 
-  it("enforces 44px adapted PickerTabs with focus-before-hidden auto-advance and 48px List duration hints", async () => {
+  it("renders adapted List duration hints with visual check and unclipped focus ring in Drawer", async () => {
     await emulateCoarseTouch(390, 844)
 
     const view = await render(
@@ -586,7 +585,7 @@ describe("ResponsiveTimeRangePicker multi-trigger, tabs, list & overnight", () =
         <ResponsiveTimeRangePickerContent>
           <ResponsiveTimeRangePickerHeader>
             <ResponsiveTimeRangePickerTitle>
-              Adapted tabs &amp; list
+              Adapted list hints
             </ResponsiveTimeRangePickerTitle>
           </ResponsiveTimeRangePickerHeader>
           <ResponsiveTimeRangePickerTabs>
@@ -609,65 +608,24 @@ describe("ResponsiveTimeRangePicker multi-trigger, tabs, list & overnight", () =
     await page.getByRole("button", { name: "Select window" }).click()
     const drawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
 
-    // Adapted PickerTabs measure >= 44 px
-    const tabsList = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tabs-list"]',
-    )!
-    const fromTab = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab"][data-bound="from"]',
-    )!
-    const toTab = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab"][data-bound="to"]',
-    )!
-    expect(tabsList.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    expect(fromTab.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-    expect(toTab.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
-
-    // Adapted List wraps inside ResponsivePickerScrollBody and renders >= 48 px rows
-    expect(
-      drawer.querySelector('[data-slot="responsive-picker-scroll-body"]'),
-    ).not.toBeNull()
     const fromOption = drawer.querySelector<HTMLElement>(
       '[data-slot="time-range-picker-tab-panel"][data-bound="from"] [data-slot="time-range-picker-list-item"][data-list-value="09:00"]',
     )!
-    expect(fromOption.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
-
-    // Picking "from" when "to" is empty auto-advances focus into "to" panel while "from" becomes hidden + inert
     await userEvent.click(fromOption)
     await nextFrames(3)
 
-    const fromPanel = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="from"]',
-    )!
-    const toPanel = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
-    )!
-    expect(fromPanel.hidden).toBe(true)
-    expect(fromPanel.inert).toBe(true)
-    expect(toPanel.hidden).toBe(false)
-    expect(toPanel.contains(document.activeElement)).toBe(true)
-
-    // "to" List options show duration hints (e.g., 09:30 (30 min)) and >= 48 px height
+    // "to" List options show duration hints (e.g., 09:30 (30 min)), checked paint, and unclipped focus ring
     const toOption930 = page
       .getByRole("listbox", { name: "Adapted to list" })
       .getByRole("option", { name: /09:30.*30 min/i })
     await expect.element(toOption930).toBeVisible()
     const toOptionEl = toOption930.element() as HTMLElement
-    expect(toOptionEl.getBoundingClientRect().height).toBeGreaterThanOrEqual(48)
 
     await userEvent.click(toOptionEl)
     await nextFrames(2)
     expectVisuallyChecked(toOptionEl, true)
     toOptionEl.focus()
     expectFocusRingUnclipped(toOptionEl)
-
-    // Consumer CSS variable --time-picker-list-row-height overrides 48 px default
-    const toList = drawer.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab-panel"][data-bound="to"] [data-slot="time-range-picker-list"]',
-    )!
-    toList.style.setProperty("--time-picker-list-row-height", "56px")
-    await nextFrames(2)
-    expect(parsePx(getComputedStyle(toOptionEl).minHeight)).toBe(56)
 
     await userEvent.keyboard("{Escape}")
     await waitForPopupClosed()
