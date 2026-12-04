@@ -28,6 +28,12 @@ export declare function validateOverflowYAutoHorizontalClearance(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
+export declare function validateOverflowXAutoClearance(
+  source: string,
+  relPath: string,
+  parsedSourceFile?: ts.SourceFile,
+): string[]
+
 export declare function validateBarAndIndicatorCssInvariants(
   source: string,
   relPath: string,

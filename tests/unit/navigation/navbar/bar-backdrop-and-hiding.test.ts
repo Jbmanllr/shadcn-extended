@@ -213,4 +213,40 @@ describe("bar-backdrop horizontal pill grid track morphing", () => {
       "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
     )
   })
+
+  it("emits static Tailwind v4 safe-area track-width utilities on inline left and right rails", () => {
+    const safeArea = { top: true, bottom: true, left: true, right: true }
+    const leftRail = getNavbarTrackLayoutClasses(
+      {
+        edge: "left",
+        behavior: "pinned",
+        flow: "inline",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "full",
+      false,
+      true,
+    )
+    const rightRail = getNavbarTrackLayoutClasses(
+      {
+        edge: "right",
+        behavior: "pinned",
+        flow: "inline",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "full",
+      false,
+      true,
+    )
+    expect(leftRail).toContain(
+      "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left))]",
+    )
+    expect(rightRail).toContain(
+      "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right))]",
+    )
+  })
 })

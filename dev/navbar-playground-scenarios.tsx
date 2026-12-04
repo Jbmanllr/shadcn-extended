@@ -268,6 +268,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       edge: "bottom",
       preset: "floating-pill",
       behavior: "minimizable",
+      itemDisplay: { base: "icon", sm: "stacked" },
       landmark: "navigation",
     },
     ariaLabel: "Media",
@@ -295,6 +296,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       edge: { base: "bottom", md: "left" },
       chrome: { base: "pill", md: "full" },
       flow: { base: "overlay", md: "inline" },
+      itemDisplay: { base: "icon", sm: "stacked" },
       landmark: "navigation",
     },
     ariaLabel: "Adaptive workspace",
@@ -614,7 +616,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
                 ref={internalInputRef}
                 aria-label="Media search"
                 placeholder="Search..."
-                className="w-24"
+                className="w-20 sm:w-24"
               />
               <SearchIcon aria-hidden="true" className="size-4" />
             </div>
@@ -801,6 +803,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
           edge="bottom"
           preset="floating-pill"
           behavior="toggleable"
+          itemDisplay={{ base: "icon", sm: "stacked" }}
           defaultOpen
           handle={dualBottomHandle}
           landmark="navigation"

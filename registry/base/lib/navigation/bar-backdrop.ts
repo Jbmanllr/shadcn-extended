@@ -237,9 +237,12 @@ export function getNavbarTrackLayoutClasses(
       ? "relative self-stretch"
       : `sticky top-0 self-start ${heightClass}`
   const placement = edge === "right" ? "col-start-2 row-start-1" : ""
-  const widthClass = safeArea[edge]
-    ? `w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-${edge}))]`
-    : "w-(--navbar-track-width)"
+  const widthClass =
+    edge === "left" && safeArea.left
+      ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left))]"
+      : edge === "right" && safeArea.right
+        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right))]"
+        : "w-(--navbar-track-width)"
 
   return `${placement} ${pos} ${widthClass} flex flex-col`.trim()
 }

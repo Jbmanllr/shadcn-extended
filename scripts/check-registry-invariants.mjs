@@ -20,6 +20,7 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
@@ -55,6 +56,7 @@ export {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
@@ -842,6 +844,9 @@ function main() {
           relPath,
           parsedSource,
         ),
+      )
+      errors.push(
+        ...validateOverflowXAutoClearance(content, relPath, parsedSource),
       )
       errors.push(
         ...validateBarAndIndicatorCssInvariants(content, relPath, parsedSource),

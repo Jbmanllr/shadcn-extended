@@ -4,6 +4,8 @@ import ts from "typescript"
 
 import { parseSourceFile, ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
 
+export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
+
 const OVERLAY_SHELL_TAG_EXCLUSIONS = new Set([
   "NavbarContent",
   "ResponsiveSelectItemContent",
@@ -48,6 +50,12 @@ const PADDING_LEFT_RE = new RegExp(
 )
 const PADDING_RIGHT_RE = new RegExp(
   `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_START_RE = new RegExp(
+  `(?:^|\\s)ps-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
+)
+const PADDING_END_RE = new RegExp(
+  `(?:^|\\s)pe-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
 )
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
@@ -317,7 +325,10 @@ function hasHorizontalPadding(classText) {
   if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
     return true
   }
-  return PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)
+  return (
+    (PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)) ||
+    (PADDING_START_RE.test(classText) && PADDING_END_RE.test(classText))
+  )
 }
 
 function hasOverflowCommentNearLine(lines, oneBasedLine) {

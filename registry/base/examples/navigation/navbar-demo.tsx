@@ -200,6 +200,11 @@ const MORPH_DENSITY = {
   scrolled: "sm",
 } as const
 
+const RESPONSIVE_TOP_ITEM_DISPLAY = {
+  base: "icon",
+  sm: "icon-label",
+} as const
+
 const BOTTOM_TO_LEFT_EDGE = { base: "bottom", md: "left" } as const
 const BOTTOM_TO_LEFT_PRESET = { base: "floating-pill", md: "rail" } as const
 const BOTTOM_TO_LEFT_CHROME = { base: "pill", md: "full" } as const
@@ -779,6 +784,7 @@ export function NavbarDemo({
             flow="overlay"
             landmark="banner"
             density={MORPH_DENSITY}
+            itemDisplay={RESPONSIVE_TOP_ITEM_DISPLAY}
             landmarks={landmarksMap}
           >
             <DemoScenarioShell
@@ -789,7 +795,7 @@ export function NavbarDemo({
               brand={
                 <NavbarBrand>
                   <LayersIcon aria-hidden="true" />
-                  <span>Acme</span>
+                  <NavbarLabel>Acme</NavbarLabel>
                 </NavbarBrand>
               }
               actions={

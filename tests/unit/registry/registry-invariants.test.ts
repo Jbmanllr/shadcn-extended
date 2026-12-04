@@ -21,6 +21,7 @@ import {
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
+  validateOverflowXAutoClearance,
   validateOverflowYAutoHorizontalClearance,
   validatePickerZoneNoInsetOverride,
   validateSingleInsetPaddingOwner,
@@ -1541,6 +1542,147 @@ describe(
           realRelPath,
         ).toEqual([])
       }
+    })
+
+    it("requires both vertical and horizontal focus-ring clearance (or // overflow-x-auto: comment) on overflow-x-auto/scroll in registry/base/ui/", () => {
+      const badDirectAndDuplicates = `
+        export function Strip() {
+          return (
+            <>
+              <div className="flex overflow-x-auto" />
+              <div className="flex overflow-x-auto px-2" />
+              <div className="flex overflow-x-scroll py-1" />
+              <div className="flex overflow-x-auto p-0" />
+              <div className="flex overflow-x-auto px-0 py-0" />
+              <div className="flex overflow-x-auto md:px-2 md:py-1" />
+              <div className="flex overflow-x-auto" />
+            </>
+          )
+        }
+      `
+      const directErrors = validateOverflowXAutoClearance(
+        badDirectAndDuplicates,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(directErrors).toHaveLength(7)
+      expect(directErrors[0]).toContain("[overflow-x-auto-clearance]")
+      expect(directErrors[0]).toContain("// overflow-x-auto:")
+      expect(directErrors[2]).toContain("overflow-x-scroll")
+
+      // Same-file const bindings, hoisted JSX variables, TS casts/satisfies, computed keys, and conditional && non-pairing
+      const badIndirect = `
+        const UNPADDED_CONST = "flex overflow-x-auto px-1" as const
+        const BARE_SCROLL = "flex overflow-x-scroll" satisfies string
+        const hoistedStrip = <div className="flex overflow-x-auto py-1" />
+
+        export function UsesBindings({ condA, condB }: { condA: boolean; condB: boolean }) {
+          const computedProps = { ["className"]: ("flex overflow-x-auto px-2" as string) }
+          return (
+            <>
+              {hoistedStrip}
+              <div className={UNPADDED_CONST} />
+              <div className={cn(BARE_SCROLL, "px-1")} />
+              <div {...computedProps} />
+              <div className={cn(condA && "overflow-x-auto", condB && "px-1 py-1")} />
+            </>
+          )
+        }
+      `
+      const indirectErrors = validateOverflowXAutoClearance(
+        badIndirect,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(indirectErrors).toHaveLength(5)
+      expect(
+        indirectErrors.every((e) => e.includes("[overflow-x-auto-clearance]")),
+      ).toBe(true)
+
+      // Lexical parameter shadowing & cross-function non-interference
+      const scopingSource = `
+        const SHARED_PAD = "px-2 py-1"
+        const SHARED_SCROLL = "flex overflow-x-auto"
+
+        export function SafeUsesOuterPad() {
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+
+        export function BadShadowedParam(SHARED_PAD: string) {
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+
+        export function BadShadowedLocal() {
+          const SHARED_PAD = "px-2"
+          return <div className={cn(SHARED_SCROLL, SHARED_PAD)} />
+        }
+      `
+      const scopingErrors = validateOverflowXAutoClearance(
+        scopingSource,
+        "registry/base/ui/navigation/sample.tsx",
+      )
+      expect(scopingErrors).toHaveLength(2)
+
+      // Exported unconsumed const without padding or comment fails too
+      const exportedUnconsumed = `
+        export const ORPHAN_SCROLL = "flex overflow-x-auto px-2"
+      `
+      expect(
+        validateOverflowXAutoClearance(
+          exportedUnconsumed,
+          "registry/base/ui/navigation/sample.tsx",
+        ),
+      ).toHaveLength(1)
+
+      // Valid patterns: px+py, p-*, pl+pr+pt+pb, ps+pe+pt+pb, useRender props, const composed in cn(), and documented // overflow-x-auto: comment
+      const goodSource = `
+        const X_STRIP = "flex overflow-x-auto" as const
+        // overflow-x-auto: shared helper; callers own focus-ring padding
+        export const DOCUMENTED_STRIP = "flex overflow-x-auto"
+
+        export function ValidStrips({ isTop }: { isTop: boolean }) {
+          const rendered = useRender({
+            props: {
+              className: cn(
+                "m-0 flex",
+                isTop ? "min-w-0 overflow-x-auto -mx-1 -my-1 px-1 py-1" : "p-0",
+              ),
+            },
+          })
+          return (
+            <>
+              {rendered}
+              <div className="flex overflow-x-auto -mx-1 -my-1 px-1 py-1" />
+              <div className="flex overflow-x-scroll p-1" />
+              <div className="flex overflow-x-auto pl-1 pr-1 pt-1 pb-1" />
+              <div className="flex overflow-x-auto ps-1 pe-1 pt-1 pb-1" />
+              <div className={cn(X_STRIP, "px-2 py-1")} />
+              <div
+                // overflow-x-auto: inner wrapper owns horizontal and vertical clearance
+                className="flex overflow-x-auto"
+              />
+            </>
+          )
+        }
+      `
+      expect(
+        validateOverflowXAutoClearance(
+          goodSource,
+          "registry/base/ui/navigation/sample.tsx",
+        ),
+      ).toEqual([])
+
+      // Non-registry/base/ui/ paths are ignored
+      expect(
+        validateOverflowXAutoClearance(
+          badDirectAndDuplicates,
+          "registry/base/examples/navigation/sample-demo.tsx",
+        ),
+      ).toEqual([])
+      expect(
+        validateOverflowXAutoClearance(
+          badDirectAndDuplicates,
+          "dev/sample.tsx",
+        ),
+      ).toEqual([])
     })
   },
 )

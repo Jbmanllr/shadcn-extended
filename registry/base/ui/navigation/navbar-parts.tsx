@@ -306,7 +306,7 @@ export function NavbarBrand({
       "data-slot": "navbar-brand",
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
-        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-brand-height)",
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-brand-height) group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full group-data-[rail-mode=collapsed]/navbar:justify-center group-data-[rail-mode=collapsed]/navbar:[&_[data-slot=navbar-label]]:sr-only",
         minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
@@ -598,8 +598,10 @@ const NAVBAR_LIST_MINIMIZED_ITEM_CLASSES = [
  * default, disables `::before` when a custom `<NavbarIndicator>` registers or
  * while minimized, selects visible items in `data-minimized` strictly via CSS
  * `:has()` with a `:first-child` fallback, resets active link backgrounds under
- * `"rest"` policy, and serves as the sole vertical scroll container
- * (`overflow-y-auto px-1.5`) on vertical rails.
+ * `"rest"` policy, serves as the sole vertical scroll container
+ * (`overflow-y-auto px-1.5`) on vertical rails, and defensively contains
+ * horizontal overflow (`overflow-x-auto`) with focus-ring clearance strictly on
+ * `edge="top"` (never `edge="bottom"`).
  */
 export function NavbarList({
   className,
@@ -639,7 +641,9 @@ export function NavbarList({
         "m-0 flex list-none gap-(--navbar-gap,calc(var(--spacing)*1))",
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col overflow-y-auto scroll-py-1 px-1.5 py-1"
-          : "items-center p-0",
+          : layout.edge === "top"
+            ? "min-w-0 max-w-[calc(100%+var(--spacing)*2)] items-center overflow-x-auto scroll-px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 -my-1 px-1 py-1 group-data-[density=sm]/navbar:-my-1.5 group-data-[density=sm]/navbar:py-1.5 group-data-[density=xs]/navbar:-my-2 group-data-[density=xs]/navbar:py-2"
+            : "items-center p-0",
         layout.edge === "bottom" &&
           "w-full justify-around group-data-[minimized]/navbar:w-auto group-data-[minimized]/navbar:justify-center",
         NAVBAR_LIST_MINIMIZED_ITEM_CLASSES,
@@ -688,7 +692,7 @@ export function NavbarItem({
       "data-slot": "navbar-item",
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
-        "relative flex min-w-0 items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
+        "relative flex min-w-0 items-center group-data-[orientation=horizontal]/navbar:shrink-0 group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
         minimizeBehavior === "auto" &&
           "not-supports-[interpolate-size:allow-keywords]:max-w-96 not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none",
         minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
@@ -851,7 +855,7 @@ export function NavbarLabel({
     props: {
       "data-slot": "navbar-label",
       className: cn(
-        "truncate",
+        "max-w-full truncate",
         "group-data-[item-display=icon]/navbar:sr-only",
         "group-data-[item-display=stacked]/navbar:text-xs group-data-[item-display=stacked]/navbar:leading-tight",
         "group-[[data-minimized][data-item-display=icon-label]]/navbar:sr-only",
@@ -977,7 +981,7 @@ export function NavbarActions({
       "data-slot": "navbar-actions",
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
-        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
+        "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full group-data-[orientation=vertical]/navbar:flex-col group-data-[rail-mode=collapsed]/navbar:[&_[data-slot=navbar-label]]:sr-only group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
         minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
