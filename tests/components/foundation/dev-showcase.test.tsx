@@ -45,7 +45,7 @@ afterEach(() => {
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 27 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 29 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -429,7 +429,7 @@ describe("Vite dev harness showcase", () => {
     await view.unmount()
   })
 
-  it("renders all 23 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
+  it("renders all 29 DemoCards on 390x844 without clipped badges, narrow descriptions, or overflowing toggle controls, and shows active Breakpoint", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})
@@ -507,6 +507,166 @@ describe("Vite dev harness showcase", () => {
 
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
+    expect(consoleErrorSpy).not.toHaveBeenCalled()
+    await view.unmount()
+  })
+
+  it("routes to #playground/time-pickers via Open Playground, exercises Time & DateTime/DST controls cleanly, and returns to #showcase", async () => {
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => {})
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+
+    await page.viewport(1280, 900)
+    const view = await render(<App />)
+
+    const responsiveTimeSection = page.getByRole("region", {
+      name: "ResponsiveTimePicker",
+    })
+    await expect.element(responsiveTimeSection).toBeVisible()
+    await responsiveTimeSection
+      .getByRole("button", { name: "Open Playground" })
+      .click()
+
+    await expect
+      .poll(() => window.location.hash)
+      .toBe("#playground/time-pickers")
+    await expect
+      .element(
+        page.getByRole("heading", {
+          name: "Time Pickers & DateTime/DST Playground",
+        }),
+      )
+      .toBeVisible()
+
+    // VirtualKeyboardProvider simulator sets and clears --drawer-keyboard-inset
+    const oskGroup = page.getByRole("group", {
+      name: "Time Pickers Playground virtual keyboard simulator",
+    })
+    await oskGroup.getByRole("button", { name: "Simulate OSK (280px)" }).click()
+    await expect
+      .element(page.getByTestId("time-playground-osk-badge"))
+      .toHaveTextContent("VirtualKeyboardProvider inset: 280px")
+    expect(
+      document.documentElement.style.getPropertyValue(
+        "--drawer-keyboard-inset",
+      ),
+    ).toBe("280px")
+    await oskGroup.getByRole("button", { name: "OSK Closed (0px)" }).click()
+    expect(
+      document.documentElement.style.getPropertyValue(
+        "--drawer-keyboard-inset",
+      ),
+    ).toBe("")
+
+    // Time & TimeRange workbench controls: family, view, granularity, hourCycle, step (1 min), commitMode, Sticky Duration, allowOvernight
+    const familyGroup = page.getByRole("group", {
+      name: "Time Pickers Playground picker family",
+    })
+    const viewGroup = page.getByRole("group", {
+      name: "Time Pickers Playground time view",
+    })
+    const stepGroup = page.getByRole("group", {
+      name: "Time Pickers Playground minute step",
+    })
+    const hourCycleGroup = page.getByRole("group", {
+      name: "Time Pickers Playground hour cycle",
+    })
+    const commitGroup = page.getByRole("group", {
+      name: "Time Pickers Playground commit mode",
+    })
+    const stickyGroup = page.getByRole("group", {
+      name: "Time Pickers Playground sticky duration",
+    })
+    const overnightGroup = page.getByRole("group", {
+      name: "Time Pickers Playground allow overnight",
+    })
+
+    await hourCycleGroup.getByRole("button", { name: "24h" }).click()
+    await stepGroup.getByRole("button", { name: "1 min" }).click()
+    await stepGroup.getByRole("button", { name: "15 min" }).click()
+    await commitGroup.getByRole("button", { name: "Staged" }).click()
+    await viewGroup.getByRole("button", { name: "List" }).click()
+    await familyGroup
+      .getByRole("button", { name: "ResponsiveTimeRangePicker" })
+      .click()
+    await stickyGroup.getByRole("button", { name: "Preserve (Sticky)" }).click()
+    await overnightGroup
+      .getByRole("button", { name: "Allow overnight (+1d)" })
+      .click()
+
+    const timeStage = page.getByTestId("time-playground-stage")
+    await timeStage.getByRole("button", { name: /09:00/i }).click()
+    await expect
+      .element(
+        page.getByRole("dialog", {
+          name: "ResponsiveTimeRangePicker Playground",
+        }),
+      )
+      .toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .element(
+        page.getByRole("dialog", {
+          name: "ResponsiveTimeRangePicker Playground",
+        }),
+      )
+      .not.toBeInTheDocument()
+
+    // DateTime & DST workbench controls: layout, dstDisambiguation, representative zones, bounds, showWeekNumber
+    const dtLayoutGroup = page.getByRole("group", {
+      name: "Time Pickers Playground datetime layout",
+    })
+    const dtDisambigGroup = page.getByRole("group", {
+      name: "Time Pickers Playground DST disambiguation",
+    })
+    const dtZoneGroup = page.getByRole("group", {
+      name: "Time Pickers Playground time zone",
+    })
+    const dtBoundsGroup = page.getByRole("group", {
+      name: "Time Pickers Playground datetime bounds",
+    })
+    const dtWeeksGroup = page.getByRole("group", {
+      name: "Time Pickers Playground showWeekNumber",
+    })
+
+    await dtLayoutGroup.getByRole("button", { name: "tabs" }).click()
+    await dtDisambigGroup.getByRole("button", { name: "reject" }).click()
+    await dtZoneGroup
+      .getByRole("button", { name: "Australia/Lord_Howe" })
+      .click()
+    await dtZoneGroup.getByRole("button", { name: "Pacific/Apia" }).click()
+    await dtZoneGroup.getByRole("button", { name: "America/New_York" }).click()
+    await dtBoundsGroup
+      .getByRole("button", { name: "minDateTime / maxDateTime" })
+      .click()
+    await dtWeeksGroup.getByRole("button", { name: "showWeekNumber" }).click()
+
+    const desktopAxe = await runAxe(document.body)
+    expect(desktopAxe.violations).toEqual([])
+
+    // Verify phone viewport Drawer opens cleanly with zero axe violations
+    await page.viewport(390, 844)
+    const dtStage = page.getByTestId("datetime-playground-stage")
+    await dtStage.getByRole("button", { name: /Nov 1, 2026/i }).click()
+    const dtDrawer = page.getByRole("dialog", {
+      name: "ResponsiveDateTimePicker DST Bench",
+    })
+    await expect.element(dtDrawer).toHaveAttribute("data-surface", "drawer")
+    const mobileAxe = await runAxe(document.body)
+    expect(mobileAxe.violations).toEqual([])
+
+    await dtDrawer.getByRole("button", { name: "Cancel" }).click()
+    await expect.element(dtDrawer).not.toBeInTheDocument()
+
+    await page.viewport(1280, 900)
+    await page.getByRole("button", { name: "Back to Showcase" }).click()
+    await expect.poll(() => window.location.hash).toBe("#showcase")
+    await expect
+      .element(page.getByRole("heading", { name: "shadcn-extended" }))
+      .toBeVisible()
+
+    expect(fetchSpy).not.toHaveBeenCalled()
     expect(consoleErrorSpy).not.toHaveBeenCalled()
     await view.unmount()
   })

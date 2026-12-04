@@ -394,7 +394,7 @@ describe("Registry documentation & metadata coverage", () => {
       path.join(ROOT_DIR, "GLOSSARY.md"),
       "utf8",
     )
-    const spec1GlossaryTerms = [
+    const pickerGlossaryTerms = [
       "Wall Time",
       "Time View",
       "Time Granularity",
@@ -404,15 +404,16 @@ describe("Registry documentation & metadata coverage", () => {
       "Sticky Duration",
       "Overnight Window",
       "Partial Selection",
+      "DST Disambiguation",
     ] as const
-    for (const term of spec1GlossaryTerms) {
+    for (const term of pickerGlossaryTerms) {
       expect(
         glossaryContent,
-        `GLOSSARY.md missing Spec 1 term "${term}"`,
+        `GLOSSARY.md missing picker glossary term "${term}"`,
       ).toContain(`**${term}**:`)
       expect(
         llmsContent,
-        `public/llms.txt missing Spec 1 term "${term}"`,
+        `public/llms.txt missing picker glossary term "${term}"`,
       ).toContain(term)
     }
     expect(glossaryContent).not.toContain("**TimeGrid**:")
@@ -500,6 +501,11 @@ describe("Registry documentation & metadata coverage", () => {
     const scannedRelSet = new Set(sources.map((entry) => entry.rel))
     expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
     expect(scannedRelSet.has("dev/faceted-filter-showcase.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground-time.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground-datetime.tsx")).toBe(
+      true,
+    )
     expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
 
     const collisions = collectLandmarkCollisions(sources)

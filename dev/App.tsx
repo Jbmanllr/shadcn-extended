@@ -79,17 +79,29 @@ const NavbarPlayground = lazy(() =>
   })),
 )
 
-type ShowcaseRoute = "showcase" | "playground-navbar"
+const TimePickersPlayground = lazy(() =>
+  import("./time-pickers-playground").then((module) => ({
+    default: module.TimePickersPlayground,
+  })),
+)
+
+type ShowcaseRoute =
+  "showcase" | "playground-navbar" | "playground-time-pickers"
 
 const NAVBAR_PLAYGROUND_HASH = "#playground/navbar"
+const TIME_PICKERS_PLAYGROUND_HASH = "#playground/time-pickers"
 
 function getShowcaseRouteSnapshot(): ShowcaseRoute {
   if (typeof window === "undefined") {
     return "showcase"
   }
-  return window.location.hash === NAVBAR_PLAYGROUND_HASH
-    ? "playground-navbar"
-    : "showcase"
+  if (window.location.hash === NAVBAR_PLAYGROUND_HASH) {
+    return "playground-navbar"
+  }
+  if (window.location.hash === TIME_PICKERS_PLAYGROUND_HASH) {
+    return "playground-time-pickers"
+  }
+  return "showcase"
 }
 
 function getShowcaseRouteServerSnapshot(): ShowcaseRoute {
@@ -287,6 +299,18 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with touch-safe focus, swipe-protected staged Columns, Presets, Now, and immediate 15-minute List.",
         surfaces: "Popover · Drawer · Sheet",
         fullWidth: true,
+        action: (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setShowcaseHash(TIME_PICKERS_PLAYGROUND_HASH)
+            }}
+          >
+            Open Playground
+          </Button>
+        ),
         Demo: ResponsiveTimePickerDemo,
       },
       {
@@ -595,6 +619,20 @@ export function App() {
       <ResponsiveProvider {...activePreset.providerProps}>
         <Suspense fallback={null}>
           <NavbarPlayground
+            onBackToShowcase={() => {
+              setShowcaseHash("#showcase")
+            }}
+          />
+        </Suspense>
+      </ResponsiveProvider>
+    )
+  }
+
+  if (route === "playground-time-pickers") {
+    return (
+      <ResponsiveProvider {...activePreset.providerProps}>
+        <Suspense fallback={null}>
+          <TimePickersPlayground
             onBackToShowcase={() => {
               setShowcaseHash("#showcase")
             }}

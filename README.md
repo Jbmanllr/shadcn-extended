@@ -12,7 +12,7 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 29 component demos plus fullscreen `Navbar` playground):
+Run the interactive local dev showcase (all 29 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
 
 ```bash
 pnpm install
@@ -74,7 +74,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0013](./docs/adr/0013-architectural-entropy-normalization-and-enforceable-invariants.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0014](./docs/adr/0014-composable-time-and-date-time-pickers.md))
 
 ## Verification
 
@@ -83,7 +83,7 @@ pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registr
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
-pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar parity
+pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar & time/datetime picker parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures
 pnpm verify:cli:multi-style  # base-nova + base-vega multi-style verification
 ```
