@@ -621,7 +621,6 @@ function DrawerHubFacetShell({
         finalFocus={nestedFinalFocus}
         componentName="ResponsiveFiltersFacet"
         innerDataSlot="responsive-filters-facet-inner"
-        innerClassName="data-[edge=bottom]:pb-0"
         data-filters-part="facet-content"
         data-facet={name}
         aria-label={accessibleFacetLabel}

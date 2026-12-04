@@ -29,6 +29,7 @@ const OPT_IN_FACET_HOOK_FORBIDDEN_REGISTRY_DEPS = [
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
+  "selection-commit-core",
   "responsive-filters-context",
   "responsive-filters",
   "responsive-engine",
@@ -56,6 +57,25 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "selection-commit-core": {
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
+    forbiddenTransitiveRegistryDeps: ["selection-commit", "button"],
+  },
+  "responsive-filters-context": {
+    forbidAllNonReactPackages: true,
+    forbiddenTransitiveRegistryTypes: ["registry:ui", "registry:hook"],
+    forbiddenTransitiveRegistryDeps: [
+      "selection-commit",
+      "responsive-picker-frame",
+      "responsive-filters",
+      "responsive-overlay",
+      "drawer",
+      "sheet",
+      "button",
+      "use-input-capability",
+    ],
+  },
   "faceted-filter": {
     forbiddenTransitiveRegistryDeps: [
       "responsive-engine",
@@ -68,6 +88,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "responsive-picker-frame",
       "responsive-action-sheet",
       "selection-commit",
+      "selection-commit-core",
       "responsive-filters-context",
       "responsive-filters",
       "responsive-faceted-filter",
@@ -98,7 +119,11 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitivePackages: ["@tanstack/", "swr", ...FORBIDDEN_PACKAGES],
   },
   "responsive-command": {
-    forbiddenTransitiveRegistryDeps: ["selection-commit", "command"],
+    forbiddenTransitiveRegistryDeps: [
+      "selection-commit",
+      "selection-commit-core",
+      "command",
+    ],
     forbiddenTransitivePackages: ["cmdk", "@radix-ui/"],
   },
   "responsive-context-menu": {

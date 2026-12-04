@@ -744,8 +744,15 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
     expect(listStyle.touchAction).toBe("auto")
     expect(listEl.scrollHeight).toBeGreaterThan(listEl.clientHeight)
 
-    // Verify single --drawer-keyboard-inset clearance on Zone 2 (zero double-padding).
+    // Verify single --drawer-keyboard-inset clearance on Zone 2 (zero double-padding on outer shell).
     drawerViewport.style.setProperty("--drawer-keyboard-inset", "180px")
+    const dialogInnerEl = document.querySelector(
+      '[data-slot="responsive-dialog-inner"]',
+    ) as HTMLElement
+    expect(dialogInnerEl).not.toBeNull()
+    expect(
+      Number.parseFloat(getComputedStyle(dialogInnerEl).paddingBottom),
+    ).toBe(0)
     const listPaddingBottom = Number.parseFloat(
       getComputedStyle(listEl).paddingBottom,
     )

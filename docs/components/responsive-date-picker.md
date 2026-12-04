@@ -118,7 +118,7 @@ body {
 }
 ```
 
-When resolved to `"drawer"`, `ResponsiveDatePicker` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while neutralizing outer popover-inner bottom padding (`data-[edge=bottom]:pb-0`) so `ResponsivePickerFrame`'s 3-zone layout (pinned header, scrollable calendar/preset body, and sticky footer) is the sole owner of `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` clearance on `edge === "bottom"`. On **Sheet**, it enforces `max-h-dvh overflow-hidden` and single `env(safe-area-inset-bottom, 0px)` clearance via `ResponsivePickerFrame`.
+When resolved to `"drawer"`, `ResponsiveDatePicker` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame`'s 3-zone layout (pinned header, scrollable calendar/preset body, and sticky footer) is the sole owner of `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` clearance on `edge === "bottom"`. On **Sheet**, it enforces `max-h-dvh overflow-hidden` and single `env(safe-area-inset-bottom, 0px)` clearance via `ResponsivePickerFrame`.
 
 ## Inherited Host Primitive Boundaries
 

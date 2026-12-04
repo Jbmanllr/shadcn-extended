@@ -543,7 +543,7 @@ export function ResponsiveCommandDialogContent({
       showCloseButton={showCloseButton}
       initialFocus={initialFocus ?? touchSafeInitialFocus}
       innerClassName={cn(
-        overlay.state.surface !== "dialog" && "gap-0 pb-0",
+        overlay.state.surface !== "dialog" && "gap-0",
         innerClassName,
       )}
       className={cn(

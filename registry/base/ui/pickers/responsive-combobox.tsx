@@ -459,7 +459,6 @@ export function ResponsiveComboboxContent({
         edge={edge}
         data-combobox-content=""
         innerDataSlot="responsive-combobox-inner"
-        innerClassName="data-[edge=bottom]:pb-0"
         initialFocus={
           (initialFocusProp ?? meta.initialFocus) as ComponentProps<
             typeof ResponsiveDrawerContentShell

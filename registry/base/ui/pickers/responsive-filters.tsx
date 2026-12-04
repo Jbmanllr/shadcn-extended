@@ -390,7 +390,6 @@ export function ResponsiveFiltersContent({
           componentName="ResponsiveFilters"
           warnMissingAccessibleName={false}
           innerDataSlot="responsive-filters-inner"
-          innerClassName="data-[edge=bottom]:pb-0"
           {...adaptedAriaProps}
           data-filters-content=""
           data-mode={mode}
@@ -425,7 +424,6 @@ export function ResponsiveFiltersContent({
         componentName="ResponsiveFilters"
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-filters-inner"
-        innerClassName="data-[edge=bottom]:pb-0"
         {...adaptedAriaProps}
         data-filters-content=""
         data-mode={mode}

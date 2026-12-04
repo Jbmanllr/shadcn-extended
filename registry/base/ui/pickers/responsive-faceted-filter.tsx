@@ -1209,7 +1209,7 @@ export function ResponsiveFacetedFilterContent({
         "gap-0 overflow-hidden p-0 data-[surface=popover]:w-64",
         className,
       )}
-      innerClassName={cn("data-[edge=bottom]:pb-0", innerClassName)}
+      innerClassName={innerClassName}
       {...props}
     >
       <ResponsivePickerFrame

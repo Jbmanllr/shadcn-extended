@@ -1221,10 +1221,10 @@ export const RESPONSIVE_OVERLAY_INNER_CLASS =
   "flex min-h-0 flex-1 flex-col [&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto [&:not(:has([data-responsive-overlay-body]))]:overscroll-contain"
 
 const RESPONSIVE_OVERLAY_UNSTRUCTURED_DRAWER_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:data-[edge=bottom]:pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
+  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:data-[edge=bottom]:pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
 
 const RESPONSIVE_OVERLAY_UNSTRUCTURED_SHEET_INNER_CLASS =
-  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:data-[edge=bottom]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+  "[&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:p-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:data-[edge=bottom]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
 
 export interface ResponsiveOverlayBodyProps extends ComponentProps<"div"> {
   readonly dataSlot?: string | undefined
@@ -1322,7 +1322,8 @@ export function ResponsiveDrawerContentShell({
           data-edge={edge}
           className={cn(
             RESPONSIVE_OVERLAY_INNER_CLASS,
-            "data-[edge=bottom]:pb-[max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))]",
+            "data-[edge=bottom]:pb-[var(--responsive-overlay-bottom-inset,max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]",
+            "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]",
             padUnstructured &&
               RESPONSIVE_OVERLAY_UNSTRUCTURED_DRAWER_INNER_CLASS,
             innerClassName,
@@ -1529,7 +1530,8 @@ export function ResponsiveSheetContentShell({
         data-edge={edge}
         className={cn(
           RESPONSIVE_OVERLAY_INNER_CLASS,
-          "data-[edge=bottom]:pb-[env(safe-area-inset-bottom,0px)]",
+          "data-[edge=bottom]:pb-[var(--responsive-overlay-bottom-inset,env(safe-area-inset-bottom,0px))]",
+          "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]",
           padUnstructured && RESPONSIVE_OVERLAY_UNSTRUCTURED_SHEET_INNER_CLASS,
           innerClassName,
         )}

@@ -11,11 +11,10 @@
   "files": [
     {
       "path": "registry/base/examples/navigation/scroll-progress-demo.tsx",
-      "type": "registry:component",
-      "target": "@examples/scroll-progress-demo.tsx"
+      "type": "registry:component"
     }
   ],
-  "categories": ["responsive", "navigation", "scroll-progress", "example"],
+  "categories": ["responsive", "navigation", "scroll-progress", "demo"],
   "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Demonstrates `ScrollProgress`, `ScrollProgressBar` across all four Edge Directions, `ScrollProgressRing`, `ScrollProgressSegments`, and `ScrollProgressValue` inside a scoped scroll container.",
   "meta": {
     "base": "base",

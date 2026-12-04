@@ -159,7 +159,7 @@
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/facet-items",
         "Jbmanllr/shadcn-extended/responsive-engine",
-        "Jbmanllr/shadcn-extended/selection-commit"
+        "Jbmanllr/shadcn-extended/selection-commit-core"
       ],
       "files": [
         {
@@ -173,6 +173,32 @@
         "picker"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared micro-module decoupling standalone `ResponsiveFacetedFilter` from `ResponsiveFilters` via `SelectionCommitContext` slice DI.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "selection-commit-core",
+      "type": "registry:lib",
+      "title": "Selection Commit Core",
+      "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators shared between selection-commit and responsive-filters-context.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/responsive-engine"
+      ],
+      "files": [
+        {
+          "path": "registry/base/lib/selection-commit-core.ts",
+          "type": "registry:lib"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "picker",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit types and comparators with zero UI or npm dependencies.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -1073,6 +1099,7 @@
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",
         "Jbmanllr/shadcn-extended/selection-commit",
+        "Jbmanllr/shadcn-extended/selection-commit-core",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
         "Jbmanllr/shadcn-extended/responsive-filters-context",
         "Jbmanllr/shadcn-extended/responsive-engine"
@@ -1473,13 +1500,10 @@
       ],
       "registryDependencies": [
         "button",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/selection-commit-core"
       ],
       "files": [
-        {
-          "path": "registry/base/lib/selection-commit-core.ts",
-          "type": "registry:lib"
-        },
         {
           "path": "registry/base/ui/foundation/selection-commit.tsx",
           "type": "registry:ui",
@@ -2192,15 +2216,14 @@
       "files": [
         {
           "path": "registry/base/examples/navigation/scroll-progress-demo.tsx",
-          "type": "registry:component",
-          "target": "@examples/scroll-progress-demo.tsx"
+          "type": "registry:component"
         }
       ],
       "categories": [
         "responsive",
         "navigation",
         "scroll-progress",
-        "example"
+        "demo"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Demonstrates `ScrollProgress`, `ScrollProgressBar` across all four Edge Directions, `ScrollProgressRing`, `ScrollProgressSegments`, and `ScrollProgressValue` inside a scoped scroll container.",
       "meta": {

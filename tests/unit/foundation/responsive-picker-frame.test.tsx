@@ -78,6 +78,7 @@ describe("responsive-picker-frame pure logic and SSR", () => {
     )
 
     expect(drawerHtml).toContain('data-slot="responsive-picker-frame"')
+    expect(drawerHtml).toContain('data-responsive-picker-frame=""')
     expect(drawerHtml).toContain('data-surface="drawer"')
     expect(drawerHtml).toContain('data-edge="bottom"')
     expect(drawerHtml).toContain('data-slot="responsive-picker-header"')

@@ -169,7 +169,7 @@ body {
 }
 ```
 
-When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while passing `innerClassName="data-[edge=bottom]:pb-0"` to `ResponsivePopoverContent` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (pinned `16px` search input, scrollable list/viewport, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On bottom **Sheet**, outer `ResponsivePopoverContent` bottom padding is likewise neutralized so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
+When standalone and resolved to `"drawer"`, `ResponsiveFacetedFilter` inherits Tier 1 `ResponsivePopover`'s unconditional 4-edge `<Drawer.VirtualKeyboardProvider>` shell while the outer overlay shell automatically neutralizes its bottom inset via CSS `:has([data-responsive-picker-frame])` so `ResponsivePickerFrame` is the single owner of bottom safe-area and `--drawer-keyboard-inset` clearance (pinned `16px` search input, scrollable list/viewport, sticky footer clearing `max(env(safe-area-inset-bottom, 0px), var(--drawer-keyboard-inset, 0px))` on `edge === "bottom"`). On bottom **Sheet**, outer `ResponsivePopoverContent` bottom inset is likewise neutralized automatically so `ResponsivePickerFrame` enforces `max-h-dvh overflow-hidden` and `env(safe-area-inset-bottom, 0px)` once.
 
 ## Capability Isolation & Inherited Host Primitive Boundaries
 

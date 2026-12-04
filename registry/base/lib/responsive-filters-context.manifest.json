@@ -7,7 +7,7 @@
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/facet-items",
     "Jbmanllr/shadcn-extended/responsive-engine",
-    "Jbmanllr/shadcn-extended/selection-commit"
+    "Jbmanllr/shadcn-extended/selection-commit-core"
   ],
   "files": [
     {

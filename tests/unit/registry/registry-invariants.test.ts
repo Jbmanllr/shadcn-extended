@@ -145,6 +145,31 @@ describe(
         facetedGraph.registryDependencies.has("responsive-filters-context"),
       ).toBe(false)
 
+      const filtersContextGraph = resolveTransitiveRegistryGraph(
+        "responsive-filters-context",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(filtersContextGraph.found).toBe(true)
+      expect(
+        filtersContextGraph.registryDependencies.has("selection-commit-core"),
+      ).toBe(true)
+      expect(
+        filtersContextGraph.registryDependencies.has("selection-commit"),
+      ).toBe(false)
+      expect(filtersContextGraph.registryDependencies.has("button")).toBe(false)
+      expect(filtersContextGraph.transitiveDependencies.has("cn")).toBe(false)
+
+      const scrollProgressDemo = itemsByName.get("scroll-progress-demo") as
+        | {
+            readonly categories?: readonly string[]
+            readonly files?: ReadonlyArray<{ readonly target?: string }>
+          }
+        | undefined
+      expect(scrollProgressDemo).toBeDefined()
+      expect(scrollProgressDemo?.categories).toContain("demo")
+      expect(scrollProgressDemo?.files?.[0]?.target).toBeUndefined()
+
       const responsiveFacetedGraph = resolveTransitiveRegistryGraph(
         "responsive-faceted-filter",
         itemsByName,
@@ -997,7 +1022,7 @@ describe(
 
     it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened responsive-navigation-menu", () => {
       const registry = assembleRegistryObject()
-      expect(registry.items).toHaveLength(65)
+      expect(registry.items).toHaveLength(66)
       const itemsByName = new Map<string, Record<string, unknown>>()
       for (const item of registry.items) {
         if (typeof item.name === "string") {

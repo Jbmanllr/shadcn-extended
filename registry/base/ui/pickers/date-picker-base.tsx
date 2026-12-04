@@ -1209,7 +1209,7 @@ export function DatePickerContentBase({
         state.surface === "popover" ? "w-auto p-0" : "p-0",
         className,
       )}
-      innerClassName={cn("data-[edge=bottom]:pb-0", innerClassName)}
+      innerClassName={innerClassName}
       {...props}
     >
       <ResponsivePickerFrame

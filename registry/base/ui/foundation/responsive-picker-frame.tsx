@@ -55,6 +55,7 @@ export function ResponsivePickerFrame({
   return (
     <div
       data-slot="responsive-picker-frame"
+      data-responsive-picker-frame=""
       data-surface={surface}
       data-edge={edge}
       className={cn(

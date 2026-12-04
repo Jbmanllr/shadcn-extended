@@ -603,7 +603,6 @@ export function ResponsiveSelectContent({
         componentName="ResponsiveSelect"
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-select-inner"
-        innerClassName="data-[edge=bottom]:pb-0"
         onKeyDown={handlePopupKeyDown}
         {...adaptedAriaProps}
         data-select-content=""

@@ -1,0 +1,20 @@
+{
+  "name": "selection-commit-core",
+  "type": "registry:lib",
+  "title": "Selection Commit Core",
+  "description": "Zero-npm-dependency pure TypeScript Selection Commit mode resolution, DraftBuffer types, and fast Object.is / Set / Date / DateRange comparators shared between selection-commit and responsive-filters-context.",
+  "dependencies": [],
+  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-engine"],
+  "files": [
+    {
+      "path": "registry/base/lib/selection-commit-core.ts",
+      "type": "registry:lib"
+    }
+  ],
+  "categories": ["responsive", "picker", "foundation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit types and comparators with zero UI or npm dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
