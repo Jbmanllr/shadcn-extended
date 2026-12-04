@@ -696,12 +696,20 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
       <FacetedFilterInline items={STATUS_ITEMS}>
         <FacetedFilterHeader>
           <FacetedFilterTitle
-            render={(props) => <h3 {...props} data-custom-title="fn" />}
+            render={(props) => (
+              <h3 style={{ color: "red" }} {...props} data-custom-title="fn" />
+            )}
           >
             Function Heading
           </FacetedFilterTitle>
           <FacetedFilterDescription
-            render={(props) => <span {...props} data-custom-desc="fn" />}
+            render={(props) => (
+              <span
+                style={{ color: "blue" }}
+                {...props}
+                data-custom-desc="fn"
+              />
+            )}
           >
             Function Description
           </FacetedFilterDescription>
@@ -717,7 +725,9 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     )
     expect(fnRenderHtml).toMatch(/<h3[^>]*data-custom-title="fn"/)
     expect(fnRenderHtml).toContain('data-slot="faceted-filter-title"')
+    expect(fnRenderHtml).toContain("color:red")
     expect(fnRenderHtml).toMatch(/<span[^>]*data-custom-desc="fn"/)
     expect(fnRenderHtml).toContain('data-slot="faceted-filter-description"')
+    expect(fnRenderHtml).toContain("color:blue")
   })
 })

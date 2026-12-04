@@ -82,7 +82,7 @@ export function ResponsiveNavigationMenuDemo() {
           Accordion root (Drawer &lt; sm, Sheet sm–md, NavigationMenu &gt;= md)
         </p>
         <ResponsiveNavigationMenu
-          aria-label="Primary"
+          aria-label="Workspace"
           responsive={THREE_WAY_RESPONSIVE}
         >
           <ResponsiveNavigationMenuMobileTrigger

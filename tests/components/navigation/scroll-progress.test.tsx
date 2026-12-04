@@ -321,7 +321,7 @@ describe("ScrollProgress browser behavior", () => {
           render={(props) => (
             <button
               type="button"
-              aria-label="Inner fn scroll top"
+              aria-label="Up to top via fn"
               {...props}
               onClick={() => {
                 interactiveFnClicks += 1
@@ -341,7 +341,7 @@ describe("ScrollProgress browser behavior", () => {
               }}
             />
           }
-          aria-label="Router jump to top"
+          aria-label="Link to top"
         >
           Link
         </ScrollProgressRing>
@@ -350,7 +350,7 @@ describe("ScrollProgress browser behavior", () => {
           interactive
           render={<BackToTopButton />}
         >
-          Wrap
+          Top
         </ScrollProgressRing>
         <ScrollProgressRing
           data-testid="forced-passive-ring"
@@ -393,9 +393,7 @@ describe("ScrollProgress browser behavior", () => {
     expect(fnEl.getAttribute("role")).toBeNull()
     expect(getComputedStyle(fnEl).pointerEvents).toBe("auto")
     expect(interactiveFnEl.getAttribute("role")).toBeNull()
-    expect(interactiveFnEl.getAttribute("aria-label")).toBe(
-      "Inner fn scroll top",
-    )
+    expect(interactiveFnEl.getAttribute("aria-label")).toBe("Up to top via fn")
     expect(getComputedStyle(interactiveFnEl).pointerEvents).toBe("auto")
     expect(routerLinkEl.getAttribute("role")).toBeNull()
     expect(getComputedStyle(routerLinkEl).pointerEvents).toBe("auto")

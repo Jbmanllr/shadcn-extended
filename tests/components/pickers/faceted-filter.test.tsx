@@ -1471,10 +1471,7 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
           <h2>Filters</h2>
           <section>
             <h3>Inline Filter Section</h3>
-            <FacetedFilterInline
-              data-testid="inline-render-region"
-              items={STATUS_ITEMS}
-            >
+            <FacetedFilterInline items={STATUS_ITEMS}>
               <FacetedFilterHeader>
                 <FacetedFilterTitle
                   ref={(node) => {
@@ -1524,7 +1521,11 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
               <FacetedFilterHeader>
                 <FacetedFilterTitle
                   render={(props) => (
-                    <h3 {...props} data-custom-popover-title="" />
+                    <h3
+                      {...props}
+                      id="popover-fn-heading-id"
+                      data-custom-popover-title=""
+                    />
                   )}
                 >
                   Popover Heading
@@ -1560,8 +1561,8 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
     expect(outerTitleEl).toBe(inlineHeading)
     expect(innerTitleEl).toBe(inlineHeading)
 
-    const inlineRegion = screen
-      .getByTestId("inline-render-region")
+    const inlineRegion = page
+      .getByRole("region", { name: "Environment Outline Title" })
       .element() as HTMLElement
     expect(inlineRegion.getAttribute("aria-labelledby")).toBe(
       "inline-custom-heading-id",
@@ -1592,8 +1593,15 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
       '[data-custom-popover-title=""]',
     )
     expect(popoverHeading?.tagName).toBe("H3")
+    expect(popoverHeading?.id).toBe("popover-fn-heading-id")
     expect(popoverHeading?.getAttribute("data-faceted-filter-part")).toBe(
       "title",
+    )
+    const popoverDialog = page
+      .getByRole("dialog", { name: "Popover Heading" })
+      .element() as HTMLElement
+    expect(popoverDialog.getAttribute("aria-labelledby")).toBe(
+      "popover-fn-heading-id",
     )
     const popoverDesc = document.querySelector<HTMLElement>(
       '[data-custom-popover-desc=""]',

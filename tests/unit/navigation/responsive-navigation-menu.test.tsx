@@ -387,6 +387,25 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
       expect(unlabelledHtml).not.toContain('aria-label="Navigation"')
       expect(warnSpy).not.toHaveBeenCalled()
 
+      const whitespaceLabelHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+          <ResponsiveNavigationMenu
+            aria-label="   "
+            responsive={THREE_WAY_RESPONSIVE}
+          >
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home">
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenu>
+        </ResponsiveProvider>,
+      )
+      expect(whitespaceLabelHtml).not.toContain("aria-label=")
+      expect(warnSpy).not.toHaveBeenCalled()
+
       const cleanLabelHtml = renderToString(
         <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
           <ResponsiveNavigationMenu

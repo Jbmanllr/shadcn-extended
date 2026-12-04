@@ -89,6 +89,7 @@ import {
   resolveFacetContentAriaProps,
   scheduleFacetSyncFrames,
   useIsomorphicLayoutEffect,
+  useMergedRefs,
   type FacetedFilterContextValue,
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
@@ -1106,7 +1107,7 @@ function FacetedFilterInlineTitle({
         {
           id,
           className: cn("font-medium", className),
-          style: resolvedStyle,
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
       ),
@@ -1118,20 +1119,33 @@ export function FacetedFilterTitle({
   id: idProp,
   className,
   render,
+  ref,
   ...props
 }: FacetedFilterTitleProps) {
   const state = useFacetedFilterState()
   const { registerTitle } = useFacetedFilterActions()
   const { isHubAdapted, isInline } = state
   const generatedId = useId()
-  const resolvedId = getRenderElementId(render) ?? idProp ?? generatedId
+  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
+  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
+  const [mountedId, setMountedId] = useState<string | null>(null)
+  const effectiveId = mountedId ?? fallbackId
+  const mergedRef = useMergedRefs(titleNodeRef, ref)
 
   useIsomorphicLayoutEffect(() => {
     if (isHubAdapted) {
       return
     }
-    return registerTitle(resolvedId)
-  }, [isHubAdapted, registerTitle, resolvedId])
+    const domId = titleNodeRef.current?.id
+    const nextMountedId =
+      domId !== undefined && domId.length > 0 && domId !== fallbackId
+        ? domId
+        : null
+    if (nextMountedId !== mountedId) {
+      setMountedId(nextMountedId)
+    }
+    return registerTitle(nextMountedId ?? fallbackId)
+  }, [fallbackId, isHubAdapted, mountedId, registerTitle, render])
 
   if (isHubAdapted) {
     return null
@@ -1139,7 +1153,8 @@ export function FacetedFilterTitle({
   if (isInline) {
     return (
       <FacetedFilterInlineTitle
-        id={resolvedId}
+        ref={mergedRef}
+        id={effectiveId}
         className={className}
         render={render}
         {...props}
@@ -1148,7 +1163,8 @@ export function FacetedFilterTitle({
   }
   return (
     <PopoverTitle
-      id={resolvedId}
+      ref={mergedRef}
+      id={effectiveId}
       data-faceted-filter-part="title"
       className={className}
       render={render}
@@ -1185,7 +1201,7 @@ function FacetedFilterInlineDescription({
       ...mergeProps<"p">(
         {
           className: cn("text-muted-foreground", className),
-          style: resolvedStyle,
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         },
         props,
       ),

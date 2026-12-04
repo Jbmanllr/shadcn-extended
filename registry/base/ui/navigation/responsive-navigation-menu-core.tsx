@@ -65,6 +65,10 @@ import {
 const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
 const warnedRedundantNavLabels = new Set<string>()
 
+function normalizeAriaLabel(value: string | undefined): string | undefined {
+  return value !== undefined && value.trim().length > 0 ? value : undefined
+}
+
 export { navigationMenuTriggerStyle }
 
 export type ResponsiveNavigationMenuSurface =
@@ -601,6 +605,8 @@ export function TopLevelNavigationMenuRoot<
     [closeAll, controllerOnOpenChange, setValue],
   )
 
+  const normalizedAriaLabel = normalizeAriaLabel(ariaLabel)
+
   const staticContextValue =
     useMemo<ResponsiveNavigationMenuStaticContextValue>(
       () => ({
@@ -609,7 +615,7 @@ export function TopLevelNavigationMenuRoot<
         orientation: resolvedOrientation,
         isNested: false,
         actions,
-        navAriaLabel: ariaLabel,
+        navAriaLabel: normalizedAriaLabel,
         navAriaLabelledBy: ariaLabelledBy,
         modal: controller.modal,
         setTriggerElement,
@@ -621,10 +627,10 @@ export function TopLevelNavigationMenuRoot<
       }),
       [
         actions,
-        ariaLabel,
         ariaLabelledBy,
         controller.modal,
         drilldown,
+        normalizedAriaLabel,
         presentation,
         registerCustomPositioner,
         resolveFinalFocus,
@@ -650,13 +656,13 @@ export function TopLevelNavigationMenuRoot<
     render === undefined &&
     !deduplicateLandmark &&
     ariaLabelledBy === undefined &&
-    ariaLabel !== undefined &&
-    REDUNDANT_NAVIGATION_WORD_RE.test(ariaLabel)
+    normalizedAriaLabel !== undefined &&
+    REDUNDANT_NAVIGATION_WORD_RE.test(normalizedAriaLabel)
   ) {
     warnDevOnce(
       warnedRedundantNavLabels,
-      ariaLabel,
-      `[ResponsiveNavigationMenu] Avoid including the word "navigation" inside aria-label="${ariaLabel}" on a <nav> landmark (screen readers already announce "navigation"). Use a concise label such as "Primary" or "Account".`,
+      normalizedAriaLabel,
+      `[ResponsiveNavigationMenu] Avoid including the word "navigation" inside aria-label="${normalizedAriaLabel}" on a <nav> landmark (screen readers already announce "navigation"). Use a concise label such as "Primary" or "Account".`,
     )
   }
 
@@ -664,13 +670,13 @@ export function TopLevelNavigationMenuRoot<
   if (surface === "navigation-menu") {
     const hasCustomPositioner = customPositionerCount > 0
     const hasExplicitAriaName =
-      ariaLabel !== undefined || ariaLabelledBy !== undefined
+      normalizedAriaLabel !== undefined || ariaLabelledBy !== undefined
     const deduplicatedRole =
       deduplicateLandmark && hasExplicitAriaName && navProps.role === undefined
         ? "group"
         : undefined
     const resolvedRootAriaLabel =
-      ariaLabelledBy === undefined ? ariaLabel : undefined
+      ariaLabelledBy === undefined ? normalizedAriaLabel : undefined
     const nativeRootProps = {
       ref,
       render: deduplicateLandmark ? DEDUPLICATED_NAV_ROOT_ELEMENT : render,
@@ -884,6 +890,8 @@ export function NestedNavigationMenuRoot<
     [closeAll, parentSetOpen, setValue],
   )
 
+  const normalizedAriaLabel = normalizeAriaLabel(ariaLabel)
+
   const staticContextValue =
     useMemo<ResponsiveNavigationMenuStaticContextValue>(
       () => ({
@@ -893,16 +901,16 @@ export function NestedNavigationMenuRoot<
         orientation: orientation ?? "horizontal",
         isNested: true,
         actions,
-        navAriaLabel: ariaLabel ?? parentStatic.navAriaLabel,
+        navAriaLabel: normalizedAriaLabel ?? parentStatic.navAriaLabel,
         navAriaLabelledBy: ariaLabelledBy ?? parentStatic.navAriaLabelledBy,
         drilldown: inheritedDrilldown,
         registerCustomPositioner: NOOP_REGISTER_CUSTOM_POSITIONER,
       }),
       [
         actions,
-        ariaLabel,
         ariaLabelledBy,
         inheritedDrilldown,
+        normalizedAriaLabel,
         orientation,
         parentStatic,
         presentation,

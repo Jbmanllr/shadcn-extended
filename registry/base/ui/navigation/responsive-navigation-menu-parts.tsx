@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  isValidElement,
   use,
   useCallback,
   useId,
@@ -229,13 +230,21 @@ function NavigationOverlayShell({
     [leadingSlot, registerLeading, titleRegistry.registerTitle, trailingSlot],
   )
 
-  const resolvedAriaLabelledBy = ariaLabelledBy ?? staticCtx.navAriaLabelledBy
+  const explicitPanelAriaLabel =
+    ariaLabel !== undefined && ariaLabel.trim().length > 0
+      ? ariaLabel
+      : undefined
   const explicitRootAriaLabel =
     staticCtx.navAriaLabel !== undefined &&
     staticCtx.navAriaLabel.trim().length > 0
       ? staticCtx.navAriaLabel
       : undefined
-  let resolvedAriaLabel: string | undefined = ariaLabel
+  const resolvedAriaLabelledBy =
+    ariaLabelledBy ??
+    (explicitPanelAriaLabel === undefined
+      ? staticCtx.navAriaLabelledBy
+      : undefined)
+  let resolvedAriaLabel: string | undefined = explicitPanelAriaLabel
   if (
     resolvedAriaLabel === undefined &&
     resolvedAriaLabelledBy === undefined &&
@@ -244,18 +253,28 @@ function NavigationOverlayShell({
     resolvedAriaLabel = explicitRootAriaLabel ?? "Navigation"
   }
 
+  const isNavBodyLandmark =
+    landmark.render === undefined ||
+    landmark.navProps.role !== undefined ||
+    (isValidElement(landmark.render) &&
+      (landmark.render.type === "nav" ||
+        landmark.render.type === "section" ||
+        landmark.render.type === "aside"))
+
   let navLandmarkAriaProps: {
     readonly "aria-labelledby"?: string | undefined
     readonly "aria-label"?: string | undefined
   } = {}
-  if (resolvedAriaLabelledBy !== undefined) {
-    navLandmarkAriaProps = { "aria-labelledby": resolvedAriaLabelledBy }
-  } else if (ariaLabel !== undefined) {
-    navLandmarkAriaProps = { "aria-label": ariaLabel }
-  } else if (staticCtx.navAriaLabel !== undefined) {
-    navLandmarkAriaProps = { "aria-label": staticCtx.navAriaLabel }
-  } else if (titleRegistry.titleId !== null) {
-    navLandmarkAriaProps = { "aria-labelledby": titleRegistry.titleId }
+  if (isNavBodyLandmark) {
+    if (resolvedAriaLabelledBy !== undefined) {
+      navLandmarkAriaProps = { "aria-labelledby": resolvedAriaLabelledBy }
+    } else if (explicitPanelAriaLabel !== undefined) {
+      navLandmarkAriaProps = { "aria-label": explicitPanelAriaLabel }
+    } else if (explicitRootAriaLabel !== undefined) {
+      navLandmarkAriaProps = { "aria-label": explicitRootAriaLabel }
+    } else if (titleRegistry.titleId !== null) {
+      navLandmarkAriaProps = { "aria-labelledby": titleRegistry.titleId }
+    }
   }
 
   const navBody = useRender<ResponsiveNavigationMenuRootState, HTMLElement>({

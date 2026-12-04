@@ -1015,6 +1015,83 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
     expect(dropInAxe.violations).toEqual([])
     await dropInView.unmount()
 
+    // Adapted edge cases: (a) whitespace Panel aria-label falls back to "Navigation" dialog + unlabelled <nav>;
+    // (b) Panel aria-label supersedes Root aria-labelledby; (c) roleless render={<div />} omits aria-labelledby
+    const edgeCaseView = await render(
+      <main>
+        <span id="root-nav-heading">Root Nav Heading</span>
+        <ResponsiveNavigationMenu
+          aria-labelledby="root-nav-heading"
+          responsive={THREE_WAY}
+        >
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Panel Override Menu
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel aria-label="Mobile panel">
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#a">
+                  Item A
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenu>
+
+        <ResponsiveNavigationMenu
+          render={<div data-testid="adapted-roleless-root" />}
+          responsive={THREE_WAY}
+        >
+          <ResponsiveNavigationMenuMobileTrigger
+            render={<Button variant="outline" />}
+          >
+            Roleless Drawer Menu
+          </ResponsiveNavigationMenuMobileTrigger>
+          <ResponsiveNavigationMenuPanel aria-label="   ">
+            <ResponsiveNavigationMenuHeader>
+              <ResponsiveNavigationMenuTitle>
+                Roleless Menu
+              </ResponsiveNavigationMenuTitle>
+            </ResponsiveNavigationMenuHeader>
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#b">
+                  Item B
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenuPanel>
+        </ResponsiveNavigationMenu>
+      </main>,
+    )
+    try {
+      await page.getByRole("button", { name: "Panel Override Menu" }).click()
+      const overrideDialog = page
+        .getByRole("dialog", { name: "Mobile panel" })
+        .element() as HTMLElement
+      expect(overrideDialog.getAttribute("aria-labelledby")).toBeNull()
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+
+      await page.getByRole("button", { name: "Roleless Drawer Menu" }).click()
+      await expect
+        .element(page.getByRole("dialog", { name: "Roleless Menu" }))
+        .toBeVisible()
+      const rolelessRoot = page.getByTestId("adapted-roleless-root").element()
+      expect(rolelessRoot.getAttribute("aria-label")).toBeNull()
+      expect(rolelessRoot.getAttribute("aria-labelledby")).toBeNull()
+      await waitForSettled(
+        document.querySelector<HTMLElement>('[data-slot="drawer-popup"]')!,
+      )
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await edgeCaseView.unmount()
+    }
+
     // Panel layout (with Header/Title/Description/Footer superseding default aria-label) axe check on Sheet (640px)
     await page.viewport(640, 812)
     const panelView = await render(
