@@ -2,7 +2,21 @@ import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
 
-import { parseSourceFile, ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
+import {
+  bindingPatternContainsIdentifier,
+  collectReturnExpressions,
+  collectStringChunks,
+  extractStaticTemplateText,
+  getEffectiveClassTextForChunk,
+  getLineNumber,
+  getStaticPropertyName,
+  hasDocumentedOverflowReason,
+  hasHorizontalPadding,
+  parseWithParents,
+  unwrapParens,
+  unwrapTypeExpressions,
+} from "./css-invariants-ast.mjs"
+import { ROOT_DIR, toPosixPath } from "./registry-scan.mjs"
 
 export { validateOverflowXAutoClearance } from "./css-invariants-overflow-x.mjs"
 
@@ -38,25 +52,6 @@ const VERTICAL_SEPARATOR_CENTER_RE =
 
 const OVERFLOW_Y_AUTO_CLASS_RE =
   /(?:^|[\s:])(overflow-y-auto|overflow-y-scroll|overflow-auto)(?=$|\s)/
-
-const NON_ZERO_SPACE_VALUE =
-  "(?:[1-9]\\d*(?:\\.\\d+)?|0\\.[1-9]\\d*|\\[[^\\]]+\\]|\\([^)]+\\))"
-
-const HORIZONTAL_PADDING_SHORTHAND_RE = new RegExp(
-  `(?:^|\\s)(?:px|p)-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_LEFT_RE = new RegExp(
-  `(?:^|\\s)pl-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_RIGHT_RE = new RegExp(
-  `(?:^|\\s)pr-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_START_RE = new RegExp(
-  `(?:^|\\s)ps-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
-const PADDING_END_RE = new RegExp(
-  `(?:^|\\s)pe-${NON_ZERO_SPACE_VALUE}(?=$|\\s)`,
-)
 
 const OVERFLOW_Y_AUTO_COMMENT_RE = /\/\/\s*overflow-y-auto:\s*\S+/
 
@@ -127,55 +122,6 @@ export function isOverlayShellTagName(tagName) {
   )
 }
 
-function parseWithParents(source, relPosix) {
-  return parseSourceFile(source, relPosix, true)
-}
-
-function getLineNumber(sourceFile, node) {
-  return (
-    sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1
-  )
-}
-
-function collectStringChunks(root) {
-  const chunks = []
-  function visit(node) {
-    if (
-      ts.isStringLiteral(node) ||
-      ts.isNoSubstitutionTemplateLiteral(node) ||
-      ts.isTemplateHead(node) ||
-      ts.isTemplateMiddle(node) ||
-      ts.isTemplateTail(node)
-    ) {
-      chunks.push(node)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(root)
-  return chunks
-}
-
-function unwrapParens(node) {
-  let current = node
-  while (current && ts.isParenthesizedExpression(current)) {
-    current = current.expression
-  }
-  return current
-}
-
-function extractStaticTemplateText(expr) {
-  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
-    return expr.text
-  }
-  if (ts.isTemplateExpression(expr)) {
-    return [
-      expr.head.text,
-      ...expr.templateSpans.map((span) => span.literal.text),
-    ].join(" ")
-  }
-  return null
-}
-
 function resolveConstInitializersInScope(identifierName, fromNode) {
   const results = []
   let scope = fromNode?.parent
@@ -210,26 +156,6 @@ function resolveConstInitializersInScope(identifierName, fromNode) {
     scope = scope.parent
   }
   return results
-}
-
-function collectReturnExpressions(block) {
-  const expressions = []
-  function visit(node) {
-    if (
-      ts.isFunctionDeclaration(node) ||
-      ts.isFunctionExpression(node) ||
-      ts.isArrowFunction(node)
-    ) {
-      return
-    }
-    if (ts.isReturnStatement(node) && node.expression) {
-      expressions.push(node.expression)
-      return
-    }
-    ts.forEachChild(node, visit)
-  }
-  ts.forEachChild(block, visit)
-  return expressions
 }
 
 function collectClassBranches(rawExpr, visited = new Set()) {
@@ -319,107 +245,6 @@ function collectClassBranches(rawExpr, visited = new Set()) {
   }
 
   return []
-}
-
-function hasHorizontalPadding(classText) {
-  if (HORIZONTAL_PADDING_SHORTHAND_RE.test(classText)) {
-    return true
-  }
-  return (
-    (PADDING_LEFT_RE.test(classText) && PADDING_RIGHT_RE.test(classText)) ||
-    (PADDING_START_RE.test(classText) && PADDING_END_RE.test(classText))
-  )
-}
-
-function hasOverflowCommentNearLine(lines, oneBasedLine) {
-  const idx = oneBasedLine - 1
-  if (idx < 0 || idx >= lines.length) {
-    return false
-  }
-  if (OVERFLOW_Y_AUTO_COMMENT_RE.test(lines[idx])) {
-    return true
-  }
-  for (let i = idx - 1; i >= 0; i -= 1) {
-    const trimmed = lines[i].trim()
-    if (OVERFLOW_Y_AUTO_COMMENT_RE.test(trimmed)) {
-      return true
-    }
-    if (
-      !trimmed.startsWith("//") &&
-      !trimmed.startsWith("/*") &&
-      !trimmed.startsWith("*")
-    ) {
-      break
-    }
-  }
-  return false
-}
-
-function hasDocumentedOverflowReason(node, sourceFile, lines) {
-  const candidateLines = new Set([getLineNumber(sourceFile, node)])
-  let current = node.parent
-  while (current) {
-    if (
-      ts.isJsxAttribute(current) ||
-      ts.isJsxOpeningElement(current) ||
-      ts.isJsxSelfClosingElement(current) ||
-      ts.isVariableStatement(current) ||
-      ts.isPropertyAssignment(current)
-    ) {
-      candidateLines.add(getLineNumber(sourceFile, current))
-      if (ts.isVariableStatement(current)) {
-        break
-      }
-    }
-    current = current.parent
-  }
-
-  for (const line of candidateLines) {
-    if (hasOverflowCommentNearLine(lines, line)) {
-      return true
-    }
-  }
-  return false
-}
-
-function getEffectiveClassTextForChunk(chunk) {
-  let expr = chunk
-  if (
-    (ts.isTemplateHead(chunk) ||
-      ts.isTemplateMiddle(chunk) ||
-      ts.isTemplateTail(chunk)) &&
-    chunk.parent
-  ) {
-    expr = ts.isTemplateSpan(chunk.parent) ? chunk.parent.parent : chunk.parent
-  }
-
-  const baseText = extractStaticTemplateText(expr) ?? chunk.text
-
-  let argNode = expr
-  while (argNode.parent && ts.isParenthesizedExpression(argNode.parent)) {
-    argNode = argNode.parent
-  }
-
-  if (
-    argNode.parent &&
-    ts.isCallExpression(argNode.parent) &&
-    ts.isIdentifier(argNode.parent.expression) &&
-    argNode.parent.expression.text === "cn"
-  ) {
-    const parts = [baseText]
-    for (const sibling of argNode.parent.arguments) {
-      if (sibling === argNode) {
-        continue
-      }
-      const staticSibling = extractStaticTemplateText(unwrapParens(sibling))
-      if (staticSibling !== null) {
-        parts.push(staticSibling)
-      }
-    }
-    return parts.join(" ")
-  }
-
-  return baseText
 }
 
 export function validateNoBaseUiDataSelectedVariant(
@@ -608,7 +433,14 @@ export function validateOverflowYAutoHorizontalClearance(
       continue
     }
 
-    if (hasDocumentedOverflowReason(chunk, sourceFile, lines)) {
+    if (
+      hasDocumentedOverflowReason(
+        chunk,
+        sourceFile,
+        lines,
+        OVERFLOW_Y_AUTO_COMMENT_RE,
+      )
+    ) {
       continue
     }
 
@@ -1172,67 +1004,8 @@ export function validateActionSheetRowClassSync(
   return []
 }
 
-function unwrapTypeExpressions(expr) {
-  let current = expr
-  while (current) {
-    if (
-      ts.isParenthesizedExpression(current) ||
-      ts.isAsExpression(current) ||
-      ts.isSatisfiesExpression(current) ||
-      ts.isTypeAssertionExpression(current)
-    ) {
-      current = current.expression
-      continue
-    }
-    break
-  }
-  return current
-}
-
-function getStaticPropertyName(nameNode) {
-  if (ts.isIdentifier(nameNode)) {
-    return nameNode.text
-  }
-  if (
-    ts.isStringLiteral(nameNode) ||
-    ts.isNoSubstitutionTemplateLiteral(nameNode)
-  ) {
-    return nameNode.text
-  }
-  if (ts.isComputedPropertyName(nameNode)) {
-    const inner = unwrapTypeExpressions(nameNode.expression)
-    if (
-      ts.isStringLiteral(inner) ||
-      ts.isNoSubstitutionTemplateLiteral(inner)
-    ) {
-      return inner.text
-    }
-  }
-  return null
-}
-
 function isStaticStylePropertyName(nameNode) {
   return getStaticPropertyName(nameNode) === "style"
-}
-
-function bindingPatternContainsIdentifier(bindingName, identifierName) {
-  if (ts.isIdentifier(bindingName)) {
-    return bindingName.text === identifierName
-  }
-  if (
-    ts.isObjectBindingPattern(bindingName) ||
-    ts.isArrayBindingPattern(bindingName)
-  ) {
-    for (const element of bindingName.elements) {
-      if (
-        ts.isBindingElement(element) &&
-        bindingPatternContainsIdentifier(element.name, identifierName)
-      ) {
-        return true
-      }
-    }
-  }
-  return false
 }
 
 function resolveLexicalInitializersInScope(identifierName, fromNode) {
