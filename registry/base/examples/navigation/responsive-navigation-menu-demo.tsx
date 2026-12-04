@@ -79,7 +79,8 @@ export function ResponsiveNavigationMenuDemo() {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-3">
         <p className="text-xs font-medium text-muted-foreground">
-          Accordion root (Drawer &lt; sm, Sheet sm–md, NavigationMenu &gt;= md)
+          Accordion layout (Drawer on phones, Sheet on tablets, NavigationMenu
+          on desktop)
         </p>
         <ResponsiveNavigationMenu
           aria-label="Workspace"
@@ -106,7 +107,7 @@ export function ResponsiveNavigationMenuDemo() {
                   Products
                 </ResponsiveNavigationMenuTrigger>
                 <ResponsiveNavigationMenuContent>
-                  <div className="grid w-80 gap-2 p-2">
+                  <div className="grid w-full gap-2 p-2 md:w-80">
                     <DemoMenuRouteLink
                       to="/products/analytics"
                       activeRoute={activeRoute}
@@ -170,8 +171,8 @@ export function ResponsiveNavigationMenuDemo() {
 
       <div className="flex flex-col gap-3">
         <p className="text-xs font-medium text-muted-foreground">
-          Drilldown root (nested Drawers on Drawer, single-portal drill-down on
-          Sheet)
+          Drilldown layout (nested Drawers on phones, single-portal drill-down
+          on tablets)
         </p>
         <ResponsiveNavigationMenuDrilldown
           aria-label="Catalog"
@@ -198,7 +199,7 @@ export function ResponsiveNavigationMenuDemo() {
                   Resources
                 </ResponsiveNavigationMenuTrigger>
                 <ResponsiveNavigationMenuContent>
-                  <div className="flex w-80 flex-col gap-2 p-2">
+                  <div className="flex w-full flex-col gap-2 p-2 md:w-80">
                     <DemoMenuRouteLink
                       to="/docs"
                       activeRoute={activeRoute}

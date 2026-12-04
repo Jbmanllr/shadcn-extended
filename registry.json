@@ -1566,11 +1566,14 @@
       "title": "Hybrid Tooltip Demo",
       "description": "Runnable HybridTooltip and HybridActionTooltip demo showcasing automatic Input Capability infotips, forced dual-modality popover infotips, action button and link tooltips, and HybridTooltipProvider delay interop.",
       "dependencies": [
+        "cn",
         "lucide-react"
       ],
       "registryDependencies": [
+        "badge",
         "button",
-        "Jbmanllr/shadcn-extended/hybrid-tooltip"
+        "Jbmanllr/shadcn-extended/hybrid-tooltip",
+        "Jbmanllr/shadcn-extended/use-input-capability"
       ],
       "files": [
         {
@@ -1632,10 +1635,12 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "badge",
         "button",
         "toggle-group",
         "Jbmanllr/shadcn-extended/responsive-action-bar",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -2008,7 +2013,9 @@
       "registryDependencies": [
         "badge",
         "button",
-        "Jbmanllr/shadcn-extended/responsive-hover-card"
+        "Jbmanllr/shadcn-extended/responsive-hover-card",
+        "Jbmanllr/shadcn-extended/use-input-capability",
+        "Jbmanllr/shadcn-extended/use-responsive-surface"
       ],
       "files": [
         {
@@ -2035,6 +2042,7 @@
       "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
       "dependencies": [],
       "registryDependencies": [
+        "badge",
         "button",
         "field",
         "slider",

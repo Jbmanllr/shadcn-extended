@@ -389,11 +389,10 @@ function AsyncRemoteSearchShowcase() {
           ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          Lazy-loaded on open via real HTTP fetch to{" "}
-          <code>dummyjson.com/products/search</code> with{" "}
-          <code>AbortController</code>, debounce, SWR, per-instance LRU cache,
-          out-of-window label persistence, and{" "}
-          <code>selectedOrder=&quot;pinned-unmatched&quot;</code>.
+          Open the filter to search remote products from{" "}
+          <code>dummyjson.com</code> (or switch to the local catalog) with
+          debounced search, pagination, caching, and preserved labels for saved
+          selections outside the current page.
         </p>
       </div>
 
@@ -401,6 +400,7 @@ function AsyncRemoteSearchShowcase() {
         <OptionGroup
           ariaLabel="Async data source"
           value={source}
+          wrap
           options={[
             { value: "live", label: "Live API (dummyjson.com)" },
             { value: "local", label: "Local Simulated API" },
@@ -411,6 +411,7 @@ function AsyncRemoteSearchShowcase() {
         <OptionGroup
           ariaLabel="Pagination mode"
           value={paginationMode}
+          wrap
           options={[
             { value: "load-more", label: "Load More" },
             { value: "infinite", label: "Infinite Scroll" },
@@ -549,11 +550,10 @@ function VirtualizationShowcase() {
           </Badge>
         </div>
         <p className="text-xs text-muted-foreground">
-          Zero-dependency prefix-sum virtualization with{" "}
-          <code>useFacetedFilterVirtualSync</code> (keyboard <code>Home</code>/
-          <code>End</code>/<code>PageUp</code>/<code>PageDown</code>) in both
-          standalone <code>FacetedFilter</code> and responsive mobile{" "}
-          <strong>Drawer</strong> via <code>ResponsiveFacetedFilter</code>.
+          Scroll and search 1,000+ flat or grouped items with keyboard{" "}
+          <code>Home</code>/<code>End</code>/<code>PageUp</code>/
+          <code>PageDown</code> navigation in both standalone Popover and
+          responsive mobile <strong>Drawer</strong>.
         </p>
       </div>
 
@@ -561,6 +561,7 @@ function VirtualizationShowcase() {
         <OptionGroup
           ariaLabel="Virtualized dataset shape"
           value={dataset}
+          wrap
           options={[
             { value: "flat", label: "Flat (1,200)" },
             { value: "grouped", label: "Grouped (1,000)" },
@@ -670,11 +671,9 @@ function SelectionBoundsShowcase() {
           ) : null}
         </div>
         <p className="text-xs text-muted-foreground">
-          Compare immediate transient exact-count editing against{" "}
-          <strong>Staged Draft</strong> commit gating, plus{" "}
-          <strong>Clear</strong> vs <strong>Reset</strong> (
-          <code>resetValue=[&quot;us-east&quot;, &quot;eu-west&quot;]</code>) vs{" "}
-          <strong>Cancel</strong>.
+          Compare immediate editing against <strong>Staged Draft</strong>{" "}
+          validation, plus <strong>Clear</strong>, <strong>Reset</strong> to the
+          default regions, and <strong>Cancel</strong>.
         </p>
       </div>
 
@@ -682,6 +681,7 @@ function SelectionBoundsShowcase() {
         <OptionGroup
           ariaLabel="Selection commit mode"
           value={surfaceMode}
+          wrap
           options={[
             { value: "immediate", label: "Immediate (FacetedFilter)" },
             { value: "staged", label: "Staged (ResponsiveFacetedFilter)" },
@@ -692,6 +692,7 @@ function SelectionBoundsShowcase() {
         <OptionGroup
           ariaLabel="Selection bounds preset"
           value={preset}
+          wrap
           options={[
             { value: "exact-2", label: "Exact 2 (min=2, max=2)" },
             { value: "range-1-3", label: "Range 1–3" },

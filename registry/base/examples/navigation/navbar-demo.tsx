@@ -95,13 +95,13 @@ const DEMO_VIEWS: readonly {
         id: 1,
         shortLabel: "1 · Morph Pill",
         summary:
-          "Hero overlay morph-pill with Scroll Landmarks and opt-in Bar Density",
+          "Scroll the preview to watch the transparent header morph into a compact glass pill.",
       },
       {
         id: 2,
         shortLabel: "2 · SaaS Menu",
         summary:
-          "Retractable top bar composing ResponsiveNavigationMenu with Retraction Lock",
+          "Scroll down to retract the top bar; open the Platform menu to hold a Retraction Lock.",
       },
     ],
   },
@@ -114,19 +114,19 @@ const DEMO_VIEWS: readonly {
         id: 3,
         shortLabel: "3 · Glass Pill",
         summary:
-          "iOS 26 floating-pill with 5 icon items, resting Nav Indicator, and NavbarBadge",
+          "Floating glass bottom pill with 5 icon destinations, resting Nav Indicator, and badges.",
       },
       {
         id: 4,
         shortLabel: "4 · Reading Bar",
         summary:
-          "Retractable bottom bar with Safari 26 hiding and virtual-keyboard hide",
+          "Retractable bottom bar that slides away while scrolling down and hides when typing.",
       },
       {
         id: 5,
         shortLabel: "5 · Minimizable",
         summary:
-          "Minimizable iOS 26 bottom pill with inline mini-player and trailing NavbarAccessory",
+          "Scroll down to collapse the bottom pill and mini-player into a compact floating bar.",
       },
     ],
   },
@@ -139,13 +139,13 @@ const DEMO_VIEWS: readonly {
         id: 6,
         shortLabel: "6 · Toggleable",
         summary:
-          "On-demand toggleable overlay bar with NavbarTrigger, NavbarClose, and Escape",
+          "On-demand bottom overlay dock toggled via button, shortcut, or Escape.",
       },
       {
         id: 7,
         shortLabel: "7 · Lateral Pill",
         summary:
-          "Floating right overlay pill retracted by scroll and Scroll Landmarks",
+          "Floating right overlay pill that retracts on scroll and reappears at Scroll Landmarks.",
       },
     ],
   },
@@ -158,19 +158,19 @@ const DEMO_VIEWS: readonly {
         id: 8,
         shortLabel: "8 · Left Rail",
         summary:
-          "Anchored vertical Navigation Rail with inner FAB NavbarAccessory and scrollable list",
+          "Vertical Navigation Rail with icon, collapsed, and expanded width states.",
       },
       {
         id: 9,
         shortLabel: "9 · Bottom → Left",
         summary:
-          "Material 3 single-tree adaptive transition from mobile bottom pill to left rail",
+          "Single navigation tree adapting from a mobile bottom pill to a desktop left Navigation Rail.",
       },
       {
         id: 10,
         shortLabel: "10 · Bottom → Top",
         summary:
-          "Single-tree adaptive transition from mobile bottom pill to desktop top bar",
+          "Single navigation tree adapting from a mobile bottom pill to a desktop top bar.",
       },
     ],
   },
@@ -183,7 +183,7 @@ const DEMO_VIEWS: readonly {
         id: 11,
         shortLabel: "11 · Dual + Handle",
         summary:
-          "Top masthead + toggleable bottom dock sharing merged offset tokens via createNavbarHandle()",
+          "Top header bar paired with a toggleable bottom dock controlled through a shared handle.",
       },
     ],
   },
@@ -575,7 +575,7 @@ function DemoResponsiveMenuContent({
               <NavbarLabel>Platform</NavbarLabel>
             </ResponsiveNavigationMenuTrigger>
             <ResponsiveNavigationMenuContent>
-              <div className="grid w-64 gap-1.5 p-2">
+              <div className="grid w-full gap-1.5 p-2 md:w-64">
                 <ResponsiveNavigationMenuLink
                   active={shared.activeSection === "overview"}
                   render={
@@ -729,6 +729,7 @@ export function NavbarDemo({
           aria-label="Navbar demo view"
           variant="outline"
           size="sm"
+          className="max-w-full flex-wrap"
           value={[activeView]}
           onValueChange={(values) => {
             const candidate = values[0]
@@ -749,6 +750,7 @@ export function NavbarDemo({
             aria-label="Scenario preset"
             variant="outline"
             size="sm"
+            className="max-w-full flex-wrap"
             value={[String(scenario)]}
             onValueChange={(values) => {
               const parsed = Number(values[0])
@@ -1031,6 +1033,7 @@ export function NavbarDemo({
                     aria-label="Navigation rail mode"
                     variant="outline"
                     size="sm"
+                    className="max-w-full flex-wrap"
                     value={[railMode]}
                     onValueChange={(values) => {
                       const next = values[0]

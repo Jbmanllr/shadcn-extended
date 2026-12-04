@@ -971,4 +971,82 @@ describe("HybridTooltip & HybridActionTooltip", () => {
       await nestedView.unmount()
     }
   })
+
+  it("renders HybridTooltipDemo with bordered Documentation link, 44px coarse infotip target, and live Surface badges", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveProvider inputCapability="fine">
+          <HybridTooltipDemo />
+        </ResponsiveProvider>
+      </main>,
+    )
+
+    try {
+      const docsLink = page.getByRole("link", { name: "Documentation" })
+      await expect.element(docsLink).toBeVisible()
+      const docsStyle = getComputedStyle(docsLink.element())
+      expect(
+        Number.parseFloat(docsStyle.borderTopWidth),
+      ).toBeGreaterThanOrEqual(1)
+      expect(docsStyle.borderTopColor).not.toBe("rgba(0, 0, 0, 0)")
+
+      await expect.element(page.getByText(/fine \(hover\)/i)).toBeVisible()
+      const infoTrigger = page.getByRole("button", {
+        name: "Billing cycle details",
+      })
+      await expect
+        .element(infoTrigger)
+        .toHaveAttribute("data-surface", "tooltip")
+
+      // Verify all three live surface badges update when switching to coarse
+      const badgesBefore = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+      ).map((el) => el.textContent?.trim())
+      expect(badgesBefore).toContain("Tooltip")
+      expect(badgesBefore).toContain("Popover")
+      expect(badgesBefore).toContain("Tooltip (locked)")
+
+      await view.rerender(
+        <main className="p-8">
+          <ResponsiveProvider inputCapability="coarse">
+            <HybridTooltipDemo />
+          </ResponsiveProvider>
+        </main>,
+      )
+
+      await expect.element(page.getByText(/coarse \(touch\)/i)).toBeVisible()
+      await expect
+        .element(infoTrigger)
+        .toHaveAttribute("data-surface", "popover")
+
+      const badgesAfter = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-slot="badge"]'),
+      ).map((el) => el.textContent?.trim())
+      expect(badgesAfter).not.toContain("Tooltip")
+      expect(badgesAfter.filter((text) => text === "Popover")).toHaveLength(2)
+      expect(badgesAfter).toContain("Tooltip (locked)")
+
+      const coarseRect = infoTrigger.element().getBoundingClientRect()
+      expect(coarseRect.width).toBeGreaterThanOrEqual(44)
+      expect(coarseRect.height).toBeGreaterThanOrEqual(44)
+
+      await infoTrigger.click()
+      await expect
+        .element(
+          page.getByText(
+            "Invoices renew on the first day of each billing period.",
+          ),
+        )
+        .toHaveAttribute("data-surface", "popover")
+
+      expect((await runPortalAxe()).violations).toEqual([])
+      expect(errorSpy).not.toHaveBeenCalled()
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      await view.unmount()
+    }
+  })
 })

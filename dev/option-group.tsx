@@ -33,7 +33,7 @@ export function OptionGroup<TValue extends string>({
       spacing={wrap ? 1 : 0}
       aria-label={ariaLabel}
       disabled={disabled}
-      className={cn(wrap && "flex-wrap")}
+      className={cn(wrap && "max-w-full flex-wrap")}
       value={[value]}
       onValueChange={(next) => {
         const picked = next[0]

@@ -5,6 +5,7 @@
   "description": "Runnable canvas workspace demo of ResponsiveInspector adapting across docked aside panel, non-modal snap-point bottom Drawer, and zero-backdrop Sheet with detached node switching, keyboard cycleSnapPoint(), dismissible vs peek-locked modes, and an inner swipe-ignored Slider.",
   "dependencies": [],
   "registryDependencies": [
+    "badge",
     "button",
     "field",
     "slider",

@@ -18,6 +18,7 @@ import {
   ResponsiveDialogTrigger,
   type ResponsiveDialogChangeEventDetails,
 } from "@/components/ui/responsive-dialog"
+import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveDialogDemo } from "../../../registry/base/examples/overlays/responsive-dialog-demo"
 import { runAxe } from "../../setup/axe"
@@ -809,5 +810,33 @@ describe("ResponsiveDialog", () => {
 
     await page.getByRole("button", { name: "Save changes" }).click()
     await expect.element(dialog).not.toBeInTheDocument()
+  })
+
+  it("honors ResponsiveProvider Top Drawer / Left Sheet defaultEdge preset in ResponsiveDialogDemo", async () => {
+    await page.viewport(390, 844)
+    const view = await render(
+      <ResponsiveProvider
+        defaultResponsive="md"
+        defaultEdge={{ drawer: "top", sheet: "left" }}
+      >
+        <ResponsiveDialogDemo />
+      </ResponsiveProvider>,
+    )
+
+    try {
+      await page.getByRole("button", { name: "Edit Profile" }).click()
+      const dialog = page.getByRole("dialog", { name: "Edit profile" })
+      await expect.element(dialog).toHaveAttribute("data-surface", "drawer")
+      await expect.element(dialog).toHaveAttribute("data-edge", "top")
+
+      await page.viewport(720, 800)
+      await expect.element(dialog).toHaveAttribute("data-surface", "sheet")
+      await expect.element(dialog).toHaveAttribute("data-edge", "left")
+
+      await page.getByRole("button", { name: "Cancel" }).click()
+      await expect.element(dialog).not.toBeInTheDocument()
+    } finally {
+      await view.unmount()
+    }
   })
 })

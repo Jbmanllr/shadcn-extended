@@ -80,26 +80,41 @@ const PRIORITY_ITEMS = createFacetItems([
 const SCORE_THRESHOLDS = [50, 80, 95] as const
 
 function MinScoreFilterSlice() {
-  const { state, actions } = useResponsiveFilterSlice<number | null>()
+  const { state, actions, meta } = useResponsiveFilterSlice<number | null>()
+  const isAdapted = meta.activeSurface !== "native"
 
   return (
-    <ToggleGroup
-      aria-label="Minimum quality score"
-      variant="outline"
-      size="sm"
-      value={state.value !== null ? [String(state.value)] : []}
-      onValueChange={(nextValues) => {
-        const selected = nextValues[0]
-        const parsed = selected !== undefined ? Number(selected) : null
-        actions.select(parsed !== null && !Number.isNaN(parsed) ? parsed : null)
-      }}
-    >
-      {SCORE_THRESHOLDS.map((threshold) => (
-        <ToggleGroupItem key={threshold} value={String(threshold)}>
-          {`${threshold}+`}
-        </ToggleGroupItem>
-      ))}
-    </ToggleGroup>
+    <div className="flex flex-wrap items-center gap-2">
+      {!isAdapted ? (
+        <span className="text-xs font-medium text-muted-foreground">
+          Min score
+        </span>
+      ) : null}
+      <ToggleGroup
+        aria-label="Minimum quality score"
+        variant="outline"
+        size={isAdapted ? "lg" : "sm"}
+        className="max-w-full flex-wrap"
+        value={state.value !== null ? [String(state.value)] : []}
+        onValueChange={(nextValues) => {
+          const selected = nextValues[0]
+          const parsed = selected !== undefined ? Number(selected) : null
+          actions.select(
+            parsed !== null && !Number.isNaN(parsed) ? parsed : null,
+          )
+        }}
+      >
+        {SCORE_THRESHOLDS.map((threshold) => (
+          <ToggleGroupItem
+            key={threshold}
+            value={String(threshold)}
+            className={isAdapted ? "min-h-11 min-w-11" : undefined}
+          >
+            {`${threshold}+`}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
   )
 }
 

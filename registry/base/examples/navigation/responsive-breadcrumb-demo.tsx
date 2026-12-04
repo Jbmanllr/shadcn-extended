@@ -106,8 +106,8 @@ export function ResponsiveBreadcrumbDemo() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <p className="text-xs font-medium text-muted-foreground">
-          Manual ellipsis &amp; segment menu (Drawer &lt; sm, Sheet sm–md,
-          Dropdown &gt;= md)
+          Manual ellipsis &amp; segment menu (Drawer on phones, Sheet on
+          tablets, Dropdown on desktop)
         </p>
         <ResponsiveBreadcrumb
           aria-label="Manual breadcrumb"
@@ -217,8 +217,8 @@ export function ResponsiveBreadcrumbDemo() {
 
       <div className="flex flex-col gap-2">
         <p className="text-xs font-medium text-muted-foreground">
-          Declarative Breakpoint-driven collapsing (base: 2, sm: 3, lg:
-          Infinity)
+          Automatic Breakpoint collapsing (resize to fold middle items into an
+          ellipsis menu)
         </p>
         <ResponsiveBreadcrumb
           aria-label="Declarative breadcrumb"

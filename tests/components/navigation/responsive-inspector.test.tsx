@@ -147,14 +147,14 @@ describe("ResponsiveInspector", () => {
       await expect.element(drawer).toHaveAttribute("data-edge", "bottom")
 
       // Keyboard cycleSnapPoint(): 0.3 -> 0.6 -> 1 -> 0.3
-      const expandButton = page.getByRole("button", { name: "Expand" })
+      const expandButton = page.getByRole("button", { name: /Details/i })
       await expect.element(expandButton).toBeVisible()
       ;(expandButton.element() as HTMLButtonElement).focus()
       await userEvent.keyboard("{Enter}")
       await expect.element(page.getByText(/Snap: 0\.6/)).toBeVisible()
       await userEvent.keyboard("{Enter}")
       await expect
-        .element(page.getByRole("button", { name: "Collapse" }))
+        .element(page.getByRole("button", { name: /Collapse/i }))
         .toBeVisible()
       await userEvent.keyboard("{Enter}")
       await expect.element(page.getByText(/Snap: 0\.3/)).toBeVisible()

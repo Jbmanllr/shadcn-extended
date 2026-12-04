@@ -1190,6 +1190,7 @@ describe("ResponsiveFilters resize & navigation", () => {
         .querySelector("[data-filters-content]")
         ?.getAttribute("data-surface"),
     ).toBe("bar")
+    await expect.element(page.getByText("Min score")).toBeVisible()
     const desktopAxe = await runAxe(document.body)
     expect(desktopAxe.violations).toEqual([])
     await desktopView.unmount()
@@ -1214,6 +1215,12 @@ describe("ResponsiveFilters resize & navigation", () => {
           ?.getAttribute("data-surface"),
       )
       .toBe("drawer")
+    await page.getByRole("button", { name: /Min Score/i }).click()
+    const scoreButtons = page.getByRole("button", { name: /^(50|80|95)\+$/ })
+    await expect.element(scoreButtons.first()).toBeVisible()
+    expect(
+      scoreButtons.first().element().getBoundingClientRect().height,
+    ).toBeGreaterThanOrEqual(44)
     const mobileAxe = await runAxe(document.body)
     expect(mobileAxe.violations).toEqual([])
 
