@@ -66,6 +66,18 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { SheetHeader } from "@/components/ui/sheet"
 import {
+  DEFAULT_OPTION_SELECTOR,
+  activatePreferredOption,
+  createActiveOptionStore,
+  createScrollIntoViewFocusStrategy,
+  createTypeaheadMatcher,
+  ensureValidActiveOption as ensureValidRovingActiveOption,
+  getRovingItems,
+  handlePopupEntryKeyDown,
+  handleRovingKeyDown,
+  type ActiveOptionStore,
+} from "@/lib/picker-roving-navigation"
+import {
   normalizeSurfaceKind,
   resolveSurfaceEdge,
   type EdgeDirection,
@@ -103,35 +115,16 @@ export {
 
 const EMPTY_VALUE_SET: ReadonlySet<unknown> = new Set()
 const NOOP = () => {}
-const TYPEAHEAD_RESET_MS = 500
 const LISTBOX_PAGE_STEP = 10
 const FALLBACK_ADAPTED_LABEL = "Select an option"
+
+const SELECT_FOCUS_STRATEGY = createScrollIntoViewFocusStrategy<HTMLElement>({
+  block: "nearest",
+})
 
 const ITEM_CHECK_ICON = (
   <CheckIcon aria-hidden="true" className="pointer-events-none" />
 )
-
-const TYPEAHEAD_COLLATOR = new Intl.Collator(undefined, {
-  usage: "search",
-  sensitivity: "base",
-})
-
-function startsWithCollator(label: string, query: string): boolean {
-  const normalizedQuery = query.normalize("NFC")
-  if (normalizedQuery.length === 0) {
-    return true
-  }
-  const normalizedLabel = label.normalize("NFC")
-  if (normalizedLabel.length < normalizedQuery.length) {
-    return false
-  }
-  return (
-    TYPEAHEAD_COLLATOR.compare(
-      normalizedLabel.slice(0, normalizedQuery.length),
-      normalizedQuery,
-    ) === 0
-  )
-}
 
 function isEditableTarget(target: EventTarget | null): boolean {
   let node: Element | null =
@@ -198,38 +191,6 @@ interface ResponsiveSelectContentSlotsContextValue {
 const ResponsiveSelectContentSlotsContext =
   createContext<ResponsiveSelectContentSlotsContextValue | null>(null)
 
-interface ActiveOptionStore {
-  readonly getActiveId: () => string | null
-  readonly setActiveId: (id: string | null) => void
-  readonly subscribe: (listener: () => void) => () => void
-}
-
-function createActiveOptionStore(): ActiveOptionStore {
-  let activeId: string | null = null
-  const listeners = new Set<() => void>()
-
-  return {
-    getActiveId() {
-      return activeId
-    },
-    setActiveId(nextId) {
-      if (Object.is(activeId, nextId)) {
-        return
-      }
-      activeId = nextId
-      for (const listener of listeners) {
-        listener()
-      }
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-  }
-}
-
 interface AdaptedListboxContextValue {
   readonly activeOptionStore: ActiveOptionStore
   readonly ensureValidActiveOption: (invalidId: string) => void
@@ -247,25 +208,6 @@ interface AdaptedGroupContextValue {
 }
 
 const AdaptedGroupContext = createContext<AdaptedGroupContextValue | null>(null)
-
-function getEnabledOptionElements(listbox: HTMLElement | null): HTMLElement[] {
-  if (listbox === null) {
-    return []
-  }
-  return Array.from(
-    listbox.querySelectorAll<HTMLElement>(
-      '[role="option"]:not([aria-disabled="true"])',
-    ),
-  )
-}
-
-function getOptionTypeaheadLabel(element: HTMLElement): string {
-  const explicit = element.getAttribute("data-select-label")
-  if (explicit !== null) {
-    return explicit.trim()
-  }
-  return (element.textContent ?? "").trim()
-}
 
 interface AdaptedListboxProps {
   readonly activeOptionStore: ActiveOptionStore
@@ -362,80 +304,60 @@ export function ResponsiveSelectContent({
 
   const popupRef = useRef<HTMLDivElement | null>(null)
   const listboxRef = useRef<HTMLDivElement | null>(null)
-  const typeaheadBufferRef = useRef("")
-  const typeaheadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
   const [footerSlot, setFooterSlot] = useState<HTMLDivElement | null>(null)
   const [nativePopupElement, setNativePopupElement] =
     useState<HTMLDivElement | null>(null)
   const { titleId: activeTitleId, registerTitle } = useTitleRegistry()
-  const [activeOptionStore] = useState(createActiveOptionStore)
-
-  const clearTypeahead = useCallback(() => {
-    if (typeaheadTimerRef.current !== null) {
-      clearTimeout(typeaheadTimerRef.current)
-      typeaheadTimerRef.current = null
-    }
-    typeaheadBufferRef.current = ""
-  }, [])
+  const [activeOptionStore] = useState(() => createActiveOptionStore())
+  const [typeaheadMatcher] = useState(() =>
+    createTypeaheadMatcher({ mode: "text" }),
+  )
 
   const attachListboxRef = useCallback(
     (node: HTMLDivElement | null) => {
       listboxRef.current = node
       return () => {
         listboxRef.current = null
-        clearTypeahead()
+        typeaheadMatcher.reset()
         activeOptionStore.setActiveId(null)
       }
     },
-    [activeOptionStore, clearTypeahead],
+    [activeOptionStore, typeaheadMatcher],
   )
 
   useIsomorphicLayoutEffect(() => {
     if (!select.state.open) {
-      clearTypeahead()
+      typeaheadMatcher.reset()
       activeOptionStore.setActiveId(null)
     }
-  }, [activeOptionStore, clearTypeahead, select.state.open])
-
-  const activatePreferredOption = useCallback(
-    (options: readonly HTMLElement[]): HTMLElement | null => {
-      if (options.length === 0) {
-        activeOptionStore.setActiveId(null)
-        return null
-      }
-      const target =
-        options.find(
-          (option) => option.getAttribute("aria-selected") === "true",
-        ) ??
-        options[0] ??
-        null
-      activeOptionStore.setActiveId(
-        target !== null && target.id.length > 0 ? target.id : null,
-      )
-      return target
-    },
-    [activeOptionStore],
-  )
+  }, [activeOptionStore, select.state.open, typeaheadMatcher])
 
   const getInitialOptionElement = useCallback(
     (): HTMLElement | null =>
-      activatePreferredOption(getEnabledOptionElements(listboxRef.current)),
-    [activatePreferredOption],
+      activatePreferredOption(
+        activeOptionStore,
+        getRovingItems<HTMLElement>(
+          listboxRef.current,
+          DEFAULT_OPTION_SELECTOR,
+        ),
+      ),
+    [activeOptionStore],
   )
 
   const ensureValidActiveOption = useCallback(
     (invalidId: string) => {
-      if (activeOptionStore.getActiveId() !== invalidId) {
-        return
-      }
-      const options = getEnabledOptionElements(listboxRef.current).filter(
-        (option) => option.id !== invalidId,
+      ensureValidRovingActiveOption<HTMLElement>(
+        activeOptionStore,
+        listboxRef.current,
+        invalidId,
+        {
+          itemSelector: DEFAULT_OPTION_SELECTOR,
+        },
       )
-      activatePreferredOption(options)
     },
-    [activatePreferredOption, activeOptionStore],
+    [activeOptionStore],
   )
 
   const touchSafeInitialFocus = useTouchSafeInitialFocus(
@@ -446,22 +368,6 @@ export function ResponsiveSelectContent({
   const resolvedInitialFocus = initialFocusProp ?? touchSafeInitialFocus
   const resolvedFinalFocus = overlay.meta.resolveFinalFocus(finalFocusProp)
 
-  const focusOption = useCallback(
-    (option: HTMLElement | undefined) => {
-      if (option === undefined) {
-        return
-      }
-      if (option.id.length > 0) {
-        activeOptionStore.setActiveId(option.id)
-      }
-      option.focus()
-      if (typeof option.scrollIntoView === "function") {
-        option.scrollIntoView({ block: "nearest" })
-      }
-    },
-    [activeOptionStore],
-  )
-
   const handleListboxFocus = useCallback(
     (event: FocusEvent<HTMLDivElement>) => {
       if (event.target !== listboxRef.current) {
@@ -469,10 +375,14 @@ export function ResponsiveSelectContent({
       }
       const target = getInitialOptionElement()
       if (target !== null) {
-        focusOption(target)
+        SELECT_FOCUS_STRATEGY(target, {
+          container: listboxRef.current,
+          index: 0,
+          reason: "popup-entry",
+        })
       }
     },
-    [focusOption, getInitialOptionElement],
+    [getInitialOptionElement],
   )
 
   const handlePopupKeyDown = useCallback(
@@ -481,174 +391,32 @@ export function ResponsiveSelectContent({
       if (event.defaultPrevented || event.target !== popupRef.current) {
         return
       }
-      if (
-        event.key !== "ArrowDown" &&
-        event.key !== "ArrowUp" &&
-        event.key !== "Home" &&
-        event.key !== "End"
-      ) {
-        return
-      }
-      const options = getEnabledOptionElements(listboxRef.current)
-      if (options.length === 0) {
-        return
-      }
-      event.preventDefault()
-      if (event.key === "ArrowUp" || event.key === "End") {
-        focusOption(options[options.length - 1])
-        return
-      }
-      if (event.key === "Home") {
-        focusOption(options[0])
-        return
-      }
-      const target = getInitialOptionElement() ?? options[0]
-      focusOption(target)
+      handlePopupEntryKeyDown<HTMLElement>(event, {
+        container: listboxRef.current,
+        store: activeOptionStore,
+        itemSelector: DEFAULT_OPTION_SELECTOR,
+        focusItem: SELECT_FOCUS_STRATEGY,
+      })
     },
-    [focusOption, getInitialOptionElement, onKeyDownProp],
+    [activeOptionStore, onKeyDownProp],
   )
 
   const handleListboxKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      const options = getEnabledOptionElements(listboxRef.current)
-      if (options.length === 0) {
-        return
-      }
-
-      const activeEl =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null
-      const currentIndex = activeEl !== null ? options.indexOf(activeEl) : -1
-
-      if (event.key === "ArrowDown") {
-        event.preventDefault()
-        const nextIndex =
-          currentIndex === -1
-            ? 0
-            : Math.min(currentIndex + 1, options.length - 1)
-        focusOption(options[nextIndex])
-        return
-      }
-
-      if (event.key === "ArrowUp") {
-        event.preventDefault()
-        const prevIndex =
-          currentIndex === -1
-            ? options.length - 1
-            : Math.max(currentIndex - 1, 0)
-        focusOption(options[prevIndex])
-        return
-      }
-
-      if (event.key === "Home") {
-        event.preventDefault()
-        focusOption(options[0])
-        return
-      }
-
-      if (event.key === "End") {
-        event.preventDefault()
-        focusOption(options[options.length - 1])
-        return
-      }
-
-      if (event.key === "PageDown") {
-        event.preventDefault()
-        const base = currentIndex === -1 ? 0 : currentIndex
-        focusOption(
-          options[Math.min(base + LISTBOX_PAGE_STEP, options.length - 1)],
-        )
-        return
-      }
-
-      if (event.key === "PageUp") {
-        event.preventDefault()
-        const base = currentIndex === -1 ? 0 : currentIndex
-        focusOption(options[Math.max(base - LISTBOX_PAGE_STEP, 0)])
-        return
-      }
-
-      if (event.key === "Enter") {
-        if (currentIndex !== -1) {
-          event.preventDefault()
-          options[currentIndex]?.click()
-        }
-        return
-      }
-
-      if (event.key === " ") {
-        if (typeaheadBufferRef.current.length > 0) {
-          const candidateQuery = `${typeaheadBufferRef.current} `
-          const matchingOption = options.find((option) =>
-            startsWithCollator(getOptionTypeaheadLabel(option), candidateQuery),
-          )
-          if (matchingOption !== undefined) {
-            event.preventDefault()
-            typeaheadBufferRef.current = candidateQuery
-            if (typeaheadTimerRef.current !== null) {
-              clearTimeout(typeaheadTimerRef.current)
-            }
-            typeaheadTimerRef.current = setTimeout(
-              clearTypeahead,
-              TYPEAHEAD_RESET_MS,
-            )
-            focusOption(matchingOption)
-            return
-          }
-          clearTypeahead()
-        }
-        if (currentIndex !== -1) {
-          event.preventDefault()
-          options[currentIndex]?.click()
-        }
-        return
-      }
-
-      if (
-        event.key.length === 1 &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.altKey
-      ) {
-        event.preventDefault()
-        const char = event.key
-        const prevBuffer = typeaheadBufferRef.current
-        const isRepeatedSingleChar =
-          prevBuffer.length === 1 &&
-          TYPEAHEAD_COLLATOR.compare(prevBuffer, char) === 0
-        const query = isRepeatedSingleChar ? char : prevBuffer + char
-        typeaheadBufferRef.current = query
-
-        if (typeaheadTimerRef.current !== null) {
-          clearTimeout(typeaheadTimerRef.current)
-        }
-        typeaheadTimerRef.current = setTimeout(
-          clearTypeahead,
-          TYPEAHEAD_RESET_MS,
-        )
-
-        let startIndex = 0
-        if (currentIndex !== -1) {
-          startIndex = isRepeatedSingleChar
-            ? (currentIndex + 1) % options.length
-            : currentIndex
-        }
-
-        for (let offset = 0; offset < options.length; offset += 1) {
-          const idx = (startIndex + offset) % options.length
-          const candidate = options[idx]
-          if (
-            candidate !== undefined &&
-            startsWithCollator(getOptionTypeaheadLabel(candidate), query)
-          ) {
-            focusOption(candidate)
-            return
-          }
-        }
-      }
+      handleRovingKeyDown<HTMLElement>(event, {
+        container: listboxRef.current,
+        store: activeOptionStore,
+        mode: "linear",
+        itemSelector: DEFAULT_OPTION_SELECTOR,
+        loop: false,
+        pageStep: LISTBOX_PAGE_STEP,
+        horizontalKeys: "ignore",
+        typeahead: typeaheadMatcher,
+        labelAttribute: "data-select-label",
+        focusItem: SELECT_FOCUS_STRATEGY,
+      })
     },
-    [clearTypeahead, focusOption],
+    [activeOptionStore, typeaheadMatcher],
   )
 
   const selectedValueSet = useMemo<ReadonlySet<unknown> | null>(() => {
