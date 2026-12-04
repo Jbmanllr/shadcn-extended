@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useMemo,
   type ComponentProps,
   type CSSProperties,
   type ReactElement,
@@ -59,14 +58,12 @@ import {
   ResponsiveOverlayProvider,
   resolveOverlayTriggerSurface,
   toBooleanModal,
-  useAnchoredNativeTriggerGuard,
+  useAnchoredOverlayController,
   useDetachedOverlayTrigger,
-  useInlineTriggerRegistry,
-  useOptionalResponsiveOverlay,
-  useOverlayPrimitiveHandleBridge,
-  useOverlaySurfaceHandles,
-  useResponsiveOverlay,
-  useResponsiveOverlayController,
+  useOptionalResponsiveOverlayActions,
+  useOptionalResponsiveOverlaySurface,
+  useResponsiveOverlayActions,
+  useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
@@ -119,14 +116,7 @@ export type ResponsiveDropdownMenuHoverProps = Pick<
   "openOnHover" | "delay" | "closeDelay"
 >
 
-interface ResponsiveDropdownMenuInternalContextValue {
-  readonly hasHandle: boolean
-  readonly disabled: boolean
-  readonly registerInlineTrigger: (triggerId: string) => () => void
-}
-
-const ResponsiveDropdownMenuInternalContext =
-  createContext<ResponsiveDropdownMenuInternalContextValue | null>(null)
+const ResponsiveDropdownMenuDisabledContext = createContext<boolean>(false)
 
 export interface ResponsiveDropdownMenuProps<
   Payload = unknown,
@@ -187,16 +177,21 @@ export function ResponsiveDropdownMenu<
   sheetProps,
   children,
 }: ResponsiveDropdownMenuProps<Payload, TBreakpoint>) {
-  const { inlineTriggerIds, registerInlineTrigger } = useInlineTriggerRegistry()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
   const drilldownController = useActionSheetDrilldownController()
-
-  const controller = useResponsiveOverlayController<
+  const {
+    controller,
+    nativeHandle: menuHandle,
+    drawerHandle,
+    sheetHandle,
+    anchoredOpen: dropdownOpen,
+    anchoredTriggerId: dropdownTriggerId,
+  } = useAnchoredOverlayController<
     ResponsiveDropdownMenuSurface,
     ResponsiveDropdownMenuChangeEventDetails,
     Payload,
-    TBreakpoint
+    TBreakpoint,
+    ResponsiveDropdownMenuSurface,
+    MenuPrimitive.Handle<Payload>
   >({
     responsive,
     nativeSurface: "dropdown",
@@ -210,43 +205,14 @@ export function ResponsiveDropdownMenu<
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDropdownMenu",
     actionsRef,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
+    getNativeHandle: (overlayHandle) =>
+      overlayHandle.getPrimitiveHandle("dropdown", () =>
+        MenuPrimitive.createHandle<Payload>(),
+      ),
   })
 
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
-  const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
   const closeOverlay = controller.contextValue.actions.close
-
-  const menuHandle =
-    handle !== undefined && surface === "dropdown"
-      ? handle.getPrimitiveHandle("dropdown", () =>
-          MenuPrimitive.createHandle(),
-        )
-      : undefined
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
-    handle,
-    bridge: primitiveHandleBridge,
-    surface,
-    nativeHandle: menuHandle,
-    anchored: surface === "dropdown",
-    inlineTriggerIds,
-  })
-
-  const {
-    resolvedAnchorTriggerId: resolvedDropdownAnchorId,
-    canAnchor: canAnchorDropdown,
-  } = useAnchoredNativeTriggerGuard({
-    handle,
-    triggerCount: handleSnapshot.triggerCount,
-    isAnchoredSurface: surface === "dropdown",
-    open: controller.open,
-    triggerId: controller.triggerId,
-    inlineTriggerIds,
-    closeOverlay,
-    componentName: "ResponsiveDropdownMenu",
-    surfaceName: "dropdown",
-  })
 
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<
@@ -258,36 +224,21 @@ export function ResponsiveDropdownMenu<
       onOpenChange: controllerOnOpenChange,
     })
 
-  const internalContextValue =
-    useMemo<ResponsiveDropdownMenuInternalContextValue>(
-      () => ({
-        hasHandle: handle !== undefined,
-        disabled,
-        registerInlineTrigger,
-      }),
-      [disabled, handle, registerInlineTrigger],
-    )
-
   const renderedChildren = controller.renderPayloadChildren(children)
-
-  const dropdownOpen =
-    surface === "dropdown" && !canAnchorDropdown ? false : controller.open
   const adaptedOpen = disabled ? false : controller.open
-  const dropdownTriggerId =
-    handle !== undefined ? resolvedDropdownAnchorId : controller.triggerId
 
   return (
-    <ResponsiveDropdownMenuInternalContext value={internalContextValue}>
+    <ResponsiveDropdownMenuDisabledContext value={disabled}>
       <ResponsiveOverlayProvider value={controller.contextValue}>
         <ResponsiveMenuProvider
-          surface={surface}
-          edge={edge}
-          open={surface === "dropdown" ? dropdownOpen : adaptedOpen}
+          surface={resolved.surface}
+          edge={resolved.surface === "dropdown" ? undefined : resolved.edge}
+          open={resolved.surface === "dropdown" ? dropdownOpen : adaptedOpen}
           loopFocus={loopFocus}
           closeAll={closeOverlay}
           drilldownController={drilldownController}
         >
-          {surface === "dropdown" ? (
+          {resolved.surface === "dropdown" ? (
             <DropdownMenu
               open={dropdownOpen}
               modal={toBooleanModal(controller.modal)}
@@ -308,7 +259,7 @@ export function ResponsiveDropdownMenu<
             </DropdownMenu>
           ) : (
             <ResponsiveAdaptedOverlayRoot
-              surface={surface}
+              surface={resolved.surface}
               open={adaptedOpen}
               modal={controller.modal}
               swipeDirection={
@@ -336,7 +287,7 @@ export function ResponsiveDropdownMenu<
           )}
         </ResponsiveMenuProvider>
       </ResponsiveOverlayProvider>
-    </ResponsiveDropdownMenuInternalContext>
+    </ResponsiveDropdownMenuDisabledContext>
   )
 }
 
@@ -346,9 +297,10 @@ export function ResponsiveDropdownMenuPortal({
   children,
   ...props
 }: ResponsiveDropdownMenuPortalProps) {
-  const { state } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const surfaceState =
+    useResponsiveOverlaySurface<ResponsiveDropdownMenuSurface>()
 
-  if (state.surface === "dropdown") {
+  if (surfaceState.surface === "dropdown") {
     return <DropdownMenuPortal {...props}>{children}</DropdownMenuPortal>
   }
 
@@ -389,8 +341,9 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsiveDropdownMenuTriggerProps<Payload>) {
-  const overlayContext = useOptionalResponsiveOverlay()
-  const internalContext = use(ResponsiveDropdownMenuInternalContext)
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
+  const overlayActions = useOptionalResponsiveOverlayActions()
+  const parentDisabled = use(ResponsiveDropdownMenuDisabledContext)
   const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
   const {
     triggerId: effectiveId,
@@ -400,14 +353,11 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
     handle: handleProp,
     id: idProp,
     payload,
-    overlayContext,
+    overlayActions,
     userRef: ref,
-    registerInlineTrigger: internalContext?.hasHandle
-      ? internalContext.registerInlineTrigger
-      : undefined,
   })
 
-  if (overlayContext === null && handleProp === undefined) {
+  if (overlaySurface === null && handleProp === undefined) {
     throw new Error(
       "ResponsiveDropdownMenuTrigger must be used within ResponsiveDropdownMenu or provided with a handle.",
     )
@@ -416,21 +366,21 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   const { surface: activeSurface, edge: activeEdge } =
     resolveOverlayTriggerSurface({
       isDetached,
-      overlayContext,
+      overlaySurface,
       handleSnapshot: detachedSnapshot,
       isSurface: isResponsiveDropdownMenuSurface,
       fallbackSurface: "dropdown",
     })
 
   const effectiveDisabled = Boolean(
-    disabledProp || (!isDetached && internalContext?.disabled),
+    disabledProp || (!isDetached && parentDisabled),
   )
 
   if (activeSurface === "dropdown") {
     const menuHandle =
       handleProp !== undefined
         ? handleProp.getPrimitiveHandle("dropdown", () =>
-            MenuPrimitive.createHandle(),
+            MenuPrimitive.createHandle<Payload>(),
           )
         : undefined
 
@@ -502,9 +452,11 @@ export function ResponsiveDropdownMenuContent({
   children,
   ...props
 }: ResponsiveDropdownMenuContentProps) {
-  const { state, meta } = useResponsiveOverlay<ResponsiveDropdownMenuSurface>()
+  const surfaceState =
+    useResponsiveOverlaySurface<ResponsiveDropdownMenuSurface>()
+  const { meta } = useResponsiveOverlayActions()
 
-  if (state.surface === "dropdown") {
+  if (surfaceState.surface === "dropdown") {
     const dropdownAriaProps = {
       ...(ariaLabel !== undefined ? { "aria-label": ariaLabel } : {}),
       ...(ariaLabelledBy !== undefined

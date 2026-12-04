@@ -46,17 +46,15 @@ import {
   useAccessibleDialogNameWarning,
   useDetachedOverlayTrigger,
   useMergedRefs,
-  useOptionalResponsiveOverlay,
+  useOptionalResponsiveOverlayActions,
+  useOptionalResponsiveOverlaySurface,
   useOverlayPrimitiveHandleBridge,
   useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
+  useResponsiveOverlaySurface,
 } from "@/components/ui/responsive-overlay"
-import {
-  resolveSurfaceEdge,
-  type Breakpoint,
-  type ResponsiveInput,
-} from "@/lib/responsive-engine"
+import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
   type ResponsiveOverlayHandle,
@@ -156,12 +154,6 @@ interface AlertDialogFocusContextValue {
 
 const AlertDialogFocusContext =
   createContext<AlertDialogFocusContextValue | null>(null)
-
-const DRAWER_INNER_CLASS =
-  "gap-4 [&>*:not([data-slot=drawer-header]):not([data-slot=drawer-footer])]:px-4 [&>*:first-child:not([data-slot=drawer-header]):not([data-slot=drawer-footer])]:pt-4 [&:not(:has([data-slot=drawer-footer]))]:pb-4 data-[edge=bottom]:[&:not(:has([data-slot=drawer-footer]))]:pb-[calc(1rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
-
-const SHEET_INNER_CLASS =
-  "gap-4 [&>*:not([data-slot=sheet-header]):not([data-slot=sheet-footer])]:px-4 [&>*:first-child:not([data-slot=sheet-header]):not([data-slot=sheet-footer])]:pt-4 [&:not(:has([data-slot=sheet-footer]))]:pb-4 data-[edge=bottom]:[&:not(:has([data-slot=sheet-footer]))]:pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
 
 function isResponsiveAlertDialogSurface(
   value: string | null | undefined,
@@ -309,7 +301,8 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsiveAlertDialogTriggerProps<Payload>) {
-  const overlayContext = useOptionalResponsiveOverlay()
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
+  const overlayActions = useOptionalResponsiveOverlayActions()
   const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
   const {
     triggerId: resolvedId,
@@ -319,11 +312,11 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
     handle,
     id,
     payload,
-    overlayContext,
+    overlayActions,
     userRef: ref,
   })
 
-  if (overlayContext === null && handle === undefined) {
+  if (overlaySurface === null && handle === undefined) {
     throw new Error(
       "ResponsiveAlertDialogTrigger must be used within a ResponsiveAlertDialog or provided a handle prop.",
     )
@@ -331,7 +324,7 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
 
   const { surface, edge } = resolveOverlayTriggerSurface({
     isDetached,
-    overlayContext,
+    overlaySurface,
     handleSnapshot,
     isSurface: isResponsiveAlertDialogSurface,
     fallbackSurface: "alert-dialog",
@@ -427,12 +420,12 @@ function ResponsiveAlertDialogContent({
   const resolvedInitialFocus = initialFocus ?? defaultInitialFocus
 
   useAccessibleDialogNameWarning({
-    open: state.open && state.surface === "alert-dialog",
+    open: state.open && state.resolved.surface === "alert-dialog",
     popupRef,
     componentName: "ResponsiveAlertDialog",
   })
 
-  if (state.surface === "alert-dialog") {
+  if (state.resolved.surface === "alert-dialog") {
     return (
       <AlertDialogContent
         ref={mergedPopupRef}
@@ -450,14 +443,13 @@ function ResponsiveAlertDialogContent({
     )
   }
 
-  if (state.surface === "drawer") {
-    const edge = state.edge ?? "bottom"
+  if (state.resolved.surface === "drawer") {
     return (
       <ResponsiveDrawerContentShell
         ref={mergedPopupRef}
-        edge={edge}
+        edge={state.resolved.edge}
         innerDataSlot="responsive-alert-dialog-inner"
-        innerClassName={DRAWER_INNER_CLASS}
+        padUnstructured
         initialFocus={resolvedInitialFocus}
         finalFocus={finalFocus}
         componentName="ResponsiveAlertDialog"
@@ -475,15 +467,14 @@ function ResponsiveAlertDialogContent({
     )
   }
 
-  const edge = state.edge ?? "right"
   return (
     <ResponsiveSheetContentShell
       ref={mergedPopupRef}
-      edge={edge}
+      edge={state.resolved.edge}
       modal={true}
       showCloseButton={false}
       innerDataSlot="responsive-alert-dialog-inner"
-      innerClassName={SHEET_INNER_CLASS}
+      padUnstructured
       data-size={size}
       initialFocus={resolvedInitialFocus}
       finalFocus={finalFocus}
@@ -500,15 +491,16 @@ function ResponsiveAlertDialogContent({
 }
 
 function ResponsiveAlertDialogHeader(props: ResponsiveAlertDialogHeaderProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
 
-  if (state.surface === "alert-dialog") {
+  if (resolved.surface === "alert-dialog") {
     return <AlertDialogHeader data-surface="alert-dialog" {...props} />
   }
   return (
     <ResponsiveAdaptedOverlayHeader
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -518,9 +510,10 @@ function ResponsiveAlertDialogFooter({
   className,
   ...props
 }: ResponsiveAlertDialogFooterProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
 
-  if (state.surface === "alert-dialog") {
+  if (resolved.surface === "alert-dialog") {
     return (
       <AlertDialogFooter
         data-surface="alert-dialog"
@@ -531,8 +524,8 @@ function ResponsiveAlertDialogFooter({
   }
   return (
     <ResponsiveAdaptedOverlayFooter
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       className={cn("flex-col-reverse", className)}
       {...props}
     />
@@ -543,18 +536,16 @@ function ResponsiveAlertDialogMedia({
   className,
   ...props
 }: ResponsiveAlertDialogMediaProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
-  const edge =
-    state.surface === "alert-dialog"
-      ? undefined
-      : resolveSurfaceEdge(state.surface, state.edge)
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
+  const edge = resolved.surface === "alert-dialog" ? undefined : resolved.edge
 
   return (
     <AlertDialogMedia
-      data-surface={state.surface}
+      data-surface={resolved.surface}
       data-edge={edge}
       className={cn(
-        state.surface === "drawer" &&
+        resolved.surface === "drawer" &&
           "group-data-[swipe-axis=y]/drawer-popup:mx-auto",
         className,
       )}
@@ -564,15 +555,16 @@ function ResponsiveAlertDialogMedia({
 }
 
 function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
 
-  if (state.surface === "alert-dialog") {
+  if (resolved.surface === "alert-dialog") {
     return <AlertDialogTitle data-surface="alert-dialog" {...props} />
   }
   return (
     <ResponsiveAdaptedOverlayTitle
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -581,15 +573,16 @@ function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
 function ResponsiveAlertDialogDescription(
   props: ResponsiveAlertDialogDescriptionProps,
 ) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
 
-  if (state.surface === "alert-dialog") {
+  if (resolved.surface === "alert-dialog") {
     return <AlertDialogDescription data-surface="alert-dialog" {...props} />
   }
   return (
     <ResponsiveAdaptedOverlayDescription
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -599,7 +592,8 @@ function ResponsiveAlertDialogAction({
   ref,
   ...props
 }: ResponsiveAlertDialogActionProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
   const focusContext = use(AlertDialogFocusContext)
   const nodeRef = useRef<HTMLElement | null>(null)
 
@@ -612,15 +606,12 @@ function ResponsiveAlertDialogAction({
   )
 
   const mergedRef = useMergedRefs(attachActionRef, ref)
-  const edge =
-    state.surface === "alert-dialog"
-      ? undefined
-      : resolveSurfaceEdge(state.surface, state.edge)
+  const edge = resolved.surface === "alert-dialog" ? undefined : resolved.edge
 
   return (
     <AlertDialogAction
       ref={mergedRef}
-      data-surface={state.surface}
+      data-surface={resolved.surface}
       data-edge={edge}
       {...props}
     />
@@ -634,7 +625,8 @@ function ResponsiveAlertDialogCancel({
   ref,
   ...props
 }: ResponsiveAlertDialogCancelProps) {
-  const { state } = useResponsiveOverlay<ResponsiveAlertDialogSurface>()
+  const { resolved } =
+    useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
   const focusContext = use(AlertDialogFocusContext)
   const nodeRef = useRef<HTMLElement | null>(null)
 
@@ -648,7 +640,7 @@ function ResponsiveAlertDialogCancel({
 
   const mergedRef = useMergedRefs(attachCancelRef, ref)
 
-  if (state.surface === "alert-dialog") {
+  if (resolved.surface === "alert-dialog") {
     return (
       <AlertDialogCancel
         ref={mergedRef}
@@ -663,8 +655,8 @@ function ResponsiveAlertDialogCancel({
 
   return (
     <ResponsiveAdaptedOverlayClose
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       ref={mergedRef}
       render={<Button variant={variant} size={size} />}
       className={className}

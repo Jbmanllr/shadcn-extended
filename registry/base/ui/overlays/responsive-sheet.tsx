@@ -27,19 +27,19 @@ import {
   ResponsiveSheetContentShell,
   resolveOverlayTriggerSurface,
   useDetachedOverlayTrigger,
-  useOptionalResponsiveOverlay,
+  useOptionalResponsiveOverlayActions,
+  useOptionalResponsiveOverlaySurface,
   useOverlayPrimitiveHandleBridge,
   useOverlaySurfaceHandles,
-  useResponsiveOverlay,
   useResponsiveOverlayController,
+  useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import {
-  resolveSurfaceEdge,
-  type Breakpoint,
-  type ResponsiveInput,
-  type ResponsiveModalProp,
+import type {
+  Breakpoint,
+  ResponsiveInput,
+  ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleSnapshot,
@@ -214,7 +214,8 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
   ref,
   ...props
 }: ResponsiveSheetTriggerProps<Payload>) {
-  const overlayContext = useOptionalResponsiveOverlay()
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
+  const overlayActions = useOptionalResponsiveOverlayActions()
   const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
   const {
     triggerId: resolvedId,
@@ -224,11 +225,11 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
     handle,
     id,
     payload,
-    overlayContext,
+    overlayActions,
     userRef: ref,
   })
 
-  if (overlayContext === null && handle === undefined) {
+  if (overlaySurface === null && handle === undefined) {
     throw new Error(
       "ResponsiveSheetTrigger must be used within a ResponsiveSheet or provided a `handle`.",
     )
@@ -237,7 +238,7 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
   const { surface: activeSurface, edge: activeEdge } =
     resolveOverlayTriggerSurface({
       isDetached,
-      overlayContext,
+      overlaySurface,
       handleSnapshot,
       isSurface: isResponsiveSheetSurface,
       fallbackSurface: "sheet",
@@ -264,16 +265,16 @@ export function ResponsiveSheetContent({
   children,
   ...props
 }: ResponsiveSheetContentProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved, modal } =
+    useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
-  if (state.surface === "drawer") {
-    const edge = resolveSurfaceEdge("drawer", state.edge)
+  if (resolved.surface === "drawer") {
     const showDrawerCloseButton = showCloseButton === true
 
     return (
       <ResponsiveDrawerContentShell
         ref={ref}
-        edge={edge}
+        edge={resolved.edge}
         innerDataSlot="responsive-sheet-inner"
         innerClassName="gap-4"
         componentName="ResponsiveSheet"
@@ -293,14 +294,13 @@ export function ResponsiveSheetContent({
     )
   }
 
-  const edge = resolveSurfaceEdge("sheet", state.edge)
   const showSheetCloseButton = showCloseButton ?? true
 
   return (
     <ResponsiveSheetContentShell
       ref={ref}
-      edge={edge}
-      modal={state.modal}
+      edge={resolved.edge}
+      modal={modal}
       showCloseButton={showSheetCloseButton}
       closeIcon={closeIcon}
       innerDataSlot="responsive-sheet-inner"
@@ -318,14 +318,14 @@ export function ResponsiveSheetHeader({
   className,
   ...props
 }: ResponsiveSheetHeaderProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveAdaptedOverlayHeader
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       className={
-        state.surface === "sheet" ? cn("shrink-0", className) : className
+        resolved.surface === "sheet" ? cn("shrink-0", className) : className
       }
       {...props}
     />
@@ -333,12 +333,12 @@ export function ResponsiveSheetHeader({
 }
 
 export function ResponsiveSheetTitle(props: ResponsiveSheetTitleProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveAdaptedOverlayTitle
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -347,12 +347,12 @@ export function ResponsiveSheetTitle(props: ResponsiveSheetTitleProps) {
 export function ResponsiveSheetDescription(
   props: ResponsiveSheetDescriptionProps,
 ) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveAdaptedOverlayDescription
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -362,14 +362,13 @@ export function ResponsiveSheetBody({
   className,
   ...props
 }: ResponsiveSheetBodyProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
-  const edge = resolveSurfaceEdge(state.surface, state.edge)
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-sheet-body"
-      data-surface={state.surface}
-      data-edge={edge}
+      data-surface={resolved.surface}
+      data-edge={resolved.edge}
       className={cn("-my-1 px-4 py-1", className)}
       {...props}
     />
@@ -380,14 +379,14 @@ export function ResponsiveSheetFooter({
   className,
   ...props
 }: ResponsiveSheetFooterProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveAdaptedOverlayFooter
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       className={
-        state.surface === "sheet" ? cn("shrink-0", className) : className
+        resolved.surface === "sheet" ? cn("shrink-0", className) : className
       }
       {...props}
     />
@@ -395,12 +394,12 @@ export function ResponsiveSheetFooter({
 }
 
 export function ResponsiveSheetClose(props: ResponsiveSheetCloseProps) {
-  const { state } = useResponsiveOverlay<ResponsiveSheetSurface>()
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveSheetSurface>()
 
   return (
     <ResponsiveAdaptedOverlayClose
-      surface={state.surface}
-      edge={state.edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )

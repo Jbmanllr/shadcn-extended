@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { cdp, page, userEvent } from "vitest/browser"
@@ -1719,5 +1720,172 @@ describe("responsive-action-sheet in Chromium", () => {
 
       await view.unmount()
     }
+  })
+
+  it("ignores nested portal and editable-target keystrokes on ActionSheetItem and ActionSheetSubTrigger (F-06), and supports ButtonPrimitive state on ActionSheetFallbackClose and nativeButton={false} on ActionSheetSubTrigger (F-05)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    const onItemClick = vi.fn()
+    const onSubOpenChange = vi.fn()
+    const portalHost = document.createElement("div")
+    document.body.appendChild(portalHost)
+
+    // 1. Portal bubbling + editable input + SVG inside contenteditable on Sheet rows
+    const guardView = await render(
+      <ResponsiveMenuProvider surface="sheet" edge="right" open>
+        <ActionSheetList aria-label="Guard list">
+          <ActionSheetItem
+            render={<div />}
+            closeOnClick={false}
+            onClick={onItemClick}
+          >
+            <span>Row with input</span>
+            <input type="text" aria-label="Row input" />
+            <div contentEditable suppressContentEditableWarning>
+              <svg data-testid="ce-svg" tabIndex={0}>
+                <rect width="10" height="10" />
+              </svg>
+            </div>
+            {createPortal(
+              <button type="button" data-testid="portal-row-btn">
+                Portal child
+              </button>,
+              portalHost,
+            )}
+          </ActionSheetItem>
+
+          <ActionSheetSub id="guard-sub" onOpenChange={onSubOpenChange}>
+            <ActionSheetSubTrigger render={<div />} nativeButton={false}>
+              <span>Sub with input</span>
+              <input type="text" aria-label="Sub input" />
+              {createPortal(
+                <button type="button" data-testid="portal-sub-btn">
+                  Portal sub child
+                </button>,
+                portalHost,
+              )}
+            </ActionSheetSubTrigger>
+            <ActionSheetSubContent>
+              <ActionSheetItem>Inside sub</ActionSheetItem>
+            </ActionSheetSubContent>
+          </ActionSheetSub>
+        </ActionSheetList>
+      </ResponsiveMenuProvider>,
+    )
+
+    // Sheet SubTrigger must not leak nativeButton onto DOM
+    const subTriggerEl = document.querySelector<HTMLElement>(
+      '[data-slot="action-sheet-sub-trigger"]',
+    )
+    expect(subTriggerEl?.hasAttribute("nativebutton")).toBe(false)
+
+    // Typing Enter/Space inside nested <input> must NOT fire ActionSheetItem.click()
+    const rowInput = page.getByRole("textbox", { name: "Row input" })
+    await rowInput.click()
+    onItemClick.mockClear()
+    await userEvent.keyboard("{Enter} ")
+    expect(onItemClick).not.toHaveBeenCalled()
+
+    // Pressing Enter/Space on an SVG descendant inside contentEditable must NOT fire ActionSheetItem.click()
+    const ceSvg = document.querySelector<SVGSVGElement>(
+      '[data-testid="ce-svg"]',
+    )!
+    ceSvg.focus()
+    onItemClick.mockClear()
+    await userEvent.keyboard("{Enter} ")
+    expect(onItemClick).not.toHaveBeenCalled()
+
+    // Pressing Enter/Space on a portaled button must NOT bubble to ActionSheetItem.click()
+    const portalRowBtn = page.getByTestId("portal-row-btn")
+    portalRowBtn.element().focus()
+    onItemClick.mockClear()
+    await userEvent.keyboard("{Enter} ")
+    expect(onItemClick).not.toHaveBeenCalled()
+
+    // Pressing ArrowRight/Enter inside SubTrigger's nested <input> or portal must NOT open submenu
+    const subInput = page.getByRole("textbox", { name: "Sub input" })
+    await subInput.click()
+    onSubOpenChange.mockClear()
+    await userEvent.keyboard("{ArrowRight}{Enter} ")
+    expect(onSubOpenChange).not.toHaveBeenCalled()
+
+    const portalSubBtn = page.getByTestId("portal-sub-btn")
+    portalSubBtn.element().focus()
+    onSubOpenChange.mockClear()
+    await userEvent.keyboard("{ArrowRight}{Enter} ")
+    expect(onSubOpenChange).not.toHaveBeenCalled()
+
+    await guardView.unmount()
+    portalHost.remove()
+
+    // 2. ActionSheetFallbackClose on native surface passes { disabled } state via ButtonPrimitive
+    const onCloseAll = vi.fn()
+    const closeView = await render(
+      <ResponsiveMenuProvider surface="dropdown" open closeAll={onCloseAll}>
+        <ActionSheetClose
+          disabled
+          nativeButton={false}
+          render={(props, state) => (
+            <span
+              {...props}
+              data-testid="fallback-close-disabled"
+              data-state-disabled={String(state.disabled)}
+            >
+              Disabled Close
+            </span>
+          )}
+        />
+        <ActionSheetClose
+          nativeButton={false}
+          render={(props, state) => (
+            <span
+              {...props}
+              data-testid="fallback-close-enabled"
+              data-state-disabled={String(state.disabled)}
+            >
+              Enabled Close
+            </span>
+          )}
+        />
+      </ResponsiveMenuProvider>,
+    )
+
+    await expect
+      .element(page.getByTestId("fallback-close-disabled"))
+      .toHaveAttribute("data-state-disabled", "true")
+    await expect
+      .element(page.getByTestId("fallback-close-enabled"))
+      .toHaveAttribute("data-state-disabled", "false")
+    await page.getByTestId("fallback-close-enabled").click()
+    expect(onCloseAll).toHaveBeenCalledTimes(1)
+    await closeView.unmount()
+
+    // 3. ActionSheetSubTrigger on Drawer forwards nativeButton={false} without Base UI warnings
+    warnSpy.mockClear()
+    errorSpy.mockClear()
+    const drawerSubView = await render(
+      <ResponsiveMenuProvider surface="drawer" edge="bottom" open>
+        <Drawer open>
+          <ActionSheetSurfaceContent>
+            <ActionSheetSub id="drawer-non-native-sub">
+              <ActionSheetSubTrigger render={<div />} nativeButton={false}>
+                Non-native Drawer Sub
+              </ActionSheetSubTrigger>
+              <ActionSheetSubContent>
+                <ActionSheetItem>Inner Drawer Item</ActionSheetItem>
+              </ActionSheetSubContent>
+            </ActionSheetSub>
+          </ActionSheetSurfaceContent>
+        </Drawer>
+      </ResponsiveMenuProvider>,
+    )
+
+    await expect
+      .element(page.getByRole("menuitem", { name: "Non-native Drawer Sub" }))
+      .toBeVisible()
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+    await drawerSubView.unmount()
   })
 })

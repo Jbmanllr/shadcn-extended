@@ -16,10 +16,17 @@ import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlay,
+  useOptionalResponsiveOverlayActions,
+  useOptionalResponsiveOverlaySurface,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
-import { resolveSurfaceEdge, type EdgeDirection } from "@/lib/responsive-engine"
+import { useResponsiveConfig } from "@/lib/responsive-config-context"
+import {
+  resolveSurfaceEdge,
+  type EdgeDirection,
+  type ResponsiveConfig,
+} from "@/lib/responsive-engine"
 
 function noop(): void {}
 
@@ -37,16 +44,35 @@ export const MENU_ITEM_SELECTOR =
   '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
 
 export function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
+  if (!(target instanceof Node)) {
     return false
   }
-  const tagName = target.tagName
-  return (
-    tagName === "INPUT" ||
-    tagName === "TEXTAREA" ||
-    tagName === "SELECT" ||
-    target.isContentEditable
-  )
+  const startElement = target instanceof Element ? target : target.parentElement
+  if (startElement === null) {
+    return false
+  }
+  const tagName = startElement.tagName.toUpperCase()
+  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+    return true
+  }
+  let current: Element | null = startElement
+  while (current !== null) {
+    if (current instanceof HTMLElement && current.isContentEditable) {
+      return true
+    }
+    const attr = current.getAttribute("contenteditable")?.toLowerCase()
+    if (attr === "false") {
+      return false
+    }
+    if (attr === "" || attr === "true" || attr === "plaintext-only") {
+      return true
+    }
+    if (current instanceof HTMLElement && current.isContentEditable === false) {
+      return false
+    }
+    current = current.parentElement
+  }
+  return false
 }
 
 export function isRtlElement(element: HTMLElement): boolean {
@@ -84,6 +110,14 @@ export function handleActionSheetRowKeyDown(
   event: KeyboardEvent<HTMLElement>,
   disabled: boolean,
 ): void {
+  if (
+    !(event.target instanceof Node) ||
+    !event.currentTarget.contains(event.target) ||
+    isEditableElement(event.target)
+  ) {
+    return
+  }
+
   if (disabled) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault()
@@ -109,7 +143,13 @@ export function handleActionSheetRowKeyDown(
 }
 
 export function resolveMenuSurfaceAttrs(
-  menuContext: ResponsiveMenuContextValue | null,
+  menuContext: {
+    readonly state: {
+      readonly surface: string
+      readonly edge: EdgeDirection | undefined
+    }
+  } | null,
+  defaultEdge?: ResponsiveConfig["defaultEdge"],
 ): {
   readonly "data-surface"?: string | undefined
   readonly "data-edge"?: EdgeDirection | undefined
@@ -120,12 +160,27 @@ export function resolveMenuSurfaceAttrs(
   const { surface, edge } = menuContext.state
   const resolvedEdge =
     surface === "drawer" || surface === "sheet"
-      ? resolveSurfaceEdge(surface, edge)
+      ? resolveSurfaceEdge(surface, edge, defaultEdge)
       : edge
   return {
     "data-surface": surface,
     ...(resolvedEdge !== undefined ? { "data-edge": resolvedEdge } : {}),
   }
+}
+
+export function useMenuSurfaceAttrs(
+  menuContext: {
+    readonly state: {
+      readonly surface: string
+      readonly edge: EdgeDirection | undefined
+    }
+  } | null,
+): {
+  readonly "data-surface"?: string | undefined
+  readonly "data-edge"?: EdgeDirection | undefined
+} {
+  const { defaultEdge } = useResponsiveConfig()
+  return resolveMenuSurfaceAttrs(menuContext, defaultEdge)
 }
 
 export interface ActionSheetEscapeDismissTarget<
@@ -353,12 +408,17 @@ export function useNestedDrawerFinalFocus({
 const ActionSheetDrilldownBridgeContext =
   createContext<ActionSheetDrilldownController | null>(null)
 
-export interface ResponsiveMenuState<S extends string = string> {
+export interface ResponsiveMenuStableState<S extends string = string> {
   readonly surface: S
   readonly edge: EdgeDirection | undefined
-  readonly open: boolean
   readonly isSubmenu: boolean
   readonly loopFocus: boolean
+}
+
+export interface ResponsiveMenuState<
+  S extends string = string,
+> extends ResponsiveMenuStableState<S> {
+  readonly open: boolean
 }
 
 export interface ResponsiveMenuActions {
@@ -366,10 +426,18 @@ export interface ResponsiveMenuActions {
   readonly closeCurrent: () => void
 }
 
+export interface ResponsiveMenuStableContextValue<S extends string = string> {
+  readonly state: ResponsiveMenuStableState<S>
+  readonly actions: ResponsiveMenuActions
+}
+
 export interface ResponsiveMenuContextValue<S extends string = string> {
   readonly state: ResponsiveMenuState<S>
   readonly actions: ResponsiveMenuActions
 }
+
+const ResponsiveMenuStableContext =
+  createContext<ResponsiveMenuStableContextValue | null>(null)
 
 const ResponsiveMenuContext = createContext<ResponsiveMenuContextValue | null>(
   null,
@@ -391,6 +459,14 @@ export function useOptionalResponsiveMenu<
   S extends string = string,
 >(): ResponsiveMenuContextValue<S> | null {
   return use(ResponsiveMenuContext) as ResponsiveMenuContextValue<S> | null
+}
+
+export function useOptionalResponsiveMenuStable<
+  S extends string = string,
+>(): ResponsiveMenuStableContextValue<S> | null {
+  return use(
+    ResponsiveMenuStableContext,
+  ) as ResponsiveMenuStableContextValue<S> | null
 }
 
 export interface ResponsiveMenuProviderProps<S extends string = string> {
@@ -416,68 +492,91 @@ export function ResponsiveMenuProvider<S extends string = string>({
   drilldownController: drilldownControllerProp,
   children,
 }: ResponsiveMenuProviderProps<S>) {
+  const { defaultEdge } = useResponsiveConfig()
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
+  const overlayActions = useOptionalResponsiveOverlayActions()
   const overlayContext = useOptionalResponsiveOverlay()
+  const parentMenuStable = useOptionalResponsiveMenuStable()
   const parentMenuContext = useOptionalResponsiveMenu()
   const parentBridge = use(ActionSheetDrilldownBridgeContext)
 
   const resolvedSurface: string =
     surfaceProp ??
-    parentMenuContext?.state.surface ??
-    overlayContext?.state.surface ??
+    parentMenuStable?.state.surface ??
+    overlaySurface?.surface ??
     "drawer"
-  const resolvedEdge =
+  const rawEdge =
     edgeProp !== undefined
       ? edgeProp
-      : (parentMenuContext?.state.edge ?? overlayContext?.state.edge)
+      : (parentMenuStable?.state.edge ?? overlaySurface?.edge)
+  const resolvedEdge =
+    resolvedSurface === "drawer" || resolvedSurface === "sheet"
+      ? resolveSurfaceEdge(resolvedSurface, rawEdge, defaultEdge)
+      : rawEdge
   const resolvedOpen =
     openProp ??
     parentMenuContext?.state.open ??
     overlayContext?.state.open ??
     false
   const resolvedIsSubmenu =
-    isSubmenuProp ?? parentMenuContext?.state.isSubmenu ?? false
+    isSubmenuProp ?? parentMenuStable?.state.isSubmenu ?? false
   const resolvedLoopFocus =
-    loopFocusProp ?? parentMenuContext?.state.loopFocus ?? true
+    loopFocusProp ?? parentMenuStable?.state.loopFocus ?? true
 
   const resolvedCloseAll =
     closeAllProp ??
-    parentMenuContext?.actions.closeAll ??
-    overlayContext?.actions.close ??
+    parentMenuStable?.actions.closeAll ??
+    overlayActions?.actions.close ??
     noop
   const resolvedCloseCurrent =
     closeCurrentProp ??
-    parentMenuContext?.actions.closeCurrent ??
+    parentMenuStable?.actions.closeCurrent ??
     resolvedCloseAll
 
-  const value = useMemo<ResponsiveMenuContextValue>(
+  const actionsValue = useMemo<ResponsiveMenuActions>(
+    () => ({
+      closeAll: resolvedCloseAll,
+      closeCurrent: resolvedCloseCurrent,
+    }),
+    [resolvedCloseAll, resolvedCloseCurrent],
+  )
+
+  const stableValue = useMemo<ResponsiveMenuStableContextValue>(
     () => ({
       state: {
         surface: resolvedSurface,
         edge: resolvedEdge,
-        open: resolvedOpen,
         isSubmenu: resolvedIsSubmenu,
         loopFocus: resolvedLoopFocus,
       },
-      actions: {
-        closeAll: resolvedCloseAll,
-        closeCurrent: resolvedCloseCurrent,
-      },
+      actions: actionsValue,
     }),
     [
-      resolvedCloseAll,
-      resolvedCloseCurrent,
+      actionsValue,
       resolvedEdge,
       resolvedIsSubmenu,
       resolvedLoopFocus,
-      resolvedOpen,
       resolvedSurface,
     ],
+  )
+
+  const value = useMemo<ResponsiveMenuContextValue>(
+    () => ({
+      state: {
+        ...stableValue.state,
+        open: resolvedOpen,
+      },
+      actions: actionsValue,
+    }),
+    [actionsValue, resolvedOpen, stableValue.state],
   )
 
   const bridgeController = drilldownControllerProp ?? parentBridge
 
   const content = (
-    <ResponsiveMenuContext value={value}>{children}</ResponsiveMenuContext>
+    <ResponsiveMenuStableContext value={stableValue}>
+      <ResponsiveMenuContext value={value}>{children}</ResponsiveMenuContext>
+    </ResponsiveMenuStableContext>
   )
 
   if (bridgeController !== null) {
@@ -539,16 +638,17 @@ export interface ActionSheetDrilldownContextValue {
   readonly meta: ActionSheetDrilldownMeta
 }
 
-const ActionSheetDrilldownContext =
+export const ActionSheetDrilldownContext =
   createContext<ActionSheetDrilldownContextValue | null>(null)
 
-interface ActionSheetDrilldownStableValue {
+export interface ActionSheetDrilldownStableValue {
   readonly actions: ActionSheetDrilldownActions
   readonly setBackButtonElement: (
     id: string,
     element: HTMLButtonElement | null,
   ) => void
   readonly setTriggerElement: (id: string, element: HTMLElement | null) => void
+  readonly flushPendingPopFocus: () => void
 }
 
 export const ActionSheetDrilldownStableContext =
@@ -656,6 +756,24 @@ export function ActionSheetDrilldownProvider({
     }
   }, [])
 
+  const flushPendingPopFocus = useCallback(() => {
+    const target = pendingPopFocusRef.current
+    if (target === null) {
+      return
+    }
+    if (!target.isConnected) {
+      pendingPopFocusRef.current = null
+      return
+    }
+    if (target.closest("[hidden]") !== null) {
+      return
+    }
+    pendingPopFocusRef.current = null
+    if (document.activeElement !== target) {
+      target.focus()
+    }
+  }, [])
+
   useIsomorphicLayoutEffect(() => {
     const prevPath = prevPathRef.current
     prevPathRef.current = effectivePath
@@ -663,15 +781,13 @@ export function ActionSheetDrilldownProvider({
     if (effectivePath.length < prevPath.length) {
       pendingPushFocusIdRef.current = null
       const poppedEntry = prevPath[prevPath.length - 1]
-      const target =
-        pendingPopFocusRef.current ??
-        (poppedEntry !== undefined
-          ? (triggerElementsRef.current.get(poppedEntry.id) ?? null)
-          : null)
-      pendingPopFocusRef.current = null
-      if (target !== null && target.isConnected) {
-        target.focus()
+      if (pendingPopFocusRef.current === null && poppedEntry !== undefined) {
+        const fallback = triggerElementsRef.current.get(poppedEntry.id) ?? null
+        if (fallback !== null && document.activeElement !== fallback) {
+          pendingPopFocusRef.current = fallback
+        }
       }
+      flushPendingPopFocus()
       return
     }
 
@@ -698,7 +814,7 @@ export function ActionSheetDrilldownProvider({
         backButton.focus()
       }
     }
-  }, [effectivePath, slotElement])
+  }, [effectivePath, flushPendingPopFocus, slotElement])
 
   const setTriggerElement = useCallback(
     (id: string, element: HTMLElement | null) => {
@@ -925,8 +1041,14 @@ export function ActionSheetDrilldownProvider({
       actions: actionsValue,
       setBackButtonElement,
       setTriggerElement,
+      flushPendingPopFocus,
     }),
-    [actionsValue, setBackButtonElement, setTriggerElement],
+    [
+      actionsValue,
+      flushPendingPopFocus,
+      setBackButtonElement,
+      setTriggerElement,
+    ],
   )
 
   const contextValue = useMemo<ActionSheetDrilldownContextValue>(

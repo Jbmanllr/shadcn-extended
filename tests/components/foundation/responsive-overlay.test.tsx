@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -38,7 +39,9 @@ import {
   mergeRefs,
   useAccessibleDialogNameWarning,
   useResponsiveOverlay,
+  useResponsiveOverlayActions,
   useResponsiveOverlayController,
+  useResponsiveOverlaySurface,
   type DrawerSnapPointsConfig,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
@@ -1346,6 +1349,200 @@ describe("responsive-overlay runtime in Playwright Chromium", () => {
     await userEvent.keyboard("{Escape}")
     await expect.element(inlineDialog).not.toBeInTheDocument()
     await expect.element(inlineBtn).toHaveFocus()
+    await view.unmount()
+  })
+
+  it("enforces cancelable veto ordering on handle.open/openWithPayload/close and controller actions even when the primitive adapter does not dispatch", async () => {
+    const handle = createResponsiveOverlayHandle<string>()
+    const cleanupA = handle.registerTrigger("t-a", { payload: "alpha" })
+    const cleanupB = handle.registerTrigger("t-b", { payload: "beta" })
+
+    const notifications: Array<{
+      readonly open: boolean
+      readonly payload: string | undefined
+      readonly activeTriggerId: string | null
+      readonly openedWithoutTrigger: boolean
+    }> = []
+    let vetoOpen = true
+    let vetoClose = true
+    let latestActions: {
+      readonly setOpen: (open: boolean) => boolean | void
+      readonly close: () => boolean | void
+    } | null = null
+
+    const noopAdapter = {
+      open: () => false,
+      openWithPayload: () => false,
+      close: () => false,
+    }
+
+    function UnhandledAdapterProbe() {
+      const controller = useResponsiveOverlayController({
+        responsive: "md",
+        nativeSurface: "dialog",
+        handle,
+        defaultModal: true,
+        primitiveHandleAdapter: noopAdapter,
+        onOpenChange(nextOpen, details) {
+          if (nextOpen && vetoOpen) {
+            details.cancel()
+          } else if (!nextOpen && vetoClose) {
+            details.cancel()
+          }
+        },
+      })
+      useEffect(() => {
+        latestActions = controller.contextValue.actions
+      }, [controller.contextValue.actions])
+      return <output data-testid="veto-open">{String(controller.open)}</output>
+    }
+
+    const view = await render(<UnhandledAdapterProbe />)
+    const unsub = handle.subscribe(() => {
+      const snap = handle.getSnapshot()
+      notifications.push({
+        open: snap.open,
+        payload: snap.payload,
+        activeTriggerId: snap.activeTriggerId,
+        openedWithoutTrigger: snap.openedWithoutTrigger,
+      })
+    })
+
+    // 1. Vetoed handle.open("t-a"), handle.openWithPayload("direct"), and actions.setOpen(true)
+    //    must emit ZERO notifications and leave snapshot untouched.
+    handle.open("t-a")
+    handle.openWithPayload("direct")
+    expect(latestActions!.setOpen(true)).toBe(false)
+    expect(notifications).toEqual([])
+    expect(handle.isOpen).toBe(false)
+    expect(handle.getSnapshot().payload).toBeUndefined()
+    expect(handle.getSnapshot().activeTriggerId).toBeNull()
+    expect(handle.getSnapshot().openedWithoutTrigger).toBe(false)
+
+    // 2. Allow open -> single atomic commit with t-a / alpha
+    vetoOpen = false
+    handle.open("t-a")
+    expect(handle.isOpen).toBe(true)
+    expect(handle.getSnapshot().activeTriggerId).toBe("t-a")
+    expect(handle.getSnapshot().payload).toBe("alpha")
+    expect(handle.getSnapshot().openedWithoutTrigger).toBe(false)
+    expect(notifications).toHaveLength(1)
+
+    // 3. While open on t-a, vetoed open("t-b") and openWithPayload("clobber") must NOT clobber payload/triggerId
+    vetoOpen = true
+    handle.open("t-b")
+    handle.openWithPayload("clobber")
+    expect(notifications).toHaveLength(1)
+    expect(handle.isOpen).toBe(true)
+    expect(handle.getSnapshot().activeTriggerId).toBe("t-a")
+    expect(handle.getSnapshot().payload).toBe("alpha")
+    expect(handle.getSnapshot().openedWithoutTrigger).toBe(false)
+
+    // 4. Vetoed handle.close() and actions.close() must keep handle.isOpen === true with zero notifications
+    handle.close()
+    expect(latestActions!.close()).toBe(false)
+    expect(notifications).toHaveLength(1)
+    expect(handle.isOpen).toBe(true)
+
+    // 5. Allow close -> closes cleanly in one commit
+    vetoClose = false
+    expect(latestActions!.close()).toBe(true)
+    expect(handle.isOpen).toBe(false)
+    expect(notifications).toHaveLength(2)
+
+    unsub()
+    cleanupA()
+    cleanupB()
+    await view.unmount()
+  })
+
+  it("keeps useResponsiveOverlaySurface and useResponsiveOverlayActions consumers stable when open state or payload toggles (F-07)", async () => {
+    const handle = createResponsiveOverlayHandle<string>()
+    const counts = {
+      surface: 0,
+      actions: 0,
+      full: 0,
+    }
+
+    const SurfaceOnly = memo(function SurfaceOnly() {
+      const surface = useResponsiveOverlaySurface<
+        "dialog" | "drawer" | "sheet"
+      >()
+      useEffect(() => {
+        counts.surface += 1
+      })
+      return <output data-testid="surface-only">{surface.surface}</output>
+    })
+
+    const ActionsOnly = memo(function ActionsOnly() {
+      const { actions } = useResponsiveOverlayActions()
+      useEffect(() => {
+        counts.actions += 1
+      })
+      return (
+        <button
+          type="button"
+          data-testid="actions-close"
+          onClick={() => actions.close()}
+        >
+          Close
+        </button>
+      )
+    })
+
+    const FullSubscriber = memo(function FullSubscriber() {
+      const { state } = useResponsiveOverlay<
+        "dialog" | "drawer" | "sheet",
+        string
+      >()
+      useEffect(() => {
+        counts.full += 1
+      })
+      return (
+        <output data-testid="full-open">
+          {String(state.open)}:{state.payload ?? "none"}
+        </output>
+      )
+    })
+
+    function SplitContextProbe() {
+      const controller = useResponsiveOverlayController({
+        responsive: "md",
+        nativeSurface: "dialog",
+        handle,
+        defaultModal: true,
+      })
+
+      return (
+        <ResponsiveOverlayProvider value={controller.contextValue}>
+          <SurfaceOnly />
+          <ActionsOnly />
+          <FullSubscriber />
+        </ResponsiveOverlayProvider>
+      )
+    }
+
+    const view = await render(<SplitContextProbe />)
+    const initialSurfaceRenders = counts.surface
+    const initialActionsRenders = counts.actions
+    const initialFullRenders = counts.full
+
+    handle.openWithPayload("first")
+    await expect
+      .element(page.getByTestId("full-open"))
+      .toHaveTextContent("true:first")
+    handle.openWithPayload("second")
+    await expect
+      .element(page.getByTestId("full-open"))
+      .toHaveTextContent("true:second")
+    await page.getByTestId("actions-close").click()
+    await expect
+      .element(page.getByTestId("full-open"))
+      .toHaveTextContent("false:second")
+
+    expect(counts.full).toBeGreaterThan(initialFullRenders)
+    expect(counts.surface).toBe(initialSurfaceRenders)
+    expect(counts.actions).toBe(initialActionsRenders)
     await view.unmount()
   })
 })

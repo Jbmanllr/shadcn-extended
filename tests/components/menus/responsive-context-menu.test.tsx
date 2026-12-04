@@ -1078,4 +1078,88 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
     expect(warnSpy).not.toHaveBeenCalled()
     await view.unmount()
   })
+
+  it("invokes cancelable onOpenChange before mutating sourceState on veto (F-04) and preserves custom render children without forcing size-11 on MobileTrigger (F-05)", async () => {
+    await emulateFineDesktop()
+    await page.viewport(1200, 800)
+
+    let renderCount = 0
+    let veto = true
+    const reasons: string[] = []
+
+    function ContextMenuChildProbe() {
+      renderCount += 1
+      return <span>Context target</span>
+    }
+
+    const view = await render(
+      <ResponsiveContextMenu
+        responsive={{ base: "drawer", lg: "context-menu" }}
+        onOpenChange={(nextOpen, details) => {
+          reasons.push(`${nextOpen}:${details.reason}`)
+          if (nextOpen && veto) {
+            details.cancel()
+          }
+        }}
+      >
+        <ResponsiveContextMenuTrigger data-testid="veto-ctx-trigger">
+          <ContextMenuChildProbe />
+          <ResponsiveContextMenuMobileTrigger
+            visibility="always"
+            data-testid="custom-render-mobile-trigger"
+            render={<Button variant="outline">Actions</Button>}
+          />
+        </ResponsiveContextMenuTrigger>
+        <ResponsiveContextMenuPortal>
+          <ResponsiveContextMenuContent>
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenuPortal>
+      </ResponsiveContextMenu>,
+    )
+
+    // F-05: Custom render with built-in text children must preserve "Actions",
+    // omit fallback MoreVerticalIcon, and NOT force fixed square size-11.
+    const customMobileBtn = page.getByRole("button", { name: "Actions" })
+    await expect.element(customMobileBtn).toBeVisible()
+    expect(customMobileBtn.element().textContent).toBe("Actions")
+    expect(customMobileBtn.element().querySelector("svg")).toBeNull()
+    expect(customMobileBtn.element().classList.contains("size-11")).toBe(false)
+    expect(customMobileBtn.element().classList.contains("min-h-11")).toBe(true)
+
+    // F-04: Vetoed MobileTrigger click and native right-click must cause ZERO re-renders
+    const rendersBeforeVeto = renderCount
+    await customMobileBtn.click()
+    await nextFrames(2)
+    expect(reasons).toEqual(["true:trigger-press"])
+    expect(renderCount).toBe(rendersBeforeVeto)
+    expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+
+    const triggerEl = page.getByTestId("veto-ctx-trigger").element()
+    await rightClickElement(triggerEl)
+    await nextFrames(2)
+    expect(reasons).toHaveLength(2)
+    expect(renderCount).toBe(rendersBeforeVeto)
+    expect(
+      document.querySelector('[data-slot="context-menu-content"]'),
+    ).toBeNull()
+
+    // Vetoed right-click on adapted Drawer surface must also cause ZERO re-renders
+    await page.viewport(390, 844)
+    await nextFrames(2)
+    const rendersOnDrawerBeforeVeto = renderCount
+    await rightClickElement(page.getByTestId("veto-ctx-trigger").element())
+    await nextFrames(2)
+    expect(renderCount).toBe(rendersOnDrawerBeforeVeto)
+    expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+
+    // Allowing open works cleanly afterwards
+    veto = false
+    await customMobileBtn.click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "Rename" }))
+      .toBeVisible()
+
+    await view.unmount()
+  })
 })

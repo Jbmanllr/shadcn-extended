@@ -10,6 +10,7 @@ import {
   useState,
   type ComponentProps,
   type CSSProperties,
+  type FocusEvent,
   type HTMLAttributes,
   type KeyboardEvent,
   type MouseEvent,
@@ -18,6 +19,7 @@ import {
   type Ref,
 } from "react"
 import { createPortal } from "react-dom"
+import { Button as ButtonPrimitive } from "@base-ui/react/button"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
@@ -42,6 +44,7 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useOptionalResponsiveOverlay,
+  useOptionalResponsiveOverlaySurface,
   useTitleRegistry,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
@@ -60,20 +63,26 @@ import {
   isRtlElement,
   getEnabledMenuItems,
   handleActionSheetRowKeyDown,
-  resolveMenuSurfaceAttrs,
+  useMenuSurfaceAttrs,
   useNestedDrawerFinalFocus,
   useOptionalResponsiveMenu,
+  useOptionalResponsiveMenuStable,
   ResponsiveMenuProvider,
+  ActionSheetDrilldownContext,
   ActionSheetDrilldownStableContext,
   useOptionalActionSheetDrilldown,
   ActionSheetDrilldownProvider,
+  type ActionSheetDrilldownContextValue,
+  type ActionSheetDrilldownStableValue,
 } from "@/components/ui/responsive-action-sheet-core"
 import {
   resolveActionSheetRowTabIndex,
   useActionSheetRovingTabIndex,
   ActionSheetList,
   ActionSheetGroupContext,
-  type ActionSheetListProps,
+  ActionSheetRovingContext,
+  type ActionSheetListPortalRuntime,
+  type ActionSheetRovingStore,
 } from "@/components/ui/responsive-action-sheet-items"
 
 const CHEVRON_RIGHT_ICON = (
@@ -93,11 +102,14 @@ export {
   type UseMenuAdaptedOpenChangeHandlersOptions,
   type UseNestedDrawerFinalFocusOptions,
   useNestedDrawerFinalFocus,
+  type ResponsiveMenuStableState,
+  type ResponsiveMenuStableContextValue,
   type ResponsiveMenuState,
   type ResponsiveMenuActions,
   type ResponsiveMenuContextValue,
   useResponsiveMenu,
   useOptionalResponsiveMenu,
+  useOptionalResponsiveMenuStable,
   type ResponsiveMenuProviderProps,
   ResponsiveMenuProvider,
   type ActionSheetDrilldownEntry,
@@ -338,7 +350,7 @@ export function ActionSheetSub({
   children,
 }: ActionSheetSubProps) {
   const { defaultEdge } = useResponsiveConfig()
-  const menuContext = useOptionalResponsiveMenu()
+  const menuContext = useOptionalResponsiveMenuStable()
   const drilldown = useOptionalActionSheetDrilldown()
   const drilldownStable = use(ActionSheetDrilldownStableContext)
   const generatedId = useId()
@@ -680,11 +692,18 @@ export interface ActionSheetSubTriggerProps extends Omit<
     | undefined
   readonly inset?: boolean | undefined
   readonly disabled?: boolean | undefined
+  readonly nativeButton?: boolean | undefined
 }
 
 interface ActionSheetSheetSubTriggerProps extends Omit<
   ActionSheetSubTriggerProps,
-  "disabled" | "inset" | "onClick" | "onKeyDown" | "ref" | "tabIndex"
+  | "disabled"
+  | "inset"
+  | "nativeButton"
+  | "onClick"
+  | "onKeyDown"
+  | "ref"
+  | "tabIndex"
 > {
   readonly open: boolean
   readonly disabled: boolean
@@ -774,6 +793,7 @@ export function ActionSheetSubTrigger({
   children,
   inset = false,
   disabled = false,
+  nativeButton,
   type,
   onClick,
   onKeyDown,
@@ -781,11 +801,11 @@ export function ActionSheetSubTrigger({
   ref,
   ...props
 }: ActionSheetSubTriggerProps) {
-  const menuContext = useOptionalResponsiveMenu()
+  const menuContext = useOptionalResponsiveMenuStable()
   const subState = useActionSheetSubState()
   const subActions = useActionSheetSubActions()
   const subMeta = useActionSheetSubMeta()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
   const isDisabled = disabled || subState.disabled
   const { itemId, tabIndex } = useActionSheetRovingTabIndex(
@@ -794,12 +814,15 @@ export function ActionSheetSubTrigger({
   )
 
   const { setTriggerElement, setCapturedTitle, openSub } = subActions
-  const mergedRef = useMergedRefs<HTMLButtonElement>(
-    ref,
-    setTriggerElement as Ref<HTMLButtonElement>,
-  )
+  const mergedRef = useMergedRefs<HTMLButtonElement>(ref, setTriggerElement)
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
     if (isDisabled) {
       event.preventDefault()
       event.stopPropagation()
@@ -816,7 +839,12 @@ export function ActionSheetSubTrigger({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     onKeyDown?.(event)
-    if (event.defaultPrevented) {
+    if (
+      event.defaultPrevented ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target) ||
+      isEditableElement(event.target)
+    ) {
       return
     }
 
@@ -840,6 +868,7 @@ export function ActionSheetSubTrigger({
       <DrawerTrigger
         ref={mergedRef}
         type={render === undefined ? (type ?? "button") : type}
+        nativeButton={nativeButton}
         role="menuitem"
         aria-haspopup="menu"
         aria-expanded={subState.open}
@@ -868,6 +897,7 @@ export function ActionSheetSubTrigger({
           DrawerPrimitive.Trigger.Props,
           | "ref"
           | "type"
+          | "nativeButton"
           | "role"
           | "disabled"
           | "className"
@@ -904,7 +934,7 @@ export function ActionSheetSubTrigger({
   )
 }
 
-export interface ActionSheetSubContentState {
+export type ActionSheetSubContentState = {
   readonly open: boolean
   readonly nested: boolean
 }
@@ -950,6 +980,13 @@ export function ActionSheetSubContent({
       closingAllRef.current = false
     }
   }, [subState.open])
+
+  const flushPendingPopFocus = drilldownStable?.flushPendingPopFocus
+  useIsomorphicLayoutEffect(() => {
+    if (subState.isActive) {
+      flushPendingPopFocus?.()
+    }
+  }, [flushPendingPopFocus, subState.isActive])
 
   const parentCloseAll = menuContext?.actions.closeAll
   const drilldownReset = drilldownStable?.actions.reset
@@ -1069,7 +1106,7 @@ export function ActionSheetSubContent({
   const resolvedLoopFocus =
     loopFocusProp ?? subMeta.loopFocus ?? menuContext?.state.loopFocus
 
-  const subContentState: Readonly<Record<string, unknown>> = {
+  const subContentState: ActionSheetSubContentState = {
     open: subState.open,
     nested: true,
   }
@@ -1101,12 +1138,12 @@ export function ActionSheetSubContent({
               backLabel={backLabel}
             />
             <ResponsiveOverlayBody dataSlot="action-sheet-sub-body">
-              <ActionSheetList
+              <ActionSheetList<ActionSheetSubContentState>
                 aria-labelledby={titleId}
                 loopFocus={resolvedLoopFocus}
-                render={render as ActionSheetListProps["render"]}
+                render={render}
                 renderState={subContentState}
-                style={style as ActionSheetListProps["style"]}
+                style={style}
                 className={cn("p-2", className)}
                 {...props}
               >
@@ -1153,12 +1190,12 @@ export function ActionSheetSubContent({
           backButtonRef={attachSheetBackButtonRef}
         />
         <ResponsiveOverlayBody dataSlot="action-sheet-sub-body">
-          <ActionSheetList
+          <ActionSheetList<ActionSheetSubContentState>
             aria-labelledby={titleId}
             loopFocus={resolvedLoopFocus}
-            render={render as ActionSheetListProps["render"]}
+            render={render}
             renderState={subContentState}
-            style={style as ActionSheetListProps["style"]}
+            style={style}
             className={cn("p-2", className)}
             {...props}
           >
@@ -1189,6 +1226,79 @@ export interface ActionSheetPopupState {
   readonly transitionStatus: DrawerPrimitive.Popup.State["transitionStatus"]
 }
 
+export interface ActionSheetPortalTarget {
+  readonly listElement: HTMLDivElement
+  readonly slots: ActionSheetSurfaceSlotsContextValue
+  readonly rovingStore: ActionSheetRovingStore
+  readonly drilldown: ActionSheetDrilldownContextValue | null
+  readonly drilldownStable: ActionSheetDrilldownStableValue | null
+  readonly handleListFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleListKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+}
+
+function ActionSheetPortalPublisher({
+  listRuntime,
+  slots,
+  onPortalTargetChange,
+}: {
+  readonly listRuntime: ActionSheetListPortalRuntime | null
+  readonly slots: ActionSheetSurfaceSlotsContextValue
+  readonly onPortalTargetChange: (
+    target: ActionSheetPortalTarget | null,
+  ) => void
+}) {
+  const drilldown = useOptionalActionSheetDrilldown()
+  const drilldownStable = use(ActionSheetDrilldownStableContext)
+  const onPortalTargetChangeRef = useRef(onPortalTargetChange)
+
+  useIsomorphicLayoutEffect(() => {
+    onPortalTargetChangeRef.current = onPortalTargetChange
+  }, [onPortalTargetChange])
+
+  useIsomorphicLayoutEffect(() => {
+    if (listRuntime === null) {
+      return
+    }
+    onPortalTargetChangeRef.current({
+      listElement: listRuntime.listElement,
+      slots,
+      rovingStore: listRuntime.rovingStore,
+      drilldown,
+      drilldownStable,
+      handleListFocus: listRuntime.handleFocus,
+      handleListKeyDown: listRuntime.handleKeyDown,
+    })
+  }, [drilldown, drilldownStable, listRuntime, slots])
+
+  useIsomorphicLayoutEffect(() => {
+    return () => {
+      onPortalTargetChangeRef.current(null)
+    }
+  }, [])
+
+  return null
+}
+
+export function ActionSheetPortalContextProvider({
+  target,
+  children,
+}: {
+  readonly target: ActionSheetPortalTarget
+  readonly children: ReactNode
+}) {
+  return (
+    <ActionSheetSurfaceSlotsContext value={target.slots}>
+      <ActionSheetRovingContext value={target.rovingStore}>
+        <ActionSheetDrilldownStableContext value={target.drilldownStable}>
+          <ActionSheetDrilldownContext value={target.drilldown}>
+            {children}
+          </ActionSheetDrilldownContext>
+        </ActionSheetDrilldownStableContext>
+      </ActionSheetRovingContext>
+    </ActionSheetSurfaceSlotsContext>
+  )
+}
+
 export interface ActionSheetSurfaceContentProps extends Omit<
   ComponentProps<"div">,
   "className" | "style" | "ref"
@@ -1207,6 +1317,8 @@ export interface ActionSheetSurfaceContentProps extends Omit<
   readonly bodyDataSlot?: string | undefined
   readonly initialFocus?: DrawerPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+  readonly onPortalTargetChange?:
+    ((target: ActionSheetPortalTarget | null) => void) | undefined
   readonly className?: string | undefined
   readonly style?:
     | CSSProperties
@@ -1235,6 +1347,7 @@ export function ActionSheetSurfaceContent({
   bodyDataSlot = "action-sheet-body",
   initialFocus,
   finalFocus,
+  onPortalTargetChange,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
   className,
@@ -1258,6 +1371,8 @@ export function ActionSheetSurfaceContent({
   const [leadingCount, setLeadingCount] = useState(0)
   const [leadingSlot, setLeadingSlot] = useState<HTMLDivElement | null>(null)
   const [trailingSlot, setTrailingSlot] = useState<HTMLDivElement | null>(null)
+  const [listRuntime, setListRuntime] =
+    useState<ActionSheetListPortalRuntime | null>(null)
 
   const registerLeading = useCallback(() => {
     setLeadingCount((count) => count + 1)
@@ -1336,6 +1451,9 @@ export function ActionSheetSurfaceContent({
     />
   )
 
+  const externalPortalHandler =
+    onPortalTargetChange !== undefined ? setListRuntime : undefined
+
   if (resolvedSurface === "drawer") {
     return (
       <ActionSheetSurfaceSlotsContext value={slotsContextValue}>
@@ -1358,12 +1476,20 @@ export function ActionSheetSurfaceContent({
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
               loopFocus={resolvedLoopFocus}
+              onExternalPortalReady={externalPortalHandler}
               {...listAriaProps}
               className="p-2"
             >
               {children}
             </ActionSheetList>
           </ResponsiveOverlayBody>
+          {onPortalTargetChange !== undefined ? (
+            <ActionSheetPortalPublisher
+              listRuntime={listRuntime}
+              slots={slotsContextValue}
+              onPortalTargetChange={onPortalTargetChange}
+            />
+          ) : null}
           {trailingSlotNode}
         </ResponsiveDrawerContentShell>
       </ActionSheetSurfaceSlotsContext>
@@ -1397,12 +1523,20 @@ export function ActionSheetSurfaceContent({
           <ResponsiveOverlayBody dataSlot={bodyDataSlot}>
             <ActionSheetList
               loopFocus={resolvedLoopFocus}
+              onExternalPortalReady={externalPortalHandler}
               {...listAriaProps}
               className={cn("p-2", needsSheetCloseClearance && "pt-12")}
             >
               {children}
             </ActionSheetList>
           </ResponsiveOverlayBody>
+          {onPortalTargetChange !== undefined ? (
+            <ActionSheetPortalPublisher
+              listRuntime={listRuntime}
+              slots={slotsContextValue}
+              onPortalTargetChange={onPortalTargetChange}
+            />
+          ) : null}
         </ActionSheetDrilldownProvider>
         {trailingSlotNode}
       </ResponsiveSheetContentShell>
@@ -1418,18 +1552,16 @@ function useResolvedActionSheetChromeSurface(
   readonly edge: EdgeDirection
 } {
   const { defaultEdge } = useResponsiveConfig()
-  const menuContext = useOptionalResponsiveMenu()
-  const overlayContext = useOptionalResponsiveOverlay()
+  const menuContext = useOptionalResponsiveMenuStable()
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
 
   const inheritedSurface =
-    menuContext !== null
-      ? menuContext.state.surface
-      : overlayContext?.state.surface
+    menuContext !== null ? menuContext.state.surface : overlaySurface?.surface
   const surface: "drawer" | "sheet" =
     surfaceProp ?? (inheritedSurface === "sheet" ? "sheet" : "drawer")
   const edge = resolveSurfaceEdge(
     surface,
-    edgeProp ?? menuContext?.state.edge ?? overlayContext?.state.edge,
+    edgeProp ?? menuContext?.state.edge ?? overlaySurface?.edge,
     defaultEdge,
   )
 
@@ -1639,17 +1771,13 @@ function ActionSheetFallbackClose({
   onKeyDown,
   render,
   type,
-  tabIndex,
   ref,
   ...props
 }: Omit<ActionSheetCloseProps, "edge"> & { readonly surface: string }) {
-  const menuContext = useOptionalResponsiveMenu()
-  const isNonNativeButton = nativeButton === false
+  const menuContext = useOptionalResponsiveMenuStable()
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (disabled) {
-      event.preventDefault()
-      event.stopPropagation()
       return
     }
     onClick?.(event)
@@ -1658,59 +1786,20 @@ function ActionSheetFallbackClose({
     }
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    onKeyDown?.(event)
-    if (
-      event.defaultPrevented ||
-      !isNonNativeButton ||
-      (event.key !== "Enter" && event.key !== " ")
-    ) {
-      return
-    }
-    event.preventDefault()
-    if (!disabled) {
-      event.currentTarget.click()
-    }
-  }
-
-  let buttonAccessibilityProps: Record<string, unknown>
-  if (isNonNativeButton) {
-    buttonAccessibilityProps = {
-      role: "button" as const,
-      tabIndex: disabled ? -1 : (tabIndex ?? 0),
-      "aria-disabled": disabled ? ("true" as const) : undefined,
-      "data-disabled": disabled ? "" : undefined,
-    }
-  } else if (render === undefined) {
-    buttonAccessibilityProps = {
-      type: type ?? ("button" as const),
-      disabled,
-      ...(tabIndex !== undefined ? { tabIndex } : {}),
-    }
-  } else {
-    buttonAccessibilityProps = {
-      ...(type !== undefined ? { type } : {}),
-      ...(disabled !== undefined ? { disabled } : {}),
-      ...(tabIndex !== undefined ? { tabIndex } : {}),
-    }
-  }
-
-  return useRender({
-    defaultTagName: "button",
-    render: render as useRender.ComponentProps<"button">["render"],
-    ref,
-    props: {
-      "data-slot": "action-sheet-close",
-      "data-surface": surface,
-      ...buttonAccessibilityProps,
-      ...(props as Omit<
-        ComponentProps<"button">,
-        "type" | "disabled" | "onClick" | "onKeyDown" | "tabIndex" | "ref"
-      >),
-      onClick: handleClick,
-      onKeyDown: handleKeyDown,
-    },
-  })
+  return (
+    <ButtonPrimitive
+      data-slot="action-sheet-close"
+      data-surface={surface}
+      ref={ref}
+      nativeButton={nativeButton}
+      disabled={disabled}
+      render={render}
+      type={render === undefined ? (type ?? "button") : type}
+      onClick={handleClick}
+      onKeyDown={onKeyDown}
+      {...props}
+    />
+  )
 }
 
 /**
@@ -1718,9 +1807,9 @@ function ActionSheetFallbackClose({
  * - `"drawer"`: delegates to unmodified host `DrawerClose`.
  * - `"sheet"`: delegates to unmodified host `SheetClose`.
  * - Any other Native Surface (e.g. `"dropdown"`, `"context-menu"`, `"menubar"`):
- *   renders via `useRender`, supports `nativeButton={false}` (`role="button"`,
- *   `tabIndex`, `aria-disabled`, `Enter`/`Space` activation), and calls
- *   `ResponsiveMenuContext.actions.closeAll()`.
+ *   delegates to Base UI `ButtonPrimitive` (ADR-0002 Exception #5) for
+ *   `nativeButton={false}`, `{ disabled }` state parity, keyboard activation,
+ *   and calls `ResponsiveMenuContext.actions.closeAll()`.
  */
 export function ActionSheetClose({
   surface: surfaceProp,
@@ -1734,8 +1823,8 @@ export function ActionSheetClose({
   ...props
 }: ActionSheetCloseProps) {
   const { defaultEdge } = useResponsiveConfig()
-  const menuContext = useOptionalResponsiveMenu()
-  const overlayContext = useOptionalResponsiveOverlay()
+  const menuContext = useOptionalResponsiveMenuStable()
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
   const slots = use(ActionSheetSurfaceSlotsContext)
   const insideHeader = use(ActionSheetInsideHeaderContext)
   const insideFooter = use(ActionSheetInsideFooterContext)
@@ -1744,13 +1833,13 @@ export function ActionSheetClose({
   const resolvedSurface =
     surfaceProp ??
     menuContext?.state.surface ??
-    overlayContext?.state.surface ??
+    overlaySurface?.surface ??
     "drawer"
   const resolvedEdge =
     resolvedSurface === "drawer" || resolvedSurface === "sheet"
       ? resolveSurfaceEdge(
           resolvedSurface,
-          edgeProp ?? menuContext?.state.edge ?? overlayContext?.state.edge,
+          edgeProp ?? menuContext?.state.edge ?? overlaySurface?.edge,
           defaultEdge,
         )
       : undefined

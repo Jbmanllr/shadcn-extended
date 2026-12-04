@@ -1308,8 +1308,10 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
       '[data-slot="responsive-menubar"]',
     )
     expect(adaptedWrapper).not.toBeNull()
+    expect(adaptedWrapper?.tagName).toBe("DIV")
     expect(adaptedWrapper?.hasAttribute("render")).toBe(false)
-    expect(adaptedWrapper?.hasAttribute("data-custom-menubar")).toBe(false)
+    expect(adaptedWrapper?.getAttribute("data-custom-menubar")).toBe("true")
+    expect(adaptedWrapper?.getAttribute("aria-label")).toBe("Workspace")
 
     await mobileLauncher.click()
     const drawerFileTrigger = page.getByRole("menuitem", { name: "File" })
@@ -1381,5 +1383,280 @@ describe("ResponsiveMenubar in Playwright Chromium", () => {
 
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("supports wrapped custom ResponsiveMenubarMobileTrigger without static JSX inspection across SSR, hydration, Drawer, Sheet, and nativeButton/style parity (F-02, F-05)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+
+    function WrappedMobileLauncher() {
+      return (
+        <span data-testid="wrapped-launcher-shell">
+          <ResponsiveMenubarMobileTrigger
+            render={<Button variant="secondary" />}
+          >
+            Wrapped Launcher
+          </ResponsiveMenubarMobileTrigger>
+        </span>
+      )
+    }
+
+    const responsive = {
+      base: { surface: "drawer", edge: "bottom" },
+      sm: { surface: "sheet", edge: "right" },
+      lg: "menubar",
+    } as const
+
+    const buildTree = () => (
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar
+          responsive={responsive}
+          render={<nav data-testid="adapted-nav-root" />}
+          style={(state) => ({
+            opacity: state.hasSubmenuOpen ? 1 : 0.85,
+          })}
+        >
+          <WrappedMobileLauncher />
+          <ResponsiveMenubarHeader>
+            <ResponsiveMenubarTitle>Wrapped Commands</ResponsiveMenubarTitle>
+          </ResponsiveMenubarHeader>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger render={<div />} nativeButton={false}>
+              File
+            </ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New File</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>Edit</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>Undo</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+          <ResponsiveMenubarFooter>
+            <ResponsiveMenubarClose render={<Button variant="outline" />}>
+              Close Menu
+            </ResponsiveMenubarClose>
+          </ResponsiveMenubarFooter>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>
+    )
+
+    // 1. SSR + CSS check BEFORE hydration: wrapped trigger is visible, fallback trigger is hidden by CSS (zero duplicate visible buttons)
+    await page.viewport(390, 844)
+    const ssrHtml = renderToString(buildTree())
+    const container = document.createElement("div")
+    container.innerHTML = ssrHtml
+    document.body.appendChild(container)
+
+    const ssrVisibleTriggers = Array.from(
+      container.querySelectorAll<HTMLElement>(
+        '[data-menubar-part="mobile-trigger"]',
+      ),
+    ).filter((el) => getComputedStyle(el).display !== "none")
+    expect(ssrVisibleTriggers).toHaveLength(1)
+    expect(ssrVisibleTriggers[0]?.textContent).toContain("Wrapped Launcher")
+
+    // 2. Hydrate cleanly with zero hydration warnings; client effect unmounts fallback trigger completely
+    const root = hydrateRoot(container, buildTree())
+    await nextFrames(3)
+
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(
+      container.querySelectorAll('[data-menubar-part="mobile-trigger"]'),
+    ).toHaveLength(1)
+
+    // F-05: Custom render & function-form style work on adapted container
+    const navRoot = page.getByTestId("adapted-nav-root")
+    await expect.element(navRoot).toBeVisible()
+    expect(navRoot.element().tagName).toBe("NAV")
+    expect(navRoot.element().style.opacity).toBe("0.85")
+
+    // 3. Click wrapped launcher -> Drawer opens with header, menus, keyboard roving nav, and function style updates
+    await page.getByRole("button", { name: "Wrapped Launcher" }).click()
+    await expect
+      .element(page.getByRole("dialog", { name: "Wrapped Commands" }))
+      .toBeVisible()
+    expect(navRoot.element().style.opacity).toBe("1")
+
+    const fileItem = page.getByRole("menuitem", { name: "File" })
+    const editItem = page.getByRole("menuitem", { name: "Edit" })
+    await expect.element(fileItem).toBeVisible()
+    await expect.element(editItem).toBeVisible()
+    // Non-native DrawerTrigger must emit zero Base UI warnings
+    expect(warnSpy).not.toHaveBeenCalled()
+    expect(errorSpy).not.toHaveBeenCalled()
+
+    // ArrowDown roving focus works across portaled ResponsiveMenubarMenu items
+    ;(fileItem.element() as HTMLElement).focus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect.element(editItem).toHaveFocus()
+
+    // Click File -> opens nested Drawer submenu
+    await fileItem.click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "New File" }))
+      .toBeVisible()
+
+    // 4. Swap live to Sheet -> drill-down works and nativeButton does not leak on Sheet
+    await page.viewport(700, 800)
+    const sheetFileItem = page.getByRole("menuitem", { name: "File" })
+    await expect.element(sheetFileItem).toBeVisible()
+    expect(sheetFileItem.element().hasAttribute("nativebutton")).toBe(false)
+    await sheetFileItem.click()
+    await expect
+      .element(page.getByRole("menuitem", { name: "New File" }))
+      .toBeVisible()
+
+    await page.getByRole("button", { name: "Close Menu" }).click()
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-slot="sheet-content"]').length,
+      )
+      .toBe(0)
+
+    root.unmount()
+    container.remove()
+    expect(errorSpy).not.toHaveBeenCalled()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it("preserves custom trigger focus return across controlled open={true} menubar->drawer/sheet resize and isolates consumer onFocus/onKeyDown from portaled submenu and chrome interactions", async () => {
+    const onContainerFocus = vi.fn()
+    const onContainerKeyDown = vi.fn()
+
+    function WrappedTrigger() {
+      return (
+        <span data-testid="wrapped-custom-host">
+          <ResponsiveMenubarMobileTrigger render={<Button variant="outline" />}>
+            Custom Launcher
+          </ResponsiveMenubarMobileTrigger>
+        </span>
+      )
+    }
+
+    function ControlledMenubarProbe() {
+      const [open, setOpen] = useState(true)
+      return (
+        <main>
+          <ResponsiveMenubar
+            responsive={{ base: "drawer", sm: "sheet", lg: "menubar" }}
+            open={open}
+            onOpenChange={(nextOpen) => setOpen(nextOpen)}
+            onFocus={onContainerFocus}
+            onKeyDown={onContainerKeyDown}
+          >
+            <WrappedTrigger />
+            <ResponsiveMenubarHeader>
+              <ResponsiveMenubarTitle>Portal Guard</ResponsiveMenubarTitle>
+              <button type="button" data-testid="header-portal-btn">
+                Header Action
+              </button>
+            </ResponsiveMenubarHeader>
+            <ResponsiveMenubarMenu>
+              <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+              <ResponsiveMenubarContent>
+                <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+                <ResponsiveMenubarItem>Save</ResponsiveMenubarItem>
+              </ResponsiveMenubarContent>
+            </ResponsiveMenubarMenu>
+            <ResponsiveMenubarFooter>
+              <ResponsiveMenubarClose render={<Button variant="outline" />}>
+                Dismiss
+              </ResponsiveMenubarClose>
+            </ResponsiveMenubarFooter>
+          </ResponsiveMenubar>
+        </main>
+      )
+    }
+
+    // 1. Mount on desktop "menubar" with open={true}, then resize live to "sheet"
+    await page.viewport(1200, 800)
+    const view = await render(<ControlledMenubarProbe />)
+    await page.viewport(700, 800)
+
+    await expect
+      .element(page.getByRole("dialog", { name: "Portal Guard" }))
+      .toHaveAttribute("data-surface", "sheet")
+    const fileTrigger = page.getByRole("menuitem", { name: "File" })
+    await expect.element(fileTrigger).toBeVisible()
+    // Custom launcher is mounted in DOM (inert while modal Sheet is open) and fallback is unmounted
+    expect(
+      document.querySelectorAll('[data-menubar-part="mobile-trigger"]'),
+    ).toHaveLength(1)
+
+    // 2. Portaled header & footer chrome interactions must NOT leak into consumer onFocus/onKeyDown
+    onContainerFocus.mockClear()
+    onContainerKeyDown.mockClear()
+    const headerBtn = page.getByTestId("header-portal-btn")
+    ;(headerBtn.element() as HTMLElement).focus()
+    await userEvent.keyboard("a")
+    const dismissBtn = page.getByRole("button", { name: "Dismiss" })
+    ;(dismissBtn.element() as HTMLElement).focus()
+    await userEvent.keyboard("b")
+    expect(onContainerFocus).not.toHaveBeenCalled()
+    expect(onContainerKeyDown).not.toHaveBeenCalled()
+
+    // 3. Portaled Depth-1 submenu interactions must NOT leak into consumer onFocus/onKeyDown
+    await fileTrigger.click()
+    const newTabItem = page.getByRole("menuitem", { name: "New Tab" })
+    await expect.element(newTabItem).toBeVisible()
+    onContainerFocus.mockClear()
+    onContainerKeyDown.mockClear()
+    ;(newTabItem.element() as HTMLElement).focus()
+    await userEvent.keyboard("{ArrowDown}")
+    await expect
+      .element(page.getByRole("menuitem", { name: "Save" }))
+      .toHaveFocus()
+    expect(onContainerFocus).not.toHaveBeenCalled()
+    expect(onContainerKeyDown).not.toHaveBeenCalled()
+
+    // Pop Depth 1 -> Depth 0 via Escape, then close Root Sheet via Escape:
+    // focus MUST restore to the wrapped custom launcher (fallback unmount must not have clobbered triggerRef!)
+    await userEvent.keyboard("{Escape}")
+    await expect.element(fileTrigger).toBeVisible()
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-slot="sheet-content"]').length,
+      )
+      .toBe(0)
+    const customLauncher = page.getByRole("button", { name: "Custom Launcher" })
+    await expect.element(customLauncher).toHaveFocus()
+
+    // 4. Real DOM descendants inside the adapted container STILL fire consumer onFocus/onKeyDown
+    onContainerFocus.mockClear()
+    onContainerKeyDown.mockClear()
+    ;(customLauncher.element() as HTMLElement).blur()
+    ;(customLauncher.element() as HTMLElement).focus()
+    await userEvent.keyboard("x")
+    expect(onContainerFocus).toHaveBeenCalledTimes(1)
+    expect(onContainerKeyDown).toHaveBeenCalledTimes(1)
+
+    await view.unmount()
+
+    // 5. Repeat controlled open={true} menubar -> drawer resize to verify Drawer focus return too
+    await page.viewport(1200, 800)
+    const drawerView = await render(<ControlledMenubarProbe />)
+    await page.viewport(390, 844)
+    await expect
+      .element(page.getByRole("dialog", { name: "Portal Guard" }))
+      .toHaveAttribute("data-surface", "drawer")
+    expect(
+      document.querySelectorAll('[data-menubar-part="mobile-trigger"]'),
+    ).toHaveLength(1)
+
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(
+        () => document.querySelectorAll('[data-slot="drawer-popup"]').length,
+      )
+      .toBe(0)
+    await expect
+      .element(page.getByRole("button", { name: "Custom Launcher" }))
+      .toHaveFocus()
+    await drawerView.unmount()
   })
 })

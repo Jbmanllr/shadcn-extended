@@ -84,7 +84,6 @@ import { useInputCapability } from "@/hooks/use-input-capability"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   resolveAdaptedSurfaceVariant,
-  resolveSurfaceEdge,
   type Breakpoint,
   type InputCapability,
   type OverlayModalMode,
@@ -169,19 +168,22 @@ export function resolveContextMenuFallbackSurface(
   return resolveAdaptedSurfaceVariant("drawer", defaultEdge)
 }
 
+interface ResponsiveContextMenuConfig {
+  readonly disabled: boolean
+  readonly loopFocus: boolean | undefined
+  readonly drawerProps: ResponsiveContextMenuDrawerProps | undefined
+  readonly sheetProps: ResponsiveContextMenuSheetProps | undefined
+  readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
+}
+
 interface ResponsiveContextMenuInternalState {
   readonly surface: ResponsiveContextMenuSurface
   readonly openSource: ResponsiveContextMenuOpenSource
   readonly fallbackOpen: boolean
-  readonly disabled: boolean
-  readonly loopFocus: boolean | undefined
   readonly fallbackResolved: ResolvedSurfaceVariant<"drawer" | "sheet">
   readonly fallbackModal: OverlayModalMode
   readonly fallbackOverlayContextValue: ResponsiveOverlayContextValue<ResponsiveContextMenuSurface>
   readonly fallbackSnapPointsProps: DrawerSnapPointsConfig
-  readonly drawerProps: ResponsiveContextMenuDrawerProps | undefined
-  readonly sheetProps: ResponsiveContextMenuSheetProps | undefined
-  readonly onOpenChangeComplete: ((open: boolean) => void) | undefined
 }
 
 interface ResponsiveContextMenuInternalActions {
@@ -207,11 +209,24 @@ interface ResponsiveContextMenuInternalActions {
   ) => void
 }
 
+const ResponsiveContextMenuConfigContext =
+  createContext<ResponsiveContextMenuConfig | null>(null)
+
 const ResponsiveContextMenuInternalStateContext =
   createContext<ResponsiveContextMenuInternalState | null>(null)
 
 const ResponsiveContextMenuInternalActionsContext =
   createContext<ResponsiveContextMenuInternalActions | null>(null)
+
+function useResponsiveContextMenuConfig(): ResponsiveContextMenuConfig {
+  const context = use(ResponsiveContextMenuConfigContext)
+  if (context === null) {
+    throw new Error(
+      "ResponsiveContextMenu parts must be used within ResponsiveContextMenu.",
+    )
+  }
+  return context
+}
 
 function useResponsiveContextMenuInternalState(): ResponsiveContextMenuInternalState {
   const context = use(ResponsiveContextMenuInternalStateContext)
@@ -490,17 +505,18 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const setOpenImperative = useCallback(
     (nextOpen: boolean): boolean => {
-      if (nextOpen) {
-        if (disabled) {
-          return false
-        }
+      if (nextOpen && disabled) {
+        return false
+      }
+      const accepted = controllerSetOpen(nextOpen) !== false
+      if (nextOpen && accepted) {
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
           ...prev,
           pendingSource: "adapted-context-menu",
         }))
       }
-      return controllerSetOpen(nextOpen) !== false
+      return accepted
     },
     [controllerSetOpen, disabled],
   )
@@ -535,19 +551,19 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       if (disabled) {
         return
       }
-      focusRestoreTargetRef.current = null
-      setSourceState((prev) => ({
-        ...prev,
-        pendingSource: "adapted-context-menu",
-      }))
-      dispatchOverlayOpenChange(
-        true,
-        createOverlayChangeEventDetails({
-          reason: "trigger-press",
-          event: nativeEvent,
-          trigger: triggerElement,
-        }),
-      )
+      const details = createOverlayChangeEventDetails({
+        reason: "trigger-press",
+        event: nativeEvent,
+        trigger: triggerElement,
+      })
+      dispatchOverlayOpenChange(true, details)
+      if (!details.isCanceled) {
+        focusRestoreTargetRef.current = null
+        setSourceState((prev) => ({
+          ...prev,
+          pendingSource: "adapted-context-menu",
+        }))
+      }
     },
     [disabled, dispatchOverlayOpenChange],
   )
@@ -557,20 +573,20 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       if (disabled) {
         return
       }
-      mobileTriggerRef.current = triggerElement
-      focusRestoreTargetRef.current = triggerElement
-      setSourceState((prev) => ({
-        ...prev,
-        pendingSource: "mobile-trigger",
-      }))
-      dispatchOverlayOpenChange(
-        true,
-        createOverlayChangeEventDetails({
-          reason: "trigger-press",
-          event: nativeEvent,
-          trigger: triggerElement,
-        }),
-      )
+      const details = createOverlayChangeEventDetails({
+        reason: "trigger-press",
+        event: nativeEvent,
+        trigger: triggerElement,
+      })
+      dispatchOverlayOpenChange(true, details)
+      if (!details.isCanceled) {
+        mobileTriggerRef.current = triggerElement
+        focusRestoreTargetRef.current = triggerElement
+        setSourceState((prev) => ({
+          ...prev,
+          pendingSource: "mobile-trigger",
+        }))
+      }
     },
     [disabled, dispatchOverlayOpenChange],
   )
@@ -584,18 +600,12 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
         eventDetails.cancel()
         return
       }
-      if (nextOpen) {
+      controllerOnOpenChange(nextOpen, eventDetails)
+      if (nextOpen && !eventDetails.isCanceled) {
         focusRestoreTargetRef.current = null
         setSourceState((prev) => ({
           ...prev,
           pendingSource: "context-menu",
-        }))
-      }
-      controllerOnOpenChange(nextOpen, eventDetails)
-      if (nextOpen && eventDetails.isCanceled) {
-        setSourceState((prev) => ({
-          ...prev,
-          pendingSource: null,
         }))
       }
     },
@@ -702,33 +712,34 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     ],
   )
 
+  const configValue = useMemo<ResponsiveContextMenuConfig>(
+    () => ({
+      disabled,
+      loopFocus,
+      drawerProps,
+      sheetProps,
+      onOpenChangeComplete,
+    }),
+    [disabled, drawerProps, loopFocus, onOpenChangeComplete, sheetProps],
+  )
+
   const internalStateValue = useMemo<ResponsiveContextMenuInternalState>(
     () => ({
       surface,
       openSource: activeOpenSource,
       fallbackOpen,
-      disabled,
-      loopFocus,
       fallbackResolved,
       fallbackModal,
       fallbackOverlayContextValue,
       fallbackSnapPointsProps,
-      drawerProps,
-      sheetProps,
-      onOpenChangeComplete,
     }),
     [
       activeOpenSource,
-      disabled,
-      drawerProps,
       fallbackModal,
       fallbackOpen,
       fallbackOverlayContextValue,
       fallbackResolved,
       fallbackSnapPointsProps,
-      loopFocus,
-      onOpenChangeComplete,
-      sheetProps,
       surface,
     ],
   )
@@ -761,58 +772,62 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     effectiveOpen
 
   return (
-    <ResponsiveContextMenuInternalActionsContext value={internalActionsValue}>
-      <ResponsiveContextMenuInternalStateContext value={internalStateValue}>
-        <ResponsiveOverlayProvider value={contextValue}>
-          <ResponsiveMenuProvider
-            surface={surface}
-            edge={edge}
-            open={effectiveOpen}
-            loopFocus={loopFocus}
-            closeAll={closeOverlay}
-            drilldownController={drilldownController}
-          >
-            {surface === "context-menu" ? (
-              <ContextMenu
-                open={nativeContextMenuOpen}
-                onOpenChange={handleNativeContextMenuOpenChange}
-                onOpenChangeComplete={handleNativeContextMenuOpenChangeComplete}
-                actionsRef={nativeActionsRef}
-                loopFocus={loopFocus}
-                highlightItemOnHover={highlightItemOnHover}
-                orientation={orientation}
-                disabled={disabled}
-                closeParentOnEsc={closeParentOnEsc}
-                onItemHighlighted={onItemHighlighted}
-              >
-                {children}
-              </ContextMenu>
-            ) : (
-              <ResponsiveAdaptedOverlayRoot
-                surface={surface}
-                open={effectiveOpen}
-                modal={resolvedModal}
-                swipeDirection={swipeDirection}
-                showSwipeHandle={drawerProps?.showSwipeHandle}
-                drawerDisablePointerDismissal={
-                  drawerProps?.disablePointerDismissal
-                }
-                sheetDisablePointerDismissal={
-                  sheetProps?.disablePointerDismissal
-                }
-                onDrawerOpenChange={handleDrawerOpenChange}
-                onSheetOpenChange={handleSheetOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={adaptedActionsRef}
-                snapPointsProps={drawerSnapPointsProps}
-              >
-                {children}
-              </ResponsiveAdaptedOverlayRoot>
-            )}
-          </ResponsiveMenuProvider>
-        </ResponsiveOverlayProvider>
-      </ResponsiveContextMenuInternalStateContext>
-    </ResponsiveContextMenuInternalActionsContext>
+    <ResponsiveContextMenuConfigContext value={configValue}>
+      <ResponsiveContextMenuInternalActionsContext value={internalActionsValue}>
+        <ResponsiveContextMenuInternalStateContext value={internalStateValue}>
+          <ResponsiveOverlayProvider value={contextValue}>
+            <ResponsiveMenuProvider
+              surface={surface}
+              edge={edge}
+              open={effectiveOpen}
+              loopFocus={loopFocus}
+              closeAll={closeOverlay}
+              drilldownController={drilldownController}
+            >
+              {surface === "context-menu" ? (
+                <ContextMenu
+                  open={nativeContextMenuOpen}
+                  onOpenChange={handleNativeContextMenuOpenChange}
+                  onOpenChangeComplete={
+                    handleNativeContextMenuOpenChangeComplete
+                  }
+                  actionsRef={nativeActionsRef}
+                  loopFocus={loopFocus}
+                  highlightItemOnHover={highlightItemOnHover}
+                  orientation={orientation}
+                  disabled={disabled}
+                  closeParentOnEsc={closeParentOnEsc}
+                  onItemHighlighted={onItemHighlighted}
+                >
+                  {children}
+                </ContextMenu>
+              ) : (
+                <ResponsiveAdaptedOverlayRoot
+                  surface={surface}
+                  open={effectiveOpen}
+                  modal={resolvedModal}
+                  swipeDirection={swipeDirection}
+                  showSwipeHandle={drawerProps?.showSwipeHandle}
+                  drawerDisablePointerDismissal={
+                    drawerProps?.disablePointerDismissal
+                  }
+                  sheetDisablePointerDismissal={
+                    sheetProps?.disablePointerDismissal
+                  }
+                  onDrawerOpenChange={handleDrawerOpenChange}
+                  onSheetOpenChange={handleSheetOpenChange}
+                  onOpenChangeComplete={onOpenChangeComplete}
+                  actionsRef={adaptedActionsRef}
+                  snapPointsProps={drawerSnapPointsProps}
+                >
+                  {children}
+                </ResponsiveAdaptedOverlayRoot>
+              )}
+            </ResponsiveMenuProvider>
+          </ResponsiveOverlayProvider>
+        </ResponsiveContextMenuInternalStateContext>
+      </ResponsiveContextMenuInternalActionsContext>
+    </ResponsiveContextMenuConfigContext>
   )
 }
 
@@ -867,14 +882,14 @@ export function ResponsiveContextMenuTrigger({
 }: ResponsiveContextMenuTriggerProps) {
   const { state, actions } =
     useResponsiveOverlay<ResponsiveContextMenuSurface>()
-  const internalState = useResponsiveContextMenuInternalState()
+  const config = useResponsiveContextMenuConfig()
   const internalActions = useResponsiveContextMenuInternalActions()
 
   const mergedTriggerRef = useMergedRefs(actions.setTriggerElement, ref)
 
   const handleAdaptedContextMenu = (event: MouseEvent<HTMLDivElement>) => {
     onContextMenu?.(event)
-    if (event.defaultPrevented || internalState.disabled) {
+    if (event.defaultPrevented || config.disabled) {
       return
     }
     event.preventDefault()
@@ -884,19 +899,19 @@ export function ResponsiveContextMenuTrigger({
     )
   }
 
+  const resolvedEdge =
+    state.resolved.surface === "context-menu" ? undefined : state.resolved.edge
+
   const adaptedElement = useRender({
-    enabled: state.surface !== "context-menu",
+    enabled: state.resolved.surface !== "context-menu",
     defaultTagName: "div",
     render,
     ref: mergedTriggerRef,
     state: { open: state.open },
     props: {
       "data-slot": "context-menu-trigger",
-      "data-surface": state.surface,
-      "data-edge":
-        state.surface === "context-menu"
-          ? undefined
-          : resolveSurfaceEdge(state.surface, state.edge),
+      "data-surface": state.resolved.surface,
+      "data-edge": resolvedEdge,
       "data-popup-open": state.open ? "" : undefined,
       className: cn("select-auto", className),
       style,
@@ -906,7 +921,7 @@ export function ResponsiveContextMenuTrigger({
     },
   })
 
-  if (state.surface !== "context-menu") {
+  if (state.resolved.surface !== "context-menu") {
     return adaptedElement
   }
 
@@ -971,10 +986,11 @@ export function ResponsiveContextMenuMobileTrigger({
   ...props
 }: ResponsiveContextMenuMobileTriggerProps) {
   const { state } = useResponsiveOverlay<ResponsiveContextMenuSurface>()
+  const config = useResponsiveContextMenuConfig()
   const internalState = useResponsiveContextMenuInternalState()
   const internalActions = useResponsiveContextMenuInternalActions()
 
-  const isDisabled = Boolean(disabledProp || internalState.disabled)
+  const isDisabled = Boolean(disabledProp || config.disabled)
   const isExpanded =
     state.surface !== "context-menu" ? state.open : internalState.fallbackOpen
   const isIconOnly = children === undefined && render === undefined
@@ -985,7 +1001,7 @@ export function ResponsiveContextMenuMobileTrigger({
   const resolvedAriaLabel =
     ariaLabelProp !== undefined
       ? ariaLabelProp
-      : children === undefined && ariaLabelledByProp === undefined
+      : isIconOnly && ariaLabelledByProp === undefined
         ? "Open menu"
         : undefined
 
@@ -1012,7 +1028,8 @@ export function ResponsiveContextMenuMobileTrigger({
     }
   }
 
-  const content = children !== undefined ? children : MORE_VERTICAL_ICON
+  const defaultContent = isIconOnly ? MORE_VERTICAL_ICON : children
+  const customChildrenProps = children !== undefined ? { children } : {}
   const visibilityClass = useCssCoarseOnly
     ? "hidden any-pointer-coarse:inline-flex"
     : "inline-flex"
@@ -1040,15 +1057,11 @@ export function ResponsiveContextMenuMobileTrigger({
       "aria-expanded": isExpanded,
       ...(type !== undefined ? { type } : {}),
       ...(isDisabled ? { disabled: true } : {}),
-      className: cn(
-        children === undefined ? "size-11" : "min-h-11 min-w-11",
-        visibilityClass,
-        className,
-      ),
+      className: cn("min-h-11 min-w-11", visibilityClass, className),
       ...ariaProps,
       ...props,
       onClick: handleClick,
-      children: content,
+      ...customChildrenProps,
     },
   })
 
@@ -1077,7 +1090,7 @@ export function ResponsiveContextMenuMobileTrigger({
       {...ariaProps}
       {...props}
     >
-      {content}
+      {defaultContent}
     </Button>
   )
 }
@@ -1127,6 +1140,7 @@ export function ResponsiveContextMenuContent({
   ...props
 }: ResponsiveContextMenuContentProps) {
   const { state, meta } = useResponsiveOverlay<ResponsiveContextMenuSurface>()
+  const config = useResponsiveContextMenuConfig()
   const internalState = useResponsiveContextMenuInternalState()
   const internalActions = useResponsiveContextMenuInternalActions()
 
@@ -1206,16 +1220,16 @@ export function ResponsiveContextMenuContent({
             ? fallbackSurface.swipeDirection
             : undefined
         }
-        showSwipeHandle={internalState.drawerProps?.showSwipeHandle}
+        showSwipeHandle={config.drawerProps?.showSwipeHandle}
         drawerDisablePointerDismissal={
-          internalState.drawerProps?.disablePointerDismissal
+          config.drawerProps?.disablePointerDismissal
         }
         sheetDisablePointerDismissal={
-          internalState.sheetProps?.disablePointerDismissal
+          config.sheetProps?.disablePointerDismissal
         }
         onDrawerOpenChange={internalActions.handleFallbackDrawerOpenChange}
         onSheetOpenChange={internalActions.handleFallbackSheetOpenChange}
-        onOpenChangeComplete={internalState.onOpenChangeComplete}
+        onOpenChangeComplete={config.onOpenChangeComplete}
         actionsRef={internalActions.fallbackActionsRef}
         snapPointsProps={internalState.fallbackSnapPointsProps}
       >
@@ -1226,7 +1240,7 @@ export function ResponsiveContextMenuContent({
             surface={fallbackSurface.surface}
             edge={fallbackSurface.edge}
             open={fallbackOpen}
-            loopFocus={internalState.loopFocus}
+            loopFocus={config.loopFocus}
             closeAll={internalActions.closeAll}
             drilldownController={internalActions.drilldownController}
           >

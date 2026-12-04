@@ -18,9 +18,9 @@ import {
   resolveSurfaceModal,
   toBooleanModal,
   useOverlayPrimitiveHandleBridge,
+  useOverlaySurfaceHandles,
   useResponsiveOverlay,
   useResponsiveOverlayController,
-  useSyncOverlayPrimitiveHandle,
   useTitleRegistry,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
@@ -530,7 +530,11 @@ describe("useTitleRegistry, useOverlayPrimitiveHandleBridge, and manifest hygien
       const registry = useTitleRegistry()
       const handle = createResponsiveOverlayHandle<string>()
       const bridge = useOverlayPrimitiveHandleBridge(handle)
-      useSyncOverlayPrimitiveHandle(bridge, null)
+      useOverlaySurfaceHandles({
+        handle,
+        bridge,
+        surface: "dialog",
+      })
       return (
         <output
           data-has-title={String(registry.hasMountedTitle)}

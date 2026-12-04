@@ -55,19 +55,18 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
-  useAnchoredNativeTriggerGuard,
+  useAnchoredOverlayController,
   useDetachedOverlayTrigger,
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
-  useInlineTriggerRegistry,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useOverlayPrimitiveHandleBridge,
-  useOverlaySurfaceHandles,
-  useResponsiveOverlayController,
-  type OverlayPrimitiveHandleLike,
+  useOptionalResponsiveOverlayActions,
+  useOptionalResponsiveOverlaySurface,
+  useResponsiveOverlay,
+  useResponsiveOverlayActions,
+  useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
-  type ResponsiveOverlayContextValue,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
@@ -80,7 +79,6 @@ import { responsiveConfig } from "@/lib/responsive-config"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   resolveAdaptedSurfaceVariant,
-  resolveSurfaceEdge,
   type Breakpoint,
   type EdgeDirection,
   type OverlayModalMode,
@@ -222,20 +220,9 @@ type HoverCardRootKind = "entity" | "link"
 interface ResponsiveHoverCardContextValue {
   readonly rootKind: HoverCardRootKind
   readonly componentName: string
-  readonly surface: ResponsiveHoverCardSurface
-  readonly edge: EdgeDirection | undefined
-  readonly modal: OverlayModalMode
-  readonly open: boolean
-  readonly hasHandle: boolean
-  readonly overlayContext: ResponsiveOverlayContextValue<string, unknown>
-  readonly registerInlineTrigger: (triggerId: string) => () => void
   readonly setContentFinalFocus: (
     finalFocus: ResponsiveOverlayFinalFocus,
   ) => void
-  readonly resolveFinalFocus: (
-    userFinalFocus?: ResponsiveOverlayFinalFocus,
-  ) => ResponsiveOverlayFinalFocus
-  readonly closeHoverCard: () => void
 }
 
 const ResponsiveHoverCardContext =
@@ -316,9 +303,6 @@ function ResponsiveHoverCardRoot<
 }: ResponsiveHoverCardRootInternalProps<Payload, TBreakpoint>) {
   const config = useResponsiveConfig()
   const inputCapability = useInputCapability()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
-  const { inlineTriggerIds, registerInlineTrigger } = useInlineTriggerRegistry()
-  const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
 
   const contentFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
 
@@ -347,12 +331,19 @@ function ResponsiveHoverCardRoot<
   const componentName =
     rootKind === "link" ? "ResponsiveLinkHoverCard" : "ResponsiveHoverCard"
 
-  const controller = useResponsiveOverlayController<
+  const {
+    controller,
+    drawerHandle,
+    sheetHandle,
+    anchoredOpen,
+    anchoredTriggerId,
+  } = useAnchoredOverlayController<
     ResponsiveHoverCardStage1Surface,
     ResponsiveHoverCardChangeEventDetails,
     Payload,
     TBreakpoint,
-    ResponsiveHoverCardSurface
+    ResponsiveHoverCardSurface,
+    PreviewCardPrimitive.Handle<Payload> | PopoverPrimitive.Handle<Payload>
   >({
     responsive,
     nativeSurface: "hover-card",
@@ -368,7 +359,21 @@ function ResponsiveHoverCardRoot<
     drawerSnapPoints: drawerProps,
     componentName,
     actionsRef,
-    primitiveHandleAdapter: primitiveHandleBridge.adapter,
+    isAnchoredSurface: (nextSurface) =>
+      nextSurface === "hover-card" || nextSurface === "popover",
+    getNativeHandle: (overlayHandle, nextSurface) => {
+      if (nextSurface === "hover-card") {
+        return overlayHandle.getPrimitiveHandle("hover-card", () =>
+          PreviewCardPrimitive.createHandle<Payload>(),
+        )
+      }
+      if (nextSurface === "popover") {
+        return overlayHandle.getPrimitiveHandle("popover", () =>
+          PopoverPrimitive.createHandle<Payload>(),
+        )
+      }
+      return undefined
+    },
   })
 
   const {
@@ -382,72 +387,27 @@ function ResponsiveHoverCardRoot<
     contextValue: controllerContextValue,
     renderPayloadChildren,
   } = controller
-  const { close: closeOverlay } = controllerContextValue.actions
   const {
-    triggerRef: controllerTriggerRef,
     resolveFinalFocus: controllerResolveFinalFocus,
+    getTriggerElement: controllerGetTriggerElement,
   } = controllerContextValue.meta
 
   const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
   const isHoverCardSurface = surface === "hover-card"
   const isPopoverSurface = surface === "popover"
-  const isAnchoredSurface = isHoverCardSurface || isPopoverSurface
 
   const previewCardHandle =
     handle !== undefined && isHoverCardSurface
       ? handle.getPrimitiveHandle("hover-card", () =>
-          PreviewCardPrimitive.createHandle(),
+          PreviewCardPrimitive.createHandle<Payload>(),
         )
       : undefined
   const popoverHandle =
     handle !== undefined && isPopoverSurface
       ? handle.getPrimitiveHandle("popover", () =>
-          PopoverPrimitive.createHandle(),
+          PopoverPrimitive.createHandle<Payload>(),
         )
       : undefined
-  const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
-    handle,
-    bridge: primitiveHandleBridge,
-    surface,
-    nativeHandle: (previewCardHandle ?? popoverHandle) as
-      OverlayPrimitiveHandleLike<Payload> | undefined,
-    anchored: isAnchoredSurface,
-    inlineTriggerIds,
-  })
-
-  const { resolvedAnchorTriggerId, canAnchor } = useAnchoredNativeTriggerGuard({
-    handle,
-    triggerCount: handleSnapshot.triggerCount,
-    isAnchoredSurface,
-    open: controllerOpen,
-    triggerId: controllerTriggerId,
-    inlineTriggerIds,
-    closeOverlay,
-    componentName,
-    surfaceName: isPopoverSurface ? "popover" : "hover-card",
-  })
-
-  const getFallbackTriggerElement = useCallback((): HTMLElement | null => {
-    if (handle !== undefined) {
-      const snap = handle.getSnapshot()
-      if (!snap.openedWithoutTrigger && snap.activeTriggerId !== null) {
-        const triggerEl = handle.getTrigger(snap.activeTriggerId)?.element
-        if (
-          triggerEl !== null &&
-          triggerEl !== undefined &&
-          triggerEl.isConnected
-        ) {
-          return triggerEl
-        }
-      }
-    }
-    const inlineEl = controllerTriggerRef.current
-    if (inlineEl !== null && inlineEl.isConnected) {
-      return inlineEl
-    }
-    return null
-  }, [controllerTriggerRef, handle])
 
   const restoreHoverCardFocus = useCallback(() => {
     if (typeof document === "undefined") {
@@ -456,7 +416,7 @@ function ResponsiveHoverCardRoot<
     const resolvedFinalFocus = controllerResolveFinalFocus(
       contentFinalFocusRef.current,
     )
-    const fallbackTrigger = getFallbackTriggerElement()
+    const fallbackTrigger = controllerGetTriggerElement?.() ?? null
     const restore = () => {
       resolveAndFocusTarget(resolvedFinalFocus, fallbackTrigger, {
         interactionType: "keyboard",
@@ -468,7 +428,7 @@ function ResponsiveHoverCardRoot<
     } else {
       restore()
     }
-  }, [controllerResolveFinalFocus, getFallbackTriggerElement])
+  }, [controllerGetTriggerElement, controllerResolveFinalFocus])
 
   const handleHoverCardOpenChange = useCallback(
     (
@@ -491,14 +451,6 @@ function ResponsiveHoverCardRoot<
     [controllerOnOpenChange, restoreHoverCardFocus],
   )
 
-  const closeHoverCard = useCallback(() => {
-    if (controllerActionsRef.current !== null) {
-      controllerActionsRef.current.close()
-      return
-    }
-    closeOverlay()
-  }, [closeOverlay, controllerActionsRef])
-
   const setContentFinalFocus = useCallback(
     (finalFocus: ResponsiveOverlayFinalFocus) => {
       contentFinalFocusRef.current = finalFocus
@@ -510,37 +462,12 @@ function ResponsiveHoverCardRoot<
     () => ({
       rootKind,
       componentName,
-      surface,
-      edge,
-      modal: controllerModal,
-      open: controllerOpen,
-      hasHandle: handle !== undefined,
-      overlayContext: controllerContextValue,
-      registerInlineTrigger,
       setContentFinalFocus,
-      resolveFinalFocus: controllerResolveFinalFocus,
-      closeHoverCard,
     }),
-    [
-      closeHoverCard,
-      componentName,
-      controllerContextValue,
-      controllerModal,
-      controllerOpen,
-      controllerResolveFinalFocus,
-      edge,
-      handle,
-      registerInlineTrigger,
-      rootKind,
-      setContentFinalFocus,
-      surface,
-    ],
+    [componentName, rootKind, setContentFinalFocus],
   )
 
   const renderedChildren = renderPayloadChildren(children)
-  const anchoredOpen = isAnchoredSurface && !canAnchor ? false : controllerOpen
-  const anchoredTriggerId =
-    handle !== undefined ? resolvedAnchorTriggerId : controllerTriggerId
 
   let overlayTree: ReactNode
   if (isHoverCardSurface) {
@@ -681,46 +608,86 @@ type AnchorOnlyAttributes = Pick<
   | "target"
 >
 
-const ANCHOR_ATTR_KEYS: ReadonlyArray<keyof AnchorOnlyAttributes> = [
-  "download",
-  "href",
-  "hrefLang",
-  "ping",
-  "referrerPolicy",
-  "rel",
-  "target",
-]
-
 function pickDefinedAnchorAttributes(
   source: AnchorOnlyAttributes,
 ): AnchorOnlyAttributes | undefined {
-  let result: Partial<Record<keyof AnchorOnlyAttributes, unknown>> | undefined
-  for (const key of ANCHOR_ATTR_KEYS) {
-    const value = source[key]
-    if (value !== undefined) {
-      result ??= {}
-      result[key] = value
-    }
+  const result: Partial<AnchorOnlyAttributes> = {}
+  let hasAny = false
+  if (source.download !== undefined) {
+    result.download = source.download
+    hasAny = true
   }
-  return result as AnchorOnlyAttributes | undefined
+  if (source.href !== undefined) {
+    result.href = source.href
+    hasAny = true
+  }
+  if (source.hrefLang !== undefined) {
+    result.hrefLang = source.hrefLang
+    hasAny = true
+  }
+  if (source.ping !== undefined) {
+    result.ping = source.ping
+    hasAny = true
+  }
+  if (source.referrerPolicy !== undefined) {
+    result.referrerPolicy = source.referrerPolicy
+    hasAny = true
+  }
+  if (source.rel !== undefined) {
+    result.rel = source.rel
+    hasAny = true
+  }
+  if (source.target !== undefined) {
+    result.target = source.target
+    hasAny = true
+  }
+  return hasAny ? result : undefined
 }
 
 function mergeElementAnchorAttributes(
   element: ReactElement<AnchorOnlyAttributes>,
   anchorAttrs: AnchorOnlyAttributes,
 ): ReactElement<AnchorOnlyAttributes> {
-  let overrides: Partial<Record<keyof AnchorOnlyAttributes, unknown>> | null =
-    null
-  for (const key of ANCHOR_ATTR_KEYS) {
-    const value = anchorAttrs[key]
-    if (value !== undefined && element.props[key] === undefined) {
-      overrides ??= {}
-      overrides[key] = value
-    }
+  const overrides: Partial<AnchorOnlyAttributes> = {}
+  let hasAny = false
+  if (
+    anchorAttrs.download !== undefined &&
+    element.props.download === undefined
+  ) {
+    overrides.download = anchorAttrs.download
+    hasAny = true
   }
-  return overrides !== null
-    ? cloneElement(element, overrides as Partial<AnchorOnlyAttributes>)
-    : element
+  if (anchorAttrs.href !== undefined && element.props.href === undefined) {
+    overrides.href = anchorAttrs.href
+    hasAny = true
+  }
+  if (
+    anchorAttrs.hrefLang !== undefined &&
+    element.props.hrefLang === undefined
+  ) {
+    overrides.hrefLang = anchorAttrs.hrefLang
+    hasAny = true
+  }
+  if (anchorAttrs.ping !== undefined && element.props.ping === undefined) {
+    overrides.ping = anchorAttrs.ping
+    hasAny = true
+  }
+  if (
+    anchorAttrs.referrerPolicy !== undefined &&
+    element.props.referrerPolicy === undefined
+  ) {
+    overrides.referrerPolicy = anchorAttrs.referrerPolicy
+    hasAny = true
+  }
+  if (anchorAttrs.rel !== undefined && element.props.rel === undefined) {
+    overrides.rel = anchorAttrs.rel
+    hasAny = true
+  }
+  if (anchorAttrs.target !== undefined && element.props.target === undefined) {
+    overrides.target = anchorAttrs.target
+    hasAny = true
+  }
+  return hasAny ? cloneElement(element, overrides) : element
 }
 
 export interface ResponsiveHoverCardTriggerProps<Payload = unknown>
@@ -784,7 +751,7 @@ function HoverCardNativeTrigger<Payload>({
   const previewCardHandle =
     handleProp !== undefined
       ? handleProp.getPrimitiveHandle("hover-card", () =>
-          PreviewCardPrimitive.createHandle(),
+          PreviewCardPrimitive.createHandle<Payload>(),
         )
       : undefined
 
@@ -917,7 +884,7 @@ function HoverCardAdaptedTrigger<Payload>({
     const popoverHandle =
       handleProp !== undefined
         ? handleProp.getPrimitiveHandle("popover", () =>
-            PopoverPrimitive.createHandle(),
+            PopoverPrimitive.createHandle<Payload>(),
           )
         : undefined
 
@@ -967,6 +934,8 @@ export function ResponsiveHoverCardTrigger<Payload = unknown>({
   ...restProps
 }: ResponsiveHoverCardTriggerProps<Payload>) {
   const hoverCardContext = use(ResponsiveHoverCardContext)
+  const overlaySurface = useOptionalResponsiveOverlaySurface()
+  const overlayActions = useOptionalResponsiveOverlayActions()
   const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handle)
   const warnedEntityLinkRef = useRef(false)
 
@@ -984,17 +953,14 @@ export function ResponsiveHoverCardTrigger<Payload = unknown>({
     handle,
     id,
     payload,
-    overlayContext: hoverCardContext?.overlayContext ?? null,
+    overlayActions,
     userRef: ref,
-    registerInlineTrigger: hoverCardContext?.hasHandle
-      ? hoverCardContext.registerInlineTrigger
-      : undefined,
   })
 
   const { surface: activeSurface, edge: activeEdge } =
     resolveOverlayTriggerSurface({
       isDetached,
-      overlayContext: hoverCardContext?.overlayContext ?? null,
+      overlaySurface,
       handleSnapshot: detachedSnapshot,
       isSurface: isResponsiveHoverCardSurface,
       fallbackSurface: "hover-card",
@@ -1095,16 +1061,11 @@ export function ResponsiveHoverCardContent({
   children,
   ...props
 }: ResponsiveHoverCardContentProps) {
-  const {
-    rootKind,
-    componentName,
-    surface,
-    edge,
-    modal,
-    open,
-    setContentFinalFocus,
-    resolveFinalFocus,
-  } = useResponsiveHoverCardContext("ResponsiveHoverCardContent")
+  const { rootKind, componentName, setContentFinalFocus } =
+    useResponsiveHoverCardContext("ResponsiveHoverCardContent")
+  const { state, meta } = useResponsiveOverlay<ResponsiveHoverCardSurface>()
+  const { resolved, modal, open } = state
+  const surface = resolved.surface
   const popupRef = useRef<HTMLDivElement | null>(null)
 
   useIsomorphicLayoutEffect(() => {
@@ -1143,7 +1104,7 @@ export function ResponsiveHoverCardContent({
     contentComponentName: "ResponsiveHoverCardContent",
   })
 
-  if (surface === "hover-card") {
+  if (resolved.surface === "hover-card") {
     return (
       <HoverCardContent
         ref={mergedPopupRef}
@@ -1162,7 +1123,7 @@ export function ResponsiveHoverCardContent({
     )
   }
 
-  if (surface === "popover") {
+  if (resolved.surface === "popover") {
     return (
       <PopoverContent
         ref={mergedPopupRef}
@@ -1171,7 +1132,7 @@ export function ResponsiveHoverCardContent({
         align={align}
         alignOffset={alignOffset}
         initialFocus={initialFocus}
-        finalFocus={resolveFinalFocus(finalFocus)}
+        finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
         className={cn("w-64", className)}
         style={style}
@@ -1183,12 +1144,11 @@ export function ResponsiveHoverCardContent({
     )
   }
 
-  if (surface === "drawer") {
-    const resolvedEdge: EdgeDirection = edge ?? "bottom"
+  if (resolved.surface === "drawer") {
     return (
       <ResponsiveDrawerContentShell
         ref={mergedPopupRef}
-        edge={resolvedEdge}
+        edge={resolved.edge}
         componentName={componentName}
         innerDataSlot="responsive-hover-card-inner"
         padUnstructured
@@ -1205,11 +1165,10 @@ export function ResponsiveHoverCardContent({
     )
   }
 
-  const resolvedEdge: EdgeDirection = edge ?? "right"
   return (
     <ResponsiveSheetContentShell
       ref={mergedPopupRef}
-      edge={resolvedEdge}
+      edge={resolved.edge}
       modal={modal}
       showCloseButton={showCloseButton}
       componentName={componentName}
@@ -1234,11 +1193,10 @@ export function ResponsiveHoverCardHeader({
   className,
   ...props
 }: ResponsiveHoverCardHeaderProps) {
-  const { surface, edge } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardHeader",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardHeader")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
 
-  if (surface === "hover-card") {
+  if (resolved.surface === "hover-card") {
     return (
       <div
         data-slot="responsive-hover-card-header"
@@ -1249,7 +1207,7 @@ export function ResponsiveHoverCardHeader({
     )
   }
 
-  if (surface === "popover") {
+  if (resolved.surface === "popover") {
     return (
       <PopoverHeader data-surface="popover" className={className} {...props} />
     )
@@ -1257,8 +1215,8 @@ export function ResponsiveHoverCardHeader({
 
   return (
     <ResponsiveAdaptedOverlayHeader
-      surface={surface}
-      edge={edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       className={className}
       {...props}
     />
@@ -1300,11 +1258,10 @@ function HoverCardNativeText({
 }
 
 export function ResponsiveHoverCardTitle(props: ResponsiveHoverCardTitleProps) {
-  const { surface, edge } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardTitle",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardTitle")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
 
-  if (surface === "hover-card") {
+  if (resolved.surface === "hover-card") {
     return (
       <HoverCardNativeText
         defaultTagName="div"
@@ -1315,12 +1272,16 @@ export function ResponsiveHoverCardTitle(props: ResponsiveHoverCardTitleProps) {
     )
   }
 
-  if (surface === "popover") {
+  if (resolved.surface === "popover") {
     return <PopoverTitle data-surface="popover" {...props} />
   }
 
   return (
-    <ResponsiveAdaptedOverlayTitle surface={surface} edge={edge} {...props} />
+    <ResponsiveAdaptedOverlayTitle
+      surface={resolved.surface}
+      edge={resolved.edge}
+      {...props}
+    />
   )
 }
 
@@ -1330,11 +1291,10 @@ export type ResponsiveHoverCardDescriptionProps =
 export function ResponsiveHoverCardDescription(
   props: ResponsiveHoverCardDescriptionProps,
 ) {
-  const { surface, edge } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardDescription",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardDescription")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
 
-  if (surface === "hover-card") {
+  if (resolved.surface === "hover-card") {
     return (
       <HoverCardNativeText
         defaultTagName="p"
@@ -1345,14 +1305,14 @@ export function ResponsiveHoverCardDescription(
     )
   }
 
-  if (surface === "popover") {
+  if (resolved.surface === "popover") {
     return <PopoverDescription data-surface="popover" {...props} />
   }
 
   return (
     <ResponsiveAdaptedOverlayDescription
-      surface={surface}
-      edge={edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       {...props}
     />
   )
@@ -1364,15 +1324,14 @@ export function ResponsiveHoverCardBody({
   className,
   ...props
 }: ResponsiveHoverCardBodyProps) {
-  const { surface, edge } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardBody",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardBody")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
 
-  if (surface === "hover-card" || surface === "popover") {
+  if (resolved.surface === "hover-card" || resolved.surface === "popover") {
     return (
       <div
         data-slot="responsive-hover-card-body"
-        data-surface={surface}
+        data-surface={resolved.surface}
         className={cn(
           "-mx-2.5 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 py-1",
           className,
@@ -1385,8 +1344,8 @@ export function ResponsiveHoverCardBody({
   return (
     <ResponsiveOverlayBody
       dataSlot="responsive-hover-card-body"
-      data-surface={surface}
-      data-edge={resolveSurfaceEdge(surface, edge)}
+      data-surface={resolved.surface}
+      data-edge={resolved.edge}
       className={cn("px-4 py-4", className)}
       {...props}
     />
@@ -1399,15 +1358,14 @@ export function ResponsiveHoverCardFooter({
   className,
   ...props
 }: ResponsiveHoverCardFooterProps) {
-  const { surface, edge } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardFooter",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardFooter")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
 
-  if (surface === "hover-card" || surface === "popover") {
+  if (resolved.surface === "hover-card" || resolved.surface === "popover") {
     return (
       <div
         data-slot="responsive-hover-card-footer"
-        data-surface={surface}
+        data-surface={resolved.surface}
         className={cn("flex items-center justify-end gap-2 pt-2", className)}
         {...props}
       />
@@ -1416,8 +1374,8 @@ export function ResponsiveHoverCardFooter({
 
   return (
     <ResponsiveAdaptedOverlayFooter
-      surface={surface}
-      edge={edge}
+      surface={resolved.surface}
+      edge={resolved.edge}
       className={className}
       {...props}
     />
@@ -1468,15 +1426,15 @@ function HoverCardNativeClose({
 }
 
 export function ResponsiveHoverCardClose(props: ResponsiveHoverCardCloseProps) {
-  const { surface, edge, closeHoverCard } = useResponsiveHoverCardContext(
-    "ResponsiveHoverCardClose",
-  )
+  useResponsiveHoverCardContext("ResponsiveHoverCardClose")
+  const { resolved } = useResponsiveOverlaySurface<ResponsiveHoverCardSurface>()
+  const { actions } = useResponsiveOverlayActions()
 
-  if (surface === "hover-card") {
-    return <HoverCardNativeClose onCloseHoverCard={closeHoverCard} {...props} />
+  if (resolved.surface === "hover-card") {
+    return <HoverCardNativeClose onCloseHoverCard={actions.close} {...props} />
   }
 
-  if (surface === "popover") {
+  if (resolved.surface === "popover") {
     return (
       <PopoverPrimitive.Close
         data-slot="popover-close"
@@ -1487,6 +1445,10 @@ export function ResponsiveHoverCardClose(props: ResponsiveHoverCardCloseProps) {
   }
 
   return (
-    <ResponsiveAdaptedOverlayClose surface={surface} edge={edge} {...props} />
+    <ResponsiveAdaptedOverlayClose
+      surface={resolved.surface}
+      edge={resolved.edge}
+      {...props}
+    />
   )
 }

@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,6 +28,11 @@ import {
   type ResolvedSurfaceVariant,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
+import type {
+  ResponsiveOverlayHandle,
+  ResponsiveOverlayHandleRootBridge,
+  ResponsiveOverlayHandleSnapshot,
+} from "@/lib/responsive-overlay-handle"
 
 export { isDevEnvironment }
 
@@ -82,6 +88,8 @@ export function useAnchoredNativeTriggerGuard({
     !isAnchoredSurface ||
     resolvedAnchorTriggerId !== null
 
+  const handleCloseOverlay = useEffectEvent(closeOverlay)
+
   useEffect(() => {
     if (handle === undefined || !isAnchoredSurface || !open) {
       return
@@ -99,9 +107,8 @@ export function useAnchoredNativeTriggerGuard({
         `[shadcn-extended] ${componentName}: Cannot open anchored "${surfaceName}" Surface without a mounted trigger. Pass a mounted trigger id to \`handle.open(triggerId)\` or mount a single trigger as fallback; closing gracefully.`,
       )
     }
-    closeOverlay()
+    handleCloseOverlay()
   }, [
-    closeOverlay,
     componentName,
     handle,
     inlineTriggerIds,
@@ -1062,4 +1069,370 @@ export function isOpenTriggerKey(key: string): boolean {
   return (
     key === "ArrowDown" || key === "ArrowUp" || key === "Enter" || key === " "
   )
+}
+
+export interface OverlayTriggerSurfaceLike {
+  readonly surface: string
+  readonly edge: EdgeDirection | undefined
+}
+
+export interface OverlayTriggerContextLike {
+  readonly state: OverlayTriggerSurfaceLike
+  readonly actions: {
+    readonly setTriggerElement: (element: HTMLElement | null) => void
+  }
+  readonly meta: {
+    readonly registerInlineTrigger?:
+      ((triggerId: string) => () => void) | undefined
+  }
+}
+
+export interface OverlayTriggerActionsLike {
+  readonly actions: {
+    readonly setTriggerElement: (element: HTMLElement | null) => void
+  }
+  readonly meta: {
+    readonly registerInlineTrigger?:
+      ((triggerId: string) => () => void) | undefined
+  }
+}
+
+export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
+  readonly isDetached: boolean
+  readonly overlayContext?: OverlayTriggerContextLike | null | undefined
+  readonly overlaySurface?: OverlayTriggerSurfaceLike | null | undefined
+  readonly handleSnapshot: ResponsiveOverlayHandleSnapshot<unknown>
+  readonly isSurface: (value: string | null | undefined) => value is S
+  readonly fallbackSurface: S
+}
+
+export interface ResolvedOverlayTriggerSurface<S extends string> {
+  readonly surface: S
+  readonly edge: EdgeDirection | undefined
+}
+
+/**
+ * Resolves the active Surface and Edge Direction for an inline or detached
+ * overlay trigger. Always checks `!isDetached && surfaceState !== null`
+ * first so detached triggers rendered inside a nested parent overlay never
+ * inherit the parent overlay's Surface or Edge Direction.
+ */
+export function resolveOverlayTriggerSurface<S extends string>({
+  isDetached,
+  overlayContext,
+  overlaySurface,
+  handleSnapshot,
+  isSurface,
+  fallbackSurface,
+}: ResolveOverlayTriggerSurfaceOptions<S>): ResolvedOverlayTriggerSurface<S> {
+  const surfaceState = overlaySurface ?? overlayContext?.state ?? null
+  if (!isDetached && surfaceState !== null && isSurface(surfaceState.surface)) {
+    const surface = surfaceState.surface
+    return {
+      surface,
+      edge:
+        surface === "drawer" || surface === "sheet"
+          ? surfaceState.edge
+          : undefined,
+    }
+  }
+
+  const surface = isSurface(handleSnapshot.activeSurface)
+    ? handleSnapshot.activeSurface
+    : fallbackSurface
+  const edge =
+    surface === "drawer" || surface === "sheet"
+      ? (handleSnapshot.activeEdge ?? undefined)
+      : undefined
+
+  return { surface, edge }
+}
+
+export interface AnchoredOverlayPrimitiveHandleLike<Payload = unknown> {
+  open(triggerId: string): void
+  openWithPayload?(payload: Payload): void
+  close(): void
+}
+
+export interface OverlayPrimitiveHandleLike<Payload = unknown> {
+  open(triggerId: string | null): void
+  openWithPayload?(payload: Payload): void
+  close(): void
+}
+
+export type OverlayPrimitiveHandleBridgeState<Payload = unknown> =
+  | {
+      readonly anchored: true
+      readonly activeHandle: AnchoredOverlayPrimitiveHandleLike<Payload> | null
+      readonly inlineTriggerIds: readonly string[]
+    }
+  | {
+      readonly anchored: false
+      readonly activeHandle: OverlayPrimitiveHandleLike<Payload> | null
+      readonly inlineTriggerIds: readonly string[]
+    }
+
+export interface OverlayPrimitiveHandleBridge<Payload = unknown> {
+  /** Pass to `useResponsiveOverlayController({ primitiveHandleAdapter })`. */
+  readonly adapter: ResponsiveOverlayHandleRootBridge<Payload> | undefined
+  /** Internal state updater invoked by `useOverlaySurfaceHandles`. */
+  readonly syncState: (next: OverlayPrimitiveHandleBridgeState<Payload>) => void
+}
+
+export const EMPTY_INLINE_TRIGGER_IDS: readonly string[] = Object.freeze([])
+
+/**
+ * Creates a reusable `ResponsiveOverlayHandleRootBridge` for Tier 1–3 overlays
+ * so roots do not repeat per-Surface `primitiveHandleAdapter` boilerplate.
+ * Pair with `useOverlaySurfaceHandles` after resolving the active Surface.
+ */
+export function useOverlayPrimitiveHandleBridge<Payload = unknown>(
+  handle: ResponsiveOverlayHandle<Payload> | undefined,
+): OverlayPrimitiveHandleBridge<Payload> {
+  const handleRef = useRef(handle)
+  const stateRef = useRef<OverlayPrimitiveHandleBridgeState<Payload>>({
+    activeHandle: null,
+    anchored: false,
+    inlineTriggerIds: EMPTY_INLINE_TRIGGER_IDS,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    handleRef.current = handle
+  }, [handle])
+
+  const syncState = useCallback(
+    (next: OverlayPrimitiveHandleBridgeState<Payload>) => {
+      stateRef.current = next
+    },
+    [],
+  )
+
+  const stableAdapter = useMemo<
+    ResponsiveOverlayHandleRootBridge<Payload>
+  >(() => {
+    const openAnchored = (
+      activeHandle: AnchoredOverlayPrimitiveHandleLike<Payload>,
+      requestedTriggerId: string | null,
+      inlineTriggerIds: readonly string[],
+    ): boolean => {
+      const currentHandle = handleRef.current
+      if (currentHandle === undefined) {
+        return false
+      }
+      const anchorId = resolveAnchoredTriggerId(
+        requestedTriggerId,
+        currentHandle.getTriggerIds(),
+        inlineTriggerIds,
+      )
+      if (anchorId === null) {
+        return false
+      }
+      try {
+        activeHandle.open(anchorId)
+        return true
+      } catch (error) {
+        // Base UI throws when an anchored trigger unmounts mid-commit before registration settles.
+        if (error instanceof Error && error.message.includes("Base UI")) {
+          return false
+        }
+        throw error
+      }
+    }
+
+    return {
+      open(nextTriggerId) {
+        const current = stateRef.current
+        if (current.activeHandle === null) {
+          return false
+        }
+        if (current.anchored) {
+          return openAnchored(
+            current.activeHandle,
+            nextTriggerId,
+            current.inlineTriggerIds,
+          )
+        }
+        current.activeHandle.open(nextTriggerId)
+        return true
+      },
+      openWithPayload(nextPayload) {
+        const current = stateRef.current
+        if (current.activeHandle === null) {
+          return false
+        }
+        if (current.anchored) {
+          return openAnchored(
+            current.activeHandle,
+            null,
+            current.inlineTriggerIds,
+          )
+        }
+        if (typeof current.activeHandle.openWithPayload === "function") {
+          current.activeHandle.openWithPayload(nextPayload)
+          return true
+        }
+        return false
+      },
+      close() {
+        const { activeHandle } = stateRef.current
+        if (activeHandle === null) {
+          return false
+        }
+        activeHandle.close()
+        return true
+      },
+    }
+  }, [])
+
+  return {
+    adapter: handle !== undefined ? stableAdapter : undefined,
+    syncState,
+  }
+}
+
+export interface UseDetachedOverlayTriggerOptions<
+  Payload = unknown,
+  TElement extends HTMLElement = HTMLElement,
+> {
+  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
+  readonly id: string | undefined
+  readonly payload: Payload | undefined
+  readonly overlayContext?: OverlayTriggerContextLike | null | undefined
+  readonly overlayActions?: OverlayTriggerActionsLike | null | undefined
+  readonly userRef: Ref<TElement> | undefined
+  readonly registerInlineTrigger?:
+    ((triggerId: string) => () => void) | undefined
+}
+
+export interface UseDetachedOverlayTriggerResult<
+  TElement extends HTMLElement = HTMLElement,
+> {
+  readonly triggerId: string | undefined
+  readonly triggerRef: (node: TElement | null) => () => void
+  readonly isDetached: boolean
+}
+
+/**
+ * Shared leak-free trigger registration hook for all responsive overlays:
+ * - Tracks and invokes the latest `registerTrigger` cleanup across re-renders,
+ *   prop changes, surface swaps, StrictMode double-invocations, and unmounts
+ *   so `handle.getTriggerIds()` never retains stale IDs or leaked DOM nodes.
+ * - Registers inline trigger IDs when an anchored overlay also uses a handle.
+ * - Captures inline trigger DOM elements for post-swap `finalFocus` using the
+ *   stable `setTriggerElement` callback without detaching refs on state updates.
+ * - Avoids double unregister/register churn on mount and inline `payload` updates.
+ */
+export function useDetachedOverlayTrigger<
+  Payload = unknown,
+  TElement extends HTMLElement = HTMLElement,
+>({
+  handle,
+  id,
+  payload,
+  overlayContext,
+  overlayActions,
+  userRef,
+  registerInlineTrigger: registerInlineTriggerProp,
+}: UseDetachedOverlayTriggerOptions<
+  Payload,
+  TElement
+>): UseDetachedOverlayTriggerResult<TElement> {
+  const generatedId = useId()
+  const elementRef = useRef<TElement | null>(null)
+  const payloadRef = useRef<Payload | undefined>(payload)
+  const activeUnregisterRef = useRef<(() => void) | null>(null)
+  const setTriggerElement =
+    overlayActions?.actions.setTriggerElement ??
+    overlayContext?.actions.setTriggerElement
+  const registerInlineTrigger =
+    registerInlineTriggerProp ??
+    overlayActions?.meta.registerInlineTrigger ??
+    overlayContext?.meta.registerInlineTrigger
+
+  const isDetached = handle !== undefined
+  const needsStableInlineId = !isDetached && registerInlineTrigger !== undefined
+  const resolvedId =
+    id ?? (isDetached || needsStableInlineId ? generatedId : undefined)
+
+  // Lifecycle registration keyed strictly by (handle, isDetached, resolvedId)
+  // so inline payload changes never unregister/re-register or churn triggerCount.
+  useIsomorphicLayoutEffect(() => {
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+      return
+    }
+    const existing = handle.getTrigger(resolvedId)
+    if (
+      activeUnregisterRef.current === null ||
+      existing === undefined ||
+      !Object.is(existing.payload, payloadRef.current) ||
+      existing.element !== elementRef.current
+    ) {
+      activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+        payload: payloadRef.current,
+        element: elementRef.current,
+      })
+    }
+    return () => {
+      activeUnregisterRef.current?.()
+      activeUnregisterRef.current = null
+    }
+  }, [handle, isDetached, resolvedId])
+
+  // Sync payload updates in-place without unregistering first.
+  useIsomorphicLayoutEffect(() => {
+    payloadRef.current = payload
+    if (!isDetached || handle === undefined || resolvedId === undefined) {
+      return
+    }
+    const existing = handle.getTrigger(resolvedId)
+    if (existing !== undefined && Object.is(existing.payload, payload)) {
+      return
+    }
+    activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+      payload,
+      element: elementRef.current,
+    })
+  }, [handle, isDetached, payload, resolvedId])
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      isDetached ||
+      registerInlineTrigger === undefined ||
+      resolvedId === undefined
+    ) {
+      return
+    }
+    return registerInlineTrigger(resolvedId)
+  }, [isDetached, registerInlineTrigger, resolvedId])
+
+  const attachElementRef = useCallback(
+    (node: TElement | null) => {
+      elementRef.current = node
+      if (!isDetached && setTriggerElement !== undefined) {
+        setTriggerElement(node)
+      }
+      if (isDetached && handle !== undefined && resolvedId !== undefined) {
+        if (node !== null) {
+          activeUnregisterRef.current = handle.registerTrigger(resolvedId, {
+            payload: payloadRef.current,
+            element: node,
+          })
+        } else {
+          activeUnregisterRef.current?.()
+          activeUnregisterRef.current = null
+        }
+      }
+    },
+    [handle, isDetached, resolvedId, setTriggerElement],
+  )
+
+  const triggerRef = useMergedRefs<TElement>(attachElementRef, userRef)
+
+  return {
+    triggerId: resolvedId,
+    triggerRef,
+    isDetached,
+  }
 }

@@ -12,6 +12,7 @@ import {
   useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
 } from "react"
@@ -34,8 +35,8 @@ import {
   isEditableElement,
   getEnabledMenuItems,
   handleActionSheetRowKeyDown,
-  resolveMenuSurfaceAttrs,
-  useOptionalResponsiveMenu,
+  useMenuSurfaceAttrs,
+  useOptionalResponsiveMenuStable,
 } from "@/components/ui/responsive-action-sheet-core"
 
 const CHECK_ICON = <CheckIcon aria-hidden="true" />
@@ -60,7 +61,7 @@ function getItemTypeaheadLabel(item: HTMLElement): string {
   return (item.textContent ?? "").trim().toLowerCase()
 }
 
-interface ActionSheetRovingStore {
+export interface ActionSheetRovingStore {
   readonly getActiveId: () => string | null
   readonly setActiveId: (id: string | null) => void
   readonly subscribe: (listener: () => void) => () => void
@@ -103,9 +104,8 @@ function createActionSheetRovingStore(): ActionSheetRovingStore {
   }
 }
 
-const ActionSheetRovingContext = createContext<ActionSheetRovingStore | null>(
-  null,
-)
+export const ActionSheetRovingContext =
+  createContext<ActionSheetRovingStore | null>(null)
 
 export function resolveActionSheetRowTabIndex(
   tabIndex: number | undefined,
@@ -161,34 +161,43 @@ export function useActionSheetRovingTabIndex(
 
 export type ActionSheetListState = Record<string, unknown>
 
-export interface ActionSheetListProps extends Omit<
-  useRender.ComponentProps<"div", ActionSheetListState>,
-  "className" | "style"
-> {
-  readonly className?: string | undefined
-  readonly style?:
-    | CSSProperties
-    | ((state: ActionSheetListState) => CSSProperties | undefined)
-    | undefined
-  readonly renderState?: ActionSheetListState | undefined
-  readonly loopFocus?: boolean | undefined
+export interface ActionSheetListPortalRuntime {
+  readonly listElement: HTMLDivElement
+  readonly rovingStore: ActionSheetRovingStore
+  readonly handleFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly handleKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
 }
 
-export function ActionSheetList({
+export interface ActionSheetListProps<
+  TState extends ActionSheetListState = ActionSheetListState,
+> extends Omit<useRender.ComponentProps<"div", TState>, "className" | "style"> {
+  readonly className?: string | undefined
+  readonly style?:
+    CSSProperties | ((state: TState) => CSSProperties | undefined) | undefined
+  readonly renderState?: TState | undefined
+  readonly loopFocus?: boolean | undefined
+  readonly onExternalPortalReady?:
+    ((runtime: ActionSheetListPortalRuntime | null) => void) | undefined
+}
+
+export function ActionSheetList<
+  TState extends ActionSheetListState = ActionSheetListState,
+>({
   render,
   renderState,
   className,
   style,
   loopFocus: loopFocusProp,
+  onExternalPortalReady,
   onKeyDown,
   onFocus,
   ref,
   ...props
-}: ActionSheetListProps) {
-  const menuContext = useOptionalResponsiveMenu()
+}: ActionSheetListProps<TState>) {
+  const menuContext = useOptionalResponsiveMenuStable()
   const resolvedLoopFocus =
     loopFocusProp ?? menuContext?.state.loopFocus ?? true
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
   const [rovingStore] = useState<ActionSheetRovingStore>(() =>
     createActionSheetRovingStore(),
@@ -250,16 +259,14 @@ export function ActionSheetList({
     [rovingStore],
   )
 
-  const handleFocus = (event: React.FocusEvent<HTMLDivElement>) => {
+  const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
     onFocus?.(event)
-    if (!(event.target instanceof HTMLElement)) {
+    const container = listRef.current
+    if (container === null || !(event.target instanceof HTMLElement)) {
       return
     }
     const item = event.target.closest<HTMLElement>(MENU_ITEM_SELECTOR)
-    if (
-      item === null ||
-      item.closest('[role="menu"]') !== event.currentTarget
-    ) {
+    if (item === null || item.closest('[role="menu"]') !== container) {
       return
     }
     const itemId = item.dataset.actionSheetItemId
@@ -274,13 +281,18 @@ export function ActionSheetList({
       return
     }
 
+    const container = listRef.current
     const target = event.target
-    if (!(target instanceof Node) || !event.currentTarget.contains(target)) {
+    if (
+      container === null ||
+      !(target instanceof Node) ||
+      !container.contains(target)
+    ) {
       return
     }
     const targetElement =
       target instanceof Element ? target : target.parentElement
-    if (targetElement?.closest('[role="menu"]') !== event.currentTarget) {
+    if (targetElement?.closest('[role="menu"]') !== container) {
       return
     }
 
@@ -288,7 +300,7 @@ export function ActionSheetList({
       return
     }
 
-    const items = getEnabledMenuItems(event.currentTarget)
+    const items = getEnabledMenuItems(container)
     if (items.length === 0) {
       return
     }
@@ -384,8 +396,53 @@ export function ActionSheetList({
     }
   }
 
-  const resolvedRenderState = renderState ?? EMPTY_ACTION_SHEET_STATE
-  const listElement = useRender<ActionSheetListState, HTMLDivElement>({
+  const handleFocusRef = useRef(handleFocus)
+  const handleKeyDownRef = useRef(handleKeyDown)
+  useIsomorphicLayoutEffect(() => {
+    handleFocusRef.current = handleFocus
+    handleKeyDownRef.current = handleKeyDown
+  })
+
+  const dispatchPortalFocus = useCallback(
+    (event: FocusEvent<HTMLDivElement>) => {
+      handleFocusRef.current(event)
+    },
+    [],
+  )
+  const dispatchPortalKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      handleKeyDownRef.current(event)
+    },
+    [],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    if (onExternalPortalReady === undefined) {
+      return
+    }
+    const listElement = listRef.current
+    if (listElement === null) {
+      return
+    }
+    onExternalPortalReady({
+      listElement,
+      rovingStore,
+      handleFocus: dispatchPortalFocus,
+      handleKeyDown: dispatchPortalKeyDown,
+    })
+    return () => {
+      onExternalPortalReady(null)
+    }
+  }, [
+    dispatchPortalFocus,
+    dispatchPortalKeyDown,
+    onExternalPortalReady,
+    rovingStore,
+  ])
+
+  const resolvedRenderState =
+    renderState ?? (EMPTY_ACTION_SHEET_STATE as TState)
+  const listElement = useRender<TState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref: mergedRef,
@@ -438,8 +495,8 @@ export function ActionSheetGroup({
   "aria-labelledby": ariaLabelledByProp,
   ...props
 }: ActionSheetGroupProps) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
   const [labelId, setLabelId] = useState<string | undefined>(undefined)
 
   const groupElement = useRender<ActionSheetGroupState, HTMLDivElement>({
@@ -488,8 +545,8 @@ export function ActionSheetLabel({
   id: idProp,
   ...props
 }: ActionSheetLabelProps) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
   const setLabelId = use(ActionSheetGroupContext)
@@ -588,14 +645,20 @@ export function ActionSheetItem({
   ref,
   ...props
 }: ActionSheetItemProps) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
   const { itemId, tabIndex } = useActionSheetRovingTabIndex(
     disabled,
     tabIndexProp,
   )
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
     if (disabled) {
       event.preventDefault()
       event.stopPropagation()
@@ -717,14 +780,20 @@ function ActionSheetSelectableRow({
   ref,
   ...props
 }: ActionSheetSelectableRowProps) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
   const { itemId, tabIndex } = useActionSheetRovingTabIndex(
     disabled,
     tabIndexProp,
   )
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
     if (disabled) {
       event.preventDefault()
       event.stopPropagation()
@@ -832,7 +901,7 @@ export function ActionSheetCheckboxItem({
   onClick,
   ...props
 }: ActionSheetCheckboxItemProps) {
-  const menuContext = useOptionalResponsiveMenu()
+  const menuContext = useOptionalResponsiveMenuStable()
   const isControlled = checkedProp !== undefined
   const [uncontrolledChecked, setUncontrolledChecked] =
     useState<boolean>(defaultChecked)
@@ -932,8 +1001,8 @@ export function ActionSheetRadioGroup<TValue = unknown>({
   disabled = false,
   ...props
 }: ActionSheetRadioGroupProps<TValue>) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
   const [labelId, setLabelId] = useState<string | undefined>(undefined)
 
   const isControlled = valueProp !== undefined
@@ -1037,7 +1106,7 @@ export function ActionSheetRadioItem({
   onClick,
   ...props
 }: ActionSheetRadioItemProps) {
-  const menuContext = useOptionalResponsiveMenu()
+  const menuContext = useOptionalResponsiveMenuStable()
   const radioState = use(ActionSheetRadioGroupStateContext)
   const radioActions = use(ActionSheetRadioGroupActionsContext)
   const isDisabled = disabled || Boolean(radioState?.disabled)
@@ -1084,8 +1153,8 @@ export function ActionSheetSeparator({
   className,
   ...props
 }: ActionSheetSeparatorProps) {
-  const menuContext = useOptionalResponsiveMenu()
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
   return (
     <Separator
@@ -1103,13 +1172,12 @@ export function ActionSheetShortcut({
   className,
   ...props
 }: ActionSheetShortcutProps) {
-  const menuContext = useOptionalResponsiveMenu()
+  const menuContext = useOptionalResponsiveMenuStable()
+  const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
 
   if (menuContext?.state.surface === "drawer") {
     return null
   }
-
-  const surfaceAttrs = resolveMenuSurfaceAttrs(menuContext)
 
   return (
     <span

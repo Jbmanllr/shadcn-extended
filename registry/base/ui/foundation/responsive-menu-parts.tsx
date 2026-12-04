@@ -27,7 +27,7 @@ import {
   ActionSheetSubContent,
   ActionSheetSubTrigger,
   ActionSheetTitle,
-  useOptionalResponsiveMenu,
+  useOptionalResponsiveMenuStable,
   type ActionSheetCheckboxItemProps,
   type ActionSheetCloseProps,
   type ActionSheetDescriptionProps,
@@ -47,7 +47,7 @@ import {
   type ActionSheetTitleProps,
 } from "@/components/ui/responsive-action-sheet"
 import {
-  useResponsiveOverlay,
+  useResponsiveOverlaySurface,
   type ResponsiveOverlayChangeEventDetails,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
@@ -239,32 +239,32 @@ interface InternalItemRestProps extends Record<string, unknown> {
   readonly closeOnClick?: boolean | undefined
   readonly label?: string | undefined
   readonly nativeButton?: boolean | undefined
-  readonly onClick?: unknown
-  readonly render?: unknown
-  readonly ref?: Ref<HTMLElement> | undefined
+  readonly onClick?: ActionSheetItemProps["onClick"]
+  readonly render?: ActionSheetItemProps["render"]
+  readonly ref?: ActionSheetItemProps["ref"]
 }
 
 interface InternalCheckboxItemRestProps extends Record<string, unknown> {
   readonly children?: ReactNode | undefined
   readonly checked?: boolean | undefined
   readonly defaultChecked?: boolean | undefined
-  readonly onCheckedChange?: unknown
+  readonly onCheckedChange?: ActionSheetCheckboxItemProps["onCheckedChange"]
   readonly closeOnClick?: boolean | undefined
   readonly inset?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly label?: string | undefined
   readonly nativeButton?: boolean | undefined
-  readonly onClick?: unknown
-  readonly render?: unknown
-  readonly ref?: Ref<HTMLElement> | undefined
+  readonly onClick?: ActionSheetCheckboxItemProps["onClick"]
+  readonly render?: ActionSheetCheckboxItemProps["render"]
+  readonly ref?: ActionSheetCheckboxItemProps["ref"]
 }
 
 interface InternalRadioGroupRestProps extends Record<string, unknown> {
   readonly value?: unknown
   readonly defaultValue?: unknown
-  readonly onValueChange?: unknown
+  readonly onValueChange?: ActionSheetRadioGroupProps["onValueChange"]
   readonly disabled?: boolean | undefined
-  readonly render?: unknown
+  readonly render?: ActionSheetRadioGroupProps["render"]
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
@@ -276,9 +276,9 @@ interface InternalRadioItemRestProps extends Record<string, unknown> {
   readonly disabled?: boolean | undefined
   readonly label?: string | undefined
   readonly nativeButton?: boolean | undefined
-  readonly onClick?: unknown
-  readonly render?: unknown
-  readonly ref?: Ref<HTMLElement> | undefined
+  readonly onClick?: ActionSheetRadioItemProps["onClick"]
+  readonly render?: ActionSheetRadioItemProps["render"]
+  readonly ref?: ActionSheetRadioItemProps["ref"]
 }
 
 interface InternalSubProps extends Record<string, unknown> {
@@ -286,7 +286,7 @@ interface InternalSubProps extends Record<string, unknown> {
   readonly title?: ReactNode | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
-  readonly onOpenChange?: unknown
+  readonly onOpenChange?: ActionSheetSubProps["onOpenChange"]
   readonly loopFocus?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly children?: ReactNode | undefined
@@ -301,9 +301,9 @@ interface InternalSubTriggerRestProps extends Record<string, unknown> {
   readonly openOnHover?: boolean | undefined
   readonly delay?: number | undefined
   readonly closeDelay?: number | undefined
-  readonly onClick?: unknown
-  readonly render?: unknown
-  readonly ref?: Ref<HTMLElement> | undefined
+  readonly onClick?: ActionSheetSubTriggerProps["onClick"]
+  readonly render?: ActionSheetSubTriggerProps["render"]
+  readonly ref?: ActionSheetSubTriggerProps["ref"]
 }
 
 interface InternalSubContentRestProps extends Record<string, unknown> {
@@ -315,9 +315,15 @@ interface InternalSubContentRestProps extends Record<string, unknown> {
   readonly backLabel?: string | undefined
   readonly loopFocus?: boolean | undefined
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
-  readonly render?: unknown
+  readonly render?: ActionSheetSubContentProps["render"]
   readonly children?: ReactNode | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
+}
+
+function asRuntimePrimitive(
+  component: MenuPrimitiveComponent,
+): RuntimePrimitiveComponent {
+  return component as RuntimePrimitiveComponent
 }
 
 function defaultUseParentDisabled(): boolean {
@@ -356,22 +362,21 @@ export function createResponsiveMenuParts<
   nativeSubContentClassName,
   defaultSubContentAlignOffset = -3,
 }: CreateResponsiveMenuPartsOptions<TNativeSurface, TPrimitives>) {
-  const NativeGroup = primitives.Group as RuntimePrimitiveComponent
-  const NativeLabel = primitives.Label as RuntimePrimitiveComponent
-  const NativeItem = primitives.Item as RuntimePrimitiveComponent
-  const NativeCheckboxItem =
-    primitives.CheckboxItem as RuntimePrimitiveComponent
-  const NativeRadioGroup = primitives.RadioGroup as RuntimePrimitiveComponent
-  const NativeRadioItem = primitives.RadioItem as RuntimePrimitiveComponent
-  const NativeSeparator = primitives.Separator as RuntimePrimitiveComponent
-  const NativeShortcut = primitives.Shortcut as RuntimePrimitiveComponent
-  const NativeSub = primitives.Sub as RuntimePrimitiveComponent
-  const NativeSubTrigger = primitives.SubTrigger as RuntimePrimitiveComponent
-  const NativeSubContent = primitives.SubContent as RuntimePrimitiveComponent
+  const NativeGroup = asRuntimePrimitive(primitives.Group)
+  const NativeLabel = asRuntimePrimitive(primitives.Label)
+  const NativeItem = asRuntimePrimitive(primitives.Item)
+  const NativeCheckboxItem = asRuntimePrimitive(primitives.CheckboxItem)
+  const NativeRadioGroup = asRuntimePrimitive(primitives.RadioGroup)
+  const NativeRadioItem = asRuntimePrimitive(primitives.RadioItem)
+  const NativeSeparator = asRuntimePrimitive(primitives.Separator)
+  const NativeShortcut = asRuntimePrimitive(primitives.Shortcut)
+  const NativeSub = asRuntimePrimitive(primitives.Sub)
+  const NativeSubTrigger = asRuntimePrimitive(primitives.SubTrigger)
+  const NativeSubContent = asRuntimePrimitive(primitives.SubContent)
 
   function useIsNative(): boolean {
-    const { state } = useResponsiveOverlay()
-    return state.surface === nativeSurface
+    const surfaceState = useResponsiveOverlaySurface()
+    return surfaceState.surface === nativeSurface
   }
 
   function Group({
@@ -461,15 +466,15 @@ export function createResponsiveMenuParts<
 
     return (
       <ActionSheetItem
-        ref={ref as ActionSheetItemProps["ref"]}
+        ref={ref}
         inset={inset}
         variant={variant}
         disabled={effectiveDisabled}
         closeOnClick={closeOnClick}
         data-label={label}
-        onClick={onClick as ActionSheetItemProps["onClick"]}
+        onClick={onClick}
         className={className}
-        render={render as ActionSheetItemProps["render"]}
+        render={render}
         {...(props as Omit<
           ActionSheetItemProps,
           | "ref"
@@ -533,18 +538,16 @@ export function createResponsiveMenuParts<
 
     return (
       <ActionSheetCheckboxItem
-        ref={ref as ActionSheetCheckboxItemProps["ref"]}
+        ref={ref}
         checked={checked}
         defaultChecked={defaultChecked}
-        onCheckedChange={
-          onCheckedChange as ActionSheetCheckboxItemProps["onCheckedChange"]
-        }
+        onCheckedChange={onCheckedChange}
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
         data-label={label}
-        onClick={onClick as ActionSheetCheckboxItemProps["onClick"]}
-        render={render as ActionSheetCheckboxItemProps["render"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...(props as Omit<
           ActionSheetCheckboxItemProps,
@@ -604,11 +607,9 @@ export function createResponsiveMenuParts<
         ref={ref}
         value={value}
         defaultValue={defaultValue}
-        onValueChange={
-          onValueChange as ActionSheetRadioGroupProps["onValueChange"]
-        }
+        onValueChange={onValueChange}
         disabled={effectiveDisabled}
-        render={render as ActionSheetRadioGroupProps["render"]}
+        render={render}
         className={className}
         {...(props as Omit<
           ActionSheetRadioGroupProps,
@@ -668,14 +669,14 @@ export function createResponsiveMenuParts<
 
     return (
       <ActionSheetRadioItem
-        ref={ref as ActionSheetRadioItemProps["ref"]}
+        ref={ref}
         value={value}
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
         data-label={label}
-        onClick={onClick as ActionSheetRadioItemProps["onClick"]}
-        render={render as ActionSheetRadioItemProps["render"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...(props as Omit<
           ActionSheetRadioItemProps,
@@ -752,7 +753,7 @@ export function createResponsiveMenuParts<
       ...nativeSubProps
     } = rawProps as InternalSubProps
     const isNative = useIsNative()
-    const menuContext = useOptionalResponsiveMenu()
+    const menuContext = useOptionalResponsiveMenuStable()
     const parentDisabled = useParentDisabled()
     const effectiveDisabled = parentDisabled || Boolean(disabled)
     const effectiveLoopFocus = loopFocus ?? menuContext?.state.loopFocus
@@ -788,7 +789,7 @@ export function createResponsiveMenuParts<
         defaultOpen={defaultOpen}
         disabled={effectiveDisabled}
         loopFocus={effectiveLoopFocus}
-        onOpenChange={onOpenChange as ActionSheetSubProps["onOpenChange"]}
+        onOpenChange={onOpenChange}
       >
         {content}
       </ActionSheetSub>
@@ -841,18 +842,20 @@ export function createResponsiveMenuParts<
 
     return (
       <ActionSheetSubTrigger
-        ref={ref as ActionSheetSubTriggerProps["ref"]}
+        ref={ref}
         inset={inset}
         disabled={effectiveDisabled}
+        nativeButton={nativeButton}
         data-label={label}
-        onClick={onClick as ActionSheetSubTriggerProps["onClick"]}
-        render={render as ActionSheetSubTriggerProps["render"]}
+        onClick={onClick}
+        render={render}
         className={className}
         {...(props as Omit<
           ActionSheetSubTriggerProps,
           | "ref"
           | "inset"
           | "disabled"
+          | "nativeButton"
           | "onClick"
           | "render"
           | "className"
@@ -912,7 +915,7 @@ export function createResponsiveMenuParts<
         backLabel={backLabel}
         loopFocus={loopFocus}
         finalFocus={finalFocus}
-        render={render as ActionSheetSubContentProps["render"]}
+        render={render}
         className={className}
         {...(props as Omit<
           ActionSheetSubContentProps,

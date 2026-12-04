@@ -345,10 +345,42 @@ describe("ResponsiveMenubar SSR", () => {
     )
 
     expect(customChildrenHtml).toContain('data-menubar-part="mobile-trigger"')
+    expect(customChildrenHtml).toContain('data-menubar-custom-trigger=""')
     expect(customChildrenHtml).toContain('data-surface="drawer"')
     expect(customChildrenHtml).toContain("Open Workspace")
-    expect(customChildrenHtml).not.toContain(">Menu<")
+    expect(customChildrenHtml).toContain('data-menubar-fallback=""')
+    expect(customChildrenHtml).toContain(
+      "[&amp;:has([data-menubar-custom-trigger])_[data-menubar-fallback]]:hidden",
+    )
     expect(customChildrenHtml).toContain('disabled=""')
+
+    function WrappedTrigger() {
+      return (
+        <span data-wrapped="true">
+          <ResponsiveMenubarMobileTrigger>
+            Wrapped Workspace
+          </ResponsiveMenubarMobileTrigger>
+        </span>
+      )
+    }
+
+    const wrappedTriggerHtml = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveMenubar>
+          <WrappedTrigger />
+          <ResponsiveMenubarMenu>
+            <ResponsiveMenubarTrigger>File</ResponsiveMenubarTrigger>
+            <ResponsiveMenubarContent>
+              <ResponsiveMenubarItem>New Tab</ResponsiveMenubarItem>
+            </ResponsiveMenubarContent>
+          </ResponsiveMenubarMenu>
+        </ResponsiveMenubar>
+      </ResponsiveProvider>,
+    )
+    expect(wrappedTriggerHtml).toContain('data-wrapped="true"')
+    expect(wrappedTriggerHtml).toContain('data-menubar-custom-trigger=""')
+    expect(wrappedTriggerHtml).toContain("Wrapped Workspace")
+    expect(wrappedTriggerHtml).toContain('data-menubar-fallback=""')
 
     const nonNativeTriggerHtml = renderToString(
       <ResponsiveProvider ssrBreakpoint="base">
@@ -456,9 +488,11 @@ describe("ResponsiveMenubar SSR", () => {
       </ResponsiveProvider>,
     )
 
-    expect(adaptedRootRenderHtml).toContain('data-slot="responsive-menubar"')
+    expect(adaptedRootRenderHtml).toMatch(
+      /<nav[^>]*data-custom-root="true"[^>]*data-slot="responsive-menubar"/,
+    )
     expect(adaptedRootRenderHtml).not.toContain("render=")
-    expect(adaptedRootRenderHtml).not.toContain('data-custom-root="true"')
+    expect(adaptedRootRenderHtml).toContain("opacity:0.9")
 
     const sheetContext: ResponsiveOverlayContextValue<"sheet"> = {
       state: {

@@ -4,19 +4,30 @@ import {
   createContext,
   use,
   useCallback,
+  useMemo,
   useRef,
   useState,
   type ComponentProps,
   type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
+  type SyntheticEvent,
 } from "react"
+import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
-import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
+import type { Menubar as MenubarPrimitive } from "@base-ui/react/menubar"
+import type {
+  BaseUIEvent,
+  ComponentRenderFn,
+  HTMLProps,
+} from "@base-ui/react/types"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { MenuIcon } from "lucide-react"
 
@@ -40,6 +51,7 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar"
 import {
+  ActionSheetPortalContextProvider,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
@@ -47,7 +59,8 @@ import {
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
-  useOptionalResponsiveMenu,
+  useOptionalResponsiveMenuStable,
+  type ActionSheetPortalTarget,
   type ActionSheetSubChangeEventDetails,
   type ActionSheetSubContentProps,
   type ActionSheetSubTriggerProps,
@@ -65,25 +78,26 @@ import {
   type ResponsiveMenuTitleProps,
 } from "@/components/ui/responsive-menu-parts"
 import {
-  partitionElementChildren,
   ResponsiveAdaptedOverlayRoot,
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveOverlayProvider,
   toBooleanModal,
   useAccessibleDialogNameWarning,
+  useIsomorphicLayoutEffect,
   useMergedRefs,
-  useResponsiveOverlay,
+  useResponsiveOverlayActions,
   useResponsiveOverlayController,
+  useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
-import {
-  resolveSurfaceEdge,
-  type Breakpoint,
-  type ResponsiveInput,
-  type ResponsiveModalProp,
+import type {
+  Breakpoint,
+  EdgeDirection,
+  ResponsiveInput,
+  ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 
 export type ResponsiveMenubarSurface = "menubar" | "drawer" | "sheet"
@@ -103,6 +117,18 @@ const DEFAULT_MOBILE_TRIGGER_BUTTON = <Button variant="outline" size="lg" />
 
 const ResponsiveMenubarDisabledContext = createContext<boolean>(false)
 const ResponsiveMenubarMenuLabelContext = createContext<string>("Menu")
+const ResponsiveMenubarTriggerRegistryContext = createContext<
+  (() => () => void) | null
+>(null)
+const ResponsiveMenubarAdaptedHostContext = createContext<
+  ActionSheetPortalTarget | null | undefined
+>(undefined)
+
+const MENUBAR_ADAPTED_STATE_MAPPING = {
+  hasSubmenuOpen(value: boolean) {
+    return value ? { "data-has-submenu-open": "" } : null
+  },
+}
 
 export type ResponsiveMenubarMobileTriggerState = DrawerPrimitive.Trigger.State
 
@@ -113,7 +139,8 @@ export interface ResponsiveMenubarMobileTriggerProps extends Omit<
   readonly className?: string | undefined
 }
 
-export function ResponsiveMenubarMobileTrigger({
+function MenubarMobileTriggerBase({
+  isFallback,
   disabled,
   nativeButton,
   render,
@@ -121,19 +148,57 @@ export function ResponsiveMenubarMobileTrigger({
   children,
   ref,
   ...props
-}: ResponsiveMenubarMobileTriggerProps) {
-  const { state, actions } = useResponsiveOverlay<ResponsiveMenubarSurface>()
+}: ResponsiveMenubarMobileTriggerProps & { readonly isFallback: boolean }) {
+  const overlaySurface = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
+  const { actions, meta } = useResponsiveOverlayActions()
   const parentDisabled = use(ResponsiveMenubarDisabledContext)
   const menuLabel = use(ResponsiveMenubarMenuLabelContext)
-  const mergedRef = useMergedRefs<HTMLElement>(actions.setTriggerElement, ref)
+  const registerCustomTrigger = use(ResponsiveMenubarTriggerRegistryContext)
+  const attachedTriggerNodeRef = useRef<HTMLElement | null>(null)
+  const attachTriggerRef = useCallback(
+    (node: HTMLElement | null) => {
+      if (node === null) {
+        const previous = attachedTriggerNodeRef.current
+        attachedTriggerNodeRef.current = null
+        if (previous !== null && meta.triggerRef.current === previous) {
+          actions.setTriggerElement(null)
+        }
+        return
+      }
+      attachedTriggerNodeRef.current = node
+      const existing = meta.triggerRef.current
+      if (!isFallback || existing === null || !existing.isConnected) {
+        actions.setTriggerElement(node)
+      }
+      return () => {
+        if (attachedTriggerNodeRef.current === node) {
+          attachedTriggerNodeRef.current = null
+        }
+        if (meta.triggerRef.current === node) {
+          actions.setTriggerElement(null)
+        }
+      }
+    },
+    [actions, isFallback, meta],
+  )
+  const mergedRef = useMergedRefs<HTMLElement>(attachTriggerRef, ref)
 
-  if (state.surface === "menubar") {
+  const isAdapted = overlaySurface.resolved.surface !== "menubar"
+
+  useIsomorphicLayoutEffect(() => {
+    if (isFallback || !isAdapted || registerCustomTrigger === null) {
+      return
+    }
+    return registerCustomTrigger()
+  }, [isAdapted, isFallback, registerCustomTrigger])
+
+  if (overlaySurface.resolved.surface === "menubar") {
     return null
   }
 
   const effectiveDisabled = parentDisabled || Boolean(disabled)
   const triggerDisabledProp = effectiveDisabled ? true : undefined
-  const adaptedEdge = resolveSurfaceEdge(state.surface, state.edge)
+  const adaptedEdge = overlaySurface.resolved.edge
   const resolvedRender = render ?? DEFAULT_MOBILE_TRIGGER_BUTTON
   let resolvedChildren = children
   if (resolvedChildren === undefined && render === undefined) {
@@ -149,12 +214,14 @@ export function ResponsiveMenubarMobileTrigger({
 
   return (
     <ResponsiveAdaptedOverlayTrigger
-      surface={state.surface}
+      surface={overlaySurface.resolved.surface}
       edge={adaptedEdge}
       ref={mergedRef}
       disabled={triggerDisabledProp}
       nativeButton={nativeButton}
       data-menubar-part="mobile-trigger"
+      data-menubar-custom-trigger={isFallback ? undefined : ""}
+      data-menubar-fallback={isFallback ? "" : undefined}
       render={resolvedRender}
       className={render === undefined ? cn("min-h-11", className) : className}
       {...props}
@@ -163,9 +230,116 @@ export function ResponsiveMenubarMobileTrigger({
   )
 }
 
-const MOBILE_TRIGGER_TYPES: ReadonlySet<unknown> = new Set([
-  ResponsiveMenubarMobileTrigger,
-])
+export function ResponsiveMenubarMobileTrigger(
+  props: ResponsiveMenubarMobileTriggerProps,
+) {
+  return <MenubarMobileTriggerBase {...props} isFallback={false} />
+}
+
+type AdaptedMenubarRenderState = {
+  readonly orientation: MenubarPrimitive.State["orientation"]
+  readonly modal: boolean
+  readonly hasSubmenuOpen: boolean
+}
+
+function noop(): void {}
+
+function toBaseUIEvent<TEvent extends SyntheticEvent<Element, Event>>(
+  event: TEvent,
+): BaseUIEvent<TEvent> {
+  if (!("preventBaseUIHandler" in event)) {
+    Object.assign(event, { preventBaseUIHandler: noop })
+  }
+  return event as BaseUIEvent<TEvent>
+}
+
+interface ResponsiveMenubarAdaptedContainerProps extends Omit<
+  ComponentProps<typeof Menubar>,
+  "className" | "modal" | "disabled" | "loopFocus" | "orientation" | "ref"
+> {
+  readonly ref?: Ref<HTMLDivElement> | undefined
+  readonly surface: "drawer" | "sheet"
+  readonly edge: EdgeDirection
+  readonly disabled: boolean
+  readonly menubarState: AdaptedMenubarRenderState
+  readonly portalTarget: ActionSheetPortalTarget | null
+  readonly className?: string | undefined
+}
+
+function ResponsiveMenubarAdaptedContainer({
+  ref,
+  surface,
+  edge,
+  disabled,
+  menubarState,
+  portalTarget,
+  render,
+  style,
+  className,
+  onFocus,
+  onKeyDown,
+  children,
+  ...props
+}: ResponsiveMenubarAdaptedContainerProps) {
+  const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
+    if (
+      portalTarget !== null &&
+      event.target instanceof Node &&
+      portalTarget.listElement.contains(event.target)
+    ) {
+      portalTarget.handleListFocus(event)
+      return
+    }
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
+    onFocus?.(toBaseUIEvent(event))
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (
+      portalTarget !== null &&
+      event.target instanceof Node &&
+      portalTarget.listElement.contains(event.target)
+    ) {
+      portalTarget.handleListKeyDown(event)
+      return
+    }
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target)
+    ) {
+      return
+    }
+    onKeyDown?.(toBaseUIEvent(event))
+  }
+
+  return useRender<AdaptedMenubarRenderState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: menubarState,
+    stateAttributesMapping: MENUBAR_ADAPTED_STATE_MAPPING,
+    props: {
+      "data-slot": "responsive-menubar",
+      "data-surface": surface,
+      "data-edge": edge,
+      "data-disabled": disabled ? "" : undefined,
+      style: typeof style === "function" ? style(menubarState) : style,
+      className: cn(
+        "inline-flex items-center [&:has([data-menubar-custom-trigger])_[data-menubar-fallback]]:hidden",
+        className,
+      ),
+      ...props,
+      onFocus: handleFocus,
+      onKeyDown: handleKeyDown,
+      children,
+    },
+  })
+}
 
 export interface ResponsiveMenubarProps<
   TBreakpoint extends string = Breakpoint,
@@ -223,10 +397,25 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
 }: ResponsiveMenubarProps<TBreakpoint>) {
   const drilldownController = useActionSheetDrilldownController()
   const popupRef = useRef<HTMLDivElement | null>(null)
+  const [customTriggerCount, setCustomTriggerCount] = useState(0)
+  const [portalTarget, setPortalTarget] =
+    useState<ActionSheetPortalTarget | null>(null)
   const isControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
     () => defaultOpen ?? false,
   )
+
+  const registerCustomTrigger = useCallback(() => {
+    setCustomTriggerCount((count) => count + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      setCustomTriggerCount((count) => Math.max(0, count - 1))
+    }
+  }, [])
 
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveMenubarChangeEventDetails) => {
@@ -264,7 +453,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
   const { close: closeOverlay } = controller.contextValue.actions
   const surface = resolved.surface
-  const edge = "edge" in resolved ? resolved.edge : undefined
   const adaptedOpen = disabled ? false : controller.open
 
   const [prevSurface, setPrevSurface] =
@@ -301,11 +489,6 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       onOpenChange: controllerOnOpenChange,
     })
 
-  const adaptedEdge = resolveSurfaceEdge(
-    surface === "sheet" ? "sheet" : "drawer",
-    edge,
-  )
-
   const menubarAriaProps = {
     ...(effectiveAriaLabel !== undefined
       ? { "aria-label": effectiveAriaLabel }
@@ -315,12 +498,14 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       : {}),
   }
 
-  const { leading: mobileTriggers, body: menuChildren } =
-    surface !== "menubar"
-      ? partitionElementChildren(children, {
-          leadingTypes: MOBILE_TRIGGER_TYPES,
-        })
-      : { leading: [] as readonly ReactNode[], body: children }
+  const adaptedMenubarState = useMemo<AdaptedMenubarRenderState>(
+    () => ({
+      orientation: orientation ?? "horizontal",
+      modal: toBooleanModal(controller.modal),
+      hasSubmenuOpen: adaptedOpen,
+    }),
+    [adaptedOpen, controller.modal, orientation],
+  )
 
   const actionSheetContent = (
     <ActionSheetSurfaceContent
@@ -333,12 +518,11 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
       bodyDataSlot="responsive-menubar-body"
       initialFocus={initialFocus}
       finalFocus={finalFocus}
+      onPortalTargetChange={setPortalTarget}
       aria-label={effectiveAriaLabel}
       aria-labelledby={ariaLabelledBy}
       className={overlayClassName}
-    >
-      {menuChildren}
-    </ActionSheetSurfaceContent>
+    />
   )
 
   return (
@@ -347,13 +531,13 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
         <ResponsiveOverlayProvider value={controller.contextValue}>
           <ResponsiveMenuProvider
             surface={surface}
-            edge={surface === "menubar" ? undefined : adaptedEdge}
-            open={surface === "menubar" ? false : adaptedOpen}
+            edge={resolved.surface === "menubar" ? undefined : resolved.edge}
+            open={resolved.surface === "menubar" ? false : adaptedOpen}
             loopFocus={loopFocus}
             closeAll={closeOverlay}
             drilldownController={drilldownController}
           >
-            {surface === "menubar" ? (
+            {resolved.surface === "menubar" ? (
               <Menubar
                 ref={ref}
                 modal={toBooleanModal(controller.modal)}
@@ -373,46 +557,53 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
                 {children}
               </Menubar>
             ) : (
-              <ResponsiveAdaptedOverlayRoot
-                surface={surface}
-                open={adaptedOpen}
-                modal={controller.modal}
-                swipeDirection={
-                  resolved.surface === "drawer"
-                    ? resolved.swipeDirection
-                    : undefined
-                }
-                showSwipeHandle={drawerProps?.showSwipeHandle}
-                drawerDisablePointerDismissal={
-                  drawerProps?.disablePointerDismissal
-                }
-                sheetDisablePointerDismissal={
-                  sheetProps?.disablePointerDismissal
-                }
-                onDrawerOpenChange={handleDrawerOpenChange}
-                onSheetOpenChange={handleSheetOpenChange}
-                onOpenChangeComplete={onOpenChangeComplete}
-                actionsRef={controller.actionsRef}
-                snapPointsProps={controller.snapPointsProps}
+              <ResponsiveMenubarTriggerRegistryContext
+                value={registerCustomTrigger}
               >
-                <div
-                  ref={ref}
-                  data-slot="responsive-menubar"
-                  data-surface={surface}
-                  data-edge={adaptedEdge}
-                  data-disabled={disabled ? "" : undefined}
-                  style={typeof style === "function" ? undefined : style}
-                  className={cn("inline-flex items-center", className)}
-                  {...props}
-                >
-                  {mobileTriggers.length > 0 ? (
-                    mobileTriggers
-                  ) : (
-                    <ResponsiveMenubarMobileTrigger />
-                  )}
-                </div>
-                {actionSheetContent}
-              </ResponsiveAdaptedOverlayRoot>
+                <ResponsiveMenubarAdaptedHostContext value={portalTarget}>
+                  <ResponsiveAdaptedOverlayRoot
+                    surface={resolved.surface}
+                    open={adaptedOpen}
+                    modal={controller.modal}
+                    swipeDirection={
+                      resolved.surface === "drawer"
+                        ? resolved.swipeDirection
+                        : undefined
+                    }
+                    showSwipeHandle={drawerProps?.showSwipeHandle}
+                    drawerDisablePointerDismissal={
+                      drawerProps?.disablePointerDismissal
+                    }
+                    sheetDisablePointerDismissal={
+                      sheetProps?.disablePointerDismissal
+                    }
+                    onDrawerOpenChange={handleDrawerOpenChange}
+                    onSheetOpenChange={handleSheetOpenChange}
+                    onOpenChangeComplete={onOpenChangeComplete}
+                    actionsRef={controller.actionsRef}
+                    snapPointsProps={controller.snapPointsProps}
+                  >
+                    <ResponsiveMenubarAdaptedContainer
+                      ref={ref}
+                      surface={resolved.surface}
+                      edge={resolved.edge}
+                      disabled={disabled}
+                      menubarState={adaptedMenubarState}
+                      portalTarget={portalTarget}
+                      style={style}
+                      render={render}
+                      className={className}
+                      {...props}
+                    >
+                      {children}
+                      {customTriggerCount === 0 ? (
+                        <MenubarMobileTriggerBase isFallback />
+                      ) : null}
+                    </ResponsiveMenubarAdaptedContainer>
+                    {actionSheetContent}
+                  </ResponsiveAdaptedOverlayRoot>
+                </ResponsiveMenubarAdaptedHostContext>
+              </ResponsiveMenubarTriggerRegistryContext>
             )}
           </ResponsiveMenuProvider>
         </ResponsiveOverlayProvider>
@@ -465,13 +656,14 @@ export function ResponsiveMenubarMenu({
   disabled,
   children,
 }: ResponsiveMenubarMenuProps) {
-  const { state } = useResponsiveOverlay<ResponsiveMenubarSurface>()
-  const menuContext = useOptionalResponsiveMenu()
+  const surfaceState = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
+  const menuContext = useOptionalResponsiveMenuStable()
+  const adaptedHost = use(ResponsiveMenubarAdaptedHostContext)
   const parentDisabled = use(ResponsiveMenubarDisabledContext)
   const effectiveDisabled = parentDisabled || Boolean(disabled)
   const effectiveLoopFocus = loopFocus ?? menuContext?.state.loopFocus ?? true
 
-  if (state.surface === "menubar") {
+  if (surfaceState.surface === "menubar") {
     return (
       <ResponsiveMenubarDisabledContext value={effectiveDisabled}>
         <MenubarMenu
@@ -493,7 +685,11 @@ export function ResponsiveMenubarMenu({
     )
   }
 
-  return (
+  if (adaptedHost === null) {
+    return null
+  }
+
+  const adaptedSub = (
     <ResponsiveMenubarDisabledContext value={effectiveDisabled}>
       <ActionSheetSub
         id={id}
@@ -508,6 +704,17 @@ export function ResponsiveMenubarMenu({
       </ActionSheetSub>
     </ResponsiveMenubarDisabledContext>
   )
+
+  if (adaptedHost !== undefined) {
+    return createPortal(
+      <ActionSheetPortalContextProvider target={adaptedHost}>
+        {adaptedSub}
+      </ActionSheetPortalContextProvider>,
+      adaptedHost.listElement,
+    )
+  }
+
+  return adaptedSub
 }
 
 export type ResponsiveMenubarPortalProps = MenuPrimitive.Portal.Props
@@ -516,9 +723,9 @@ export function ResponsiveMenubarPortal({
   children,
   ...props
 }: ResponsiveMenubarPortalProps) {
-  const { state } = useResponsiveOverlay<ResponsiveMenubarSurface>()
+  const surfaceState = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
 
-  if (state.surface === "menubar") {
+  if (surfaceState.surface === "menubar") {
     return <MenubarPortal {...props}>{children}</MenubarPortal>
   }
 
@@ -551,11 +758,11 @@ export function ResponsiveMenubarTrigger({
   ref,
   ...props
 }: ResponsiveMenubarTriggerProps) {
-  const { state } = useResponsiveOverlay<ResponsiveMenubarSurface>()
+  const surfaceState = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
   const parentDisabled = use(ResponsiveMenubarDisabledContext)
   const effectiveDisabled = parentDisabled || Boolean(disabled)
 
-  if (state.surface === "menubar") {
+  if (surfaceState.surface === "menubar") {
     return (
       <MenubarTrigger
         ref={ref}
@@ -582,6 +789,7 @@ export function ResponsiveMenubarTrigger({
       ref={ref as ActionSheetSubTriggerProps["ref"]}
       inset={inset}
       disabled={effectiveDisabled}
+      nativeButton={nativeButton}
       type={type}
       onClick={onClick as ActionSheetSubTriggerProps["onClick"]}
       render={render}
@@ -592,6 +800,7 @@ export function ResponsiveMenubarTrigger({
         | "ref"
         | "inset"
         | "disabled"
+        | "nativeButton"
         | "type"
         | "onClick"
         | "render"
@@ -640,9 +849,9 @@ export function ResponsiveMenubarContent({
   ref,
   ...props
 }: ResponsiveMenubarContentProps) {
-  const { state } = useResponsiveOverlay<ResponsiveMenubarSurface>()
+  const surfaceState = useResponsiveOverlaySurface<ResponsiveMenubarSurface>()
 
-  if (state.surface === "menubar") {
+  if (surfaceState.surface === "menubar") {
     return (
       <MenubarContent
         ref={ref}
@@ -722,11 +931,66 @@ export const ResponsiveMenubarShortcut = menubarParts.Shortcut
 export const ResponsiveMenubarSub = menubarParts.Sub
 export const ResponsiveMenubarSubTrigger = menubarParts.SubTrigger
 export const ResponsiveMenubarSubContent = menubarParts.SubContent
-export const ResponsiveMenubarHeader = menubarParts.Header
-export const ResponsiveMenubarTitle = menubarParts.Title
-export const ResponsiveMenubarDescription = menubarParts.Description
-export const ResponsiveMenubarFooter = menubarParts.Footer
-export const ResponsiveMenubarClose = menubarParts.Close
+function MenubarAdaptedChromePortal({
+  children,
+}: {
+  readonly children: ReactNode
+}) {
+  const adaptedHost = use(ResponsiveMenubarAdaptedHostContext)
+  if (adaptedHost === null) {
+    return null
+  }
+  if (adaptedHost !== undefined) {
+    return (
+      <ActionSheetPortalContextProvider target={adaptedHost}>
+        {children}
+      </ActionSheetPortalContextProvider>
+    )
+  }
+  return <>{children}</>
+}
+
+export function ResponsiveMenubarHeader(props: ResponsiveMenuHeaderProps) {
+  return (
+    <MenubarAdaptedChromePortal>
+      <menubarParts.Header {...props} />
+    </MenubarAdaptedChromePortal>
+  )
+}
+
+export function ResponsiveMenubarTitle(props: ResponsiveMenuTitleProps) {
+  return (
+    <MenubarAdaptedChromePortal>
+      <menubarParts.Title {...props} />
+    </MenubarAdaptedChromePortal>
+  )
+}
+
+export function ResponsiveMenubarDescription(
+  props: ResponsiveMenuDescriptionProps,
+) {
+  return (
+    <MenubarAdaptedChromePortal>
+      <menubarParts.Description {...props} />
+    </MenubarAdaptedChromePortal>
+  )
+}
+
+export function ResponsiveMenubarFooter(props: ResponsiveMenuFooterProps) {
+  return (
+    <MenubarAdaptedChromePortal>
+      <menubarParts.Footer {...props} />
+    </MenubarAdaptedChromePortal>
+  )
+}
+
+export function ResponsiveMenubarClose(props: ResponsiveMenuCloseProps) {
+  return (
+    <MenubarAdaptedChromePortal>
+      <menubarParts.Close {...props} />
+    </MenubarAdaptedChromePortal>
+  )
+}
 
 export type ResponsiveMenubarGroupProps = ComponentProps<
   typeof ResponsiveMenubarGroup
