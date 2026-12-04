@@ -793,6 +793,7 @@ describe(
 
       for (const tier2Key of [
         "keyboard-shortcut-store",
+        "time-grid",
         "responsive-picker-frame",
         "selection-commit",
         "date-picker-base",
@@ -932,6 +933,16 @@ describe(
           ],
           files: [],
         },
+        {
+          name: "time-grid",
+          type: "registry:lib",
+          dependencies: ["react", "react-dom", "date-fns", "react-day-picker"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/react-utils",
+          ],
+          files: [],
+        },
       ]
 
       const reactUtilsGraph = resolveTransitiveRegistryGraph(
@@ -945,6 +956,19 @@ describe(
         "react",
       ])
 
+      const timeGridGraph = resolveTransitiveRegistryGraph(
+        "time-grid",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(timeGridGraph.found).toBe(true)
+      expect(Array.from(timeGridGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(timeGridGraph.transitiveDependencies).filter(
+          (spec) => !spec.startsWith("@/"),
+        ),
+      ).toEqual([])
+
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
@@ -953,6 +977,12 @@ describe(
         ["react-utils", "@base-ui/react"],
         ["react-utils", "button"],
         ["react-utils", "responsive-engine"],
+        ["time-grid", "react"],
+        ["time-grid", "react-dom"],
+        ["time-grid", "date-fns"],
+        ["time-grid", "react-day-picker"],
+        ["time-grid", "button"],
+        ["time-grid", "react-utils"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
