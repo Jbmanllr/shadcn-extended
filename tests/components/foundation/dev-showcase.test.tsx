@@ -16,6 +16,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveDateRangePicker",
   "TimePicker",
   "ResponsiveTimePicker",
+  "DateTimePicker",
   "ResponsiveSelect",
   "ResponsiveContextMenu",
   "FacetedFilter",

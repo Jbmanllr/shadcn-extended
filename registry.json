@@ -694,6 +694,34 @@
       }
     },
     {
+      "name": "date-time-picker",
+      "type": "registry:ui",
+      "title": "Date Time Picker",
+      "description": "Standalone non-responsive date-and-time picker (Date | undefined) pairing stock Popover and inline DateTimePickerPanel with Calendar, all four Time* views (TimeColumns, TimeSlots, TimeList, contextual TimeInput), pure Presets, Now, hardened DST Disambiguation, Selection Commit, native HTML form submission/reset, and useDateTimePicker() with zero responsive overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+      "dependencies": [],
+      "registryDependencies": [
+        "Jbmanllr/shadcn-extended/date-time-picker-base",
+        "Jbmanllr/shadcn-extended/selection-commit"
+      ],
+      "files": [
+        {
+          "path": "registry/base/ui/pickers/datetime/date-time-picker.tsx",
+          "type": "registry:ui",
+          "target": "@ui/date-time-picker.tsx"
+        }
+      ],
+      "categories": [
+        "overlay",
+        "picker",
+        "datetime"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone non-responsive date-and-time picker over unmodified host `Popover`, `Calendar`, `Button`, and `InputGroup` primitives with zero responsive overlay, Drawer, Sheet, Tabs, or DatePickerBase dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
       "name": "faceted-filter",
       "type": "registry:ui",
       "title": "Faceted Filter",
@@ -1998,6 +2026,38 @@
         "time"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone non-responsive Wall Time picker over unmodified host `Popover`, `Button`, and `InputGroup` primitives with zero responsive overlay, Drawer, Sheet, Tabs, or date-library dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "date-time-picker-demo",
+      "type": "registry:component",
+      "title": "Date Time Picker Demo",
+      "description": "Runnable DateTimePicker demo showcasing side-by-side Popover (Calendar + TimeColumns/TimeInput + explicit Clear + pure resolveOnSelect presets), inline DateTimePickerPanel, and native HTML form submission (\"iso-utc\").",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "Jbmanllr/shadcn-extended/date-time-picker",
+        "Jbmanllr/shadcn-extended/datetime-helpers"
+      ],
+      "files": [
+        {
+          "path": "registry/base/examples/pickers/datetime/date-time-picker-demo.tsx",
+          "type": "registry:component",
+          "target": "@components/date-time-picker-demo.tsx"
+        }
+      ],
+      "categories": [
+        "demo",
+        "overlay",
+        "picker",
+        "datetime"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `DateTimePicker` with side-by-side `Popover`, pure `resolveOnSelect` presets, inline `DateTimePickerPanel`, and native `<form>` submission (`\"iso-utc\"`).",
       "meta": {
         "base": "base",
         "tier": 2
