@@ -1031,4 +1031,93 @@ describe("ResponsiveDateRangePicker in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("announces immediate-mode half-range Clear and half-range Preset once without double-announcing complete presets (F-16)", async () => {
+    await page.viewport(1280, 800)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+        today={new Date(2026, 6, 15)}
+        closeOnSelect={false}
+        onValueChange={onValueChange}
+        getSelectionAnnouncement={(r) => {
+          if (r?.from && r.to) {
+            return `Range:${r.from.getDate()}-${r.to.getDate()}`
+          }
+          if (r?.from) {
+            return `Half:${r.from.getDate()}`
+          }
+          return "Empty"
+        }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerPresets>
+            <ResponsiveDateRangePickerPreset
+              value={{ from: new Date(2026, 6, 10), to: undefined }}
+            >
+              Start July 10
+            </ResponsiveDateRangePickerPreset>
+            <ResponsiveDateRangePickerPreset
+              value={{
+                from: new Date(2026, 6, 5),
+                to: new Date(2026, 6, 8),
+              }}
+            >
+              July 5 to 8
+            </ResponsiveDateRangePickerPreset>
+          </ResponsiveDateRangePickerPresets>
+          <ResponsiveDateRangePickerCalendar />
+          <ResponsiveDateRangePickerFooter visibility="always">
+            <ResponsiveDateRangePickerClear />
+          </ResponsiveDateRangePickerFooter>
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const liveRegion = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+    const clearBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-clear"]',
+    )!
+
+    // 1. Pick start day July 12 (transient half-range in immediate mode, committed stays undefined)
+    await userEvent.click(findDayButton("12", 0)!)
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(liveRegion.getAttribute("data-announcement-seq")).toBe("1")
+    expect(liveRegion.textContent).toBe("Half:12")
+    expect(clearBtn.disabled).toBe(false)
+
+    // 2. Clear immediate-mode half-range when committedValue is already undefined -> announces Empty once!
+    await userEvent.click(clearBtn)
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(liveRegion.getAttribute("data-announcement-seq")).toBe("2")
+    expect(liveRegion.textContent).toBe("Empty")
+    expect(clearBtn.disabled).toBe(true)
+
+    // 3. Apply half-range preset in immediate mode -> announces Half:10 once!
+    await userEvent.click(view.getByRole("button", { name: "Start July 10" }))
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(liveRegion.getAttribute("data-announcement-seq")).toBe("3")
+    expect(liveRegion.textContent).toBe("Half:10")
+
+    // 4. Apply complete preset in immediate mode -> announces Range:5-8 once (zero double announcement)!
+    await userEvent.click(view.getByRole("button", { name: "July 5 to 8" }))
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect(liveRegion.getAttribute("data-announcement-seq")).toBe("4")
+    expect(liveRegion.textContent).toBe("Range:5-8")
+
+    await view.unmount()
+  })
 })

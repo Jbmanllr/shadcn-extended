@@ -19,6 +19,7 @@ import {
   ResponsiveCommandPageTrigger,
   ResponsiveCommandSeparator,
   ResponsiveCommandShortcut,
+  useResponsiveCommand,
 } from "@/components/ui/responsive-command"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
@@ -595,6 +596,64 @@ describe("ResponsiveCommand embedded core in real Chromium", () => {
     await expect.element(page.getByTestId("ctrl-trigger-theme")).toBeVisible()
     await expect.element(input).toHaveValue("")
     expect(changes.at(-1)).toBe("")
+
+    await view.unmount()
+  })
+
+  it("respects cancelable onValueChange veto before mutating uncontrolled search via typing or setSearch", async () => {
+    const vetoSpy = vi.fn((_next: string, details: { cancel: () => void }) => {
+      details.cancel()
+    })
+
+    function ProgrammaticSetter() {
+      const { actions } = useResponsiveCommand()
+      return (
+        <button
+          type="button"
+          data-testid="programmatic-set-search"
+          onClick={() => actions.setSearch("override")}
+        >
+          Set search
+        </button>
+      )
+    }
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCommand defaultValue="cal" onValueChange={vetoSpy}>
+          <ResponsiveCommandInput
+            data-testid="veto-cmd-input"
+            placeholder="Search..."
+          />
+          <ProgrammaticSetter />
+          <ResponsiveCommandList>
+            <ResponsiveCommandItem data-testid="veto-item-cal" value="calendar">
+              Calendar
+            </ResponsiveCommandItem>
+            <ResponsiveCommandItem data-testid="veto-item-set" value="settings">
+              Settings
+            </ResponsiveCommandItem>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+
+    const input = page.getByTestId("veto-cmd-input")
+    await expect.element(input).toHaveValue("cal")
+    await expect.element(page.getByTestId("veto-item-cal")).toBeVisible()
+
+    // Typing into uncontrolled input is vetoed before internal search mutates.
+    await userEvent.click(input)
+    await userEvent.type(input, "z")
+    expect(vetoSpy).toHaveBeenCalled()
+    await expect.element(input).toHaveValue("cal")
+    await expect.element(page.getByTestId("veto-item-cal")).toBeVisible()
+
+    // Programmatic setSearch is also vetoed before mutating internal search.
+    const callsBefore = vetoSpy.mock.calls.length
+    await userEvent.click(page.getByTestId("programmatic-set-search"))
+    expect(vetoSpy.mock.calls.length).toBe(callsBefore + 1)
+    await expect.element(input).toHaveValue("cal")
 
     await view.unmount()
   })

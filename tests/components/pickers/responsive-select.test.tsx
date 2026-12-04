@@ -1636,4 +1636,145 @@ describe("ResponsiveSelect in real Chromium", () => {
     expect(onValueChange).toHaveBeenLastCalledWith(["us-east"])
     await stagedView.unmount()
   })
+
+  it("ignores listbox keystrokes from editable descendants, passes render state parity, and supports accent-insensitive typeahead", async () => {
+    await page.viewport(390, 844)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveSelect
+          responsive={THREE_WAY_MAP}
+          defaultValue="us-east"
+          onValueChange={onValueChange}
+          items={{
+            "us-east": "US East",
+            eclair: "Éclair",
+            disabled: "Disabled Region",
+          }}
+        >
+          <ResponsiveSelectTrigger
+            data-testid="f05-f06-trigger"
+            aria-label="Dessert or region"
+          >
+            <ResponsiveSelectValue placeholder="Choose..." />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <input
+              type="text"
+              data-testid="embedded-editable-input"
+              aria-label="Filter notes"
+            />
+            <div contentEditable suppressContentEditableWarning>
+              <span data-testid="embedded-contenteditable-child">Note</span>
+            </div>
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectItem
+                value="us-east"
+                data-testid="item-us-east"
+                render={(itemProps, state) => (
+                  <div
+                    {...itemProps}
+                    data-state-selected={String(state.selected)}
+                    data-state-highlighted={String(state.highlighted)}
+                    data-state-disabled={String(state.disabled)}
+                  />
+                )}
+              >
+                US East
+              </ResponsiveSelectItem>
+              <ResponsiveSelectItem
+                value="eclair"
+                data-testid="item-eclair"
+                render={(itemProps, state) => (
+                  <div
+                    {...itemProps}
+                    data-state-selected={String(state.selected)}
+                    data-state-highlighted={String(state.highlighted)}
+                    data-state-disabled={String(state.disabled)}
+                  />
+                )}
+              >
+                Éclair
+              </ResponsiveSelectItem>
+              <ResponsiveSelectItem
+                value="disabled"
+                disabled
+                data-testid="item-disabled"
+                render={(itemProps, state) => (
+                  <div
+                    {...itemProps}
+                    data-state-selected={String(state.selected)}
+                    data-state-highlighted={String(state.highlighted)}
+                    data-state-disabled={String(state.disabled)}
+                  />
+                )}
+              >
+                Disabled Region
+              </ResponsiveSelectItem>
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    await page.getByTestId("f05-f06-trigger").click()
+    await expect.element(page.getByRole("listbox")).toBeVisible()
+
+    // F-06: function-form render receives { selected, highlighted, disabled } parity.
+    const selectedItem = page.getByTestId("item-us-east")
+    const eclairItem = page.getByTestId("item-eclair")
+    const disabledItem = page.getByTestId("item-disabled")
+    await expect
+      .element(selectedItem)
+      .toHaveAttribute("data-state-selected", "true")
+    await expect
+      .element(selectedItem)
+      .toHaveAttribute("data-state-disabled", "false")
+    await expect
+      .element(eclairItem)
+      .toHaveAttribute("data-state-selected", "false")
+    await expect
+      .element(disabledItem)
+      .toHaveAttribute("data-state-disabled", "true")
+
+    // Focusing an option updates highlighted state passed to render(props, state).
+    ;(eclairItem.element() as HTMLElement).focus()
+    await nextFrames(2)
+    await expect
+      .element(eclairItem)
+      .toHaveAttribute("data-state-highlighted", "true")
+    await expect
+      .element(selectedItem)
+      .toHaveAttribute("data-state-highlighted", "false")
+
+    // F-15: accent-insensitive typeahead ("e" matches "Éclair" from "US East").
+    ;(selectedItem.element() as HTMLElement).focus()
+    await nextFrames(1)
+    await userEvent.keyboard("e")
+    await expect.element(eclairItem).toHaveFocus()
+
+    // F-05: typing & navigation inside an embedded <input> or nested contentEditable
+    // is NOT hijacked by AdaptedListbox.
+    const embeddedInput = page.getByTestId("embedded-editable-input")
+    await userEvent.click(embeddedInput)
+    await userEvent.type(embeddedInput, "eu")
+    await userEvent.keyboard("{ArrowDown}{Space}{Enter}")
+    await expect.element(embeddedInput).toHaveValue("eu ")
+    await expect.element(embeddedInput).toHaveFocus()
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    const ceChild = page
+      .getByTestId("embedded-contenteditable-child")
+      .element() as HTMLElement
+    const ceEvent = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    })
+    ceChild.dispatchEvent(ceEvent)
+    expect(ceEvent.defaultPrevented).toBe(false)
+
+    await view.unmount()
+  })
 })

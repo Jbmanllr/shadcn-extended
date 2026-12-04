@@ -4,11 +4,16 @@ import { DayPicker } from "react-day-picker"
 import { describe, expect, expectTypeOf, it } from "vitest"
 
 import {
-  DATE_RANGE_DEFAULT_MONTHS,
-  SINGLE_DATE_DEFAULT_MONTHS,
   STABLE_CALENDAR_COMPONENTS,
+  type DatePickerCalendarBaseProps,
+} from "@/components/ui/date-picker-base"
+import {
   areDateRangesEqual,
   areDatesEqual,
+} from "@/components/ui/selection-commit"
+import {
+  DATE_RANGE_DEFAULT_MONTHS,
+  SINGLE_DATE_DEFAULT_MONTHS,
   formatDateRangeValue,
   formatDateValue,
   getCachedDateTimeFormat,
@@ -16,8 +21,7 @@ import {
   resolveDatePresetMonth,
   resolveDateRangePresetMonth,
   resolveNumberOfMonths,
-  type DatePickerCalendarBaseProps,
-} from "@/components/ui/date-picker-base"
+} from "@/lib/date-picker-helpers"
 import type {
   ResponsiveDatePickerCalendarProps,
   ResponsiveDatePickerProps,

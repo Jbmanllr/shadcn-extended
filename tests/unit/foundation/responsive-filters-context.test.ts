@@ -639,17 +639,49 @@ describe("ResponsiveFiltersProvider, split contexts, store selectors, and Respon
     ).toThrow(/ResponsiveFiltersItem/)
   })
 
-  it("returns referentially stable frozen defaults from resolveSliceEmptyValue for arrays and date ranges", () => {
+  it("returns referentially stable frozen defaults from resolveSliceEmptyValue for arrays, sets, and date ranges", () => {
     const arrA = resolveSliceEmptyValue(["todo"])
     const arrB = resolveSliceEmptyValue(["done"])
     expect(arrA).toBe(arrB)
     expect(arrA).toEqual([])
     expect(Object.isFrozen(arrA)).toBe(true)
 
+    const setA = resolveSliceEmptyValue(new Set(["todo"]))
+    const setB = resolveSliceEmptyValue(new Set(["done"]))
+    expect(setA).toBe(setB)
+    expect(setA).toBeInstanceOf(Set)
+    expect((setA as ReadonlySet<unknown>).size).toBe(0)
+
     const rangeA = resolveSliceEmptyValue({ from: new Date(2026, 0, 1) })
     const rangeB = resolveSliceEmptyValue({ to: new Date(2026, 0, 2) })
     expect(rangeA).toBe(rangeB)
     expect(rangeA).toEqual({ from: undefined, to: undefined })
     expect(Object.isFrozen(rangeA)).toBe(true)
+  })
+
+  it("reuses an explicitly provided store in ResponsiveFiltersProvider without reading stale snapshots", () => {
+    const { hub } = makeHub(
+      { status: ["todo"], minScore: 40 },
+      { status: ["todo"], minScore: null },
+    )
+    const externalStore = createResponsiveFiltersStore(hub.state)
+    let observedActiveCount: number | null = null
+
+    function StoreProbe() {
+      observedActiveCount = useResponsiveFiltersSelector<HubModel, number>(
+        (state) => state.activeCount,
+      )
+      return null
+    }
+
+    renderToString(
+      createElement(
+        ResponsiveFiltersProvider<HubModel>,
+        { value: hub, store: externalStore },
+        createElement(StoreProbe),
+      ),
+    )
+
+    expect(observedActiveCount).toBe(2)
   })
 })

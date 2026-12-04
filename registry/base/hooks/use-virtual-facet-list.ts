@@ -107,6 +107,23 @@ interface VirtualFacetLayout {
   readonly totalSize: number
 }
 
+const MAX_WARNED_KEYS = 256
+const warnedInvalidOptionKeys = new Set<string>()
+
+function warnDevOnceLocal(key: string, message: string): void {
+  if (!isDevEnvironment() || warnedInvalidOptionKeys.has(key)) {
+    return
+  }
+  if (warnedInvalidOptionKeys.size >= MAX_WARNED_KEYS) {
+    const oldestKey = warnedInvalidOptionKeys.keys().next().value
+    if (oldestKey !== undefined) {
+      warnedInvalidOptionKeys.delete(oldestKey)
+    }
+  }
+  warnedInvalidOptionKeys.add(key)
+  console.warn(message)
+}
+
 function normalizePositiveHeight(
   value: number | undefined,
   fallback: number,
@@ -116,11 +133,10 @@ function normalizePositiveHeight(
     return fallback
   }
   if (!Number.isFinite(value) || value <= 0) {
-    if (isDevEnvironment()) {
-      console.warn(
-        `[useVirtualFacetList] Expected positive finite ${label}, received ${String(value)}. Falling back to ${fallback}px.`,
-      )
-    }
+    warnDevOnceLocal(
+      `${label}:${String(value)}`,
+      `[useVirtualFacetList] Expected positive finite ${label}, received ${String(value)}. Falling back to ${fallback}px.`,
+    )
     return fallback
   }
   return value
@@ -147,10 +163,11 @@ function createVirtualFacetLayout<
   const offsets = new Float64Array(rowCount + 1)
   let runningOffset = 0
 
-  for (let index = 0; index < rowCount; index += 1) {
+  let index = 0
+  for (const row of model.rows) {
     offsets[index] = runningOffset
-    const row = model.rows[index]!
     runningOffset += row.kind === "group" ? groupHeight : itemHeight
+    index += 1
   }
   offsets[rowCount] = runningOffset
 
@@ -196,7 +213,7 @@ function findFirstVisibleRowIndex(
   let high = rowCount - 1
   while (low < high) {
     const mid = (low + high) >>> 1
-    if (offsets[mid + 1]! <= targetOffset) {
+    if ((offsets[mid + 1] ?? 0) <= targetOffset) {
       low = mid + 1
     } else {
       high = mid
@@ -218,7 +235,7 @@ function findLastVisibleRowIndex(
   let high = rowCount - 1
   while (low < high) {
     const mid = (low + high + 1) >>> 1
-    if (offsets[mid]! < visibleBottom) {
+    if ((offsets[mid] ?? 0) < visibleBottom) {
       low = mid
     } else {
       high = mid - 1
@@ -287,9 +304,12 @@ function buildVirtualRowSlice<
   let lastRenderedLeafIndex = -1
 
   for (let index = startIndex; index <= endIndex; index += 1) {
-    const row = model.rows[index]!
-    const start = layout.offsets[index]!
-    const end = layout.offsets[index + 1]!
+    const row = model.rows[index]
+    if (row === undefined) {
+      continue
+    }
+    const start = layout.offsets[index] ?? 0
+    const end = layout.offsets[index + 1] ?? start
     virtualRows.push(
       Object.freeze({
         key: row.key,
@@ -354,8 +374,8 @@ function resolveVirtualFacetScrollOffset<
     layout.totalSize,
     safeViewport,
   )
-  const rowStart = layout.offsets[rowIndex]!
-  const rowEnd = layout.offsets[rowIndex + 1]!
+  const rowStart = layout.offsets[rowIndex] ?? 0
+  const rowEnd = layout.offsets[rowIndex + 1] ?? rowStart
   const rowSize = rowEnd - rowStart
 
   let targetOffset: number

@@ -21,6 +21,10 @@
   ],
   "files": [
     {
+      "path": "registry/base/lib/date-picker-helpers.ts",
+      "type": "registry:lib"
+    },
+    {
       "path": "registry/base/ui/pickers/date-picker-base.tsx",
       "type": "registry:ui",
       "target": "@ui/date-picker-base.tsx"

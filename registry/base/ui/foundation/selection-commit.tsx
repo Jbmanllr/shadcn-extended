@@ -112,6 +112,90 @@ export type SelectionCommitOpenChangeHandler = <
   notifyOpenChange?: (nextOpen: boolean, details: TDetails) => void,
 ) => void
 
+export interface UseSelectionCommitOpenChangeBridgeOptions<
+  TDetails extends SelectionCommitOpenChangeDetails,
+> {
+  readonly onOpenChange?:
+    ((open: boolean, details: TDetails) => void) | undefined
+  readonly preventOpen?: boolean | undefined
+  readonly onAfterOpenChange?:
+    ((open: boolean, details: TDetails) => void) | undefined
+}
+
+export interface UseSelectionCommitOpenChangeBridgeResult<
+  TDetails extends SelectionCommitOpenChangeDetails,
+> {
+  readonly onOverlayOpenChange: (open: boolean, details: TDetails) => void
+  readonly bindCommitOpenChange: (
+    handler: SelectionCommitOpenChangeHandler,
+  ) => void
+}
+
+/**
+ * Resolves the circular hook dependency between `useResponsiveOverlayController`
+ * (which needs `onOpenChange` before returning `surface`/`edge`/`close`) and
+ * `useSelectionCommit` (which needs `surface`/`edge`/`requestClose` before
+ * returning `handleOpenChange`).
+ */
+export function useSelectionCommitOpenChangeBridge<
+  TDetails extends SelectionCommitOpenChangeDetails,
+>({
+  onOpenChange,
+  preventOpen = false,
+  onAfterOpenChange,
+}: UseSelectionCommitOpenChangeBridgeOptions<TDetails>): UseSelectionCommitOpenChangeBridgeResult<TDetails> {
+  const commitOpenChangeRef = useRef<SelectionCommitOpenChangeHandler | null>(
+    null,
+  )
+  const latestOptionsRef = useRef({
+    onOpenChange,
+    preventOpen,
+    onAfterOpenChange,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const latest = latestOptionsRef.current
+    latest.onOpenChange = onOpenChange
+    latest.preventOpen = preventOpen
+    latest.onAfterOpenChange = onAfterOpenChange
+  })
+
+  const onOverlayOpenChange = useCallback(
+    (nextOpen: boolean, details: TDetails) => {
+      if (details.isCanceled) {
+        return
+      }
+      const {
+        onOpenChange: notifyOpenChange,
+        preventOpen: isOpenPrevented,
+        onAfterOpenChange: afterOpenChange,
+      } = latestOptionsRef.current
+      if (nextOpen && isOpenPrevented) {
+        details.cancel()
+        return
+      }
+      if (commitOpenChangeRef.current !== null) {
+        commitOpenChangeRef.current(nextOpen, details, notifyOpenChange)
+      } else {
+        notifyOpenChange?.(nextOpen, details)
+      }
+      if (!details.isCanceled) {
+        afterOpenChange?.(nextOpen, details)
+      }
+    },
+    [],
+  )
+
+  const bindCommitOpenChange = useCallback(
+    (handler: SelectionCommitOpenChangeHandler) => {
+      commitOpenChangeRef.current = handler
+    },
+    [],
+  )
+
+  return { onOverlayOpenChange, bindCommitOpenChange }
+}
+
 export interface UseSelectionCommitResult<
   T,
 > extends SelectionCommitContextValue<T> {

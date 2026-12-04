@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  createContext,
   use,
   useCallback,
   useId,
@@ -12,11 +13,19 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactElement,
+  type ReactNode,
+  type Ref,
+  type RefObject,
 } from "react"
 import { createPortal } from "react-dom"
 import { mergeProps } from "@base-ui/react/merge-props"
+import type { Select as SelectPrimitive } from "@base-ui/react/select"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
+import { CheckIcon } from "lucide-react"
+
 import { DrawerHeader } from "@/components/ui/drawer"
 import {
   ResponsiveAdaptedOverlayDescription,
@@ -27,12 +36,14 @@ import {
   useMergedRefs,
   useResponsiveOverlay,
   useTitleRegistry,
+  type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
   ResponsivePickerHeader,
   ResponsivePickerScrollBody,
   useTouchSafeInitialFocus,
+  type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
 import {
   SelectContent,
@@ -60,35 +71,19 @@ import {
   type EdgeDirection,
 } from "@/lib/responsive-engine"
 import {
-  type ResponsiveSelectSurface,
-  EMPTY_VALUE_SET,
-  NOOP,
-  TYPEAHEAD_RESET_MS,
-  LISTBOX_PAGE_STEP,
-  FALLBACK_ADAPTED_LABEL,
-  ITEM_CHECK_ICON,
   itemsMatch,
   useResponsiveSelect,
-  type ResponsiveSelectContentSlotsContextValue,
-  ResponsiveSelectContentSlotsContext,
-  createActiveOptionStore,
-  type AdaptedListboxContextValue,
-  AdaptedListboxContext,
-  type AdaptedGroupContextValue,
-  AdaptedGroupContext,
-  type ResponsiveSelectContentProps,
-  getEnabledOptionElements,
-  getOptionTypeaheadLabel,
-  AdaptedListbox,
+  useResponsiveSelectStructure,
+  type ResponsiveSelectSurface,
 } from "@/components/ui/responsive-select-core"
 
 export {
-  type ResponsiveSelectSurface,
   type ResponsiveSelectOptionItem,
   type ResponsiveSelectOptionGroup,
   type ResponsiveSelectItems,
   type ResolveSelectValueLabelOptions,
   resolveSelectValueLabel,
+  type ResponsiveSelectSurface,
   type ResponsiveSelectChangeEventDetails,
   type ResponsiveSelectActions,
   type ResponsiveSelectDrawerProps,
@@ -104,9 +99,237 @@ export {
   ResponsiveSelectTrigger,
   type ResponsiveSelectValueProps,
   ResponsiveSelectValue,
-  type ResponsiveSelectContentState,
-  type ResponsiveSelectContentProps,
 } from "@/components/ui/responsive-select-core"
+
+const EMPTY_VALUE_SET: ReadonlySet<unknown> = new Set()
+const NOOP = () => {}
+const TYPEAHEAD_RESET_MS = 500
+const LISTBOX_PAGE_STEP = 10
+const FALLBACK_ADAPTED_LABEL = "Select an option"
+
+const ITEM_CHECK_ICON = (
+  <CheckIcon aria-hidden="true" className="pointer-events-none" />
+)
+
+const TYPEAHEAD_COLLATOR = new Intl.Collator(undefined, {
+  usage: "search",
+  sensitivity: "base",
+})
+
+function startsWithCollator(label: string, query: string): boolean {
+  const normalizedQuery = query.normalize("NFC")
+  if (normalizedQuery.length === 0) {
+    return true
+  }
+  const normalizedLabel = label.normalize("NFC")
+  if (normalizedLabel.length < normalizedQuery.length) {
+    return false
+  }
+  return (
+    TYPEAHEAD_COLLATOR.compare(
+      normalizedLabel.slice(0, normalizedQuery.length),
+      normalizedQuery,
+    ) === 0
+  )
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  let node: Element | null =
+    target instanceof Element
+      ? target
+      : target instanceof Node
+        ? target.parentElement
+        : null
+  while (node !== null) {
+    const tagName = node.tagName
+    if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
+      return true
+    }
+    if (node instanceof HTMLElement && node.isContentEditable) {
+      return true
+    }
+    const contentEditableAttr = node.getAttribute("contenteditable")
+    if (
+      contentEditableAttr === "" ||
+      contentEditableAttr === "true" ||
+      contentEditableAttr === "plaintext-only"
+    ) {
+      return true
+    }
+    node = node.parentElement
+  }
+  return false
+}
+
+export type ResponsiveSelectContentState = Pick<
+  SelectPrimitive.Popup.State,
+  "open" | "transitionStatus"
+>
+
+export interface ResponsiveSelectContentProps extends Omit<
+  ComponentProps<"div">,
+  "className"
+> {
+  readonly className?: string | undefined
+  readonly render?:
+    | ReactElement
+    | ComponentRenderFn<HTMLProps, ResponsiveSelectContentState>
+    | undefined
+  readonly side?: SelectPrimitive.Positioner.Props["side"] | undefined
+  readonly sideOffset?:
+    SelectPrimitive.Positioner.Props["sideOffset"] | undefined
+  readonly align?: SelectPrimitive.Positioner.Props["align"] | undefined
+  readonly alignOffset?:
+    SelectPrimitive.Positioner.Props["alignOffset"] | undefined
+  readonly alignItemWithTrigger?:
+    SelectPrimitive.Positioner.Props["alignItemWithTrigger"] | undefined
+  readonly showCloseButton?: boolean | undefined
+  readonly initialFocus?:
+    boolean | RefObject<HTMLElement | null> | PickerInitialFocusFn | undefined
+  readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
+}
+
+interface ResponsiveSelectContentSlotsContextValue {
+  readonly headerSlot: HTMLDivElement | null
+  readonly footerSlot: HTMLDivElement | null
+  readonly registerTitle: (id?: string) => () => void
+}
+
+const ResponsiveSelectContentSlotsContext =
+  createContext<ResponsiveSelectContentSlotsContextValue | null>(null)
+
+interface ActiveOptionStore {
+  readonly getActiveId: () => string | null
+  readonly setActiveId: (id: string | null) => void
+  readonly subscribe: (listener: () => void) => () => void
+}
+
+function createActiveOptionStore(): ActiveOptionStore {
+  let activeId: string | null = null
+  const listeners = new Set<() => void>()
+
+  return {
+    getActiveId() {
+      return activeId
+    },
+    setActiveId(nextId) {
+      if (Object.is(activeId, nextId)) {
+        return
+      }
+      activeId = nextId
+      for (const listener of listeners) {
+        listener()
+      }
+    },
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+interface AdaptedListboxContextValue {
+  readonly activeOptionStore: ActiveOptionStore
+  readonly ensureValidActiveOption: (invalidId: string) => void
+  readonly selectOption: (itemValue: unknown) => void
+  readonly isSelected: (itemValue: unknown) => boolean
+  readonly highlightItemOnHover: boolean
+}
+
+const AdaptedListboxContext = createContext<AdaptedListboxContextValue | null>(
+  null,
+)
+
+interface AdaptedGroupContextValue {
+  readonly registerLabel: (id?: string) => () => void
+}
+
+const AdaptedGroupContext = createContext<AdaptedGroupContextValue | null>(null)
+
+function getEnabledOptionElements(listbox: HTMLElement | null): HTMLElement[] {
+  if (listbox === null) {
+    return []
+  }
+  return Array.from(
+    listbox.querySelectorAll<HTMLElement>(
+      '[role="option"]:not([aria-disabled="true"])',
+    ),
+  )
+}
+
+function getOptionTypeaheadLabel(element: HTMLElement): string {
+  const explicit = element.getAttribute("data-select-label")
+  if (explicit !== null) {
+    return explicit.trim()
+  }
+  return (element.textContent ?? "").trim()
+}
+
+interface AdaptedListboxProps {
+  readonly activeOptionStore: ActiveOptionStore
+  readonly listboxRef: Ref<HTMLDivElement>
+  readonly id: string
+  readonly multiple: boolean
+  readonly readOnly: boolean
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly onFocus: (event: FocusEvent<HTMLDivElement>) => void
+  readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void
+  readonly children: ReactNode
+}
+
+function AdaptedListbox({
+  activeOptionStore,
+  listboxRef,
+  id,
+  multiple,
+  readOnly,
+  ariaLabel,
+  ariaLabelledBy,
+  onFocus,
+  onKeyDown,
+  children,
+}: AdaptedListboxProps) {
+  const isListboxTabStop = useSyncExternalStore(
+    activeOptionStore.subscribe,
+    () => activeOptionStore.getActiveId() === null,
+    () => true,
+  )
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    // Ignore React synthetic events bubbling across createPortal from
+    // ResponsiveSelectHeader/Footer or originating inside editable descendants.
+    if (
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target) ||
+      isEditableTarget(event.target)
+    ) {
+      return
+    }
+    onKeyDown(event)
+  }
+
+  return (
+    <div
+      ref={listboxRef}
+      id={id}
+      role="listbox"
+      aria-multiselectable={multiple || undefined}
+      aria-readonly={readOnly || undefined}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
+      tabIndex={isListboxTabStop ? 0 : -1}
+      onFocus={onFocus}
+      onKeyDown={handleKeyDown}
+      data-slot="select-list"
+      className="flex flex-col p-2 outline-none"
+    >
+      {children}
+    </div>
+  )
+}
 
 /**
  * 3-way overlay content container for `ResponsiveSelect`:
@@ -358,7 +581,7 @@ export function ResponsiveSelectContent({
         if (typeaheadBufferRef.current.length > 0) {
           const candidateQuery = `${typeaheadBufferRef.current} `
           const matchingOption = options.find((option) =>
-            getOptionTypeaheadLabel(option).startsWith(candidateQuery),
+            startsWithCollator(getOptionTypeaheadLabel(option), candidateQuery),
           )
           if (matchingOption !== undefined) {
             event.preventDefault()
@@ -389,10 +612,11 @@ export function ResponsiveSelectContent({
         !event.altKey
       ) {
         event.preventDefault()
-        const char = event.key.toLowerCase()
+        const char = event.key
         const prevBuffer = typeaheadBufferRef.current
         const isRepeatedSingleChar =
-          prevBuffer.length === 1 && prevBuffer === char
+          prevBuffer.length === 1 &&
+          TYPEAHEAD_COLLATOR.compare(prevBuffer, char) === 0
         const query = isRepeatedSingleChar ? char : prevBuffer + char
         typeaheadBufferRef.current = query
 
@@ -416,7 +640,7 @@ export function ResponsiveSelectContent({
           const candidate = options[idx]
           if (
             candidate !== undefined &&
-            getOptionTypeaheadLabel(candidate).startsWith(query)
+            startsWithCollator(getOptionTypeaheadLabel(candidate), query)
           ) {
             focusOption(candidate)
             return
@@ -654,7 +878,7 @@ export function ResponsiveSelectGroup({
   children,
   ...props
 }: ResponsiveSelectGroupProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
   const { titleIds: labelIds, registerTitle: registerLabel } =
     useTitleRegistry()
 
@@ -663,7 +887,7 @@ export function ResponsiveSelectGroup({
     [registerLabel],
   )
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return (
       <SelectGroup className={className} {...props}>
         {children}
@@ -698,20 +922,20 @@ export function ResponsiveSelectLabel({
   className,
   ...props
 }: ResponsiveSelectLabelProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
   const group = use(AdaptedGroupContext)
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
   const registerLabel = group?.registerLabel
 
   useIsomorphicLayoutEffect(() => {
-    if (select.state.surface === "select" || registerLabel === undefined) {
+    if (structure.surface === "select" || registerLabel === undefined) {
       return
     }
     return registerLabel(resolvedId)
-  }, [registerLabel, resolvedId, select.state.surface])
+  }, [registerLabel, resolvedId, structure.surface])
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return <SelectLabel id={idProp} className={className} {...props} />
   }
 
@@ -729,6 +953,18 @@ export function ResponsiveSelectLabel({
   )
 }
 
+interface AdaptedSelectItemRenderState extends Record<string, unknown> {
+  readonly selected: boolean
+  readonly highlighted: boolean
+  readonly disabled: boolean
+}
+
+const ADAPTED_SELECT_ITEM_STATE_MAPPING = {
+  selected: () => null,
+  highlighted: () => null,
+  disabled: () => null,
+} as const
+
 interface AdaptedSelectItemProps<Value = unknown> extends Omit<
   ComponentProps<"div">,
   "className"
@@ -740,7 +976,8 @@ interface AdaptedSelectItemProps<Value = unknown> extends Omit<
   readonly readOnly: boolean
   readonly highlightItemOnHover: boolean
   readonly className?: string | undefined
-  readonly render?: useRender.RenderProp | undefined
+  readonly render?:
+    useRender.RenderProp<AdaptedSelectItemRenderState> | undefined
 }
 
 function AdaptedSelectItem<Value = unknown>({
@@ -828,9 +1065,15 @@ function AdaptedSelectItem<Value = unknown>({
     </>
   )
 
-  return useRender({
+  return useRender<AdaptedSelectItemRenderState, HTMLDivElement>({
     defaultTagName: "div",
     render,
+    state: {
+      selected: isSelected,
+      highlighted: isActive,
+      disabled: isItemDisabled,
+    },
+    stateAttributesMapping: ADAPTED_SELECT_ITEM_STATE_MAPPING,
     props: mergeProps<"div">(
       {
         id: optionId,
@@ -887,9 +1130,9 @@ export function ResponsiveSelectItem<Value = unknown>({
   children,
   ...props
 }: ResponsiveSelectItemProps<Value>) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return (
       <SelectItem
         value={value}
@@ -910,14 +1153,16 @@ export function ResponsiveSelectItem<Value = unknown>({
     <AdaptedSelectItem
       value={value}
       label={label}
-      disabled={select.state.disabled || disabledProp}
-      surface={select.state.surface}
-      readOnly={select.state.readOnly}
-      highlightItemOnHover={select.meta.highlightItemOnHover}
+      disabled={structure.disabled || disabledProp}
+      surface={structure.surface}
+      readOnly={structure.readOnly}
+      highlightItemOnHover={structure.meta.highlightItemOnHover}
       className={className}
       onClick={onClick as ComponentProps<"div">["onClick"]}
       onFocus={onFocus as ComponentProps<"div">["onFocus"]}
-      render={render as useRender.RenderProp | undefined}
+      render={
+        render as useRender.RenderProp<AdaptedSelectItemRenderState> | undefined
+      }
       {...(props as ComponentProps<"div">)}
     >
       {children}
@@ -936,9 +1181,9 @@ export function ResponsiveSelectSeparator({
   className,
   ...props
 }: ResponsiveSelectSeparatorProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return <SelectSeparator className={className} {...props} />
   }
 
@@ -965,8 +1210,8 @@ export function ResponsiveSelectScrollUpButton({
   className,
   ...props
 }: ResponsiveSelectScrollUpButtonProps) {
-  const select = useResponsiveSelect()
-  if (select.state.surface !== "select") {
+  const structure = useResponsiveSelectStructure()
+  if (structure.surface !== "select") {
     return null
   }
   return <SelectScrollUpButton className={className} {...props} />
@@ -983,8 +1228,8 @@ export function ResponsiveSelectScrollDownButton({
   className,
   ...props
 }: ResponsiveSelectScrollDownButtonProps) {
-  const select = useResponsiveSelect()
-  if (select.state.surface !== "select") {
+  const structure = useResponsiveSelectStructure()
+  if (structure.surface !== "select") {
     return null
   }
   return <SelectScrollDownButton className={className} {...props} />
@@ -996,18 +1241,18 @@ export function ResponsiveSelectHeader({
   className,
   ...props
 }: ResponsiveSelectHeaderProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
   const slots = use(ResponsiveSelectContentSlotsContext)
 
-  if (select.state.surface === "select" || slots?.headerSlot == null) {
+  if (structure.surface === "select" || slots?.headerSlot == null) {
     return null
   }
 
   const header =
-    select.state.surface === "drawer" ? (
+    structure.surface === "drawer" ? (
       <DrawerHeader
         data-surface="drawer"
-        data-edge={select.state.edge ?? "bottom"}
+        data-edge={structure.edge ?? "bottom"}
         className={cn("pb-2", className)}
         {...props}
       />
@@ -1015,7 +1260,7 @@ export function ResponsiveSelectHeader({
       <div className="shrink-0 pr-8">
         <SheetHeader
           data-surface="sheet"
-          data-edge={select.state.edge ?? "right"}
+          data-edge={structure.edge ?? "right"}
           className={className}
           {...props}
         />
@@ -1037,27 +1282,27 @@ export function ResponsiveSelectTitle({
   className,
   ...props
 }: ResponsiveSelectTitleProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
   const slots = use(ResponsiveSelectContentSlotsContext)
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
   const registerTitle = slots?.registerTitle
 
   useIsomorphicLayoutEffect(() => {
-    if (select.state.surface === "select" || registerTitle === undefined) {
+    if (structure.surface === "select" || registerTitle === undefined) {
       return
     }
     return registerTitle(resolvedId)
-  }, [registerTitle, resolvedId, select.state.surface])
+  }, [registerTitle, resolvedId, structure.surface])
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return null
   }
 
   return (
     <ResponsiveAdaptedOverlayTitle
-      surface={select.state.surface}
-      edge={resolveSurfaceEdge(select.state.surface, select.state.edge)}
+      surface={structure.surface}
+      edge={resolveSurfaceEdge(structure.surface, structure.edge)}
       id={resolvedId}
       className={className}
       {...props}
@@ -1076,16 +1321,16 @@ export function ResponsiveSelectDescription({
   className,
   ...props
 }: ResponsiveSelectDescriptionProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
 
-  if (select.state.surface === "select") {
+  if (structure.surface === "select") {
     return null
   }
 
   return (
     <ResponsiveAdaptedOverlayDescription
-      surface={select.state.surface}
-      edge={resolveSurfaceEdge(select.state.surface, select.state.edge)}
+      surface={structure.surface}
+      edge={resolveSurfaceEdge(structure.surface, structure.edge)}
       className={className}
       {...props}
     />
@@ -1164,7 +1409,7 @@ export function ResponsiveSelectFooter({
   className,
   ...props
 }: ResponsiveSelectFooterProps) {
-  const select = useResponsiveSelect()
+  const structure = useResponsiveSelectStructure()
   const slots = use(ResponsiveSelectContentSlotsContext)
 
   if (slots?.footerSlot == null) {
@@ -1174,7 +1419,7 @@ export function ResponsiveSelectFooter({
   return createPortal(
     <SelectionCommitFooter
       className={cn(
-        select.state.surface === "select" && "sticky bottom-0",
+        structure.surface === "select" && "sticky bottom-0",
         className,
       )}
       {...props}

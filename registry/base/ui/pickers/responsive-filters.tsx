@@ -14,15 +14,19 @@ import { cn } from "cn"
 import { ListFilterIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-  DrawerClose,
-  DrawerDescription,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer"
 import { ActionSheetDrilldownProvider } from "@/components/ui/responsive-action-sheet"
 import {
+  ResponsiveFiltersContentMetaContext,
+  ResponsiveFiltersTitlePresenceContext,
+  useResponsiveFiltersInternal,
+  type ResponsiveFiltersContentMetaValue,
+} from "@/components/ui/responsive-filters-root"
+import {
+  ResponsiveAdaptedOverlayClose,
+  ResponsiveAdaptedOverlayDescription,
+  ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayTitle,
+  ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveSheetContentShell,
   useIsomorphicLayoutEffect,
@@ -45,13 +49,6 @@ import {
   type SelectionCommitFooterProps,
 } from "@/components/ui/selection-commit"
 import { Separator } from "@/components/ui/separator"
-import {
-  SheetClose,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet"
 import type { EdgeDirection } from "@/lib/responsive-engine"
 import {
   ResponsiveFilterSliceItemProvider,
@@ -65,12 +62,6 @@ import {
   type ResponsiveFiltersState,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
-import {
-  ResponsiveFiltersTitlePresenceContext,
-  type ResponsiveFiltersContentMetaValue,
-  ResponsiveFiltersContentMetaContext,
-  useResponsiveFiltersInternal,
-} from "@/components/ui/responsive-filters-root"
 
 const LIST_FILTER_ICON = (
   <ListFilterIcon aria-hidden="true" data-icon="inline-start" />
@@ -182,6 +173,7 @@ export interface ResponsiveFiltersTriggerProps extends Omit<
 
 interface TriggerSnapshot {
   readonly surface: ResponsiveFiltersSurface
+  readonly edge: EdgeDirection | undefined
   readonly committedActiveCount: number
 }
 
@@ -190,13 +182,16 @@ function areTriggerSnapshotsEqual(
   b: TriggerSnapshot,
 ): boolean {
   return (
-    a.surface === b.surface && a.committedActiveCount === b.committedActiveCount
+    a.surface === b.surface &&
+    a.edge === b.edge &&
+    a.committedActiveCount === b.committedActiveCount
   )
 }
 
 function selectTriggerSnapshot(state: ResponsiveFiltersState): TriggerSnapshot {
   return {
     surface: state.surface,
+    edge: state.edge,
     committedActiveCount: state.committedActiveCount,
   }
 }
@@ -210,7 +205,7 @@ export function ResponsiveFiltersTrigger({
   ref,
   ...props
 }: ResponsiveFiltersTriggerProps) {
-  const { surface, committedActiveCount } = useResponsiveFiltersSelector(
+  const { surface, edge, committedActiveCount } = useResponsiveFiltersSelector(
     selectTriggerSnapshot,
     areTriggerSnapshotsEqual,
   )
@@ -250,18 +245,15 @@ export function ResponsiveFiltersTrigger({
     />
   )
 
-  if (surface === "drawer") {
-    return (
-      <DrawerTrigger ref={mergedTriggerRef} render={buttonElement}>
-        {content}
-      </DrawerTrigger>
-    )
-  }
-
   return (
-    <SheetTrigger ref={mergedTriggerRef} render={buttonElement}>
+    <ResponsiveAdaptedOverlayTrigger
+      ref={mergedTriggerRef}
+      surface={surface}
+      edge={edge}
+      render={buttonElement}
+    >
       {content}
-    </SheetTrigger>
+    </ResponsiveAdaptedOverlayTrigger>
   )
 }
 
@@ -451,6 +443,25 @@ export function ResponsiveFiltersContent({
   )
 }
 
+interface SurfaceEdgeSnapshot {
+  readonly surface: ResponsiveFiltersSurface
+  readonly edge: EdgeDirection | undefined
+}
+
+function areSurfaceEdgeSnapshotsEqual(
+  a: SurfaceEdgeSnapshot,
+  b: SurfaceEdgeSnapshot,
+): boolean {
+  return a.surface === b.surface && a.edge === b.edge
+}
+
+function selectSurfaceEdge(state: ResponsiveFiltersState): SurfaceEdgeSnapshot {
+  return {
+    surface: state.surface,
+    edge: state.edge,
+  }
+}
+
 function selectSurface(
   state: ResponsiveFiltersState,
 ): ResponsiveFiltersSurface {
@@ -463,33 +474,31 @@ export function ResponsiveFiltersHeader({
   className,
   ...props
 }: ResponsiveFiltersHeaderProps) {
-  const surface = useResponsiveFiltersSelector(selectSurface)
+  const { surface, edge } = useResponsiveFiltersSelector(
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
+  )
   const contentMeta = use(ResponsiveFiltersContentMetaContext)
 
   if (surface === "bar") {
     return null
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerHeader
-        data-filters-part="header"
-        data-surface="drawer"
-        className={cn(
-          "border-b border-border pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left",
-          className,
-        )}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetHeader
+    <ResponsiveAdaptedOverlayHeader
+      surface={surface}
+      edge={edge}
       data-filters-part="header"
-      data-surface="sheet"
-      data-has-close={contentMeta.showCloseButton ? "" : undefined}
-      className={cn("border-b border-border data-[has-close]:pe-12", className)}
+      data-has-close={
+        surface === "sheet" && contentMeta.showCloseButton ? "" : undefined
+      }
+      className={cn(
+        "border-b border-border",
+        surface === "drawer"
+          ? "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left"
+          : "data-[has-close]:pe-12",
+        className,
+      )}
       {...props}
     />
   )
@@ -502,7 +511,10 @@ export function ResponsiveFiltersTitle({
   className,
   ...props
 }: ResponsiveFiltersTitleProps) {
-  const surface = useResponsiveFiltersSelector(selectSurface)
+  const { surface, edge } = useResponsiveFiltersSelector(
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
+  )
   const { registerTitle } = useResponsiveFiltersInternal()
   const generatedId = useId()
   const resolvedId = idProp ?? generatedId
@@ -519,19 +531,10 @@ export function ResponsiveFiltersTitle({
     return null
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerTitle
-        id={resolvedId}
-        data-filters-part="title"
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetTitle
+    <ResponsiveAdaptedOverlayTitle
+      surface={surface}
+      edge={edge}
       id={resolvedId}
       data-filters-part="title"
       className={className}
@@ -547,24 +550,19 @@ export function ResponsiveFiltersDescription({
   className,
   ...props
 }: ResponsiveFiltersDescriptionProps) {
-  const surface = useResponsiveFiltersSelector(selectSurface)
+  const { surface, edge } = useResponsiveFiltersSelector(
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
+  )
 
   if (surface === "bar") {
     return null
   }
 
-  if (surface === "drawer") {
-    return (
-      <DrawerDescription
-        data-filters-part="description"
-        className={className}
-        {...props}
-      />
-    )
-  }
-
   return (
-    <SheetDescription
+    <ResponsiveAdaptedOverlayDescription
+      surface={surface}
+      edge={edge}
       data-filters-part="description"
       className={className}
       {...props}
@@ -575,17 +573,23 @@ export function ResponsiveFiltersDescription({
 export type ResponsiveFiltersCloseProps = DialogPrimitive.Close.Props
 
 export function ResponsiveFiltersClose(props: ResponsiveFiltersCloseProps) {
-  const surface = useResponsiveFiltersSelector(selectSurface)
+  const { surface, edge } = useResponsiveFiltersSelector(
+    selectSurfaceEdge,
+    areSurfaceEdgeSnapshotsEqual,
+  )
 
   if (surface === "bar") {
     return null
   }
 
-  if (surface === "drawer") {
-    return <DrawerClose data-filters-part="close" {...props} />
-  }
-
-  return <SheetClose data-filters-part="close" {...props} />
+  return (
+    <ResponsiveAdaptedOverlayClose
+      surface={surface}
+      edge={edge}
+      data-filters-part="close"
+      {...props}
+    />
+  )
 }
 
 export interface ResponsiveFiltersListProps extends Omit<

@@ -31,23 +31,24 @@ import {
   mapBaseInputReason,
   normalizeFacetSelectionBounds,
   toFacetValuesArray,
+  useFacetedFilterBridgeController,
   useIsomorphicLayoutEffect,
   useTitleRegistry,
   type FacetedFilterContextValue,
+  type FacetedFilterHighlightListener,
+  type FacetedFilterInternalBridge,
   type FacetedFilterPickerSurface,
   type FacetedFilterSelectedOrder,
   type FacetedFilterSelectionLimitEvent,
   type FacetedFilterSelectionLimitReason,
   type FacetedFilterSelectionMode,
   type FacetedFilterSurfaceKind,
-  type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
 import {
   createFacetItems,
   isFacetItemCollection,
   type FacetGroup,
   type FacetHighlightDetails,
-  type FacetHighlightReason,
   type FacetInputChangeDetails,
   type FacetInputChangeReason,
   type FacetItemCollection,
@@ -93,27 +94,19 @@ export interface FacetedFilterCoreActions {
 }
 
 /**
- * Internal adapter seam injected by `FacetedFilter`, `FacetedFilterInline`,
- * and `ResponsiveFacetedFilter` so one Combobox engine serves every surface
- * without importing `responsive-overlay` or `selection-commit`.
+ * Static surface & render adapter seam injected by `FacetedFilter`,
+ * `FacetedFilterInline`, and `ResponsiveFacetedFilter` so one Combobox engine
+ * serves every surface without importing `responsive-overlay` or
+ * `selection-commit` and without invalidating `FacetedFilterMetaContext` on
+ * selection edits.
  */
-export interface FacetedFilterAdapter {
+export interface FacetedFilterRenderAdapter {
   readonly surface?: FacetedFilterSurfaceKind | undefined
   readonly pickerSurface?: FacetedFilterPickerSurface | undefined
   readonly isCoarse?: boolean | undefined
   readonly isHubMode?: boolean | undefined
   readonly isHubAdapted?: boolean | undefined
-  readonly commitMode?: "immediate" | "staged" | undefined
-  readonly open?: boolean | undefined
   readonly deferInputResetToCloseComplete?: boolean | undefined
-  readonly draftValuesOverride?: readonly string[] | undefined
-  readonly committedValuesOverride?: readonly string[] | undefined
-  readonly canClearOverride?: boolean | undefined
-  readonly canResetOverride?: boolean | undefined
-  readonly onSelectValues?: ((nextValues: string[]) => void) | undefined
-  readonly onClearOverride?: (() => void) | undefined
-  readonly onResetOverride?: (() => void) | undefined
-  readonly onRequestClose?: (() => void) | undefined
   readonly renderInputWrapper?: ((children: ReactNode) => ReactNode) | undefined
   readonly renderScrollWrapper?:
     ((props: FacetedFilterRenderScrollWrapperProps) => ReactNode) | undefined
@@ -123,40 +116,6 @@ export interface FacetedFilterAdapter {
     ((props: FacetedFilterRenderTriggerProps) => ReactNode) | undefined
   readonly renderClosePrimitive?:
     ((props: PopoverPrimitive.Close.Props) => ReactNode) | undefined
-}
-
-interface FacetedFilterHighlightListenerMeta {
-  readonly suppressAutoScroll?: boolean | undefined
-}
-
-interface FacetedFilterHighlightListener {
-  (
-    value: string | undefined,
-    details: FacetHighlightDetails,
-    meta?: FacetedFilterHighlightListenerMeta,
-  ): void
-}
-
-interface FacetedFilterSearchlessTypeaheadHandler {
-  (query: string, event: KeyboardEvent): boolean
-}
-
-interface FacetedFilterVirtualKeyDownHandler {
-  (event: KeyboardEvent, source: "input" | "list"): boolean
-}
-
-interface FacetedFilterVirtualWindowSnapshot {
-  readonly lastRenderedLeafIndex: number
-  readonly leafCount: number
-}
-
-interface FacetedFilterVirtualWindowListener {
-  (snapshot: FacetedFilterVirtualWindowSnapshot): void
-}
-
-interface FacetedFilterSyncActiveIndexOptions {
-  readonly reason?: FacetHighlightReason | undefined
-  readonly suppressAutoScroll?: boolean | undefined
 }
 
 export interface FacetedFilterInternalState {
@@ -206,6 +165,15 @@ export interface FacetedFilterInternalState {
   readonly hasInput: boolean
   readonly isGrouped: boolean
   readonly announcement: { readonly seq: number; readonly text: string }
+  readonly comboboxItems:
+    | ReturnType<typeof Combobox.createItems<FacetOption<string>, string>>
+    | undefined
+  readonly comboboxFilteredItems:
+    | readonly FacetOption<string>[]
+    | readonly FacetGroup<FacetOption<string>>[]
+    | undefined
+  readonly resolveItem: (value: string) => FacetOption<string> | undefined
+  readonly resolveLabel: (value: string) => string
 }
 
 interface FacetedFilterInternalActions {
@@ -240,70 +208,12 @@ interface FacetedFilterInternalActions {
   ) => void
 }
 
-interface FacetedFilterInternalBridge {
-  readonly scrollContainerRef: RefObject<HTMLDivElement | null>
-  readonly attachInput: (element: HTMLInputElement | null) => void
-  readonly attachList: (element: HTMLDivElement | null) => void
-  readonly attachScrollContainer: (element: HTMLDivElement | null) => void
-  readonly getInputElement: () => HTMLInputElement | null
-  readonly getListElement: () => HTMLDivElement | null
-  readonly getInitialFocusTarget: () => HTMLElement | null
-  readonly focusFallbackTarget: () => void
-  readonly getScrollElement: () => HTMLDivElement | null
-  readonly getActiveIndex: () => number
-  readonly syncActiveIndex: (
-    targetIndex: number,
-    options?: FacetedFilterSyncActiveIndexOptions,
-  ) => boolean
-  readonly registerVirtualScroller: (
-    scroller: (
-      leafIndex: number,
-      align?: FacetedFilterVirtualScrollAlign,
-    ) => void,
-  ) => () => void
-  readonly scrollToLeafIndex: (
-    leafIndex: number,
-    align?: FacetedFilterVirtualScrollAlign,
-  ) => boolean
-  readonly registerSearchlessTypeahead: (
-    handler: FacetedFilterSearchlessTypeaheadHandler,
-  ) => () => void
-  readonly runSearchlessTypeahead: (
-    query: string,
-    event: KeyboardEvent,
-  ) => boolean
-  readonly registerVirtualKeyDown: (
-    handler: FacetedFilterVirtualKeyDownHandler,
-  ) => () => void
-  readonly runVirtualKeyDown: (
-    event: KeyboardEvent,
-    source: "input" | "list",
-  ) => boolean
-  readonly registerVirtualWindowListener: (
-    listener: FacetedFilterVirtualWindowListener,
-  ) => () => void
-  readonly notifyVirtualWindow: (
-    lastRenderedLeafIndex: number,
-    leafCount: number,
-  ) => void
-  readonly getLastVirtualWindow: () => FacetedFilterVirtualWindowSnapshot | null
-}
-
 interface FacetedFilterInternalMeta extends FacetedFilterInternalBridge {
   readonly collection: FacetItemCollection<FacetOption<string>, string> | null
-  readonly comboboxItems:
-    | ReturnType<typeof Combobox.createItems<FacetOption<string>, string>>
-    | undefined
-  readonly comboboxFilteredItems:
-    | readonly FacetOption<string>[]
-    | readonly FacetGroup<FacetOption<string>>[]
-    | undefined
   readonly filter:
     null | ((item: FacetOption<string>, query: string) => boolean) | undefined
   readonly locale: Intl.LocalesArgument | undefined
-  readonly resolveItem: (value: string) => FacetOption<string> | undefined
-  readonly resolveLabel: (value: string) => string
-  readonly adapter: FacetedFilterAdapter
+  readonly adapter: FacetedFilterRenderAdapter
 }
 
 interface FacetedFilterInternalContextValue {
@@ -454,8 +364,8 @@ export function useFacetedFilter(): FacetedFilterContextValue {
       },
       meta: {
         collection: meta.collection,
-        resolveItem: meta.resolveItem,
-        resolveLabel: meta.resolveLabel,
+        resolveItem: state.resolveItem,
+        resolveLabel: state.resolveLabel,
         scrollContainerRef: meta.scrollContainerRef,
         getScrollElement: meta.getScrollElement,
       },
@@ -514,13 +424,23 @@ export interface FacetedFilterCoreProps<
   readonly loadMoreError?: unknown
   readonly onLoadMore?: (() => void) | undefined
   readonly onRetryLoadMore?: (() => void) | undefined
-  readonly adapter?: FacetedFilterAdapter | undefined
+  readonly open?: boolean | undefined
+  readonly commitMode?: "immediate" | "staged" | undefined
+  readonly draftValuesOverride?: readonly string[] | undefined
+  readonly committedValuesOverride?: readonly string[] | undefined
+  readonly canClearOverride?: boolean | undefined
+  readonly canResetOverride?: boolean | undefined
+  readonly onSelectValues?: ((nextValues: string[]) => void) | undefined
+  readonly onClearOverride?: (() => void) | undefined
+  readonly onResetOverride?: (() => void) | undefined
+  readonly onRequestClose?: (() => void) | undefined
+  readonly adapter?: FacetedFilterRenderAdapter | undefined
   readonly coreActionsRef?:
     RefObject<FacetedFilterCoreActions | null> | undefined
   readonly children?: ReactNode | undefined
 }
 
-const DEFAULT_ADAPTER: FacetedFilterAdapter = Object.freeze({})
+const DEFAULT_ADAPTER: FacetedFilterRenderAdapter = Object.freeze({})
 const EMPTY_FACET_OPTIONS: readonly FacetOption<string>[] = Object.freeze([])
 
 export function FacetedFilterCore<
@@ -563,6 +483,16 @@ export function FacetedFilterCore<
   loadMoreError,
   onLoadMore,
   onRetryLoadMore,
+  open: openProp,
+  commitMode: commitModeProp,
+  draftValuesOverride,
+  committedValuesOverride,
+  canClearOverride,
+  canResetOverride,
+  onSelectValues,
+  onClearOverride,
+  onResetOverride,
+  onRequestClose,
   adapter = DEFAULT_ADAPTER,
   coreActionsRef,
   children,
@@ -574,8 +504,8 @@ export function FacetedFilterCore<
   const isCoarse = adapter.isCoarse ?? false
   const isHubMode = adapter.isHubMode ?? false
   const isHubAdapted = adapter.isHubAdapted ?? false
-  const commitMode = adapter.commitMode ?? "immediate"
-  const isOpen = isInline ? true : (adapter.open ?? false)
+  const commitMode = commitModeProp ?? "immediate"
+  const isOpen = isInline ? true : (openProp ?? false)
   const isLoadingControlled = isLoadingProp !== undefined
   const isLoading = isLoadingProp ?? false
   const hasError = error !== undefined && error !== null && error !== false
@@ -616,26 +546,26 @@ export function FacetedFilterCore<
   >(() => toFacetValuesArray(defaultValueProp))
 
   const baseCommittedValues: readonly string[] = useMemo(() => {
-    if (adapter.committedValuesOverride !== undefined) {
-      return adapter.committedValuesOverride
+    if (committedValuesOverride !== undefined) {
+      return committedValuesOverride
     }
     if (isValueControlled) {
       return toFacetValuesArray(valueProp)
     }
     return uncontrolledValues
   }, [
-    adapter.committedValuesOverride,
+    committedValuesOverride,
     isValueControlled,
     uncontrolledValues,
     valueProp,
   ])
 
   const baseDraftValues: readonly string[] = useMemo(() => {
-    if (adapter.draftValuesOverride !== undefined) {
-      return adapter.draftValuesOverride
+    if (draftValuesOverride !== undefined) {
+      return draftValuesOverride
     }
     return baseCommittedValues
-  }, [adapter.draftValuesOverride, baseCommittedValues])
+  }, [baseCommittedValues, draftValuesOverride])
 
   // Transient uncommitted state for immediate-mode exact-count (min === max && K > 1).
   const [transientValues, setTransientValues] = useState<
@@ -662,12 +592,12 @@ export function FacetedFilterCore<
   )
 
   const isEmpty = draftValues.length === 0
-  const canClear = adapter.canClearOverride ?? (!isEmpty && bounds.min === 0)
+  const canClear = canClearOverride ?? (!isEmpty && bounds.min === 0)
   const canReset =
     transientValues !== null
       ? !areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
         isResetTargetValid
-      : (adapter.canResetOverride ??
+      : (canResetOverride ??
         (!areFacetStringArraysEqual(draftValues, resolvedResetValues) &&
           isResetTargetValid))
 
@@ -1014,6 +944,9 @@ export function FacetedFilterCore<
       return filterProp
     }
     return (item, query) => {
+      if (query.trim().length === 0) {
+        return true
+      }
       const typedItem = typedCollection?.getItem(item.value)
       if (typedItem === undefined) {
         return false
@@ -1027,79 +960,126 @@ export function FacetedFilterCore<
     readonly text: string
   }>({ seq: 0, text: "" })
 
+  const latestSelectionRef = useRef({
+    bounds,
+    canClear,
+    canReset,
+    closeOnSelect,
+    commitMode,
+    disabled,
+    draftValues,
+    formatSelectionLimit,
+    isInline,
+    isValueControlled,
+    onClearOverride,
+    onRequestClose,
+    onResetOverride,
+    onSelectValues,
+    onSelectionLimit,
+    onValueChange,
+    resolvedResetValues,
+    selectionMode,
+  })
+  useIsomorphicLayoutEffect(() => {
+    const live = latestSelectionRef.current
+    live.bounds = bounds
+    live.canClear = canClear
+    live.canReset = canReset
+    live.closeOnSelect = closeOnSelect
+    live.commitMode = commitMode
+    live.disabled = disabled
+    live.draftValues = draftValues
+    live.formatSelectionLimit = formatSelectionLimit
+    live.isInline = isInline
+    live.isValueControlled = isValueControlled
+    live.onClearOverride = onClearOverride
+    live.onRequestClose = onRequestClose
+    live.onResetOverride = onResetOverride
+    live.onSelectValues = onSelectValues
+    live.onSelectionLimit = onSelectionLimit
+    live.onValueChange = onValueChange
+    live.resolvedResetValues = resolvedResetValues
+    live.selectionMode = selectionMode
+  })
+
   const notifySelectionLimit = useCallback(
     (
       reason: FacetedFilterSelectionLimitReason,
       value?: string,
-      count: number = draftValues.length,
+      count?: number,
     ) => {
+      const live = latestSelectionRef.current
+      const resolvedCount = count ?? live.draftValues.length
       const limit =
         reason === "min-blocked" || reason === "min-reached"
-          ? bounds.min
-          : (bounds.max ?? 1)
+          ? live.bounds.min
+          : (live.bounds.max ?? 1)
       const event: FacetedFilterSelectionLimitEvent = {
         reason,
         limit,
-        count,
+        count: resolvedCount,
         value,
       }
-      onSelectionLimit?.(event)
-      const formatted = formatSelectionLimit
-        ? formatSelectionLimit(event)
+      live.onSelectionLimit?.(event)
+      const formatted = live.formatSelectionLimit
+        ? live.formatSelectionLimit(event)
         : defaultFormatSelectionLimit(event)
       setAnnouncement((prev) => ({ seq: prev.seq + 1, text: formatted }))
     },
-    [
-      bounds.max,
-      bounds.min,
-      draftValues.length,
-      formatSelectionLimit,
-      onSelectionLimit,
-    ],
+    [],
   )
 
-  const commitValues = useCallback(
-    (nextValues: string[]) => {
-      setTransientValues(null)
-      if (adapter.onSelectValues !== undefined) {
-        adapter.onSelectValues(nextValues)
-        return
-      }
-      if (!isValueControlled) {
-        setUncontrolledValues(nextValues)
-      }
-      onValueChange?.(nextValues)
-    },
-    [adapter, isValueControlled, onValueChange],
-  )
+  const commitValues = useCallback((nextValues: string[]) => {
+    const live = latestSelectionRef.current
+    setTransientValues(null)
+    if (live.onSelectValues !== undefined) {
+      live.onSelectValues(nextValues)
+      return
+    }
+    if (!live.isValueControlled) {
+      setUncontrolledValues(nextValues)
+    }
+    live.onValueChange?.(nextValues)
+  }, [])
 
   const requestClose = useCallback(() => {
-    adapter.onRequestClose?.()
-  }, [adapter])
+    latestSelectionRef.current.onRequestClose?.()
+  }, [])
 
   const handleComboboxValueChange = useCallback(
     (rawNextValues: string[]) => {
-      if (disabled) {
+      const live = latestSelectionRef.current
+      if (live.disabled) {
         return
       }
 
-      if (selectionMode === "single") {
-        const added = rawNextValues.find((val) => !draftValues.includes(val))
+      if (live.selectionMode === "single") {
+        const added = rawNextValues.find(
+          (val) => !live.draftValues.includes(val),
+        )
         if (added !== undefined) {
           commitValues([added])
-          if (!isInline && commitMode === "immediate" && closeOnSelect) {
+          if (
+            !live.isInline &&
+            live.commitMode === "immediate" &&
+            live.closeOnSelect
+          ) {
             requestClose()
           }
           return
         }
 
         if (rawNextValues.length === 0) {
-          if (bounds.min >= 1) {
-            notifySelectionLimit("min-blocked", draftValues[0])
+          if (live.bounds.min >= 1) {
+            notifySelectionLimit("min-blocked", live.draftValues[0])
             return
           }
           commitValues([])
-          if (!isInline && commitMode === "immediate" && closeOnSelect) {
+          if (
+            !live.isInline &&
+            live.commitMode === "immediate" &&
+            live.closeOnSelect
+          ) {
             requestClose()
           }
           return
@@ -1107,26 +1087,33 @@ export function FacetedFilterCore<
 
         const latest = rawNextValues[rawNextValues.length - 1]
         commitValues(latest !== undefined ? [latest] : [])
-        if (!isInline && commitMode === "immediate" && closeOnSelect) {
+        if (
+          !live.isInline &&
+          live.commitMode === "immediate" &&
+          live.closeOnSelect
+        ) {
           requestClose()
         }
         return
       }
 
       const dedupedNext = [...toFacetValuesArray(rawNextValues)]
-      const prevCount = draftValues.length
+      const prevCount = live.draftValues.length
       const nextCount = dedupedNext.length
 
       if (nextCount > prevCount) {
-        if (bounds.max !== undefined && nextCount > bounds.max) {
+        if (live.bounds.max !== undefined && nextCount > live.bounds.max) {
           const attempted = dedupedNext.find(
-            (val) => !draftValues.includes(val),
+            (val) => !live.draftValues.includes(val),
           )
           notifySelectionLimit("max-blocked", attempted)
           return
         }
-        if (bounds.isExactCountMultiple && commitMode === "immediate") {
-          if (nextCount === bounds.min) {
+        if (
+          live.bounds.isExactCountMultiple &&
+          live.commitMode === "immediate"
+        ) {
+          if (nextCount === live.bounds.min) {
             commitValues(dedupedNext)
           } else {
             setTransientValues(dedupedNext)
@@ -1135,9 +1122,9 @@ export function FacetedFilterCore<
           commitValues(dedupedNext)
         }
         if (
-          bounds.max !== undefined &&
-          nextCount === bounds.max &&
-          prevCount < bounds.max
+          live.bounds.max !== undefined &&
+          nextCount === live.bounds.max &&
+          prevCount < live.bounds.max
         ) {
           notifySelectionLimit("max-reached", undefined, nextCount)
         }
@@ -1145,16 +1132,16 @@ export function FacetedFilterCore<
       }
 
       if (nextCount < prevCount) {
-        if (bounds.min > 0 && nextCount < bounds.min) {
-          if (bounds.isExactCountMultiple) {
-            if (commitMode === "immediate") {
+        if (live.bounds.min > 0 && nextCount < live.bounds.min) {
+          if (live.bounds.isExactCountMultiple) {
+            if (live.commitMode === "immediate") {
               setTransientValues(dedupedNext)
             } else {
               commitValues(dedupedNext)
             }
             return
           }
-          const attempted = draftValues.find(
+          const attempted = live.draftValues.find(
             (val) => !dedupedNext.includes(val),
           )
           notifySelectionLimit("min-blocked", attempted)
@@ -1162,9 +1149,9 @@ export function FacetedFilterCore<
         }
         commitValues(dedupedNext)
         if (
-          bounds.min > 0 &&
-          nextCount === bounds.min &&
-          prevCount > bounds.min
+          live.bounds.min > 0 &&
+          nextCount === live.bounds.min &&
+          prevCount > live.bounds.min
         ) {
           notifySelectionLimit("min-reached", undefined, nextCount)
         }
@@ -1173,20 +1160,7 @@ export function FacetedFilterCore<
 
       commitValues(dedupedNext)
     },
-    [
-      bounds.isExactCountMultiple,
-      bounds.max,
-      bounds.min,
-      closeOnSelect,
-      commitMode,
-      commitValues,
-      disabled,
-      draftValues,
-      isInline,
-      notifySelectionLimit,
-      requestClose,
-      selectionMode,
-    ],
+    [commitValues, notifySelectionLimit, requestClose],
   )
 
   const selectValues = useCallback(
@@ -1198,40 +1172,43 @@ export function FacetedFilterCore<
 
   const toggleValue = useCallback(
     (value: string) => {
-      if (draftValues.includes(value)) {
+      const currentDraft = latestSelectionRef.current.draftValues
+      if (currentDraft.includes(value)) {
         handleComboboxValueChange(
-          draftValues.filter((entry) => entry !== value),
+          currentDraft.filter((entry) => entry !== value),
         )
       } else {
-        handleComboboxValueChange([...draftValues, value])
+        handleComboboxValueChange([...currentDraft, value])
       }
     },
-    [draftValues, handleComboboxValueChange],
+    [handleComboboxValueChange],
   )
 
   const clear = useCallback(() => {
-    if (disabled || !canClear) {
+    const live = latestSelectionRef.current
+    if (live.disabled || !live.canClear) {
       return
     }
     setTransientValues(null)
-    if (adapter.onClearOverride !== undefined) {
-      adapter.onClearOverride()
+    if (live.onClearOverride !== undefined) {
+      live.onClearOverride()
       return
     }
     commitValues([])
-  }, [adapter, canClear, commitValues, disabled])
+  }, [commitValues])
 
   const reset = useCallback(() => {
-    if (disabled || !canReset) {
+    const live = latestSelectionRef.current
+    if (live.disabled || !live.canReset) {
       return
     }
     setTransientValues(null)
-    if (adapter.onResetOverride !== undefined) {
-      adapter.onResetOverride()
+    if (live.onResetOverride !== undefined) {
+      live.onResetOverride()
       return
     }
-    commitValues([...resolvedResetValues])
-  }, [adapter, canReset, commitValues, disabled, resolvedResetValues])
+    commitValues([...live.resolvedResetValues])
+  }, [commitValues])
 
   const latestAsyncRef = useRef({
     disabled,
@@ -1243,24 +1220,15 @@ export function FacetedFilterCore<
     onItemHighlighted,
   })
   useIsomorphicLayoutEffect(() => {
-    latestAsyncRef.current = {
-      disabled,
-      hasMore,
-      isLoadingMore,
-      onRetry,
-      onLoadMore,
-      onRetryLoadMore,
-      onItemHighlighted,
-    }
-  }, [
-    disabled,
-    hasMore,
-    isLoadingMore,
-    onItemHighlighted,
-    onLoadMore,
-    onRetry,
-    onRetryLoadMore,
-  ])
+    const live = latestAsyncRef.current
+    live.disabled = disabled
+    live.hasMore = hasMore
+    live.isLoadingMore = isLoadingMore
+    live.onRetry = onRetry
+    live.onLoadMore = onLoadMore
+    live.onRetryLoadMore = onRetryLoadMore
+    live.onItemHighlighted = onItemHighlighted
+  })
 
   const retry = useCallback(() => {
     latestAsyncRef.current.onRetry?.()
@@ -1289,287 +1257,24 @@ export function FacetedFilterCore<
     setAnnouncement((prev) => ({ seq: prev.seq + 1, text }))
   }, [])
 
-  const inputRef = useRef<HTMLInputElement | null>(null)
-  const listRef = useRef<HTMLDivElement | null>(null)
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const [scrollContainerElement, setScrollContainerElement] =
-    useState<HTMLDivElement | null>(null)
-  const activeIndexRef = useRef<number>(-1)
-  const programmaticHighlightRef = useRef<{
-    readonly reason: FacetHighlightReason
-    readonly suppressAutoScroll: boolean
-  } | null>(null)
-  const virtualScrollerRef = useRef<
-    | ((leafIndex: number, align?: FacetedFilterVirtualScrollAlign) => void)
-    | null
-  >(null)
-  const searchlessTypeaheadHandlerRef =
-    useRef<FacetedFilterSearchlessTypeaheadHandler | null>(null)
-  const virtualKeyDownHandlerRef =
-    useRef<FacetedFilterVirtualKeyDownHandler | null>(null)
-  const highlightListenersRef = useRef<Set<FacetedFilterHighlightListener>>(
-    new Set(),
-  )
-  const virtualWindowListenersRef = useRef<
-    Set<FacetedFilterVirtualWindowListener>
-  >(new Set())
-  const lastVirtualWindowRef =
-    useRef<FacetedFilterVirtualWindowSnapshot | null>(null)
-
-  const attachInput = useCallback((element: HTMLInputElement | null) => {
-    inputRef.current = element
-  }, [])
-
-  const attachList = useCallback((element: HTMLDivElement | null) => {
-    listRef.current = element
-  }, [])
-
-  const attachScrollContainer = useCallback(
-    (element: HTMLDivElement | null) => {
-      scrollContainerRef.current = element
-      setScrollContainerElement((prev) => (prev === element ? prev : element))
-    },
-    [scrollContainerRef],
-  )
-
-  const getInputElement = useCallback(() => inputRef.current, [])
-  const getListElement = useCallback(() => listRef.current, [])
-
-  const getInitialFocusTarget = useCallback(
-    () => inputRef.current ?? listRef.current,
+  const getOnItemHighlighted = useCallback(
+    () => latestAsyncRef.current.onItemHighlighted,
     [],
   )
 
-  const focusFallbackTarget = useCallback(() => {
-    const target = inputRef.current ?? listRef.current
-    if (target !== null && target.isConnected) {
-      target.focus()
-    }
-  }, [])
-
-  const getScrollElement = useCallback(
-    () => scrollContainerRef.current,
-    [scrollContainerRef],
-  )
-
-  const getActiveIndex = useCallback(() => activeIndexRef.current, [])
-
-  const syncActiveIndex = useCallback(
-    (
-      targetIndex: number,
-      options?: FacetedFilterSyncActiveIndexOptions,
-    ): boolean => {
-      const listEl = listRef.current
-      if (listEl === null || targetIndex < 0) {
-        return false
-      }
-      const indexedOption = listEl.querySelector<HTMLElement>(
-        `[role="option"][data-faceted-filter-index="${targetIndex}"]`,
-      )
-      const optionEl =
-        indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[targetIndex] ??
-        null
-      if (optionEl === null || !optionEl.isConnected) {
-        return false
-      }
-
-      const desiredReason = options?.reason ?? "keyboard"
-      const suppressAutoScroll = options?.suppressAutoScroll ?? true
-      if (desiredReason === "keyboard") {
-        // Switch Base UI's list-navigation modality out of pointer mode so a
-        // programmatic scroll beneath a stationary cursor does not clear highlight.
-        const keyHost = inputRef.current ?? listEl
-        keyHost.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: "Shift",
-            bubbles: true,
-            cancelable: true,
-          }),
-        )
-      }
-      programmaticHighlightRef.current = {
-        reason: desiredReason,
-        suppressAutoScroll,
-      }
-      try {
-        optionEl.dispatchEvent(
-          new MouseEvent("mousemove", {
-            bubbles: true,
-            cancelable: true,
-            movementX: 1,
-            movementY: 0,
-          }),
-        )
-      } finally {
-        programmaticHighlightRef.current = null
-      }
-
-      return (
-        activeIndexRef.current === targetIndex ||
-        optionEl.hasAttribute("data-highlighted")
-      )
-    },
-    [],
-  )
-
-  const registerVirtualScroller = useCallback(
-    (
-      scroller: (
-        leafIndex: number,
-        align?: FacetedFilterVirtualScrollAlign,
-      ) => void,
-    ) => {
-      virtualScrollerRef.current = scroller
-      return () => {
-        if (virtualScrollerRef.current === scroller) {
-          virtualScrollerRef.current = null
-        }
-      }
-    },
-    [],
-  )
-
-  const scrollToLeafIndex = useCallback(
-    (
-      leafIndex: number,
-      align: FacetedFilterVirtualScrollAlign = "auto",
-    ): boolean => {
-      if (leafIndex < 0) {
-        return false
-      }
-      if (virtualScrollerRef.current !== null) {
-        virtualScrollerRef.current(leafIndex, align)
-        return true
-      }
-      const listEl = listRef.current
-      if (listEl === null) {
-        return false
-      }
-      const indexedOption = listEl.querySelector<HTMLElement>(
-        `[role="option"][data-faceted-filter-index="${leafIndex}"]`,
-      )
-      const optionEl =
-        indexedOption ??
-        listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
-        null
-      if (optionEl !== null && typeof optionEl.scrollIntoView === "function") {
-        optionEl.scrollIntoView({
-          block:
-            align === "start" ? "start" : align === "end" ? "end" : "nearest",
-        })
-        return true
-      }
-      return false
-    },
-    [],
-  )
-
-  const registerSearchlessTypeahead = useCallback(
-    (handler: FacetedFilterSearchlessTypeaheadHandler) => {
-      searchlessTypeaheadHandlerRef.current = handler
-      return () => {
-        if (searchlessTypeaheadHandlerRef.current === handler) {
-          searchlessTypeaheadHandlerRef.current = null
-        }
-      }
-    },
-    [],
-  )
-
-  const runSearchlessTypeahead = useCallback(
-    (query: string, event: KeyboardEvent): boolean =>
-      searchlessTypeaheadHandlerRef.current?.(query, event) ?? false,
-    [],
-  )
-
-  const registerVirtualKeyDown = useCallback(
-    (handler: FacetedFilterVirtualKeyDownHandler) => {
-      virtualKeyDownHandlerRef.current = handler
-      return () => {
-        if (virtualKeyDownHandlerRef.current === handler) {
-          virtualKeyDownHandlerRef.current = null
-        }
-      }
-    },
-    [],
-  )
-
-  const runVirtualKeyDown = useCallback(
-    (event: KeyboardEvent, source: "input" | "list"): boolean =>
-      virtualKeyDownHandlerRef.current?.(event, source) ?? false,
-    [],
-  )
-
-  const registerHighlightListener = useCallback(
-    (listener: FacetedFilterHighlightListener) => {
-      highlightListenersRef.current.add(listener)
-      return () => {
-        highlightListenersRef.current.delete(listener)
-      }
-    },
-    [],
-  )
-
-  const emitItemHighlight = useCallback(
-    (value: string | undefined, details: FacetHighlightDetails) => {
-      activeIndexRef.current = details.index
-      const override = programmaticHighlightRef.current
-      const effectiveDetails: FacetHighlightDetails =
-        override !== null
-          ? {
-              reason: override.reason,
-              index: details.index,
-              event: details.event,
-            }
-          : details
-      const listenerMeta: FacetedFilterHighlightListenerMeta | undefined =
-        override !== null
-          ? { suppressAutoScroll: override.suppressAutoScroll }
-          : undefined
-      latestAsyncRef.current.onItemHighlighted?.(value, effectiveDetails)
-      for (const listener of highlightListenersRef.current) {
-        listener(value, effectiveDetails, listenerMeta)
-      }
-    },
-    [],
-  )
-
-  const registerVirtualWindowListener = useCallback(
-    (listener: FacetedFilterVirtualWindowListener) => {
-      virtualWindowListenersRef.current.add(listener)
-      return () => {
-        virtualWindowListenersRef.current.delete(listener)
-      }
-    },
-    [],
-  )
-
-  const notifyVirtualWindow = useCallback(
-    (lastRenderedLeafIndex: number, leafCount: number) => {
-      const snapshot: FacetedFilterVirtualWindowSnapshot = {
-        lastRenderedLeafIndex,
-        leafCount,
-      }
-      lastVirtualWindowRef.current = snapshot
-      for (const listener of virtualWindowListenersRef.current) {
-        listener(snapshot)
-      }
-    },
-    [],
-  )
-
-  const getLastVirtualWindow = useCallback(
-    () => lastVirtualWindowRef.current,
-    [],
-  )
+  const {
+    bridgeValue,
+    scrollContainerElement,
+    registerHighlightListener,
+    emitItemHighlight,
+  } = useFacetedFilterBridgeController(getOnItemHighlighted)
 
   const clearQuery = useCallback(
     (reason: FacetInputChangeReason = "clear-button", event?: Event) => {
       setInputValueWithReason("", { reason, event })
-      inputRef.current?.focus()
+      bridgeValue.getInputElement()?.focus()
     },
-    [setInputValueWithReason],
+    [bridgeValue, setInputValueWithReason],
   )
 
   const {
@@ -1646,6 +1351,10 @@ export function FacetedFilterCore<
       hasInput,
       isGrouped: orderedData.isGrouped,
       announcement,
+      comboboxItems,
+      comboboxFilteredItems,
+      resolveItem,
+      resolveLabel,
     }),
     [
       announcement,
@@ -1655,6 +1364,8 @@ export function FacetedFilterCore<
       bounds.min,
       canClear,
       canReset,
+      comboboxFilteredItems,
+      comboboxItems,
       commitMode,
       committedValues,
       disabled,
@@ -1686,6 +1397,8 @@ export function FacetedFilterCore<
       orderedData.leafCount,
       orderedData.pinnedOutOfWindowCount,
       pickerSurface,
+      resolveItem,
+      resolveLabel,
       resolvedResetValues,
       scrollContainerElement,
       selectionMode,
@@ -1738,76 +1451,15 @@ export function FacetedFilterCore<
     ],
   )
 
-  const bridgeValue = useMemo<FacetedFilterInternalBridge>(
-    () => ({
-      scrollContainerRef,
-      attachInput,
-      attachList,
-      attachScrollContainer,
-      getInputElement,
-      getListElement,
-      getInitialFocusTarget,
-      focusFallbackTarget,
-      getScrollElement,
-      getActiveIndex,
-      syncActiveIndex,
-      registerVirtualScroller,
-      scrollToLeafIndex,
-      registerSearchlessTypeahead,
-      runSearchlessTypeahead,
-      registerVirtualKeyDown,
-      runVirtualKeyDown,
-      registerVirtualWindowListener,
-      notifyVirtualWindow,
-      getLastVirtualWindow,
-    }),
-    [
-      attachInput,
-      attachList,
-      attachScrollContainer,
-      focusFallbackTarget,
-      getActiveIndex,
-      getInitialFocusTarget,
-      getInputElement,
-      getLastVirtualWindow,
-      getListElement,
-      getScrollElement,
-      notifyVirtualWindow,
-      registerSearchlessTypeahead,
-      registerVirtualKeyDown,
-      registerVirtualScroller,
-      registerVirtualWindowListener,
-      runSearchlessTypeahead,
-      runVirtualKeyDown,
-      scrollContainerRef,
-      scrollToLeafIndex,
-      syncActiveIndex,
-    ],
-  )
-
   const metaValue = useMemo<FacetedFilterInternalMeta>(
     () => ({
       ...bridgeValue,
       collection,
-      comboboxItems,
-      comboboxFilteredItems,
       filter: normalizedFilter,
       locale,
-      resolveItem,
-      resolveLabel,
       adapter,
     }),
-    [
-      adapter,
-      bridgeValue,
-      collection,
-      comboboxFilteredItems,
-      comboboxItems,
-      locale,
-      normalizedFilter,
-      resolveItem,
-      resolveLabel,
-    ],
+    [adapter, bridgeValue, collection, locale, normalizedFilter],
   )
 
   return (
@@ -1883,9 +1535,9 @@ export function FacetedFilterComboboxEngine({
       autoHighlight
       highlightItemOnHover={!state.isCoarse}
       disabled={state.disabled}
-      items={meta.comboboxItems}
-      filteredItems={meta.comboboxFilteredItems}
-      itemToStringLabel={meta.resolveLabel}
+      items={state.comboboxItems}
+      filteredItems={state.comboboxFilteredItems}
+      itemToStringLabel={state.resolveLabel}
       value={state.draftValues}
       onValueChange={(next) => {
         actions.handleComboboxValueChange(next)

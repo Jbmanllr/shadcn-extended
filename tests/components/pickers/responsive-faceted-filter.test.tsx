@@ -1,10 +1,14 @@
-import { useState } from "react"
+import { memo, Profiler, useEffect, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
 
+import {
+  useFacetedFilterActions,
+  useFacetedFilterMeta,
+} from "@/components/ui/faceted-filter-core"
 import {
   FacetedFilterClear,
   FacetedFilterCollection,
@@ -1655,5 +1659,91 @@ describe("ResponsiveFacetedFilter DRY interop, Staged Draft bounds & deferred re
     expect(
       Number.parseFloat(getComputedStyle(footerEl).paddingBottom),
     ).toBeGreaterThanOrEqual(4)
+  })
+
+  it("keeps FacetedFilterActionsContext and FacetedFilterMetaContext stable across selection clicks", async () => {
+    await page.viewport(390, 844)
+    let probeRenderCount = 0
+    const capturedActions: unknown[] = []
+    const capturedMeta: unknown[] = []
+
+    const StableContextProbe = memo(function StableContextProbe() {
+      const actions = useFacetedFilterActions()
+      const meta = useFacetedFilterMeta()
+      useEffect(() => {
+        capturedActions.push(actions)
+        capturedMeta.push(meta)
+      })
+      return (
+        <button
+          type="button"
+          data-testid="probe-toggle-done"
+          onClick={() => actions.toggleValue("done")}
+        >
+          Toggle Done
+        </button>
+      )
+    })
+
+    const view = await render(
+      <div className="p-4">
+        <ResponsiveFacetedFilter
+          title="Status"
+          items={STATUS_ITEMS}
+          defaultValue={["todo"]}
+          responsive={{ base: "drawer", lg: "popover" }}
+        >
+          <ResponsiveFacetedFilterTrigger data-testid="ctx-iso-trigger" />
+          <ResponsiveFacetedFilterContent>
+            <Profiler
+              id="stable-context-probe"
+              onRender={() => {
+                probeRenderCount += 1
+              }}
+            >
+              <StableContextProbe />
+            </Profiler>
+            <ResponsiveFacetedFilterList>
+              {(item) => (
+                <ResponsiveFacetedFilterItem
+                  key={item.value}
+                  value={item.value}
+                >
+                  {item.label}
+                </ResponsiveFacetedFilterItem>
+              )}
+            </ResponsiveFacetedFilterList>
+            <ResponsiveFacetedFilterFooter />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </div>,
+    )
+
+    await userEvent.click(view.getByTestId("ctx-iso-trigger"))
+    await expect
+      .element(page.getByRole("option", { name: "Backlog" }))
+      .toBeVisible()
+    await nextFrames(2)
+
+    const rendersAfterOpen = probeRenderCount
+    const actionsAfterOpen = capturedActions.at(-1)
+    const metaAfterOpen = capturedMeta.at(-1)
+
+    // Multiple selection clicks must not invalidate Actions or Meta contexts.
+    await userEvent.click(page.getByRole("option", { name: "Backlog" }))
+    await nextFrames(2)
+    await userEvent.click(page.getByRole("option", { name: "In Progress" }))
+    await nextFrames(2)
+    await userEvent.click(page.getByTestId("probe-toggle-done"))
+    await nextFrames(2)
+
+    expect(probeRenderCount).toBe(rendersAfterOpen)
+    expect(capturedActions.at(-1)).toBe(actionsAfterOpen)
+    expect(capturedMeta.at(-1)).toBe(metaAfterOpen)
+
+    // Verify stable action closure saw latest selection state (todo + backlog + in-progress + done).
+    await expect
+      .element(page.getByRole("option", { name: "Done" }))
+      .toHaveAttribute("aria-selected", "true")
   })
 })

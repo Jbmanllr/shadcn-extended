@@ -33,7 +33,7 @@ import {
   useFacetedFilterFilteredCount,
   useFacetedFilterMeta,
   useFacetedFilterState,
-  type FacetedFilterAdapter,
+  type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
 import {
   InputGroup,
@@ -558,7 +558,7 @@ function renderFacetedFilterScrollContainer({
   children,
   restProps,
 }: {
-  readonly adapter: FacetedFilterAdapter
+  readonly adapter: FacetedFilterRenderAdapter
   readonly scrollRef: Ref<HTMLDivElement>
   readonly className?: string | undefined
   readonly children: ReactNode

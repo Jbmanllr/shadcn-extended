@@ -4,7 +4,6 @@ import { useCallback } from "react"
 import type { DateRange, PropsRange } from "react-day-picker"
 
 import {
-  DATE_RANGE_DEFAULT_MONTHS,
   DatePickerApplyBase,
   DatePickerCalendarAdapter,
   DatePickerCancelBase,
@@ -21,10 +20,6 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  STAGED_ADAPTED_COMMIT_DEFAULTS,
-  areDateRangesEqual,
-  formatDateRangeValue,
-  resolveDateRangePresetMonth,
   useDatePickerBase,
   type DatePickerActionBaseProps,
   type DatePickerCalendarBaseProps,
@@ -40,7 +35,16 @@ import {
   type DatePickerTriggerBaseProps,
   type DatePickerValueSharedProps,
 } from "@/components/ui/date-picker-base"
-import { useSelectionCommitContext } from "@/components/ui/selection-commit"
+import {
+  STAGED_ADAPTED_COMMIT_DEFAULTS,
+  areDateRangesEqual,
+  useSelectionCommitContext,
+} from "@/components/ui/selection-commit"
+import {
+  DATE_RANGE_DEFAULT_MONTHS,
+  formatDateRangeValue,
+  resolveDateRangePresetMonth,
+} from "@/lib/date-picker-helpers"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type ResponsiveDateRangePickerProps<
@@ -74,7 +78,7 @@ function getRangeInitialMonthDate(
 export function ResponsiveDateRangePicker<
   TBreakpoint extends string = Breakpoint,
 >(props: ResponsiveDateRangePickerProps<TBreakpoint>) {
-  const isControlled = Object.prototype.hasOwnProperty.call(props, "value")
+  const isControlled = Object.hasOwn(props, "value")
   const { required = false, ...rest } = props
 
   const isDraftValid = useCallback(

@@ -143,6 +143,19 @@ describe("useAsyncFacetItems SSR safety (zero server fetches & zero shared state
     expect(html).toContain('data-status="idle"')
     expect(fetcher).not.toHaveBeenCalled()
     expect(warnSpy).toHaveBeenCalledTimes(4)
+
+    renderToString(
+      <AsyncFacetSsrProbe
+        options={{
+          fetcher,
+          debounceMs: -50,
+          minQueryLength: Number.NaN,
+          maxCacheEntries: -3,
+          cacheTtlMs: -100,
+        }}
+      />,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(4)
   })
 })
 

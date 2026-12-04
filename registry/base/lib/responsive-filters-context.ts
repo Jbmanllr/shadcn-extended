@@ -212,6 +212,7 @@ export function countFilterSlice(value: unknown): number {
 }
 
 const EMPTY_SLICE_ARRAY: readonly never[] = Object.freeze([])
+const EMPTY_SLICE_SET: ReadonlySet<never> = new Set()
 const EMPTY_SLICE_DATE_RANGE: SelectionDateRange = Object.freeze({
   from: undefined,
   to: undefined,
@@ -233,7 +234,7 @@ export function resolveSliceEmptyValue(
     return EMPTY_SLICE_ARRAY
   }
   if (current instanceof Set) {
-    return new Set()
+    return EMPTY_SLICE_SET
   }
   if (typeof current === "string") {
     return ""
@@ -481,8 +482,8 @@ export function ResponsiveFiltersProvider<
   sliceConstraints,
   children,
 }: ResponsiveFiltersProviderProps<TFilters>) {
-  const [internalStore] = useState<ResponsiveFiltersStore<TFilters>>(() =>
-    createResponsiveFiltersStore(value.state),
+  const [internalStore] = useState<ResponsiveFiltersStore<TFilters>>(
+    () => storeProp ?? createResponsiveFiltersStore(value.state),
   )
   const store = storeProp ?? internalStore
 

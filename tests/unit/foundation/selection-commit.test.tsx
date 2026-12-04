@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import {
   IMMEDIATE_COMMIT_DEFAULTS,
@@ -19,7 +19,11 @@ import {
   useSelectionCommit,
   useSelectionCommitActions,
   useSelectionCommitMeta,
+  useSelectionCommitOpenChangeBridge,
   type SelectionCommitContextValue,
+  type SelectionCommitOpenChangeDetails,
+  type SelectionCommitOpenChangeHandler,
+  type UseSelectionCommitOpenChangeBridgeResult,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
 
@@ -374,5 +378,77 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(html).not.toMatch(
       /data-slot="selection-commit-reset"[^>]*disabled=""|disabled=""[^>]*data-slot="selection-commit-reset"/,
     )
+  })
+
+  it("useSelectionCommitOpenChangeBridge guards preventOpen, forwards to bound commit handler, and gates onAfterOpenChange on !isCanceled", () => {
+    const onOpenChange = vi.fn()
+    const onAfterOpenChange = vi.fn()
+    let blockedBridge:
+      | UseSelectionCommitOpenChangeBridgeResult<SelectionCommitOpenChangeDetails>
+      | undefined
+    let activeBridge:
+      | UseSelectionCommitOpenChangeBridgeResult<SelectionCommitOpenChangeDetails>
+      | undefined
+
+    function Probe() {
+      blockedBridge = useSelectionCommitOpenChangeBridge({
+        onOpenChange,
+        preventOpen: true,
+        onAfterOpenChange,
+      })
+      activeBridge = useSelectionCommitOpenChangeBridge({
+        onOpenChange,
+        preventOpen: false,
+        onAfterOpenChange,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    const makeDetails = (reason = "trigger-press") => {
+      const details = {
+        reason,
+        isCanceled: false,
+        cancel() {
+          details.isCanceled = true
+        },
+      }
+      return details
+    }
+
+    const blockedDetails = makeDetails()
+    blockedBridge!.onOverlayOpenChange(true, blockedDetails)
+    expect(blockedDetails.isCanceled).toBe(true)
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(onAfterOpenChange).not.toHaveBeenCalled()
+
+    const boundCommitSpy = vi.fn()
+    const boundCommitHandler: SelectionCommitOpenChangeHandler = (
+      nextOpen,
+      details,
+      notify,
+    ) => {
+      boundCommitSpy(nextOpen, details)
+      notify?.(nextOpen, details)
+    }
+    activeBridge!.bindCommitOpenChange(boundCommitHandler)
+
+    const openDetails = makeDetails()
+    activeBridge!.onOverlayOpenChange(true, openDetails)
+    expect(boundCommitSpy).toHaveBeenCalledTimes(1)
+    expect(onOpenChange).toHaveBeenCalledWith(true, openDetails)
+    expect(onAfterOpenChange).toHaveBeenCalledWith(true, openDetails)
+
+    onAfterOpenChange.mockClear()
+    const vetoedDetails = makeDetails("outside-press")
+    onOpenChange.mockImplementationOnce(
+      (_open: boolean, d: SelectionCommitOpenChangeDetails) => {
+        d.cancel()
+      },
+    )
+    activeBridge!.onOverlayOpenChange(false, vetoedDetails)
+    expect(vetoedDetails.isCanceled).toBe(true)
+    expect(onAfterOpenChange).not.toHaveBeenCalled()
   })
 })

@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -31,6 +32,26 @@ function isDevEnvironment(): boolean {
   } catch {
     return false
   }
+}
+
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
+const MAX_WARNED_KEYS = 256
+const warnedInvalidOptionKeys = new Set<string>()
+
+function warnDevOnceLocal(key: string, message: string): void {
+  if (!isDevEnvironment() || warnedInvalidOptionKeys.has(key)) {
+    return
+  }
+  if (warnedInvalidOptionKeys.size >= MAX_WARNED_KEYS) {
+    const oldestKey = warnedInvalidOptionKeys.keys().next().value
+    if (oldestKey !== undefined) {
+      warnedInvalidOptionKeys.delete(oldestKey)
+    }
+  }
+  warnedInvalidOptionKeys.add(key)
+  console.warn(message)
 }
 
 const DEFAULT_DEBOUNCE_MS = 250
@@ -263,11 +284,10 @@ function normalizeNonNegativeInt(
     return fallback
   }
   if (!Number.isFinite(value) || value < 0) {
-    if (isDevEnvironment()) {
-      console.warn(
-        `[useAsyncFacetItems] Expected non-negative finite ${label}, received ${String(value)}. Falling back to ${fallback}.`,
-      )
-    }
+    warnDevOnceLocal(
+      `${label}:${String(value)}`,
+      `[useAsyncFacetItems] Expected non-negative finite ${label}, received ${String(value)}. Falling back to ${fallback}.`,
+    )
     return fallback
   }
   return Math.floor(value)
@@ -281,11 +301,10 @@ function normalizeCacheTtlMs(value: number | undefined): number {
     return Number.POSITIVE_INFINITY
   }
   if (!Number.isFinite(value) || value < 0) {
-    if (isDevEnvironment()) {
-      console.warn(
-        `[useAsyncFacetItems] Expected non-negative cacheTtlMs (or Infinity), received ${String(value)}. Falling back to ${DEFAULT_CACHE_TTL_MS}ms.`,
-      )
-    }
+    warnDevOnceLocal(
+      `cacheTtlMs:${String(value)}`,
+      `[useAsyncFacetItems] Expected non-negative cacheTtlMs (or Infinity), received ${String(value)}. Falling back to ${DEFAULT_CACHE_TTL_MS}ms.`,
+    )
     return DEFAULT_CACHE_TTL_MS
   }
   return value
@@ -870,19 +889,18 @@ export function useAsyncFacetItems<
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const appliedCacheRevisionRef = useRef(0)
 
-  useEffect(() => {
-    latestRef.current = {
-      fetcher,
-      enabled,
-      trimQuery,
-      debounceMs: resolvedDebounceMs,
-      minQueryLength: resolvedMinQueryLength,
-      keepPreviousData,
-      cacheTtlMs: resolvedCacheTtlMs,
-      inputValue: trigger.inputValue,
-      normalizedQuery,
-      state,
-    }
+  useIsomorphicLayoutEffect(() => {
+    const latest = latestRef.current
+    latest.fetcher = fetcher
+    latest.enabled = enabled
+    latest.trimQuery = trimQuery
+    latest.debounceMs = resolvedDebounceMs
+    latest.minQueryLength = resolvedMinQueryLength
+    latest.keepPreviousData = keepPreviousData
+    latest.cacheTtlMs = resolvedCacheTtlMs
+    latest.inputValue = trigger.inputValue
+    latest.normalizedQuery = normalizedQuery
+    latest.state = state
   })
 
   useEffect(() => {

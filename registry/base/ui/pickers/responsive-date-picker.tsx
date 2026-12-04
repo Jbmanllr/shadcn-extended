@@ -19,11 +19,6 @@ import {
   DatePickerTitleBase,
   DatePickerTriggerBase,
   DatePickerValueBase,
-  IMMEDIATE_COMMIT_DEFAULTS,
-  SINGLE_DATE_DEFAULT_MONTHS,
-  areDatesEqual,
-  formatDateValue,
-  resolveDatePresetMonth,
   useDatePickerBase,
   type DatePickerActionBaseProps,
   type DatePickerCalendarBaseProps,
@@ -39,7 +34,16 @@ import {
   type DatePickerTriggerBaseProps,
   type DatePickerValueSharedProps,
 } from "@/components/ui/date-picker-base"
-import { useSelectionCommitContext } from "@/components/ui/selection-commit"
+import {
+  IMMEDIATE_COMMIT_DEFAULTS,
+  areDatesEqual,
+  useSelectionCommitContext,
+} from "@/components/ui/selection-commit"
+import {
+  SINGLE_DATE_DEFAULT_MONTHS,
+  formatDateValue,
+  resolveDatePresetMonth,
+} from "@/lib/date-picker-helpers"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type ResponsiveDatePickerProps<TBreakpoint extends string = Breakpoint> =
@@ -60,7 +64,7 @@ function getSingleInitialMonthDate(value: Date | undefined): Date | undefined {
 export function ResponsiveDatePicker<TBreakpoint extends string = Breakpoint>(
   props: ResponsiveDatePickerProps<TBreakpoint>,
 ) {
-  const isControlled = Object.prototype.hasOwnProperty.call(props, "value")
+  const isControlled = Object.hasOwn(props, "value")
   const { required = false, ...rest } = props
 
   const isDraftValid = useCallback(

@@ -5,6 +5,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
   type Ref,
@@ -14,6 +15,7 @@ import {
 import {
   isGroupedFacetItems,
   type FacetGroup,
+  type FacetHighlightDetails,
   type FacetHighlightReason,
   type FacetInputChangeReason,
   type FacetItemCollection,
@@ -819,4 +821,469 @@ export interface FacetedFilterContextValue {
   readonly state: FacetedFilterPublicState
   readonly actions: FacetedFilterPublicActions
   readonly meta: FacetedFilterPublicMeta
+}
+
+export function resolveFacetContentAriaProps({
+  ariaLabel,
+  ariaLabelledBy,
+  hasTitle,
+  title,
+  name,
+}: {
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly hasTitle: boolean
+  readonly title: ReactNode | undefined
+  readonly name: string | undefined
+}): {
+  readonly "aria-label"?: string
+  readonly "aria-labelledby"?: string
+} {
+  let fallbackAriaLabel = ariaLabel
+  if (
+    fallbackAriaLabel === undefined &&
+    ariaLabelledBy === undefined &&
+    !hasTitle
+  ) {
+    fallbackAriaLabel =
+      typeof title === "string" && title.length > 0
+        ? title
+        : (name ?? "Filter options")
+  }
+  return {
+    ...(fallbackAriaLabel !== undefined
+      ? { "aria-label": fallbackAriaLabel }
+      : {}),
+    ...(ariaLabelledBy !== undefined
+      ? { "aria-labelledby": ariaLabelledBy }
+      : {}),
+  }
+}
+
+export interface FacetedFilterHighlightListenerMeta {
+  readonly suppressAutoScroll?: boolean | undefined
+}
+
+export interface FacetedFilterHighlightListener {
+  (
+    value: string | undefined,
+    details: FacetHighlightDetails,
+    meta?: FacetedFilterHighlightListenerMeta,
+  ): void
+}
+
+export interface FacetedFilterSearchlessTypeaheadHandler {
+  (query: string, event: KeyboardEvent): boolean
+}
+
+export interface FacetedFilterVirtualKeyDownHandler {
+  (event: KeyboardEvent, source: "input" | "list"): boolean
+}
+
+export interface FacetedFilterVirtualWindowSnapshot {
+  readonly lastRenderedLeafIndex: number
+  readonly leafCount: number
+}
+
+export interface FacetedFilterVirtualWindowListener {
+  (snapshot: FacetedFilterVirtualWindowSnapshot): void
+}
+
+export interface FacetedFilterSyncActiveIndexOptions {
+  readonly reason?: FacetHighlightReason | undefined
+  readonly suppressAutoScroll?: boolean | undefined
+}
+
+export interface FacetedFilterInternalBridge {
+  readonly scrollContainerRef: RefObject<HTMLDivElement | null>
+  readonly attachInput: (element: HTMLInputElement | null) => void
+  readonly attachList: (element: HTMLDivElement | null) => void
+  readonly attachScrollContainer: (element: HTMLDivElement | null) => void
+  readonly getInputElement: () => HTMLInputElement | null
+  readonly getListElement: () => HTMLDivElement | null
+  readonly getInitialFocusTarget: () => HTMLElement | null
+  readonly focusFallbackTarget: () => void
+  readonly getScrollElement: () => HTMLDivElement | null
+  readonly getActiveIndex: () => number
+  readonly syncActiveIndex: (
+    targetIndex: number,
+    options?: FacetedFilterSyncActiveIndexOptions,
+  ) => boolean
+  readonly registerVirtualScroller: (
+    scroller: (
+      leafIndex: number,
+      align?: FacetedFilterVirtualScrollAlign,
+    ) => void,
+  ) => () => void
+  readonly scrollToLeafIndex: (
+    leafIndex: number,
+    align?: FacetedFilterVirtualScrollAlign,
+  ) => boolean
+  readonly registerSearchlessTypeahead: (
+    handler: FacetedFilterSearchlessTypeaheadHandler,
+  ) => () => void
+  readonly runSearchlessTypeahead: (
+    query: string,
+    event: KeyboardEvent,
+  ) => boolean
+  readonly registerVirtualKeyDown: (
+    handler: FacetedFilterVirtualKeyDownHandler,
+  ) => () => void
+  readonly runVirtualKeyDown: (
+    event: KeyboardEvent,
+    source: "input" | "list",
+  ) => boolean
+  readonly registerVirtualWindowListener: (
+    listener: FacetedFilterVirtualWindowListener,
+  ) => () => void
+  readonly notifyVirtualWindow: (
+    lastRenderedLeafIndex: number,
+    leafCount: number,
+  ) => void
+  readonly getLastVirtualWindow: () => FacetedFilterVirtualWindowSnapshot | null
+}
+
+export interface FacetedFilterBridgeControllerResult {
+  readonly bridgeValue: FacetedFilterInternalBridge
+  readonly scrollContainerElement: HTMLDivElement | null
+  readonly registerHighlightListener: (
+    listener: FacetedFilterHighlightListener,
+  ) => () => void
+  readonly emitItemHighlight: (
+    value: string | undefined,
+    details: FacetHighlightDetails,
+  ) => void
+}
+
+export function useFacetedFilterBridgeController(
+  getOnItemHighlighted: () =>
+    | ((value: string | undefined, details: FacetHighlightDetails) => void)
+    | undefined,
+): FacetedFilterBridgeControllerResult {
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
+  const [scrollContainerElement, setScrollContainerElement] =
+    useState<HTMLDivElement | null>(null)
+  const activeIndexRef = useRef<number>(-1)
+  const programmaticHighlightRef = useRef<{
+    readonly reason: FacetHighlightReason
+    readonly suppressAutoScroll: boolean
+  } | null>(null)
+  const virtualScrollerRef = useRef<
+    | ((leafIndex: number, align?: FacetedFilterVirtualScrollAlign) => void)
+    | null
+  >(null)
+  const searchlessTypeaheadHandlerRef =
+    useRef<FacetedFilterSearchlessTypeaheadHandler | null>(null)
+  const virtualKeyDownHandlerRef =
+    useRef<FacetedFilterVirtualKeyDownHandler | null>(null)
+  const highlightListenersRef = useRef<Set<FacetedFilterHighlightListener>>(
+    new Set(),
+  )
+  const virtualWindowListenersRef = useRef<
+    Set<FacetedFilterVirtualWindowListener>
+  >(new Set())
+  const lastVirtualWindowRef =
+    useRef<FacetedFilterVirtualWindowSnapshot | null>(null)
+  const getOnItemHighlightedRef = useRef(getOnItemHighlighted)
+
+  useIsomorphicLayoutEffect(() => {
+    getOnItemHighlightedRef.current = getOnItemHighlighted
+  })
+
+  const attachInput = useCallback((element: HTMLInputElement | null) => {
+    inputRef.current = element
+  }, [])
+
+  const attachList = useCallback((element: HTMLDivElement | null) => {
+    listRef.current = element
+  }, [])
+
+  const attachScrollContainer = useCallback(
+    (element: HTMLDivElement | null) => {
+      scrollContainerRef.current = element
+      setScrollContainerElement((prev) => (prev === element ? prev : element))
+    },
+    [],
+  )
+
+  const getInputElement = useCallback(() => inputRef.current, [])
+  const getListElement = useCallback(() => listRef.current, [])
+
+  const getInitialFocusTarget = useCallback(
+    () => inputRef.current ?? listRef.current,
+    [],
+  )
+
+  const focusFallbackTarget = useCallback(() => {
+    const target = inputRef.current ?? listRef.current
+    if (target !== null && target.isConnected) {
+      target.focus()
+    }
+  }, [])
+
+  const getScrollElement = useCallback(() => scrollContainerRef.current, [])
+  const getActiveIndex = useCallback(() => activeIndexRef.current, [])
+
+  const syncActiveIndex = useCallback(
+    (
+      targetIndex: number,
+      options?: FacetedFilterSyncActiveIndexOptions,
+    ): boolean => {
+      const listEl = listRef.current
+      if (listEl === null || targetIndex < 0) {
+        return false
+      }
+      const indexedOption = listEl.querySelector<HTMLElement>(
+        `[role="option"][data-faceted-filter-index="${targetIndex}"]`,
+      )
+      const optionEl =
+        indexedOption ??
+        listEl.querySelectorAll<HTMLElement>('[role="option"]')[targetIndex] ??
+        null
+      if (optionEl === null || !optionEl.isConnected) {
+        return false
+      }
+
+      const desiredReason = options?.reason ?? "keyboard"
+      const suppressAutoScroll = options?.suppressAutoScroll ?? true
+      if (desiredReason === "keyboard") {
+        const keyHost = inputRef.current ?? listEl
+        keyHost.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Shift",
+            bubbles: true,
+            cancelable: true,
+          }),
+        )
+      }
+      programmaticHighlightRef.current = {
+        reason: desiredReason,
+        suppressAutoScroll,
+      }
+      try {
+        optionEl.dispatchEvent(
+          new MouseEvent("mousemove", {
+            bubbles: true,
+            cancelable: true,
+            movementX: 1,
+            movementY: 0,
+          }),
+        )
+      } finally {
+        programmaticHighlightRef.current = null
+      }
+
+      return (
+        activeIndexRef.current === targetIndex ||
+        optionEl.hasAttribute("data-highlighted")
+      )
+    },
+    [],
+  )
+
+  const registerVirtualScroller = useCallback(
+    (
+      scroller: (
+        leafIndex: number,
+        align?: FacetedFilterVirtualScrollAlign,
+      ) => void,
+    ) => {
+      virtualScrollerRef.current = scroller
+      return () => {
+        if (virtualScrollerRef.current === scroller) {
+          virtualScrollerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const scrollToLeafIndex = useCallback(
+    (
+      leafIndex: number,
+      align: FacetedFilterVirtualScrollAlign = "auto",
+    ): boolean => {
+      if (leafIndex < 0) {
+        return false
+      }
+      if (virtualScrollerRef.current !== null) {
+        virtualScrollerRef.current(leafIndex, align)
+        return true
+      }
+      const listEl = listRef.current
+      if (listEl === null) {
+        return false
+      }
+      const indexedOption = listEl.querySelector<HTMLElement>(
+        `[role="option"][data-faceted-filter-index="${leafIndex}"]`,
+      )
+      const optionEl =
+        indexedOption ??
+        listEl.querySelectorAll<HTMLElement>('[role="option"]')[leafIndex] ??
+        null
+      if (optionEl !== null && typeof optionEl.scrollIntoView === "function") {
+        optionEl.scrollIntoView({
+          block:
+            align === "start" ? "start" : align === "end" ? "end" : "nearest",
+        })
+        return true
+      }
+      return false
+    },
+    [],
+  )
+
+  const registerSearchlessTypeahead = useCallback(
+    (handler: FacetedFilterSearchlessTypeaheadHandler) => {
+      searchlessTypeaheadHandlerRef.current = handler
+      return () => {
+        if (searchlessTypeaheadHandlerRef.current === handler) {
+          searchlessTypeaheadHandlerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const runSearchlessTypeahead = useCallback(
+    (query: string, event: KeyboardEvent): boolean =>
+      searchlessTypeaheadHandlerRef.current?.(query, event) ?? false,
+    [],
+  )
+
+  const registerVirtualKeyDown = useCallback(
+    (handler: FacetedFilterVirtualKeyDownHandler) => {
+      virtualKeyDownHandlerRef.current = handler
+      return () => {
+        if (virtualKeyDownHandlerRef.current === handler) {
+          virtualKeyDownHandlerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const runVirtualKeyDown = useCallback(
+    (event: KeyboardEvent, source: "input" | "list"): boolean =>
+      virtualKeyDownHandlerRef.current?.(event, source) ?? false,
+    [],
+  )
+
+  const registerHighlightListener = useCallback(
+    (listener: FacetedFilterHighlightListener) => {
+      highlightListenersRef.current.add(listener)
+      return () => {
+        highlightListenersRef.current.delete(listener)
+      }
+    },
+    [],
+  )
+
+  const emitItemHighlight = useCallback(
+    (value: string | undefined, details: FacetHighlightDetails) => {
+      activeIndexRef.current = details.index
+      const override = programmaticHighlightRef.current
+      const effectiveDetails: FacetHighlightDetails =
+        override !== null
+          ? {
+              reason: override.reason,
+              index: details.index,
+              event: details.event,
+            }
+          : details
+      const listenerMeta: FacetedFilterHighlightListenerMeta | undefined =
+        override !== null
+          ? { suppressAutoScroll: override.suppressAutoScroll }
+          : undefined
+      getOnItemHighlightedRef.current()?.(value, effectiveDetails)
+      for (const listener of highlightListenersRef.current) {
+        listener(value, effectiveDetails, listenerMeta)
+      }
+    },
+    [],
+  )
+
+  const registerVirtualWindowListener = useCallback(
+    (listener: FacetedFilterVirtualWindowListener) => {
+      virtualWindowListenersRef.current.add(listener)
+      return () => {
+        virtualWindowListenersRef.current.delete(listener)
+      }
+    },
+    [],
+  )
+
+  const notifyVirtualWindow = useCallback(
+    (lastRenderedLeafIndex: number, leafCount: number) => {
+      const snapshot: FacetedFilterVirtualWindowSnapshot = {
+        lastRenderedLeafIndex,
+        leafCount,
+      }
+      lastVirtualWindowRef.current = snapshot
+      for (const listener of virtualWindowListenersRef.current) {
+        listener(snapshot)
+      }
+    },
+    [],
+  )
+
+  const getLastVirtualWindow = useCallback(
+    () => lastVirtualWindowRef.current,
+    [],
+  )
+
+  const bridgeValue = useMemo<FacetedFilterInternalBridge>(
+    () => ({
+      scrollContainerRef,
+      attachInput,
+      attachList,
+      attachScrollContainer,
+      getInputElement,
+      getListElement,
+      getInitialFocusTarget,
+      focusFallbackTarget,
+      getScrollElement,
+      getActiveIndex,
+      syncActiveIndex,
+      registerVirtualScroller,
+      scrollToLeafIndex,
+      registerSearchlessTypeahead,
+      runSearchlessTypeahead,
+      registerVirtualKeyDown,
+      runVirtualKeyDown,
+      registerVirtualWindowListener,
+      notifyVirtualWindow,
+      getLastVirtualWindow,
+    }),
+    [
+      attachInput,
+      attachList,
+      attachScrollContainer,
+      focusFallbackTarget,
+      getActiveIndex,
+      getInitialFocusTarget,
+      getInputElement,
+      getLastVirtualWindow,
+      getListElement,
+      getScrollElement,
+      notifyVirtualWindow,
+      registerSearchlessTypeahead,
+      registerVirtualKeyDown,
+      registerVirtualScroller,
+      registerVirtualWindowListener,
+      runSearchlessTypeahead,
+      runVirtualKeyDown,
+      scrollToLeafIndex,
+      syncActiveIndex,
+    ],
+  )
+
+  return {
+    bridgeValue,
+    scrollContainerElement,
+    registerHighlightListener,
+    emitItemHighlight,
+  }
 }

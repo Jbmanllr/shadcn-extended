@@ -15,10 +15,7 @@ import {
 } from "react"
 import { cn } from "cn"
 import { format as formatDate } from "date-fns/format"
-import { isSameMonth } from "date-fns/isSameMonth"
-import { startOfDay } from "date-fns/startOfDay"
 import { startOfMonth } from "date-fns/startOfMonth"
-import { subMonths } from "date-fns/subMonths"
 import {
   ChevronDownIcon,
   ChevronLeftIcon,
@@ -78,16 +75,12 @@ import {
   type ResponsivePopoverTriggerProps,
 } from "@/components/ui/responsive-popover"
 import {
-  IMMEDIATE_COMMIT_DEFAULTS,
-  STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitApply,
   SelectionCommitCancel,
   SelectionCommitClear,
   SelectionCommitFooter,
   SelectionCommitProvider,
   SelectionCommitReset,
-  areDateRangesEqual,
-  areDatesEqual,
   useSelectionCommit,
   useSelectionCommitContext,
   type SelectionCommitActionButtonProps,
@@ -100,6 +93,21 @@ import {
 } from "@/components/ui/selection-commit"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
+  FULL_DATE_FORMAT_OPTIONS,
+  formatDateValue,
+  getTodayInTimeZone,
+  isPresetResolver,
+  resolveDatePickerPresetsLayout,
+  resolveNumberOfMonths,
+  type DatePickerFormatOptions,
+  type DatePickerMode,
+  type DatePickerModeValueMap,
+  type DatePickerPresetsLayout,
+  type DatePickerPresetsPopoverPlacement,
+  type DatePickerResolvedPresetsLayout,
+  type ResponsiveNumberOfMonths,
+} from "@/lib/date-picker-helpers"
+import {
   normalizeSurfaceKind,
   type Breakpoint,
   type EdgeDirection,
@@ -107,258 +115,7 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
-export {
-  IMMEDIATE_COMMIT_DEFAULTS,
-  STAGED_ADAPTED_COMMIT_DEFAULTS,
-  areDateRangesEqual,
-  areDatesEqual,
-}
-
-export type DatePickerMode = "single" | "range"
-
-export interface DatePickerModeValueMap {
-  readonly single: Date | undefined
-  readonly range: DateRange | undefined
-}
-
-export type ResponsiveNumberOfMonths =
-  number | Partial<Record<ResponsivePopoverSurface, number>>
-
-export const SINGLE_DATE_DEFAULT_MONTHS = 1
-
-export const DATE_RANGE_DEFAULT_MONTHS: Readonly<
-  Record<ResponsivePopoverSurface, number>
-> = Object.freeze({
-  popover: 2,
-  drawer: 1,
-  sheet: 1,
-})
-
 const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()
-
-const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = Object.freeze({
-  dateStyle: "full",
-})
-
-function clampMonths(value: number): number {
-  if (!Number.isFinite(value) || value < 1) {
-    return 1
-  }
-  return Math.floor(value)
-}
-
-export function resolveNumberOfMonths(
-  numberOfMonths: ResponsiveNumberOfMonths | undefined,
-  surface: ResponsivePopoverSurface,
-  defaults:
-    | number
-    | Readonly<
-        Record<ResponsivePopoverSurface, number>
-      > = SINGLE_DATE_DEFAULT_MONTHS,
-): number {
-  const fallback = typeof defaults === "number" ? defaults : defaults[surface]
-
-  if (numberOfMonths === undefined) {
-    return clampMonths(fallback)
-  }
-  if (typeof numberOfMonths === "number") {
-    return clampMonths(numberOfMonths)
-  }
-  return clampMonths(numberOfMonths[surface] ?? fallback)
-}
-
-/**
- * Resolves start-of-day for "today" (or an explicit reference instant) in the
- * requested IANA `timeZone`, preserving `TZDate` so downstream `date-fns/*`
- * operations stay anchored in that zone.
- */
-export function getTodayInTimeZone(
-  timeZone?: string,
-  referenceDate?: Date,
-): Date {
-  if (timeZone) {
-    const zoned =
-      referenceDate !== undefined
-        ? new TZDate(referenceDate, timeZone)
-        : TZDate.tz(timeZone)
-    return startOfDay(zoned)
-  }
-  return startOfDay(
-    referenceDate !== undefined
-      ? new Date(referenceDate.getTime())
-      : new Date(),
-  )
-}
-
-export function resolveDatePresetMonth(
-  value: Date | undefined,
-): Date | undefined {
-  if (value === undefined) {
-    return undefined
-  }
-  return startOfMonth(value)
-}
-
-export interface ResolveDateRangePresetMonthOptions {
-  readonly numberOfMonths?: number | undefined
-  readonly today?: Date | undefined
-}
-
-/**
- * Computes the calendar month window to display when a date-range preset is
- * applied. On multi-month layouts (`numberOfMonths >= 2`), retroactive
- * same-month ranges align to `[M - 1, M]` via `subMonths(startOfMonth(to), 1)`
- * so recent history fills the left pane rather than exposing an empty future
- * month on the right.
- */
-export function resolveDateRangePresetMonth(
-  range: DateRange | undefined,
-  options?: ResolveDateRangePresetMonthOptions,
-): Date | undefined {
-  if (range?.from === undefined) {
-    return undefined
-  }
-
-  const numberOfMonths = options?.numberOfMonths ?? 1
-  if (
-    range.to !== undefined &&
-    numberOfMonths >= 2 &&
-    isSameMonth(range.from, range.to)
-  ) {
-    const referenceToday = options?.today ?? new Date()
-    const targetMonthStart = startOfMonth(range.to)
-    const todayMonthStart = startOfMonth(referenceToday)
-    if (targetMonthStart.getTime() <= todayMonthStart.getTime()) {
-      return subMonths(targetMonthStart, 1)
-    }
-  }
-
-  return startOfMonth(range.from)
-}
-
-const MAX_FORMATTER_CACHE_SIZE = 64
-const DATE_TIME_FORMAT_CACHE = new Map<string, Intl.DateTimeFormat>()
-const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
-  Intl.DateTimeFormatOptions,
-  string
->()
-
-function normalizeLocaleCode(
-  locale: string | Partial<Locale> | undefined,
-): string | undefined {
-  if (typeof locale === "string") {
-    return locale.length > 0 ? locale : undefined
-  }
-  return locale?.code && locale.code.length > 0 ? locale.code : undefined
-}
-
-function serializeFormatOptions(
-  options: Intl.DateTimeFormatOptions | undefined,
-): string {
-  if (options === undefined) {
-    return ""
-  }
-  const cached = FORMAT_OPTIONS_KEY_CACHE.get(options)
-  if (cached !== undefined) {
-    return cached
-  }
-  const entries = Object.entries(options).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )
-  const parts: string[] = []
-  for (const [key, value] of entries) {
-    if (value !== undefined) {
-      parts.push(`${key}=${String(value)}`)
-    }
-  }
-  const serialized = parts.join("&")
-  FORMAT_OPTIONS_KEY_CACHE.set(options, serialized)
-  return serialized
-}
-
-export function getCachedDateTimeFormat(
-  locale?: string | Partial<Locale>,
-  timeZone?: string,
-  formatOptions?: Intl.DateTimeFormatOptions,
-): Intl.DateTimeFormat {
-  const localeCode = normalizeLocaleCode(locale)
-  const optionsSuffix = serializeFormatOptions(formatOptions)
-  const cacheKey = optionsSuffix
-    ? `${localeCode ?? ""}|${timeZone ?? ""}|${optionsSuffix}`
-    : `${localeCode ?? ""}|${timeZone ?? ""}`
-
-  const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
-  if (cached !== undefined) {
-    return cached
-  }
-
-  let resolvedOptions: Intl.DateTimeFormatOptions
-  if (formatOptions !== undefined) {
-    resolvedOptions =
-      timeZone !== undefined && formatOptions.timeZone === undefined
-        ? { ...formatOptions, timeZone }
-        : formatOptions
-  } else {
-    resolvedOptions =
-      timeZone !== undefined
-        ? { dateStyle: "medium", timeZone }
-        : { dateStyle: "medium" }
-  }
-
-  const formatter = new Intl.DateTimeFormat(localeCode, resolvedOptions)
-
-  if (DATE_TIME_FORMAT_CACHE.size >= MAX_FORMATTER_CACHE_SIZE) {
-    const oldestKey = DATE_TIME_FORMAT_CACHE.keys().next().value
-    if (oldestKey !== undefined) {
-      DATE_TIME_FORMAT_CACHE.delete(oldestKey)
-    }
-  }
-  DATE_TIME_FORMAT_CACHE.set(cacheKey, formatter)
-
-  return formatter
-}
-
-export interface DatePickerFormatOptions {
-  readonly locale?: string | Partial<Locale> | undefined
-  readonly timeZone?: string | undefined
-  readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
-}
-
-export function formatDateValue(
-  date: Date,
-  options?: DatePickerFormatOptions,
-): string {
-  const formatter = getCachedDateTimeFormat(
-    options?.locale,
-    options?.timeZone,
-    options?.formatOptions,
-  )
-  return formatter.format(date)
-}
-
-export function formatDateRangeValue(
-  range: DateRange,
-  options?: DatePickerFormatOptions,
-): string {
-  if (range.from === undefined) {
-    return ""
-  }
-  const formatter = getCachedDateTimeFormat(
-    options?.locale,
-    options?.timeZone,
-    options?.formatOptions,
-  )
-  if (range.to === undefined) {
-    return formatter.format(range.from)
-  }
-  return formatter.formatRange(range.from, range.to)
-}
-
-function isPresetResolver<TValue>(
-  value: TValue | ((today: Date) => TValue),
-): value is (today: Date) => TValue {
-  return typeof value === "function"
-}
 
 function StableCalendarRoot({ className, rootRef, ...props }: RootProps) {
   return (
@@ -402,12 +159,7 @@ function StableCalendarDayButton({
   ...props
 }: StableCalendarDayButtonProps) {
   const { dayPickerProps } = useDayPicker()
-  const baseContext = use(DatePickerBaseContext)
   const locale = dayPickerProps.locale
-  const isAdaptedWeekNumber =
-    dayPickerProps.showWeekNumber === true &&
-    baseContext !== null &&
-    baseContext.state.surface !== "popover"
 
   const ref = useRef<HTMLButtonElement>(null)
   const mergedRef = useMergedRefs(ref, externalRef)
@@ -436,7 +188,6 @@ function StableCalendarDayButton({
       data-range-middle={modifiers.range_middle}
       className={cn(
         "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-3 group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground [&>span]:text-xs [&>span]:opacity-70",
-        isAdaptedWeekNumber && "aspect-auto min-h-11",
         className,
       )}
     />
@@ -506,32 +257,6 @@ export const STABLE_CALENDAR_COMPONENTS: Partial<CustomComponents> =
     Dropdown: StableCalendarDropdown,
   })
 
-export type DatePickerPresetsLayout = "auto" | "side" | "rail" | "wrap"
-export type DatePickerResolvedPresetsLayout =
-  "side" | "bottom" | "rail" | "wrap"
-export type DatePickerPresetsPopoverPlacement = "side" | "bottom"
-
-function resolveDatePickerPresetsLayout(
-  layout: DatePickerPresetsLayout,
-  popoverPlacement: DatePickerPresetsPopoverPlacement,
-  surface: ResponsivePopoverSurface,
-  edge: EdgeDirection | undefined,
-): DatePickerResolvedPresetsLayout {
-  if (layout !== "auto") {
-    return layout
-  }
-  if (surface === "popover") {
-    return popoverPlacement === "bottom" ? "bottom" : "side"
-  }
-  if (
-    surface === "drawer" &&
-    (edge === undefined || edge === "bottom" || edge === "top")
-  ) {
-    return "rail"
-  }
-  return "wrap"
-}
-
 export interface DatePickerBaseState {
   readonly surface: ResponsivePopoverSurface
   readonly edge: EdgeDirection | undefined
@@ -551,7 +276,7 @@ export interface DatePickerBaseActions<TValue = unknown> {
   ) => void
   readonly announce: (value: TValue) => void
   readonly announceCommitted: () => void
-  readonly announceEmpty: () => void
+  readonly announceClear: () => void
   readonly announceReset: () => void
   readonly syncNumberOfMonths: (months: number) => void
   readonly close: () => void
@@ -582,6 +307,31 @@ export interface DatePickerBaseContextValue<
 export type AnyDatePickerBaseContextValue =
   | DatePickerBaseContextValue<Date | undefined, "single">
   | DatePickerBaseContextValue<DateRange | undefined, "range">
+
+type AnyDatePickerBaseMeta =
+  | DatePickerBaseMeta<Date | undefined, "single">
+  | DatePickerBaseMeta<DateRange | undefined, "range">
+
+const DatePickerBaseMetaContext = createContext<AnyDatePickerBaseMeta | null>(
+  null,
+)
+
+function useDatePickerBaseMeta(
+  expectedMode?: DatePickerMode,
+): AnyDatePickerBaseMeta {
+  const meta = use(DatePickerBaseMetaContext)
+  if (meta === null) {
+    throw new Error(
+      "Date picker compound components must be used within a ResponsiveDatePicker or ResponsiveDateRangePicker root.",
+    )
+  }
+  if (expectedMode !== undefined && meta.mode !== expectedMode) {
+    throw new Error(
+      `Cannot render a "${expectedMode}" date picker sub-component inside a "${meta.mode}" date picker root.`,
+    )
+  }
+  return meta
+}
 
 const DatePickerBaseContext =
   createContext<AnyDatePickerBaseContextValue | null>(null)
@@ -839,14 +589,22 @@ export function DatePickerRootBase<
     [announce, onValueChange],
   )
 
-  const committedValueRef = useRef<TValue>(initialValue)
-  const initialResetValue: TValue =
-    resetValue !== undefined
-      ? resetValue
-      : defaultValue !== undefined
-        ? defaultValue
-        : emptyValue
-  const resetValueRef = useRef<TValue>(initialResetValue)
+  const commitSnapshotRef = useRef<{
+    mode: SelectionCommitMode
+    isDirty: boolean
+    committedValue: TValue
+    resetValue: TValue
+  }>({
+    mode: "immediate",
+    isDirty: false,
+    committedValue: initialValue,
+    resetValue:
+      resetValue !== undefined
+        ? resetValue
+        : defaultValue !== undefined
+          ? defaultValue
+          : emptyValue,
+  })
 
   const handleSelectionCancel = useCallback(
     (draft: TValue, details?: SelectionCommitOpenChangeDetails) => {
@@ -854,7 +612,7 @@ export function DatePickerRootBase<
       // Announce external dirty dismissals (Escape / outside-press); button-triggered
       // Cancel announces directly in `DatePickerCancelBase` so non-dirty cancels also announce.
       if (details !== undefined) {
-        announce(committedValueRef.current)
+        announce(commitSnapshotRef.current.committedValue)
       }
     },
     [announce, onCancel],
@@ -884,9 +642,17 @@ export function DatePickerRootBase<
   })
 
   useIsomorphicLayoutEffect(() => {
-    committedValueRef.current = commit.state.committedValue
-    resetValueRef.current = commit.state.resetValue
-  }, [commit.state.committedValue, commit.state.resetValue])
+    const snap = commitSnapshotRef.current
+    snap.mode = commit.state.mode
+    snap.isDirty = commit.state.isDirty
+    snap.committedValue = commit.state.committedValue
+    snap.resetValue = commit.state.resetValue
+  }, [
+    commit.state.committedValue,
+    commit.state.isDirty,
+    commit.state.mode,
+    commit.state.resetValue,
+  ])
 
   const getCalendarInitialFocusTarget = useCallback((): HTMLElement | null => {
     const popup = popupRef.current
@@ -909,9 +675,24 @@ export function DatePickerRootBase<
       const nextValue = isPresetResolver(presetValue)
         ? presetValue(clickToday)
         : presetValue
+      const {
+        mode: currentMode,
+        isDirty,
+        committedValue,
+      } = commitSnapshotRef.current
+      const nextValid =
+        isDraftValid !== undefined ? isDraftValid(nextValue) : true
+      const willEmitCommittedChange =
+        currentMode === "immediate" &&
+        nextValid &&
+        !isEqual(nextValue, committedValue)
 
       commit.actions.select(nextValue)
-      if (commit.state.mode === "staged") {
+      if (
+        currentMode === "staged" ||
+        !nextValid ||
+        (isDirty && !willEmitCommittedChange)
+      ) {
         announce(nextValue)
       }
 
@@ -926,8 +707,9 @@ export function DatePickerRootBase<
     [
       announce,
       commit.actions,
-      commit.state.mode,
       handleMonthChange,
+      isDraftValid,
+      isEqual,
       resolvePresetMonth,
       timeZone,
       today,
@@ -979,16 +761,29 @@ export function DatePickerRootBase<
   }, [])
 
   const announceCommitted = useCallback(() => {
-    announce(committedValueRef.current)
+    announce(commitSnapshotRef.current.committedValue)
   }, [announce])
 
-  const announceEmpty = useCallback(() => {
-    announce(emptyValue)
-  }, [announce, emptyValue])
+  const announceClear = useCallback(() => {
+    const { mode: currentMode, committedValue } = commitSnapshotRef.current
+    if (currentMode === "staged" || isEqual(emptyValue, committedValue)) {
+      announce(emptyValue)
+    }
+  }, [announce, emptyValue, isEqual])
 
   const announceReset = useCallback(() => {
-    announce(resetValueRef.current)
-  }, [announce])
+    const {
+      mode: currentMode,
+      committedValue,
+      resetValue: currentResetValue,
+    } = commitSnapshotRef.current
+    if (
+      currentMode === "staged" ||
+      isEqual(currentResetValue, committedValue)
+    ) {
+      announce(currentResetValue)
+    }
+  }, [announce, isEqual])
 
   const baseActions = useMemo<DatePickerBaseActions<TValue>>(
     () => ({
@@ -996,15 +791,15 @@ export function DatePickerRootBase<
       applyPreset,
       announce,
       announceCommitted,
-      announceEmpty,
+      announceClear,
       announceReset,
       syncNumberOfMonths,
       close: requestClose,
     }),
     [
       announce,
+      announceClear,
       announceCommitted,
-      announceEmpty,
       announceReset,
       applyPreset,
       handleMonthChange,
@@ -1036,34 +831,36 @@ export function DatePickerRootBase<
 
   return (
     <SelectionCommitProvider value={commit.contextValue}>
-      <DatePickerBaseContext
-        value={baseContextValue as AnyDatePickerBaseContextValue}
-      >
-        <ResponsivePopover
-          responsive={responsive}
-          open={open}
-          onOpenChange={handlePopoverOpenChange}
-          onOpenChangeComplete={onOpenChangeComplete}
-          actionsRef={effectiveActionsRef}
-          modal={modal}
-          drawerProps={drawerProps}
-          sheetProps={sheetProps}
+      <DatePickerBaseMetaContext value={baseMeta as AnyDatePickerBaseMeta}>
+        <DatePickerBaseContext
+          value={baseContextValue as AnyDatePickerBaseContextValue}
         >
-          {children}
-        </ResponsivePopover>
-        {getSelectionAnnouncement !== undefined ? (
-          <div
-            data-slot="date-picker-live-region"
-            data-announcement-seq={announcement.seq}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className="sr-only"
+          <ResponsivePopover
+            responsive={responsive}
+            open={open}
+            onOpenChange={handlePopoverOpenChange}
+            onOpenChangeComplete={onOpenChangeComplete}
+            actionsRef={effectiveActionsRef}
+            modal={modal}
+            drawerProps={drawerProps}
+            sheetProps={sheetProps}
           >
-            <span key={announcement.seq}>{announcement.text}</span>
-          </div>
-        ) : null}
-      </DatePickerBaseContext>
+            {children}
+          </ResponsivePopover>
+          {getSelectionAnnouncement !== undefined ? (
+            <div
+              data-slot="date-picker-live-region"
+              data-announcement-seq={announcement.seq}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="sr-only"
+            >
+              <span key={announcement.seq}>{announcement.text}</span>
+            </div>
+          ) : null}
+        </DatePickerBaseContext>
+      </DatePickerBaseMetaContext>
     </SelectionCommitProvider>
   )
 }
@@ -1085,7 +882,7 @@ export function DatePickerTriggerBase({
   mode,
   ...props
 }: DatePickerTriggerBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePopoverTrigger
@@ -1255,7 +1052,7 @@ export function DatePickerTitleBase({
   mode,
   ...props
 }: DatePickerTitleBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePopoverTitle
@@ -1273,7 +1070,7 @@ export function DatePickerDescriptionBase({
   mode,
   ...props
 }: DatePickerDescriptionBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePopoverDescription
@@ -1291,7 +1088,7 @@ export function DatePickerCloseBase({
   mode,
   ...props
 }: DatePickerCloseBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePopoverClose
@@ -1611,6 +1408,7 @@ export function DatePickerCalendarAdapter({
       ),
       day_button: cn(
         DEFAULT_CALENDAR_CLASS_NAMES.day_button,
+        isAdapted && showWeekNumber === true && "aspect-auto min-h-11",
         classNames?.day_button,
       ),
     }
@@ -1745,12 +1543,8 @@ export function DatePickerClearBase({
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
     onClick?.(event)
-    if (
-      !event.defaultPrevented &&
-      commit.state.mode === "staged" &&
-      commit.state.canClear
-    ) {
-      actions.announceEmpty()
+    if (!event.defaultPrevented && commit.state.canClear) {
+      actions.announceClear()
     }
   }
 
@@ -1772,11 +1566,7 @@ export function DatePickerResetBase({
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
     onClick?.(event)
-    if (
-      !event.defaultPrevented &&
-      commit.state.mode === "staged" &&
-      commit.state.canReset
-    ) {
+    if (!event.defaultPrevented && commit.state.canReset) {
       actions.announceReset()
     }
   }

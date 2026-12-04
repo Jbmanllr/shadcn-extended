@@ -576,8 +576,8 @@ export function flattenFacetVirtualRows<
   }
 
   const flatItems = source as readonly TItem[]
-  for (let index = 0; index < flatItems.length; index += 1) {
-    const item = flatItems[index]!
+  let index = 0
+  for (const item of flatItems) {
     rows.push(
       Object.freeze({
         kind: "item",
@@ -589,6 +589,7 @@ export function flattenFacetVirtualRows<
       }),
     )
     leafToRow.push(index)
+    index += 1
   }
 
   return Object.freeze({

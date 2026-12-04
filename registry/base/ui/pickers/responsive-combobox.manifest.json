@@ -5,8 +5,6 @@
   "description": "Single and multi-select responsive combobox built on @base-ui/react/combobox with inline Drawer and Sheet adaptation, single Combobox.Input invariant across Pattern A (page input/chips) and Pattern B (button trigger + panel input), non-nested touch triggers, Staged Draft commits, and virtualized/async ergonomics.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
-    "drawer",
-    "sheet",
     "input-group",
     "button",
     "Jbmanllr/shadcn-extended/responsive-overlay",

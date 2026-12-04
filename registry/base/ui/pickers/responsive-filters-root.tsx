@@ -20,8 +20,8 @@ import {
 import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
-import { useRender } from "@base-ui/react/use-render"
 import { ChevronRightIcon } from "lucide-react"
+
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerClose, DrawerTrigger } from "@/components/ui/drawer"
@@ -55,9 +55,9 @@ import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   SelectionCommitProvider,
   useSelectionCommit,
+  useSelectionCommitOpenChangeBridge,
   type SelectionCommitInput,
   type SelectionCommitOpenChangeDetails,
-  type SelectionCommitOpenChangeHandler,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import {
@@ -116,87 +116,13 @@ const CHEVRON_RIGHT_ICON = (
   />
 )
 
-function readExplicitHubEmpty<TFilters extends FilterRecord>(
-  emptyRecord: TFilters,
-  name: keyof TFilters,
-): unknown {
-  return Object.hasOwn(emptyRecord, name)
-    ? Reflect.get(emptyRecord, name)
-    : undefined
-}
-
 const HUB_FACET_TRIGGER_ROW_CLASS =
   "flex min-h-11 w-full cursor-default items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm text-popover-foreground transition-colors outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-3 focus-visible:ring-ring/50 active:bg-accent/80"
 
 const HUB_FACET_HEADER_ACTION_CLASS =
   "relative shrink-0 px-2.5 after:absolute after:-inset-1.5"
 
-interface ActiveFacetEntry {
-  readonly surface: ResponsiveFiltersSurface
-  readonly facetId: string
-}
-
-function useActiveFacetState(
-  surface: ResponsiveFiltersSurface,
-  onActiveFacetChange: ((facetId: string | null) => void) | undefined,
-) {
-  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
-  // synchronously during render while keeping root open state and Staged Draft
-  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
-  const [activeFacetEntry, setActiveFacetEntry] =
-    useState<ActiveFacetEntry | null>(null)
-
-  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
-    setActiveFacetEntry(null)
-  }
-
-  const activeFacet: string | null =
-    activeFacetEntry !== null && activeFacetEntry.surface === surface
-      ? activeFacetEntry.facetId
-      : null
-
-  const activeFacetRef = useRef<string | null>(activeFacet)
-  const onActiveFacetChangeRef = useRef(onActiveFacetChange)
-  useIsomorphicLayoutEffect(() => {
-    activeFacetRef.current = activeFacet
-    onActiveFacetChangeRef.current = onActiveFacetChange
-  }, [activeFacet, onActiveFacetChange])
-
-  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
-    onActiveFacetChangeRef.current?.(null)
-  })
-
-  const prevSurfaceFacetRef = useRef<{
-    readonly surface: ResponsiveFiltersSurface
-    readonly facet: string | null
-  }>({ surface, facet: activeFacet })
-
-  useEffect(() => {
-    const prev = prevSurfaceFacetRef.current
-    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
-    if (
-      prev.surface !== surface &&
-      prev.facet !== null &&
-      activeFacet === null
-    ) {
-      notifySurfaceSwapFacetReset()
-    }
-  }, [activeFacet, surface])
-
-  const setActiveFacet = useCallback((nextEntry: ActiveFacetEntry | null) => {
-    const nextFacetId = nextEntry?.facetId ?? null
-    const changed = activeFacetRef.current !== nextFacetId
-    activeFacetRef.current = nextFacetId
-    setActiveFacetEntry(nextEntry)
-    if (changed) {
-      onActiveFacetChangeRef.current?.(nextFacetId)
-    }
-  }, [])
-
-  return { activeFacet, setActiveFacet }
-}
-
-interface ResponsiveFiltersInternalContextValue {
+export interface ResponsiveFiltersInternalContextValue {
   readonly countMode: CountActiveFiltersOptions["mode"]
   readonly backLabel: string
   readonly doneLabel: string
@@ -232,33 +158,6 @@ export function useResponsiveFiltersInternal(): ResponsiveFiltersInternalContext
     )
   }
   return ctx
-}
-
-function getFilterShapeSignature(source: FilterRecord | undefined): string {
-  if (source === undefined) {
-    return ""
-  }
-  const parts: string[] = []
-  for (const [key, entry] of Object.entries(source)) {
-    let kind: string
-    if (Array.isArray(entry)) {
-      kind = "arr"
-    } else if (entry instanceof Set) {
-      kind = "set"
-    } else if (entry === null) {
-      kind = "null"
-    } else if (entry instanceof Date) {
-      kind = "date"
-    } else if (isDateRangeLike(entry)) {
-      kind = "range"
-    } else if (typeof entry === "object") {
-      kind = "obj"
-    } else {
-      kind = typeof entry
-    }
-    parts.push(`${key}:${kind}`)
-  }
-  return parts.join("|")
 }
 
 function resolveTargetElement(
@@ -348,32 +247,28 @@ function SheetFacetTriggerRow({
   onKeyDown,
   onClick,
 }: Omit<HubFacetTriggerRowProps, "surface">) {
-  const rowContent = (
-    <FacetTriggerRowContent
-      icon={icon}
-      title={title}
-      summary={summary}
-      activeCount={activeCount}
-    />
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      data-slot="responsive-filters-facet-trigger"
+      data-facet={name}
+      data-surface="sheet"
+      data-active={activeCount > 0 ? "" : undefined}
+      aria-expanded={isActive}
+      onPointerDown={onPointerDown}
+      onKeyDown={onKeyDown}
+      onClick={onClick}
+      className={HUB_FACET_TRIGGER_ROW_CLASS}
+    >
+      <FacetTriggerRowContent
+        icon={icon}
+        title={title}
+        summary={summary}
+        activeCount={activeCount}
+      />
+    </button>
   )
-
-  return useRender<Record<string, never>, HTMLButtonElement>({
-    defaultTagName: "button",
-    ref: buttonRef,
-    props: {
-      type: "button",
-      "data-slot": "responsive-filters-facet-trigger",
-      "data-facet": name,
-      "data-surface": "sheet",
-      "data-active": activeCount > 0 ? "" : undefined,
-      "aria-expanded": isActive,
-      onPointerDown,
-      onKeyDown,
-      onClick,
-      className: HUB_FACET_TRIGGER_ROW_CLASS,
-      children: rowContent,
-    },
-  })
 }
 
 function HubFacetTriggerRow({
@@ -871,6 +766,107 @@ function SheetHubFacetShell({
   )
 }
 
+function readExplicitHubEmpty<TFilters extends FilterRecord>(
+  emptyRecord: TFilters,
+  name: keyof TFilters,
+): unknown {
+  return Object.hasOwn(emptyRecord, name)
+    ? Reflect.get(emptyRecord, name)
+    : undefined
+}
+
+interface ActiveFacetEntry {
+  readonly surface: ResponsiveFiltersSurface
+  readonly facetId: string
+}
+
+function useActiveFacetState(
+  surface: ResponsiveFiltersSurface,
+  onActiveFacetChange: ((facetId: string | null) => void) | undefined,
+) {
+  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
+  // synchronously during render while keeping root open state and Staged Draft
+  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
+  const [activeFacetEntry, setActiveFacetEntry] =
+    useState<ActiveFacetEntry | null>(null)
+
+  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
+    setActiveFacetEntry(null)
+  }
+
+  const activeFacet: string | null =
+    activeFacetEntry !== null && activeFacetEntry.surface === surface
+      ? activeFacetEntry.facetId
+      : null
+
+  const activeFacetRef = useRef<string | null>(activeFacet)
+  const onActiveFacetChangeRef = useRef(onActiveFacetChange)
+  useIsomorphicLayoutEffect(() => {
+    activeFacetRef.current = activeFacet
+    onActiveFacetChangeRef.current = onActiveFacetChange
+  }, [activeFacet, onActiveFacetChange])
+
+  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
+    onActiveFacetChangeRef.current?.(null)
+  })
+
+  const prevSurfaceFacetRef = useRef<{
+    readonly surface: ResponsiveFiltersSurface
+    readonly facet: string | null
+  }>({ surface, facet: activeFacet })
+
+  useEffect(() => {
+    const prev = prevSurfaceFacetRef.current
+    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
+    if (
+      prev.surface !== surface &&
+      prev.facet !== null &&
+      activeFacet === null
+    ) {
+      notifySurfaceSwapFacetReset()
+    }
+  }, [activeFacet, surface])
+
+  const setActiveFacet = useCallback((nextEntry: ActiveFacetEntry | null) => {
+    const nextFacetId = nextEntry?.facetId ?? null
+    const changed = activeFacetRef.current !== nextFacetId
+    activeFacetRef.current = nextFacetId
+    setActiveFacetEntry(nextEntry)
+    if (changed) {
+      onActiveFacetChangeRef.current?.(nextFacetId)
+    }
+  }, [])
+
+  return { activeFacet, setActiveFacet }
+}
+
+function getFilterShapeSignature(source: FilterRecord | undefined): string {
+  if (source === undefined) {
+    return ""
+  }
+  const parts: string[] = []
+  for (const [key, entry] of Object.entries(source)) {
+    let kind: string
+    if (Array.isArray(entry)) {
+      kind = "arr"
+    } else if (entry instanceof Set) {
+      kind = "set"
+    } else if (entry === null) {
+      kind = "null"
+    } else if (entry instanceof Date) {
+      kind = "date"
+    } else if (isDateRangeLike(entry)) {
+      kind = "range"
+    } else if (typeof entry === "object") {
+      kind = "obj"
+    } else {
+      kind = typeof entry
+    }
+    parts.push(`${key}:${kind}`)
+  }
+  return parts.join("|")
+}
+
 export interface ResponsiveFiltersProps<
   TFilters extends FilterRecord = FilterRecord,
   TBreakpoint extends string = Breakpoint,
@@ -952,20 +948,10 @@ export function ResponsiveFilters<
   children,
 }: ResponsiveFiltersProps<TFilters, TBreakpoint>) {
   const drilldownController = useActionSheetDrilldownController()
-  const commitOpenChangeRef = useRef<SelectionCommitOpenChangeHandler | null>(
-    null,
-  )
-
-  const handleGuardedOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
-      if (commitOpenChangeRef.current !== null) {
-        commitOpenChangeRef.current(nextOpen, details, onOpenChange)
-      } else {
-        onOpenChange?.(nextOpen, details)
-      }
-    },
-    [onOpenChange],
-  )
+  const { onOverlayOpenChange, bindCommitOpenChange } =
+    useSelectionCommitOpenChangeBridge<ResponsiveFiltersChangeEventDetails>({
+      onOpenChange,
+    })
 
   const controller = useResponsiveOverlayController<
     ResponsiveFiltersSurface,
@@ -977,7 +963,7 @@ export function ResponsiveFilters<
     nativeSurface: "bar",
     open,
     defaultOpen,
-    onOpenChange: handleGuardedOpenChange,
+    onOpenChange: onOverlayOpenChange,
     modal,
     defaultModal: DEFAULT_FILTERS_MODAL,
     drawerSnapPoints: drawerProps,
@@ -1140,8 +1126,8 @@ export function ResponsiveFilters<
   const { handleOpenChange: handleCommitOpenChange } = selectionCommit
 
   useIsomorphicLayoutEffect(() => {
-    commitOpenChangeRef.current = handleCommitOpenChange
-  }, [handleCommitOpenChange])
+    bindCommitOpenChange(handleCommitOpenChange)
+  }, [bindCommitOpenChange, handleCommitOpenChange])
 
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {

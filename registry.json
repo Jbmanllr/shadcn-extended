@@ -428,6 +428,10 @@
       ],
       "files": [
         {
+          "path": "registry/base/lib/date-picker-helpers.ts",
+          "type": "registry:lib"
+        },
+        {
           "path": "registry/base/ui/pickers/date-picker-base.tsx",
           "type": "registry:ui",
           "target": "@ui/date-picker-base.tsx"
@@ -798,8 +802,6 @@
         "lucide-react"
       ],
       "registryDependencies": [
-        "drawer",
-        "sheet",
         "input-group",
         "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
@@ -1054,6 +1056,7 @@
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/faceted-filter",
+        "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
@@ -1095,7 +1098,6 @@
         "badge",
         "button",
         "drawer",
-        "sheet",
         "separator",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-action-sheet",

@@ -216,6 +216,18 @@ describe("useVirtualFacetList SSR and imperative scroll contract", () => {
 
     expect(html).toContain('data-total-size="92"')
     expect(warnSpy).toHaveBeenCalledTimes(2)
+
+    renderToString(
+      <VirtualFacetProbe
+        options={{
+          items: makeGroupedOptions(1, 2),
+          getScrollElement: () => null,
+          estimateItemHeight: 0,
+          estimateGroupHeight: Number.NaN,
+        }}
+      />,
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(2)
   })
 })
 

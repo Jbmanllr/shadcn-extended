@@ -281,6 +281,39 @@ describe("ResponsiveCommand SSR, accessibility, navigation, and manifest invaria
     expect(focus).toHaveBeenCalledWith({ preventScroll: true })
   })
 
+  it("invokes onValueChange before mutating uncontrolled search and skips state updates when eventDetails.cancel() is called", () => {
+    let capturedCtx: ResponsiveCommandContextValue | null = null
+    const onValueChange = vi.fn(
+      (_next: string, details: { cancel: () => void }) => {
+        details.cancel()
+      },
+    )
+
+    function ContextProbe() {
+      capturedCtx = useResponsiveCommand()
+      return null
+    }
+
+    renderToString(
+      <ResponsiveCommand defaultValue="initial" onValueChange={onValueChange}>
+        <ContextProbe />
+      </ResponsiveCommand>,
+    )
+
+    expect(capturedCtx).not.toBeNull()
+    const ctx = capturedCtx!
+
+    ctx.actions.setSearch("blocked")
+    ctx.actions.setSearch("blocked")
+    // Because the first call was vetoed, searchRef must stay "initial" so the
+    // second identical attempt is NOT short-circuited as a no-op.
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect(onValueChange).toHaveBeenLastCalledWith(
+      "blocked",
+      expect.objectContaining({ isCanceled: true }),
+    )
+  })
+
   it("disables content-visibility:auto when virtualized is true", () => {
     const html = renderToString(
       <ResponsiveCommand virtualized shouldFilter={false}>

@@ -1400,4 +1400,57 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
       .element(page.getByRole("option", { name: "Alpha Option" }))
       .toBeVisible()
   })
+
+  it("preserves pinned out-of-window selected options on empty query when a custom filter is provided", async () => {
+    const windowItems: FacetOption[] = [
+      { value: "alpha", label: "Alpha Option" },
+      { value: "beta", label: "Beta Option" },
+    ]
+    const pinnedSelected: FacetOption[] = [
+      { value: "remote-1", label: "Remote Pinned Option" },
+    ]
+
+    const screen = await render(
+      <main className="p-6">
+        <FacetedFilterInline
+          title="Status"
+          items={windowItems}
+          defaultValue={["remote-1"]}
+          selectedOptions={pinnedSelected}
+          selectedOrder="pinned-unmatched"
+          filter={(item, query) =>
+            item.label.toLowerCase().includes(query.toLowerCase())
+          }
+        >
+          <FacetedFilterInput
+            data-testid="custom-filter-input"
+            placeholder="Filter..."
+          />
+          <FacetedFilterList>
+            {(item: FacetOption) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      </main>,
+    )
+
+    // On empty query, pinned out-of-window option remains visible alongside window options.
+    await expect
+      .element(page.getByRole("option", { name: "Remote Pinned Option" }))
+      .toBeVisible()
+    await expect
+      .element(page.getByRole("option", { name: "Alpha Option" }))
+      .toBeVisible()
+
+    // Typing a query applies the custom filter to window options.
+    await userEvent.type(screen.getByTestId("custom-filter-input"), "beta")
+    await nextFrames(2)
+    await expect
+      .element(page.getByRole("option", { name: "Beta Option" }))
+      .toBeVisible()
+    expect(document.querySelectorAll('[role="option"]').length).toBe(1)
+  })
 })
