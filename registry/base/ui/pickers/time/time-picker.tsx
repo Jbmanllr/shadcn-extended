@@ -13,16 +13,20 @@ import {
   TimePickerFooterBase,
   TimePickerHeaderBase,
   TimePickerInputBase,
+  TimePickerListBase,
   TimePickerNowBase,
   TimePickerPanelBase,
   TimePickerPresetBase,
   TimePickerPresetsBase,
   TimePickerResetBase,
   TimePickerRootBase,
+  TimePickerSlotBase,
+  TimePickerSlotsBase,
   TimePickerTitleBase,
   TimePickerTriggerBase,
   TimePickerValueBase,
   useTimePicker,
+  type TimeListDisabledBehavior,
   type TimePickerActionBaseProps,
   type TimePickerActionsHandle,
   type TimePickerCloseBaseProps,
@@ -33,22 +37,30 @@ import {
   type TimePickerFooterBaseProps,
   type TimePickerHeaderBaseProps,
   type TimePickerInputBaseProps,
+  type TimePickerListBaseProps,
   type TimePickerNowBaseProps,
   type TimePickerPanelBaseProps,
   type TimePickerPresetBaseProps,
   type TimePickerPresetResolveContext,
   type TimePickerPresetsBaseProps,
   type TimePickerRootBaseProps,
+  type TimePickerSlotBaseProps,
+  type TimePickerSlotsBaseProps,
   type TimePickerTitleBaseProps,
   type TimePickerTriggerBaseProps,
   type TimePickerValueBaseProps,
+  type TimeSlotDescriptor,
+  type TimeSlotDisabledBehavior,
   type UseTimePickerResult,
 } from "@/components/ui/time-picker-base"
 
 export { useTimePicker }
 export type {
+  TimeListDisabledBehavior,
   TimePickerActionsHandle as TimePickerActions,
   TimePickerPresetResolveContext,
+  TimeSlotDescriptor,
+  TimeSlotDisabledBehavior,
   UseTimePickerResult,
 }
 
@@ -114,6 +126,15 @@ export const TimePickerColumns = TimePickerColumnsBase
 
 export type TimePickerColumnProps = TimePickerColumnBaseProps
 export const TimePickerColumn = TimePickerColumnBase
+
+export type TimePickerSlotsProps = TimePickerSlotsBaseProps
+export const TimePickerSlots = TimePickerSlotsBase
+
+export type TimePickerSlotProps = TimePickerSlotBaseProps
+export const TimePickerSlot = TimePickerSlotBase
+
+export type TimePickerListProps = TimePickerListBaseProps
+export const TimePickerList = TimePickerListBase
 
 export type TimePickerPresetsProps = TimePickerPresetsBaseProps
 export const TimePickerPresets = TimePickerPresetsBase

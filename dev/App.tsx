@@ -270,7 +270,7 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         id: "demo-time-picker",
         title: "TimePicker",
         description:
-          "Standalone Wall Time picker with scrollable Columns Popover, tolerant external Input with native HTML form submission/reset, Presets, Now, and inline TimePickerPanel.",
+          "Standalone Wall Time picker with scrollable Columns Popover, 2D Slots inline TimePickerPanel, List view, tolerant external Input with native HTML form submission/reset, Presets, and Now.",
         surfaces: "Popover · Inline · Input",
         fullWidth: true,
         Demo: TimePickerDemo,
