@@ -356,6 +356,7 @@ describe("verify-cli-install helpers", () => {
           "media-query-store.ts",
           "use-responsive-surface.ts",
           "use-scroll-state.ts",
+          "scroll-state-runtime.ts",
           "scroll-state-store.ts",
           "bar-retraction-lock-context.ts",
           "use-nav-indicator.ts",
@@ -386,6 +387,7 @@ describe("verify-cli-install helpers", () => {
       expect(spFixture, `Missing scroll-progress-${aliasMode}`).toBeDefined()
       expect(spFixture?.requiredBasenames).toEqual([
         "scroll-progress.tsx",
+        "scroll-state-runtime.ts",
         "scroll-state-store.ts",
         "use-scroll-state.ts",
       ])

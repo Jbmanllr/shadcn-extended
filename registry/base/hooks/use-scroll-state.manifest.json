@@ -7,6 +7,11 @@
   "registryDependencies": [],
   "files": [
     {
+      "path": "registry/base/lib/navigation/scroll-state-runtime.ts",
+      "type": "registry:lib",
+      "target": "@lib/scroll-state-runtime.ts"
+    },
+    {
       "path": "registry/base/lib/navigation/scroll-state-store.ts",
       "type": "registry:lib",
       "target": "@lib/scroll-state-store.ts"

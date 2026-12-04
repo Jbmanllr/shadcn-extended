@@ -24,6 +24,11 @@
       "target": "@ui/responsive-action-sheet-items.tsx"
     },
     {
+      "path": "registry/base/ui/foundation/responsive-action-sheet-content.tsx",
+      "type": "registry:ui",
+      "target": "@ui/responsive-action-sheet-content.tsx"
+    },
+    {
       "path": "registry/base/ui/foundation/responsive-action-sheet.tsx",
       "type": "registry:ui",
       "target": "@ui/responsive-action-sheet.tsx"
