@@ -59,7 +59,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { subscribeCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { runPortalAxe } from "../../setup/axe"
 import {
-  dispatchTouchDrag,
+  dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   isScrollUnlocked,
   nextFrames,
@@ -553,7 +553,7 @@ describe("ResponsiveActionBar in Playwright Chromium", () => {
       '[data-slot="drawer-popup"]',
     )
     expect(drawerPopup).not.toBeNull()
-    await dispatchTouchDrag(drawerPopup!, 0, 260, { maxStartYOffset: 32 })
+    await dispatchVerticalSwipeDismiss(drawerPopup!, { maxStartYOffset: 32 })
     await expect.poll(() => reasons.includes("swipe")).toBe(true)
     await expect
       .poll(() => document.querySelector('[data-slot="drawer-popup"]'))

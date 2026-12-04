@@ -36,6 +36,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
   dispatchTouchTap,
+  dispatchVerticalSwipeDismiss,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -763,10 +764,9 @@ describe("ResponsiveSelect in real Chromium", () => {
     // Now return to top (scrollTop = 0) and swipe down on Drawer header -> dismisses Drawer!
     scrollBody.scrollTop = 0
     await nextFrames(2)
-    await dispatchTouchDrag(drawerPopup, 0, 260, {
+    await dispatchVerticalSwipeDismiss(drawerPopup, {
       enableTouch: true,
       maxStartYOffset: 24,
-      settleFrames: 0,
     })
     await expect
       .poll(() => trigger.element().getAttribute("aria-expanded"), {

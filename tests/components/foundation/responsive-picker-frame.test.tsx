@@ -36,6 +36,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
   dispatchTouchTap,
+  dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
@@ -325,10 +326,7 @@ describe("responsive-picker-frame in real Chromium", () => {
     await expect.element(stateEl).toHaveAttribute("data-open", "true")
 
     // Swipe starting on Zone 2 scroll body (at scrollTop=0) DOES dismiss Drawer!
-    await dispatchTouchDrag(scrollBody, 0, 260, {
-      maxStartYOffset: 48,
-      settleFrames: 0,
-    })
+    await dispatchVerticalSwipeDismiss(scrollBody)
     await expect
       .poll(() => stateEl.element().getAttribute("data-open"), {
         timeout: 2000,

@@ -338,6 +338,13 @@ export async function dispatchTouchDrag(
   await dispatchTouchDragFromPoint(startX, startY, dx, dy, dragOptions)
 }
 
+export interface DispatchVerticalSwipeDismissOptions {
+  /** Enable CDP touch emulation before dispatching touch events. Defaults to `false`. */
+  readonly enableTouch?: boolean
+  /** Clamp the starting Y offset from the top of `element`. Defaults to `48`. */
+  readonly maxStartYOffset?: number
+}
+
 /**
  * Waits for an enclosing `[data-slot="drawer-popup"]` (if any) to finish its
  * opening transition, then dispatches a vertical CDP swipe-down gesture whose
@@ -346,10 +353,12 @@ export async function dispatchTouchDrag(
  */
 export async function dispatchVerticalSwipeDismiss(
   element: HTMLElement,
+  options: DispatchVerticalSwipeDismissOptions = {},
 ): Promise<void> {
   if (!supportsCdp()) {
     return
   }
+  const { enableTouch = false, maxStartYOffset = 48 } = options
   const popup = element.closest<HTMLElement>('[data-slot="drawer-popup"]')
   if (popup) {
     await expect
@@ -371,11 +380,14 @@ export async function dispatchVerticalSwipeDismiss(
   const rect = element.getBoundingClientRect()
   const popupHeight = popup ? popup.offsetHeight : rect.height
   const startX = Math.round(rect.left + rect.width / 2)
-  const startY = Math.round(rect.top + Math.min(48, rect.height / 2))
+  const startY = Math.round(
+    rect.top + Math.min(maxStartYOffset, rect.height / 2),
+  )
   const distance = Math.max(260, Math.round(popupHeight * 0.65))
 
   await dispatchTouchDragFromPoint(startX, startY, 0, distance, {
     steps: 6,
+    enableTouch,
     settleFrames: 0,
   })
 }

@@ -41,8 +41,8 @@ import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import { ResponsiveComboboxDemo } from "../../../registry/base/examples/pickers/responsive-combobox-demo"
 import { runAxe, runPortalAxe } from "../../setup/axe"
 import {
-  dispatchTouchDrag,
   dispatchTouchTap,
+  dispatchVerticalSwipeDismiss,
   nextFrames,
   resetEmulation,
 } from "../../setup/browser-helpers"
@@ -516,13 +516,11 @@ describe("ResponsiveCombobox Pattern A multi-select and Staged Draft", () => {
       .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
       .toBe("drawer")
     await nextFrames(4)
-    const railEl = document.querySelector(
+    const railEl = document.querySelector<HTMLElement>(
       '[data-testid="content-summary-chips"]',
     )!
-    await dispatchTouchDrag(railEl, 0, 260, {
+    await dispatchVerticalSwipeDismiss(railEl, {
       enableTouch: true,
-      steps: 6,
-      settleFrames: 0,
     })
     await expect
       .poll(() => queryComboboxContent(), { timeout: 3000 })

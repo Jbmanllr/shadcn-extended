@@ -29,6 +29,7 @@ import { runAxe } from "../../setup/axe"
 import {
   dispatchTouchDrag,
   dispatchTouchTap,
+  dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
@@ -728,10 +729,7 @@ describe("ResponsiveCommandDialog 3-way palette and nested sub-pages in Chromium
       .toHaveAttribute("data-open", "true")
 
     // Swipe starting on Zone 2 list at scrollTop=0 DOES dismiss Drawer.
-    await dispatchTouchDrag(listEl, 0, 260, {
-      maxStartYOffset: 48,
-      settleFrames: 0,
-    })
+    await dispatchVerticalSwipeDismiss(listEl)
     await expect
       .poll(
         () =>
