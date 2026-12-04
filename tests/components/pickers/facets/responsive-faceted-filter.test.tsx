@@ -61,16 +61,16 @@ import {
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
-import { FacetedFilterShowcase } from "../../../dev/faceted-filter-showcase"
-import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
-import { runAxe } from "../../setup/axe"
+import { FacetedFilterShowcase } from "../../../../dev/faceted-filter-showcase"
+import { ResponsiveFacetedFilterDemo } from "../../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
+import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
   expectCenteredVerticalSeparator,
   expectVisuallyChecked,
   nextFrames,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
   { value: "backlog", label: "Backlog", count: 14 },

@@ -5,7 +5,7 @@
 ## Requirements & Zero-Config Install
 
 - **Base UI only**: requires a `shadcn/ui` project configured with a `base-*` style (`base-nova`, `base-vega`, `base-maia`, etc.) and `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
-- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `field`, `input`, `separator`, `slider`, `spinner`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
+- **Unmodified host primitives**: `shadcn-extended` never overwrites stock `@/components/ui/*` primitives (`dialog`, `drawer`, `sheet`, `popover`, `dropdown-menu`, `context-menu`, `select`, `calendar`, `input-group`, `kbd`, `tooltip`, `alert-dialog`, `hover-card`, `breadcrumb`, `navigation-menu`, `accordion`, `menubar`, `badge`, `button`, `field`, `input`, `separator`, `slider`, `spinner`, `tabs`, `toggle-group`, or any pre-existing host `command`) and inherits your project's `shadcn/create` style tokens automatically.
 - **Install via CLI**:
   ```bash
   pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/<item>
@@ -38,7 +38,7 @@
 - [ResponsiveFacetedFilter](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-faceted-filter.md): Thin responsive adapter over `FacetedFilterCore` adapting across Popover, **Drawer**, and **Sheet** (or `ResponsiveFilters` hub slices) with full `FacetedFilter*` interoperability, bounds, **Clear**/**Reset**/**Cancel**, hub constraint aggregation, and single-scroll **Drawer** virtualization/pagination (`responsive-faceted-filter`).
 - [ResponsiveFilters](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-filters.md): State-agnostic multi-facet filter hub adapting across inline `"bar"`, nested Base UI **Drawers**, and single-portal **Sheet** drill-down with atomic **Staged Draft** and optional embedded `ResponsiveCommand` composition (`responsive-filters`).
 
-## Tier 1 Registry Catalog (15 Items)
+## Tier 1 Registry Catalog (16 Items)
 
 ### Public Overlays (`registry:ui`)
 
@@ -59,6 +59,7 @@
 - `responsive-engine` (`registry:lib`): pure TypeScript **Breakpoint** **Resolution Cascade** engine, bijective **Edge Direction** mapper (`toDrawerSwipeDirection`), and editable `lib/responsive-config.ts`.
 - `media-query-store` (`registry:lib`): client-only singleton `matchMedia` listener deduplication store with ref-counted subscribe/teardown.
 - `input-capability-context` (`registry:lib`): zero-dependency leaf React context exporting `InputCapabilityContext` and default `ssrInputCapability: "fine"`.
+- `react-utils` (`registry:lib`): zero-dependency React 19 ref and layout-effect utility module (`mergeRefs`, `useMergedRefs`, `useIsomorphicLayoutEffect`).
 - `use-responsive-surface` (`registry:hook`): SSR-safe `useResponsiveSurface(input, nativeSurface)` hook and optional `ResponsiveProvider` subtree override.
 - `use-input-capability` (`registry:hook`): three atomic SSR-safe **Input Capability** hooks (`useInputCapability`, `useHasCoarsePointer`, `useHasAnyHover`).
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayProvider`, `useResponsiveOverlay`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
@@ -118,7 +119,7 @@
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.md): Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) with 6 presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** resolution, iOS 26 `minimizable` bottom pills, `toggleable` disclosure with detached `createNavbarHandle()`, 4-edge dual-scope `NavbarAccessory`, **Navigation Rail** (`railMode`), `NavbarBadge`, `NavbarSeparator`, WCAG 2.2 SC 2.4.11 focus clearance, `use-virtual-keyboard`, Safari 26 post-transition hiding, **Retraction Lock** coordination, and zero-coupling stock `Sidebar` patterns (`navbar`).
 - [ScrollProgress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.md): Standalone composable zero-re-render scroll progress primitives (`ScrollProgress`, `ScrollProgressBar`, `ScrollProgressRing`, `ScrollProgressSegments`, `ScrollProgressValue`) on `use-scroll-state` with 4-edge linear bars, clockwise circular SVG rings, stepped multi-segment tracks, and live tabular percentage readouts (`scroll-progress`).
 
-## Tier 3 Registry Catalog (24 Items — 66 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
+## Tier 3 Registry Catalog (24 Items — 67 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
 
 ### Public Components (`registry:ui`)
 
@@ -158,7 +159,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear** — empties selection without closing when permitted, **Reset** — restores `resetValue ?? defaultValue ?? emptyValue` without closing in both immediate and staged modes, **Action Sheet**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear** — empties selection without closing when permitted, **Reset** — restores `resetValue ?? defaultValue ?? emptyValue` without closing in both immediate and staged modes, **Action Sheet**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **Wall Time**, **Time View**, **Time Granularity**, **Hour Cycle**, **Time Slot**, **Time Range**, **Sticky Duration**, **Overnight Window**, **Partial Selection**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.

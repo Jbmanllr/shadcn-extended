@@ -61,6 +61,10 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "react-utils": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "responsive-engine": {
     allowedTransitiveRegistryDeps: ["input-capability-context"],
     forbidAllNonReactPackages: true,

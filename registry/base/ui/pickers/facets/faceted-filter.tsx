@@ -88,8 +88,6 @@ import {
   findCyclicTypeaheadMatchIndex,
   resolveFacetContentAriaProps,
   scheduleFacetSyncFrames,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   type FacetedFilterContextValue,
   type FacetedFilterPublicActions,
   type FacetedFilterPublicMeta,
@@ -101,6 +99,7 @@ import {
   type FacetedFilterSurfaceKind,
   type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   createFacetItems,
   flattenFacetVirtualRows,

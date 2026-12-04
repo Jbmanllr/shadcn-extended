@@ -37,6 +37,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
@@ -65,8 +66,6 @@ import {
   useAnchoredNativeTriggerGuard,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   useOverlayPrimitiveHandleBridge,
   type AnchoredOverlayPrimitiveHandleLike,
   type DrawerSnapPointsConfig,
@@ -77,6 +76,8 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
 } from "@/lib/responsive-overlay-helpers"
+
+export { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 export {
   createOverlayChangeEventDetails,
@@ -97,8 +98,6 @@ export {
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
   useDrawerSnapPointsGuard,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   useNativeOverlayLifecycle,
   useOverlayPrimitiveHandleBridge,
   useTitleRegistry,

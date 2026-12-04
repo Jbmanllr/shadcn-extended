@@ -39,14 +39,14 @@ import {
   type FacetOption,
   type FacetedFilterSelectionLimitEvent,
 } from "@/components/ui/faceted-filter"
-import { runAxe, runPortalAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../../setup/axe"
 import {
   emulateCoarseTouch,
   emulateFineDesktop,
   nextFrames,
   resetEmulation,
   waitForNoEndingOverlays,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 const STATUS_ITEMS = createFacetItems<FacetOption<string>>([
   { value: "backlog", label: "Backlog", count: 0 },

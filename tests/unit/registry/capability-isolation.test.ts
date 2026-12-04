@@ -776,6 +776,7 @@ describe(
       for (const tier1Key of [
         "input-capability-context",
         "media-query-store",
+        "react-utils",
         "responsive-engine",
         "use-responsive-surface",
         "use-input-capability",
@@ -921,12 +922,37 @@ describe(
           ],
           files: [],
         },
+        {
+          name: "react-utils",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
       ]
+
+      const reactUtilsGraph = resolveTransitiveRegistryGraph(
+        "react-utils",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(reactUtilsGraph.found).toBe(true)
+      expect(Array.from(reactUtilsGraph.registryDependencies)).toEqual([])
+      expect(Array.from(reactUtilsGraph.transitiveDependencies)).toEqual([
+        "react",
+      ])
 
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
         ["input-capability-context", "media-query-store"],
+        ["react-utils", "cn"],
+        ["react-utils", "@base-ui/react"],
+        ["react-utils", "button"],
+        ["react-utils", "responsive-engine"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],

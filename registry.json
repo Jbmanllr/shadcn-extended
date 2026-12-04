@@ -125,6 +125,30 @@
       }
     },
     {
+      "name": "react-utils",
+      "type": "registry:lib",
+      "title": "React Ref & Layout Effect Utilities",
+      "description": "Zero-dependency React 19 ref and layout-effect utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/runtime/react-utils.ts",
+          "type": "registry:lib",
+          "target": "@lib/react-utils.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational React utility library shared across overlays and pickers.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-engine",
       "type": "registry:lib",
       "title": "Responsive Engine",
@@ -475,7 +499,8 @@
         "input-group",
         "popover",
         "separator",
-        "Jbmanllr/shadcn-extended/facet-items"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1317,6 +1342,7 @@
         "drawer",
         "sheet",
         "button",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],

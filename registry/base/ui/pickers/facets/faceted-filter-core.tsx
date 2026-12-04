@@ -32,7 +32,6 @@ import {
   normalizeFacetSelectionBounds,
   toFacetValuesArray,
   useFacetedFilterBridgeController,
-  useIsomorphicLayoutEffect,
   useTitleRegistry,
   type FacetedFilterContextValue,
   type FacetedFilterHighlightListener,
@@ -54,6 +53,7 @@ import {
   type FacetItemCollection,
   type FacetOption,
 } from "@/lib/facet-items"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 export type FacetedFilterActions = PopoverPrimitive.Root.Actions
 
