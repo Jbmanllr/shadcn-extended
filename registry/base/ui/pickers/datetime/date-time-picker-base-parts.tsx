@@ -127,8 +127,6 @@ export function DateTimePickerTriggerBase({
   const resolvedAriaDescribedBy = ariaDescribedByProp ?? config.ariaDescribedBy
   const resolvedAriaInvalid =
     ariaInvalidProp ?? (config.ariaInvalid ? true : undefined)
-  const resolvedAriaRequired =
-    ariaRequiredProp ?? (config.required ? true : undefined)
   const isInvalid =
     resolvedAriaInvalid === true || resolvedAriaInvalid === "true"
 
@@ -137,6 +135,7 @@ export function DateTimePickerTriggerBase({
       ref={mergedRef}
       data-date-time-picker-part="trigger"
       data-readonly={config.readOnly ? "" : undefined}
+      data-required={config.required ? "" : undefined}
       data-invalid={isInvalid ? "" : undefined}
       data-incomplete={display.isPartial ? "" : undefined}
       disabled={resolvedDisabled}
@@ -150,7 +149,9 @@ export function DateTimePickerTriggerBase({
         ? { "aria-describedby": resolvedAriaDescribedBy }
         : {})}
       aria-invalid={resolvedAriaInvalid}
-      aria-required={resolvedAriaRequired}
+      {...(ariaRequiredProp !== undefined
+        ? { "aria-required": ariaRequiredProp }
+        : {})}
       render={render ?? DEFAULT_TRIGGER_RENDER}
       nativeButton={
         nativeButton !== undefined

@@ -66,6 +66,7 @@ import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/respon
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
+import { DateTimePickerDemo } from "../registry/base/examples/pickers/datetime/date-time-picker-demo"
 import { ResponsiveTimePickerDemo } from "../registry/base/examples/pickers/time/responsive-time-picker-demo"
 import { TimePickerDemo } from "../registry/base/examples/pickers/time/time-picker-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
@@ -285,6 +286,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Popover · Drawer · Sheet",
         fullWidth: true,
         Demo: ResponsiveTimePickerDemo,
+      },
+      {
+        id: "demo-date-time-picker",
+        title: "DateTimePicker",
+        description:
+          "Standalone date-and-time picker pairing Calendar with all four Time* views across side-by-side Popover and inline DateTimePickerPanel, pure resolveOnSelect presets, DST Disambiguation, and native iso-utc form submission.",
+        surfaces: "Popover · Inline · Form",
+        fullWidth: true,
+        Demo: DateTimePickerDemo,
       },
       {
         id: "demo-responsive-date-time-picker",
