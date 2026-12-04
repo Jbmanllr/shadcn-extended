@@ -21,11 +21,6 @@
       "target": "@ui/time-picker-base-core.tsx"
     },
     {
-      "path": "registry/base/ui/pickers/time/time-picker-base-parts.tsx",
-      "type": "registry:ui",
-      "target": "@ui/time-picker-base-parts.tsx"
-    },
-    {
       "path": "registry/base/ui/pickers/time/time-picker-base-views.tsx",
       "type": "registry:ui",
       "target": "@ui/time-picker-base-views.tsx"

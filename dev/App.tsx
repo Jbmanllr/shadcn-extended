@@ -66,6 +66,7 @@ import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsi
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
 import { TimePickerDemo } from "../registry/base/examples/pickers/time/time-picker-demo"
+import { TimeRangePickerDemo } from "../registry/base/examples/pickers/time/time-range-picker-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
 
 const NavbarPlayground = lazy(() =>
@@ -274,6 +275,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         surfaces: "Popover · Inline · Input",
         fullWidth: true,
         Demo: TimePickerDemo,
+      },
+      {
+        id: "demo-time-range-picker",
+        title: "TimeRangePicker",
+        description:
+          "Standalone Wall Time range picker with dual external Inputs, Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline 2-click Slots.",
+        surfaces: "Popover · Inline · Tabs · Input",
+        fullWidth: true,
+        Demo: TimeRangePickerDemo,
       },
       {
         id: "demo-responsive-select",

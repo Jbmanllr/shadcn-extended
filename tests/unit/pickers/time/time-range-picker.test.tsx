@@ -1,0 +1,510 @@
+import { renderToString } from "react-dom/server"
+import { describe, expect, it, vi } from "vitest"
+
+import {
+  TimeRangePicker,
+  TimeRangePickerApply,
+  TimeRangePickerCancel,
+  TimeRangePickerClear,
+  TimeRangePickerColumn,
+  TimeRangePickerColumns,
+  TimeRangePickerContent,
+  TimeRangePickerDescription,
+  TimeRangePickerDuration,
+  TimeRangePickerDurationPreset,
+  TimeRangePickerFooter,
+  TimeRangePickerHeader,
+  TimeRangePickerInput,
+  TimeRangePickerList,
+  TimeRangePickerNow,
+  TimeRangePickerPanel,
+  TimeRangePickerPreset,
+  TimeRangePickerPresets,
+  TimeRangePickerReset,
+  TimeRangePickerSlot,
+  TimeRangePickerSlots,
+  TimeRangePickerTab,
+  TimeRangePickerTabPanel,
+  TimeRangePickerTabs,
+  TimeRangePickerTabsList,
+  TimeRangePickerTitle,
+  TimeRangePickerTrigger,
+  TimeRangePickerValue,
+  useTimeRangePicker,
+  type TimeRangeSlotDescriptor,
+} from "@/components/ui/time-range-picker"
+import {
+  TimeRangePickerRootBase,
+  type UseTimeRangePickerResult,
+} from "@/components/ui/time-range-picker-base"
+import {
+  computeAppliedDurationRange,
+  computeStickyDurationTarget,
+  computeValidatedTimeRangeDuration,
+  createTimeRangeGridSet,
+  isCompleteTimeRangeValid,
+  resolveBoundRangeTransition,
+  resolveExternalRangeEnterAction,
+  resolveTwoClickSlotTransition,
+} from "@/lib/time-grid"
+
+describe("TimeRangePicker Node SSR & contract", () => {
+  it("renders Trigger, Value, Duration, dual 24h hidden proxies, and locale formatting in SSR", () => {
+    const html24 = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:30" }}
+        startName="shiftStart"
+        endName="shiftEnd"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue placeholder="Pick range" />
+          <TimeRangePickerDuration />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerContent>
+          <TimeRangePickerTabs>
+            <TimeRangePickerTabsList />
+            <TimeRangePickerTabPanel bound="from">
+              <TimeRangePickerColumns />
+            </TimeRangePickerTabPanel>
+            <TimeRangePickerTabPanel bound="to">
+              <TimeRangePickerColumns />
+            </TimeRangePickerTabPanel>
+          </TimeRangePickerTabs>
+        </TimeRangePickerContent>
+      </TimeRangePicker>,
+    )
+
+    expect(html24).toContain("09:00")
+    expect(html24).toContain("10:30")
+    expect(html24).toContain("1 h 30 min")
+    expect(html24).toContain('data-time-range-picker-part="trigger"')
+    expect(html24).not.toContain('data-slot="time-range-picker-trigger"')
+    expect(html24).toContain('data-slot="time-range-picker-value"')
+    expect(html24).toContain('data-slot="time-range-picker-duration"')
+    expect(html24).toContain('data-slot="time-range-picker-field-from"')
+    expect(html24).toContain('data-slot="time-range-picker-field-to"')
+    expect(html24).toContain('name="shiftStart"')
+    expect(html24).toContain('name="shiftEnd"')
+    expect(html24).toContain('value="09:00"')
+    expect(html24).toContain('value="10:30"')
+    expect(html24).not.toContain('aria-live="polite"')
+
+    const html12 = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "14:30" }}
+        locale="en-US"
+        hourCycle={12}
+        startName="s"
+        endName="e"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+        </TimeRangePickerTrigger>
+      </TimeRangePicker>,
+    )
+
+    expect(html12).toContain("09:00 AM")
+    expect(html12).toContain("02:30 PM")
+    expect(html12).toContain('value="09:00"')
+    expect(html12).toContain('value="14:30"')
+  })
+
+  it("renders controlled partial input with bound + separator + placeholder, data-incomplete, and empty hidden proxies", () => {
+    const partialFromHtml = renderToString(
+      <TimeRangePicker
+        value={{ from: "09:00", to: null }}
+        startName="start"
+        endName="end"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue placeholder="End time" />
+        </TimeRangePickerTrigger>
+      </TimeRangePicker>,
+    )
+
+    expect(partialFromHtml).toContain("09:00")
+    expect(partialFromHtml).toContain("–")
+    expect(partialFromHtml).toContain("End time")
+    expect(partialFromHtml).toContain('data-incomplete=""')
+    expect(partialFromHtml).not.toContain('value="09:00"')
+
+    const emptyNormalizedHtml = renderToString(
+      <TimeRangePicker value={{ from: null, to: null }}>
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue placeholder="Select shift" />
+        </TimeRangePickerTrigger>
+      </TimeRangePicker>,
+    )
+
+    expect(emptyNormalizedHtml).toContain("Select shift")
+    expect(emptyNormalizedHtml).toContain('data-placeholder=""')
+    expect(emptyNormalizedHtml).not.toContain('data-incomplete=""')
+  })
+
+  it("never invokes Preset resolveOnSelect during SSR and marks only matching pure Preset and DurationPreset as aria-current", () => {
+    const resolveOnSelect = vi.fn(() => ({ from: "11:00", to: "12:00" }))
+
+    const html = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        durationPolicy="preserve"
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerHeader>
+            <TimeRangePickerTitle>Shift hours</TimeRangePickerTitle>
+            <TimeRangePickerDescription>
+              Pick start and end times.
+            </TimeRangePickerDescription>
+          </TimeRangePickerHeader>
+          <TimeRangePickerPresets aria-label="Unit range presets">
+            <TimeRangePickerPreset value={{ from: "09:00", to: "10:00" }}>
+              Morning 1h
+            </TimeRangePickerPreset>
+            <TimeRangePickerPreset resolveOnSelect={resolveOnSelect}>
+              Next hour
+            </TimeRangePickerPreset>
+            <TimeRangePickerDurationPreset durationSeconds={3600}>
+              1 hour
+            </TimeRangePickerDurationPreset>
+            <TimeRangePickerDurationPreset durationSeconds={7200}>
+              2 hours
+            </TimeRangePickerDurationPreset>
+          </TimeRangePickerPresets>
+          <TimeRangePickerFooter visibility="always">
+            <TimeRangePickerNow />
+            <TimeRangePickerClear />
+            <TimeRangePickerReset />
+            <TimeRangePickerCancel />
+            <TimeRangePickerApply />
+          </TimeRangePickerFooter>
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    expect(resolveOnSelect).not.toHaveBeenCalled()
+    expect(html).toContain('aria-live="polite"')
+    expect(html).toContain('data-slot="time-range-picker-live-region"')
+    expect(html).toContain('data-slot="time-range-picker-preset"')
+    expect(html).toContain('data-slot="time-range-picker-duration-preset"')
+    expect(html).toContain('aria-current="true"')
+  })
+
+  it("renders overnight ranges with +1d badge, standalone 2-click Slots descriptors, and List duration hints in SSR", () => {
+    const capturedDescriptors: TimeRangeSlotDescriptor[] = []
+
+    const overnightHtml = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "22:00", to: "02:00" }}
+        min="22:00"
+        max="02:00"
+        minuteStep={60}
+        defaultActiveBound="to"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+          <TimeRangePickerDuration />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerPanel>
+          <TimeRangePickerList />
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    expect(overnightHtml).toContain("+1d")
+    expect(overnightHtml).toContain("next day")
+    expect(overnightHtml).toContain('data-next-day=""')
+    expect(overnightHtml).toContain("4 h")
+    expect(overnightHtml).toContain("(4 h)")
+
+    const slotsHtml = renderToString(
+      <TimeRangePicker
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        min="09:00"
+        max="11:00"
+        minuteStep={30}
+      >
+        <TimeRangePickerPanel>
+          <TimeRangePickerSlots>
+            {(slot) => {
+              capturedDescriptors.push(slot)
+              return (
+                <TimeRangePickerSlot value={slot.value}>
+                  {slot.label}
+                  {slot.durationLabel ? ` (${slot.durationLabel})` : ""}
+                </TimeRangePickerSlot>
+              )
+            }}
+          </TimeRangePickerSlots>
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    expect(slotsHtml).toContain('data-slot="time-range-picker-slots"')
+    expect(slotsHtml).toContain('data-range-start=""')
+    expect(slotsHtml).toContain('data-range-middle=""')
+    expect(slotsHtml).toContain('data-range-end=""')
+    expect(capturedDescriptors.find((s) => s.value === "09:00")?.isRangeStart).toBe(true)
+    expect(capturedDescriptors.find((s) => s.value === "09:30")?.isRangeMiddle).toBe(true)
+    expect(capturedDescriptors.find((s) => s.value === "10:00")?.isRangeEnd).toBe(true)
+    expect(capturedDescriptors.find((s) => s.value === "10:00")?.durationSeconds).toBe(3600)
+    expect(capturedDescriptors.find((s) => s.value === "10:00")?.durationLabel).toBe("1 h")
+  })
+
+  it("exposes useTimeRangePicker() state, actions, and meta extending useTimePicker()", () => {
+    let snapshot: UseTimeRangePickerResult | null = null
+
+    function Inspector() {
+      snapshot = useTimeRangePicker()
+      return (
+        <div>
+          <TimeRangePickerInput bound="from" />
+          <TimeRangePickerInput bound="to" />
+          <TimeRangePickerPanel>
+            <TimeRangePickerTabs>
+              <TimeRangePickerTabsList>
+                <TimeRangePickerTab bound="from" />
+                <TimeRangePickerTab bound="to" />
+              </TimeRangePickerTabsList>
+              <TimeRangePickerTabPanel>
+                <TimeRangePickerColumns>
+                  <TimeRangePickerColumn type="hour" />
+                  <TimeRangePickerColumn type="minute" />
+                </TimeRangePickerColumns>
+              </TimeRangePickerTabPanel>
+            </TimeRangePickerTabs>
+          </TimeRangePickerPanel>
+        </div>
+      )
+    }
+
+    renderToString(
+      <TimeRangePickerRootBase
+        id="range-hook-check"
+        defaultValue={{ from: "22:00", to: "01:30" }}
+        allowOvernight
+        durationPolicy="preserve"
+      >
+        <Inspector />
+      </TimeRangePickerRootBase>,
+    )
+
+    expect(snapshot).not.toBeNull()
+    const result = snapshot as unknown as UseTimeRangePickerResult
+    expect(result.state.value).toEqual({ from: "22:00", to: "01:30" })
+    expect(result.state.committedValue).toEqual({ from: "22:00", to: "01:30" })
+    expect(result.state.activeBound).toBe("from")
+    expect(result.state.durationSeconds).toBe(12_600)
+    expect(result.state.isOvernight).toBe(true)
+    expect(result.state.isComplete).toBe(true)
+    expect(result.state.isPartial).toBe(false)
+    expect(typeof result.actions.select).toBe("function")
+    expect(typeof result.actions.selectBound).toBe("function")
+    expect(typeof result.actions.setActiveBound).toBe("function")
+    expect(typeof result.actions.applyDuration).toBe("function")
+    expect(typeof result.actions.now).toBe("function")
+    expect(result.meta.id).toBe("range-hook-check")
+    expect(result.meta.allowOvernight).toBe(true)
+    expect(result.meta.durationPolicy).toBe("preserve")
+  })
+})
+
+describe("TimeGrid pure range engine", () => {
+  it("enforces minDurationSeconds, maxDurationSeconds, Overnight Window chronology, and O(1) reachability", () => {
+    const daySet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "09:00:00",
+      maxKey: "11:00:00",
+      minDurationSeconds: 1800,
+      maxDurationSeconds: 5400,
+    })
+
+    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:00" })).toBe(false)
+    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:30" })).toBe(true)
+    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "10:30" })).toBe(true)
+    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "11:00" })).toBe(false)
+    // 11:00 has no reachable end >= 11:30
+    expect(daySet.isRangeDisabled({ hour: 11, minute: 0, second: 0 }, "11:00")).toBe(true)
+    expect(daySet.isRangeDisabled({ hour: 10, minute: 30, second: 0 }, "10:30")).toBe(false)
+
+    // minDurationSeconds = 0 permits from === to
+    const zeroMinSet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "09:00:00",
+      maxKey: "10:00:00",
+      minDurationSeconds: 0,
+    })
+    expect(computeValidatedTimeRangeDuration(zeroMinSet.rules, "09:00", "09:00")).toBe(0)
+
+    // Overnight Window: min="22:00", max="02:00" enforces chronological order
+    const nightSet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 60,
+      minKey: "22:00:00",
+      maxKey: "02:00:00",
+    })
+    expect(nightSet.allowOvernight).toBe(true)
+    expect(isCompleteTimeRangeValid(nightSet.rules, { from: "22:00", to: "02:00" })).toBe(true)
+    expect(isCompleteTimeRangeValid(nightSet.rules, { from: "02:00", to: "22:00" })).toBe(false)
+    expect(nightSet.isRangeDisabled({ hour: 2, minute: 0, second: 0 }, "02:00")).toBe(true)
+    expect(nightSet.isRangeDisabled({ hour: 1, minute: 0, second: 0 }, "01:00")).toBe(false)
+  })
+
+  it("handles Sticky Duration shift, clamping without silent midnight crossing, target preservation, and free-mode external preservation", () => {
+    const daySet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "09:00:00",
+      maxKey: "17:00:00",
+      minDurationSeconds: 1800,
+    })
+
+    // Shift normally: 09:00-11:00 (2h) -> move from to 10:00 -> 10:00-12:00
+    const shifted = computeStickyDurationTarget(
+      daySet.rules,
+      { hour: 10, minute: 0, second: 0 },
+      7200,
+      false,
+    )
+    expect(shifted).toEqual({ hour: 12, minute: 0, second: 0 })
+
+    // Clamp near end of window: 16:00 + 2h -> clamps to 17:00 (>= 30m) without crossing midnight
+    const clamped = computeStickyDurationTarget(
+      daySet.rules,
+      { hour: 16, minute: 0, second: 0 },
+      7200,
+      false,
+    )
+    expect(clamped).toEqual({ hour: 17, minute: 0, second: 0 })
+
+    // Target duration preserved through clamp: moving back to 11:00 restores 2h -> 13:00
+    const preserved = resolveBoundRangeTransition({
+      currentRange: { from: "16:00", to: "17:00" },
+      bound: "from",
+      next: "11:00",
+      rules: daySet.rules,
+      durationPolicy: "preserve",
+      stickyDurationSeconds: 7200,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(preserved.nextRange).toEqual({ from: "11:00", to: "13:00" })
+    expect(preserved.nextStickyDurationSeconds).toBe(7200)
+    expect(preserved.wasStickyShift).toBe(true)
+
+    // Free mode external preserves to even when from > to, while overlay clears to
+    const extFree = resolveBoundRangeTransition({
+      currentRange: { from: "09:00", to: "10:00" },
+      bound: "from",
+      next: "12:00",
+      rules: daySet.rules,
+      durationPolicy: "free",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "external",
+    })
+    expect(extFree.nextRange).toEqual({ from: "12:00", to: "10:00" })
+
+    const ovFree = resolveBoundRangeTransition({
+      currentRange: { from: "09:00", to: "10:00" },
+      bound: "from",
+      next: "12:00",
+      rules: daySet.rules,
+      durationPolicy: "free",
+      stickyDurationSeconds: null,
+      granularity: "minute",
+      source: "overlay",
+    })
+    expect(ovFree.nextRange).toEqual({ from: "12:00", to: null })
+    expect(ovFree.clearedToByInvalidation).toBe(true)
+  })
+
+  it("handles standalone 2-click Slots state machine, applyDuration, and external Enter actions", () => {
+    const daySet = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 30,
+      minKey: "09:00:00",
+      maxKey: "17:00:00",
+      minDurationSeconds: 1800,
+    })
+
+    // Click 1 sets from; click 2 < from repositions from; click === from clears
+    const c1 = resolveTwoClickSlotTransition({
+      currentRange: null,
+      clickedValue: "10:00",
+      rules: daySet.rules,
+      isRangeDisabled: daySet.isRangeDisabled,
+    })
+    expect(c1.nextRange).toEqual({ from: "10:00", to: null })
+
+    const c2 = resolveTwoClickSlotTransition({
+      currentRange: c1.nextRange,
+      clickedValue: "09:00",
+      rules: daySet.rules,
+      isRangeDisabled: daySet.isRangeDisabled,
+    })
+    expect(c2.nextRange).toEqual({ from: "09:00", to: null })
+    expect(c2.completed).toBe(false)
+
+    const c3 = resolveTwoClickSlotTransition({
+      currentRange: c2.nextRange,
+      clickedValue: "09:00",
+      rules: daySet.rules,
+      isRangeDisabled: daySet.isRangeDisabled,
+    })
+    expect(c3.nextRange).toBeNull()
+
+    // Overnight 2-click with maxDurationSeconds=4h: 22:00 -> 01:00 valid, 22:00 -> 10:00 repositions
+    const nightAllowed = createTimeRangeGridSet({
+      granularity: "minute",
+      minuteStep: 60,
+      allowOvernight: true,
+      maxDurationSeconds: 14_400,
+    })
+    const nOk = resolveTwoClickSlotTransition({
+      currentRange: { from: "22:00", to: null },
+      clickedValue: "01:00",
+      rules: nightAllowed.rules,
+      isRangeDisabled: nightAllowed.isRangeDisabled,
+    })
+    expect(nOk.nextRange).toEqual({ from: "22:00", to: "01:00" })
+    expect(nOk.completed).toBe(true)
+
+    const nRepos = resolveTwoClickSlotTransition({
+      currentRange: { from: "22:00", to: null },
+      clickedValue: "10:00",
+      rules: nightAllowed.rules,
+      isRangeDisabled: nightAllowed.isRangeDisabled,
+    })
+    expect(nRepos.nextRange).toEqual({ from: "10:00", to: null })
+    expect(nRepos.completed).toBe(false)
+
+    expect(
+      computeAppliedDurationRange({
+        currentRange: { from: "09:00", to: null },
+        durationSeconds: 3600,
+        rules: daySet.rules,
+        granularity: "minute",
+      }),
+    ).toEqual({ from: "09:00", to: "10:00" })
+
+    expect(
+      resolveExternalRangeEnterAction({
+        bound: "from",
+        nextCanonical: "09:00",
+        currentRange: null,
+        rules: daySet.rules,
+      }),
+    ).toEqual({ kind: "focus-other", otherBound: "to" })
+
+    expect(
+      resolveExternalRangeEnterAction({
+        bound: "to",
+        nextCanonical: "10:30",
+        currentRange: { from: "09:00", to: null },
+        rules: daySet.rules,
+      }),
+    ).toEqual({ kind: "sync", from: "09:00", to: "10:30" })
+  })
+})

@@ -9,6 +9,8 @@ import {
   useState,
   type AriaAttributes,
   type ComponentType,
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -176,6 +178,17 @@ export interface TimePickerConfigContextValue {
   readonly triggerAdapter: TimePickerTriggerAdapter | undefined
   readonly componentName: string
   readonly hasLiveRegion: boolean
+  readonly dataSlotPrefix?: string | undefined
+  readonly bound?: "from" | "to" | undefined
+  readonly incomplete?: boolean | undefined
+  readonly inputTriggerId?: string | undefined
+  readonly inputValidityMessage?: string | undefined
+}
+
+export interface TimePickerExternalEnterDetails {
+  readonly valid: boolean
+  readonly nextCanonical: TimeValue
+  readonly event: KeyboardEvent<HTMLInputElement>
 }
 
 export interface TimePickerSelectOptions extends SelectionCommitSelectOptions {
@@ -210,6 +223,13 @@ export interface TimePickerActionsContextValue {
     element: HTMLElement | null,
   ) => () => void
   readonly syncProxyDomValue: (canonical: string) => void
+  readonly onConfirm?: (() => boolean) | undefined
+  readonly onExternalEnter?:
+    ((details: TimePickerExternalEnterDetails) => boolean) | undefined
+  readonly onExternalBlur?:
+    ((event: FocusEvent<HTMLInputElement>) => void) | undefined
+  readonly registerInputElement?:
+    ((element: HTMLInputElement | null) => () => void) | undefined
 }
 
 export interface TimePickerCommittedContextValue {
