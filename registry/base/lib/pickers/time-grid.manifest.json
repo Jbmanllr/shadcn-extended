@@ -1,0 +1,26 @@
+{
+  "name": "time-grid",
+  "type": "registry:lib",
+  "title": "Time Grid",
+  "description": "Zero-dependency pure TypeScript wall-time grid engine with 00:00:00-anchored steps, O(1) enablement, overnight windows, tolerant localized input parsing, range/duration math, and SSR-safe Intl formatting.",
+  "dependencies": [],
+  "registryDependencies": [],
+  "files": [
+    {
+      "path": "registry/base/lib/pickers/time-grid.ts",
+      "type": "registry:lib",
+      "target": "@lib/time-grid.ts"
+    },
+    {
+      "path": "registry/base/lib/pickers/time-grid-format.ts",
+      "type": "registry:lib",
+      "target": "@lib/time-grid-format.ts"
+    }
+  ],
+  "categories": ["responsive", "picker", "foundation"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency `registry:lib` wall-time engine with no React, DOM, `date-fns`, or `react-day-picker` imports.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}
