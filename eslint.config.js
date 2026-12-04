@@ -217,6 +217,25 @@ export default defineConfig(
     },
   },
   {
+    // `TimePickerBase` List view exposes the cascade-safe private `--_tp-row-h`
+    // surface token and zero-re-render overflow `mask-image` fades.
+    files: ["registry/base/ui/pickers/time/time-picker-base-items.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "[--_tp-row-h:2.25rem]",
+            "[--_tp-row-h:2.75rem]",
+            "[--_tp-row-h:3rem]",
+            "[mask-image:*]",
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Stock shadcn/ui primitives and generated host hooks are read-only CLI output (per ADR-0002 & shadcn-guardrails).
     files: ["src/components/ui/**/*.{ts,tsx}", "src/hooks/use-mobile.ts"],
     rules: {

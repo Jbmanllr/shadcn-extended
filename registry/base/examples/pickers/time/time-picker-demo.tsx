@@ -16,6 +16,7 @@ import {
   TimePickerPanel,
   TimePickerPreset,
   TimePickerPresets,
+  TimePickerSlots,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
@@ -24,6 +25,7 @@ import type { TimeValue } from "@/lib/time-grid"
 
 export function TimePickerDemo() {
   const [popoverTime, setPopoverTime] = useState<TimeValue>("09:30")
+  const [slotTime, setSlotTime] = useState<TimeValue>("10:00")
   const [submittedTime, setSubmittedTime] = useState<string | null>(null)
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -134,28 +136,46 @@ export function TimePickerDemo() {
 
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
-          <h4 className="text-sm font-medium text-foreground">Inline Panel</h4>
+          <h4 className="text-sm font-medium text-foreground">
+            2D Slots Inline Panel
+          </h4>
           <p className="text-xs text-muted-foreground">
-            Embedded panel reusing the exact same Columns, Presets, and Now
-            composition without an overlay.
+            Embedded panel using an overridable CSS grid of Time Slots with 2D
+            arrow roving, Presets, and Now without an overlay.
           </p>
         </div>
-        <TimePicker defaultValue="14:00" minuteStep={15}>
-          <TimePickerPanel className="w-fit">
+        <TimePicker
+          value={slotTime}
+          onValueChange={setSlotTime}
+          min="09:00"
+          max="14:30"
+          minuteStep={30}
+          isTimeDisabled={(parts) => parts.hour === 12 && parts.minute === 0}
+        >
+          <TimePickerPanel className="w-full max-w-sm">
             <TimePickerHeader>
-              <TimePickerTitle>Reminder schedule</TimePickerTitle>
+              <TimePickerTitle render={<h5 />}>
+                Available appointment slots
+              </TimePickerTitle>
               <TimePickerDescription>
-                Always visible inline time columns.
+                Use arrow keys to navigate the 2D grid and Enter or Space to
+                select.
               </TimePickerDescription>
             </TimePickerHeader>
-            <TimePickerPresets aria-label="TimePicker Inline quick times">
-              <TimePickerPreset value="08:00">08:00</TimePickerPreset>
+            <TimePickerPresets aria-label="TimePicker Inline Slots quick times">
+              <TimePickerPreset value="09:00">09:00</TimePickerPreset>
+              <TimePickerPreset value="11:30">11:30</TimePickerPreset>
               <TimePickerPreset value="14:00">14:00</TimePickerPreset>
-              <TimePickerPreset value="18:30">18:30</TimePickerPreset>
             </TimePickerPresets>
-            <TimePickerColumns />
+            <TimePickerSlots
+              aria-label="TimePicker Inline 2D Slots"
+              className="grid-cols-3"
+            />
             <TimePickerFooter visibility="always">
               <TimePickerNow className="mr-auto" />
+              <span className="text-xs text-muted-foreground tabular-nums">
+                Selected: {slotTime ?? "empty"}
+              </span>
             </TimePickerFooter>
           </TimePickerPanel>
         </TimePicker>

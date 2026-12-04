@@ -2,7 +2,7 @@
   "name": "time-picker-base",
   "type": "registry:ui",
   "title": "Time Picker Base",
-  "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
+  "description": "Internal shared TimePickerBase foundation implementing five split React 19 use() contexts, injected scroll-body adapter seam, Columns, Slots, List, and contextual Input Time Views, Presets, Now, inline Panel, and native HTML form proxy coordination with zero responsive or date-library dependencies.",
   "dependencies": ["@base-ui/react", "cn", "lucide-react"],
   "registryDependencies": [
     "button",
@@ -29,6 +29,11 @@
       "path": "registry/base/ui/pickers/time/time-picker-base-views.tsx",
       "type": "registry:ui",
       "target": "@ui/time-picker-base-views.tsx"
+    },
+    {
+      "path": "registry/base/ui/pickers/time/time-picker-base-items.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-picker-base-items.tsx"
     },
     {
       "path": "registry/base/ui/pickers/time/time-picker-base.tsx",

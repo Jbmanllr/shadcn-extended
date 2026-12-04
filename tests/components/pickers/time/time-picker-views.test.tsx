@@ -15,16 +15,20 @@ import {
   TimePickerFooter,
   TimePickerHeader,
   TimePickerInput,
+  TimePickerList,
   TimePickerNow,
   TimePickerPanel,
   TimePickerPreset,
   TimePickerPresets,
   TimePickerReset,
+  TimePickerSlot,
+  TimePickerSlots,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
 } from "@/components/ui/time-picker"
+import { TimePickerRootBase } from "@/components/ui/time-picker-base"
 import type { TimeValue } from "@/lib/time-grid"
 import { runAxe } from "../../../setup/axe"
 import {
@@ -32,10 +36,12 @@ import {
   emulateFineDesktop,
   emulateReducedMotion,
   expectFocusRingUnclipped,
+  expectVisuallyChecked,
   nextFrames,
   parsePx,
   resetEmulation,
   scrollElementTo,
+  waitMs,
 } from "../../../setup/browser-helpers"
 
 afterEach(async () => {
@@ -588,5 +594,637 @@ describe("TimePicker Input, Form, readOnly, and Coarse Cascade", () => {
 
     const axeResult = await runAxe()
     expect(axeResult.violations).toEqual([])
+  })
+})
+
+describe("TimePicker Slots View", () => {
+  it("supports 2D CSS grid roving, manual Enter/Space, 1D default grid, closeOnSelect, and focus ring clearance", async () => {
+    const onValueChange = vi.fn()
+
+    await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="11:30"
+          minuteStep={30}
+          onValueChange={onValueChange}
+        >
+          <TimePickerPanel className="w-72">
+            <TimePickerHeader>
+              <TimePickerTitle>2D Slots</TimePickerTitle>
+            </TimePickerHeader>
+            <TimePickerSlots className="grid-cols-3" />
+          </TimePickerPanel>
+        </TimePicker>
+
+        <TimePicker
+          defaultValue="10:00"
+          min="10:00"
+          max="11:00"
+          minuteStep={30}
+          closeOnSelect
+        >
+          <TimePickerTrigger>
+            <TimePickerValue placeholder="Pick slot" />
+          </TimePickerTrigger>
+          <TimePickerContent>
+            <TimePickerSlots />
+          </TimePickerContent>
+        </TimePicker>
+      </main>,
+    )
+
+    const grid = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-slots"]',
+    )!
+    expect(grid.getAttribute("role")).toBe("group")
+    expect(grid.hasAttribute("data-base-ui-swipe-ignore")).toBe(false)
+
+    const slot0900 = grid.querySelector<HTMLButtonElement>(
+      '[data-slot-value="09:00"]',
+    )!
+    expect(slot0900.type).toBe("button")
+    expect(slot0900.getAttribute("aria-pressed")).toBe("true")
+    expect(slot0900.tabIndex).toBe(0)
+    expect(slot0900.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
+    expectVisuallyChecked(slot0900, true)
+
+    // 2D roving: ArrowRight moves to 09:30 without selecting; ArrowDown moves to row 2 col 2 (11:00)
+    slot0900.focus()
+    await userEvent.keyboard("{ArrowRight}")
+    expect(document.activeElement?.getAttribute("data-slot-value")).toBe(
+      "09:30",
+    )
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement?.getAttribute("data-slot-value")).toBe(
+      "11:00",
+    )
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Manual Space selects 11:00
+    await userEvent.keyboard(" ")
+    expect(onValueChange).toHaveBeenLastCalledWith("11:00")
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true")
+
+    // Home -> 09:00, End -> 11:30, Enter selects 11:30
+    await userEvent.keyboard("{Home}")
+    expect(document.activeElement?.getAttribute("data-slot-value")).toBe(
+      "09:00",
+    )
+    await userEvent.keyboard("{End}")
+    expect(document.activeElement?.getAttribute("data-slot-value")).toBe(
+      "11:30",
+    )
+    await userEvent.keyboard("{Enter}")
+    expect(onValueChange).toHaveBeenLastCalledWith("11:30")
+
+    // Popover 1D default grid + focus ring unclipped + closeOnSelect closes popover
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="trigger"]',
+    )!
+    await userEvent.click(trigger)
+    const popoverSlots = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="content"] [data-slot="time-picker-slots"]',
+    )!
+    const firstPopoverSlot = popoverSlots.querySelector<HTMLElement>(
+      '[data-slot-value="10:00"]',
+    )!
+    firstPopoverSlot.focus()
+    expectFocusRingUnclipped(firstPopoverSlot, 3)
+
+    // 1D ArrowDown moves to 10:30, Enter selects and closes Popover
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement?.getAttribute("data-slot-value")).toBe(
+      "10:30",
+    )
+    await userEvent.keyboard("{Enter}")
+    await expect.poll(() => trigger.textContent).toBe("10:30")
+    await expect
+      .poll(() => document.querySelector('[data-time-picker-part="content"]'))
+      .toBeNull()
+
+    const axeResult = await runAxe()
+    expect(axeResult.violations).toEqual([])
+  })
+
+  it("supports explicit Slot, disabledBehavior modes, render/nativeButton parity, out-of-grid values, and adapted scroll-body", async () => {
+    const onValueChange = vi.fn()
+    const isTimeDisabled = (parts: {
+      readonly hour: number
+      readonly minute: number
+    }) => parts.hour === 9 && parts.minute === 30
+
+    await render(
+      <main>
+        {/* Out-of-grid committed value 09:15 on minuteStep=30 in staged mode */}
+        <TimePicker
+          defaultValue="09:15"
+          min="09:00"
+          max="10:30"
+          minuteStep={30}
+          commitMode="staged"
+          onValueChange={onValueChange}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots aria-label="Out-of-grid slots" />
+            <TimePickerFooter>
+              <TimePickerApply />
+            </TimePickerFooter>
+          </TimePickerPanel>
+        </TimePicker>
+
+        {/* disabledBehavior="focusable" + explicit Slot (auto-disabled if invalid) + render/nativeButton */}
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:30"
+          minuteStep={30}
+          isTimeDisabled={isTimeDisabled}
+          onValueChange={onValueChange}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots
+              aria-label="Focusable disabled slots"
+              disabledBehavior="focusable"
+            >
+              <TimePickerSlot value="09:00" />
+              <TimePickerSlot value="09:30" />
+              <TimePickerSlot value="99:99" />
+              <TimePickerSlot
+                value="10:00"
+                render={(props) => <span {...props} />}
+                nativeButton={false}
+              >
+                Custom 10:00
+              </TimePickerSlot>
+            </TimePickerSlots>
+          </TimePickerPanel>
+        </TimePicker>
+
+        {/* default disabledBehavior="disable" skips disabled slot in roving */}
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+          isTimeDisabled={isTimeDisabled}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots aria-label="Default disabled slots" />
+          </TimePickerPanel>
+        </TimePicker>
+
+        {/* disabledBehavior="hide" */}
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+          isTimeDisabled={isTimeDisabled}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots
+              aria-label="Hidden disabled slots"
+              disabledBehavior="hide"
+            />
+          </TimePickerPanel>
+        </TimePicker>
+
+        {/* Adapted surface wraps in scrollBodyAdapter with min-h-11 and zero swipe-ignore */}
+        <TimePickerRootBase
+          defaultValue="09:00"
+          min="09:00"
+          max="09:30"
+          minuteStep={30}
+          surface="drawer"
+          edge="bottom"
+          scrollBodyAdapter={({ children }) => (
+            <div data-slot="test-adapted-scroll-body">{children}</div>
+          )}
+        >
+          <TimePickerPanel>
+            <TimePickerSlots aria-label="Adapted drawer slots" />
+          </TimePickerPanel>
+        </TimePickerRootBase>
+      </main>,
+    )
+
+    // Out-of-grid committed value: zero active highlight, enters roving at nearestEnabledTime (09:00), Apply not blocked
+    const outOfGrid = document.querySelector<HTMLElement>(
+      '[aria-label="Out-of-grid slots"]',
+    )!
+    expect(outOfGrid.querySelector('[aria-pressed="true"]')).toBeNull()
+    const nearestSlot = outOfGrid.querySelector<HTMLElement>(
+      '[data-slot-value="09:00"]',
+    )!
+    expect(nearestSlot.tabIndex).toBe(0)
+    await expect
+      .element(page.getByRole("button", { name: "Apply" }))
+      .toBeEnabled()
+
+    // Focusable disabled slots: aria-disabled="true" (no HTML disabled), focusable by arrow, Enter/Space do not select
+    const focusableGroup = document.querySelector<HTMLElement>(
+      '[aria-label="Focusable disabled slots"]',
+    )!
+    const slot0900 = focusableGroup.querySelector<HTMLElement>(
+      '[data-slot-value="09:00"]',
+    )!
+    const slot0930 = focusableGroup.querySelector<HTMLElement>(
+      '[data-slot-value="09:30"]',
+    )!
+    const invalidSlot = focusableGroup.querySelector<HTMLElement>(
+      '[data-slot-value="99:99"]',
+    )!
+    const customSlot = focusableGroup.querySelector<HTMLElement>(
+      '[data-slot-value="10:00"]',
+    )!
+
+    expect(slot0930.getAttribute("aria-disabled")).toBe("true")
+    expect(slot0930.hasAttribute("disabled")).toBe(false)
+    expect(invalidSlot.getAttribute("aria-disabled")).toBe("true")
+    expect(customSlot.tagName).toBe("SPAN")
+    expect(customSlot.getAttribute("role")).toBe("button")
+    expect(customSlot.getAttribute("type")).toBeNull()
+
+    slot0900.focus()
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).toBe(slot0930)
+    await userEvent.keyboard("{Enter}")
+    await userEvent.keyboard(" ")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Move past invalidSlot to customSpan 10:00 and activate via Enter
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}")
+    expect(document.activeElement).toBe(customSlot)
+    await userEvent.keyboard("{Enter}")
+    expect(onValueChange).toHaveBeenLastCalledWith("10:00")
+
+    // Default disabledBehavior="disable": HTML disabled attribute set and roving skips 09:30 -> 10:00
+    const defaultDisabledGroup = document.querySelector<HTMLElement>(
+      '[aria-label="Default disabled slots"]',
+    )!
+    const defSlot0900 = defaultDisabledGroup.querySelector<HTMLButtonElement>(
+      '[data-slot-value="09:00"]',
+    )!
+    const defSlot0930 = defaultDisabledGroup.querySelector<HTMLButtonElement>(
+      '[data-slot-value="09:30"]',
+    )!
+    const defSlot1000 = defaultDisabledGroup.querySelector<HTMLButtonElement>(
+      '[data-slot-value="10:00"]',
+    )!
+    expect(defSlot0930.disabled).toBe(true)
+    defSlot0900.focus()
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).toBe(defSlot1000)
+
+    // Hidden disabled slots exclude 09:30
+    const hiddenGroup = document.querySelector<HTMLElement>(
+      '[aria-label="Hidden disabled slots"]',
+    )!
+    expect(hiddenGroup.querySelector('[data-slot-value="09:30"]')).toBeNull()
+    expect(
+      hiddenGroup.querySelector('[data-slot-value="09:00"]'),
+    ).not.toBeNull()
+
+    // Adapted surface wraps in scrollBodyAdapter, has >= 44px target height, zero swipe-ignore
+    const adaptedWrapper = document.querySelector<HTMLElement>(
+      '[data-slot="test-adapted-scroll-body"]',
+    )!
+    expect(adaptedWrapper).not.toBeNull()
+    const adaptedSlot = adaptedWrapper.querySelector<HTMLElement>(
+      '[data-slot-value="09:00"]',
+    )!
+    expect(adaptedSlot.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44,
+    )
+    expect(
+      adaptedWrapper
+        .querySelector('[data-slot="time-picker-slots"]')
+        ?.hasAttribute("data-base-ui-swipe-ignore"),
+    ).toBe(false)
+
+    const axeResult = await runAxe()
+    expect(axeResult.violations).toEqual([])
+  })
+})
+
+describe("TimePicker List View", () => {
+  it("supports 288-item '02:30 p' mid-Space typeahead, offsetTop scroll, PageUp/PageDown, zero-re-render fades, and CheckIcon", async () => {
+    const onValueChange = vi.fn()
+    let renderCount = 0
+    function RenderCounter() {
+      renderCount += 1
+      return null
+    }
+
+    await render(
+      <main>
+        <TimePicker
+          defaultValue="00:00"
+          locale="en-US"
+          hourCycle={12}
+          minuteStep={5}
+          onValueChange={onValueChange}
+        >
+          <TimePickerPanel className="w-64">
+            <RenderCounter />
+            <TimePickerHeader>
+              <TimePickerTitle>Appointment time</TimePickerTitle>
+            </TimePickerHeader>
+            <TimePickerList>
+              {(slot) => (
+                <>
+                  <span>{slot.label}</span>
+                  <span className="text-xs text-muted-foreground in-aria-selected:text-accent-foreground">
+                    Standard consultation slot description
+                  </span>
+                </>
+              )}
+            </TimePickerList>
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+
+    await nextFrames(3)
+    const list = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-list"]',
+    )!
+    expect(list.getAttribute("role")).toBe("listbox")
+    expect(list.hasAttribute("data-base-ui-swipe-ignore")).toBe(false)
+
+    const options = list.querySelectorAll<HTMLElement>('[role="option"]')
+    expect(options.length).toBe(288)
+
+    // Zero content-visibility: auto or contain-intrinsic-size
+    const firstOpt = options[0]!
+    expect(getComputedStyle(firstOpt).contentVisibility).not.toBe("auto")
+    expect(getComputedStyle(firstOpt).containIntrinsicHeight).toBe("none")
+    expect(getComputedStyle(firstOpt).whiteSpace).toBe("nowrap")
+    expect(firstOpt.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
+    expectVisuallyChecked(firstOpt, true)
+    expectVisuallyChecked(options[1]!, false)
+
+    // Focus ring unclipped on focused option
+    firstOpt.focus()
+    expectFocusRingUnclipped(firstOpt, 2)
+
+    // PageDown (+10) -> index 10 ("00:50"), PageUp (-10) -> index 0 ("00:00")
+    await userEvent.keyboard("{PageDown}")
+    expect(document.activeElement?.getAttribute("data-list-value")).toBe(
+      "00:50",
+    )
+    await userEvent.keyboard("{PageUp}")
+    expect(document.activeElement?.getAttribute("data-list-value")).toBe(
+      "00:00",
+    )
+
+    // 500 ms Intl.Collator typeahead preserving mid-Space: "02:30 p" -> "14:30" (02:30 PM)
+    await userEvent.keyboard("02:30 p")
+    const matched = document.activeElement as HTMLElement
+    expect(matched.getAttribute("data-list-value")).toBe("14:30")
+    expect(list.scrollTop).toBeGreaterThan(0)
+    // Typing mid-Space did not prematurely select 02:30 AM
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Wait > 500 ms for typeahead buffer to expire, then Space selects "14:30"
+    await waitMs(560)
+    await userEvent.keyboard(" ")
+    expect(onValueChange).toHaveBeenLastCalledWith("14:30")
+    expect(matched.getAttribute("aria-selected")).toBe("true")
+    expectVisuallyChecked(matched, true)
+
+    // Zero-re-render scroll overflow fades
+    const rendersBeforeScroll = renderCount
+    await scrollElementTo(list, 0)
+    expect(list.hasAttribute("data-overflow-start")).toBe(false)
+    expect(list.hasAttribute("data-overflow-end")).toBe(true)
+    await scrollElementTo(list, 120)
+    expect(list.hasAttribute("data-overflow-start")).toBe(true)
+    expect(renderCount).toBe(rendersBeforeScroll)
+
+    const axeResult = await runAxe()
+    expect(axeResult.violations).toEqual([])
+  })
+
+  it("supports List closeOnSelect in Popover, disabledBehavior disable/hide, and editable target isolation", async () => {
+    const onValueChange = vi.fn()
+    const isTimeDisabled = (parts: {
+      readonly hour: number
+      readonly minute: number
+    }) => parts.hour === 9 && parts.minute === 30
+
+    await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+          isTimeDisabled={isTimeDisabled}
+          closeOnSelect
+          onValueChange={onValueChange}
+        >
+          <TimePickerTrigger>
+            <TimePickerValue placeholder="Pick list time" />
+          </TimePickerTrigger>
+          <TimePickerContent>
+            <TimePickerList aria-label="Popover disabled list" />
+          </TimePickerContent>
+        </TimePicker>
+
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+          isTimeDisabled={isTimeDisabled}
+          onValueChange={onValueChange}
+        >
+          <TimePickerPanel>
+            <TimePickerList
+              aria-label="Hidden disabled list"
+              disabledBehavior="hide"
+            >
+              {(slot) => (
+                <>
+                  <span>{slot.label}</span>
+                  {slot.value === "09:00" ? (
+                    <input
+                      aria-label="Nested list editable"
+                      defaultValue=""
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  ) : null}
+                </>
+              )}
+            </TimePickerList>
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+
+    // disabledBehavior="hide" omits 09:30 and editable descendants keep their keystrokes
+    const hiddenList = document.querySelector<HTMLElement>(
+      '[aria-label="Hidden disabled list"]',
+    )!
+    expect(hiddenList.querySelector('[data-list-value="09:30"]')).toBeNull()
+    expect(hiddenList.querySelector('[data-list-value="10:00"]')).not.toBeNull()
+
+    const nestedInput = page.getByLabelText("Nested list editable")
+    await nestedInput.click()
+    await userEvent.keyboard("10{ArrowDown}")
+    await expect.element(nestedInput).toHaveValue("10")
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // Popover List skips disabled 09:30 on ArrowDown -> 10:00, Enter selects and closes
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-time-picker-part="trigger"]',
+    )!
+    await userEvent.click(trigger)
+    const popOpt0900 = document.querySelector<HTMLElement>(
+      '[aria-label="Popover disabled list"] [data-list-value="09:00"]',
+    )!
+    const popOpt0930 = document.querySelector<HTMLElement>(
+      '[aria-label="Popover disabled list"] [data-list-value="09:30"]',
+    )!
+    expect(popOpt0930.getAttribute("aria-disabled")).toBe("true")
+    popOpt0900.focus()
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement?.getAttribute("data-list-value")).toBe(
+      "10:00",
+    )
+    await userEvent.keyboard("{Enter}")
+    expect(onValueChange).toHaveBeenLastCalledWith("10:00")
+    await expect
+      .poll(() => document.querySelector('[data-time-picker-part="content"]'))
+      .toBeNull()
+  })
+
+  it("enforces --_tp-row-h cascade across fine/coarse/adapted surfaces, --time-picker-list-row-height override, warnDevOnce > 288, and maxItems 1440 cap/opt-out", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Native fine (36px), consumer override (56px), adapted drawer (48px), adapted + override (56px)
+    const { unmount } = await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+        >
+          <TimePickerPanel>
+            <TimePickerList aria-label="Native default list" />
+          </TimePickerPanel>
+        </TimePicker>
+
+        <TimePicker
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+        >
+          <TimePickerPanel>
+            <TimePickerList
+              aria-label="Native override list"
+              className="[--time-picker-list-row-height:3.5rem]"
+            />
+          </TimePickerPanel>
+        </TimePicker>
+
+        <TimePickerRootBase
+          defaultValue="09:00"
+          min="09:00"
+          max="10:00"
+          minuteStep={30}
+          surface="drawer"
+          edge="bottom"
+          scrollBodyAdapter={({ children }) => (
+            <div data-slot="test-list-scroll-body">{children}</div>
+          )}
+        >
+          <TimePickerPanel>
+            <TimePickerList aria-label="Adapted default list" />
+            <TimePickerList
+              aria-label="Adapted override list"
+              className="[--time-picker-list-row-height:3.5rem]"
+            />
+          </TimePickerPanel>
+        </TimePickerRootBase>
+      </main>,
+    )
+
+    const nativeOpt = document.querySelector<HTMLElement>(
+      '[aria-label="Native default list"] [role="option"]',
+    )!
+    const nativeOverrideOpt = document.querySelector<HTMLElement>(
+      '[aria-label="Native override list"] [role="option"]',
+    )!
+    const adaptedOpt = document.querySelector<HTMLElement>(
+      '[aria-label="Adapted default list"] [role="option"]',
+    )!
+    const adaptedOverrideOpt = document.querySelector<HTMLElement>(
+      '[aria-label="Adapted override list"] [role="option"]',
+    )!
+
+    expect(parsePx(getComputedStyle(nativeOpt).minHeight)).toBeCloseTo(36, 0)
+    expect(parsePx(getComputedStyle(nativeOverrideOpt).minHeight)).toBeCloseTo(
+      56,
+      0,
+    )
+    expect(parsePx(getComputedStyle(adaptedOpt).minHeight)).toBeCloseTo(48, 0)
+    expect(parsePx(getComputedStyle(adaptedOverrideOpt).minHeight)).toBeCloseTo(
+      56,
+      0,
+    )
+    expect(
+      document.querySelector('[data-slot="test-list-scroll-body"]'),
+    ).not.toBeNull()
+
+    // Coarse pointer switches native --_tp-row-h to 2.75rem (44px) while consumer override still wins (56px)
+    await emulateCoarseTouch(800, 900)
+    expect(parsePx(getComputedStyle(nativeOpt).minHeight)).toBeCloseTo(44, 0)
+    expect(parsePx(getComputedStyle(nativeOverrideOpt).minHeight)).toBeCloseTo(
+      56,
+      0,
+    )
+    expect(parsePx(getComputedStyle(adaptedOpt).minHeight)).toBeCloseTo(48, 0)
+    await unmount()
+    await emulateFineDesktop(1280, 800)
+
+    // 2. warnDevOnce > 288, default maxItems=1440 cap (+ warnDevOnce), and explicit maxItems opt-out
+    await render(
+      <main>
+        <TimePicker
+          defaultValue="00:00:00"
+          granularity="second"
+          min="00:00:00"
+          max="00:30:00"
+          secondStep={1}
+        >
+          <TimePickerPanel>
+            <TimePickerList aria-label="Capped list" />
+            <TimePickerList aria-label="Opt-out list" maxItems={1600} />
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+    await nextFrames(2)
+
+    const cappedItems = document.querySelectorAll(
+      '[aria-label="Capped list"] [role="option"]',
+    )
+    const optOutItems = document.querySelectorAll(
+      '[aria-label="Opt-out list"] [role="option"]',
+    )
+    expect(cappedItems.length).toBe(1440)
+    expect(optOutItems.length).toBe(1600)
+
+    const warnings = warnSpy.mock.calls.map((args) => String(args[0]))
+    expect(warnings.some((msg) => msg.includes("288"))).toBe(true)
+    expect(warnings.some((msg) => msg.includes("1440"))).toBe(true)
   })
 })

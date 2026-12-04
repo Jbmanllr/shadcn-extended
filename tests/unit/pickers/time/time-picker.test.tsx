@@ -13,16 +13,21 @@ import {
   TimePickerFooter,
   TimePickerHeader,
   TimePickerInput,
+  TimePickerList,
   TimePickerNow,
   TimePickerPanel,
   TimePickerPreset,
   TimePickerPresets,
   TimePickerReset,
+  TimePickerSlot,
+  TimePickerSlots,
   TimePickerTitle,
   TimePickerTrigger,
   TimePickerValue,
   useTimePicker,
+  type TimeSlotDescriptor,
 } from "@/components/ui/time-picker"
+import { TimePickerRootBase } from "@/components/ui/time-picker-base"
 
 describe("TimePicker Node SSR & contract", () => {
   it("renders Trigger, Value, hidden form proxy, and locale formatting without warnings or DOM access", () => {
@@ -224,5 +229,168 @@ describe("TimePicker Node SSR & contract", () => {
     expect(typeof captured!.actions.discard).toBe("function")
     expect(typeof captured!.actions.cancel).toBe("function")
     expect(typeof captured!.actions.setOpen).toBe("function")
+  })
+
+  it("renders Slots Time View in SSR with default grid, children(slot), explicit Slot, disabledBehavior, and render/nativeButton parity", () => {
+    const descriptors: TimeSlotDescriptor[] = []
+    const htmlGenerated = renderToString(
+      <TimePicker
+        defaultValue="23:30"
+        min="23:00"
+        max="00:30"
+        minuteStep={30}
+        isTimeDisabled={(parts) => parts.hour === 0 && parts.minute === 0}
+      >
+        <TimePickerPanel>
+          <TimePickerSlots className="grid-cols-2" disabledBehavior="focusable">
+            {(slot) => {
+              descriptors.push(slot)
+              return (
+                <TimePickerSlot key={slot.value} value={slot.value}>
+                  {`${slot.label}${slot.isNextDay ? " (+1d)" : ""}`}
+                </TimePickerSlot>
+              )
+            }}
+          </TimePickerSlots>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    expect(htmlGenerated).toContain('data-slot="time-picker-slots"')
+    expect(htmlGenerated).toContain('role="group"')
+    expect(htmlGenerated).not.toContain("data-base-ui-swipe-ignore")
+    expect(htmlGenerated).toContain('data-slot="time-picker-slot"')
+    expect(htmlGenerated).toContain('aria-pressed="true"')
+    expect(htmlGenerated).toContain('aria-disabled="true"')
+    expect(htmlGenerated).toContain("00:30 (+1d)")
+    expect(descriptors.map((d) => d.value)).toEqual([
+      "23:00",
+      "23:30",
+      "00:00",
+      "00:30",
+    ])
+    expect(descriptors[1]).toMatchObject({
+      value: "23:30",
+      parts: { hour: 23, minute: 30, second: 0 },
+      selected: true,
+      disabled: false,
+      isNextDay: false,
+    })
+    expect(descriptors[2]).toMatchObject({
+      value: "00:00",
+      disabled: true,
+      isNextDay: true,
+    })
+
+    const htmlExplicit = renderToString(
+      <TimePicker defaultValue="09:00" min="09:00" max="11:00" minuteStep={30}>
+        <TimePickerPanel>
+          <TimePickerSlots disabledBehavior="hide">
+            <TimePickerSlot value="09:00" />
+            <TimePickerSlot value="09:15" />
+            <TimePickerSlot value="not-a-time" />
+            <TimePickerSlot
+              value="10:00"
+              render={(props) => <span {...props} />}
+              nativeButton={false}
+            />
+          </TimePickerSlots>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    expect(htmlExplicit).toContain('data-slot-value="09:00"')
+    expect(htmlExplicit).not.toContain('data-slot-value="09:15"')
+    expect(htmlExplicit).not.toContain('data-slot-value="not-a-time"')
+    expect(htmlExplicit).toContain('role="button"')
+    expect(htmlExplicit).toContain('data-slot-value="10:00"')
+  })
+
+  it("renders List Time View in SSR with listbox/option, CheckIcon, disabledBehavior, maxItems cap, and adapted scroll-body adapter", () => {
+    const htmlList = renderToString(
+      <TimePicker
+        defaultValue="09:30"
+        min="09:00"
+        max="10:30"
+        minuteStep={30}
+        isTimeDisabled={(parts) => parts.hour === 10 && parts.minute === 0}
+      >
+        <TimePickerPanel>
+          <TimePickerList>
+            {(slot) => (
+              <>
+                <span>{slot.label}</span>
+                <span>Available</span>
+              </>
+            )}
+          </TimePickerList>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    expect(htmlList).toContain('data-slot="time-picker-list"')
+    expect(htmlList).toContain('role="listbox"')
+    expect(htmlList).toContain('role="option"')
+    expect(htmlList).toContain('aria-selected="true"')
+    expect(htmlList).toContain('aria-disabled="true"')
+    expect(htmlList).toContain('aria-hidden="true"')
+    expect(htmlList).toContain("<svg")
+    expect(htmlList).not.toContain("data-base-ui-swipe-ignore")
+    expect(htmlList).not.toContain("content-visibility")
+    expect(htmlList).not.toContain("contain-intrinsic-size")
+
+    const htmlHidden = renderToString(
+      <TimePicker
+        defaultValue="09:00"
+        min="09:00"
+        max="10:00"
+        minuteStep={30}
+        isTimeDisabled={(parts) => parts.hour === 9 && parts.minute === 30}
+      >
+        <TimePickerPanel>
+          <TimePickerList disabledBehavior="hide" />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(htmlHidden).toContain('data-list-value="09:00"')
+    expect(htmlHidden).not.toContain('data-list-value="09:30"')
+    expect(htmlHidden).toContain('data-list-value="10:00"')
+
+    // Default maxItems caps at 1440 for high-density grids (2880 items at secondStep=30)
+    const htmlCapped = renderToString(
+      <TimePicker defaultValue="00:00:00" granularity="second" secondStep={30}>
+        <TimePickerPanel>
+          <TimePickerList />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    const cappedCount = (
+      htmlCapped.match(/data-slot="time-picker-list-item"/g) ?? []
+    ).length
+    expect(cappedCount).toBe(1440)
+
+    // Adapted surface wraps Slots and List in injected scrollBodyAdapter without swipe-ignore
+    const htmlAdapted = renderToString(
+      <TimePickerRootBase
+        defaultValue="09:00"
+        min="09:00"
+        max="10:00"
+        minuteStep={30}
+        surface="drawer"
+        edge="bottom"
+        scrollBodyAdapter={({ children }) => (
+          <div data-test-scroll-body="">{children}</div>
+        )}
+      >
+        <TimePickerPanel>
+          <TimePickerSlots />
+          <TimePickerList />
+        </TimePickerPanel>
+      </TimePickerRootBase>,
+    )
+    const scrollBodies = (htmlAdapted.match(/data-test-scroll-body=""/g) ?? [])
+      .length
+    expect(scrollBodies).toBe(2)
+    expect(htmlAdapted).not.toContain("data-base-ui-swipe-ignore")
   })
 })
