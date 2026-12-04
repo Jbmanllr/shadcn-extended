@@ -15,13 +15,14 @@ Open-source responsive component registry for `shadcn/ui` targeting Base UI (`@b
 
 - Target `@base-ui/react` exclusively for all primitives and drawers (forbidden packages are blocked by `pnpm registry:check`).
 - Author registry code under `registry/base/` by wrapping unmodified official `shadcn/ui` (Base UI) primitives (per [ADR-0002](docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md), with documented exceptions) to adapt across **Breakpoints** into **Native Surface**, **Drawer**, and **Sheet** (plus **Input Capability** for **Hybrid Components**).
-- Treat `src/components/ui/` as read-only stock `shadcn/ui` CLI output; never edit files there directly.
+- Treat `src/components/ui/` and `src/hooks/use-mobile.ts` as read-only stock `shadcn/ui` CLI output; never edit files there directly.
 
 ## Verification
 
 - After editing manifests or files under `registry/base/`, run `pnpm registry:sync` before verification — `pnpm registry:validate` and `pnpm registry:check` are read-only and fail on a stale `registry.json`.
-- Follow [docs/testing.md](docs/testing.md) for verification tiers (T0–T3), targeted browser commands, active CI watching, automatic local fallback on Actions billing limits, and clean dev resets.
-- Follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction and `deslop-please` structural budgets; keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`.
+- When running tests, CI watches, local fallback gates on Actions billing limits, or `pnpm dev:clean`, follow [docs/testing.md](docs/testing.md) for verification tiers (T0–T3), targeted browser commands, and visual regression helpers.
+- When adding files, splitting modules, editing showcase demos, or fixing `pnpm deslop` findings, follow [docs/agents/domain.md](docs/agents/domain.md) for layer direction, structural budgets, and `dev/App.tsx` landmark/heading rules.
+- Keep `.deslop-please.allow` limited to read-only stock `src/components/ui/`; refactor authored code rather than adding suppressions.
 
 ## Agent skills
 

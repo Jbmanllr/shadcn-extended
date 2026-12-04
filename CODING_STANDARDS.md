@@ -1,6 +1,6 @@
 # Coding Standards
 
-Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here (when adding AST invariants under `scripts/lib/css-invariants.mjs`, include negative tests with same-file `const` bindings and hoisted JSX variables).
+Judgement-based review criteria for `code-review`. Mechanical checks belong in ESLint, `deslop-please`, and `scripts/check-registry-invariants.mjs` rather than here. When adding AST validators under `scripts/lib/css-invariants.mjs` (or `tests/unit/registry/`), resolve bindings lexically with parameter-shadowing checks, unwrap TypeScript type expressions (`as`/`satisfies`), handle computed keys, and include negative tests covering same-file `const` bindings, hoisted JSX variables, cross-function non-interference, and same-file duplicate violations.
 
 ## 1. Cancelable veto ordering, `<form>` reset symmetry & stable reset effects
 
@@ -20,7 +20,7 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 ## 4. Custom `render` parity & WCAG accessible naming
 
 - Support both element and function forms of Base UI's `render` prop with full parity: preserve `ref`, merged `...props`, semantic attributes (`href`, ARIA), and `data-*-part` attributes.
-- When a `Title` part supports function-form `render={(props) => <h4 {...props} id="..." />}`, sync the mounted DOM element's `id` so `aria-labelledby` stays wired.
+- When a `Title` part supports function-form `render={(props) => <h4 {...props} id="..." />}`, sync the mounted DOM element's `id` so `aria-labelledby` stays wired; scope DOM-sync state (for example `mountedIdState`) to `(render, fallbackId)` and never feed the derived mounted DOM `id` back into the native rendered `id` prop (prevents sticky feedback loops when `render` changes or is removed).
 - Ensure interactive `render` elements with visible text include that text inside their `aria-label` (WCAG 2.5.3 `label-content-name-mismatch`).
 
 ## 5. CSS custom-property cascade gating, safe-area deduplication & `pre-release` discipline
@@ -31,3 +31,8 @@ Judgement-based review criteria for `code-review`. Mechanical checks belong in E
 ## 6. Registration-based slot overrides
 
 - When coordinating compound parts via context or effect registration, keep a single stable root element type (never swap host vs primitive root types after `useLayoutEffect`, which remounts the subtree) and guard fallback ref cleanup against live ownership so unmounting a fallback trigger cannot clobber a newly registered custom ref.
+
+## 7. Split-context memoization & identity fast-paths
+
+- When stabilizing a derived reference across split contexts or store slices (for example `hubMeta` and `hubState`), wire the same stabilized reference into every sibling snapshot and keep presence checks (`Object.hasOwn(...)` with `!== undefined`) aligned with the equality comparator.
+- Reference-equality fast-paths over caller-owned option or record objects must verify full key-list length and order (not only previously cached keys) so in-place key additions, deletions, or mutations cannot be skipped.
