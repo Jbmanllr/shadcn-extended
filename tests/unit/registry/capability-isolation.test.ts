@@ -776,6 +776,7 @@ describe(
       for (const tier1Key of [
         "input-capability-context",
         "media-query-store",
+        "react-utils",
         "responsive-engine",
         "use-responsive-surface",
         "use-input-capability",
@@ -793,6 +794,8 @@ describe(
       for (const tier2Key of [
         "datetime-helpers",
         "keyboard-shortcut-store",
+        "picker-roving-navigation",
+        "time-grid",
         "responsive-picker-frame",
         "selection-commit",
         "date-picker-base",
@@ -922,12 +925,89 @@ describe(
           ],
           files: [],
         },
+        {
+          name: "react-utils",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "picker-roving-navigation",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "time-grid",
+          type: "registry:lib",
+          dependencies: ["react", "react-dom", "date-fns", "react-day-picker"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/react-utils",
+          ],
+          files: [],
+        },
       ]
+
+      const reactUtilsGraph = resolveTransitiveRegistryGraph(
+        "react-utils",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(reactUtilsGraph.found).toBe(true)
+      expect(Array.from(reactUtilsGraph.registryDependencies)).toEqual([])
+      expect(Array.from(reactUtilsGraph.transitiveDependencies)).toEqual([
+        "react",
+      ])
+
+      const pickerRovingGraph = resolveTransitiveRegistryGraph(
+        "picker-roving-navigation",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerRovingGraph.found).toBe(true)
+      expect(Array.from(pickerRovingGraph.registryDependencies)).toEqual([])
+      expect(Array.from(pickerRovingGraph.transitiveDependencies)).toEqual([])
+
+      const timeGridGraph = resolveTransitiveRegistryGraph(
+        "time-grid",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(timeGridGraph.found).toBe(true)
+      expect(Array.from(timeGridGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(timeGridGraph.transitiveDependencies).filter(
+          (spec) => !spec.startsWith("@/"),
+        ),
+      ).toEqual([])
 
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
         ["input-capability-context", "media-query-store"],
+        ["react-utils", "cn"],
+        ["react-utils", "@base-ui/react"],
+        ["react-utils", "button"],
+        ["react-utils", "responsive-engine"],
+        ["picker-roving-navigation", "cn"],
+        ["picker-roving-navigation", "@base-ui/react"],
+        ["picker-roving-navigation", "button"],
+        ["picker-roving-navigation", "responsive-engine"],
+        ["time-grid", "react"],
+        ["time-grid", "react-dom"],
+        ["time-grid", "date-fns"],
+        ["time-grid", "react-day-picker"],
+        ["time-grid", "button"],
+        ["time-grid", "react-utils"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],

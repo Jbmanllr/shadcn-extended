@@ -50,10 +50,9 @@ import {
   resolveFacetItemLock,
   findCyclicTypeaheadMatchIndex,
   scheduleFacetSyncFrames,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
 } from "@/lib/faceted-filter-helpers"
 import type { FacetGroup, FacetOption } from "@/lib/facet-items"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const SEARCH_ICON = <SearchIcon aria-hidden="true" />
 const CLEAR_ICON = <XIcon aria-hidden="true" />

@@ -1,0 +1,232 @@
+import { describe, expect, it } from "vitest"
+
+import {
+  validateNoOverlayShellDataSlotOverride,
+  validatePickerZoneNoInsetOverride,
+} from "../../../scripts/check-registry-invariants.mjs"
+import { parseSourceFile } from "../../../scripts/lib/registry-scan.mjs"
+
+describe("picker governance closures", () => {
+  it("enforces [no-overlay-shell-data-slot-override] for TimePicker*, TimeRangePicker*, DateTimePicker*, and PickerShell* across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
+    const directAndDuplicates = `
+      export function Shells() {
+        return (
+          <>
+            <TimePickerContent data-slot="bad-tp" />
+            <TimePickerShell data-slot="bad-tp-shell" />
+            <TimeRangePickerContent data-slot="bad-trp" />
+            <DateTimePickerContent data-slot="bad-dtp" />
+            <PickerShell data-slot="bad-ps" />
+            <PickerShellContent data-slot="bad-ps-content" />
+            <ResponsiveTimePickerContent data-slot="bad-rtp" />
+            <ResponsiveTimeRangePickerContent data-slot="bad-rtrp" />
+            <ResponsiveDateTimePickerContent data-slot="bad-rdtp" />
+            <ResponsivePickerShell data-slot="bad-rps" />
+            <TimePickerContent data-slot="bad-tp-duplicate" />
+          </>
+        )
+      }
+    `
+    const parsedDirect = parseSourceFile(
+      directAndDuplicates,
+      "registry/base/ui/pickers/time/sample.tsx",
+      true,
+    )
+    const directErrors = validateNoOverlayShellDataSlotOverride(
+      directAndDuplicates,
+      "registry/base/ui/pickers/time/sample.tsx",
+      parsedDirect,
+    )
+    expect(directErrors).toHaveLength(11)
+    expect(
+      directErrors.every((e) =>
+        e.includes("[no-overlay-shell-data-slot-override]"),
+      ),
+    ).toBe(true)
+
+    const indirectAndDuplicates = `
+      const CONST_SLOT = { "data-slot": "bad-const" } as const
+      const COMPUTED_SLOT = {
+        ["data-slot"]: "bad-computed",
+      } satisfies Record<string, string>
+      const NESTED_CAST = {
+        ...({ [("data-slot" as const)]: "bad-nested" } as Record<string, string>),
+      }
+      const hoistedShell = <PickerShellContent {...CONST_SLOT} />
+
+      export function Indirect() {
+        return (
+          <>
+            {hoistedShell}
+            <TimePickerContent {...(CONST_SLOT as Record<string, unknown>)} />
+            <TimeRangePickerContent {...(COMPUTED_SLOT satisfies Record<string, unknown>)} />
+            <DateTimePickerContent {...NESTED_CAST} />
+            <PickerShell {...CONST_SLOT} />
+          </>
+        )
+      }
+    `
+    const indirectErrors = validateNoOverlayShellDataSlotOverride(
+      indirectAndDuplicates,
+      "registry/base/ui/pickers/shared/sample.tsx",
+    )
+    expect(indirectErrors).toHaveLength(5)
+    expect(
+      indirectErrors.every((e) =>
+        e.includes("[no-overlay-shell-data-slot-override]"),
+      ),
+    ).toBe(true)
+
+    const safeScopingAndNonShells = `
+      const SHARED_PROPS = { "data-slot": "bad-outer" } as const
+
+      export function ShadowedParam(SHARED_PROPS: Record<string, unknown>) {
+        return <TimePickerContent {...SHARED_PROPS} />
+      }
+
+      export function ShadowedLocal() {
+        const SHARED_PROPS = { "data-time-picker-part": "content" }
+        return <TimeRangePickerContent {...SHARED_PROPS} />
+      }
+
+      export function UnrelatedFunctionA() {
+        const localProps = { "data-slot": "inner-div" }
+        return <div {...localProps} />
+      }
+
+      export function UnrelatedFunctionB() {
+        const localProps = { "data-picker-shell-part": "content" }
+        return <PickerShellContent {...localProps} />
+      }
+
+      export function ValidNonShellParts() {
+        return (
+          <>
+            <TimePickerValue data-slot="time-picker-value" />
+            <TimePickerPanel data-slot="time-picker-panel" />
+            <TimePickerList data-slot="time-picker-list" />
+            <TimeRangePickerContent data-time-range-picker-part="content" />
+            <DateTimePickerContent data-date-time-picker-part="content" />
+            <PickerShell data-picker-shell-part="root" />
+          </>
+        )
+      }
+    `
+    expect(
+      validateNoOverlayShellDataSlotOverride(
+        safeScopingAndNonShells,
+        "registry/base/ui/pickers/time/sample.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("enforces [picker-zone-no-inset-override] for *Time*Footer, *DateTime*Footer, PickerFooter, and *List across lexical consts, hoisted JSX, as/satisfies, computed keys, shadowing, non-interference, and duplicates", () => {
+    const directAndDuplicates = `
+      export function Zones() {
+        return (
+          <>
+            <TimePickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <ResponsiveTimePickerFooter className="data-[surface=drawer]:pb-[var(--drawer-keyboard-inset,0px)]" />
+            <TimeRangePickerFooter className="pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" />
+            <DateTimePickerFooter className="data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]" />
+            <ResponsiveDateTimePickerFooter className="pb-[var(--picker-bottom-inset,0px)]" />
+            <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <TimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <TimeRangePickerList className="pb-[var(--drawer-keyboard-inset,0px)]" />
+            <DateTimePickerList className="pb-[env(safe-area-inset-bottom,0px)]" />
+            <PickerFooter className="pb-[env(safe-area-inset-bottom,0px)]" />
+          </>
+        )
+      }
+    `
+    const parsedDirect = parseSourceFile(
+      directAndDuplicates,
+      "registry/base/ui/pickers/time/sample.tsx",
+      true,
+    )
+    const directErrors = validatePickerZoneNoInsetOverride(
+      directAndDuplicates,
+      "registry/base/ui/pickers/time/sample.tsx",
+      parsedDirect,
+    )
+    expect(directErrors).toHaveLength(10)
+    expect(
+      directErrors.every((e) => e.includes("[picker-zone-no-inset-override]")),
+    ).toBe(true)
+
+    const indirectAndDuplicates = `
+      const FOOTER_INSET =
+        "data-[surface=sheet]:pb-[env(safe-area-inset-bottom,0px)]" as const
+      const LIST_INSET =
+        "pb-[var(--drawer-keyboard-inset,0px)]" satisfies string
+      const COMPUTED_FOOTER_PROPS = {
+        ["className"]: ("pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]" as string),
+      }
+      const hoistedFooter = <PickerFooter className={cn("px-3", FOOTER_INSET)} />
+      const hoistedList = <TimePickerList className={LIST_INSET} />
+
+      export function Indirect() {
+        return (
+          <>
+            {hoistedFooter}
+            {hoistedList}
+            <TimeRangePickerFooter {...COMPUTED_FOOTER_PROPS} />
+            <DateTimePickerFooter className={FOOTER_INSET} />
+            <TimePickerList className={LIST_INSET} />
+          </>
+        )
+      }
+    `
+    const indirectErrors = validatePickerZoneNoInsetOverride(
+      indirectAndDuplicates,
+      "registry/base/ui/pickers/shared/sample.tsx",
+    )
+    expect(indirectErrors).toHaveLength(5)
+    expect(
+      indirectErrors.every((e) =>
+        e.includes("[picker-zone-no-inset-override]"),
+      ),
+    ).toBe(true)
+
+    const safeScopingAndDesignPadding = `
+      const ZONE_CLASS = "pb-[env(safe-area-inset-bottom,0px)]"
+
+      export function ShadowedParam(ZONE_CLASS: string) {
+        return <TimePickerFooter className={cn("px-3 py-2", ZONE_CLASS)} />
+      }
+
+      export function ShadowedLocal() {
+        const ZONE_CLASS = "px-3 py-2"
+        return <DateTimePickerFooter className={ZONE_CLASS} />
+      }
+
+      export function UnrelatedFunctionA() {
+        const localClass = "pb-[env(safe-area-inset-bottom,0px)]"
+        return <span className={localClass} />
+      }
+
+      export function UnrelatedFunctionB() {
+        const localClass = "px-2 py-1"
+        return <TimePickerList className={localClass} />
+      }
+
+      export function CleanZones() {
+        return (
+          <>
+            <PickerFooter className="px-3 py-2" />
+            <TimePickerFooter className="px-3 pb-2" />
+            <TimeRangePickerFooter className="px-3 py-2" />
+            <DateTimePickerFooter className="px-3 py-2" />
+            <TimePickerList className="p-1" />
+          </>
+        )
+      }
+    `
+    expect(
+      validatePickerZoneNoInsetOverride(
+        safeScopingAndDesignPadding,
+        "registry/base/ui/pickers/time/sample.tsx",
+      ),
+    ).toEqual([])
+  })
+})

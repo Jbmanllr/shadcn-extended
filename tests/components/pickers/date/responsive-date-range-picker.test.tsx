@@ -25,9 +25,9 @@ import {
   ResponsiveDateRangePickerTrigger,
   ResponsiveDateRangePickerValue,
 } from "@/components/ui/responsive-date-range-picker"
-import { ResponsiveDateRangePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
-import { runAxe } from "../../setup/axe"
-import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
+import { ResponsiveDateRangePickerDemo } from "../../../../registry/base/examples/pickers/responsive-date-range-picker-demo"
+import { runAxe } from "../../../setup/axe"
+import { nextFrames, resetEmulation } from "../../../setup/browser-helpers"
 
 function getMonthCaptions(): string[] {
   return Array.from(document.querySelectorAll(".rdp-caption_label")).map(

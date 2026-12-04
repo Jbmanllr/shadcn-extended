@@ -31,13 +31,13 @@ import {
   useResponsiveFilters,
 } from "@/components/ui/responsive-filters"
 import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
-import { runAxe } from "../../setup/axe"
+import { runAxe } from "../../../setup/axe"
 import {
   expectFocusRingUnclipped,
   nextFrames,
   parsePx,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 interface HubFilters extends Record<string, unknown> {
   readonly status: string[]

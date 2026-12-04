@@ -29,7 +29,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter)\w*(?:Content|Shell)$/
+  /^(?:(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -80,9 +80,10 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "ResponsivePickerScrollBody",
   "ResponsivePickerFooter",
   "SelectionCommitFooter",
+  "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*(?:Footer|List)$/
+  /^(?:(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
@@ -309,6 +310,24 @@ export function validateNoOverlayShellDataSlotOverride(
             errors.push(
               `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
             )
+          } else if (ts.isJsxSpreadAttribute(attr)) {
+            let spreadReported = false
+            for (const spreadObj of collectSpreadObjects(attr.expression)) {
+              for (const prop of spreadObj.properties) {
+                if (
+                  ts.isPropertyAssignment(prop) &&
+                  getStaticPropertyName(prop.name) === "data-slot"
+                ) {
+                  if (!spreadReported) {
+                    spreadReported = true
+                    const line = getLineNumber(sourceFile, attr)
+                    errors.push(
+                      `[no-overlay-shell-data-slot-override] Passing data-slot via spread on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+                    )
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1276,7 +1295,15 @@ function collectSpreadObjects(rawExpr, visited = new Set()) {
     return []
   }
   if (ts.isObjectLiteralExpression(expr)) {
-    return [expr]
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const objs = [expr]
+    for (const prop of expr.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        objs.push(...collectSpreadObjects(prop.expression, nextVisited))
+      }
+    }
+    return objs
   }
   if (ts.isIdentifier(expr)) {
     const nextVisited = new Set(visited)

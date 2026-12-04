@@ -150,6 +150,54 @@
       }
     },
     {
+      "name": "picker-roving-navigation",
+      "type": "registry:lib",
+      "title": "Picker Roving Navigation",
+      "description": "Zero-dependency pure roving navigation, typeahead, and scroll-overflow library (ActiveOptionStore, 1D/2D roving resolvers, cached Intl.Collator NFC/numeric/period typeahead, duck-typed DOM adapters, and zero-re-render syncScrollOverflowAttributes) shared across time pickers and adapted select listboxes.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/pickers/picker-roving-navigation.ts",
+          "type": "registry:lib",
+          "target": "@lib/picker-roving-navigation.ts"
+        }
+      ],
+      "categories": [
+        "picker",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational library powering 1D/2D keyboard roving, typeahead matching, and scroll-overflow fade attributes across `TimePicker`, `TimeRangePicker`, and `ResponsiveSelect`.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "react-utils",
+      "type": "registry:lib",
+      "title": "React Ref & Layout Effect Utilities",
+      "description": "Zero-dependency React 19 ref and layout-effect utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/runtime/react-utils.ts",
+          "type": "registry:lib",
+          "target": "@lib/react-utils.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency foundational React utility library shared across overlays and pickers.",
+      "meta": {
+        "base": "base",
+        "tier": 1
+      }
+    },
+    {
       "name": "responsive-engine",
       "type": "registry:lib",
       "title": "Responsive Engine",
@@ -228,6 +276,36 @@
         "foundation"
       ],
       "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Pure `registry:lib` Selection Commit types and comparators with zero UI or npm dependencies.",
+      "meta": {
+        "base": "base",
+        "tier": 2
+      }
+    },
+    {
+      "name": "time-grid",
+      "type": "registry:lib",
+      "title": "Time Grid",
+      "description": "Zero-dependency pure TypeScript wall-time grid engine with 00:00:00-anchored steps, O(1) enablement, overnight windows, tolerant localized input parsing, range/duration math, and SSR-safe Intl formatting.",
+      "dependencies": [],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/base/lib/pickers/time-grid.ts",
+          "type": "registry:lib",
+          "target": "@lib/time-grid.ts"
+        },
+        {
+          "path": "registry/base/lib/pickers/time-grid-format.ts",
+          "type": "registry:lib",
+          "target": "@lib/time-grid-format.ts"
+        }
+      ],
+      "categories": [
+        "responsive",
+        "picker",
+        "foundation"
+      ],
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Zero-dependency `registry:lib` wall-time engine with no React, DOM, `date-fns`, or `react-day-picker` imports.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -500,7 +578,8 @@
         "input-group",
         "popover",
         "separator",
-        "Jbmanllr/shadcn-extended/facet-items"
+        "Jbmanllr/shadcn-extended/facet-items",
+        "Jbmanllr/shadcn-extended/react-utils"
       ],
       "files": [
         {
@@ -1342,6 +1421,7 @@
         "drawer",
         "sheet",
         "button",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/use-responsive-surface",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1454,7 +1534,8 @@
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/selection-commit",
         "Jbmanllr/shadcn-extended/responsive-picker-frame",
-        "Jbmanllr/shadcn-extended/responsive-engine"
+        "Jbmanllr/shadcn-extended/responsive-engine",
+        "Jbmanllr/shadcn-extended/picker-roving-navigation"
       ],
       "files": [
         {

@@ -26,13 +26,13 @@ import {
   ResponsiveDatePickerTrigger,
   ResponsiveDatePickerValue,
 } from "@/components/ui/responsive-date-picker"
-import { ResponsiveDatePickerDemo } from "../../../registry/base/examples/pickers/responsive-date-picker-demo"
-import { runAxe } from "../../setup/axe"
+import { ResponsiveDatePickerDemo } from "../../../../registry/base/examples/pickers/responsive-date-picker-demo"
+import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
   nextFrames,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 afterEach(async () => {
   vi.restoreAllMocks()

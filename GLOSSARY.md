@@ -104,6 +104,42 @@ _Avoid_: Hover pill, magic line, sliding tab
 A re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a navigation bar with retractable, minimizable, or landmark-hidden state from hiding or collapsing while an interaction is active.
 _Avoid_: Focus lock, pin lock, hide block
 
+**Wall Time**:
+A 24-hour clock time (`"HH:mm"` or `"HH:mm:ss"`, or `null` when empty) independent of calendar date, timezone, or daylight-saving offset, regardless of the displayed **Hour Cycle**.
+_Avoid_: Local time, timestamp, Date object (for pure clock time)
+
+**Time View**:
+The composable presentation and interaction layout rendered inside a time picker or inline panel—`Columns`, `Slots`, `List`, or `Input`.
+_Avoid_: Time mode, picker variant, time layout
+
+**Time Granularity**:
+The finest time unit exposed for selection and canonical formatting (`"hour"`, `"minute"`, or `"second"`).
+_Avoid_: Precision, resolution, unit mode
+
+**Hour Cycle**:
+The 12-hour or 24-hour display clock convention together with locale-determined period (`AM`/`PM`) positioning, independent of canonical 24-hour **Wall Time** values.
+_Avoid_: Clock format, 12h mode, AM/PM mode
+
+**Time Slot**:
+An individual pickable **Wall Time** button rendered inside a `Slots` grid or `List` view.
+_Avoid_: Time chip, time option button, time cell
+
+**Time Range**:
+An ordered start-to-end **Wall Time** pair (`from` and `to`), emitted only when complete or `null` when empty.
+_Avoid_: Time span, time interval, duration range
+
+**Sticky Duration**:
+An opt-in **Time Range** editing policy (`durationPolicy="preserve"`) that shifts `to` alongside `from` to preserve the active duration, clamping within the permitted window without silently crossing midnight.
+_Avoid_: Locked duration, auto-shift, linked end time
+
+**Overnight Window**:
+A permitted selection window whose `min` **Wall Time** is later than its `max` **Wall Time** (`min > max`), spanning across midnight (distinct from a selected **Time Range** where `from > to`).
+_Avoid_: Midnight wrap, cross-day range (when referring to `min > max` bounds), night mode
+
+**Partial Selection**:
+An incomplete selection state (such as a **Time Range** with only one bound entered) held outside committed state, distinct from a **Staged Draft**, and never emitted or submitted until completed, cleared, or reset.
+_Avoid_: Half-committed value, pending range, staged draft (for incomplete non-committable input)
+
 **DST Disambiguation**:
 Deterministic policy (`"compatible"`, `"earlier"`, `"later"`, or `"reject"`) governing how an ambiguous (fall-back) or nonexistent (spring-forward or skipped dateline day) **Wall Time** resolves or is rejected during a DST transition, independent of host TZ.
 _Avoid_: DST fallback, timezone coercion, host-TZ resolution

@@ -8,6 +8,7 @@
     "drawer",
     "sheet",
     "button",
+    "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/use-responsive-surface",
     "Jbmanllr/shadcn-extended/responsive-engine"
   ],

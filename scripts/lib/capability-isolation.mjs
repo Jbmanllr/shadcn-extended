@@ -61,6 +61,10 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
   },
+  "react-utils": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "responsive-engine": {
     allowedTransitiveRegistryDeps: ["input-capability-context"],
     forbidAllNonReactPackages: true,
@@ -133,6 +137,15 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "keyboard-shortcut-store": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
+  },
+  "picker-roving-navigation": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
+  "time-grid": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "responsive-picker-frame": {
     allowedTransitiveRegistryDeps: [

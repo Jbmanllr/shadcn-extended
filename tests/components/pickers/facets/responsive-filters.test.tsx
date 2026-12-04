@@ -44,13 +44,13 @@ import {
 } from "@/components/ui/responsive-filters"
 import type { StagedDismissPolicy } from "@/components/ui/selection-commit"
 import type { ResponsiveOverlayInput } from "@/lib/responsive-engine"
-import { ResponsiveFiltersDemo } from "../../../registry/base/examples/pickers/responsive-filters-demo"
-import { runAxe } from "../../setup/axe"
+import { ResponsiveFiltersDemo } from "../../../../registry/base/examples/pickers/responsive-filters-demo"
+import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
   nextFrames,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 interface HubFilters extends Record<string, unknown> {
   readonly status: string[]

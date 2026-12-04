@@ -35,14 +35,14 @@ import {
   ResponsiveFacetedFilterTrigger,
 } from "@/components/ui/responsive-faceted-filter"
 import { useVirtualFacetList } from "@/hooks/use-virtual-facet-list"
-import { runAxe, runPortalAxe } from "../../setup/axe"
+import { runAxe, runPortalAxe } from "../../../setup/axe"
 import {
   dispatchTouchDrag,
   dispatchVerticalSwipeDismiss,
   emulateCoarseTouch,
   nextFrames,
   resetEmulation,
-} from "../../setup/browser-helpers"
+} from "../../../setup/browser-helpers"
 
 function buildFlatOptions(
   count: number,

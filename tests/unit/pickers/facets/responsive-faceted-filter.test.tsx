@@ -32,7 +32,7 @@ import {
   type ResponsiveFiltersContextValue,
   type ResponsiveFiltersSurface,
 } from "@/lib/responsive-filters-context"
-import { ResponsiveFacetedFilterDemo } from "../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
+import { ResponsiveFacetedFilterDemo } from "../../../../registry/base/examples/pickers/responsive-faceted-filter-demo"
 
 const STATUS_ITEMS = createFacetItems([
   { value: "backlog", label: "Backlog", count: 12 },
