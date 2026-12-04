@@ -12,6 +12,16 @@
       "target": "@lib/time-grid.ts"
     },
     {
+      "path": "registry/base/lib/pickers/time-grid-engine.ts",
+      "type": "registry:lib",
+      "target": "@lib/time-grid-engine.ts"
+    },
+    {
+      "path": "registry/base/lib/pickers/time-grid-range.ts",
+      "type": "registry:lib",
+      "target": "@lib/time-grid-range.ts"
+    },
+    {
       "path": "registry/base/lib/pickers/time-grid-format.ts",
       "type": "registry:lib",
       "target": "@lib/time-grid-format.ts"

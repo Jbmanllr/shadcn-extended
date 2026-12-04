@@ -151,9 +151,9 @@ function isColumnOptionNonexistent(
 
 interface TimeColumnOptionProps {
   readonly id: string
+  readonly slotPrefix: string
   readonly item: ColumnOptionItem
   readonly selected: boolean
-  readonly slotPrefix: string
   readonly store: ActiveOptionStore
   readonly onPick: (item: ColumnOptionItem) => void
   readonly onFocusOption: (id: string) => void
@@ -161,9 +161,9 @@ interface TimeColumnOptionProps {
 
 const TimeColumnOption = memo(function TimeColumnOption({
   id,
+  slotPrefix,
   item,
   selected,
-  slotPrefix,
   store,
   onPick,
   onFocusOption,
@@ -601,6 +601,9 @@ export function TimePickerColumnBase({
             }
           }
           if (key === "Enter" && !config.disabled && !config.readOnly) {
+            if (actions.onConfirm?.() === true) {
+              return
+            }
             if (display.mode === "staged") {
               actions.commit()
             } else if (container === "overlay") {
@@ -638,7 +641,7 @@ export function TimePickerColumnBase({
           ? config.labels.second
           : config.labels.period)
 
-  const slotPrefix = config.slotPrefix ?? "time-picker"
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
   return (
     <div
@@ -679,9 +682,9 @@ export function TimePickerColumnBase({
           <TimeColumnOption
             key={item.key}
             id={resolveOptionId(item.key)}
+            slotPrefix={slotPrefix}
             item={item}
             selected={selectedKey === item.key}
-            slotPrefix={slotPrefix}
             store={store}
             onPick={handleOptionClick}
             onFocusOption={handleOptionFocus}
@@ -728,7 +731,7 @@ export function TimePickerColumnsBase({
 
   const firstDefaultColumn = defaultColumns[0] ?? "hour"
 
-  const slotPrefix = config.slotPrefix ?? "time-picker"
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
   const shiftColumn = useCallback(
     (currentList: HTMLDivElement | null, delta: -1 | 1) => {
@@ -791,6 +794,7 @@ export function TimePickerColumnsBase({
         dir="ltr"
         data-slot={`${slotPrefix}-columns`}
         data-surface={config.surface}
+        data-bound={config.bound}
         data-base-ui-swipe-ignore="y"
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
@@ -929,7 +933,9 @@ export function TimePickerInputBase({
     lastFlushedInvalidRef.current = null
     setEditText(null)
     setLocalInvalid(false)
-    inputElRef.current?.setCustomValidity("")
+    inputElRef.current?.setCustomValidity(
+      latestRef.current.config.inputValidityMessage ?? "",
+    )
   }, [])
 
   const applyValidValue = useCallback((nextCanonical: TimeValue) => {
@@ -1027,13 +1033,36 @@ export function TimePickerInputBase({
     return actions.registerPendingInput(pendingController)
   }, [actions, pendingController])
 
+  useIsomorphicLayoutEffect(() => {
+    const inputEl = inputElRef.current
+    if (
+      inputEl === null ||
+      editTextRef.current !== null ||
+      localInvalidRef.current
+    ) {
+      return
+    }
+    inputEl.setCustomValidity(config.inputValidityMessage ?? "")
+  }, [config.inputValidityMessage])
+
   const registerExternalFocusRef = useCallback(
     (node: HTMLInputElement | null) => {
       inputElRef.current = node
-      if (!isExternal) {
+      const cleanups: (() => void)[] = []
+      if (actions.registerInputElement !== undefined) {
+        cleanups.push(actions.registerInputElement(node))
+      }
+      if (isExternal) {
+        cleanups.push(actions.registerFocusTarget("external-input", node))
+      }
+      if (cleanups.length === 0) {
         return
       }
-      return actions.registerFocusTarget("external-input", node)
+      return () => {
+        for (const cleanup of cleanups) {
+          cleanup()
+        }
+      }
     },
     [actions, isExternal],
   )
@@ -1066,6 +1095,9 @@ export function TimePickerInputBase({
       return
     }
     flushPendingInput()
+    if (isExternal) {
+      actions.onExternalBlur?.(event)
+    }
   }
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -1149,6 +1181,15 @@ export function TimePickerInputBase({
         flushSync(() => {
           flushResult = evaluateAndFlush()
         })
+        if (
+          actions.onExternalEnter?.({
+            valid: flushResult.valid,
+            nextCanonical: flushResult.nextCanonical,
+            event,
+          }) === true
+        ) {
+          return
+        }
         if (flushResult.valid) {
           actions.syncProxyDomValue(flushResult.nextCanonical ?? "")
         }
@@ -1156,11 +1197,16 @@ export function TimePickerInputBase({
       }
       event.preventDefault()
       const result = evaluateAndFlush()
-      if (result.valid && container === "overlay") {
-        if (display.mode === "staged") {
-          actions.commit()
-        } else {
-          actions.requestClose()
+      if (result.valid) {
+        if (actions.onConfirm?.() === true) {
+          return
+        }
+        if (container === "overlay") {
+          if (display.mode === "staged") {
+            actions.commit()
+          } else {
+            actions.requestClose()
+          }
         }
       }
       return
@@ -1186,12 +1232,14 @@ export function TimePickerInputBase({
     (ariaLabelledByProp === undefined ? config.labels.input : undefined)
 
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
-  const slotPrefix = config.slotPrefix ?? "time-picker"
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
 
   return (
     <InputGroup
       data-slot={`${slotPrefix}-input`}
       data-container={container}
+      data-bound={config.bound}
+      data-incomplete={config.incomplete ? "" : undefined}
       data-base-ui-swipe-ignore=""
       data-invalid={isInvalid ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
@@ -1212,6 +1260,8 @@ export function TimePickerInputBase({
         disabled={isDisabled}
         readOnly={isReadOnly}
         required={isRequired}
+        data-bound={config.bound}
+        data-incomplete={config.incomplete ? "" : undefined}
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         aria-invalid={isInvalid ? "true" : undefined}
@@ -1229,7 +1279,9 @@ export function TimePickerInputBase({
             trigger
           ) : (
             <TriggerComponent
+              id={config.inputTriggerId}
               data-slot={`${slotPrefix}-input-trigger`}
+              data-bound={config.bound}
               aria-haspopup="dialog"
               aria-label={config.labels.openPicker}
               disabled={isDisabled || isReadOnly}

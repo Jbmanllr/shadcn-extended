@@ -16,6 +16,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveDateRangePicker",
   "TimePicker",
   "ResponsiveTimePicker",
+  "TimeRangePicker",
   "DateTimePicker",
   "ResponsiveDateTimePicker",
   "ResponsiveSelect",
@@ -43,7 +44,7 @@ afterEach(() => {
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 25 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 26 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

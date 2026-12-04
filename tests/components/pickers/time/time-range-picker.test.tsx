@@ -1,0 +1,802 @@
+import { useState, type FormEvent } from "react"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render } from "vitest-browser-react"
+import { page, userEvent } from "vitest/browser"
+
+import { Button } from "@/components/ui/button"
+import {
+  TimeRangePicker,
+  TimeRangePickerApply,
+  TimeRangePickerCancel,
+  TimeRangePickerColumns,
+  TimeRangePickerContent,
+  TimeRangePickerDuration,
+  TimeRangePickerDurationPreset,
+  TimeRangePickerFooter,
+  TimeRangePickerInput,
+  TimeRangePickerList,
+  TimeRangePickerNow,
+  TimeRangePickerPanel,
+  TimeRangePickerPreset,
+  TimeRangePickerPresets,
+  TimeRangePickerReset,
+  TimeRangePickerSlot,
+  TimeRangePickerSlots,
+  TimeRangePickerTab,
+  TimeRangePickerTabPanel,
+  TimeRangePickerTabs,
+  TimeRangePickerTabsList,
+  TimeRangePickerTrigger,
+  TimeRangePickerValue,
+  useTimeRangePicker,
+  type TimeRangeSlotDescriptor,
+} from "@/components/ui/time-range-picker"
+import type { TimeRangeValue } from "@/lib/time-grid"
+import { TimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/time-range-picker-demo"
+import { runAxe } from "../../../setup/axe"
+import {
+  emulateFineDesktop,
+  expectFocusRingUnclipped,
+  expectVisuallyChecked,
+  nextFrames,
+  resetEmulation,
+} from "../../../setup/browser-helpers"
+
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await resetEmulation()
+  await emulateFineDesktop(1280, 800)
+})
+
+describe("TimeRangePicker browser behavior", () => {
+  it("enforces controlled partial input, duration bounds, Overnight Window +1d, reachability, out-of-grid Apply, and staged warning", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const onPartialChange = vi.fn()
+    const onOutOfGridChange = vi.fn()
+
+    function ControlledPartialHarness() {
+      const [val, setVal] = useState<TimeRangeValue>({
+        from: "09:00",
+        to: null,
+      })
+      return (
+        <main>
+          <form>
+            <TimeRangePicker
+              value={val}
+              resetValue={{ from: "09:00", to: "10:00" }}
+              onValueChange={(next) => {
+                onPartialChange(next)
+                setVal(next)
+              }}
+              startName="partialStart"
+              endName="partialEnd"
+            >
+              <TimeRangePickerTrigger>
+                <TimeRangePickerValue placeholder="End time" />
+              </TimeRangePickerTrigger>
+              <TimeRangePickerPanel>
+                <TimeRangePickerFooter visibility="always">
+                  <TimeRangePickerReset />
+                </TimeRangePickerFooter>
+              </TimeRangePickerPanel>
+            </TimeRangePicker>
+          </form>
+
+          {/* Overnight Window: min="22:00" max="02:00" with maxDurationSeconds */}
+          <TimeRangePicker
+            defaultValue={{ from: "22:00", to: "02:00" }}
+            min="22:00"
+            max="02:00"
+            minuteStep={60}
+            defaultActiveBound="from"
+          >
+            <TimeRangePickerTrigger aria-label="Overnight range">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerPanel>
+              <TimeRangePickerSlots
+                bound="from"
+                aria-label="Overnight from slots"
+              />
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+
+          {/* minDurationSeconds=0 permits equal endpoints */}
+          <TimeRangePicker
+            defaultValue={{ from: "10:00", to: "10:00" }}
+            min="09:00"
+            max="11:00"
+            minuteStep={60}
+            minDurationSeconds={0}
+          >
+            <TimeRangePickerTrigger aria-label="Zero min duration">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+          </TimeRangePicker>
+
+          {/* Out-of-grid committed value never blocks Apply in staged mode */}
+          <TimeRangePicker
+            defaultValue={{ from: "09:07", to: "10:07" }}
+            min="09:00"
+            max="12:00"
+            minuteStep={30}
+            commitMode="staged"
+            onValueChange={onOutOfGridChange}
+          >
+            <TimeRangePickerPanel>
+              <TimeRangePickerSlots bound="to" aria-label="Out of grid to" />
+              <TimeRangePickerFooter visibility="always">
+                <TimeRangePickerApply>Apply Out Of Grid</TimeRangePickerApply>
+              </TimeRangePickerFooter>
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+
+          {/* Staged without Apply warns once */}
+          <TimeRangePicker commitMode="staged">
+            <TimeRangePickerPanel>
+              <TimeRangePickerSlots aria-label="Staged missing apply" />
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </main>
+      )
+    }
+
+    await render(<ControlledPartialHarness />)
+
+    // Controlled partial input renders bound + separator + placeholder and submits ""
+    const partialValue = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-value"]',
+    )!
+    expect(partialValue.textContent).toContain("09:00")
+    expect(partialValue.textContent).toContain("–")
+    expect(partialValue.textContent).toContain("End time")
+    expect(partialValue.hasAttribute("data-incomplete")).toBe(true)
+
+    const startProxy = document.querySelector<HTMLInputElement>(
+      'input[name="partialStart"]',
+    )!
+    const endProxy = document.querySelector<HTMLInputElement>(
+      'input[name="partialEnd"]',
+    )!
+    expect(startProxy.value).toBe("")
+    expect(endProxy.value).toBe("")
+
+    // canReset derives via isDraftValid(resolvedResetValue) -> enabled, resets cleanly
+    const resetBtn = page.getByRole("button", { name: "Reset" })
+    await expect.element(resetBtn).toBeEnabled()
+    await resetBtn.click()
+    expect(onPartialChange).toHaveBeenCalledWith({ from: "09:00", to: "10:00" })
+    expect(startProxy.value).toBe("09:00")
+    expect(endProxy.value).toBe("10:00")
+
+    // Overnight Window renders +1d badge and disables unreachable "02:00" start slot
+    const overnightTrigger = page.getByRole("button", {
+      name: /Overnight range/i,
+    })
+    expect(overnightTrigger.element().textContent).toContain("+1d")
+    expect(overnightTrigger.element().textContent).toContain("4 h")
+    const overnightGroup = page.getByRole("group", {
+      name: "Overnight from slots",
+    })
+    await expect
+      .element(overnightGroup.getByRole("button", { name: /02:00/i }))
+      .toBeDisabled()
+    await expect
+      .element(overnightGroup.getByRole("button", { name: /01:00/i }))
+      .toBeEnabled()
+
+    // minDurationSeconds=0 shows valid 0 min duration
+    expect(
+      page.getByRole("button", { name: /Zero min duration/i }).element()
+        .textContent,
+    ).toContain("0 min")
+
+    // Out-of-grid committed value does not block Apply
+    const applyBtn = page.getByRole("button", { name: "Apply Out Of Grid" })
+    await expect.element(applyBtn).toBeEnabled()
+    await applyBtn.click()
+    expect(onOutOfGridChange).not.toHaveBeenCalled() // unchanged draft commits cleanly
+
+    // Staged without Apply emits dev warning
+    expect(
+      warnSpy.mock.calls.some(([msg]) =>
+        String(msg).includes('commitMode="staged" without a mounted Apply'),
+      ),
+    ).toBe(true)
+  })
+
+  it("enforces Sticky Duration preserve (shift, clamp, target retention, manual reseed, single aria-live) vs free mode", async () => {
+    const onFreeChange = vi.fn()
+    const onPreserveChange = vi.fn()
+
+    await render(
+      <main>
+        {/* Free mode: external preserves to, overlay clears to */}
+        <section aria-label="Free mode test">
+          <TimeRangePicker
+            defaultValue={{ from: "09:00", to: "10:00" }}
+            min="08:00"
+            max="17:00"
+            minuteStep={30}
+            durationPolicy="free"
+            onValueChange={onFreeChange}
+          >
+            <TimeRangePickerInput
+              bound="from"
+              aria-label="Free external from"
+            />
+            <TimeRangePickerInput bound="to" aria-label="Free external to" />
+            <TimeRangePickerTrigger>Open Free Overlay</TimeRangePickerTrigger>
+            <TimeRangePickerContent>
+              <TimeRangePickerSlots
+                bound="from"
+                aria-label="Free overlay from slots"
+              />
+            </TimeRangePickerContent>
+          </TimeRangePicker>
+        </section>
+
+        {/* Preserve mode: shift, clamp to 17:00 without midnight cross, retain 2h target, manual reseed */}
+        <section aria-label="Preserve mode test">
+          <TimeRangePicker
+            defaultValue={{ from: "09:00", to: "11:00" }}
+            min="08:00"
+            max="17:00"
+            minuteStep={30}
+            minDurationSeconds={1800}
+            durationPolicy="preserve"
+            onValueChange={onPreserveChange}
+          >
+            <TimeRangePickerTrigger aria-label="Preserve summary">
+              <TimeRangePickerValue />
+              <TimeRangePickerDuration />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerPanel>
+              <TimeRangePickerSlots
+                bound="from"
+                aria-label="Preserve from slots"
+              />
+              <TimeRangePickerSlots bound="to" aria-label="Preserve to slots" />
+              <TimeRangePickerFooter visibility="always">
+                <TimeRangePickerReset>Reset Preserve</TimeRangePickerReset>
+              </TimeRangePickerFooter>
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </section>
+      </main>,
+    )
+
+    // Free external: typing from=12:00 keeps external to="10:00" visible and does NOT emit invalid range
+    const freeFrom = page.getByRole("textbox", { name: "Free external from" })
+    const freeTo = page.getByRole("textbox", { name: "Free external to" })
+    await freeFrom.click()
+    await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}12:00")
+    await userEvent.tab()
+    expect(onFreeChange).not.toHaveBeenCalled()
+    await expect.element(freeTo).toHaveValue("10:00")
+
+    // Preserve mode: move from 09:00->10:00 (2h preserved -> 12:00) + single aria-live
+    const preserveSummary = page.getByRole("button", {
+      name: /Preserve summary/i,
+    })
+    const preserveFrom = page.getByRole("group", {
+      name: "Preserve from slots",
+    })
+    const preserveTo = page.getByRole("group", { name: "Preserve to slots" })
+
+    await preserveFrom.getByRole("button", { name: "10:00" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("10:00 – 12:00")
+    expect(onPreserveChange).toHaveBeenLastCalledWith({
+      from: "10:00",
+      to: "12:00",
+    })
+
+    const liveRegion = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-live-region"]',
+    )!
+    expect(liveRegion.getAttribute("aria-live")).toBe("polite")
+    expect(liveRegion.textContent).toContain("10:00")
+    expect(liveRegion.textContent).toContain("12:00")
+
+    // Move from to 16:00 -> clamps to 17:00 (1h) without crossing midnight
+    await preserveFrom.getByRole("button", { name: "16:00" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("16:00 – 17:00")
+    expect(preserveSummary.element().textContent).not.toContain("+1d")
+
+    // Move from back to 11:00 -> restores original 2h target -> 13:00!
+    await preserveFrom.getByRole("button", { name: "11:00" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("11:00 – 13:00")
+
+    // Manual edit of `to` to 11:30 reseeds sticky duration to 30m
+    await preserveTo.getByRole("button", { name: "11:30" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("11:00 – 11:30")
+    await preserveFrom.getByRole("button", { name: "14:00" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("14:00 – 14:30")
+
+    // Reset clears sticky duration back to default 2h (09:00-11:00)
+    await page.getByRole("button", { name: "Reset Preserve" }).click()
+    await expect
+      .poll(() => preserveSummary.element().textContent)
+      .toContain("09:00 – 11:00")
+  })
+
+  it("supports multi-trigger finalFocus, 2 keepMounted TabPanels, 1 dynamic TabPanel, and focus-before-hidden auto-advance", async () => {
+    const openDetails: Array<string | undefined> = []
+
+    await render(
+      <main>
+        {/* Multi-trigger + 2 keepMounted TabPanels with List auto-advance */}
+        <TimeRangePicker
+          defaultValue={null}
+          min="09:00"
+          max="11:00"
+          minuteStep={30}
+          closeOnSelect={false}
+          onOpenChange={(nextOpen, details) => {
+            if (nextOpen) {
+              openDetails.push(details?.trigger?.id)
+            }
+          }}
+        >
+          <TimeRangePickerTrigger id="trig-from" bound="from">
+            Start:{" "}
+            <TimeRangePickerValue bound="from" placeholder="Pick start" />
+          </TimeRangePickerTrigger>
+          <TimeRangePickerTrigger id="trig-to" bound="to">
+            End: <TimeRangePickerValue bound="to" placeholder="Pick end" />
+          </TimeRangePickerTrigger>
+          <TimeRangePickerContent>
+            <TimeRangePickerTabs>
+              <TimeRangePickerTabsList>
+                <TimeRangePickerTab bound="from" />
+                <TimeRangePickerTab bound="to" />
+              </TimeRangePickerTabsList>
+              <TimeRangePickerTabPanel bound="from">
+                <TimeRangePickerList aria-label="KeepMounted from list" />
+              </TimeRangePickerTabPanel>
+              <TimeRangePickerTabPanel bound="to">
+                <TimeRangePickerList aria-label="KeepMounted to list" />
+              </TimeRangePickerTabPanel>
+            </TimeRangePickerTabs>
+          </TimeRangePickerContent>
+        </TimeRangePicker>
+
+        {/* Single dynamic TabPanel (<Fragment key={activeBound}>) with Columns Enter auto-advance */}
+        <TimeRangePicker
+          defaultValue={null}
+          min="09:00"
+          max="11:00"
+          minuteStep={30}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerTabs>
+              <TimeRangePickerTabsList />
+              <TimeRangePickerTabPanel>
+                <TimeRangePickerColumns />
+              </TimeRangePickerTabPanel>
+            </TimeRangePickerTabs>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    // Open from "trig-to": details.trigger?.id === "trig-to" and active tab is "to"
+    const trigTo = document.getElementById("trig-to")!
+    await page.getByRole("button", { name: /End:/i }).click()
+    await nextFrames(2)
+    expect(openDetails[0]).toBe("trig-to")
+    const popoverContent = document.querySelector<HTMLElement>(
+      '[data-time-range-picker-part="content"]',
+    )!
+    expect(
+      popoverContent
+        .querySelector('[data-slot="time-range-picker-tab"][data-bound="to"]')
+        ?.getAttribute("aria-selected"),
+    ).toBe("true")
+
+    // Escape closes and returns finalFocus strictly to trig-to
+    await userEvent.keyboard("{Escape}")
+    await expect
+      .poll(() =>
+        document.querySelector('[data-time-range-picker-part="content"]'),
+      )
+      .toBeNull()
+    await expect.poll(() => document.activeElement).toBe(trigTo)
+
+    // Open from "trig-from": pick 09:00 in List -> auto-advances focus into "to" panel while "from" becomes hidden + inert
+    await page.getByRole("button", { name: /Start:/i }).click()
+    await nextFrames(2)
+    expect(openDetails[1]).toBe("trig-from")
+
+    const fromList = page.getByRole("listbox", {
+      name: "KeepMounted from list",
+    })
+    await fromList.getByRole("option", { name: "09:00" }).click()
+    await nextFrames(2)
+
+    const openPopoverContent = document.querySelector<HTMLElement>(
+      '[data-time-range-picker-part="content"]',
+    )!
+    const fromPanel = openPopoverContent.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"][data-bound="from"]',
+    )!
+    const toPanel = openPopoverContent.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
+    )!
+    expect(fromPanel.hidden).toBe(true)
+    expect(fromPanel.inert).toBe(true)
+    expect(toPanel.hidden).toBe(false)
+    expect(toPanel.contains(document.activeElement)).toBe(true)
+
+    // Verify List duration hint on "to" option: 09:30 (30 min) and expectVisuallyChecked after pick
+    const toList = page.getByRole("listbox", { name: "KeepMounted to list" })
+    const opt930 = toList.getByRole("option", { name: /09:30.*30 min/i })
+    await expect.element(opt930).toBeVisible()
+    await opt930.click()
+    await nextFrames(2)
+    expectVisuallyChecked(opt930.element() as HTMLElement, true)
+
+    // Focus ring unclipped check on focused option inside scrollable List
+    const opt930El = opt930.element() as HTMLElement
+    opt930El.focus()
+    expectFocusRingUnclipped(opt930El)
+
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+
+    // Dynamic single TabPanel (<Fragment key={activeBound}>): Columns Enter advances from -> to
+    const inlinePanel = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-panel"]',
+    )!
+    const hourOption = inlinePanel.querySelector<HTMLElement>(
+      '[role="option"][tabindex="0"]',
+    )!
+    hourOption.focus()
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(2)
+    const dynamicTabPanel = inlinePanel.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"]',
+    )!
+    expect(dynamicTabPanel.getAttribute("data-bound")).toBe("to")
+  })
+
+  it("supports standalone 2-click Slots (reposition, clear, overnight, sr-only labels, derived disabling never hides)", async () => {
+    const onDayChange = vi.fn()
+    const onNightChange = vi.fn()
+    const seenDescriptors: TimeRangeSlotDescriptor[] = []
+
+    await render(
+      <main>
+        {/* Daytime 2-click Slots with disabledBehavior="hide" and one base-disabled slot */}
+        <TimeRangePicker
+          defaultValue={null}
+          min="09:00"
+          max="11:00"
+          minuteStep={30}
+          minDurationSeconds={1800}
+          isTimeDisabled={(p) => p.hour === 10 && p.minute === 30}
+          onValueChange={onDayChange}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerSlots
+              aria-label="Day 2-click slots"
+              disabledBehavior="hide"
+              className="grid-cols-3"
+            >
+              {(slot) => {
+                seenDescriptors.push(slot)
+                return <TimeRangePickerSlot value={slot.value} />
+              }}
+            </TimeRangePickerSlots>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+
+        {/* Overnight 2-click Slots with maxDurationSeconds=4h */}
+        <TimeRangePicker
+          defaultValue={null}
+          minuteStep={60}
+          allowOvernight
+          maxDurationSeconds={14_400}
+          onValueChange={onNightChange}
+        >
+          <TimeRangePickerPanel>
+            <TimeRangePickerSlots
+              aria-label="Overnight 2-click slots"
+              className="grid-cols-6"
+            />
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    const dayGroup = page.getByRole("group", { name: "Day 2-click slots" })
+    // Base-disabled 10:30 is hidden by disabledBehavior="hide"
+    await expect
+      .element(dayGroup.getByRole("button", { name: /10:30/i }))
+      .not.toBeInTheDocument()
+
+    // Click 1: 10:00 sets from -> 11:00 stays visible (derived disabling never hides 09:00/09:30)
+    await dayGroup.getByRole("button", { name: /10:00/i }).click()
+    expect(onDayChange).not.toHaveBeenCalled()
+    await expect
+      .element(dayGroup.getByRole("button", { name: /09:00/i }))
+      .toBeVisible()
+
+    // Click 2 < from (09:00) repositions from to 09:00
+    await dayGroup.getByRole("button", { name: /09:00/i }).click()
+    expect(onDayChange).not.toHaveBeenCalled()
+
+    // Click 3 === from (09:00) clears to null
+    await dayGroup.getByRole("button", { name: /09:00/i }).click()
+
+    // Now select 09:00 -> 10:00 to complete range
+    await dayGroup.getByRole("button", { name: /09:00/i }).click()
+    await dayGroup.getByRole("button", { name: /10:00/i }).click()
+    expect(onDayChange).toHaveBeenLastCalledWith({ from: "09:00", to: "10:00" })
+
+    const s900 = dayGroup.getByRole("button", { name: /09:00/i }).element()
+    const s930 = dayGroup.getByRole("button", { name: /09:30/i }).element()
+    const s1000 = dayGroup.getByRole("button", { name: /10:00/i }).element()
+    expect(s900.getAttribute("aria-pressed")).toBe("true")
+    expect(s900.hasAttribute("data-range-start")).toBe(true)
+    expect(s900.textContent).toContain("Range start")
+    expect(s930.getAttribute("aria-pressed")).toBe("true")
+    expect(s930.hasAttribute("data-range-middle")).toBe(true)
+    expect(s930.textContent).toContain("In selected range")
+    expect(s1000.getAttribute("aria-pressed")).toBe("true")
+    expect(s1000.hasAttribute("data-range-end")).toBe(true)
+    expect(s1000.textContent).toContain("Range end")
+
+    expect(
+      seenDescriptors.some(
+        (d) => d.value === "10:00" && d.durationLabel === "1 h",
+      ),
+    ).toBe(true)
+
+    // Overnight 2-click: 22:00 -> 01:00 completes (3h <= 4h); 22:00 -> 10:00 repositions
+    const nightGroup = page.getByRole("group", {
+      name: "Overnight 2-click slots",
+    })
+    await nightGroup.getByRole("button", { name: /^22:00/i }).click()
+    await nightGroup.getByRole("button", { name: /^01:00/i }).click()
+    expect(onNightChange).toHaveBeenLastCalledWith({
+      from: "22:00",
+      to: "01:00",
+    })
+
+    await nightGroup.getByRole("button", { name: /^22:00/i }).click()
+    await nightGroup.getByRole("button", { name: /^10:00/i }).click()
+    // Repositioned from to 10:00 (did not emit invalid 12h range)
+    expect(onNightChange).toHaveBeenCalledTimes(1)
+  })
+
+  it("supports Preset (pure vs click-only resolveOnSelect), DurationPreset, and Now ({ close: false })", async () => {
+    const resolveSpy = vi.fn(() => ({ from: "11:00", to: "12:00" }))
+    const onValueChange = vi.fn()
+
+    await render(
+      <main>
+        <TimeRangePicker
+          defaultValue={{ from: "09:00", to: "10:00" }}
+          min="08:00"
+          max="14:00"
+          minuteStep={30}
+          getNow={() => ({ hour: 13, minute: 0, second: 0 })}
+          onValueChange={onValueChange}
+        >
+          <TimeRangePickerTrigger>Open Presets Popover</TimeRangePickerTrigger>
+          <TimeRangePickerContent>
+            <TimeRangePickerPresets aria-label="Preset test rail">
+              <TimeRangePickerPreset value={{ from: "09:00", to: "10:00" }}>
+                Morning
+              </TimeRangePickerPreset>
+              <TimeRangePickerPreset value={{ from: "07:00", to: "08:00" }}>
+                OutOfWindow
+              </TimeRangePickerPreset>
+              <TimeRangePickerPreset resolveOnSelect={resolveSpy}>
+                Dynamic Slot
+              </TimeRangePickerPreset>
+              <TimeRangePickerDurationPreset durationSeconds={3600}>
+                1h Dur
+              </TimeRangePickerDurationPreset>
+              <TimeRangePickerDurationPreset durationSeconds={28_800}>
+                8h TooLong
+              </TimeRangePickerDurationPreset>
+            </TimeRangePickerPresets>
+            <TimeRangePickerFooter visibility="always">
+              <TimeRangePickerNow bound="to">Now End</TimeRangePickerNow>
+              <TimeRangePickerCancel />
+            </TimeRangePickerFooter>
+          </TimeRangePickerContent>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "Open Presets Popover" }).click()
+    await nextFrames(2)
+
+    expect(resolveSpy).not.toHaveBeenCalled()
+    await expect
+      .element(page.getByRole("button", { name: "Morning" }))
+      .toHaveAttribute("aria-current", "true")
+    await expect
+      .element(page.getByRole("button", { name: "OutOfWindow" }))
+      .toBeDisabled()
+    await expect
+      .element(page.getByRole("button", { name: "Dynamic Slot" }))
+      .not.toHaveAttribute("aria-current", "true")
+    await expect
+      .element(page.getByRole("button", { name: "1h Dur" }))
+      .toHaveAttribute("aria-current", "true")
+    await expect
+      .element(page.getByRole("button", { name: "8h TooLong" }))
+      .toBeDisabled()
+
+    // Now targets bound="to" with { close: false } -> popover stays open
+    await page.getByRole("button", { name: "Now End" }).click()
+    await nextFrames(2)
+    expect(onValueChange).toHaveBeenLastCalledWith({
+      from: "09:00",
+      to: "13:00",
+    })
+    await expect
+      .element(page.getByRole("button", { name: "Dynamic Slot" }))
+      .toBeVisible()
+
+    // Click resolveOnSelect -> invokes callback and closes (closeOnSelect=true default)
+    await page.getByRole("button", { name: "Dynamic Slot" }).click()
+    await nextFrames(2)
+    expect(resolveSpy).toHaveBeenCalledTimes(1)
+    expect(onValueChange).toHaveBeenLastCalledWith({
+      from: "11:00",
+      to: "12:00",
+    })
+    await expect
+      .element(page.getByRole("button", { name: "Dynamic Slot" }))
+      .not.toBeInTheDocument()
+  })
+
+  it("supports external Partial Selection, dual form Enter/submit/reset, single-name warning, demo smoke, and zero axe violations", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const submitted: Array<{ start: string; end: string }> = []
+    let latestIsPartial = false
+
+    function PartialProbe() {
+      const { state } = useTimeRangePicker()
+      latestIsPartial = state.isPartial
+      return null
+    }
+
+    function FormHarness() {
+      const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault()
+        const fd = new FormData(event.currentTarget)
+        submitted.push({
+          start: String(fd.get("shiftStart") ?? ""),
+          end: String(fd.get("shiftEnd") ?? ""),
+        })
+      }
+      return (
+        <main>
+          <form onSubmit={handleSubmit}>
+            <TimeRangePicker
+              startName="shiftStart"
+              endName="shiftEnd"
+              defaultValue={null}
+              min="08:00"
+              max="18:00"
+              minuteStep={30}
+            >
+              <PartialProbe />
+              <TimeRangePickerInput
+                bound="from"
+                aria-label="Form start input"
+              />
+              <TimeRangePickerInput bound="to" aria-label="Form end input" />
+              <TimeRangePickerTrigger>Open Form Popover</TimeRangePickerTrigger>
+              <TimeRangePickerContent>
+                <TimeRangePickerTabs>
+                  <TimeRangePickerTabsList />
+                  <TimeRangePickerTabPanel bound="from">
+                    <TimeRangePickerSlots aria-label="Form popover from" />
+                  </TimeRangePickerTabPanel>
+                  <TimeRangePickerTabPanel bound="to">
+                    <TimeRangePickerSlots aria-label="Form popover to" />
+                  </TimeRangePickerTabPanel>
+                </TimeRangePickerTabs>
+              </TimeRangePickerContent>
+            </TimeRangePicker>
+            <Button type="submit">Submit Dual Form</Button>
+            <Button type="reset">Reset Dual Form</Button>
+          </form>
+
+          {/* Only startName without endName triggers warnDevOnce */}
+          <TimeRangePicker startName="onlyStart">
+            <TimeRangePickerTrigger>Single Name Warning</TimeRangePickerTrigger>
+          </TimeRangePicker>
+
+          {/* Smoke render full TimeRangePickerDemo for axe verification */}
+          <section aria-label="TimeRangePicker demo harness">
+            <h3>TimeRangePicker</h3>
+            <TimeRangePickerDemo />
+          </section>
+        </main>
+      )
+    }
+
+    await render(<FormHarness />)
+
+    expect(
+      warnSpy.mock.calls.some(([msg]) =>
+        String(msg).includes("only one of startName/endName"),
+      ),
+    ).toBe(true)
+
+    const startInput = page.getByRole("textbox", { name: "Form start input" })
+    const endInput = page.getByRole("textbox", { name: "Form end input" })
+
+    // Type valid from="09:00" and press Enter -> enters Partial Selection & focuses empty `to` input
+    await startInput.click()
+    await userEvent.keyboard("09:00{Enter}")
+    await nextFrames(2)
+    expect(latestIsPartial).toBe(true)
+    expect(document.activeElement).toBe(endInput.element())
+    expect(startInput.element().hasAttribute("data-incomplete")).toBe(true)
+
+    // Partial selection survives open/close without completion and seeds draft on open
+    await page.getByRole("button", { name: "Open Form Popover" }).click()
+    await nextFrames(2)
+    // Unbound trigger opens "to" tab when { from, to: null }
+    await expect
+      .element(page.getByRole("tab", { name: /^End/i }).first())
+      .toHaveAttribute("aria-selected", "true")
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(latestIsPartial).toBe(true)
+
+    // Blur to unrelated element sets aria-invalid + setCustomValidity on missing `to` input
+    await endInput.click()
+    await userEvent.tab()
+    await nextFrames(2)
+    expect(endInput.element().getAttribute("aria-invalid")).toBe("true")
+    expect(
+      (endInput.element() as HTMLInputElement).validationMessage,
+    ).toContain("Select both start and end times")
+
+    // Type valid to="10:30" and press Enter -> flushSync + DOM sync submits both proxies atomically!
+    await endInput.click()
+    await userEvent.keyboard("10:30{Enter}")
+    await nextFrames(2)
+    expect(latestIsPartial).toBe(false)
+    expect(submitted).toContainEqual({ start: "09:00", end: "10:30" })
+
+    // Native form reset clears both inputs, proxies, and partial state
+    await page.getByRole("button", { name: "Reset Dual Form" }).click()
+    await nextFrames(2)
+    await expect.element(startInput).toHaveValue("")
+    await expect.element(endInput).toHaveValue("")
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="shiftStart"]')!
+        .value,
+    ).toBe("")
+    expect(
+      document.querySelector<HTMLInputElement>('input[name="shiftEnd"]')!.value,
+    ).toBe("")
+
+    const axeResult = await runAxe(document.body)
+    expect(axeResult.violations).toEqual([])
+  })
+})

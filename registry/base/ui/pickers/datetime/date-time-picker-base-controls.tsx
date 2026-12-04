@@ -1289,7 +1289,7 @@ export function DateTimePickerBaseInner<
       componentName,
       hasLiveRegion: shell.meta.hasLiveRegion,
       isTimeNonexistent,
-      slotPrefix: "date-time-picker-time",
+      dataSlotPrefix: "date-time-picker-time",
     }),
     [
       ariaInvalid,

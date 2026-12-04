@@ -26,6 +26,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "picker-tabs",
   "calendar-adapter",
   "time-picker-base",
+  "time-range-picker-base",
   "date-picker-base",
   "date-time-picker-base",
 ])
