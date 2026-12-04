@@ -1,0 +1,25 @@
+{
+  "name": "time-picker-demo",
+  "type": "registry:component",
+  "title": "Time Picker Demo",
+  "description": "Runnable TimePicker demo showcasing Columns Popover, tolerant external Input with native HTML form submit/reset, and embedded inline TimePickerPanel with Presets and Now.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/time-grid",
+    "Jbmanllr/shadcn-extended/time-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/pickers/time/time-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/time-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `TimePicker` with Columns Popover, external Input native form integration, and inline `TimePickerPanel`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

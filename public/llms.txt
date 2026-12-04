@@ -32,6 +32,7 @@
 - [ResponsiveCommand](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-command.md): Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` per ADR-0007 (zero `cmdk`, zero `@radix-ui/*`), with deduplicated global shortcuts and in-place nested sub-pages (`responsive-command`).
 - [ResponsiveDatePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-picker.md): Single-date picker (`Date | undefined`) composing `ResponsivePopover` and unmodified host `Calendar` (`react-day-picker` v10) with adaptive presets and cached `Intl.DateTimeFormat` (`responsive-date-picker`).
 - [ResponsiveDateRangePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-date-range-picker.md): Date-range picker (`DateRange | undefined`) with `2 ↔ 1` month adaptation, transient half-range protection, SaaS presets, and mobile **Staged Draft** commits (`responsive-date-range-picker`).
+- [TimePicker](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/time-picker.md): Standalone non-responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) with host `Popover` and inline `TimePickerPanel`, `Columns` and contextual `Input` **Time Views**, `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission/reset, and `useTimePicker()` (`time-picker`).
 - [ResponsiveSelect](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-select.md): Dual-engine select (ADR-0008) for long lists (`>= 6` items) or rich rows without search, with stateless `ResponsiveSelectValue` (`O(1)` / `O(N)` / `O(K)` lookup) and HTML `<form>` parity; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox` (`responsive-select`).
 - [ResponsiveContextMenu](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/responsive-context-menu.md): 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and Tier 1 `responsive-action-sheet` reuse (`responsive-context-menu`).
 - [FacetedFilter & FacetedFilterInline](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/faceted-filter.md): Standalone non-responsive Popover and embedded inline faceted filter on `@base-ui/react/combobox` with `O(1)` trigger badges, split-button clear, grouped collections, `SelectAll`, selection bounds, **Clear**/**Reset**, searchless typeahead, controlled async, virtualization, and pagination (`faceted-filter`).
@@ -65,7 +66,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayProvider`, `useResponsiveOverlay`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (32 Items)
+## Tier 2 Registry Catalog (35 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -74,6 +75,7 @@
 - `responsive-command`: Embedded `ResponsiveCommand` core and 3-way `⌘K` `ResponsiveCommandDialog` built directly on `@base-ui/react/autocomplete` (ADR-0007, zero `cmdk`, zero `@radix-ui/*`, zero `selection-commit`).
 - `responsive-date-picker`: Single-date picker (`"popover" | "drawer" | "sheet"`) wrapping unmodified host `Calendar` (`react-day-picker` v10) with adaptive presets and cached `Intl.DateTimeFormat`.
 - `responsive-date-range-picker`: Date-range picker (`"popover" | "drawer" | "sheet"`) with `2 ↔ 1` month adaptation, transient half-range guard, SaaS presets, and mobile **Staged Draft** commits.
+- `time-picker`: Standalone non-responsive **Wall Time** picker (`"HH:mm" | "HH:mm:ss" | null`) with host `Popover`, inline `TimePickerPanel`, `Columns`, contextual `Input`, `Presets`, `Now`, **Selection Commit**, native HTML `<form>` submission/reset, and `useTimePicker()` (zero responsive, `Tabs`, or date-library deps).
 - `responsive-select`: Dual-engine select (`"select" | "drawer" | "sheet"`, ADR-0008) for long lists (`>= 6` items) or rich rows without search; excludes short 2–4 plain-text selects and routes searchable or `> 30–50`-item lists to `ResponsiveCombobox`.
 - `responsive-context-menu`: 2-stage **Breakpoint** × **Input Capability** (`coarseSurface`) context menu with zero long-press default, universal right-click, CSS-first `MobileTrigger` (`⋮`), and `responsive-action-sheet` reuse (zero `dropdown-menu`).
 - `responsive-faceted-filter`: Thin responsive faceted filter adapter over `FacetedFilterCore` (`"popover" | "drawer" | "sheet"`) with `O(1)` `createFacetItems()`, full `FacetedFilter*` interoperability, bounds, async/virtualization/pagination support, and strict capability isolation (excludes `responsive-filters`, `responsive-action-sheet`, `responsive-command`, `use-async-facet-items`, `use-virtual-facet-list`).
@@ -91,6 +93,7 @@
 - `responsive-command-demo`: Embedded `ResponsiveCommand` and 3-way `⌘K` `ResponsiveCommandDialog` demo with nested sub-pages.
 - `responsive-date-picker-demo`: 3-way `ResponsiveDatePicker` demo with composable presets and `captionLayout="dropdown"`.
 - `responsive-date-range-picker-demo`: 3-way `ResponsiveDateRangePicker` demo with SaaS range presets and `2 ↔ 1` month adaptation.
+- `time-picker-demo`: Runnable `TimePicker` demo showcasing `Columns` `Popover`, tolerant external `Input` with native `<form>` submit/reset, and embedded inline `TimePickerPanel` with `Presets` and `Now`.
 - `responsive-select-demo`: Long-list rich-row single & `multiple` `ResponsiveSelect` demo with HTML `<form>` submission and reset.
 - `responsive-context-menu-demo`: 2-stage `ResponsiveContextMenu` SaaS row card demo with selectable text, right-click, `MobileTrigger`, checkboxes, radios, and submenus.
 - `responsive-faceted-filter-demo`: Standalone searchable multi-select and searchless single-select `ResponsiveFacetedFilter` demo.
@@ -109,6 +112,7 @@
 - `picker-shell` (`registry:ui`): containerless non-responsive picker shell owning `SelectionCommit`, opt-in `aria-live` announcements, host `Popover`, inline `Panel` (`role="group"` with four inline guards), `PickerValue`, `PickerPresets`/`PickerPreset`, `PickerFooter`, and opt-in `PickerFormField`/`usePickerFormField`.
 - `responsive-picker-shell` (`registry:ui`): 3-**Surface** responsive picker shell composing `PickerShell` inside `ResponsivePopover`, `ResponsivePickerFrame`, and `useTouchSafeInitialFocus` with zero extra wrapper DOM inside `ResponsivePickerFrame`.
 - `picker-tabs` (`registry:ui`): host `Tabs` isolation wrapper strictly for tabbed pickers with `min-h-11` (`44 px`) adapted tab sizing, `keepMounted` panel default, and active `[role="tabpanel"]:not([hidden])` `initialFocus` bounding.
+- `time-picker-base` (`registry:ui`): internal shared **Wall Time** picker foundation with five split React 19 `use()` contexts, injected scroll-body adapter seam, `Columns` and contextual `Input` **Time Views**, `Presets`, `Now`, inline `Panel`, and native HTML `<form>` proxy coordination.
 - `date-picker-base` (`registry:ui`): shared `react-day-picker` v10 host `Calendar` adapter delegating overlay shell, presets, value, and footer chrome to `PickerShell` and `ResponsivePickerShell` with hoisted zero-fork overrides, lifted month alignment, and cached `Intl.DateTimeFormat`.
 
 ## Tier 3 Component Documentation
@@ -124,7 +128,7 @@
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.md): Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) with 6 presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** resolution, iOS 26 `minimizable` bottom pills, `toggleable` disclosure with detached `createNavbarHandle()`, 4-edge dual-scope `NavbarAccessory`, **Navigation Rail** (`railMode`), `NavbarBadge`, `NavbarSeparator`, WCAG 2.2 SC 2.4.11 focus clearance, `use-virtual-keyboard`, Safari 26 post-transition hiding, **Retraction Lock** coordination, and zero-coupling stock `Sidebar` patterns (`navbar`).
 - [ScrollProgress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.md): Standalone composable zero-re-render scroll progress primitives (`ScrollProgress`, `ScrollProgressBar`, `ScrollProgressRing`, `ScrollProgressSegments`, `ScrollProgressValue`) on `use-scroll-state` with 4-edge linear bars, clockwise circular SVG rings, stepped multi-segment tracks, and live tabular percentage readouts (`scroll-progress`).
 
-## Tier 3 Registry Catalog (24 Items — 72 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
+## Tier 3 Registry Catalog (24 Items — 75 Registry Items · 24 Public UI Components · 7 Public Hooks · 24 Runnable Demos Total)
 
 ### Public Components (`registry:ui`)
 

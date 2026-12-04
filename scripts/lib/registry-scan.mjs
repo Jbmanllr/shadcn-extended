@@ -24,6 +24,7 @@ export const INTERNAL_UI_ITEMS = new Set([
   "picker-shell",
   "responsive-picker-shell",
   "picker-tabs",
+  "time-picker-base",
   "date-picker-base",
 ])
 

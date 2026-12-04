@@ -1,0 +1,24 @@
+{
+  "name": "time-picker",
+  "type": "registry:ui",
+  "title": "Time Picker",
+  "description": "Standalone non-responsive Wall Time picker (\"HH:mm\" | \"HH:mm:ss\" | null) with host Popover and inline TimePickerPanel, Columns and contextual Input Time Views, Presets, Now, Selection Commit, native HTML form submission/reset, and useTimePicker() with zero responsive, Tabs, or date-library dependencies.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-picker-base"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/time/time-picker.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-picker.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone non-responsive Wall Time picker over unmodified host `Popover`, `Button`, and `InputGroup` primitives with zero responsive overlay, Drawer, Sheet, Tabs, or date-library dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

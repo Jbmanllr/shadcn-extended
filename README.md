@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (72 registry items across Tiers 1–3: 23 public UI components, 7 public hooks, and 23 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (75 registry items across Tiers 1–3: 24 public UI components, 7 public hooks, and 24 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,14 +12,14 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 23 component demos plus fullscreen `Navbar` playground):
+Run the interactive local dev showcase (all 24 component demos plus fullscreen `Navbar` playground):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (23 Public UI Components · 72 Registry Items)
+## Components (24 Public UI Components · 75 Registry Items)
 
 ### Tier 1 — Core Overlays & Shared Responsive Engine (16 items)
 
@@ -28,12 +28,13 @@ pnpm dev
 - [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
 - [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (32 items)
+### Tier 2 — SaaS Pickers & Menus (35 items)
 
 - [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
 - [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)
 - [ResponsiveDatePicker](./docs/components/responsive-date-picker.md) (`responsive-date-picker`)
 - [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.md) (`responsive-date-range-picker`)
+- [TimePicker](./docs/components/time-picker.md) (`time-picker`)
 - [ResponsiveSelect](./docs/components/responsive-select.md) (`responsive-select`)
 - [ResponsiveContextMenu](./docs/components/responsive-context-menu.md) (`responsive-context-menu`)
 - [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.md) (`faceted-filter`)
