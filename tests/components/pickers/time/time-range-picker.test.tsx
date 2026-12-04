@@ -8,14 +8,11 @@ import {
   TimeRangePicker,
   TimeRangePickerApply,
   TimeRangePickerCancel,
-  TimeRangePickerClear,
   TimeRangePickerColumns,
   TimeRangePickerContent,
-  TimeRangePickerDescription,
   TimeRangePickerDuration,
   TimeRangePickerDurationPreset,
   TimeRangePickerFooter,
-  TimeRangePickerHeader,
   TimeRangePickerInput,
   TimeRangePickerList,
   TimeRangePickerNow,
@@ -29,13 +26,12 @@ import {
   TimeRangePickerTabPanel,
   TimeRangePickerTabs,
   TimeRangePickerTabsList,
-  TimeRangePickerTitle,
   TimeRangePickerTrigger,
   TimeRangePickerValue,
   useTimeRangePicker,
   type TimeRangeSlotDescriptor,
 } from "@/components/ui/time-range-picker"
-import type { CompleteTimeRange, TimeRangeValue } from "@/lib/time-grid"
+import type { TimeRangeValue } from "@/lib/time-grid"
 import { TimeRangePickerDemo } from "../../../../registry/base/examples/pickers/time/time-range-picker-demo"
 import { runAxe } from "../../../setup/axe"
 import {
@@ -228,7 +224,10 @@ describe("TimeRangePicker browser behavior", () => {
             durationPolicy="free"
             onValueChange={onFreeChange}
           >
-            <TimeRangePickerInput bound="from" aria-label="Free external from" />
+            <TimeRangePickerInput
+              bound="from"
+              aria-label="Free external from"
+            />
             <TimeRangePickerInput bound="to" aria-label="Free external to" />
             <TimeRangePickerTrigger>Open Free Overlay</TimeRangePickerTrigger>
             <TimeRangePickerContent>
@@ -411,7 +410,9 @@ describe("TimeRangePicker browser behavior", () => {
     // Escape closes and returns finalFocus strictly to trig-to
     await userEvent.keyboard("{Escape}")
     await expect
-      .poll(() => document.querySelector('[data-time-range-picker-part="content"]'))
+      .poll(() =>
+        document.querySelector('[data-time-range-picker-part="content"]'),
+      )
       .toBeNull()
     await expect.poll(() => document.activeElement).toBe(trigTo)
 
@@ -446,14 +447,12 @@ describe("TimeRangePicker browser behavior", () => {
     await expect.element(opt930).toBeVisible()
     await opt930.click()
     await nextFrames(2)
-    expectVisuallyChecked(opt930.element(), true)
+    expectVisuallyChecked(opt930.element() as HTMLElement, true)
 
-    // Focus ring unclipped check on active tab
-    const activeTab = openPopoverContent.querySelector<HTMLElement>(
-      '[data-slot="time-range-picker-tab"][aria-selected="true"]',
-    )!
-    activeTab.focus()
-    expectFocusRingUnclipped(activeTab)
+    // Focus ring unclipped check on focused option inside scrollable List
+    const opt930El = opt930.element() as HTMLElement
+    opt930El.focus()
+    expectFocusRingUnclipped(opt930El)
 
     await userEvent.keyboard("{Escape}")
     await nextFrames(2)
@@ -562,7 +561,9 @@ describe("TimeRangePicker browser behavior", () => {
     expect(s1000.textContent).toContain("Range end")
 
     expect(
-      seenDescriptors.some((d) => d.value === "10:00" && d.durationLabel === "1 h"),
+      seenDescriptors.some(
+        (d) => d.value === "10:00" && d.durationLabel === "1 h",
+      ),
     ).toBe(true)
 
     // Overnight 2-click: 22:00 -> 01:00 completes (3h <= 4h); 22:00 -> 10:00 repositions
@@ -700,7 +701,10 @@ describe("TimeRangePicker browser behavior", () => {
               minuteStep={30}
             >
               <PartialProbe />
-              <TimeRangePickerInput bound="from" aria-label="Form start input" />
+              <TimeRangePickerInput
+                bound="from"
+                aria-label="Form start input"
+              />
               <TimeRangePickerInput bound="to" aria-label="Form end input" />
               <TimeRangePickerTrigger>Open Form Popover</TimeRangePickerTrigger>
               <TimeRangePickerContent>
@@ -768,9 +772,9 @@ describe("TimeRangePicker browser behavior", () => {
     await userEvent.tab()
     await nextFrames(2)
     expect(endInput.element().getAttribute("aria-invalid")).toBe("true")
-    expect((endInput.element() as HTMLInputElement).validationMessage).toContain(
-      "Select both start and end times",
-    )
+    expect(
+      (endInput.element() as HTMLInputElement).validationMessage,
+    ).toContain("Select both start and end times")
 
     // Type valid to="10:30" and press Enter -> flushSync + DOM sync submits both proxies atomically!
     await endInput.click()

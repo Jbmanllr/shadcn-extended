@@ -266,6 +266,22 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       ...FORBIDDEN_PACKAGES,
     ],
   },
+  "responsive-time-picker": {
+    forbiddenTransitiveRegistryDeps: [
+      "tabs",
+      "picker-tabs",
+      "calendar",
+      "date-picker-base",
+      "use-input-capability",
+      "responsive-action-sheet",
+      "responsive-command",
+    ],
+    forbiddenTransitivePackages: [
+      "date-fns",
+      "react-day-picker",
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
   "time-range-picker-base": {
     allowedTransitiveRegistryDeps: [
       "button",

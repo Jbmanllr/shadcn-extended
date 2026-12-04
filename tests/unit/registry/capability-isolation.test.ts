@@ -1103,6 +1103,80 @@ describe(
       expect(
         responsivePickerShellGraph.registryDependencies.has("calendar"),
       ).toBe(false)
+
+      const responsiveTimePickerGraph = resolveTransitiveRegistryGraph(
+        "responsive-time-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsiveTimePickerGraph.found).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has("time-picker-base"),
+      ).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has(
+          "responsive-picker-shell",
+        ),
+      ).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has(
+          "responsive-picker-frame",
+        ),
+      ).toBe(true)
+      for (const forbidden of [
+        "tabs",
+        "picker-tabs",
+        "calendar",
+        "date-picker-base",
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+      ]) {
+        expect(
+          responsiveTimePickerGraph.registryDependencies.has(forbidden),
+        ).toBe(false)
+      }
+      for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
+        expect(
+          Array.from(responsiveTimePickerGraph.transitiveDependencies).some(
+            (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
+          ),
+        ).toBe(false)
+      }
+
+      const poisonedResponsiveTimePicker = [
+        {
+          name: "responsive-time-picker",
+          type: "registry:ui",
+          dependencies: ["date-fns", "react-day-picker"],
+          registryDependencies: [
+            "tabs",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "calendar",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+      const rtpErrors = validateCapabilityIsolation(
+        poisonedResponsiveTimePicker,
+      )
+      for (const forbidden of [
+        "tabs",
+        "picker-tabs",
+        "calendar",
+        "date-picker-base",
+        "date-fns",
+        "react-day-picker",
+      ]) {
+        expect(
+          rtpErrors.some(
+            (e) =>
+              e.includes("responsive-time-picker") && e.includes(forbidden),
+          ),
+          `Expected responsive-time-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
     })
   },
 )

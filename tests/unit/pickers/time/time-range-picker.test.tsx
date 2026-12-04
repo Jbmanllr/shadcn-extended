@@ -243,11 +243,21 @@ describe("TimeRangePicker Node SSR & contract", () => {
     expect(slotsHtml).toContain('data-range-start=""')
     expect(slotsHtml).toContain('data-range-middle=""')
     expect(slotsHtml).toContain('data-range-end=""')
-    expect(capturedDescriptors.find((s) => s.value === "09:00")?.isRangeStart).toBe(true)
-    expect(capturedDescriptors.find((s) => s.value === "09:30")?.isRangeMiddle).toBe(true)
-    expect(capturedDescriptors.find((s) => s.value === "10:00")?.isRangeEnd).toBe(true)
-    expect(capturedDescriptors.find((s) => s.value === "10:00")?.durationSeconds).toBe(3600)
-    expect(capturedDescriptors.find((s) => s.value === "10:00")?.durationLabel).toBe("1 h")
+    expect(
+      capturedDescriptors.find((s) => s.value === "09:00")?.isRangeStart,
+    ).toBe(true)
+    expect(
+      capturedDescriptors.find((s) => s.value === "09:30")?.isRangeMiddle,
+    ).toBe(true)
+    expect(
+      capturedDescriptors.find((s) => s.value === "10:00")?.isRangeEnd,
+    ).toBe(true)
+    expect(
+      capturedDescriptors.find((s) => s.value === "10:00")?.durationSeconds,
+    ).toBe(3600)
+    expect(
+      capturedDescriptors.find((s) => s.value === "10:00")?.durationLabel,
+    ).toBe("1 h")
   })
 
   it("exposes useTimeRangePicker() state, actions, and meta extending useTimePicker()", () => {
@@ -319,13 +329,25 @@ describe("TimeGrid pure range engine", () => {
       maxDurationSeconds: 5400,
     })
 
-    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:00" })).toBe(false)
-    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:30" })).toBe(true)
-    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "10:30" })).toBe(true)
-    expect(isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "11:00" })).toBe(false)
+    expect(
+      isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:00" }),
+    ).toBe(false)
+    expect(
+      isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "09:30" }),
+    ).toBe(true)
+    expect(
+      isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "10:30" }),
+    ).toBe(true)
+    expect(
+      isCompleteTimeRangeValid(daySet.rules, { from: "09:00", to: "11:00" }),
+    ).toBe(false)
     // 11:00 has no reachable end >= 11:30
-    expect(daySet.isRangeDisabled({ hour: 11, minute: 0, second: 0 }, "11:00")).toBe(true)
-    expect(daySet.isRangeDisabled({ hour: 10, minute: 30, second: 0 }, "10:30")).toBe(false)
+    expect(
+      daySet.isRangeDisabled({ hour: 11, minute: 0, second: 0 }, "11:00"),
+    ).toBe(true)
+    expect(
+      daySet.isRangeDisabled({ hour: 10, minute: 30, second: 0 }, "10:30"),
+    ).toBe(false)
 
     // minDurationSeconds = 0 permits from === to
     const zeroMinSet = createTimeRangeGridSet({
@@ -335,7 +357,9 @@ describe("TimeGrid pure range engine", () => {
       maxKey: "10:00:00",
       minDurationSeconds: 0,
     })
-    expect(computeValidatedTimeRangeDuration(zeroMinSet.rules, "09:00", "09:00")).toBe(0)
+    expect(
+      computeValidatedTimeRangeDuration(zeroMinSet.rules, "09:00", "09:00"),
+    ).toBe(0)
 
     // Overnight Window: min="22:00", max="02:00" enforces chronological order
     const nightSet = createTimeRangeGridSet({
@@ -345,10 +369,18 @@ describe("TimeGrid pure range engine", () => {
       maxKey: "02:00:00",
     })
     expect(nightSet.allowOvernight).toBe(true)
-    expect(isCompleteTimeRangeValid(nightSet.rules, { from: "22:00", to: "02:00" })).toBe(true)
-    expect(isCompleteTimeRangeValid(nightSet.rules, { from: "02:00", to: "22:00" })).toBe(false)
-    expect(nightSet.isRangeDisabled({ hour: 2, minute: 0, second: 0 }, "02:00")).toBe(true)
-    expect(nightSet.isRangeDisabled({ hour: 1, minute: 0, second: 0 }, "01:00")).toBe(false)
+    expect(
+      isCompleteTimeRangeValid(nightSet.rules, { from: "22:00", to: "02:00" }),
+    ).toBe(true)
+    expect(
+      isCompleteTimeRangeValid(nightSet.rules, { from: "02:00", to: "22:00" }),
+    ).toBe(false)
+    expect(
+      nightSet.isRangeDisabled({ hour: 2, minute: 0, second: 0 }, "02:00"),
+    ).toBe(true)
+    expect(
+      nightSet.isRangeDisabled({ hour: 1, minute: 0, second: 0 }, "01:00"),
+    ).toBe(false)
   })
 
   it("handles Sticky Duration shift, clamping without silent midnight crossing, target preservation, and free-mode external preservation", () => {

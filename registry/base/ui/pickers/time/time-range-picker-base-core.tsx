@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type FocusEvent,
   type ReactNode,
   type Ref,
@@ -21,6 +22,7 @@ import {
   usePickerFormField,
   usePickerShell,
   type PickerShellActionsHandle,
+  type PickerShellProps,
 } from "@/components/ui/picker-shell"
 import {
   STAGED_ADAPTED_COMMIT_DEFAULTS,
@@ -404,6 +406,11 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
   )
 }
 
+export type TimeRangePickerShellRenderProps<
+  TDetails extends SelectionCommitOpenChangeDetails =
+    PopoverPrimitive.Root.ChangeEventDetails,
+> = PickerShellProps<TimeRangeValue, TDetails>
+
 export interface TimeRangePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
@@ -418,6 +425,7 @@ export interface TimeRangePickerRootBaseProps<
   | "getSelectionAnnouncement"
   | "name"
   | "inputRef"
+  | "shellComponent"
 > {
   readonly value?: TimeRangeValue | undefined
   readonly defaultValue?: TimeRangeValue | undefined
@@ -445,6 +453,8 @@ export interface TimeRangePickerRootBaseProps<
   readonly endName?: string | undefined
   readonly startInputRef?: Ref<HTMLInputElement> | undefined
   readonly endInputRef?: Ref<HTMLInputElement> | undefined
+  readonly shellComponent?:
+    ComponentType<TimeRangePickerShellRenderProps<TDetails>> | undefined
 }
 
 interface TimeRangePickerBaseInnerProps {
@@ -1391,60 +1401,58 @@ export function TimeRangePickerRootBase<
     },
     [required, rules],
   )
+  const onStrictValueChange = props.onValueChange
   const handleShellValueChange = useCallback(
     (next: TimeRangeValue) => {
       const norm = normalizeTimeRangeValue(next)
       if (norm === null) {
-        if (!required) props.onValueChange?.(null)
+        if (!required) onStrictValueChange?.(null)
         return
       }
       if (isCompleteTimeRangeValid(rules, norm)) {
-        props.onValueChange?.({ from: norm.from, to: norm.to })
+        onStrictValueChange?.({ from: norm.from, to: norm.to })
       }
     },
-    [props.onValueChange, required, rules],
+    [onStrictValueChange, required, rules],
   )
 
-  return (
-    <PickerShell<TimeRangeValue, TDetails>
-      id={props.id}
-      surface={props.surface ?? "popover"}
-      edge={props.edge}
-      value={normalizedValue}
-      defaultValue={normalizedDefaultValue}
-      resetValue={normalizedResetValue}
-      isControlled={isControlled}
-      emptyValue={null}
-      onValueChange={handleShellValueChange}
-      open={openState.open}
-      onOpenChange={openState.handleOpenChange}
-      onOpenChangeComplete={props.onOpenChangeComplete}
-      preventOpen={disabled || readOnly}
-      onAfterOpenChange={openState.handleAfterOpenChange}
-      actionsRef={openState.effectiveActionsRef}
-      modal={props.modal}
-      triggerId={props.triggerId}
-      defaultTriggerId={props.defaultTriggerId}
-      commitMode={props.commitMode}
-      defaultCommitMode={
-        props.defaultCommitMode ?? STAGED_ADAPTED_COMMIT_DEFAULTS
-      }
-      dismissPolicy={dismissPolicy}
-      isEqual={areTimeRangesEqual}
-      isEmpty={isTimeRangeEmpty}
-      isDraftValid={isDraftValid}
-      canClear={!required && !disabled && !readOnly}
-      closeOnCommit={props.closeOnCommit ?? true}
-      closeOnSelect={closeOnSelect}
-      onCancel={props.onCancel}
-      onDirtyDismissAttempt={props.onDirtyDismissAttempt}
-      getSelectionAnnouncement={props.getSelectionAnnouncement}
-      enableLiveRegion={
-        (props.enableLiveRegion ?? false) || durationPolicy === "preserve"
-      }
-      liveRegionDataSlot="time-range-picker-live-region"
-      renderOverlay={props.renderOverlay}
-    >
+  const shellProps: TimeRangePickerShellRenderProps<TDetails> = {
+    id: props.id,
+    surface: props.surface ?? "popover",
+    edge: props.edge,
+    value: normalizedValue,
+    defaultValue: normalizedDefaultValue,
+    resetValue: normalizedResetValue,
+    isControlled,
+    emptyValue: null,
+    onValueChange: handleShellValueChange,
+    open: openState.open,
+    onOpenChange: openState.handleOpenChange,
+    onOpenChangeComplete: props.onOpenChangeComplete,
+    preventOpen: disabled || readOnly,
+    onAfterOpenChange: openState.handleAfterOpenChange,
+    actionsRef: openState.effectiveActionsRef,
+    modal: props.modal,
+    triggerId: props.triggerId,
+    defaultTriggerId: props.defaultTriggerId,
+    commitMode: props.commitMode,
+    defaultCommitMode:
+      props.defaultCommitMode ?? STAGED_ADAPTED_COMMIT_DEFAULTS,
+    dismissPolicy,
+    isEqual: areTimeRangesEqual,
+    isEmpty: isTimeRangeEmpty,
+    isDraftValid,
+    canClear: !required && !disabled && !readOnly,
+    closeOnCommit: props.closeOnCommit ?? true,
+    closeOnSelect,
+    onCancel: props.onCancel,
+    onDirtyDismissAttempt: props.onDirtyDismissAttempt,
+    getSelectionAnnouncement: props.getSelectionAnnouncement,
+    enableLiveRegion:
+      (props.enableLiveRegion ?? false) || durationPolicy === "preserve",
+    liveRegionDataSlot: "time-range-picker-live-region",
+    renderOverlay: props.renderOverlay,
+    children: (
       <TimeRangePickerBaseInner
         staticConfig={staticConfig}
         isControlled={isControlled}
@@ -1463,6 +1471,13 @@ export function TimeRangePickerRootBase<
       >
         {props.children}
       </TimeRangePickerBaseInner>
-    </PickerShell>
-  )
+    ),
+  }
+
+  if (props.shellComponent !== undefined) {
+    const ShellComponent = props.shellComponent
+    return <ShellComponent {...shellProps} />
+  }
+
+  return <PickerShell<TimeRangeValue, TDetails> {...shellProps} />
 }

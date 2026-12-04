@@ -132,6 +132,7 @@ export {
   type TimeRangePickerHookMeta,
   type TimeRangePickerHookState,
   type TimeRangePickerRootBaseProps,
+  type TimeRangePickerShellRenderProps,
   type TimeRangeSlotDescriptor,
   type UseTimeRangePickerResult,
 } from "@/components/ui/time-range-picker-base-core"

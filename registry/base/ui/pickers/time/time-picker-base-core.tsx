@@ -26,6 +26,7 @@ import {
   type PickerContainerKind,
   type PickerShellActionsHandle,
   type PickerShellOverlayRenderProps,
+  type PickerShellProps,
   type PickerShellTriggerProps,
 } from "@/components/ui/picker-shell"
 import {
@@ -445,6 +446,13 @@ export function useTimePicker(): UseTimePickerResult {
 
 export type TimePickerActionsHandle = PickerShellActionsHandle
 
+export type TimePickerShellRenderProps<
+  TDetails extends SelectionCommitOpenChangeDetails =
+    PopoverPrimitive.Root.ChangeEventDetails,
+> = Omit<PickerShellProps<TimeValue, TDetails>, "children"> & {
+  readonly children: ReactNode
+}
+
 export interface TimePickerRootBaseProps<
   TDetails extends SelectionCommitOpenChangeDetails =
     PopoverPrimitive.Root.ChangeEventDetails,
@@ -503,6 +511,8 @@ export interface TimePickerRootBaseProps<
   readonly edge?: EdgeDirection | undefined
   readonly renderOverlay?:
     ((props: PickerShellOverlayRenderProps<TDetails>) => ReactNode) | undefined
+  readonly shellComponent?:
+    ComponentType<TimePickerShellRenderProps<TDetails>> | undefined
   readonly scrollBodyAdapter?: TimePickerScrollBodyAdapter | undefined
   readonly triggerAdapter?: TimePickerTriggerAdapter | undefined
   readonly componentName?: string | undefined
@@ -1074,6 +1084,7 @@ export function TimePickerRootBase<
     surface = "popover",
     edge,
     renderOverlay,
+    shellComponent,
     scrollBodyAdapter = DefaultScrollBodyAdapter,
     triggerAdapter,
     componentName = "TimePicker",
@@ -1326,76 +1337,84 @@ export function TimePickerRootBase<
     [required],
   )
 
-  return (
-    <PickerShell<TimeValue, TDetails>
+  const innerTree = (
+    <TimePickerBaseInner<TDetails>
       id={id}
-      surface={surface}
-      edge={edge}
-      value={value}
-      defaultValue={defaultValue}
-      resetValue={resetValue}
       isControlled={isControlled}
-      emptyValue={null}
+      defaultValue={defaultValue}
       onValueChange={onValueChange}
-      open={open}
-      onOpenChange={handleOpenChange}
-      onOpenChangeComplete={onOpenChangeComplete}
-      preventOpen={disabled || readOnly}
-      onAfterOpenChange={handleAfterOpenChange}
-      actionsRef={effectiveActionsRef}
-      modal={modal}
-      triggerId={triggerId}
-      defaultTriggerId={defaultTriggerId}
-      commitMode={commitMode}
-      defaultCommitMode={defaultCommitMode}
-      dismissPolicy={dismissPolicy}
-      isEmpty={isTimeEmpty}
-      isDraftValid={isDraftValid}
-      canClear={!required && !disabled && !readOnly}
-      closeOnCommit={closeOnCommit}
+      granularity={granularity}
+      hourCycle={resolvedFormat.hourCycle}
+      intlHourCycle={resolvedFormat.intlHourCycle}
+      periodPosition={resolvedFormat.periodPosition}
+      locale={stabilizedLocale}
+      localeCode={localeCode}
+      labels={stabilizedLabels}
+      grid={grid}
+      firstEnabled={firstEnabled}
+      disabled={disabled}
+      readOnly={readOnly}
+      required={required}
+      ariaInvalid={ariaInvalid}
       closeOnSelect={closeOnSelect}
-      onCancel={onCancel}
-      onDirtyDismissAttempt={onDirtyDismissAttempt}
-      getSelectionAnnouncement={getSelectionAnnouncement}
-      enableLiveRegion={enableLiveRegion}
-      liveRegionDataSlot="time-picker-live-region"
-      renderOverlay={renderOverlay}
+      format={format}
+      formatSegment={formatSegment}
+      getNow={getNow}
+      onInvalidInput={onInvalidInput}
+      scrollBodyAdapter={scrollBodyAdapter}
+      triggerAdapter={triggerAdapter}
+      componentName={componentName}
+      name={name}
+      form={form}
+      inputRef={inputRef}
+      setOpenImperative={setOpenImperative}
+      bindFlushOnOpen={bindFlushOnOpen}
+      bindResetColumnGoal={bindResetColumnGoal}
     >
-      <TimePickerBaseInner<TDetails>
-        id={id}
-        isControlled={isControlled}
-        defaultValue={defaultValue}
-        onValueChange={onValueChange}
-        granularity={granularity}
-        hourCycle={resolvedFormat.hourCycle}
-        intlHourCycle={resolvedFormat.intlHourCycle}
-        periodPosition={resolvedFormat.periodPosition}
-        locale={stabilizedLocale}
-        localeCode={localeCode}
-        labels={stabilizedLabels}
-        grid={grid}
-        firstEnabled={firstEnabled}
-        disabled={disabled}
-        readOnly={readOnly}
-        required={required}
-        ariaInvalid={ariaInvalid}
-        closeOnSelect={closeOnSelect}
-        format={format}
-        formatSegment={formatSegment}
-        getNow={getNow}
-        onInvalidInput={onInvalidInput}
-        scrollBodyAdapter={scrollBodyAdapter}
-        triggerAdapter={triggerAdapter}
-        componentName={componentName}
-        name={name}
-        form={form}
-        inputRef={inputRef}
-        setOpenImperative={setOpenImperative}
-        bindFlushOnOpen={bindFlushOnOpen}
-        bindResetColumnGoal={bindResetColumnGoal}
-      >
-        {children}
-      </TimePickerBaseInner>
-    </PickerShell>
+      {children}
+    </TimePickerBaseInner>
   )
+
+  const shellProps: TimePickerShellRenderProps<TDetails> = {
+    id,
+    surface,
+    edge,
+    value,
+    defaultValue,
+    resetValue,
+    isControlled,
+    emptyValue: null,
+    onValueChange,
+    open,
+    onOpenChange: handleOpenChange,
+    onOpenChangeComplete,
+    preventOpen: disabled || readOnly,
+    onAfterOpenChange: handleAfterOpenChange,
+    actionsRef: effectiveActionsRef,
+    modal,
+    triggerId,
+    defaultTriggerId,
+    commitMode,
+    defaultCommitMode,
+    dismissPolicy,
+    isEmpty: isTimeEmpty,
+    isDraftValid,
+    canClear: !required && !disabled && !readOnly,
+    closeOnCommit,
+    closeOnSelect,
+    onCancel,
+    onDirtyDismissAttempt,
+    getSelectionAnnouncement,
+    enableLiveRegion,
+    liveRegionDataSlot: "time-picker-live-region",
+    renderOverlay,
+    children: innerTree,
+  }
+
+  if (shellComponent !== undefined) {
+    const ShellComponent = shellComponent
+    return <ShellComponent {...shellProps} />
+  }
+
+  return <PickerShell<TimeValue, TDetails> {...shellProps} />
 }

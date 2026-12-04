@@ -203,6 +203,14 @@ export async function emulateFineDesktop(
   await nextFrames(2)
 }
 
+function getFrameViewportOffset(): { readonly x: number; readonly y: number } {
+  const frameRect = window.frameElement?.getBoundingClientRect()
+  return {
+    x: frameRect?.left ?? 0,
+    y: frameRect?.top ?? 0,
+  }
+}
+
 /**
  * Dispatches a single CDP `touchStart` + `touchEnd` tap at viewport coordinates.
  */
@@ -263,8 +271,9 @@ export async function dispatchTouchTap(
     })
   }
   const rect = element.getBoundingClientRect()
-  const x = Math.round(rect.left + rect.width / 2)
-  const y = Math.round(rect.top + rect.height / 2)
+  const frameOffset = getFrameViewportOffset()
+  const x = Math.round(frameOffset.x + rect.left + rect.width / 2)
+  const y = Math.round(frameOffset.y + rect.top + rect.height / 2)
   await dispatchTouchTapAt(x, y)
   if (settleFrames > 0) {
     await nextFrames(settleFrames)
@@ -359,9 +368,11 @@ export async function dispatchTouchDrag(
   }
   const { maxStartYOffset, ...dragOptions } = options
   const rect = element.getBoundingClientRect()
-  const startX = Math.round(rect.left + rect.width / 2)
+  const frameOffset = getFrameViewportOffset()
+  const startX = Math.round(frameOffset.x + rect.left + rect.width / 2)
   const startY = Math.round(
-    rect.top +
+    frameOffset.y +
+      rect.top +
       (maxStartYOffset !== undefined
         ? Math.min(rect.height / 2, maxStartYOffset)
         : rect.height / 2),
@@ -410,10 +421,11 @@ export async function dispatchVerticalSwipeDismiss(
   }
 
   const rect = element.getBoundingClientRect()
+  const frameOffset = getFrameViewportOffset()
   const popupHeight = popup ? popup.offsetHeight : rect.height
-  const startX = Math.round(rect.left + rect.width / 2)
+  const startX = Math.round(frameOffset.x + rect.left + rect.width / 2)
   const startY = Math.round(
-    rect.top + Math.min(maxStartYOffset, rect.height / 2),
+    frameOffset.y + rect.top + Math.min(maxStartYOffset, rect.height / 2),
   )
   const distance = Math.max(260, Math.round(popupHeight * 0.65))
 

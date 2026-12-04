@@ -860,7 +860,7 @@ export interface TimeRangeSlotLabelsSubset {
 }
 
 export function resolveTimeRangeSlotDisplayMeta(params: {
-  readonly state: TimeRangeSlotEvaluation
+  readonly state: EvaluatedTimeRangeSlotState
   readonly mode: "standalone" | TimeRangeBound
   readonly granularity: TimeGranularity
   readonly formatDuration: (

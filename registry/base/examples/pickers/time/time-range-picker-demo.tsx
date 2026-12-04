@@ -97,7 +97,7 @@ export function TimeRangePickerDemo() {
                 </span>
                 <TimeRangePickerInput bound="to" containerClassName="w-36" />
               </div>
-              <TimeRangePickerDuration className="pb-2 text-xs font-medium text-foreground" />
+              <TimeRangePickerDuration className="mb-2" />
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -105,10 +105,7 @@ export function TimeRangePickerDemo() {
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
                 <TimeRangePickerValue placeholder="Pick a time range" />
               </TimeRangePickerTrigger>
-              <TimeRangePickerPresets
-                aria-label="TimeRangePicker quick duration presets"
-                className="border-0 p-0"
-              >
+              <TimeRangePickerPresets aria-label="TimeRangePicker quick duration presets">
                 <TimeRangePickerDurationPreset durationSeconds={1800}>
                   30m
                 </TimeRangePickerDurationPreset>
