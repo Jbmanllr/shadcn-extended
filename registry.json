@@ -1198,7 +1198,7 @@
         "overlay",
         "inspector"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`) and `useResponsiveInspector()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[\"148px\", 0.5, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Exports 9 composable parts (`ResponsiveInspector`, `ResponsiveInspectorTrigger`, `ResponsiveInspectorContent`, `ResponsiveInspectorHeader`, `ResponsiveInspectorTitle`, `ResponsiveInspectorDescription`, `ResponsiveInspectorBody`, `ResponsiveInspectorFooter`, `ResponsiveInspectorClose`) and `useResponsiveInspector()`. Defaults to `responsive=\"md\"` (`< md` non-modal bottom Drawer with `snapPoints=[0.3, 0.6, 1]`, `md+` and SSR inline `<aside>` panel) with zero extra root wrapper DOM. Set `data-base-ui-swipe-ignore=\"\"` selectively on inner drag controls such as `<Slider>`.",
       "meta": {
         "base": "base",
         "tier": 3

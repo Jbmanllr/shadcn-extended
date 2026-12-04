@@ -149,7 +149,7 @@ interface InspectorSnapPointValidationResult {
 }
 
 const DEFAULT_INSPECTOR_SNAP_POINTS: readonly InspectorSnapPoint[] =
-  Object.freeze(["148px", 0.5, 1])
+  Object.freeze([0.3, 0.6, 1])
 
 const DEFAULT_INSPECTOR_MODAL: Readonly<
   Record<ResponsiveInspectorSurface, OverlayModalMode>

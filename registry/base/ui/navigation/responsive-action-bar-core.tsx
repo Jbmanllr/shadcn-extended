@@ -676,8 +676,8 @@ export function ResponsiveActionBarContent({
         disabled={config.disabled}
         loopFocus={config.loopFocus}
         className={cn(
-          "z-40 flex items-center gap-1.5 rounded-xl border bg-popover px-2.5 py-1.5 text-sm text-popover-foreground shadow-lg outline-none",
-          "data-[orientation=vertical]:flex-col data-[orientation=vertical]:items-stretch",
+          "z-40 flex flex-wrap items-center gap-1.5 rounded-xl border bg-popover px-2.5 py-1.5 text-sm text-popover-foreground shadow-lg outline-none",
+          "data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
           "data-[position=fixed]:fixed data-[position=fixed]:inset-x-3 data-[position=fixed]:max-w-[calc(100vw-1.5rem)] data-[position=fixed]:sm:inset-x-auto data-[position=fixed]:sm:left-1/2 data-[position=fixed]:sm:-translate-x-1/2",
           "data-[position=fixed]:data-[anchor=bottom]:bottom-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--action-bar-keyboard-inset,0px)))]",
           "data-[position=fixed]:data-[anchor=top]:top-[calc(0.75rem+env(safe-area-inset-top,0px))]",

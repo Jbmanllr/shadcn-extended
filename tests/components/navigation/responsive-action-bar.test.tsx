@@ -1095,4 +1095,89 @@ describe("ResponsiveActionBar", () => {
 
     await resizeView.unmount()
   })
+
+  it("wraps floating bar actions inside its pill border with zero overflow on 390px mobile viewports", async () => {
+    await page.viewport(390, 844)
+
+    const view = await render(
+      <div className="p-4">
+        <div data-testid="action-bar-card" className="rounded-lg border p-4">
+          <ResponsiveActionBar open>
+            <ResponsiveActionBarContent position="sticky" anchor="bottom">
+              <ResponsiveActionBarSelection>
+                <ResponsiveActionBarCount>2 selected</ResponsiveActionBarCount>
+                <ResponsiveActionBarClear />
+              </ResponsiveActionBarSelection>
+              <ResponsiveActionBarSeparator />
+              <ResponsiveActionBarGroup>
+                <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+                <ResponsiveActionBarAction variant="outline">
+                  Delete
+                </ResponsiveActionBarAction>
+                <ResponsiveActionBarOverflow>
+                  <ResponsiveActionBarOverflowTrigger />
+                  <ResponsiveActionBarOverflowContent>
+                    <ResponsiveActionBarOverflowItem>
+                      Duplicate
+                    </ResponsiveActionBarOverflowItem>
+                  </ResponsiveActionBarOverflowContent>
+                </ResponsiveActionBarOverflow>
+              </ResponsiveActionBarGroup>
+            </ResponsiveActionBarContent>
+          </ResponsiveActionBar>
+        </div>
+      </div>,
+    )
+
+    try {
+      await nextFrames(3)
+      const card = page.getByTestId("action-bar-card").element() as HTMLElement
+      const bar = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-action-bar-content"]',
+      )!
+      expect(bar).not.toBeNull()
+      expect(bar.getAttribute("data-surface")).toBe("bar")
+      expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
+
+      const barRect = bar.getBoundingClientRect()
+      const cardRect = card.getBoundingClientRect()
+      expect(barRect.right).toBeLessThanOrEqual(cardRect.right + 1)
+
+      for (const name of [
+        "Clear selection",
+        "Archive",
+        "Delete",
+        "More actions",
+      ]) {
+        const control = page
+          .getByRole("button", { name })
+          .element() as HTMLElement
+        const rect = control.getBoundingClientRect()
+        expect(rect.left).toBeGreaterThanOrEqual(barRect.left - 1)
+        expect(rect.right).toBeLessThanOrEqual(barRect.right + 1)
+        expect(rect.right).toBeLessThanOrEqual(cardRect.right + 1)
+      }
+    } finally {
+      await view.unmount()
+    }
+
+    // Vertical bar orientation keeps flex-wrap: nowrap
+    const verticalView = await render(
+      <ResponsiveActionBar open orientation="vertical">
+        <ResponsiveActionBarContent>
+          <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+          <ResponsiveActionBarAction>Delete</ResponsiveActionBarAction>
+        </ResponsiveActionBarContent>
+      </ResponsiveActionBar>,
+    )
+    try {
+      await nextFrames(2)
+      const verticalBar = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-action-bar-content"]',
+      )!
+      expect(getComputedStyle(verticalBar).flexWrap).toBe("nowrap")
+    } finally {
+      await verticalView.unmount()
+    }
+  })
 })

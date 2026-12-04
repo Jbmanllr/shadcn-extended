@@ -129,6 +129,9 @@ export interface ResponsiveInspectorCloseProps extends Omit<
   readonly className?: string | undefined
 }
 
+const INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS =
+  "data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:h-5 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:after:bg-muted-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:hover:after:bg-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-2 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-current"
+
 const PANEL_CLOSE_BUTTON_RENDER = (
   <Button
     variant="ghost"
@@ -604,11 +607,10 @@ function ResponsiveInspectorContent({
           ref={mergedContentRef}
           edge={resolvedEdge}
           innerDataSlot="responsive-inspector-inner"
-          innerClassName="gap-4"
           initialFocus={effectiveInitialFocus}
           finalFocus={effectiveFinalFocus}
           componentName="ResponsiveInspector"
-          className={className}
+          className={cn(INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS, className)}
           style={style}
           render={render}
           {...props}
@@ -803,7 +805,7 @@ function ResponsiveInspectorBody({
       data-edge={resolveSurfaceEdge(surface, edge)}
       className={cn(
         surface === "drawer"
-          ? "px-4 py-2"
+          ? "px-4 py-2 last:pb-4"
           : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
         className,
       )}
@@ -832,7 +834,7 @@ function ResponsiveInspectorFooter({
     <ResponsiveAdaptedOverlayFooter
       surface={surface}
       edge={edge}
-      className={surface === "sheet" ? cn("shrink-0", className) : className}
+      className={cn(surface === "sheet" ? "shrink-0" : "pt-2", className)}
       {...props}
     />
   )

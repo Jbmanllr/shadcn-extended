@@ -139,25 +139,25 @@ describe("ResponsiveInspector", () => {
       const panelAxe = await runAxe(document.body)
       expect(panelAxe.violations).toEqual([])
 
-      // Resize to mobile -> bottom Drawer at "148px" peek
+      // Resize to mobile -> bottom Drawer at 0.3 peek
       await page.viewport(390, 844)
       const drawer = page.getByRole("dialog", { name: "Session Cache" })
       await expect.element(drawer).toBeVisible()
       await expect.element(drawer).toHaveAttribute("data-surface", "drawer")
       await expect.element(drawer).toHaveAttribute("data-edge", "bottom")
 
-      // Keyboard cycleSnapPoint(): "148px" -> 0.5 -> 1 -> "148px"
+      // Keyboard cycleSnapPoint(): 0.3 -> 0.6 -> 1 -> 0.3
       const expandButton = page.getByRole("button", { name: "Expand" })
       await expect.element(expandButton).toBeVisible()
       ;(expandButton.element() as HTMLButtonElement).focus()
       await userEvent.keyboard("{Enter}")
-      await expect.element(page.getByText(/Snap: 0\.5/)).toBeVisible()
+      await expect.element(page.getByText(/Snap: 0\.6/)).toBeVisible()
       await userEvent.keyboard("{Enter}")
       await expect
         .element(page.getByRole("button", { name: "Collapse" }))
         .toBeVisible()
       await userEvent.keyboard("{Enter}")
-      await expect.element(page.getByText(/Snap: 148px/)).toBeVisible()
+      await expect.element(page.getByText(/Snap: 0\.3/)).toBeVisible()
 
       const drawerAxe = await runAxe(document.body)
       expect(drawerAxe.violations).toEqual([])
@@ -407,7 +407,7 @@ describe("ResponsiveInspector", () => {
         .poll(() => document.activeElement === toggleTrigger.element())
         .toBe(true)
 
-      // 3. Mobile non-modal "drawer" (< sm -> 390px) at "148px" peek
+      // 3. Mobile non-modal "drawer" (< sm -> 390px) at 0.3 peek
       await page.viewport(390, 844)
       await selectB.click()
       const drawerDialog = page.getByRole("dialog", { name: "Node B" })
@@ -823,9 +823,9 @@ describe("ResponsiveInspector", () => {
           <Button
             data-testid="snap-half-btn"
             size="sm"
-            onClick={() => actions.setSnapPoint(0.5)}
+            onClick={() => actions.setSnapPoint(0.6)}
           >
-            Snap 0.5
+            Snap 0.6
           </Button>
         </div>
       )
@@ -891,7 +891,7 @@ describe("ResponsiveInspector", () => {
       await page.getByTestId("snap-half-btn").click()
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:0.5:true")
+        .toHaveTextContent("drawer:0.6:true")
 
       // Update detached handle payload to Node Beta
       handle.openWithPayload({ label: "Node Beta" })
@@ -906,7 +906,7 @@ describe("ResponsiveInspector", () => {
         .toHaveAttribute("data-surface", "sheet")
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("sheet:0.5:false")
+        .toHaveTextContent("sheet:0.6:false")
 
       // Swap sheet -> panel (1100px)
       await page.viewport(1100, 844)
@@ -915,18 +915,18 @@ describe("ResponsiveInspector", () => {
         .toBeVisible()
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("panel:0.5:false")
+        .toHaveTextContent("panel:0.6:false")
 
-      // Swap panel -> drawer (390px) -> open, payload, and activeSnapPoint 0.5 all survived!
+      // Swap panel -> drawer (390px) -> open, payload, and activeSnapPoint 0.6 all survived!
       await page.viewport(390, 844)
       await expect
         .element(page.getByRole("dialog", { name: "Node Beta" }))
         .toHaveAttribute("data-surface", "drawer")
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:0.5:true")
+        .toHaveTextContent("drawer:0.6:true")
 
-      // Explicit close resets uncontrolled activeSnapPoint back to "148px"
+      // Explicit close resets uncontrolled activeSnapPoint back to 0.3
       await page.getByRole("button", { name: "Close swap" }).click()
       await expect
         .element(page.getByRole("dialog", { name: "Node Beta" }))
@@ -935,7 +935,7 @@ describe("ResponsiveInspector", () => {
       await page.getByRole("button", { name: "Open Alpha" }).click()
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:148px:true")
+        .toHaveTextContent("drawer:0.3:true")
     } finally {
       await swapView.unmount()
     }
@@ -975,7 +975,7 @@ describe("ResponsiveInspector", () => {
       await page.getByTestId("snap-half-btn").click()
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:0.5:true")
+        .toHaveTextContent("drawer:0.6:true")
 
       const inputBefore = document.querySelector(
         '[data-testid="morph-draft-input"]',
@@ -987,7 +987,7 @@ describe("ResponsiveInspector", () => {
       await expect.element(dialog).toHaveAttribute("data-edge", "right")
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:0.5:false")
+        .toHaveTextContent("drawer:0.6:false")
       await nextFrames(4)
 
       const inputOnRight = document.querySelector(
@@ -996,12 +996,12 @@ describe("ResponsiveInspector", () => {
       expect(inputOnRight).toBe(inputBefore)
       expect(inputOnRight.value).toBe("Keep across morph")
 
-      // Morph right -> bottom in place (restores vertical snap at 0.5)
+      // Morph right -> bottom in place (restores vertical snap at 0.6)
       await page.viewport(390, 844)
       await expect.element(dialog).toHaveAttribute("data-edge", "bottom")
       await expect
         .element(page.getByTestId("swap-state"))
-        .toHaveTextContent("drawer:0.5:true")
+        .toHaveTextContent("drawer:0.6:true")
       await nextFrames(4)
 
       const inputBackBottom = document.querySelector(
@@ -1768,6 +1768,229 @@ describe("ResponsiveInspector", () => {
       await expect.poll(() => document.activeElement === triggerEl).toBe(true)
     } finally {
       await view.unmount()
+    }
+  })
+
+  it("fits default peek chrome budget with 2-line description and safe-area, cycles monotonically on landscape 844x390, and scopes 20px >=3:1 swipe handle strictly to vertical edges", async () => {
+    const slot = (name: string) =>
+      document.querySelector<HTMLElement>(`[data-slot="${name}"]`)!
+    const assertHandleContrast = (popup: HTMLElement, handle: HTMLElement) => {
+      const c = document.createElement("canvas")
+      c.width = 1
+      c.height = 1
+      const ctx = c.getContext("2d")!
+      const lum = (d: Uint8ClampedArray) => {
+        const ch = (v: number) =>
+          v / 255 <= 0.04045
+            ? v / 255 / 12.92
+            : ((v / 255 + 0.055) / 1.055) ** 2.4
+        return (
+          0.2126 * ch(d[0] ?? 0) +
+          0.7152 * ch(d[1] ?? 0) +
+          0.0722 * ch(d[2] ?? 0)
+        )
+      }
+      ctx.fillStyle = getComputedStyle(popup).backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      const l1 = lum(ctx.getImageData(0, 0, 1, 1).data)
+      ctx.fillStyle = getComputedStyle(handle, "::after").backgroundColor
+      ctx.fillRect(0, 0, 1, 1)
+      const l2 = lum(ctx.getImageData(0, 0, 1, 1).data)
+      expect(
+        (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+      ).toBeGreaterThanOrEqual(3)
+    }
+
+    function CycleButton() {
+      const { state, actions } = useResponsiveInspector()
+      return (
+        <Button
+          data-testid="geom-cycle-btn"
+          size="sm"
+          onClick={actions.cycleSnapPoint}
+        >
+          Snap {String(state.activeSnapPoint)}
+        </Button>
+      )
+    }
+
+    function PeekFixture({
+      edge,
+      showFooter = true,
+      showCloseButton,
+    }: {
+      readonly edge: "bottom" | "top" | "left" | "right"
+      readonly showFooter?: boolean
+      readonly showCloseButton?: boolean
+    }) {
+      return (
+        <ResponsiveInspector
+          defaultOpen
+          responsive={{ base: { surface: "drawer", edge } }}
+        >
+          <CycleButton />
+          <ResponsiveInspectorContent showCloseButton={showCloseButton}>
+            <ResponsiveInspectorHeader>
+              <ResponsiveInspectorTitle>
+                Node Properties
+              </ResponsiveInspectorTitle>
+              <ResponsiveInspectorDescription>
+                Inspect active cluster routing policies and real-time latency
+                budgets across regions without losing canvas focus.
+              </ResponsiveInspectorDescription>
+            </ResponsiveInspectorHeader>
+            <ResponsiveInspectorBody data-testid="geom-body">
+              <p className="text-sm text-muted-foreground">Body metrics row</p>
+            </ResponsiveInspectorBody>
+            {showFooter ? (
+              <ResponsiveInspectorFooter data-testid="geom-footer">
+                <ResponsiveInspectorClose
+                  render={<Button variant="outline" data-testid="geom-close" />}
+                >
+                  Close inspector
+                </ResponsiveInspectorClose>
+              </ResponsiveInspectorFooter>
+            ) : null}
+          </ResponsiveInspectorContent>
+        </ResponsiveInspector>
+      )
+    }
+
+    const assertPeekFits = async (
+      w: number,
+      h: number,
+      edge: "bottom" | "top",
+      safeBottom = 0,
+    ) => {
+      await page.viewport(w, h)
+      const view = await render(<PeekFixture edge={edge} />)
+      try {
+        const popup = slot("drawer-popup")
+        const drawerContent = slot("drawer-content")
+        const inner = slot("responsive-inspector-inner")
+        const handle = slot("drawer-swipe-handle")
+        const body = page.getByTestId("geom-body").element() as HTMLElement
+        const footer = page.getByTestId("geom-footer").element() as HTMLElement
+        const closeBtn = page.getByTestId("geom-close").element() as HTMLElement
+        if (safeBottom > 0) {
+          slot("drawer-viewport").style.setProperty(
+            "--drawer-keyboard-inset",
+            `${safeBottom}px`,
+          )
+        }
+        const target = Math.round(h * 0.3)
+        await expect
+          .poll(() =>
+            edge === "bottom"
+              ? Math.abs(
+                  window.innerHeight -
+                    popup.getBoundingClientRect().top -
+                    target,
+                )
+              : Math.abs(popup.getBoundingClientRect().bottom - target),
+          )
+          .toBeLessThanOrEqual(4)
+        await nextFrames(2)
+        expect(drawerContent.scrollHeight).toBeLessThanOrEqual(
+          drawerContent.clientHeight + 1,
+        )
+        expect(closeBtn.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+          window.innerHeight - 12,
+        )
+        if (edge === "top") {
+          expect(closeBtn.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+            handle.getBoundingClientRect().top,
+          )
+        }
+        const bodyStyle = getComputedStyle(body)
+        expect(
+          body.clientHeight -
+            parseCssPx(bodyStyle.paddingTop) -
+            parseCssPx(bodyStyle.paddingBottom),
+        ).toBeGreaterThan(0)
+        expect(getComputedStyle(inner).overflowY).toBe("visible")
+        expect(parseCssPx(getComputedStyle(inner).rowGap)).toBe(0)
+        expect(parseCssPx(getComputedStyle(footer).paddingTop)).toBe(8)
+        expect(handle.getBoundingClientRect().height).toBe(20)
+      } finally {
+        await view.unmount()
+      }
+    }
+
+    await assertPeekFits(390, 844, "bottom", 34)
+    await assertPeekFits(375, 667, "bottom")
+    await assertPeekFits(640, 844, "bottom")
+    await assertPeekFits(1280, 800, "bottom")
+    await assertPeekFits(390, 844, "top")
+
+    await page.viewport(390, 844)
+    const contrastView = await render(
+      <PeekFixture edge="bottom" showFooter={false} />,
+    )
+    try {
+      await nextFrames(3)
+      const body = page.getByTestId("geom-body").element() as HTMLElement
+      expect(parseCssPx(getComputedStyle(body).paddingBottom)).toBe(16)
+      assertHandleContrast(slot("drawer-popup"), slot("drawer-swipe-handle"))
+      document.documentElement.classList.add("dark")
+      await nextFrames(2)
+      assertHandleContrast(slot("drawer-popup"), slot("drawer-swipe-handle"))
+    } finally {
+      document.documentElement.classList.remove("dark")
+      await contrastView.unmount()
+    }
+
+    await page.viewport(844, 390)
+    const landscapeView = await render(<PeekFixture edge="bottom" />)
+    try {
+      const popup = slot("drawer-popup")
+      const cycleBtn = page.getByTestId("geom-cycle-btn")
+      const visibleH = () =>
+        window.innerHeight - popup.getBoundingClientRect().top
+      await expect
+        .poll(() => Math.abs(visibleH() - 390 * 0.3))
+        .toBeLessThanOrEqual(4)
+      const h0 = visibleH()
+      await cycleBtn.click()
+      await expect.element(cycleBtn).toHaveTextContent("Snap 0.6")
+      await expect
+        .poll(() => Math.abs(visibleH() - 390 * 0.6))
+        .toBeLessThanOrEqual(4)
+      const h1 = visibleH()
+      await cycleBtn.click()
+      await expect.element(cycleBtn).toHaveTextContent("Snap 1")
+      await expect
+        .poll(() => parseCssPx(getComputedStyle(popup).paddingBottom))
+        .toBeLessThanOrEqual(2)
+      await expect
+        .poll(() => Math.abs(visibleH() - (390 - 96)))
+        .toBeLessThanOrEqual(4)
+      expect(h0).toBeLessThan(h1)
+      expect(h1).toBeLessThan(visibleH())
+    } finally {
+      await landscapeView.unmount()
+    }
+
+    await page.viewport(390, 844)
+    for (const edge of ["left", "right"] as const) {
+      const sideView = await render(
+        <PeekFixture edge={edge} showCloseButton={true} />,
+      )
+      try {
+        await nextFrames(4)
+        const handle = slot("drawer-swipe-handle")
+        const closeBtn = page
+          .getByRole("button", { name: "Close", exact: true })
+          .element() as HTMLElement
+        expect(handle.getBoundingClientRect().width).toBe(12)
+        if (edge === "left") {
+          expect(closeBtn.getBoundingClientRect().right).toBeLessThanOrEqual(
+            handle.getBoundingClientRect().left,
+          )
+        }
+      } finally {
+        await sideView.unmount()
+      }
     }
   })
 })

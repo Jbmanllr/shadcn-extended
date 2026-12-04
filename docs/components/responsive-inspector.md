@@ -90,7 +90,7 @@ export function Example() {
 
 `responsive` accepts a **Breakpoint** shorthand or a per-**Breakpoint** discriminated map over `"panel" | "drawer" | "sheet"`:
 
-- **Omitted (`undefined`)**: defaults to `responsive="md"` — non-modal bottom **Drawer** with `snapPoints={["148px", 0.5, 1]}` below `md`, and inline docked `<aside>` `"panel"` **Native Surface** at `md` and above (and on SSR).
+- **Omitted (`undefined`)**: defaults to `responsive="md"` — non-modal bottom **Drawer** with `snapPoints={[0.3, 0.6, 1]}` below `md`, and inline docked `<aside>` `"panel"` **Native Surface** at `md` and above (and on SSR).
 - **Zero extra root wrapper DOM**: `ResponsiveInspector` renders a React fragment so your flex/grid workspace container owns both the canvas sibling and the inline `<aside>` panel directly; when the inspector adapts to a portaled **Drawer** or **Sheet**, the canvas automatically expands to 100% width.
 - **Mobile-first ascending Resolution Cascade**: each configured **Breakpoint** applies at `>= breakpoint` and cascades upward; switching **Surface** without an explicit `edge` resets to that **Surface**'s configured default **Edge Direction** (`"bottom"` for **Drawer**, `"right"` for **Sheet**).
 
