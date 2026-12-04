@@ -251,7 +251,9 @@ export function FacetedFilterDemo() {
           resetValue={DEFAULT_ENVIRONMENTS}
         >
           <FacetedFilterHeader>
-            <FacetedFilterTitle>Embedded Environment Filter</FacetedFilterTitle>
+            <FacetedFilterTitle render={<h4 />}>
+              Embedded Environment Filter
+            </FacetedFilterTitle>
             <FacetedFilterDescription>
               Always-visible FacetedFilterInline with zero Popover wrapper.
             </FacetedFilterDescription>

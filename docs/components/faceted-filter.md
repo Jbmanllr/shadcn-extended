@@ -52,7 +52,7 @@ pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/use-virtual-facet-list
 
 ### Exports & Canonical `data-slot` Convention
 
-- **Roots & Overlay Shell**: `FacetedFilter`, `FacetedFilterInline` (`data-slot="faceted-filter-inline"`), `FacetedFilterContent`, `FacetedFilterHeader`, `FacetedFilterTitle`, `FacetedFilterDescription`, `FacetedFilterClose` (returns `null` inside `FacetedFilterInline`).
+- **Roots & Overlay Shell**: `FacetedFilter`, `FacetedFilterInline` (`data-slot="faceted-filter-inline"`), `FacetedFilterContent`, `FacetedFilterHeader`, `FacetedFilterTitle` (defaults to `<h2>`, supports Base UI `render` to match surrounding heading outlines in both Popover and `FacetedFilterInline`), `FacetedFilterDescription` (defaults to `<p>`, supports Base UI `render`), `FacetedFilterClose` (returns `null` inside `FacetedFilterInline`).
 - **Triggers & Badges**: `FacetedFilterTrigger` (preserves host `data-slot="popover-trigger"`, stamps `data-faceted-filter-part="trigger"`), `FacetedFilterTriggerGroup` (`faceted-filter-trigger-group`), `FacetedFilterTriggerClear` (`faceted-filter-trigger-clear`), `FacetedFilterTriggerBadges` (`faceted-filter-trigger-badges`, mobile count preserves host `data-slot="badge"` + `data-faceted-filter-part="count-mobile"`).
 - **Body, Groups & Pagination**: `FacetedFilterInput` (`faceted-filter-input-wrapper`; preserves host `data-slot="input-group-control"` + `data-faceted-filter-part="input"`), `FacetedFilterSelectAll` (`faceted-filter-select-all`, wrapped in `faceted-filter-select-all-wrapper`), `FacetedFilterViewport` (`faceted-filter-viewport`), `FacetedFilterList` (`faceted-filter-list`), `FacetedFilterItem` (`faceted-filter-item`), `FacetedFilterGroup` (`faceted-filter-group`), `FacetedFilterGroupLabel` (`faceted-filter-group-label`), `FacetedFilterCollection` (`faceted-filter-collection`), `FacetedFilterSeparator` (`faceted-filter-separator`, `role="presentation"`), `FacetedFilterLoadMore` (`faceted-filter-load-more`, emitting `faceted-filter-load-more-button`, `faceted-filter-load-more-loading`, `faceted-filter-load-more-error`, `faceted-filter-load-more-retry`, and `faceted-filter-load-more-sentinel`).
 - **Status & Actions**: `FacetedFilterEmpty` (`faceted-filter-empty`), `FacetedFilterLoading` (`faceted-filter-loading`), `FacetedFilterStatus` (`faceted-filter-status`), `FacetedFilterError` (`faceted-filter-error`), `FacetedFilterRetry` (`faceted-filter-retry`), `FacetedFilterFooter` (`faceted-filter-footer`), `FacetedFilterClear` (`faceted-filter-clear`), `FacetedFilterReset` (`faceted-filter-reset`), plus the internal assertive/polite announcement region (`faceted-filter-live-region`).
@@ -240,7 +240,7 @@ export function SidebarEnvironmentFilter() {
       className="w-72"
     >
       <FacetedFilterHeader>
-        <FacetedFilterTitle>Environment</FacetedFilterTitle>
+        <FacetedFilterTitle render={<h3 />}>Environment</FacetedFilterTitle>
         <FacetedFilterDescription>
           Filter deployments by target environment.
         </FacetedFilterDescription>

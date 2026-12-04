@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1452,5 +1452,156 @@ describe("FacetedFilter & FacetedFilterInline browser behavior", () => {
       .element(page.getByRole("option", { name: "Beta Option" }))
       .toBeVisible()
     expect(document.querySelectorAll('[role="option"]').length).toBe(1)
+  })
+
+  it("supports element-form and function-form render on FacetedFilterTitle and FacetedFilterDescription across inline and popover modes with ref/handler merge, aria-labelledby sync, and valid heading outline", async () => {
+    await page.viewport(1024, 768)
+    let outerTitleEl: HTMLHeadingElement | null = null
+    let innerTitleEl: HTMLHeadingElement | null = null
+    let outerClicks = 0
+    let innerClicks = 0
+
+    function RenderTitleHarness() {
+      const outerRef = useRef<HTMLHeadingElement | null>(null)
+      const innerRef = useRef<HTMLHeadingElement | null>(null)
+
+      return (
+        <main className="flex flex-col gap-4 p-6">
+          <h1>Workspace</h1>
+          <h2>Filters</h2>
+          <section>
+            <h3>Inline Filter Section</h3>
+            <FacetedFilterInline
+              data-testid="inline-render-region"
+              items={STATUS_ITEMS}
+            >
+              <FacetedFilterHeader>
+                <FacetedFilterTitle
+                  ref={(node) => {
+                    outerRef.current = node
+                    outerTitleEl = node
+                  }}
+                  onClick={() => {
+                    outerClicks += 1
+                  }}
+                  render={
+                    <h4
+                      id="inline-custom-heading-id"
+                      ref={(node) => {
+                        innerRef.current = node
+                        innerTitleEl = node
+                      }}
+                      onClick={() => {
+                        innerClicks += 1
+                      }}
+                    />
+                  }
+                >
+                  Environment Outline Title
+                </FacetedFilterTitle>
+                <FacetedFilterDescription
+                  render={(props) => (
+                    <div {...props} data-custom-inline-desc="" />
+                  )}
+                >
+                  Inline description via function render.
+                </FacetedFilterDescription>
+              </FacetedFilterHeader>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterInline>
+            <h4>Following Subsection</h4>
+          </section>
+
+          <FacetedFilter title="Popover Render" items={STATUS_ITEMS}>
+            <FacetedFilterTrigger data-testid="popover-render-trigger" />
+            <FacetedFilterContent>
+              <FacetedFilterHeader>
+                <FacetedFilterTitle
+                  render={(props) => (
+                    <h3 {...props} data-custom-popover-title="" />
+                  )}
+                >
+                  Popover Heading
+                </FacetedFilterTitle>
+                <FacetedFilterDescription
+                  render={<div data-custom-popover-desc="" />}
+                >
+                  Popover description via element render.
+                </FacetedFilterDescription>
+              </FacetedFilterHeader>
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+        </main>
+      )
+    }
+
+    const screen = await render(<RenderTitleHarness />)
+    await nextFrames(2)
+
+    const inlineHeading = page
+      .getByRole("heading", { level: 4, name: "Environment Outline Title" })
+      .element() as HTMLElement
+    expect(inlineHeading.id).toBe("inline-custom-heading-id")
+    expect(inlineHeading.getAttribute("data-slot")).toBe("faceted-filter-title")
+    expect(inlineHeading.getAttribute("data-faceted-filter-part")).toBe("title")
+    expect(outerTitleEl).toBe(inlineHeading)
+    expect(innerTitleEl).toBe(inlineHeading)
+
+    const inlineRegion = screen
+      .getByTestId("inline-render-region")
+      .element() as HTMLElement
+    expect(inlineRegion.getAttribute("aria-labelledby")).toBe(
+      "inline-custom-heading-id",
+    )
+
+    await userEvent.click(inlineHeading)
+    expect(outerClicks).toBe(1)
+    expect(innerClicks).toBe(1)
+
+    const inlineDesc = document.querySelector<HTMLElement>(
+      '[data-custom-inline-desc=""]',
+    )
+    expect(inlineDesc).not.toBeNull()
+    expect(inlineDesc?.getAttribute("data-slot")).toBe(
+      "faceted-filter-description",
+    )
+    expect(inlineDesc?.getAttribute("data-faceted-filter-part")).toBe(
+      "description",
+    )
+
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    // Popover mode also forwards render on Title & Description
+    await userEvent.click(screen.getByTestId("popover-render-trigger"))
+    await nextFrames(3)
+
+    const popoverHeading = document.querySelector<HTMLElement>(
+      '[data-custom-popover-title=""]',
+    )
+    expect(popoverHeading?.tagName).toBe("H3")
+    expect(popoverHeading?.getAttribute("data-faceted-filter-part")).toBe(
+      "title",
+    )
+    const popoverDesc = document.querySelector<HTMLElement>(
+      '[data-custom-popover-desc=""]',
+    )
+    expect(popoverDesc?.tagName).toBe("DIV")
+    expect(popoverDesc?.getAttribute("data-faceted-filter-part")).toBe(
+      "description",
+    )
+    expect((await runPortalAxe()).violations).toEqual([])
   })
 })

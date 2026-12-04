@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { ResponsiveNavigationMenuDemo } from "../../../registry/base/examples/navigation/responsive-navigation-menu-demo"
 
@@ -72,7 +72,7 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
     )
 
     expect(html).toContain('data-slot="navigation-menu"')
-    expect(html).toContain('aria-label="Navigation"')
+    expect(html).not.toContain('aria-label="Navigation"')
     expect(html).toContain('data-slot="navigation-menu-indicator"')
     expect(html).toContain("Products")
     expect(html).toContain("Pricing")
@@ -366,5 +366,69 @@ describe("responsive-navigation-menu SSR (Node renderToString)", () => {
       </ResponsiveProvider>,
     )
     expect(adaptedHtml).toContain("Open Wrapped")
+  })
+
+  it("omits default aria-label on standalone <nav> with zero warnings and warns once in dev when explicit <nav> aria-label contains 'navigation'", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    try {
+      const unlabelledHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+          <ResponsiveNavigationMenu responsive={THREE_WAY_RESPONSIVE}>
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home">
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenu>
+        </ResponsiveProvider>,
+      )
+      expect(unlabelledHtml).not.toContain('aria-label="Navigation"')
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      const cleanLabelHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+          <ResponsiveNavigationMenu
+            aria-label="Primary"
+            responsive={THREE_WAY_RESPONSIVE}
+          >
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home">
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenu>
+        </ResponsiveProvider>,
+      )
+      expect(cleanLabelHtml).toContain('aria-label="Primary"')
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      // Explicit redundant "navigation" word warns once per unique label in dev
+      const redundantTree = (
+        <ResponsiveProvider ssrBreakpoint="md" ssrInputCapability="fine">
+          <ResponsiveNavigationMenu
+            aria-label="Site navigation"
+            responsive={THREE_WAY_RESPONSIVE}
+          >
+            <ResponsiveNavigationMenuList>
+              <ResponsiveNavigationMenuItem>
+                <ResponsiveNavigationMenuLink href="#home">
+                  Home
+                </ResponsiveNavigationMenuLink>
+              </ResponsiveNavigationMenuItem>
+            </ResponsiveNavigationMenuList>
+          </ResponsiveNavigationMenu>
+        </ResponsiveProvider>
+      )
+      renderToString(redundantTree)
+      renderToString(redundantTree)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(String(warnSpy.mock.calls[0]?.[0])).toContain("Site navigation")
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

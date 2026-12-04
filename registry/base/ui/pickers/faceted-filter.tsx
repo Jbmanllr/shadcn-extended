@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  isValidElement,
   useCallback,
   useEffect,
   useId,
@@ -13,7 +14,9 @@ import {
   type RefObject,
 } from "react"
 import { Combobox } from "@base-ui/react/combobox"
+import { mergeProps } from "@base-ui/react/merge-props"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { PlusCircleIcon, XIcon } from "lucide-react"
 
@@ -1058,20 +1061,70 @@ export function FacetedFilterHeader({
   )
 }
 
-export interface FacetedFilterTitleProps extends ComponentProps<"h2"> {
+const EMPTY_INLINE_TEXT_STATE: Record<string, never> = Object.freeze({})
+
+function getRenderElementId(
+  render: PopoverPrimitive.Title.Props["render"],
+): string | undefined {
+  if (
+    isValidElement<{ readonly id?: unknown }>(render) &&
+    typeof render.props.id === "string" &&
+    render.props.id.length > 0
+  ) {
+    return render.props.id
+  }
+  return undefined
+}
+
+export interface FacetedFilterTitleProps extends Omit<
+  PopoverPrimitive.Title.Props,
+  "className"
+> {
   readonly className?: string | undefined
+}
+
+function FacetedFilterInlineTitle({
+  id,
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: FacetedFilterTitleProps & { readonly id: string }) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
+
+  return useRender({
+    defaultTagName: "h2",
+    render,
+    ref,
+    state: EMPTY_INLINE_TEXT_STATE,
+    props: {
+      "data-slot": "faceted-filter-title",
+      "data-faceted-filter-part": "title",
+      ...mergeProps<"h2">(
+        {
+          id,
+          className: cn("font-medium", className),
+          style: resolvedStyle,
+        },
+        props,
+      ),
+    },
+  })
 }
 
 export function FacetedFilterTitle({
   id: idProp,
   className,
+  render,
   ...props
 }: FacetedFilterTitleProps) {
   const state = useFacetedFilterState()
   const { registerTitle } = useFacetedFilterActions()
   const { isHubAdapted, isInline } = state
   const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
+  const resolvedId = getRenderElementId(render) ?? idProp ?? generatedId
 
   useIsomorphicLayoutEffect(() => {
     if (isHubAdapted) {
@@ -1085,11 +1138,10 @@ export function FacetedFilterTitle({
   }
   if (isInline) {
     return (
-      <h2
+      <FacetedFilterInlineTitle
         id={resolvedId}
-        data-slot="faceted-filter-title"
-        data-faceted-filter-part="title"
-        className={cn("font-medium", className)}
+        className={className}
+        render={render}
         {...props}
       />
     )
@@ -1099,17 +1151,51 @@ export function FacetedFilterTitle({
       id={resolvedId}
       data-faceted-filter-part="title"
       className={className}
+      render={render}
       {...props}
     />
   )
 }
 
-export interface FacetedFilterDescriptionProps extends ComponentProps<"p"> {
+export interface FacetedFilterDescriptionProps extends Omit<
+  PopoverPrimitive.Description.Props,
+  "className"
+> {
   readonly className?: string | undefined
+}
+
+function FacetedFilterInlineDescription({
+  className,
+  style,
+  render,
+  ref,
+  ...props
+}: FacetedFilterDescriptionProps) {
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_INLINE_TEXT_STATE) : style
+
+  return useRender({
+    defaultTagName: "p",
+    render,
+    ref,
+    state: EMPTY_INLINE_TEXT_STATE,
+    props: {
+      "data-slot": "faceted-filter-description",
+      "data-faceted-filter-part": "description",
+      ...mergeProps<"p">(
+        {
+          className: cn("text-muted-foreground", className),
+          style: resolvedStyle,
+        },
+        props,
+      ),
+    },
+  })
 }
 
 export function FacetedFilterDescription({
   className,
+  render,
   ...props
 }: FacetedFilterDescriptionProps) {
   const state = useFacetedFilterState()
@@ -1118,10 +1204,9 @@ export function FacetedFilterDescription({
   }
   if (state.isInline) {
     return (
-      <p
-        data-slot="faceted-filter-description"
-        data-faceted-filter-part="description"
-        className={cn("text-muted-foreground", className)}
+      <FacetedFilterInlineDescription
+        className={className}
+        render={render}
         {...props}
       />
     )
@@ -1130,6 +1215,7 @@ export function FacetedFilterDescription({
     <PopoverDescription
       data-faceted-filter-part="description"
       className={className}
+      render={render}
       {...props}
     />
   )

@@ -230,27 +230,32 @@ function NavigationOverlayShell({
   )
 
   const resolvedAriaLabelledBy = ariaLabelledBy ?? staticCtx.navAriaLabelledBy
+  const explicitRootAriaLabel =
+    staticCtx.navAriaLabel !== undefined &&
+    staticCtx.navAriaLabel.trim().length > 0
+      ? staticCtx.navAriaLabel
+      : undefined
   let resolvedAriaLabel: string | undefined = ariaLabel
   if (
     resolvedAriaLabel === undefined &&
     resolvedAriaLabelledBy === undefined &&
     !titleRegistry.hasMountedTitle
   ) {
-    resolvedAriaLabel = staticCtx.navAriaLabel
+    resolvedAriaLabel = explicitRootAriaLabel ?? "Navigation"
   }
 
-  let navLandmarkAriaProps:
-    { readonly "aria-labelledby": string } | { readonly "aria-label": string }
+  let navLandmarkAriaProps: {
+    readonly "aria-labelledby"?: string | undefined
+    readonly "aria-label"?: string | undefined
+  } = {}
   if (resolvedAriaLabelledBy !== undefined) {
     navLandmarkAriaProps = { "aria-labelledby": resolvedAriaLabelledBy }
   } else if (ariaLabel !== undefined) {
     navLandmarkAriaProps = { "aria-label": ariaLabel }
-  } else if (staticCtx.explicitNavAriaLabel !== undefined) {
-    navLandmarkAriaProps = { "aria-label": staticCtx.explicitNavAriaLabel }
+  } else if (staticCtx.navAriaLabel !== undefined) {
+    navLandmarkAriaProps = { "aria-label": staticCtx.navAriaLabel }
   } else if (titleRegistry.titleId !== null) {
     navLandmarkAriaProps = { "aria-labelledby": titleRegistry.titleId }
-  } else {
-    navLandmarkAriaProps = { "aria-label": staticCtx.navAriaLabel }
   }
 
   const navBody = useRender<ResponsiveNavigationMenuRootState, HTMLElement>({

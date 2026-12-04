@@ -51,6 +51,7 @@ import {
 } from "@/lib/bar-retraction-lock-context"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
+  isDevEnvironment,
   resolveSurfaceEdge,
   warnDevOnce,
   type Breakpoint,
@@ -60,6 +61,9 @@ import {
   type ResponsiveInput,
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
+
+const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
+const warnedRedundantNavLabels = new Set<string>()
 
 export { navigationMenuTriggerStyle }
 
@@ -205,8 +209,7 @@ export interface ResponsiveNavigationMenuStaticContextValue {
   readonly orientation: BarOrientation
   readonly isNested: boolean
   readonly actions: ResponsiveNavigationMenuActions
-  readonly navAriaLabel: string
-  readonly explicitNavAriaLabel: string | undefined
+  readonly navAriaLabel: string | undefined
   readonly navAriaLabelledBy: string | undefined
   readonly modal: OverlayModalMode
   readonly setTriggerElement: (element: HTMLElement | null) => void
@@ -606,8 +609,7 @@ export function TopLevelNavigationMenuRoot<
         orientation: resolvedOrientation,
         isNested: false,
         actions,
-        navAriaLabel: ariaLabel ?? "Navigation",
-        explicitNavAriaLabel: ariaLabel,
+        navAriaLabel: ariaLabel,
         navAriaLabelledBy: ariaLabelledBy,
         modal: controller.modal,
         setTriggerElement,
@@ -638,24 +640,37 @@ export function TopLevelNavigationMenuRoot<
     [effectiveOpen, effectiveValue],
   )
 
+  const deduplicateLandmark =
+    surface === "navigation-menu" &&
+    barLock?.insideNavigationLandmark === true &&
+    render === undefined
+
+  if (
+    isDevEnvironment() &&
+    render === undefined &&
+    !deduplicateLandmark &&
+    ariaLabelledBy === undefined &&
+    ariaLabel !== undefined &&
+    REDUNDANT_NAVIGATION_WORD_RE.test(ariaLabel)
+  ) {
+    warnDevOnce(
+      warnedRedundantNavLabels,
+      ariaLabel,
+      `[ResponsiveNavigationMenu] Avoid including the word "navigation" inside aria-label="${ariaLabel}" on a <nav> landmark (screen readers already announce "navigation"). Use a concise label such as "Primary" or "Account".`,
+    )
+  }
+
   let rootContent: ReactNode
   if (surface === "navigation-menu") {
     const hasCustomPositioner = customPositionerCount > 0
-    const deduplicateLandmark =
-      barLock?.insideNavigationLandmark === true && render === undefined
     const hasExplicitAriaName =
       ariaLabel !== undefined || ariaLabelledBy !== undefined
     const deduplicatedRole =
       deduplicateLandmark && hasExplicitAriaName && navProps.role === undefined
         ? "group"
         : undefined
-    const resolvedRootAriaLabel = deduplicateLandmark
-      ? ariaLabelledBy === undefined
-        ? ariaLabel
-        : undefined
-      : ariaLabelledBy === undefined
-        ? (ariaLabel ?? "Navigation")
-        : undefined
+    const resolvedRootAriaLabel =
+      ariaLabelledBy === undefined ? ariaLabel : undefined
     const nativeRootProps = {
       ref,
       render: deduplicateLandmark ? DEDUPLICATED_NAV_ROOT_ELEMENT : render,
@@ -879,7 +894,6 @@ export function NestedNavigationMenuRoot<
         isNested: true,
         actions,
         navAriaLabel: ariaLabel ?? parentStatic.navAriaLabel,
-        explicitNavAriaLabel: ariaLabel ?? parentStatic.explicitNavAriaLabel,
         navAriaLabelledBy: ariaLabelledBy ?? parentStatic.navAriaLabelledBy,
         drilldown: inheritedDrilldown,
         registerCustomPositioner: NOOP_REGISTER_CUSTOM_POSITIONER,

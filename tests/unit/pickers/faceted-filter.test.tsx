@@ -626,4 +626,98 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(html).toContain('data-testid="custom-facet-trigger"')
     expect(html).toContain('data-faceted-filter-part="trigger"')
   })
+
+  it("supports element-form and function-form render props on FacetedFilterTitle and FacetedFilterDescription in inline mode", () => {
+    const defaultHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterHeader>
+          <FacetedFilterTitle>Default Heading</FacetedFilterTitle>
+          <FacetedFilterDescription>
+            Default Description
+          </FacetedFilterDescription>
+        </FacetedFilterHeader>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(defaultHtml).toMatch(
+      /<h2[^>]*data-slot="faceted-filter-title"[^>]*data-faceted-filter-part="title"/,
+    )
+    expect(defaultHtml).toMatch(
+      /<p[^>]*data-slot="faceted-filter-description"[^>]*data-faceted-filter-part="description"/,
+    )
+
+    const elementRenderHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterHeader>
+          <FacetedFilterTitle
+            render={<h4 id="custom-inline-title" className="tracking-tight" />}
+            className="text-sm"
+            style={() => ({ letterSpacing: "0.02em" })}
+          >
+            Element Heading
+          </FacetedFilterTitle>
+          <FacetedFilterDescription
+            render={<div className="italic" />}
+            className="text-xs"
+            style={() => ({ opacity: 0.8 })}
+          >
+            Element Description
+          </FacetedFilterDescription>
+        </FacetedFilterHeader>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(elementRenderHtml).toMatch(
+      /<h4[^>]*data-slot="faceted-filter-title"[^>]*data-faceted-filter-part="title"/,
+    )
+    expect(elementRenderHtml).toContain('id="custom-inline-title"')
+    expect(elementRenderHtml).toContain("tracking-tight")
+    expect(elementRenderHtml).toContain("text-sm")
+    expect(elementRenderHtml).toContain("letter-spacing:0.02em")
+    expect(elementRenderHtml).toMatch(
+      /<div[^>]*data-slot="faceted-filter-description"[^>]*data-faceted-filter-part="description"/,
+    )
+    expect(elementRenderHtml).toContain("italic")
+    expect(elementRenderHtml).toContain("opacity:0.8")
+
+    const fnRenderHtml = renderToString(
+      <FacetedFilterInline items={STATUS_ITEMS}>
+        <FacetedFilterHeader>
+          <FacetedFilterTitle
+            render={(props) => <h3 {...props} data-custom-title="fn" />}
+          >
+            Function Heading
+          </FacetedFilterTitle>
+          <FacetedFilterDescription
+            render={(props) => <span {...props} data-custom-desc="fn" />}
+          >
+            Function Description
+          </FacetedFilterDescription>
+        </FacetedFilterHeader>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(fnRenderHtml).toMatch(/<h3[^>]*data-custom-title="fn"/)
+    expect(fnRenderHtml).toContain('data-slot="faceted-filter-title"')
+    expect(fnRenderHtml).toMatch(/<span[^>]*data-custom-desc="fn"/)
+    expect(fnRenderHtml).toContain('data-slot="faceted-filter-description"')
+  })
 })

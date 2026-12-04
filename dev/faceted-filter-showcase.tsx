@@ -375,10 +375,9 @@ function AsyncRemoteSearchShowcase() {
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          {/* Keep h3: FacetedFilterDemo renders an inline FacetedFilterTitle (<h2>) right above, so <h4> skips a level in axe heading-order. */}
-          <h3 className="text-sm font-medium text-foreground">
+          <h4 className="text-sm font-medium text-foreground">
             Live Async Remote Search &amp; Pagination
-          </h3>
+          </h4>
           <Badge variant="secondary">useAsyncFacetItems</Badge>
           <Badge variant="outline">Status: {asyncFacet.status}</Badge>
           {asyncFacet.totalCount !== undefined ? (
@@ -537,9 +536,9 @@ function VirtualizationShowcase() {
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-medium text-foreground">
+          <h4 className="text-sm font-medium text-foreground">
             Large-List Virtualization (1,000+ Items)
-          </h3>
+          </h4>
           <Badge variant="secondary">useVirtualFacetList</Badge>
           <Badge variant="outline">
             {dataset === "flat"
@@ -657,10 +656,10 @@ function SelectionBoundsShowcase() {
     <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
       <div className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-medium text-foreground">
+          <h4 className="text-sm font-medium text-foreground">
             Exact-Count Bounds (<code>min === max</code>) &amp; Clear / Reset /
             Cancel
-          </h3>
+          </h4>
           <Badge variant="outline">
             Active: {regions.length === 0 ? "none" : regions.join(", ")}
           </Badge>

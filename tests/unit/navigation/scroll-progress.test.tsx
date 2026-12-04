@@ -151,6 +151,104 @@ describe("ScrollProgress SSR & capability isolation", () => {
     expect(renderHrefClasses).not.toContain("pointer-events-none")
     expect(renderHrefRoot).not.toContain('role="progressbar"')
 
+    // RouterLink (`to` prop) is inferred interactive zero-config
+    function RouterLink({
+      to,
+      ...rest
+    }: React.ComponentPropsWithoutRef<"a"> & { readonly to: string }) {
+      return <a href={to} {...rest} />
+    }
+    const routerLinkHtml = renderToString(
+      <ScrollProgressRing render={<RouterLink to="#top" />}>
+        Top
+      </ScrollProgressRing>,
+    )
+    const routerLinkRoot =
+      /<a [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(routerLinkHtml)?.[0]
+    expect(routerLinkRoot).toBeDefined()
+    expect(routerLinkRoot).toContain("cursor-pointer")
+    expect(routerLinkRoot).not.toContain("pointer-events-none")
+    expect(routerLinkRoot).not.toContain('role="progressbar"')
+
+    // Explicit `interactive` supports function-form render and encapsulated wrapper without clobbering inner aria-label or leaking `interactive`
+    const fnInteractiveHtml = renderToString(
+      <ScrollProgressRing
+        interactive
+        render={(props) => (
+          <button type="button" aria-label="Scroll up" {...props} />
+        )}
+      >
+        Up
+      </ScrollProgressRing>,
+    )
+    const fnInteractiveRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        fnInteractiveHtml,
+      )?.[0]
+    expect(fnInteractiveRoot).toBeDefined()
+    expect(fnInteractiveRoot).toContain("cursor-pointer")
+    expect(fnInteractiveRoot).not.toContain("pointer-events-none")
+    expect(fnInteractiveRoot).not.toContain('role="progressbar"')
+    expect(fnInteractiveRoot).not.toContain("interactive=")
+    expect(fnInteractiveRoot).toContain('aria-label="Scroll up"')
+
+    function BackToTopButton(props: React.ComponentPropsWithoutRef<"button">) {
+      return (
+        <button
+          type="button"
+          aria-label="Back to top wrapper"
+          onClick={() => {}}
+          {...props}
+        />
+      )
+    }
+    const wrapperInteractiveHtml = renderToString(
+      <ScrollProgressRing interactive render={<BackToTopButton />}>
+        Up
+      </ScrollProgressRing>,
+    )
+    const wrapperInteractiveRoot =
+      /<button [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        wrapperInteractiveHtml,
+      )?.[0]
+    expect(wrapperInteractiveRoot).toBeDefined()
+    expect(wrapperInteractiveRoot).toContain("cursor-pointer")
+    expect(wrapperInteractiveRoot).not.toContain("pointer-events-none")
+    expect(wrapperInteractiveRoot).not.toContain('role="progressbar"')
+    expect(wrapperInteractiveRoot).toContain('aria-label="Back to top wrapper"')
+
+    // Explicit `interactive={false}` forces passive progressbar even when onClick or `to` is present
+    const forcedPassiveHtml = renderToString(
+      <ScrollProgressRing
+        interactive={false}
+        render={<RouterLink to="#top" />}
+        onClick={() => {}}
+      >
+        0%
+      </ScrollProgressRing>,
+    )
+    const forcedPassiveRoot =
+      /<a [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(
+        forcedPassiveHtml,
+      )?.[0]
+    expect(forcedPassiveRoot).toBeDefined()
+    expect(forcedPassiveRoot).toContain('role="progressbar"')
+    expect(forcedPassiveRoot).toContain("pointer-events-none")
+    expect(forcedPassiveRoot).not.toContain("cursor-pointer")
+
+    // `role="link"` without `interactive` is inferred interactive
+    const roleLinkHtml = renderToString(
+      <ScrollProgressRing role="link" aria-label="Jump to top" tabIndex={0}>
+        Top
+      </ScrollProgressRing>,
+    )
+    const roleLinkRoot =
+      /<div [^>]*data-slot="scroll-progress-ring"[^>]*>/.exec(roleLinkHtml)?.[0]
+    expect(roleLinkRoot).toBeDefined()
+    expect(roleLinkRoot).toContain('role="link"')
+    expect(roleLinkRoot).toContain("cursor-pointer")
+    expect(roleLinkRoot).not.toContain("pointer-events-none")
+
     // Non-interactive custom render preserves progressbar semantics & avoids interactive button styles
     const figureRingHtml = renderToString(
       <ScrollProgressRing render={<figure />} />,

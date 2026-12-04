@@ -109,12 +109,14 @@ function isInteractiveRenderElement(
   if (render.type === "button" || render.type === "a") {
     return true
   }
-  const { onClick, href, role, type } = render.props
+  const { onClick, href, to, role, type } = render.props
   return (
     onClick !== undefined ||
     href !== undefined ||
+    to !== undefined ||
     role === "button" ||
     role === "link" ||
+    type === "button" ||
     type === "submit" ||
     type === "reset"
   )
@@ -374,8 +376,10 @@ function useScrollProgressTarget({
   )
 
   const progressbarProps = {
-    role: effectiveRole,
-    "aria-label": resolvedAriaLabel,
+    ...(effectiveRole !== undefined ? { role: effectiveRole } : {}),
+    ...(resolvedAriaLabel !== undefined
+      ? { "aria-label": resolvedAriaLabel }
+      : {}),
     ...(isProgressbar
       ? {
           "aria-valuemin": 0,
@@ -655,6 +659,13 @@ export interface ScrollProgressRingProps
   readonly trackClassName?: string | undefined
   /** Optional class name applied to the foreground filling `<circle>`. */
   readonly indicatorClassName?: string | undefined
+  /**
+   * Explicitly mark the ring as interactive (`true`) or passive progressbar (`false`),
+   * overriding automatic inference from `onClick`, `role`, and `render` element props.
+   * Useful for function-form `render` callbacks or wrapped link/button components whose
+   * click or navigation handler is encapsulated inside the rendered component.
+   */
+  readonly interactive?: boolean | undefined
 }
 
 const RING_SIZE_CLASSES: Readonly<Record<ScrollProgressRingSize, string>> =
@@ -682,9 +693,10 @@ const RING_PLACEMENT_CLASSES: Readonly<
  * Circular SVG scroll progress ring filling clockwise from 12 o'clock via
  * normalized `pathLength={100}` `stroke-dashoffset` with zero React re-renders.
  * Composes centered children (such as `<ScrollProgressValue />` or an icon)
- * and supports interactive `render` props (such as `render={<button />}`,
- * `render={<Button />}`, or function-form `render` with `onClick`) for
- * Back-to-Top actions without clobbering native button semantics or names.
+ * and supports interactive `render` props (inferred automatically from native
+ * button/anchor tags, `onClick`, `href`, `to`, `role`, or button `type`, or
+ * controlled explicitly via `interactive`) for Back-to-Top actions without
+ * clobbering native semantics or inner accessible names.
  */
 export function ScrollProgressRing({
   size = "md",
@@ -692,6 +704,7 @@ export function ScrollProgressRing({
   strokeWidth = 3,
   trackClassName,
   indicatorClassName,
+  interactive,
   container,
   range,
   enabled,
@@ -704,11 +717,14 @@ export function ScrollProgressRing({
   children,
   ...props
 }: ScrollProgressRingProps) {
-  const isInteractive = Boolean(
-    props.onClick !== undefined ||
-    role === "button" ||
-    isInteractiveRenderElement(render),
-  )
+  const isInteractive =
+    interactive ??
+    Boolean(
+      props.onClick !== undefined ||
+      role === "button" ||
+      role === "link" ||
+      isInteractiveRenderElement(render),
+    )
   const circleRef = useRef<SVGCircleElement | null>(null)
 
   const applyVisual = useCallback((progress: number) => {

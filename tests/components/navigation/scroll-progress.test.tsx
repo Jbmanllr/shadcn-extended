@@ -246,6 +246,39 @@ describe("ScrollProgress browser behavior", () => {
     let wrappedClicks = 0
     let renderOnClickClicks = 0
     let fnClicks = 0
+    let interactiveFnClicks = 0
+    let routerLinkClicks = 0
+    let wrapperClicks = 0
+
+    function RouterLink({
+      to,
+      onClick,
+      ...rest
+    }: React.ComponentPropsWithoutRef<"a"> & { readonly to: string }) {
+      return (
+        <a
+          href={to}
+          onClick={(event) => {
+            event.preventDefault()
+            onClick?.(event)
+          }}
+          {...rest}
+        />
+      )
+    }
+
+    function BackToTopButton(props: React.ComponentPropsWithoutRef<"button">) {
+      return (
+        <button
+          type="button"
+          aria-label="Back to top component"
+          onClick={() => {
+            wrapperClicks += 1
+          }}
+          {...props}
+        />
+      )
+    }
 
     await render(
       <main className="flex gap-4 p-4">
@@ -282,6 +315,51 @@ describe("ScrollProgress browser behavior", () => {
         >
           Back up
         </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="interactive-fn-ring"
+          interactive
+          render={(props) => (
+            <button
+              type="button"
+              aria-label="Inner fn scroll top"
+              {...props}
+              onClick={() => {
+                interactiveFnClicks += 1
+              }}
+            />
+          )}
+        >
+          Up
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="router-link-ring"
+          render={
+            <RouterLink
+              to="#top"
+              onClick={() => {
+                routerLinkClicks += 1
+              }}
+            />
+          }
+          aria-label="Router jump to top"
+        >
+          Link
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="wrapper-btn-ring"
+          interactive
+          render={<BackToTopButton />}
+        >
+          Wrap
+        </ScrollProgressRing>
+        <ScrollProgressRing
+          data-testid="forced-passive-ring"
+          interactive={false}
+          onClick={() => {}}
+          aria-label="Passive progress"
+        >
+          <ScrollProgressValue />
+        </ScrollProgressRing>
       </main>,
     )
     await nextFrames(2)
@@ -295,6 +373,18 @@ describe("ScrollProgress browser behavior", () => {
     const fnEl = document.querySelector<HTMLElement>(
       '[data-testid="fn-btn-ring"]',
     )!
+    const interactiveFnEl = document.querySelector<HTMLElement>(
+      '[data-testid="interactive-fn-ring"]',
+    )!
+    const routerLinkEl = document.querySelector<HTMLElement>(
+      '[data-testid="router-link-ring"]',
+    )!
+    const wrapperEl = document.querySelector<HTMLElement>(
+      '[data-testid="wrapper-btn-ring"]',
+    )!
+    const forcedPassiveEl = document.querySelector<HTMLElement>(
+      '[data-testid="forced-passive-ring"]',
+    )!
 
     expect(wrappedEl.getAttribute("role")).toBeNull()
     expect(getComputedStyle(wrappedEl).pointerEvents).toBe("auto")
@@ -302,13 +392,31 @@ describe("ScrollProgress browser behavior", () => {
     expect(getComputedStyle(renderOnClickEl).pointerEvents).toBe("auto")
     expect(fnEl.getAttribute("role")).toBeNull()
     expect(getComputedStyle(fnEl).pointerEvents).toBe("auto")
+    expect(interactiveFnEl.getAttribute("role")).toBeNull()
+    expect(interactiveFnEl.getAttribute("aria-label")).toBe(
+      "Inner fn scroll top",
+    )
+    expect(getComputedStyle(interactiveFnEl).pointerEvents).toBe("auto")
+    expect(routerLinkEl.getAttribute("role")).toBeNull()
+    expect(getComputedStyle(routerLinkEl).pointerEvents).toBe("auto")
+    expect(wrapperEl.getAttribute("role")).toBeNull()
+    expect(wrapperEl.getAttribute("aria-label")).toBe("Back to top component")
+    expect(getComputedStyle(wrapperEl).pointerEvents).toBe("auto")
+    expect(forcedPassiveEl.getAttribute("role")).toBe("progressbar")
+    expect(getComputedStyle(forcedPassiveEl).pointerEvents).toBe("none")
 
     await page.getByTestId("wrapped-btn-ring").click()
     await page.getByTestId("render-onclick-btn-ring").click()
     await page.getByTestId("fn-btn-ring").click()
+    await page.getByTestId("interactive-fn-ring").click()
+    await page.getByTestId("router-link-ring").click()
+    await page.getByTestId("wrapper-btn-ring").click()
     expect(wrappedClicks).toBe(1)
     expect(renderOnClickClicks).toBe(1)
     expect(fnClicks).toBe(1)
+    expect(interactiveFnClicks).toBe(1)
+    expect(routerLinkClicks).toBe(1)
+    expect(wrapperClicks).toBe(1)
 
     const axeResult = await runAxe(document.body)
     expect(axeResult.violations).toEqual([])
