@@ -6,6 +6,7 @@
   "dependencies": ["cn"],
   "registryDependencies": [
     "button",
+    "Jbmanllr/shadcn-extended/react-utils",
     "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/selection-commit-core"
   ],

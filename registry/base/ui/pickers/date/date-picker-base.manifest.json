@@ -12,12 +12,13 @@
   "registryDependencies": [
     "button",
     "calendar",
-    "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/responsive-picker-frame",
-    "Jbmanllr/shadcn-extended/selection-commit",
-    "Jbmanllr/shadcn-extended/use-responsive-surface",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/shadcn-extended/responsive-picker-shell",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/selection-commit"
   ],
   "files": [
     {
