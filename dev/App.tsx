@@ -22,6 +22,7 @@ import {
   ResponsiveProvider,
   type ResponsiveProviderProps,
 } from "@/components/ui/responsive-provider"
+import { ScrollProgressBar } from "@/components/ui/scroll-progress"
 import {
   Select,
   SelectContent,
@@ -55,6 +56,7 @@ import { ResponsiveNavigationMenuDemo } from "../registry/base/examples/navigati
 import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/responsive-popover-demo"
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
+import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
 import { NavbarPlayground } from "./navbar-playground"
 
@@ -388,6 +390,15 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
         ),
         Demo: NavbarDemo,
       },
+      {
+        id: "demo-scroll-progress",
+        title: "ScrollProgress",
+        description:
+          "Standalone zero-re-render scroll progress primitives sharing a single rAF store across 4-edge linear bars, circular SVG rings, stepped segmented tracks, and live percentage readouts.",
+        surfaces: "Bar · Ring · Segments · Value",
+        fullWidth: true,
+        Demo: ScrollProgressDemo,
+      },
     ],
   },
 ]
@@ -494,120 +505,129 @@ export function App() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-6 p-6">
-      <header className="flex flex-col gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-            shadcn-extended
-          </h1>
-          <Badge variant="secondary">Tiers 1–3 · Base UI</Badge>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Interactive development harness for responsive overlays, pickers,
-          menus, hybrid touch components, navigation, and companion workspaces
-          across Breakpoints and ResponsiveProvider presets.
-        </p>
-      </header>
-
-      <main className="flex flex-col gap-6">
-        <section
-          aria-labelledby="provider-presets-heading"
-          className="flex flex-col gap-3"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col gap-1">
-              <h2
-                id="provider-presets-heading"
-                className="text-sm font-medium text-foreground"
-              >
-                ResponsiveProvider Presets
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                {activePreset.description}
-              </p>
-            </div>
-            <Select
-              value={presetId}
-              items={PRESET_LABELS}
-              onValueChange={(next) => {
-                if (isPresetId(next)) {
-                  setPresetId(next)
-                }
-              }}
-            >
-              <SelectTrigger aria-label="ResponsiveProvider preset">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {SHOWCASE_PRESETS.map((preset) => (
-                    <SelectItem key={preset.id} value={preset.id}>
-                      {preset.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+    <div className="min-h-dvh">
+      <ScrollProgressBar
+        edge="top"
+        position="sticky"
+        role="presentation"
+        aria-hidden="true"
+        data-testid="site-scroll-progress"
+      />
+      <div className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+        <header className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+              shadcn-extended
+            </h1>
+            <Badge variant="secondary">Tiers 1–3 · Base UI</Badge>
           </div>
-        </section>
+          <p className="text-sm text-muted-foreground">
+            Interactive development harness for responsive overlays, pickers,
+            menus, hybrid touch components, navigation, and companion workspaces
+            across Breakpoints and ResponsiveProvider presets.
+          </p>
+        </header>
 
-        <Separator />
-
-        <ResponsiveProvider {...activePreset.providerProps}>
-          <div className="flex flex-col gap-6">
-            <ShowcaseStatusBar />
-
-            {SHOWCASE_TIERS.map((tier, index) => (
-              <Fragment key={tier.id}>
-                {index > 0 ? <Separator /> : null}
-                <section
-                  aria-labelledby={tier.id}
-                  className="flex flex-col gap-4"
+        <main className="flex flex-col gap-6">
+          <section
+            aria-labelledby="provider-presets-heading"
+            className="flex flex-col gap-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col gap-1">
+                <h2
+                  id="provider-presets-heading"
+                  className="text-sm font-medium text-foreground"
                 >
-                  <div className="flex flex-col gap-1">
-                    <h2
-                      id={tier.id}
-                      className="text-lg font-semibold tracking-tight text-foreground"
-                    >
-                      {tier.heading}
-                    </h2>
-                    {tier.subtitle !== undefined ? (
-                      <p className="text-xs text-muted-foreground">
-                        {tier.subtitle}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {tier.demos.map(
-                      ({
-                        id,
-                        title,
-                        description,
-                        surfaces,
-                        fullWidth,
-                        action,
-                        Demo,
-                      }) => (
-                        <DemoCard
-                          key={id}
-                          id={id}
-                          title={title}
-                          description={description}
-                          surfaces={surfaces}
-                          fullWidth={fullWidth}
-                          action={action}
-                        >
-                          <Demo />
-                        </DemoCard>
-                      ),
-                    )}
-                  </div>
-                </section>
-              </Fragment>
-            ))}
-          </div>
-        </ResponsiveProvider>
-      </main>
+                  ResponsiveProvider Presets
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {activePreset.description}
+                </p>
+              </div>
+              <Select
+                value={presetId}
+                items={PRESET_LABELS}
+                onValueChange={(next) => {
+                  if (isPresetId(next)) {
+                    setPresetId(next)
+                  }
+                }}
+              >
+                <SelectTrigger aria-label="ResponsiveProvider preset">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {SHOWCASE_PRESETS.map((preset) => (
+                      <SelectItem key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          </section>
+
+          <Separator />
+
+          <ResponsiveProvider {...activePreset.providerProps}>
+            <div className="flex flex-col gap-6">
+              <ShowcaseStatusBar />
+
+              {SHOWCASE_TIERS.map((tier, index) => (
+                <Fragment key={tier.id}>
+                  {index > 0 ? <Separator /> : null}
+                  <section
+                    aria-labelledby={tier.id}
+                    className="flex flex-col gap-4"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <h2
+                        id={tier.id}
+                        className="text-lg font-semibold tracking-tight text-foreground"
+                      >
+                        {tier.heading}
+                      </h2>
+                      {tier.subtitle !== undefined ? (
+                        <p className="text-xs text-muted-foreground">
+                          {tier.subtitle}
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      {tier.demos.map(
+                        ({
+                          id,
+                          title,
+                          description,
+                          surfaces,
+                          fullWidth,
+                          action,
+                          Demo,
+                        }) => (
+                          <DemoCard
+                            key={id}
+                            id={id}
+                            title={title}
+                            description={description}
+                            surfaces={surfaces}
+                            fullWidth={fullWidth}
+                            action={action}
+                          >
+                            <Demo />
+                          </DemoCard>
+                        ),
+                      )}
+                    </div>
+                  </section>
+                </Fragment>
+              ))}
+            </div>
+          </ResponsiveProvider>
+        </main>
+      </div>
     </div>
   )
 }

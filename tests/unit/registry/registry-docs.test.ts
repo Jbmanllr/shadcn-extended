@@ -54,9 +54,9 @@ describe("Registry documentation & metadata coverage", () => {
     expect(violations.some((msg) => /cssVars/i.test(msg))).toBe(true)
   })
 
-  it("ships docs/components/<name>.md for every public registry:ui item and indexes the finalized 63 · 22 · 7 · 22 catalog and ADRs in public/llms.txt and README.md", () => {
+  it("ships docs/components/<name>.md for every public registry:ui item and indexes the finalized 65 · 23 · 7 · 23 catalog and ADRs in public/llms.txt and README.md", () => {
     const registry = assembleRegistryObject()
-    expect(registry.items).toHaveLength(63)
+    expect(registry.items).toHaveLength(65)
 
     const llmsPath = path.join(rootDir, "public", "llms.txt")
     expect(fs.existsSync(llmsPath), "Missing public/llms.txt").toBe(true)
@@ -86,20 +86,20 @@ describe("Registry documentation & metadata coverage", () => {
     const demoItems = registry.items.filter(
       (item) => item.type === "registry:component",
     )
-    expect(publicUiItems).toHaveLength(22)
+    expect(publicUiItems).toHaveLength(23)
     expect(publicHookItems).toHaveLength(7)
-    expect(demoItems).toHaveLength(22)
+    expect(demoItems).toHaveLength(23)
 
-    expect(readmeContent).toContain("63 registry items")
-    expect(readmeContent).toContain("22 public UI components")
+    expect(readmeContent).toContain("65 registry items")
+    expect(readmeContent).toContain("23 public UI components")
     expect(readmeContent).toContain("7 public hooks")
-    expect(readmeContent).toContain("22 runnable demos")
+    expect(readmeContent).toContain("23 runnable demos")
     expect(readmeContent).toContain("use-virtual-keyboard")
 
-    expect(llmsContent).toContain("63 Registry Items")
-    expect(llmsContent).toContain("22 Public UI Components")
+    expect(llmsContent).toContain("65 Registry Items")
+    expect(llmsContent).toContain("23 Public UI Components")
     expect(llmsContent).toContain("7 Public Hooks")
-    expect(llmsContent).toContain("22 Runnable Demos")
+    expect(llmsContent).toContain("23 Runnable Demos")
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
 

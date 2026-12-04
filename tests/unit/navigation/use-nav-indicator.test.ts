@@ -962,10 +962,12 @@ describe("createNavIndicatorController", () => {
     expect(railController.getSnapshot().instant).toBe(false)
     notifications.mockClear()
 
-    // Scroll listElement vertically by 48px -> item viewport rect shifts up by 48px.
+    // Scroll listElement vertically by 48px -> coalesced into a single rAF frame, item viewport rect shifts up by 48px.
     railList.scrollTop = 48
     railItem.rect = { left: 8, top: 72, width: 64, height: 48 }
     railList.dispatch("scroll", { type: "scroll" })
+    railList.dispatch("scroll", { type: "scroll" })
+    env.flushRaf()
 
     expect(railController.getSnapshot()).toEqual({
       visible: true,
@@ -984,6 +986,7 @@ describe("createNavIndicatorController", () => {
     notifications.mockClear()
 
     railList.dispatch("scroll", { type: "scroll" })
+    env.flushRaf()
     expect(railController.getSnapshot().instant).toBe(false)
     expect(notifications).toHaveBeenCalledTimes(0)
 

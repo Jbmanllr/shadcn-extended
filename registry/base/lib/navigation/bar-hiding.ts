@@ -1,6 +1,14 @@
 "use client"
 
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react"
+import { flushSync } from "react-dom"
 
 export interface BarHidingElementRef {
   readonly current: HTMLElement | null
@@ -29,8 +37,13 @@ interface InternalHidingState extends BarHidingLifecycleState {
   readonly entering: boolean
 }
 
+const useIsomorphicLayoutEffect =
+  typeof window !== "undefined" ? useLayoutEffect : useEffect
+
 const FALLBACK_PADDING_MS = 80
 const MAX_FALLBACK_TIMEOUT_MS = 1200
+
+function noop(): void {}
 
 function parseCssTimeToMs(raw: string): number {
   const trimmed = raw.trim().toLowerCase()
@@ -74,7 +87,7 @@ export function parseTransformTransitionMs(
   let maxMs = 0
   for (let i = 0; i < properties.length; i += 1) {
     const prop = properties[i]
-    if (prop !== "transform" && prop !== "all") {
+    if (prop !== "transform" && prop !== "translate" && prop !== "all") {
       continue
     }
     const duration =
@@ -88,6 +101,8 @@ export function parseTransformTransitionMs(
   return maxMs
 }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)"
+
 function prefersReducedMotion(): boolean {
   if (
     typeof window === "undefined" ||
@@ -95,17 +110,78 @@ function prefersReducedMotion(): boolean {
   ) {
     return false
   }
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches
 }
 
+function subscribeReducedMotion(onStoreChange: () => void): () => void {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return noop
+  }
+  const mql = window.matchMedia(REDUCED_MOTION_QUERY)
+  if (typeof mql.addEventListener === "function") {
+    mql.addEventListener("change", onStoreChange)
+    return () => {
+      mql.removeEventListener("change", onStoreChange)
+    }
+  }
+  return noop
+}
+
+function getReducedMotionServerSnapshot(): boolean {
+  return false
+}
+
+function useReducedMotion(): boolean {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    prefersReducedMotion,
+    getReducedMotionServerSnapshot,
+  )
+}
+
+function getActiveFiniteTransformAnimations(el: HTMLElement): Animation[] {
+  if (typeof el.getAnimations !== "function") {
+    return []
+  }
+  return el.getAnimations().filter((anim) => {
+    if (!anim.pending && anim.playState !== "running") {
+      return false
+    }
+    const timing = anim.effect?.getTiming()
+    if (timing?.duration === Infinity || timing?.iterations === Infinity) {
+      return false
+    }
+    return (
+      "transitionProperty" in anim &&
+      (anim.transitionProperty === "transform" ||
+        anim.transitionProperty === "translate")
+    )
+  })
+}
+
+/**
+ * Waits for active finite `transform` CSS transitions on `el` to finish using
+ * the Web Animations API (`el.getAnimations()` + `animation.finished`),
+ * matching Base UI's `useAnimationsFinished` lifecycle.
+ *
+ * Unlike `addEventListener("transitionend")`, awaiting `animation.finished`
+ * after one animation frame is immune to stale `transitionend` events queued
+ * by an earlier transition (e.g., an `edgeOffset` or reveal transition ending
+ * on the same frame an exit begins) and cleanly re-awaits replacement
+ * transitions when interrupted mid-flight.
+ */
 function watchTransformTransition(
   el: HTMLElement | null,
   onSettled: () => void,
 ): () => void {
+  let aborted = false
   let settled = false
 
   const finish = () => {
-    if (settled) {
+    if (aborted || settled) {
       return
     }
     settled = true
@@ -115,6 +191,7 @@ function watchTransformTransition(
   if (el === null || typeof window === "undefined" || prefersReducedMotion()) {
     const immediateTimer = setTimeout(finish, 0)
     return () => {
+      aborted = true
       settled = true
       clearTimeout(immediateTimer)
     }
@@ -124,14 +201,9 @@ function watchTransformTransition(
   if (transformMs <= 0) {
     const immediateTimer = setTimeout(finish, 0)
     return () => {
+      aborted = true
       settled = true
       clearTimeout(immediateTimer)
-    }
-  }
-
-  const handleTransitionEnd = (event: TransitionEvent) => {
-    if (event.target === el && event.propertyName === "transform") {
-      finish()
     }
   }
 
@@ -139,10 +211,74 @@ function watchTransformTransition(
     Math.ceil(transformMs) + FALLBACK_PADDING_MS,
     MAX_FALLBACK_TIMEOUT_MS,
   )
-  el.addEventListener("transitionend", handleTransitionEnd)
   const fallbackTimer = setTimeout(finish, fallbackMs)
 
+  // Web Animations API path (Chromium, WebKit/Safari, Firefox).
+  if (
+    typeof el.getAnimations === "function" &&
+    typeof requestAnimationFrame === "function"
+  ) {
+    let activeRafId: number | null = null
+
+    const awaitAnimations = () => {
+      activeRafId = null
+      if (aborted || settled) {
+        return
+      }
+      const animations = getActiveFiniteTransformAnimations(el)
+      if (animations.length === 0) {
+        finish()
+        return
+      }
+      const recheckOrFinish = () => {
+        if (aborted || settled) {
+          return
+        }
+        const current = getActiveFiniteTransformAnimations(el)
+        if (current.length > 0) {
+          awaitAnimations()
+          return
+        }
+        finish()
+      }
+      void Promise.all(animations.map((anim) => anim.finished.then(noop))).then(
+        recheckOrFinish,
+        recheckOrFinish,
+      )
+    }
+
+    // Wait two animation frames before inspecting `getAnimations()`: in the HTML
+    // rendering pipeline, rAF #1 runs at Step 10 before Step 11/12 recalculates
+    // styles and starts the CSS transition for `data-ending-style` (especially in
+    // WebKit when an earlier enter transition is finishing on the exact same
+    // frame). By rAF #2, Frame 1's style recalculation and transition startup
+    // have unconditionally committed.
+    activeRafId = requestAnimationFrame(() => {
+      if (aborted || settled) {
+        return
+      }
+      activeRafId = requestAnimationFrame(awaitAnimations)
+    })
+    return () => {
+      aborted = true
+      settled = true
+      if (activeRafId !== null) {
+        cancelAnimationFrame(activeRafId)
+      }
+      clearTimeout(fallbackTimer)
+    }
+  }
+
+  // Fallback for non-WAAPI DOM test environments (e.g. JSDOM).
+  const handleTransitionEnd = (event: TransitionEvent) => {
+    if (event.target === el && event.propertyName === "transform") {
+      finish()
+    }
+  }
+  el.addEventListener("transitionend", handleTransitionEnd)
+
   return () => {
+    aborted = true
     settled = true
     el.removeEventListener("transitionend", handleTransitionEnd)
     clearTimeout(fallbackTimer)
@@ -157,18 +293,20 @@ function watchTransformTransition(
  * - Initial hidden mounts start directly with `domHidden: true` (zero flash,
  *   zero Safari 26 compositor ghost tint).
  * - Exit sets `endingStyle: true` (`data-ending-style`) immediately, then
- *   commits `domHidden: true` (`hidden`) on filtered `transform` `transitionend`
- *   or a computed-style-bounded fallback timeout (immediate when
- *   `prefers-reduced-motion: reduce` or zero transition duration).
- * - Re-entry cancels in-flight exit listeners/timers, removes `hidden` with
- *   `startingStyle: true` (`data-starting-style`), and clears `startingStyle`
- *   on the next animation frame (immediate under `prefers-reduced-motion`).
+ *   commits `domHidden: true` (`hidden`) once active `transform` animations
+ *   settle via `el.getAnimations()` / `animation.finished` (or a
+ *   computed-style-bounded fallback timeout).
+ * - Re-entry aborts in-flight exit watchers, removes `hidden` with
+ *   `startingStyle: true` (`data-starting-style`), flushes starting geometry
+ *   in a layout effect, and clears `startingStyle` on the next animation frame
+ *   (immediate under `prefers-reduced-motion`).
  */
 export function useBarHidingLifecycle({
   hidden,
   elementRef,
   onTransitionComplete,
 }: UseBarHidingLifecycleOptions): BarHidingLifecycleState {
+  const reducedMotion = useReducedMotion()
   const [state, setState] = useState<InternalHidingState>(() => ({
     prevHidden: hidden,
     domHidden: hidden,
@@ -179,25 +317,25 @@ export function useBarHidingLifecycle({
 
   let effectiveState = state
   if (hidden !== state.prevHidden) {
-    const reduced = prefersReducedMotion()
     if (hidden) {
-      effectiveState = reduced
-        ? {
-            prevHidden: true,
-            domHidden: true,
-            startingStyle: false,
-            endingStyle: false,
-            entering: false,
-          }
-        : {
-            prevHidden: true,
-            domHidden: false,
-            startingStyle: false,
-            endingStyle: true,
-            entering: false,
-          }
+      effectiveState =
+        reducedMotion || state.startingStyle
+          ? {
+              prevHidden: true,
+              domHidden: true,
+              startingStyle: false,
+              endingStyle: false,
+              entering: false,
+            }
+          : {
+              prevHidden: true,
+              domHidden: false,
+              startingStyle: false,
+              endingStyle: true,
+              entering: false,
+            }
     } else if (state.domHidden) {
-      effectiveState = reduced
+      effectiveState = reducedMotion
         ? {
             prevHidden: false,
             domHidden: false,
@@ -213,7 +351,7 @@ export function useBarHidingLifecycle({
             entering: true,
           }
     } else {
-      effectiveState = reduced
+      effectiveState = reducedMotion
         ? {
             prevHidden: false,
             domHidden: false,
@@ -259,35 +397,37 @@ export function useBarHidingLifecycle({
     effectiveState.startingStyle,
   ])
 
-  // Exit lifecycle: wait for filtered `transform` transitionend or computed-style-bounded fallback.
+  // Exit lifecycle: wait for active `transform` animations via WAAPI before committing `hidden`.
+  // Mirrors Base UI's `useAnimationsFinished` (`flushSync` prevents a 1-frame post-animation flicker).
   useEffect(() => {
     if (!effectiveState.endingStyle) {
       return
     }
     return watchTransformTransition(elementRef.current, () => {
-      setState((prev) =>
-        prev.prevHidden && prev.endingStyle
-          ? {
-              prevHidden: true,
-              domHidden: true,
-              startingStyle: false,
-              endingStyle: false,
-              entering: false,
-            }
-          : prev,
-      )
+      flushSync(() => {
+        setState((prev) =>
+          prev.prevHidden && prev.endingStyle
+            ? {
+                prevHidden: true,
+                domHidden: true,
+                startingStyle: false,
+                endingStyle: false,
+                entering: false,
+              }
+            : prev,
+        )
+      })
     })
   }, [effectiveState.endingStyle, elementRef])
 
-  // Re-entry lifecycle: flush starting-style geometry, then clear data-starting-style on next rAF.
-  useEffect(() => {
+  // Re-entry lifecycle: flush starting-style geometry synchronously in layout,
+  // then clear `data-starting-style` on the next animation frame (Base UI pattern).
+  useIsomorphicLayoutEffect(() => {
     if (!effectiveState.startingStyle) {
       return
     }
     const el = elementRef.current
     if (el !== null) {
-      // Force layout commit so the browser registers the starting transform
-      // before transitioning to the resting position on the next frame.
       void el.offsetWidth
     }
 
@@ -317,16 +457,14 @@ export function useBarHidingLifecycle({
       }
     }
 
-    const rafId = requestAnimationFrame(() => {
-      clearStartingStyle()
-    })
+    const rafId = requestAnimationFrame(clearStartingStyle)
     return () => {
       cancelled = true
       cancelAnimationFrame(rafId)
     }
   }, [effectiveState.startingStyle, elementRef])
 
-  // Entrance completion lifecycle: settle `entering` after `transform` transitionend or bounded fallback.
+  // Entrance completion lifecycle: settle `entering` once active `transform` animations finish.
   useEffect(() => {
     if (effectiveState.startingStyle || !effectiveState.entering) {
       return

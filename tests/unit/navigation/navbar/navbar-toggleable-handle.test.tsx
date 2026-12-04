@@ -355,7 +355,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       closedHtml,
     )
     expect(closeMatch?.[0]).toContain('type="button"')
-    expect(closeMatch?.[0]).toContain('aria-expanded="false"')
+    expect(closeMatch?.[0]).not.toContain("aria-expanded")
     expect(closeMatch?.[0]).toContain("aria-controls=")
     expect(closeMatch?.[0]).toContain('data-closed=""')
     expect(warnSpy).not.toHaveBeenCalled()

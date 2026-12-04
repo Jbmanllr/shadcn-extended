@@ -833,23 +833,13 @@ export function PlaygroundControlDock({
                 </DockSection>
                 <Separator />
 
-                <DockSection title="Scroll Container & Progress">
+                <DockSection title="Scroll Container">
                   <PlaygroundOptionGroup
                     ariaLabel="Scroll container"
                     value={config.scrollContainer}
                     options={SCROLL_CONTAINER_OPTIONS}
                     onChange={onScrollContainerChange}
                   />
-                  <Toggle
-                    variant="outline"
-                    size="sm"
-                    pressed={config.scrollProgressEnabled}
-                    onPressedChange={(scrollProgressEnabled) =>
-                      onUpdateConfig({ scrollProgressEnabled })
-                    }
-                  >
-                    Opt-in --navbar-scroll-progress
-                  </Toggle>
                 </DockSection>
               </>
             )}

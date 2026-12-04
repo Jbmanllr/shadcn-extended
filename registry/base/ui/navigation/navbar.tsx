@@ -2,7 +2,6 @@
 
 export {
   Navbar,
-  NavbarContent,
   NavbarProvider,
   useNavbarActions,
   useNavbarDisclosure,
@@ -10,8 +9,6 @@ export {
   useNavbarScroll,
   type NavbarActionsContextValue,
   type NavbarConfigProps,
-  type NavbarContentProps,
-  type NavbarContentState,
   type NavbarDisclosureContextValue,
   type NavbarDomProps,
   type NavbarLayoutContextValue,
@@ -21,6 +18,12 @@ export {
   type NavbarScrollCssVarsOption,
   type NavbarState,
 } from "@/components/ui/navbar-core"
+
+export {
+  NavbarContent,
+  type NavbarContentProps,
+  type NavbarContentState,
+} from "@/components/ui/navbar-content"
 
 export {
   NavbarAccessory,

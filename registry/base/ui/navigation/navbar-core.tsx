@@ -14,7 +14,6 @@ import {
   type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react"
@@ -24,7 +23,6 @@ import { cn } from "cn"
 import {
   compileBarTable,
   getBarEdgeOffsetToken,
-  getBarEdgeOffsetValue,
   getBarTrackSize,
   resolveBarSafeArea,
   resolveBarVisualAxes,
@@ -50,12 +48,9 @@ import {
   type UntypedBarAxisConfigInput,
 } from "@/lib/bar-axis-engine"
 import {
-  getBarBackdropClasses,
   getNavbarSafeAreaTokenClasses,
-  getNavbarSurfaceTransformClass,
   getNavbarTrackLayoutClasses,
 } from "@/lib/bar-backdrop"
-import { useBarHidingLifecycle } from "@/lib/bar-hiding"
 import {
   BarRetractionLockContext,
   createBarRetractionLockController,
@@ -75,12 +70,14 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import { isDevEnvironment, warnDevOnce } from "@/lib/responsive-engine"
 import {
   useBarFocusGuard,
-  useBarKeyboardBehavior,
-  useNavbarOpenCompleteFallback,
-  useNavbarToggleableController,
   type BarFocusOnOpen,
   type UseBarFocusGuardReturn,
 } from "@/hooks/use-bar-focus-guard"
+import { useBarKeyboardBehavior } from "@/hooks/use-bar-keyboard-behavior"
+import {
+  useNavbarOpenCompleteFallback,
+  useNavbarToggleableController,
+} from "@/hooks/use-navbar-toggleable"
 import { useCompiledBreakpointValue } from "@/hooks/use-responsive-surface"
 import {
   useScrollState,
@@ -272,6 +269,7 @@ const NavbarRuntimeContext = createContext<NavbarRuntimeContextValue | null>(
 )
 
 export const NavbarLayoutScopeContext = createContext<boolean>(false)
+export const NavbarInsetScopeContext = createContext<boolean>(false)
 export const NavbarContentScopeContext = createContext<boolean>(false)
 export const NavbarMinimizedContext = createContext<boolean>(false)
 
@@ -535,13 +533,6 @@ const NAVBAR_DENSITY_TOKEN_CLASSES = [
 const NAVBAR_ITEM_DISPLAY_CLASSES =
   "data-[item-display=label]:[&_svg:has(+[data-slot=navbar-label])]:hidden"
 
-const HORIZONTAL_CHROME_WIDTH_CLASS: Readonly<Record<BarChrome, string>> =
-  Object.freeze({
-    full: "max-w-full",
-    contained: "max-w-[min(var(--navbar-contained-max-width),100%)]",
-    pill: "max-w-(--navbar-pill-max-width)",
-  })
-
 const DEFAULT_MINIMIZE_SCROLL_CONFIG: ScrollRetractConfig = Object.freeze({
   threshold: 64,
   revealAtTop: 32,
@@ -739,13 +730,17 @@ export function NavbarProvider<
     navbarElementRef.current = element
   }, [])
 
-  const accessoryElementsRef = useRef<Set<HTMLElement>>(new Set())
-  const registerAccessoryElement = useCallback((element: HTMLElement) => {
-    accessoryElementsRef.current.add(element)
-    return () => {
-      accessoryElementsRef.current.delete(element)
-    }
-  }, [])
+  const [accessoryElements] = useState(() => new Set<HTMLElement>())
+  const accessoryElementsRef = useRef<Set<HTMLElement>>(accessoryElements)
+  const registerAccessoryElement = useCallback(
+    (element: HTMLElement) => {
+      accessoryElements.add(element)
+      return () => {
+        accessoryElements.delete(element)
+      }
+    },
+    [accessoryElements],
+  )
 
   const focusGuard = useBarFocusGuard(navbarElementRef)
 
@@ -868,10 +863,17 @@ export function NavbarProvider<
               ? effectiveMinimizeConfig
               : false
           : false
+  const hasDynamicRetractionOrMinimize =
+    tier.behavior === "retractable" ||
+    tier.behavior === "minimizable" ||
+    (toggleable &&
+      (tier.scrollBehavior === "retractable" ||
+        tier.scrollBehavior === "minimizable")) ||
+    tier.tierUsesDirection
   const effectiveTrackDirection =
     Boolean(trackDirection) ||
     tier.tierUsesDirection ||
-    manualRevealState.active
+    (manualRevealState.active && hasDynamicRetractionOrMinimize)
 
   const scrollSnapshot = useScrollState<TThresholds, TLandmarks>({
     container,
@@ -986,35 +988,69 @@ export function NavbarProvider<
     safeArea: safeArea[tier.edge],
   })
 
+  const scrollPaddingSyncRef = useRef<{
+    element: HTMLElement | null
+    edge: EdgeDirection
+    offset: string
+    cleanup: (() => void) | null
+  }>({
+    element: null,
+    edge: tier.edge,
+    offset: "0px",
+    cleanup: null,
+  })
+
+  // Sync active-edge scroll-padding (handles late `container={ref}` attachment cleanly).
   useEffect(() => {
-    if (ownEdgeOffset === "0px") {
+    const targetEl =
+      ownEdgeOffset === "0px"
+        ? null
+        : isWindowContainer
+          ? syncDocumentScrollPadding && typeof document !== "undefined"
+            ? document.documentElement
+            : null
+          : (() => {
+              const el = resolveCustomScrollContainerElement(container)
+              return el !== null &&
+                el.getAttribute("data-slot") !== "navbar-inset"
+                ? el
+                : null
+            })()
+
+    const current = scrollPaddingSyncRef.current
+    if (
+      current.element === targetEl &&
+      current.edge === tier.edge &&
+      current.offset === ownEdgeOffset
+    ) {
       return
     }
-    if (isWindowContainer) {
-      if (!syncDocumentScrollPadding || typeof document === "undefined") {
-        return
-      }
-      return syncElementScrollPadding(
-        document.documentElement,
+    if (current.cleanup !== null) {
+      current.cleanup()
+      current.cleanup = null
+    }
+    current.element = targetEl
+    current.edge = tier.edge
+    current.offset = ownEdgeOffset
+    if (targetEl !== null) {
+      current.cleanup = syncElementScrollPadding(
+        targetEl,
         tier.edge,
         ownEdgeOffset,
       )
     }
-    const customContainerEl = resolveCustomScrollContainerElement(container)
-    if (
-      customContainerEl === null ||
-      customContainerEl.getAttribute("data-slot") === "navbar-inset"
-    ) {
-      return
+  })
+
+  useEffect(() => {
+    const sync = scrollPaddingSyncRef.current
+    return () => {
+      if (sync.cleanup !== null) {
+        sync.cleanup()
+        sync.cleanup = null
+        sync.element = null
+      }
     }
-    return syncElementScrollPadding(customContainerEl, tier.edge, ownEdgeOffset)
-  }, [
-    container,
-    isWindowContainer,
-    ownEdgeOffset,
-    syncDocumentScrollPadding,
-    tier.edge,
-  ])
+  }, [])
 
   const mergedOffsets = useMemo<Readonly<Record<EdgeDirection, string>>>(() => {
     const base: Record<EdgeDirection, string> = {
@@ -1225,7 +1261,7 @@ export type NavbarState = {
   readonly locked: boolean
 }
 
-const NAVBAR_CONTENT_STATE_MAPPING = {
+export const NAVBAR_CONTENT_STATE_MAPPING = {
   edge: (value: EdgeDirection) => ({ "data-edge": value }),
   orientation: (value: BarOrientation) => ({ "data-orientation": value }),
   chrome: (value: BarChrome) => ({ "data-chrome": value }),
@@ -1406,13 +1442,30 @@ function NavbarLandmarkShell({
 
   const { navbarElementRef } = runtime
 
+  const scrollportSyncRef = useRef<{
+    navEl: HTMLElement | null
+    containerEl: HTMLElement | null
+    cleanup: (() => void) | null
+  }>({ navEl: null, containerEl: null, cleanup: null })
+
+  // Sync `--navbar-scrollport-height` on custom scroll containers (supports late ref attachment).
   useEffect(() => {
     const navEl = navbarElementRef.current
-    if (!layout.isCustomScrollContainer || navEl === null) {
+    const containerEl =
+      layout.isCustomScrollContainer && navEl !== null
+        ? resolveCustomScrollContainerElement(layout.container)
+        : null
+    const current = scrollportSyncRef.current
+    if (current.navEl === navEl && current.containerEl === containerEl) {
       return
     }
-    const containerEl = resolveCustomScrollContainerElement(layout.container)
-    if (containerEl === null) {
+    if (current.cleanup !== null) {
+      current.cleanup()
+      current.cleanup = null
+    }
+    current.navEl = navEl
+    current.containerEl = containerEl
+    if (navEl === null || containerEl === null) {
       return
     }
     const syncHeight = () => {
@@ -1427,11 +1480,23 @@ function NavbarLandmarkShell({
         ? new ResizeObserver(syncHeight)
         : null
     observer?.observe(containerEl)
-    return () => {
+    current.cleanup = () => {
       observer?.disconnect()
       navEl.style.removeProperty("--navbar-scrollport-height")
     }
-  }, [layout.container, layout.isCustomScrollContainer, navbarElementRef])
+  })
+
+  useEffect(() => {
+    const sync = scrollportSyncRef.current
+    return () => {
+      if (sync.cleanup !== null) {
+        sync.cleanup()
+        sync.cleanup = null
+        sync.navEl = null
+        sync.containerEl = null
+      }
+    }
+  }, [])
 
   const mergedStyle = useMemo<CSSProperties>(
     () => ({
@@ -1456,7 +1521,9 @@ function NavbarLandmarkShell({
   // Outer landmark track stays free of transform, backdrop-filter, will-change,
   // contain, and `hidden` so inline track dimensions keep 0 CLS and nested
   // Base UI portals never suffer containing-block or Backdrop Root bugs.
-  return useRender<NavbarState, HTMLElement>({
+  // Wrap `BarRetractionLockContext` outside `useRender` (Base UI pattern) so
+  // custom `render` props never strip context providers.
+  const element = useRender<NavbarState, HTMLElement>({
     defaultTagName,
     render,
     ref: refs,
@@ -1497,13 +1564,15 @@ function NavbarLandmarkShell({
       onKeyDownCapture: handleKeyDownCapture,
       onFocus: handleFocus,
       onBlur: handleBlur,
-      children: (
-        <BarRetractionLockContext value={runtime.barLockController}>
-          {children}
-        </BarRetractionLockContext>
-      ),
+      children,
     },
   })
+
+  return (
+    <BarRetractionLockContext value={runtime.barLockController}>
+      {element}
+    </BarRetractionLockContext>
+  )
 }
 
 /**
@@ -1574,6 +1643,7 @@ export function Navbar<
   TBehavior
 >) {
   const existingLayout = use(NavbarLayoutContext)
+  const insideInset = use(NavbarInsetScopeContext)
   const configProps = {
     edge,
     preset,
@@ -1615,7 +1685,11 @@ export function Navbar<
     focusOnOpen,
   }
 
-  if (existingLayout !== null) {
+  // Only bind to an ambient `<NavbarProvider>` when directly paired with it
+  // (not when rendered inside a parent bar's `<NavbarInset>`, where a
+  // standalone `<Navbar>` is a second dual-bar instance that needs its own
+  // nested `<NavbarProvider>` to merge `--navbar-offset-*` tokens).
+  if (existingLayout !== null && !insideInset) {
     if (isDevEnvironment()) {
       const ignored = Object.entries(configProps)
         .filter(([, value]) => value !== undefined)
@@ -1641,274 +1715,4 @@ export function Navbar<
       <NavbarLandmarkShell {...domProps} />
     </NavbarProvider>
   )
-}
-
-export type NavbarContentState = {
-  readonly edge: EdgeDirection
-  readonly orientation: BarOrientation
-  readonly chrome: BarChrome
-  readonly fill: BarFill
-  readonly border: BarBorder
-  readonly shadow: BarShadow
-  readonly edgeOffset: BarEdgeOffset
-  readonly density: BarDensity | undefined
-  readonly itemDisplay: BarItemDisplay
-  readonly railMode: BarRailMode | undefined
-  readonly scrolled: boolean
-  readonly retracted: boolean
-  readonly minimized: boolean
-  readonly hidden: boolean
-}
-
-export type NavbarContentProps = useRender.ComponentProps<
-  "div",
-  NavbarContentState
->
-
-/**
- * Inner morphing navigation bar shell (`isolation: isolate`,
- * `pointer-events-auto` when visible) with double-layer `aria-hidden`
- * backdrop, orientation-scoped CSS transitions, 4-edge safe-area padding,
- * and Safari 26 post-transition `hidden` lifecycle.
- */
-export function NavbarContent({
-  className,
-  style,
-  render,
-  ref,
-  onPointerDownCapture,
-  onPointerCancel,
-  onKeyDownCapture,
-  onClickCapture,
-  children,
-  ...props
-}: NavbarContentProps) {
-  const layout = useNavbarLayout()
-  const scroll = useNavbarScroll()
-  const actions = useNavbarActions()
-  const runtime = useNavbarRuntime()
-
-  const contentRef = useRef<HTMLDivElement | null>(null)
-  const setContentElement = useCallback((el: HTMLDivElement | null) => {
-    contentRef.current = el
-  }, [])
-
-  const wasMinimizedOnPointerDownRef = useRef(false)
-
-  const handlePointerDownCapture = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = scroll.minimized
-      onPointerDownCapture?.(event)
-    },
-    [onPointerDownCapture, scroll.minimized],
-  )
-
-  const handlePointerCancel = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = false
-      onPointerCancel?.(event)
-    },
-    [onPointerCancel],
-  )
-
-  const handleKeyDownCapture = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      wasMinimizedOnPointerDownRef.current = false
-      onKeyDownCapture?.(event)
-    },
-    [onKeyDownCapture],
-  )
-
-  const handleClickCapture = useCallback(
-    (event: MouseEvent<HTMLDivElement>) => {
-      const shouldIntercept =
-        wasMinimizedOnPointerDownRef.current || scroll.minimized
-      wasMinimizedOnPointerDownRef.current = false
-      if (shouldIntercept) {
-        event.preventDefault()
-        event.stopPropagation()
-        actions.expand()
-        onClickCapture?.(event)
-        return
-      }
-      onClickCapture?.(event)
-    },
-    [actions, onClickCapture, scroll.minimized],
-  )
-
-  const { registerContentMount, notifyContentHidingSettled } = runtime
-
-  useIsomorphicLayoutEffect(() => {
-    return registerContentMount()
-  }, [registerContentMount])
-
-  const hiding = useBarHidingLifecycle({
-    hidden: scroll.hidden,
-    elementRef: contentRef,
-    onTransitionComplete: notifyContentHidingSettled,
-  })
-
-  const state = useMemo<NavbarContentState>(
-    () => ({
-      edge: layout.edge,
-      orientation: layout.orientation,
-      chrome: scroll.chrome,
-      fill: scroll.fill,
-      border: scroll.border,
-      shadow: scroll.shadow,
-      edgeOffset: scroll.edgeOffset,
-      density: scroll.density,
-      itemDisplay: scroll.itemDisplay,
-      railMode: layout.railMode,
-      scrolled: scroll.scrolled,
-      retracted: scroll.retracted,
-      minimized: scroll.minimized,
-      hidden: scroll.hidden,
-    }),
-    [layout, scroll],
-  )
-
-  const mergedStyle = useMemo<NavbarTokenStyle>(
-    () => ({
-      "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
-      ...style,
-    }),
-    [scroll.edgeOffset, style],
-  )
-
-  let radiusClass = "rounded-none"
-  if (scroll.chrome === "pill" || scroll.minimized) {
-    radiusClass = "rounded-(--navbar-pill-radius)"
-  } else if (scroll.chrome === "contained" && scroll.edgeOffset !== "none") {
-    radiusClass = "rounded-xl"
-  }
-
-  const isHorizontal = layout.orientation === "horizontal"
-  const isOffscreen =
-    scroll.hidden || hiding.startingStyle || hiding.endingStyle
-
-  let geometryClass: string
-  if (isHorizontal) {
-    const effectiveChrome: BarChrome = scroll.minimized ? "pill" : scroll.chrome
-    const safeHeightClass =
-      layout.edge === "top" && layout.safeArea.top && effectiveChrome !== "pill"
-        ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-top,0px))] pt-(--navbar-safe-area-top)"
-        : layout.edge === "bottom" &&
-            layout.safeArea.bottom &&
-            effectiveChrome !== "pill"
-          ? "h-[calc(var(--navbar-bar-height)+var(--navbar-safe-area-bottom,0px))] pb-(--navbar-safe-area-bottom)"
-          : "h-(--navbar-bar-height)"
-
-    const horizontalSafePadding = scroll.minimized
-      ? "px-2"
-      : effectiveChrome === "full" &&
-          (layout.safeArea.left || layout.safeArea.right)
-        ? "pl-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-left,0px))] pr-[max(var(--navbar-px,calc(var(--spacing)*4)),var(--navbar-safe-area-right,0px))]"
-        : "px-(--navbar-px,calc(var(--spacing)*4))"
-
-    geometryClass = cn(
-      "row-start-2 col-start-2 mx-auto flex shrink-0 items-center justify-between gap-(--navbar-gap,calc(var(--spacing)*2))",
-      scroll.minimized ? "w-auto" : "w-full",
-      HORIZONTAL_CHROME_WIDTH_CLASS[effectiveChrome],
-      safeHeightClass,
-      horizontalSafePadding,
-    )
-  } else {
-    const railAlignClass =
-      layout.railMode === "expanded" ? "items-stretch" : "items-center"
-    const overlayFullWidthClass =
-      layout.edge === "left" && layout.safeArea.left
-        ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-left,0px))]"
-        : layout.edge === "right" && layout.safeArea.right
-          ? "w-[calc(var(--navbar-track-width)+var(--navbar-safe-area-right,0px))]"
-          : "w-(--navbar-track-width)"
-    const fullWidthClass =
-      layout.flow === "overlay" ? overlayFullWidthClass : "w-full"
-    const verticalHeightFill =
-      layout.flow === "overlay" ? "h-full" : "min-h-0 flex-1"
-    const verticalSizingClass =
-      scroll.chrome === "pill"
-        ? "row-start-2 col-start-2 w-(--navbar-track-width) max-h-[calc(100%-2*var(--navbar-pill-gutter))] py-3 px-2"
-        : layout.edge === "left" && layout.safeArea.left
-          ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2 py-3`
-          : layout.edge === "right" && layout.safeArea.right
-            ? `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2 py-3`
-            : `${layout.flow === "overlay" ? "row-start-2 col-start-2 " : ""}${verticalHeightFill} ${fullWidthClass} py-3 px-2`
-
-    geometryClass = cn(
-      "flex shrink-0 flex-col gap-(--navbar-gap,calc(var(--spacing)*2))",
-      railAlignClass,
-      verticalSizingClass,
-    )
-  }
-
-  const transitionClass = isHorizontal
-    ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
-    : "motion-safe:transition-[width,max-height,border-radius,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
-
-  const effectiveBackdropChrome: BarChrome = scroll.minimized
-    ? "pill"
-    : scroll.chrome
-
-  const transformClass = getNavbarSurfaceTransformClass(
-    layout.edge,
-    layout.flow,
-    effectiveBackdropChrome,
-    layout.safeArea,
-    isOffscreen,
-  )
-
-  const backdrop = getBarBackdropClasses({
-    edge: layout.edge,
-    chrome: effectiveBackdropChrome,
-    fill: scroll.fill,
-    border: scroll.border,
-    shadow: scroll.shadow,
-    tierUsesGlass: runtime.tierUsesGlass,
-    radiusClass,
-  })
-
-  const refs = ref !== undefined ? [setContentElement, ref] : setContentElement
-
-  return useRender<NavbarContentState, HTMLDivElement>({
-    defaultTagName: "div",
-    render,
-    ref: refs,
-    state,
-    stateAttributesMapping: NAVBAR_CONTENT_STATE_MAPPING,
-    props: {
-      "data-slot": "navbar-content",
-      hidden: hiding.domHidden || undefined,
-      ...(hiding.startingStyle ? { "data-starting-style": "" } : {}),
-      ...(hiding.endingStyle ? { "data-ending-style": "" } : {}),
-      className: cn(
-        "relative isolate",
-        scroll.hidden ? "pointer-events-none" : "pointer-events-auto",
-        geometryClass,
-        radiusClass,
-        transformClass,
-        transitionClass,
-        className,
-      ),
-      style: mergedStyle,
-      ...props,
-      onPointerDownCapture: handlePointerDownCapture,
-      onPointerCancel: handlePointerCancel,
-      onKeyDownCapture: handleKeyDownCapture,
-      onClickCapture: handleClickCapture,
-      children: (
-        <NavbarContentScopeContext value={true}>
-          <div
-            data-slot="navbar-backdrop"
-            aria-hidden="true"
-            className={backdrop.backdropClassName}
-          />
-          {backdrop.hasFrameDecoration ? (
-            <div aria-hidden="true" className={backdrop.frameClassName} />
-          ) : null}
-          {children}
-        </NavbarContentScopeContext>
-      ),
-    },
-  })
 }

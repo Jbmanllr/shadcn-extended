@@ -124,13 +124,15 @@ describe("Navbar minimizable (iOS 26) SSR, CSS :has() selection, and per-slot mi
     expect(actionsTag).toContain('data-minimize-behavior="keep"')
     expect(actionsTag).not.toContain("data-[minimized]:hidden")
 
-    // NavbarList carries pure CSS :has() active-item + :first-child fallback rules (zero JSX child inspection)
+    // NavbarList carries pure CSS :has() active-item + first auto-item fallback rules (zero JSX child inspection)
     const listTag =
       /<ul [^>]*data-slot="navbar-list"[^>]*>/.exec(html)?.[0] ?? ""
     expect(listTag).toContain(
-      ":not(:has([data-active])):not(:has([aria-current=page]))",
+      ":not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))",
     )
-    expect(listTag).toContain(":not(:first-child)")
+    expect(listTag).toContain(
+      ":not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))",
+    )
     // Internal pseudo-element indicator is omitted while minimized
     expect(listTag).not.toContain("before:content-['']")
 
@@ -326,5 +328,98 @@ describe("Navbar virtual-keyboard integration (use-virtual-keyboard manifest & s
       </Navbar>,
     )
     expect(liftBottomHtml).toContain('data-keyboard-behavior="lift"')
+  })
+})
+
+describe("NavbarAccessory lateral edge alignment (left/right above & below)", () => {
+  it("aligns sibling above/below accessories flush with the lateral edge instead of centering past the viewport", () => {
+    const leftHtml = renderToString(
+      <Navbar edge="left" flow="overlay" chrome="pill" aria-label="Left rail">
+        <NavbarContent>
+          <NavbarBrand>L</NavbarBrand>
+        </NavbarContent>
+        <NavbarAccessory placement="above">Quick filter</NavbarAccessory>
+        <NavbarAccessory placement="below">Status</NavbarAccessory>
+      </Navbar>,
+    )
+    const rightHtml = renderToString(
+      <Navbar edge="right" flow="overlay" chrome="pill" aria-label="Right rail">
+        <NavbarContent>
+          <NavbarBrand>R</NavbarBrand>
+        </NavbarContent>
+        <NavbarAccessory placement="above">Quick filter</NavbarAccessory>
+        <NavbarAccessory placement="below">Status</NavbarAccessory>
+      </Navbar>,
+    )
+
+    expect(leftHtml).toContain("justify-self-start")
+    expect(leftHtml).not.toContain("justify-self-center")
+    expect(rightHtml).toContain("justify-self-end")
+    expect(rightHtml).not.toContain("justify-self-center")
+  })
+})
+
+describe("NavbarContent transition overrides & dual-path minimizable CSS", () => {
+  it("allows plain duration/ease className overrides without motion-safe prefix conflicts while preserving motion-reduce:transition-none", () => {
+    const html = renderToString(
+      <Navbar edge="top" preset="morph-pill" aria-label="Primary">
+        <NavbarContent className="duration-500 ease-out">
+          <NavbarBrand>Acme</NavbarBrand>
+        </NavbarContent>
+      </Navbar>,
+    )
+    const contentTag =
+      /<div [^>]*data-slot="navbar-content"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(contentTag).toContain("duration-500")
+    expect(contentTag).toContain("ease-out")
+    expect(contentTag).not.toContain("duration-300")
+    expect(contentTag).not.toContain("ease-in-out")
+    expect(contentTag).toContain("motion-reduce:transition-none")
+  })
+
+  it("emits supports-[interpolate-size:allow-keywords] progressive enhancement and not-supports 2B CSS fallback on minimizable slots", () => {
+    const html = renderToString(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        behavior="minimizable"
+        visibility={{ atTop: "minimized", scrolled: "minimized" }}
+      >
+        <Navbar aria-label="Tabs">
+          <NavbarContent>
+            <NavbarBrand>Acme</NavbarBrand>
+            <NavbarNav>
+              <NavbarList>
+                <NavbarItem>
+                  <NavbarLink href="/a" active>
+                    <NavbarLabel>A</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+                <NavbarItem minimizeBehavior="hide">
+                  <NavbarLink href="/b">
+                    <NavbarLabel>B</NavbarLabel>
+                  </NavbarLink>
+                </NavbarItem>
+              </NavbarList>
+            </NavbarNav>
+          </NavbarContent>
+        </Navbar>
+      </NavbarProvider>,
+    )
+    const contentTag =
+      /<div [^>]*data-slot="navbar-content"[^>]*>/.exec(html)?.[0] ?? ""
+    const brandTag =
+      /<div [^>]*data-slot="navbar-brand"[^>]*>/.exec(html)?.[0] ?? ""
+    expect(contentTag).toContain(
+      "supports-[interpolate-size:allow-keywords]:[interpolate-size:allow-keywords]",
+    )
+    expect(contentTag).toContain("w-fit")
+    expect(brandTag).toContain("data-[minimized]:hidden")
+    expect(brandTag).toContain(
+      "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0",
+    )
+    expect(brandTag).toContain(
+      "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible",
+    )
   })
 })

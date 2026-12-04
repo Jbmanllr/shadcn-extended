@@ -159,6 +159,24 @@ export function getNavbarSafeAreaTokenClasses(
   )
 }
 
+const HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES = [
+  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:px-(--navbar-pill-gutter)",
+  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:justify-center",
+  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+  "has-[>[data-slot=navbar-accessory][data-placement=leading]]:[--navbar-pill-content-gutter:0px]",
+  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:px-(--navbar-pill-gutter)",
+  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:justify-center",
+  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+  "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:[--navbar-pill-content-gutter:0px]",
+].join(" ")
+
+const BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES = [
+  "has-[>[data-slot=navbar-accessory]]:px-(--navbar-pill-gutter)",
+  "has-[>[data-slot=navbar-accessory]]:justify-center",
+  "has-[>[data-slot=navbar-accessory]]:grid-cols-[auto_auto_auto_auto]",
+  "has-[>[data-slot=navbar-accessory]]:[--navbar-pill-content-gutter:0px]",
+].join(" ")
+
 export function getNavbarTrackLayoutClasses(
   layout: BarTrackLayoutOptions,
   chrome: BarChrome,
@@ -173,7 +191,7 @@ export function getNavbarTrackLayoutClasses(
       behavior === "static" ? "relative w-full" : "sticky top-0 w-full"
     const gridCols =
       chrome === "pill"
-        ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]"
+        ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
         : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
     if (flow === "overlay") {
       return inNavbarLayout
@@ -191,9 +209,9 @@ export function getNavbarTrackLayoutClasses(
       ? "sticky bottom-0 self-end col-start-1 row-start-1 w-full h-0 overflow-visible"
       : "fixed inset-x-0 bottom-0 h-0 overflow-visible"
     const gridCols = minimized
-      ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_auto_auto_auto]"
+      ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${BOTTOM_MINIMIZED_ACCESSORY_GRID_CLASSES}`
       : chrome === "pill"
-        ? "px-(--navbar-pill-gutter) justify-center grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]"
+        ? `grid-cols-[auto_minmax(0,1fr)_0px_auto] ${HORIZONTAL_PILL_ACCESSORY_GRID_CLASSES}`
         : "grid-cols-[auto_minmax(0,1fr)_0px_auto]"
     return `${pos} grid gap-0 content-end ${gridCols}`
   }

@@ -3,8 +3,8 @@
 import {
   useCallback,
   useEffect,
-  useEffectEvent,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react"
@@ -99,11 +99,15 @@ export function useScrollState<
   )
 
   const hasOnProgress = typeof options?.onProgress === "function"
-  const handleProgress = useEffectEvent((metrics: ScrollMetrics) => {
-    options?.onProgress?.(metrics)
-  })
+  const onProgressRef = useRef<((metrics: ScrollMetrics) => void) | undefined>(
+    options?.onProgress,
+  )
+  const dispatchProgress = useCallback((metrics: ScrollMetrics) => {
+    onProgressRef.current?.(metrics)
+  }, [])
 
   useEffect(() => {
+    onProgressRef.current = options?.onProgress
     controller.sync({
       container: options?.container,
       enabled: options?.enabled,
@@ -116,7 +120,7 @@ export function useScrollState<
       locked: options?.locked,
       range: options?.range,
       cssVars: options?.cssVars,
-      onProgress: hasOnProgress ? handleProgress : undefined,
+      onProgress: hasOnProgress ? dispatchProgress : undefined,
     })
   })
 

@@ -127,7 +127,10 @@ export default defineConfig(
   {
     // `Navbar` core preserves safe-area padding expressions alongside both
     // orientation-scoped morphing transition lists (ADR-0012).
-    files: ["registry/base/ui/navigation/navbar-core.tsx"],
+    files: [
+      "registry/base/ui/navigation/navbar-core.tsx",
+      "registry/base/ui/navigation/navbar-content.tsx",
+    ],
     rules: {
       "shadcn/no-arbitrary-values": [
         "error",
@@ -138,6 +141,7 @@ export default defineConfig(
             "p*-[env(safe-area-inset-*)]",
             "p*-[*var(--navbar-safe-area-*)*]",
             "transition-[max-width,border-radius,height,transform]",
+            "transition-[width,max-width,border-radius,height,transform]",
             "transition-[width,max-height,border-radius,transform]",
           ],
         },
@@ -162,6 +166,30 @@ export default defineConfig(
             "text-[HighlightText]",
             "transition-[max-width,border-radius,height,transform]",
             "transition-[width,max-height,border-radius,transform]",
+            "transition-[max-width,opacity,visibility,padding,margin]",
+            "transition-[max-width,opacity,visibility]",
+            "transition-[width,opacity,visibility,margin]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // `ScrollProgress` preserves `forced-colors` system highlights and safe-area corner placement tokens.
+    files: ["registry/base/ui/navigation/scroll-progress.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "bg-[Highlight]",
+            "stroke-[Highlight]",
+            "stroke-[GrayText]",
+            "top-[*env(safe-area-inset-*)*]",
+            "bottom-[*env(safe-area-inset-*)*]",
+            "left-[*env(safe-area-inset-*)*]",
+            "right-[*env(safe-area-inset-*)*]",
           ],
         },
       ],

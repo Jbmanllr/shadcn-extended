@@ -638,11 +638,59 @@ export function createNavIndicatorController(
     })
   }
 
-  function handleListScroll(): void {
+  let scrollRafId: number | null = null
+
+  function cancelPendingScrollSync(): void {
+    if (scrollRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(scrollRafId)
+    }
+    scrollRafId = null
+  }
+
+  function syncActiveItemGeometryOnScroll(): void {
+    scrollRafId = null
     if (destroyed || !state.visible) {
       return
     }
+    const targetItem = currentTargetItem
+    if (
+      targetItem !== null &&
+      targetItem.isConnected &&
+      listElement.contains(targetItem)
+    ) {
+      const rect = measureNavIndicatorRect(targetItem, measureElement)
+      if (rect === null) {
+        transitionToIdle()
+        return
+      }
+      if (rectsEqual(state.rect, rect)) {
+        return
+      }
+      applyDomAttributes(true, true)
+      applyDomRect(rect)
+      emitState(
+        Object.freeze({
+          visible: true,
+          instant: true,
+          rect,
+          reason: state.reason,
+        }),
+      )
+      scheduleClearInstant()
+      return
+    }
     evaluate(true, true)
+  }
+
+  function handleListScroll(): void {
+    if (destroyed || !state.visible || scrollRafId !== null) {
+      return
+    }
+    if (typeof requestAnimationFrame === "function") {
+      scrollRafId = requestAnimationFrame(syncActiveItemGeometryOnScroll)
+      return
+    }
+    syncActiveItemGeometryOnScroll()
   }
 
   listElement.addEventListener("pointerover", handlePointerOver)
@@ -715,6 +763,7 @@ export function createNavIndicatorController(
       }
       destroyed = true
       cancelPendingInstantClear()
+      cancelPendingScrollSync()
 
       listElement.removeEventListener("pointerover", handlePointerOver)
       listElement.removeEventListener("pointerleave", handlePointerLeave)

@@ -218,6 +218,7 @@ interface ContainerScrollStore {
   readonly discreteSubscribers: Set<DiscreteSubscriberEntry>
   readonly progressSubscribers: Set<ProgressSubscriberEntry>
   readonly handleScroll: () => void
+  resizeCleanup: (() => void) | null
   rafId: number | null
   lastY: number
   maxScroll: number
@@ -695,6 +696,49 @@ function subscribePooledLandmark(
   }
 }
 
+function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
+  if (store.progressSubscribers.size > 0) {
+    if (store.resizeCleanup !== null) {
+      return
+    }
+    const cleanups: Array<() => void> = []
+    if (isWindowContainer(store.container)) {
+      store.container.addEventListener("resize", store.handleScroll, {
+        passive: true,
+      })
+      cleanups.push(() => {
+        store.container.removeEventListener("resize", store.handleScroll)
+      })
+      if (
+        typeof ResizeObserver === "function" &&
+        store.container.document?.documentElement !== undefined
+      ) {
+        const ro = new ResizeObserver(store.handleScroll)
+        ro.observe(store.container.document.documentElement)
+        cleanups.push(() => ro.disconnect())
+      }
+    } else if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(store.handleScroll)
+      ro.observe(store.container)
+      if (store.container.firstElementChild !== null) {
+        ro.observe(store.container.firstElementChild)
+      }
+      cleanups.push(() => ro.disconnect())
+    }
+    store.resizeCleanup = () => {
+      for (const fn of cleanups) {
+        fn()
+      }
+    }
+    return
+  }
+
+  if (store.resizeCleanup !== null) {
+    store.resizeCleanup()
+    store.resizeCleanup = null
+  }
+}
+
 function flushContainerStore(
   store: ContainerScrollStore,
   timestamp: DOMHighResTimeStamp,
@@ -759,6 +803,7 @@ function acquireContainerStore(
         flushContainerStore(store, frameTimestamp)
       })
     },
+    resizeCleanup: null,
     rafId: null,
     lastY: initial.y,
     maxScroll: initial.maxScroll,
@@ -772,6 +817,7 @@ function acquireContainerStore(
 }
 
 function maybeReleaseContainerStore(store: ContainerScrollStore): void {
+  syncStoreProgressResizeObserver(store)
   if (
     store.discreteSubscribers.size > 0 ||
     store.progressSubscribers.size > 0
@@ -780,6 +826,10 @@ function maybeReleaseContainerStore(store: ContainerScrollStore): void {
   }
 
   store.container.removeEventListener("scroll", store.handleScroll)
+  if (store.resizeCleanup !== null) {
+    store.resizeCleanup()
+    store.resizeCleanup = null
+  }
   if (store.rafId !== null) {
     cancelScheduledFrame(store.rafId)
     store.rafId = null
@@ -797,6 +847,7 @@ function subscribeToContainerSet<TEntry>(
   const store = acquireContainerStore(container)
   const subscribers = getSet(store)
   subscribers.add(entry)
+  syncStoreProgressResizeObserver(store)
   let unsubscribed = false
 
   return () => {
@@ -1114,6 +1165,25 @@ class ScrollStateControllerImpl<
   private unsubProgress: (() => void) | null = null
   private isSyncing = false
   private enabled = true
+  private hasSyncedOnce = false
+  private lastRawOptions: {
+    readonly enabled: boolean
+    readonly resolvedContainer: ResolvedScrollContainer | null
+    readonly threshold: ScrollPrimaryThresholdOption | undefined
+    readonly thresholds:
+      Readonly<Record<string, ScrollThresholdConfig>> | undefined
+    readonly landmarks:
+      Readonly<Record<string, ScrollLandmarkInput>> | undefined
+    readonly trackDirection: boolean | undefined
+    readonly directionDeadband: number | undefined
+    readonly retract: ScrollRetractOption | undefined
+    readonly locked: boolean | undefined
+    readonly rangeStart: number | undefined
+    readonly rangeEnd: number | undefined
+    readonly cssVars: ScrollCssVarsConfig | undefined
+    readonly cssVarsElement: HTMLElement | null
+    readonly onProgress: ((metrics: ScrollMetrics) => void) | undefined
+  } | null = null
 
   private primaryThreshold: NormalizedThreshold | null =
     DEFAULT_PRIMARY_THRESHOLD
@@ -1208,10 +1278,59 @@ class ScrollStateControllerImpl<
     options: UseScrollStateOptions<TThresholds, TLandmarks>,
   ): void => {
     const enabled = options.enabled ?? true
-    this.enabled = enabled
     const resolvedContainer = enabled
       ? resolveScrollContainer(options.container)
       : null
+    const cssVarsEl =
+      options.cssVars === undefined
+        ? null
+        : options.cssVars.element === null
+          ? null
+          : "current" in options.cssVars.element
+            ? options.cssVars.element.current
+            : options.cssVars.element
+
+    const prev = this.lastRawOptions
+    if (
+      this.hasSyncedOnce &&
+      prev !== null &&
+      prev.enabled === enabled &&
+      prev.resolvedContainer === resolvedContainer &&
+      prev.threshold === options.threshold &&
+      prev.thresholds === options.thresholds &&
+      prev.landmarks === options.landmarks &&
+      prev.trackDirection === options.trackDirection &&
+      prev.directionDeadband === options.directionDeadband &&
+      prev.retract === options.retract &&
+      prev.locked === options.locked &&
+      prev.rangeStart === options.range?.start &&
+      prev.rangeEnd === options.range?.end &&
+      prev.cssVars === options.cssVars &&
+      prev.cssVarsElement === cssVarsEl &&
+      prev.onProgress === options.onProgress &&
+      options.landmarks === undefined
+    ) {
+      return
+    }
+    this.hasSyncedOnce = true
+    this.lastRawOptions = {
+      enabled,
+      resolvedContainer,
+      threshold: options.threshold,
+      thresholds: options.thresholds,
+      landmarks: options.landmarks,
+      trackDirection: options.trackDirection,
+      directionDeadband: options.directionDeadband,
+      retract: options.retract,
+      locked: options.locked,
+      rangeStart: options.range?.start,
+      rangeEnd: options.range?.end,
+      cssVars: options.cssVars,
+      cssVarsElement: cssVarsEl,
+      onProgress: options.onProgress,
+    }
+
+    this.enabled = enabled
 
     const nextPrimaryThreshold = normalizePrimaryThreshold(options.threshold)
     const nextThresholdKeys = (
@@ -1352,6 +1471,8 @@ class ScrollStateControllerImpl<
    * `dispose() -> sync()` remount cycles keep `useSyncExternalStore` wired.
    */
   readonly dispose = (): void => {
+    this.hasSyncedOnce = false
+    this.lastRawOptions = null
     this.detachScroll()
     this.detachAllLandmarks()
     this.cssVarsWriter.clear()

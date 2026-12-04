@@ -997,7 +997,7 @@ describe(
 
     it("enforces Tier 3 capability isolation for use-scroll-state, use-nav-indicator, navbar, and tightened responsive-navigation-menu", () => {
       const registry = assembleRegistryObject()
-      expect(registry.items).toHaveLength(63)
+      expect(registry.items).toHaveLength(65)
       const itemsByName = new Map<string, Record<string, unknown>>()
       for (const item of registry.items) {
         if (typeof item.name === "string") {

@@ -136,7 +136,6 @@ export interface WorkbenchConfig {
   readonly densityChoice: DensityChoice
   readonly scrollMorphDensity: boolean
   readonly scrollContainer: ScrollContainerChoice
-  readonly scrollProgressEnabled: boolean
   readonly accessoryChoice: AccessoryChoice
   readonly navigationKind: NavigationChoice
   readonly indicatorEnabled: boolean
@@ -184,7 +183,6 @@ export const INITIAL_WORKBENCH_CONFIG: WorkbenchConfig = {
   densityChoice: "neutral",
   scrollMorphDensity: false,
   scrollContainer: "window",
-  scrollProgressEnabled: true,
   accessoryChoice: "none",
   navigationKind: "links",
   indicatorEnabled: true,
@@ -569,7 +567,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
           <div className="flex max-w-3xl flex-col gap-3">
             <h1
               id="playground-hero-heading"
-              className="text-3xl font-semibold tracking-tight text-foreground sm:text-5xl"
+              className="wrap-break-word text-3xl font-semibold tracking-tight text-foreground sm:text-5xl"
             >
               {title}
             </h1>
@@ -795,7 +793,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
         <section
           id="footer"
           aria-label="Scroll runway"
-          className="min-h-112 scroll-mt-(--navbar-offset-top,0px) bg-card px-6 py-20"
+          className="min-h-dvh scroll-mt-(--navbar-offset-top,0px) bg-card px-6 py-20"
         >
           {runwayContent}
         </section>
@@ -808,7 +806,7 @@ export const PlaygroundPageSections = memo(function PlaygroundPageSections({
       <main className="w-full">{sectionsContent}</main>
       <footer
         id="footer"
-        className="min-h-112 scroll-mt-(--navbar-offset-top,0px) bg-card px-6 py-20"
+        className="min-h-dvh scroll-mt-(--navbar-offset-top,0px) bg-card px-6 py-20"
       >
         {runwayContent}
       </footer>

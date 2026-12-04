@@ -44,9 +44,22 @@
       "type": "registry:hook"
     },
     {
+      "path": "registry/base/hooks/use-bar-keyboard-behavior.ts",
+      "type": "registry:hook"
+    },
+    {
+      "path": "registry/base/hooks/use-navbar-toggleable.ts",
+      "type": "registry:hook"
+    },
+    {
       "path": "registry/base/ui/navigation/navbar-core.tsx",
       "type": "registry:ui",
       "target": "@ui/navbar-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/navigation/navbar-content.tsx",
+      "type": "registry:ui",
+      "target": "@ui/navbar-content.tsx"
     },
     {
       "path": "registry/base/ui/navigation/navbar-parts.tsx",

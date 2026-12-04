@@ -28,6 +28,7 @@ const ALL_DEMO_REGIONS = [
   "ResponsiveActionBar",
   "ResponsiveInspector",
   "Navbar",
+  "ScrollProgress",
 ] as const
 
 afterEach(() => {
@@ -38,7 +39,7 @@ afterEach(() => {
 })
 
 describe("Vite dev harness showcase", () => {
-  it("mounts all 22 runnable demos including Navbar on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
+  it("mounts all 23 runnable demos including Navbar and ScrollProgress on desktop with zero console errors, zero unexpected external network calls, passes axe, and opens key overlays", async () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => {})

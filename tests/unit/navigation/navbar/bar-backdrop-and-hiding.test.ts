@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { getBarBackdropClasses } from "@/lib/bar-backdrop"
+import {
+  getBarBackdropClasses,
+  getNavbarTrackLayoutClasses,
+} from "@/lib/bar-backdrop"
 import { parseTransformTransitionMs } from "@/lib/bar-hiding"
 import type { EdgeDirection } from "@/lib/responsive-config"
 
@@ -165,5 +168,49 @@ describe("bar-hiding transition duration parser", () => {
         transitionDelay: "0s",
       }),
     ).toBe(0)
+  })
+})
+
+describe("bar-backdrop horizontal pill grid track morphing", () => {
+  it("keeps grid track at minmax(0,1fr) when chrome='pill' has no horizontal sibling accessories so max-width transitions smoothly in both directions", () => {
+    const safeArea = { top: true, bottom: true, left: true, right: true }
+    const fullClasses = getNavbarTrackLayoutClasses(
+      {
+        edge: "top",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "full",
+      false,
+      true,
+    )
+    const pillClasses = getNavbarTrackLayoutClasses(
+      {
+        edge: "top",
+        behavior: "pinned",
+        flow: "overlay",
+        isCustomScrollContainer: false,
+        safeArea,
+        parentTopOffset: undefined,
+      },
+      "pill",
+      false,
+      true,
+    )
+
+    // Unconditional grid track stays minmax(0,1fr) without snapping px-(--navbar-pill-gutter)
+    expect(fullClasses).toContain("grid-cols-[auto_minmax(0,1fr)_0px_auto]")
+    expect(pillClasses).toContain("grid-cols-[auto_minmax(0,1fr)_0px_auto]")
+    expect(pillClasses.split(/\s+/)).not.toContain(
+      "grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+    )
+    expect(pillClasses.split(/\s+/)).not.toContain("px-(--navbar-pill-gutter)")
+    // Horizontal sibling accessories still engage paired pill-hugging track sizing via :has()
+    expect(pillClasses).toContain(
+      "has-[>[data-slot=navbar-accessory][data-placement=trailing]]:grid-cols-[auto_minmax(0,var(--navbar-pill-max-width))_0px_auto]",
+    )
   })
 })

@@ -124,7 +124,6 @@ function WorkbenchBarSurface({
   activePolicy,
   customIndicator,
   containerSize,
-  scrollProgressEnabled,
   landmark,
   activeSection,
   internalInputRef,
@@ -136,7 +135,6 @@ function WorkbenchBarSurface({
   readonly activePolicy: AutoOr<NavIndicatorActivePolicy>
   readonly customIndicator: boolean
   readonly containerSize: ContainerSizeChoice
-  readonly scrollProgressEnabled: boolean
   readonly landmark: BarLandmark
   readonly activeSection: SectionId
   readonly internalInputRef: RefObject<HTMLInputElement | null>
@@ -415,19 +413,6 @@ function WorkbenchBarSurface({
             <XIcon aria-hidden="true" />
           </NavbarClose>
         </NavbarActions>
-
-        {scrollProgressEnabled && layout.orientation === "horizontal" ? (
-          <div
-            data-testid="playground-scroll-progress-track"
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-3 bottom-0 h-0.5 overflow-hidden rounded-full bg-border/40"
-          >
-            <div
-              data-testid="playground-scroll-progress-bar"
-              className="h-full w-[calc(var(--navbar-scroll-progress,0)*100%)] bg-primary"
-            />
-          </div>
-        ) : null}
       </NavbarContent>
 
       {showSiblingAccessory ? (
@@ -734,7 +719,7 @@ export function NavbarPlayground({
       className={cn(
         "w-full bg-background text-foreground",
         config.scrollContainer === "custom"
-          ? "h-dvh overflow-y-auto"
+          ? "h-dvh overflow-x-clip overflow-y-auto"
           : "min-h-dvh",
       )}
     >
@@ -760,7 +745,6 @@ export function NavbarPlayground({
         thresholds={WORKBENCH_THRESHOLDS}
         landmarks={landmarks}
         trackDirection
-        scrollCssVars={config.scrollProgressEnabled}
       >
         <NavbarLayout>
           <Profiler id="playground-navbar" onRender={navbarCounter.increment}>
@@ -777,7 +761,6 @@ export function NavbarPlayground({
                 activePolicy={config.activePolicy}
                 customIndicator={config.customIndicator}
                 containerSize={config.containerSize}
-                scrollProgressEnabled={config.scrollProgressEnabled}
                 landmark={resolvedProps.landmark}
                 activeSection={activeSection}
                 internalInputRef={internalInputRef}

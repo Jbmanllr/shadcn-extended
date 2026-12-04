@@ -1,7 +1,6 @@
 "use client"
 
 import {
-  Children,
   createContext,
   isValidElement,
   use,
@@ -26,6 +25,7 @@ import { cn } from "cn"
 import {
   getNavbarOffsetTokenStyle,
   NavbarContentScopeContext,
+  NavbarInsetScopeContext,
   NavbarLayoutScopeContext,
   NavbarMinimizedContext,
   useNavbarLayout,
@@ -79,6 +79,13 @@ export type NavbarMinimizeBehavior = "auto" | "keep" | "hide"
 const NAVBAR_MINIMIZABLE_PART_STATE_MAPPING = {
   minimized: (value: boolean) => (value ? { "data-minimized": "" } : null),
 }
+
+// Chrome/Edge 129+ & Safari 26+ (@supports interpolate-size: allow-keywords) hide via
+// `display: none` while NavbarContent smoothly interpolates `w-full` <-> `w-fit`.
+// Firefox & older Safari (@supports not) collapse via pure-CSS 2B (`max-w-0 opacity-0 invisible`)
+// so hidden slots animate smoothly and stay removed from Tab order and the a11y tree.
+const MINIMIZED_SLOT_HIDE_CLASSES =
+  "data-[minimized]:hidden not-supports-[interpolate-size:allow-keywords]:max-w-96 not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility,padding,margin] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:flex not-supports-[interpolate-size:allow-keywords]:data-[minimized]:max-w-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:opacity-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:invisible not-supports-[interpolate-size:allow-keywords]:data-[minimized]:overflow-hidden not-supports-[interpolate-size:allow-keywords]:data-[minimized]:pointer-events-none not-supports-[interpolate-size:allow-keywords]:data-[minimized]:m-0 not-supports-[interpolate-size:allow-keywords]:data-[minimized]:p-0"
 
 interface NavbarNavContextValue {
   readonly indicatorEnabled: boolean
@@ -174,7 +181,7 @@ export function NavbarLayout({
     [layout, style],
   )
 
-  return useRender<NavbarLayoutState, HTMLDivElement>({
+  const element = useRender<NavbarLayoutState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref,
@@ -184,18 +191,18 @@ export function NavbarLayout({
       "data-slot": "navbar-layout",
       className: cn(
         getNavbarLayoutGridClass(layout.edge, layout.flow),
-        layout.isCustomScrollContainer && "min-h-full",
+        layout.isCustomScrollContainer && "min-h-full overflow-x-clip",
         className,
       ),
       style: mergedStyle,
       ...props,
-      children: (
-        <NavbarLayoutScopeContext value={true}>
-          {children}
-        </NavbarLayoutScopeContext>
-      ),
+      children,
     },
   })
+
+  return (
+    <NavbarLayoutScopeContext value={true}>{element}</NavbarLayoutScopeContext>
+  )
 }
 
 export type NavbarInsetState = {
@@ -242,20 +249,13 @@ export function NavbarInset({
     [layout.behavior, layout.edge, layout.flow, layout.orientation],
   )
 
-  const mergedStyle = useMemo<CSSProperties>(() => {
-    const offsetTokens = getNavbarOffsetTokenStyle(layout)
-    if (!layout.isCustomScrollContainer) {
-      return { ...offsetTokens, ...style }
-    }
-    return {
-      ...offsetTokens,
-      scrollPaddingTop: "var(--navbar-offset-top, 0px)",
-      scrollPaddingBottom: "var(--navbar-offset-bottom, 0px)",
-      scrollPaddingLeft: "var(--navbar-offset-left, 0px)",
-      scrollPaddingRight: "var(--navbar-offset-right, 0px)",
+  const mergedStyle = useMemo<CSSProperties>(
+    () => ({
+      ...getNavbarOffsetTokenStyle(layout),
       ...style,
-    }
-  }, [layout, style])
+    }),
+    [layout, style],
+  )
 
   const insetPlacementClass =
     layout.flow === "overlay"
@@ -264,7 +264,7 @@ export function NavbarInset({
         ? "col-start-1 row-start-1"
         : ""
 
-  return useRender<NavbarInsetState, HTMLDivElement>({
+  const element = useRender<NavbarInsetState, HTMLDivElement>({
     defaultTagName: "div",
     render,
     ref,
@@ -281,6 +281,10 @@ export function NavbarInset({
       ...props,
     },
   })
+
+  return (
+    <NavbarInsetScopeContext value={true}>{element}</NavbarInsetScopeContext>
+  )
 }
 
 export type NavbarBrandState = {
@@ -321,7 +325,7 @@ export function NavbarBrand({
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) font-semibold group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-brand-height)",
-        minimizeBehavior !== "keep" && "data-[minimized]:hidden",
+        minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
       ...props,
@@ -540,7 +544,7 @@ export function NavbarNav({
 
   const refs = ref !== undefined ? [setNavElement, ref] : setNavElement
 
-  return useRender<NavbarNavState, HTMLElement>({
+  const element = useRender<NavbarNavState, HTMLElement>({
     defaultTagName: deduplicateLandmark ? "div" : "nav",
     render,
     ref: refs,
@@ -557,7 +561,7 @@ export function NavbarNav({
         "relative isolate flex",
         layout.orientation === "vertical"
           ? "min-h-0 w-full flex-1 flex-col items-stretch"
-          : "items-center",
+          : "min-w-0 items-center",
         layout.orientation === "vertical" &&
           hasCustomIndicator &&
           "overflow-hidden",
@@ -566,11 +570,11 @@ export function NavbarNav({
         className,
       ),
       ...props,
-      children: (
-        <NavbarNavContext value={navContextValue}>{children}</NavbarNavContext>
-      ),
+      children,
     },
   })
+
+  return <NavbarNavContext value={navContextValue}>{element}</NavbarNavContext>
 }
 
 export type NavbarListState = {
@@ -588,10 +592,26 @@ export type NavbarListProps = useRender.ComponentProps<"ul", NavbarListState>
 const REST_ACTIVE_BG_RESET_CLASS =
   "**:data-[slot=navbar-link]:data-[active]:bg-transparent"
 
+// Static complete Tailwind class literals (required for Tailwind v4 static scanner).
+// Uses `:is([data-active],[aria-current]:not([aria-current=false]))` and
+// `:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto])` so the
+// fallback never hides all items when the first child has `minimizeBehavior="hide"`.
 const NAVBAR_LIST_MINIMIZED_ITEM_CLASSES = [
-  "data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[data-active])>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has([data-active])):not(:has([aria-current=page]))]:hidden",
-  "data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[aria-current=page])>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has([data-active])):not(:has([aria-current=page]))]:hidden",
-  "data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[data-active])):not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_[aria-current=page]))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:first-child)]:hidden",
+  "data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:hidden",
+  "data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:hidden",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:gap-0",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:flex",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:max-w-0",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:opacity-0",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:invisible",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:overflow-hidden",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false])))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:has(:is([data-active],[aria-current]:not([aria-current=false]))))]:pointer-events-none",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:flex",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:max-w-0",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:opacity-0",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:invisible",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:overflow-hidden",
+  "not-supports-[interpolate-size:allow-keywords]:data-[minimized]:[&:not(:has([data-slot=navbar-item]:not([data-minimize-behavior=hide])_:is([data-active],[aria-current]:not([aria-current=false]))))>[data-slot=navbar-item][data-minimize-behavior=auto]:not(:nth-child(1_of_[data-slot=navbar-item][data-minimize-behavior=auto]))]:pointer-events-none",
 ].join(" ")
 
 /**
@@ -690,7 +710,9 @@ export function NavbarItem({
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "relative flex min-w-0 items-center group-data-[orientation=vertical]/navbar:w-full group-data-[orientation=vertical]/navbar:justify-center group-data-[rail-mode=expanded]/navbar:justify-stretch",
-        minimizeBehavior === "hide" && "data-[minimized]:hidden",
+        minimizeBehavior === "auto" &&
+          "not-supports-[interpolate-size:allow-keywords]:max-w-96 not-supports-[interpolate-size:allow-keywords]:transition-[max-width,opacity,visibility] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none",
+        minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
       ...props,
@@ -716,65 +738,6 @@ export interface NavbarLinkProps extends useRender.ComponentProps<
 
 const NAVBAR_LINK_COARSE_HIT_AREA_CLASS =
   "pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:size-full pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
-
-function hasLikelyAccessibleChildContent(node: ReactNode): boolean {
-  let found = false
-  Children.forEach(node, (child) => {
-    if (
-      found ||
-      child === null ||
-      child === undefined ||
-      typeof child === "boolean"
-    ) {
-      return
-    }
-    if (typeof child === "string") {
-      if (child.trim().length > 0) {
-        found = true
-      }
-      return
-    }
-    if (typeof child === "number") {
-      found = true
-      return
-    }
-    if (!isValidElement(child)) {
-      return
-    }
-    const elementProps = child.props as {
-      readonly children?: ReactNode
-      readonly "aria-label"?: string
-      readonly alt?: string
-      readonly title?: string
-    }
-    if (
-      (typeof elementProps["aria-label"] === "string" &&
-        elementProps["aria-label"].trim().length > 0) ||
-      (typeof elementProps.alt === "string" &&
-        elementProps.alt.trim().length > 0) ||
-      (typeof elementProps.title === "string" &&
-        elementProps.title.trim().length > 0)
-    ) {
-      found = true
-      return
-    }
-    if (typeof child.type === "string") {
-      if (elementProps.children !== undefined) {
-        found = hasLikelyAccessibleChildContent(elementProps.children)
-      }
-      return
-    }
-    // Custom React components (e.g. NavbarLabel or router/icon wrappers) may
-    // render accessible text internally; treat conservatively in SSR and
-    // verify rendered textContent on the client.
-    if (elementProps.children !== undefined) {
-      found = hasLikelyAccessibleChildContent(elementProps.children)
-    } else {
-      found = true
-    }
-  })
-  return found
-}
 
 function warnUnnamedIconOnlyLink(key: string): void {
   warnDevOnce(
@@ -820,15 +783,6 @@ export function NavbarLink({
     (ariaLabelledBy !== undefined && ariaLabelledBy.trim().length > 0) ||
     (title !== undefined && title.trim().length > 0)
 
-  if (
-    isDevEnvironment() &&
-    !hasExplicitName &&
-    render === undefined &&
-    !hasLikelyAccessibleChildContent(children)
-  ) {
-    warnUnnamedIconOnlyLink(`ssr:${href ?? "no-href"}`)
-  }
-
   useEffect(() => {
     if (!isDevEnvironment() || hasExplicitName) {
       return
@@ -849,7 +803,7 @@ export function NavbarLink({
         '[aria-label]:not([aria-label=""]), [aria-labelledby]:not([aria-labelledby=""]), img[alt]:not([alt=""]), svg title',
       ) !== null
     if (!hasAccessibleDescendant) {
-      warnUnnamedIconOnlyLink(`dom:${href ?? "no-href"}`)
+      warnUnnamedIconOnlyLink(href ?? "no-href")
     }
   }, [hasExplicitName, href, children])
 
@@ -964,9 +918,31 @@ export function NavbarIndicator({
     return registerCustomIndicator()
   }, [registerCustomIndicator])
 
+  const needsRectUpdates = typeof render === "function"
+  const cachedStateRef = useRef<NavIndicatorState | null>(null)
+
+  const getFilteredSnapshot = useCallback((): NavIndicatorState => {
+    const next = indicatorStore.getSnapshot()
+    if (needsRectUpdates) {
+      cachedStateRef.current = next
+      return next
+    }
+    const prev = cachedStateRef.current
+    if (
+      prev !== null &&
+      prev.visible === next.visible &&
+      prev.instant === next.instant &&
+      prev.reason === next.reason
+    ) {
+      return prev
+    }
+    cachedStateRef.current = next
+    return next
+  }, [indicatorStore, needsRectUpdates])
+
   const indicatorState = useSyncExternalStore(
     indicatorStore.subscribe,
-    indicatorStore.getSnapshot,
+    getFilteredSnapshot,
     indicatorStore.getServerSnapshot,
   )
 
@@ -1023,7 +999,7 @@ export function NavbarActions({
       "data-minimize-behavior": minimizeBehavior,
       className: cn(
         "flex shrink-0 items-center gap-(--navbar-gap,calc(var(--spacing)*2)) text-(length:--navbar-text,inherit) [&_button:has(>[data-slot=navbar-badge])]:relative group-data-[orientation=vertical]/navbar:mt-auto group-data-[orientation=vertical]/navbar:flex-col group-data-[density]/navbar:[&_svg:not([class*='size-'])]:size-(--navbar-icon-size) group-data-[density]/navbar:**:data-[slot=button]:h-(--navbar-control-h) group-data-[density]/navbar:**:data-[slot=button]:px-(--navbar-control-px) group-data-[density]/navbar:**:data-[slot=button]:text-(length:--navbar-text)",
-        minimizeBehavior !== "keep" && "data-[minimized]:hidden",
+        minimizeBehavior !== "keep" && MINIMIZED_SLOT_HIDE_CLASSES,
         className,
       ),
       ...props,
@@ -1150,6 +1126,9 @@ export type NavbarSeparatorProps = SeparatorPrimitive.Props
  * bars; `horizontal` divider in vertical rails), allows explicit `orientation`
  * overrides, supports `useRender`, and hides in `data-minimized`.
  */
+const NAVBAR_SEPARATOR_BASE_CLASS =
+  "shrink-0 bg-border data-horizontal:my-1 data-horizontal:h-px data-horizontal:w-full data-vertical:mx-1 data-vertical:h-5 data-vertical:w-px data-vertical:self-center group-data-[minimized]/navbar:hidden not-supports-[interpolate-size:allow-keywords]:transition-[width,opacity,visibility,margin] not-supports-[interpolate-size:allow-keywords]:duration-300 not-supports-[interpolate-size:allow-keywords]:ease-out not-supports-[interpolate-size:allow-keywords]:motion-reduce:transition-none not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:mx-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:block not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:w-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:opacity-0 not-supports-[interpolate-size:allow-keywords]:group-data-[minimized]/navbar:invisible"
+
 export function NavbarSeparator({
   orientation,
   className,
@@ -1164,10 +1143,11 @@ export function NavbarSeparator({
     <SeparatorPrimitive
       data-slot="navbar-separator"
       orientation={resolvedOrientation}
-      className={cn(
-        "shrink-0 bg-border data-horizontal:my-1 data-horizontal:h-px data-horizontal:w-full data-vertical:mx-1 data-vertical:h-5 data-vertical:w-px data-vertical:self-center group-data-[minimized]/navbar:hidden",
-        className,
-      )}
+      className={
+        typeof className === "function"
+          ? (state) => cn(NAVBAR_SEPARATOR_BASE_CLASS, className(state))
+          : cn(NAVBAR_SEPARATOR_BASE_CLASS, className)
+      }
       {...props}
     />
   )
@@ -1240,11 +1220,13 @@ function getSiblingAccessoryPlacementClass(
         ? "w-full justify-center px-2 pt-1 pb-3"
         : "order-first w-full justify-center px-2 pt-3 pb-1"
     }
+    const lateralAlign =
+      edge === "left" ? "justify-self-start" : "justify-self-end"
     if (placement === "above") {
-      return `row-start-1 col-start-2 mb-2 justify-self-center ${inlineVerticalRailOrderClass}`.trim()
+      return `row-start-1 col-start-2 mb-2 ${lateralAlign} ${inlineVerticalRailOrderClass}`.trim()
     }
     if (placement === "below") {
-      return "row-start-3 col-start-2 mt-2 justify-self-center"
+      return `row-start-3 col-start-2 mt-2 ${lateralAlign}`
     }
     if (placement === "leading") {
       return `row-start-2 col-start-1 me-2 self-center ${inlineVerticalRailOrderClass}`.trim()
@@ -1304,20 +1286,22 @@ export function NavbarAccessory({
   const { registerAccessoryElement } = runtime
 
   const accessoryRef = useRef<HTMLDivElement | null>(null)
-  const setAccessoryElement = useCallback((el: HTMLDivElement | null) => {
-    accessoryRef.current = el
-  }, [])
-
-  useEffect(() => {
-    if (inContent) {
-      return
-    }
-    const el = accessoryRef.current
-    if (el === null) {
-      return
-    }
-    return registerAccessoryElement(el)
-  }, [inContent, registerAccessoryElement])
+  const setAccessoryElement = useCallback(
+    (el: HTMLDivElement | null) => {
+      accessoryRef.current = el
+      if (el === null || inContent) {
+        return
+      }
+      const unregister = registerAccessoryElement(el)
+      return () => {
+        unregister()
+        if (accessoryRef.current === el) {
+          accessoryRef.current = null
+        }
+      }
+    },
+    [inContent, registerAccessoryElement],
+  )
 
   const siblingHidden = !inContent && scroll.hidden
   const hiding = useBarHidingLifecycle({
@@ -1369,7 +1353,7 @@ export function NavbarAccessory({
     accessoryClassName = cn(
       "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
       "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
-      minimizeBehavior === "hide" && "data-[minimized]:hidden",
+      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
       className,
     )
   } else {
@@ -1408,8 +1392,16 @@ export function NavbarAccessory({
 
     const transitionClass =
       layout.orientation === "horizontal"
-        ? "motion-safe:transition-[max-width,border-radius,height,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
-        : "motion-safe:transition-[width,max-height,border-radius,transform] motion-safe:duration-300 motion-safe:ease-out motion-reduce:transition-none"
+        ? "transition-[max-width,border-radius,height,transform] duration-300 ease-in-out motion-reduce:transition-none group-data-[keyboard-open]/navbar:transition-none"
+        : "transition-[width,max-height,border-radius,transform] duration-300 ease-in-out motion-reduce:transition-none"
+
+    const horizontalPillBandMaxWidth =
+      layout.orientation === "horizontal" &&
+      effectiveChrome === "pill" &&
+      !scroll.minimized &&
+      (placement === "above" || placement === "below")
+        ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
+        : ""
 
     const sizingClass = isInlineVerticalRail
       ? layout.edge === "left" && layout.safeArea.left
@@ -1420,8 +1412,8 @@ export function NavbarAccessory({
       : isFullHorizontalBand
         ? "w-full min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
         : placement === "above" && layout.edge === "bottom" && !scroll.minimized
-          ? "w-full min-h-12 px-3"
-          : "min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5"
+          ? `w-full min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
+          : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
 
     const backdrop = getBarBackdropClasses({
       edge: layout.edge,
@@ -1447,7 +1439,7 @@ export function NavbarAccessory({
       radiusClass,
       transformClass,
       transitionClass,
-      minimizeBehavior === "hide" && "data-[minimized]:hidden",
+      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
       className,
     )
 
@@ -1526,6 +1518,16 @@ function resolveControlButtonType(
   return undefined
 }
 
+function isNonNativeButtonRender(render: unknown): boolean {
+  if (render === undefined) {
+    return false
+  }
+  if (isValidElement(render)) {
+    return render.type !== "button" && render.type !== "a"
+  }
+  return false
+}
+
 function isNativeKeyboardActivableElement(element: Element): boolean {
   if (element instanceof HTMLButtonElement) {
     return true
@@ -1576,11 +1578,13 @@ function NavbarTriggerView({
   ref,
   onPointerDown,
   onKeyDown,
+  onKeyUp,
   onClick,
   ...props
 }: NavbarTriggerViewProps) {
   const lastPointerTypeRef = useRef<"mouse" | "touch" | null>(null)
   const lastKeyboardTriggerRef = useRef(false)
+  const spaceKeyDownRef = useRef(false)
 
   const state = useMemo<NavbarTriggerState>(
     () => ({ open: isOpen, toggleable: isToggleable }),
@@ -1608,12 +1612,35 @@ function NavbarTriggerView({
         lastPointerTypeRef.current = null
         if (!isNativeKeyboardActivableElement(event.currentTarget)) {
           event.preventDefault()
+          if (event.key === " ") {
+            spaceKeyDownRef.current = true
+            return
+          }
           lastKeyboardTriggerRef.current = false
           onActivate(event.currentTarget, event.nativeEvent, "keyboard")
         }
       }
     },
     [disabled, onActivate, onKeyDown],
+  )
+
+  const handleKeyUp = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyUp?.(event)
+      if (event.key !== " " || !spaceKeyDownRef.current) {
+        return
+      }
+      spaceKeyDownRef.current = false
+      lastKeyboardTriggerRef.current = false
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      if (!isNativeKeyboardActivableElement(event.currentTarget)) {
+        event.preventDefault()
+        onActivate(event.currentTarget, event.nativeEvent, "keyboard")
+      }
+    },
+    [disabled, onActivate, onKeyUp],
   )
 
   const handleClick = useCallback(
@@ -1641,16 +1668,21 @@ function NavbarTriggerView({
   )
 
   const resolvedType = resolveControlButtonType(type, render)
+  const nonNativeButton = isNonNativeButtonRender(render)
 
-  const renderedElement = useRender<NavbarTriggerState, HTMLButtonElement>({
+  return useRender<NavbarTriggerState, HTMLButtonElement, boolean>({
     defaultTagName: "button",
     render,
     ref,
+    enabled: isDetached || isToggleable,
     state,
     stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
     props: {
       "data-slot": "navbar-trigger",
       ...(resolvedType !== undefined ? { type: resolvedType } : {}),
+      ...(nonNativeButton
+        ? { role: "button", tabIndex: disabled ? undefined : 0 }
+        : {}),
       disabled,
       "aria-expanded": ariaExpandedProp ?? isOpen,
       ...(ariaControlsProp !== undefined
@@ -1665,15 +1697,10 @@ function NavbarTriggerView({
       ...props,
       onPointerDown: handlePointerDown,
       onKeyDown: handleKeyDown,
+      onKeyUp: handleKeyUp,
       onClick: handleClick,
     },
   })
-
-  if (!isDetached && !isToggleable) {
-    return null
-  }
-
-  return renderedElement
 }
 
 function NavbarDetachedTrigger({
@@ -1781,9 +1808,11 @@ function NavbarCloseView({
   render,
   ref,
   onKeyDown,
+  onKeyUp,
   onClick,
   ...props
 }: NavbarCloseViewProps) {
+  const spaceKeyDownRef = useRef(false)
   const state = useMemo<NavbarCloseState>(
     () => ({ open: isOpen, toggleable: isToggleable }),
     [isOpen, isToggleable],
@@ -1800,10 +1829,32 @@ function NavbarCloseView({
         !isNativeKeyboardActivableElement(event.currentTarget)
       ) {
         event.preventDefault()
+        if (event.key === " ") {
+          spaceKeyDownRef.current = true
+          return
+        }
         onActivateClose(event.nativeEvent)
       }
     },
     [disabled, onActivateClose, onKeyDown],
+  )
+
+  const handleKeyUp = useCallback(
+    (event: KeyboardEvent<HTMLButtonElement>) => {
+      onKeyUp?.(event)
+      if (event.key !== " " || !spaceKeyDownRef.current) {
+        return
+      }
+      spaceKeyDownRef.current = false
+      if (event.defaultPrevented || disabled) {
+        return
+      }
+      if (!isNativeKeyboardActivableElement(event.currentTarget)) {
+        event.preventDefault()
+        onActivateClose(event.nativeEvent)
+      }
+    },
+    [disabled, onActivateClose, onKeyUp],
   )
 
   const handleClick = useCallback(
@@ -1818,18 +1869,25 @@ function NavbarCloseView({
   )
 
   const resolvedType = resolveControlButtonType(type, render)
+  const nonNativeButton = isNonNativeButtonRender(render)
 
-  const renderedElement = useRender<NavbarCloseState, HTMLButtonElement>({
+  return useRender<NavbarCloseState, HTMLButtonElement, boolean>({
     defaultTagName: "button",
     render,
     ref,
+    enabled: isDetached || isToggleable,
     state,
     stateAttributesMapping: NAVBAR_DISCLOSURE_CONTROL_STATE_MAPPING,
     props: {
       "data-slot": "navbar-close",
       ...(resolvedType !== undefined ? { type: resolvedType } : {}),
+      ...(nonNativeButton
+        ? { role: "button", tabIndex: disabled ? undefined : 0 }
+        : {}),
       disabled,
-      "aria-expanded": ariaExpandedProp ?? isOpen,
+      ...(ariaExpandedProp !== undefined
+        ? { "aria-expanded": ariaExpandedProp }
+        : {}),
       ...(ariaControlsProp !== undefined
         ? { "aria-controls": ariaControlsProp }
         : resolvedBarId !== null
@@ -1841,15 +1899,10 @@ function NavbarCloseView({
       ),
       ...props,
       onKeyDown: handleKeyDown,
+      onKeyUp: handleKeyUp,
       onClick: handleClick,
     },
   })
-
-  if (!isDetached && !isToggleable) {
-    return null
-  }
-
-  return renderedElement
 }
 
 function NavbarDetachedClose({

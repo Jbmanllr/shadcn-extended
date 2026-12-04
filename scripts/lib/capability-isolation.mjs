@@ -215,6 +215,21 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
       "responsive-action-sheet",
     ],
   },
+  "scroll-progress": {
+    forbiddenTransitiveRegistryDeps: [
+      "navbar",
+      "drawer",
+      "sheet",
+      "responsive-engine",
+      "responsive-overlay",
+      "responsive-action-sheet",
+      "use-input-capability",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
+  },
 }
 
 const ALL_CAPABILITY_ISOLATION_RULES = {

@@ -161,6 +161,7 @@ const SIMPLE_SCENARIO_CONFIGS: Readonly<
       flow: "overlay",
       landmark: "banner",
       density: "md",
+      itemDisplay: { base: "icon", sm: "icon-label" },
     },
     brandLabel: "shadcn-extended",
     actionLabel: "Get Started",
@@ -809,6 +810,7 @@ export function PlaygroundScenarioScene(props: ScenarioCommonProps) {
       <NavbarProvider
         edge="top"
         preset="solid"
+        itemDisplay={{ base: "icon", md: "icon-label" }}
         landmark="banner"
         landmarks={landmarks}
       >

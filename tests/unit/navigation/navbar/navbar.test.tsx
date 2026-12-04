@@ -329,28 +329,7 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(contentTagMatch?.[0]).toMatch(/ hidden=""/)
   })
 
-  it("supports NavbarLink icon-only dev warnings, forced-colors highlights, itemDisplay with stock Button/NavigationMenu, custom NavbarIndicator, and useRender parity", () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
-
-    // Icon-only link without accessible name warns once
-    renderToString(
-      <Navbar aria-label="Primary">
-        <NavbarContent>
-          <NavbarNav>
-            <NavbarList>
-              <NavbarItem>
-                <NavbarLink href="/unnamed">
-                  <svg aria-hidden="true" />
-                </NavbarLink>
-              </NavbarItem>
-            </NavbarList>
-          </NavbarNav>
-        </NavbarContent>
-      </Navbar>,
-    )
-    expect(warnSpy).toHaveBeenCalledTimes(1)
-
-    // Icon-only link WITH NavbarLabel or aria-label does NOT warn
+  it("supports forced-colors highlights, itemDisplay with stock Button/NavigationMenu, custom NavbarIndicator, Separator fn className, dual-bar standalone Navbar inside NavbarInset, and Context-preserving useRender parity", () => {
     const html = renderToString(
       <Navbar aria-label="Primary" itemDisplay="label">
         <NavbarContent>
@@ -403,13 +382,53 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
       </Navbar>,
     )
 
-    expect(warnSpy).toHaveBeenCalledTimes(1)
     expect(html).toContain('data-custom="brand"')
     expect(html).toContain('data-render-active="true"')
     expect(html).toContain('data-custom-reason="idle"')
     expect(html).toContain('data-slot="navbar-label"')
     expect(html).toContain("forced-colors:bg-[Highlight]")
     expect(html).toContain("forced-colors:text-[HighlightText]")
+
+    // Standalone `<Navbar edge="bottom">` inside `<NavbarInset>` spawns its own nested provider
+    const dualBarHtml = renderToString(
+      <NavbarProvider edge="top">
+        <NavbarLayout>
+          <Navbar aria-label="Top">
+            <NavbarContent>
+              <NavbarBrand>Top</NavbarBrand>
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <Navbar edge="bottom" preset="floating-pill" aria-label="Bottom">
+              <NavbarContent>
+                <NavbarBrand>Bottom</NavbarBrand>
+              </NavbarContent>
+            </Navbar>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+    expect(dualBarHtml).toContain('data-edge="top"')
+    expect(dualBarHtml).toContain('data-edge="bottom"')
+
+    // Custom `render` on `NavbarContent` & `NavbarNav` preserves Context Providers so `<NavbarIndicator>` never throws
+    const customRenderNavHtml = renderToString(
+      <Navbar aria-label="Custom Render">
+        <NavbarContent render={(props) => <div {...props} data-c="1" />}>
+          <NavbarNav render={(props) => <div {...props} data-n="1" />}>
+            <NavbarList>
+              <NavbarItem>
+                <NavbarLink href="#a">A</NavbarLink>
+              </NavbarItem>
+            </NavbarList>
+            <NavbarIndicator />
+          </NavbarNav>
+        </NavbarContent>
+      </Navbar>,
+    )
+    expect(customRenderNavHtml).toContain('data-c="1"')
+    expect(customRenderNavHtml).toContain('data-n="1"')
+    expect(customRenderNavHtml).toContain('data-slot="navbar-indicator"')
   })
 
   it("merges 4-edge --navbar-offset-* tokens across nested NavbarProviders and resolves ssrBreakpoint deterministically", () => {
