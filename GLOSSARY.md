@@ -103,3 +103,7 @@ _Avoid_: Hover pill, magic line, sliding tab
 **Retraction Lock**:
 A re-entrant hold acquired by an open overlay, menu, or focused descendant to prevent a navigation bar with retractable, minimizable, or landmark-hidden state from hiding or collapsing while an interaction is active.
 _Avoid_: Focus lock, pin lock, hide block
+
+**DST Disambiguation**:
+Deterministic policy (`"compatible"`, `"earlier"`, `"later"`, or `"reject"`) governing how an ambiguous (fall-back) or nonexistent (spring-forward or skipped dateline day) **Wall Time** resolves or is rejected during a DST transition, independent of host TZ.
+_Avoid_: DST fallback, timezone coercion, host-TZ resolution

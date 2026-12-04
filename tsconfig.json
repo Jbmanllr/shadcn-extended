@@ -30,6 +30,7 @@
         "./src/lib/*",
         "./registry/base/lib/*",
         "./registry/base/lib/navigation/*",
+        "./registry/base/lib/pickers/*",
         "./registry/base/lib/runtime/*"
       ],
       "@/hooks/*": ["./src/hooks/*", "./registry/base/hooks/*"],

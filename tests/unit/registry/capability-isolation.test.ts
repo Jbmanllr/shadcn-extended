@@ -791,6 +791,7 @@ describe(
       }
 
       for (const tier2Key of [
+        "datetime-helpers",
         "keyboard-shortcut-store",
         "responsive-picker-frame",
         "selection-commit",
@@ -954,6 +955,64 @@ describe(
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
           `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces strict zero-dependency capability isolation on datetime-helpers", () => {
+      const itemsByName = getAssembledRegistryMap()
+
+      const dtGraph = resolveTransitiveRegistryGraph(
+        "datetime-helpers",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dtGraph.found).toBe(true)
+      expect(Array.from(dtGraph.registryDependencies)).toEqual([])
+      expect(Array.from(dtGraph.transitiveDependencies)).toEqual([])
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const poisonedDatetimeHelpers = [
+        {
+          name: "datetime-helpers",
+          type: "registry:lib",
+          dependencies: ["date-fns", "react-day-picker", "cn"],
+          registryDependencies: [
+            "drawer",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [
+            {
+              path: "registry/base/lib/pickers/datetime-helpers.ts",
+              content: [
+                'import { set } from "date-fns/set"',
+                'import { TZDate } from "react-day-picker"',
+                "export { set, TZDate }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedDatetimeHelpers)
+      for (const forbidden of [
+        "drawer",
+        "responsive-engine",
+        "date-fns",
+        "date-fns/set",
+        "react-day-picker",
+        "cn",
+      ]) {
+        expect(
+          errors.some(
+            (e) => e.includes("datetime-helpers") && e.includes(forbidden),
+          ),
+          `Expected datetime-helpers isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })

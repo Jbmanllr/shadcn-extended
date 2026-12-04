@@ -374,6 +374,7 @@ describe(
         path.resolve(ROOT_DIR, "src/lib"),
         path.resolve(ROOT_DIR, "registry/base/lib"),
         path.resolve(ROOT_DIR, "registry/base/lib/navigation"),
+        path.resolve(ROOT_DIR, "registry/base/lib/pickers"),
         path.resolve(ROOT_DIR, "registry/base/lib/runtime"),
       ])
     })

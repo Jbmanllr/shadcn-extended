@@ -380,6 +380,7 @@ describe("Registry documentation & metadata coverage", () => {
     expect(llmsContent).toContain(`${demoNames.length} Runnable Demos`)
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
+    expect(llmsContent).toContain("DST Disambiguation")
 
     // Bidirectional docs/components/*.md check (every public UI has a doc, zero orphan docs)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")

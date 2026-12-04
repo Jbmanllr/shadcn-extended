@@ -64,7 +64,7 @@
 - `responsive-overlay` (`registry:ui`): shared overlay lifecycle runtime (`ResponsiveOverlayProvider`, `useResponsiveOverlay`, lifted `open`, `triggerRef` `finalFocus`, `createResponsiveOverlayHandle<Payload>()`, unconditional `VirtualKeyboardProvider` Drawer shell, `ResponsiveNonModalSheetContent`).
 - `responsive-action-sheet` (`registry:ui`): decoupled **Action Sheet** primitive layer and zero-`motion/react` nested submenu / drill-down navigation shared across menu components.
 
-## Tier 2 Registry Catalog (27 Items)
+## Tier 2 Registry Catalog (28 Items)
 
 ### Public Pickers & Menus (`registry:ui`)
 
@@ -97,6 +97,7 @@
 
 ### Internal Tier 2 Foundation (`registry:lib`, `registry:ui`)
 
+- `datetime-helpers` (`registry:lib`): zero-dependency, RSC-safe pure temporal library exporting `isValidDate`, `normalizeTimeZone`, `getWallDateTimeParts`, hardened `±24 h` TC39 Temporal-aligned **DST Disambiguation** resolver (`resolveWallDateTime`), and bounded-cache envelope spring-forward gap detector (`getDstGapsForDay`) with bit-identical results across host time zones.
 - `facet-items` (`registry:lib`): zero-dependency pure library for O(1) flat and grouped facet indexing (`createFacetItems`), type guards (`isFacetItemCollection`, `isGroupedFacetItems`), explicit grouping (`groupFacetOptions`), O(N) page merging (`mergeFacetPages`), immutable virtual-row flattening (`flattenFacetVirtualRows`), and shared facet input-change, highlight, and virtual-row types.
 - `keyboard-shortcut-store` (`registry:lib`): zero-dependency client-only deduplicated global `keydown` listener store with non-Latin `event.code` layout fallback and `useCommandShortcut` hook.
 - `responsive-filters-context` (`registry:lib`): decoupled micro-module (`ResponsiveFiltersProvider`, `createResponsiveFiltersStore`, `ResponsiveFiltersContext`, `useResponsiveFilterSlice`, `useResponsiveFilters`, `useResponsiveFiltersSelector`, `createFacetItems`, `areFilterRecordsEqual`, `countActiveFilters`).
@@ -118,7 +119,7 @@
 - [Navbar, useScrollState, useNavIndicator & useVirtualKeyboard](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/navbar.md): Unified 4-edge responsive navigation bar (`top`, `bottom`, `left`, `right`) with 6 presets, effective-edge TypeScript narrowing, **Breakpoint × Scroll × Threshold × Direction × Scroll Landmark** resolution, iOS 26 `minimizable` bottom pills, `toggleable` disclosure with detached `createNavbarHandle()`, 4-edge dual-scope `NavbarAccessory`, **Navigation Rail** (`railMode`), `NavbarBadge`, `NavbarSeparator`, WCAG 2.2 SC 2.4.11 focus clearance, `use-virtual-keyboard`, Safari 26 post-transition hiding, **Retraction Lock** coordination, and zero-coupling stock `Sidebar` patterns (`navbar`).
 - [ScrollProgress](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/components/scroll-progress.md): Standalone composable zero-re-render scroll progress primitives (`ScrollProgress`, `ScrollProgressBar`, `ScrollProgressRing`, `ScrollProgressSegments`, `ScrollProgressValue`) on `use-scroll-state` with 4-edge linear bars, clockwise circular SVG rings, stepped multi-segment tracks, and live tabular percentage readouts (`scroll-progress`).
 
-## Tier 3 Registry Catalog (24 Items — 66 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
+## Tier 3 Registry Catalog (24 Items — 67 Registry Items · 23 Public UI Components · 7 Public Hooks · 23 Runnable Demos Total)
 
 ### Public Components (`registry:ui`)
 
@@ -158,7 +159,7 @@
 
 ## Domain Glossary & Architecture Decisions
 
-- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear** — empties selection without closing when permitted, **Reset** — restores `resetValue ?? defaultValue ?? emptyValue` without closing in both immediate and staged modes, **Action Sheet**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**).
+- [Glossary](https://github.com/Jbmanllr/shadcn-extended/blob/main/GLOSSARY.md): Canonical domain vocabulary (**Surface**, **Native Surface**, **Drawer**, **Sheet**, **Breakpoint**, **Edge Direction**, **Resolution Cascade**, **Default Fallback Surface**, **Input Capability**, **Hybrid Component**, **Selection Commit**, **Staged Draft**, **Clear** — empties selection without closing when permitted, **Reset** — restores `resetValue ?? defaultValue ?? emptyValue` without closing in both immediate and staged modes, **Action Sheet**, **Bar Behavior**, **Bar Flow**, **Bar Chrome**, **Bar Fill**, **Bar Density**, **Bar Item Display**, **Navigation Rail**, **Scroll Landmark**, **Nav Indicator**, **Retraction Lock**, **DST Disambiguation**).
 - [ADR-0001](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0001-responsive-resolution-engine-and-api.md): Responsive resolution engine, Resolution Cascade, and discriminated TypeScript API.
 - [ADR-0002](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0002-shared-overlay-runtime-and-host-primitive-wrapping.md): Shared overlay runtime, host primitive wrapping, and mobile Drawer keyboard hygiene.
 - [ADR-0003](https://github.com/Jbmanllr/shadcn-extended/blob/main/docs/adr/0003-input-capability-and-breakpoint-pointer-arbitration.md): Input Capability hooks and Breakpoint × Input Capability arbitration.

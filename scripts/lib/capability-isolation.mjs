@@ -122,6 +122,10 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
 }
 
 const TIER2_CAPABILITY_ISOLATION_RULES = {
+  "datetime-helpers": {
+    forbidAllRegistryDeps: true,
+    forbidAllNonReactPackages: true,
+  },
   "facet-items": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
