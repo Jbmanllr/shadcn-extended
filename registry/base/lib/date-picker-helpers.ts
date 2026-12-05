@@ -8,7 +8,11 @@ import {
   startOfMonthInTimeZone,
   type DatePickerFormatOptions,
 } from "@/lib/calendar-date-helpers"
-import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  normalizeTimeZone,
+} from "@/lib/datetime-helpers"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
 
@@ -136,6 +140,53 @@ export function formatDateRangeValue(
     return formatter.format(range.from)
   }
   return formatter.formatRange(range.from, range.to)
+}
+
+export type DatePickerFormValueFormat =
+  | "iso-date"
+  | "iso-utc"
+  | ((
+      value: Date,
+      context: { readonly timeZone: string | undefined },
+    ) => string)
+
+function pad2(n: number): string {
+  return n < 10 ? `0${String(n)}` : String(n)
+}
+
+function pad4(n: number): string {
+  if (n < 0) {
+    return `-${String(Math.abs(n)).padStart(4, "0")}`
+  }
+  return String(n).padStart(4, "0")
+}
+
+/**
+ * Serializes a single civil `Date` for native HTML `<form>` submission.
+ * Defaults to `"iso-date"` (`YYYY-MM-DD`) evaluated in the active IANA
+ * `timeZone` (or host local calendar when omitted) so civil dates never drift
+ * to the UTC calendar day.
+ */
+export function formatDateFormValue(
+  value: Date | undefined,
+  format: DatePickerFormValueFormat = "iso-date",
+  timeZone?: string | undefined,
+): string {
+  if (!isValidDate(value)) {
+    return ""
+  }
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  if (typeof format === "function") {
+    return format(value, { timeZone: resolvedTimeZone })
+  }
+  if (format === "iso-utc") {
+    return Date.prototype.toISOString.call(value)
+  }
+  const parts = getWallDateTimeParts(value, resolvedTimeZone)
+  if (parts === undefined) {
+    return ""
+  }
+  return `${pad4(parts.year)}-${pad2(parts.month)}-${pad2(parts.day)}`
 }
 
 export function isPresetResolver<TValue>(
