@@ -1577,7 +1577,6 @@
       ],
       "registryDependencies": [
         "sheet",
-        "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],

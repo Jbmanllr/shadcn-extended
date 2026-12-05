@@ -508,7 +508,8 @@ export function ResponsiveFiltersHeader({
       data-filters-part="header"
       data-has-close={contentMeta.showCloseButton ? "" : undefined}
       className={cn(
-        "border-b border-border data-[has-close]:pe-12",
+        "border-b border-border",
+        contentMeta.showCloseButton && "pe-12",
         surface === "drawer" &&
           "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left",
         className,

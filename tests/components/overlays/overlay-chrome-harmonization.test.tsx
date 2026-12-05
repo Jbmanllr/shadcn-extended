@@ -1100,5 +1100,43 @@ describe("Overlay chrome harmonization (#200)", () => {
       ),
     ).not.toBeNull()
     await filtersOptIn.unmount()
+
+    // Consumer className="pe-4" overrides ResponsiveFiltersHeader's pe-12 via cn() on both opt-in Drawer and Sheet
+    for (const surface of ["drawer", "sheet"] as const) {
+      const overrideView = await render(
+        <ResponsiveFilters<SimpleFilters>
+          defaultOpen
+          defaultValue={{ status: [] }}
+          responsive={{ base: surface, lg: "bar" }}
+        >
+          <ResponsiveFiltersContent
+            showCloseButton={surface === "drawer" ? { drawer: true } : true}
+          >
+            <ResponsiveFiltersHeader className="pe-4">
+              <ResponsiveFiltersTitle>Custom Padding</ResponsiveFiltersTitle>
+            </ResponsiveFiltersHeader>
+            <ResponsiveFiltersList>
+              <ResponsiveFiltersItem<SimpleFilters, "status">
+                name="status"
+                title="Status"
+              >
+                <span>Status body</span>
+              </ResponsiveFiltersItem>
+            </ResponsiveFiltersList>
+          </ResponsiveFiltersContent>
+        </ResponsiveFilters>,
+      )
+      if (surface === "drawer") {
+        await waitForDrawerPopupSettled()
+      } else {
+        await expect.element(page.getByRole("dialog")).toBeVisible()
+      }
+      const overrideHeader = document.querySelector<HTMLElement>(
+        '[data-filters-part="header"]',
+      )!
+      expect(overrideHeader.hasAttribute("data-has-close")).toBe(true)
+      expect(parsePx(getComputedStyle(overrideHeader).paddingRight)).toBe(16)
+      await overrideView.unmount()
+    }
   })
 })

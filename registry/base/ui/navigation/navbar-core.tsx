@@ -478,49 +478,53 @@ const warnedIgnoredNavbarProps = new Set<string>()
 const warnedNavbarLandmarks = new Set<string>()
 const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
 
-const NAVBAR_CONFIG_PROP_KEYS = [
-  "edge",
-  "preset",
-  "behavior",
-  "flow",
-  "chrome",
-  "fill",
-  "border",
-  "shadow",
-  "edgeOffset",
-  "density",
-  "itemDisplay",
-  "visibility",
-  "railMode",
-  "scrollBehavior",
-  "keyboardBehavior",
-  "landmark",
-  "container",
-  "scrollThreshold",
-  "thresholds",
-  "landmarks",
-  "trackDirection",
-  "directionDeadband",
-  "retract",
-  "minimize",
-  "retractionLocked",
-  "range",
-  "scrollCssVars",
-  "onScrollProgress",
-  "safeArea",
-  "syncDocumentScrollPadding",
-  "handle",
-  "open",
-  "defaultOpen",
-  "onOpenChange",
-  "onOpenChangeComplete",
-  "shortcut",
-  "closeOnEscape",
-  "focusOnOpen",
-] as const
+const NAVBAR_CONFIG_PROP_KEY_MAP = {
+  edge: true,
+  preset: true,
+  behavior: true,
+  flow: true,
+  chrome: true,
+  fill: true,
+  border: true,
+  shadow: true,
+  edgeOffset: true,
+  density: true,
+  itemDisplay: true,
+  visibility: true,
+  railMode: true,
+  scrollBehavior: true,
+  keyboardBehavior: true,
+  landmark: true,
+  container: true,
+  scrollThreshold: true,
+  thresholds: true,
+  landmarks: true,
+  trackDirection: true,
+  directionDeadband: true,
+  retract: true,
+  minimize: true,
+  retractionLocked: true,
+  range: true,
+  scrollCssVars: true,
+  onScrollProgress: true,
+  safeArea: true,
+  syncDocumentScrollPadding: true,
+  handle: true,
+  open: true,
+  defaultOpen: true,
+  onOpenChange: true,
+  onOpenChangeComplete: true,
+  shortcut: true,
+  closeOnEscape: true,
+  focusOnOpen: true,
+} as const satisfies Record<keyof NavbarConfigProps, true>
+
+const NAVBAR_CONFIG_PROP_KEYS = Object.keys(
+  NAVBAR_CONFIG_PROP_KEY_MAP,
+) as readonly (keyof NavbarConfigProps)[]
 
 function getIgnoredNestedConfigKey(
-  props: Readonly<Record<string, unknown>>,
+  props: Readonly<Partial<Record<keyof NavbarConfigProps, unknown>>>,
 ): string {
   let key = ""
   for (let i = 0; i < NAVBAR_CONFIG_PROP_KEYS.length; i += 1) {
@@ -1728,9 +1732,7 @@ export function Navbar<
   const insideInset = use(NavbarInsetScopeContext)
   const isNested = existingLayout !== null && !insideInset
   const ignoredConfigKey =
-    isDevEnvironment() && isNested
-      ? getIgnoredNestedConfigKey(props as Readonly<Record<string, unknown>>)
-      : ""
+    isDevEnvironment() && isNested ? getIgnoredNestedConfigKey(props) : ""
 
   useEffect(() => {
     if (!isDevEnvironment() || ignoredConfigKey.length === 0) {

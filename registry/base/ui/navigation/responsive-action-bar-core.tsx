@@ -758,7 +758,7 @@ export function ResponsiveActionBarContent({
         >
           <DrawerHeader
             hidden={!hasLeading}
-            className={cn("p-3 pb-0", !hasLeading && "hidden")}
+            className={cn("p-3 pb-2", !hasLeading && "hidden")}
           >
             <div ref={setLeadingSlot} className="contents" />
           </DrawerHeader>

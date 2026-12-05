@@ -1191,6 +1191,14 @@ const OVERLAY_DRAWER_CLOSE_CLASS =
 const OVERLAY_SHEET_CLOSE_CLASS =
   "absolute top-3 end-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
 
+export const OVERLAY_SHEET_CLOSE_BUTTON_RENDER = (
+  <Button
+    variant="ghost"
+    size="icon-sm"
+    className={OVERLAY_SHEET_CLOSE_CLASS}
+  />
+)
+
 const SHEET_MODAL_RTL_CLOSE_FLIP_CLASS =
   "rtl:[&>:where([data-slot=sheet-close].right-3)]:right-auto rtl:[&>:where([data-slot=sheet-close].right-3)]:left-3 rtl:[&>:where([data-slot=sheet-close].right-4)]:right-auto rtl:[&>:where([data-slot=sheet-close].right-4)]:left-4"
 
@@ -1294,7 +1302,7 @@ export function ResponsiveNonModalSheetContent({
         finalFocus={resolvedFinalFocus}
         className={cn(
           "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
-          SHEET_MODAL_RTL_CLOSE_FLIP_CLASS,
+          !hasCustomCloseControl && SHEET_MODAL_RTL_CLOSE_FLIP_CLASS,
           className,
         )}
         {...props}

@@ -21,9 +21,9 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
-import { Button } from "@/components/ui/button"
 import {
   DEFAULT_OVERLAY_CLOSE_ICON,
+  OVERLAY_SHEET_CLOSE_BUTTON_RENDER,
   RESPONSIVE_OVERLAY_INNER_CLASS,
   ResponsiveAdaptedOverlayClose,
   ResponsiveAdaptedOverlayDescription,
@@ -136,14 +136,6 @@ export interface ResponsiveInspectorCloseProps extends Omit<
 
 const INSPECTOR_DRAWER_SWIPE_HANDLE_CLASS =
   "data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:h-5 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:after:bg-muted-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:hover:after:bg-foreground/80 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-2 data-[swipe-axis=y]:[&_[data-slot=drawer-swipe-handle]]:forced-colors:after:border-current"
-
-const PANEL_CLOSE_BUTTON_RENDER = (
-  <Button
-    variant="ghost"
-    size="icon-sm"
-    className="absolute top-3 end-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
-  />
-)
 
 const PANEL_STATE_ATTRIBUTES_MAPPING = {
   open() {
@@ -520,7 +512,7 @@ function ResponsiveInspectorPanelContent({
           {children}
         </div>
         {resolvedShowClose ? (
-          <ResponsiveInspectorClose render={PANEL_CLOSE_BUTTON_RENDER}>
+          <ResponsiveInspectorClose render={OVERLAY_SHEET_CLOSE_BUTTON_RENDER}>
             {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
             <span className="sr-only">Close</span>
           </ResponsiveInspectorClose>
