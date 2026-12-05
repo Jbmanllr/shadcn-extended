@@ -71,6 +71,7 @@ import {
   ResponsiveSheetContentShell,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useSyncedRenderElementId,
   useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
@@ -460,15 +461,28 @@ export type ResponsiveNavigationMenuTitleProps = Omit<
 
 export function ResponsiveNavigationMenuTitle({
   id,
+  render,
+  ref,
   ...props
 }: ResponsiveNavigationMenuTitleProps) {
   const chrome = useAdaptedChromeSurface("ResponsiveNavigationMenuTitle")
   const slots = use(NavigationPanelSlotsContext)
   const insideHeader = use(NavigationInsideHeaderContext)
-  const generatedId = useId()
-  const resolvedId = id ?? generatedId
 
   const isAdapted = chrome !== null
+  const needsSlotPortal = !insideHeader && slots !== null
+  const canRender =
+    isAdapted && (!needsSlotPortal || slots.leadingSlot !== null)
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id,
+    ref,
+    ready: canRender,
+  })
   const registerTitle = slots?.registerTitle
   const registerLeading = slots?.registerLeading
 
@@ -476,8 +490,8 @@ export function ResponsiveNavigationMenuTitle({
     if (!isAdapted || registerTitle === undefined) {
       return
     }
-    return registerTitle(resolvedId)
-  }, [isAdapted, registerTitle, resolvedId])
+    return registerTitle(syncedId)
+  }, [isAdapted, registerTitle, syncedId])
 
   useIsomorphicLayoutEffect(() => {
     if (!isAdapted || insideHeader || registerLeading === undefined) {
@@ -490,13 +504,17 @@ export function ResponsiveNavigationMenuTitle({
     return null
   }
 
-  const content = <ActionSheetTitle {...chrome} id={resolvedId} {...props} />
-
-  return renderInOptionalSlot(
-    content,
-    !insideHeader && slots !== null,
-    slots?.leadingSlot,
+  const content = (
+    <ActionSheetTitle
+      ref={syncedRef}
+      {...chrome}
+      id={fallbackId}
+      render={render}
+      {...props}
+    />
   )
+
+  return renderInOptionalSlot(content, needsSlotPortal, slots?.leadingSlot)
 }
 
 export type ResponsiveNavigationMenuDescriptionProps = Omit<

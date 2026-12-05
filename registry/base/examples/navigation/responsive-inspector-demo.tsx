@@ -338,7 +338,9 @@ function InspectorPinnedHeader({ node }: { readonly node: WorkspaceNode }) {
         <div className="flex items-center justify-between gap-2 text-left">
           <div className="flex min-w-0 flex-col gap-0.5">
             <div className="flex flex-wrap items-center gap-1.5">
-              <ResponsiveInspectorTitle>{node.name}</ResponsiveInspectorTitle>
+              <ResponsiveInspectorTitle render={<h4 />}>
+                {node.name}
+              </ResponsiveInspectorTitle>
               <Badge variant="secondary" className="shrink-0">
                 {node.status} · {node.region}
               </Badge>
@@ -366,7 +368,9 @@ function InspectorPinnedHeader({ node }: { readonly node: WorkspaceNode }) {
   return (
     <ResponsiveInspectorHeader>
       <div className="flex flex-wrap items-center gap-1.5">
-        <ResponsiveInspectorTitle>{node.name}</ResponsiveInspectorTitle>
+        <ResponsiveInspectorTitle render={<h4 />}>
+          {node.name}
+        </ResponsiveInspectorTitle>
         <Badge variant="secondary">
           {node.status} · {node.region}
         </Badge>

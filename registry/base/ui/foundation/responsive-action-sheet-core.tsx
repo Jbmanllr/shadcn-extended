@@ -710,7 +710,11 @@ export interface ActionSheetDrilldownEntry {
   readonly title: string
   readonly triggerElement: HTMLElement | null
   readonly onRequestClose?:
-    ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
+    | ((
+        eventDetails: ResponsiveOverlayChangeEventDetails,
+        context?: { readonly isReset?: boolean },
+      ) => void)
+    | undefined
   readonly onBeforeClose?:
     ((eventDetails: ResponsiveOverlayChangeEventDetails) => void) | undefined
   readonly onAfterClose?:
@@ -780,7 +784,11 @@ export interface ActionSheetDrilldownProviderProps {
   readonly controlledSectionId?: string | null | undefined
   readonly initialSectionId?: string | null | undefined
   readonly onRootSectionChange?:
-    ((sectionId: string | null) => void) | undefined
+    | ((
+        sectionId: string | null,
+        eventDetails?: ResponsiveOverlayChangeEventDetails,
+      ) => void)
+    | undefined
   readonly controller?: ActionSheetDrilldownController | undefined
   readonly className?: string | undefined
   readonly children: ReactNode
@@ -1035,7 +1043,7 @@ export function ActionSheetDrilldownProvider({
           setInternalPath(EMPTY_DRILLDOWN_PATH)
         }
         popped?.onAfterClose?.(closeDetails)
-        onRootSectionChangeRef.current?.(null)
+        onRootSectionChangeRef.current?.(null, closeDetails)
         return true
       }
 
@@ -1080,7 +1088,7 @@ export function ActionSheetDrilldownProvider({
             removedEntries[i]?.onBeforeClose?.(closeDetails)
             removedEntries[i]?.onAfterClose?.(closeDetails)
           }
-          onRootSectionChangeRef.current?.(null)
+          onRootSectionChangeRef.current?.(null, closeDetails)
         }
         return true
       }
@@ -1112,7 +1120,7 @@ export function ActionSheetDrilldownProvider({
       for (let i = currentPath.length - 1; i >= 0; i -= 1) {
         const entry = currentPath[i]
         if (entry?.onRequestClose !== undefined) {
-          entry.onRequestClose(closeDetails)
+          entry.onRequestClose(closeDetails, { isReset: true })
         } else {
           entry?.onBeforeClose?.(closeDetails)
           entry?.onAfterClose?.(closeDetails)
@@ -1120,7 +1128,7 @@ export function ActionSheetDrilldownProvider({
       }
 
       if (!isControlled && currentPath.length > 0) {
-        onRootSectionChangeRef.current?.(null)
+        onRootSectionChangeRef.current?.(null, closeDetails)
       }
     },
     [isControlled],

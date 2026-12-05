@@ -123,8 +123,9 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
     expect(first).toContain('data-slot="sheet-footer"')
     expect(first).toContain("Node Details")
     expect(first).toContain("panel:true:0.3")
-    // Header renders inner pe-8 clearance wrapper when close button is visible (without overriding SheetHeader spacing) and decorative icon has aria-hidden
-    expect(first).toContain("pe-8")
+    // Header applies direct pe-12 clearance (without an extra wrapper div) when close button is visible and decorative icon has aria-hidden
+    expect(first).toContain("pe-12")
+    expect(first).not.toContain("pe-8")
     expect(first).toContain('aria-hidden="true"')
     expect(first).toContain("after:min-h-11")
     expect(first).toContain("after:min-w-11")
@@ -210,7 +211,8 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       '<section data-custom-panel="true" data-slot="responsive-inspector-panel"',
     )
     expect(openPanelHtml).toContain('id="custom-inspector-aside"')
-    // Header omits pe-8 clearance wrapper when showCloseButton={false}
+    // Header omits pe-12 clearance when showCloseButton={false}
+    expect(openPanelHtml).not.toContain("pe-12")
     expect(openPanelHtml).not.toContain("pe-8")
     // Invalid snapPoints ("50dvh", "50%") are filtered out, keeping valid ["148px", 0.5]
     expect(openPanelHtml).toContain(
@@ -446,6 +448,10 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       // @ts-expect-error hasFooter was removed from ResponsiveInspectorState
       ResponsiveInspectorState["hasFooter"]
     const removedHasFooterCheck: RemovedHasFooter | undefined = undefined
+    const invalidPanelChildren: ResponsiveInspectorProps["panelProps"] = {
+      // @ts-expect-error children is excluded from ResponsiveInspectorPanelProps
+      children: "forbidden",
+    }
     expect([
       invalidModal,
       invalidDrawerSnapPoints,
@@ -454,6 +460,31 @@ describe("ResponsiveInspector snap-point validation, SSR, and type contracts", (
       invalidSheetComplete,
       invalidSheetFocus,
       removedHasFooterCheck,
+      invalidPanelChildren,
     ]).toBeDefined()
+  })
+
+  it("merges panelProps.style ahead of Content style, renders flat Header without pe-8 wrapper, and uses h4 titles in ResponsiveInspectorDemo", () => {
+    const html = renderToString(
+      <ResponsiveInspector
+        open
+        panelProps={{ style: { width: "420px", opacity: 0.9 } }}
+      >
+        <ResponsiveInspectorContent showCloseButton style={{ width: "360px" }}>
+          <ResponsiveInspectorHeader className="flex-row">
+            <ResponsiveInspectorTitle>Flat Title</ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+
+    expect(html).toContain("width:360px")
+    expect(html).toContain("opacity:0.9")
+    expect(html).not.toContain("pe-8")
+    expect(html).toContain("pe-12")
+
+    // Demo embedded panel title uses <h4> for showcase heading hierarchy (h1 -> h2 -> h3 -> h4)
+    const demoHtml = renderToString(<ResponsiveInspectorDemo />)
+    expect(demoHtml).not.toContain("<h2")
   })
 })

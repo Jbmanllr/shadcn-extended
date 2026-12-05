@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useId,
   useRef,
   useSyncExternalStore,
   type ComponentProps,
@@ -36,6 +35,7 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayCloseButton,
   ResponsiveSheetContentShell,
+  isVerticalEdge,
   resolveFinalFocusTarget,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
@@ -44,6 +44,7 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useResponsiveOverlay,
+  useSyncedRenderElementId,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
 import { SheetFooter, SheetHeader } from "@/components/ui/sheet"
@@ -225,7 +226,7 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
     {
       id,
       "aria-expanded": isOpen,
-      "aria-controls": ariaControls,
+      ...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {}),
       className: resolvedClassName,
       ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
       onClick: handleToggleClick,
@@ -404,6 +405,7 @@ function ResponsiveInspectorPanelContent({
     side: panelSide = "right",
     keepMounted: _keepMounted,
     className: panelClassName,
+    style: panelStyle,
     ref: panelRef,
     id: panelPropId,
     ...restPanelProps
@@ -416,12 +418,25 @@ function ResponsiveInspectorPanelContent({
     ...restHtmlProps
   } = contentProps
 
+  const combinedPanelRef = useMergedRefs<HTMLElement>(
+    mergedContentRef,
+    panelRef,
+  )
+
+  const {
+    fallbackId: resolvedFallbackId,
+    syncedId: syncedPanelId,
+    ref: syncedPanelRef,
+  } = useSyncedRenderElementId<HTMLElement>({
+    render,
+    id: contentIdProp ?? panelPropId,
+    fallbackId: panelMeta.defaultPanelId,
+    ref: combinedPanelRef,
+  })
+
   useIsomorphicLayoutEffect(() => {
-    if (contentIdProp === undefined) {
-      return
-    }
-    return registerPanelId(contentIdProp)
-  }, [contentIdProp, registerPanelId])
+    return registerPanelId(syncedPanelId)
+  }, [registerPanelId, syncedPanelId])
 
   useAccessibleDialogNameWarning({
     open: isOpen,
@@ -431,11 +446,6 @@ function ResponsiveInspectorPanelContent({
     warningMessage:
       "[shadcn-extended] ResponsiveInspector: Open panel `<aside>` is missing an accessible name. Render `<ResponsiveInspectorTitle>` or provide `aria-label` / `aria-labelledby` on `<ResponsiveInspectorContent>`.",
   })
-
-  const combinedPanelRef = useMergedRefs<HTMLElement>(
-    mergedContentRef,
-    panelRef,
-  )
 
   const handlePanelFocus = useCallback(() => {
     setFocusInsideContent(true)
@@ -459,7 +469,6 @@ function ResponsiveInspectorPanelContent({
     transitionStatus: undefined,
   }
 
-  const resolvedId = contentIdProp ?? panelPropId ?? panelMeta.panelId
   const resolvedAriaLabelledBy =
     ariaLabelledByProp ??
     restPanelProps["aria-labelledby"] ??
@@ -471,18 +480,27 @@ function ResponsiveInspectorPanelContent({
     panelMeta.panelDescriptionId ??
     undefined
 
+  const mergedStyle: CSSProperties | undefined =
+    panelStyle !== undefined || style !== undefined
+      ? { ...panelStyle, ...style }
+      : undefined
+
   const baseProps: ComponentProps<"div"> = {
-    id: resolvedId,
+    id: resolvedFallbackId,
     hidden: !isOpen,
-    "aria-hidden": !isOpen ? true : undefined,
-    "aria-labelledby": resolvedAriaLabelledBy,
-    "aria-describedby": resolvedAriaDescribedBy,
+    ...(!isOpen ? { "aria-hidden": true as const } : {}),
+    ...(resolvedAriaLabelledBy !== undefined
+      ? { "aria-labelledby": resolvedAriaLabelledBy }
+      : {}),
+    ...(resolvedAriaDescribedBy !== undefined
+      ? { "aria-describedby": resolvedAriaDescribedBy }
+      : {}),
     className: cn(
       "relative flex min-h-0 w-80 shrink-0 flex-col border-border bg-popover text-sm text-popover-foreground data-[side=left]:border-r data-[side=right]:border-l",
       panelClassName,
       className,
     ),
-    ...(style !== undefined ? { style } : {}),
+    ...(mergedStyle !== undefined ? { style: mergedStyle } : {}),
     onFocus: handlePanelFocus,
     onBlur: handlePanelBlur,
     children: (
@@ -516,7 +534,7 @@ function ResponsiveInspectorPanelContent({
     render,
     state: panelState,
     stateAttributesMapping: PANEL_STATE_ATTRIBUTES_MAPPING,
-    ref: combinedPanelRef,
+    ref: syncedPanelRef,
     props: {
       "data-slot": "responsive-inspector-panel",
       "data-surface": "panel",
@@ -543,10 +561,20 @@ function ResponsiveInspectorContent({
   const { state: overlayState, meta } =
     useResponsiveOverlay<ResponsiveInspectorSurface>()
   const { surface, edge } = useResponsiveInspectorSurface()
-  const { setContentElement, getFocusWasInsideOnClose } =
+  const { setContentElement, getFocusWasInsideOnClose, setPanelFinalFocus } =
     useResponsiveInspectorInternalActions()
   const panelMeta = useResponsiveInspectorPanelMeta()
   const popupElementRef = useRef<HTMLElement | null>(null)
+
+  useIsomorphicLayoutEffect(() => {
+    if (surface !== "panel") {
+      return
+    }
+    setPanelFinalFocus(finalFocus)
+    return () => {
+      setPanelFinalFocus(undefined)
+    }
+  }, [finalFocus, setPanelFinalFocus, surface])
 
   const handlePopupRef = useCallback(
     (node: HTMLElement | null) => {
@@ -682,32 +710,32 @@ function ResponsiveInspectorHeader({
   const { surface, edge } = useResponsiveInspectorSurface()
   const hasCloseButton = use(ResponsiveInspectorHasCloseButtonContext)
 
-  const clearanceChildren = hasCloseButton ? (
-    <div className="flex flex-col gap-0.5 pe-8">{children}</div>
-  ) : (
-    children
-  )
-
   if (surface === "panel") {
     return (
       <SheetHeader
         data-surface="panel"
-        className={cn("shrink-0", className)}
+        className={cn("shrink-0", hasCloseButton && "pe-12", className)}
         {...props}
       >
-        {clearanceChildren}
+        {children}
       </SheetHeader>
     )
   }
 
+  const resolvedEdge = resolveSurfaceEdge(surface, edge)
+  const drawerCloseClearanceClass =
+    surface === "drawer" && isVerticalEdge(resolvedEdge)
+      ? "px-12 md:ps-4"
+      : "pe-12"
+
   return (
     <ResponsiveAdaptedOverlayHeader
       surface={surface}
-      edge={resolveSurfaceEdge(surface, edge)}
-      className={cn(surface === "sheet" && "shrink-0", className)}
+      edge={resolvedEdge}
+      className={cn(hasCloseButton && drawerCloseClearanceClass, className)}
       {...props}
     >
-      {clearanceChildren}
+      {children}
     </ResponsiveAdaptedOverlayHeader>
   )
 }
@@ -721,6 +749,7 @@ function ResponsiveInspectorPanelText({
   render,
   className,
   style,
+  ref,
   ...props
 }: ResponsiveInspectorTitleProps & {
   readonly defaultTagName: "h2" | "p"
@@ -728,12 +757,19 @@ function ResponsiveInspectorPanelText({
   readonly baseClassName: string
   readonly registerId: (id: string) => () => void
 }) {
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedRef,
+  } = useSyncedRenderElementId<HTMLElement>({
+    render,
+    id: idProp,
+    ref: ref as Ref<HTMLElement> | undefined,
+  })
 
   useIsomorphicLayoutEffect(() => {
-    return registerId(resolvedId)
-  }, [registerId, resolvedId])
+    return registerId(syncedId)
+  }, [registerId, syncedId])
 
   const resolvedStyle =
     typeof style === "function" ? style({}) : (style ?? undefined)
@@ -741,8 +777,9 @@ function ResponsiveInspectorPanelText({
   return useRender({
     defaultTagName,
     render,
+    ref: syncedRef,
     props: {
-      id: resolvedId,
+      id: fallbackId,
       "data-slot": dataSlot,
       "data-surface": "panel",
       className: cn(baseClassName, className),

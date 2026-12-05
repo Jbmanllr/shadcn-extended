@@ -34,6 +34,7 @@ import {
   type OverlayPrimitiveHandleLike,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayChangeEventDetails,
+  type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
@@ -89,7 +90,10 @@ export interface ResponsiveInspectorContextValue {
   readonly actions: ResponsiveInspectorActions
 }
 
-export interface ResponsiveInspectorPanelProps extends ComponentProps<"aside"> {
+export interface ResponsiveInspectorPanelProps extends Omit<
+  ComponentProps<"aside">,
+  "children"
+> {
   readonly side?: "right" | "left" | undefined
   readonly keepMounted?: boolean | undefined
 }
@@ -207,6 +211,7 @@ interface ResponsiveInspectorInternalActionsValue {
   readonly registerPanelTitleId: (id: string) => () => void
   readonly registerPanelDescriptionId: (id: string) => () => void
   readonly registerPanelId: (id: string) => () => void
+  readonly setPanelFinalFocus: (finalFocus: ResponsiveOverlayFinalFocus) => void
   readonly setContentElement: (element: HTMLElement | null) => void
   readonly setFocusInsideContent: (inside: boolean) => void
   readonly getFocusWasInsideOnClose: () => boolean
@@ -214,6 +219,7 @@ interface ResponsiveInspectorInternalActionsValue {
 }
 
 interface ResponsiveInspectorPanelMetaValue {
+  readonly defaultPanelId: string
   readonly panelId: string
   readonly isPanelMounted: boolean
   readonly panelProps: ResponsiveInspectorPanelProps | undefined
@@ -280,15 +286,9 @@ function createSnapPointChangeEventDetails(
   })
 }
 
-interface InspectorLatestSnapshot<Payload> {
+interface InspectorLatestSnapshot {
   readonly surface: ResponsiveInspectorSurface
   readonly open: boolean
-  readonly controllerOnOpenChange: (
-    open: boolean,
-    details: ResponsiveInspectorChangeEventDetails,
-  ) => void
-  readonly triggerRef: RefObject<HTMLElement | null>
-  readonly handle: ResponsiveOverlayHandle<Payload> | undefined
   readonly onOpenChange:
     | ((
         open: boolean,
@@ -406,11 +406,18 @@ export function ResponsiveInspector<
   const contentElementRef = useRef<HTMLElement | null>(null)
   const focusInsideContentRef = useRef<boolean>(false)
   const focusWasInsideOnCloseRef = useRef<boolean>(false)
-  const restoredFocusOnCloseRef = useRef<boolean>(false)
+  const panelFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
 
   const setContentElement = useCallback((element: HTMLElement | null) => {
     contentElementRef.current = element
   }, [])
+
+  const setPanelFinalFocus = useCallback(
+    (finalFocus: ResponsiveOverlayFinalFocus) => {
+      panelFinalFocusRef.current = finalFocus
+    },
+    [],
+  )
 
   const setFocusInsideContent = useCallback((inside: boolean) => {
     focusInsideContentRef.current = inside
@@ -420,13 +427,9 @@ export function ResponsiveInspector<
     return focusWasInsideOnCloseRef.current
   }, [])
 
-  const emptyTriggerRef = useRef<HTMLElement | null>(null)
-  const latestRef = useRef<InspectorLatestSnapshot<Payload>>({
+  const latestRef = useRef<InspectorLatestSnapshot>({
     surface: "panel",
     open: false,
-    controllerOnOpenChange: () => {},
-    triggerRef: emptyTriggerRef,
-    handle,
     onOpenChange,
     onSnapPointChange: onSnapPointChangeProp,
     dismissBehavior,
@@ -436,54 +439,6 @@ export function ResponsiveInspector<
     initialSnapPoint,
     isVerticalSnapActive: false,
   })
-
-  const restorePanelTriggerFocus = useCallback((forceWhenUnmounted = false) => {
-    if (typeof document === "undefined" || restoredFocusOnCloseRef.current) {
-      return
-    }
-    const panelEl = contentElementRef.current
-    const doc = panelEl?.ownerDocument ?? document
-    const activeEl = doc.activeElement
-    const focusInsidePanel =
-      panelEl !== null && activeEl !== null && panelEl.contains(activeEl)
-    const focusDroppedToDocument =
-      activeEl === null ||
-      activeEl === doc.body ||
-      activeEl === doc.documentElement
-
-    if (!focusInsidePanel && !(forceWhenUnmounted && focusDroppedToDocument)) {
-      return
-    }
-
-    const latest = latestRef.current
-    let handleTrigger: HTMLElement | null = null
-    if (latest.handle !== undefined) {
-      const snap = latest.handle.getSnapshot()
-      if (!snap.openedWithoutTrigger && snap.activeTriggerId !== null) {
-        const triggerEl = latest.handle.getTrigger(
-          snap.activeTriggerId,
-        )?.element
-        if (
-          triggerEl !== undefined &&
-          triggerEl !== null &&
-          triggerEl.isConnected
-        ) {
-          handleTrigger = triggerEl
-        }
-      }
-    }
-
-    const resolvedTarget = resolveFinalFocusTarget(
-      true,
-      handleTrigger ?? latest.triggerRef.current,
-    )
-    if (typeof resolvedTarget !== "boolean") {
-      restoredFocusOnCloseRef.current = true
-      queueMicrotask(() => {
-        resolveAndFocusTarget(true, resolvedTarget, { preventScroll: true })
-      })
-    }
-  }, [])
 
   const applySnapPointChange = useCallback(
     (nextSnapPoint: InspectorSnapPoint, event?: Event) => {
@@ -566,12 +521,9 @@ export function ResponsiveInspector<
           focusInsideContentRef.current
         focusWasInsideOnCloseRef.current = currentlyInside
         focusInsideContentRef.current = false
-        if (latest.surface === "panel" && currentlyInside) {
-          restorePanelTriggerFocus(true)
-        }
       }
     },
-    [applySnapPointChange, restorePanelTriggerFocus],
+    [applySnapPointChange],
   )
 
   const handleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
@@ -583,32 +535,6 @@ export function ResponsiveInspector<
 
   const { disablePointerDismissal: sheetDisablePointerDismissal } =
     sheetProps ?? {}
-
-  const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
-    () => ({
-      close() {
-        const latest = latestRef.current
-        if (!latest.open) {
-          return
-        }
-        latest.controllerOnOpenChange(
-          false,
-          createOverlayChangeEventDetails({ reason: "imperative-action" }),
-        )
-      },
-      unmount() {
-        const latest = latestRef.current
-        if (!latest.open) {
-          return
-        }
-        latest.controllerOnOpenChange(
-          false,
-          createOverlayChangeEventDetails({ reason: "imperative-action" }),
-        )
-      },
-    }),
-    [],
-  )
 
   const effectiveModal = useMemo(
     () => resolveForcedNativeNonModal(modal, "panel"),
@@ -636,7 +562,37 @@ export function ResponsiveInspector<
     primitiveHandleAdapter: handleBridge.adapter,
   })
 
-  const { resolved, compiled } = controller
+  const {
+    resolved,
+    compiled,
+    onOpenChange: controllerOnOpenChange,
+  } = controller
+  const { getTriggerElement, triggerRef: overlayTriggerRef } =
+    controller.contextValue.meta
+
+  const panelActions = useMemo<ResponsiveOverlayPrimitiveActions>(
+    () => ({
+      close() {
+        if (!latestRef.current.open) {
+          return
+        }
+        controllerOnOpenChange(
+          false,
+          createOverlayChangeEventDetails({ reason: "imperative-action" }),
+        )
+      },
+      unmount() {
+        if (!latestRef.current.open) {
+          return
+        }
+        controllerOnOpenChange(
+          false,
+          createOverlayChangeEventDetails({ reason: "imperative-action" }),
+        )
+      },
+    }),
+    [controllerOnOpenChange],
+  )
 
   const hasVerticalDrawer = hasVerticalDrawerInTable(compiled)
   const shouldConfigureSnapPoints =
@@ -695,33 +651,31 @@ export function ResponsiveInspector<
   const panelPrimitiveHandle = useMemo<OverlayPrimitiveHandleLike<Payload>>(
     () => ({
       open() {
-        const latest = latestRef.current
-        if (latest.open) {
+        if (latestRef.current.open) {
           return
         }
-        latest.controllerOnOpenChange(
+        controllerOnOpenChange(
           true,
           createOverlayChangeEventDetails({ reason: "trigger-press" }),
         )
       },
       openWithPayload() {
-        const latest = latestRef.current
-        if (latest.open) {
+        if (latestRef.current.open) {
           return
         }
-        latest.controllerOnOpenChange(
+        controllerOnOpenChange(
           true,
           createOverlayChangeEventDetails({ reason: "none" }),
         )
       },
       close() {
-        latestRef.current.controllerOnOpenChange(
+        controllerOnOpenChange(
           false,
           createOverlayChangeEventDetails({ reason: "imperative-action" }),
         )
       },
     }),
-    [],
+    [controllerOnOpenChange],
   )
 
   const { drawerHandle, sheetHandle } = useOverlaySurfaceHandles({
@@ -736,9 +690,6 @@ export function ResponsiveInspector<
     latestRef.current = {
       surface: resolved.surface,
       open: controller.open,
-      controllerOnOpenChange: controller.onOpenChange,
-      triggerRef: controller.contextValue.meta.triggerRef,
-      handle,
       onOpenChange,
       onSnapPointChange: onSnapPointChangeProp,
       dismissBehavior,
@@ -750,12 +701,9 @@ export function ResponsiveInspector<
     }
   }, [
     activeSnapPoint,
-    controller.contextValue.meta.triggerRef,
-    controller.onOpenChange,
     controller.open,
     dismissBehavior,
     effectiveSnapPoints,
-    handle,
     initialSnapPoint,
     isSnapPointControlled,
     isVerticalSnapActive,
@@ -772,8 +720,44 @@ export function ResponsiveInspector<
     onOpenChangeComplete,
   })
 
-  // Track controlled close focus restoration (including controlled `open={false}`
-  // where `<aside>` unmounts before this layout effect executes).
+  const restorePanelTriggerFocus = useCallback(() => {
+    if (typeof document === "undefined") {
+      return
+    }
+    const panelEl = contentElementRef.current
+    const doc = panelEl?.ownerDocument ?? document
+    const activeEl = doc.activeElement
+    const focusInsidePanel =
+      panelEl !== null && activeEl !== null && panelEl.contains(activeEl)
+    const focusDroppedToDocument =
+      activeEl === null ||
+      activeEl === doc.body ||
+      activeEl === doc.documentElement
+
+    if (!focusInsidePanel && !focusDroppedToDocument) {
+      return
+    }
+
+    const userFinalFocus = panelFinalFocusRef.current
+    if (userFinalFocus === false) {
+      return
+    }
+
+    const fallbackTrigger =
+      getTriggerElement?.() ?? overlayTriggerRef.current ?? null
+    const resolvedTarget = resolveFinalFocusTarget(
+      userFinalFocus ?? true,
+      fallbackTrigger,
+    )
+    if (typeof resolvedTarget !== "boolean") {
+      queueMicrotask(() => {
+        resolveAndFocusTarget(true, resolvedTarget, { preventScroll: true })
+      })
+    }
+  }, [getTriggerElement, overlayTriggerRef])
+
+  // Post-commit close focus restoration on "panel" (honoring consumer finalFocus
+  // and meta.getTriggerElement() without a permanent one-shot latch).
   const prevOpenForFocusRef = useRef(controller.open)
   useIsomorphicLayoutEffect(() => {
     const wasOpen = prevOpenForFocusRef.current
@@ -791,23 +775,22 @@ export function ResponsiveInspector<
           contentEl.contains(activeEl))
       focusWasInsideOnCloseRef.current = wasInside
       focusInsideContentRef.current = false
-      if (latestRef.current.surface === "panel" && wasInside) {
-        restorePanelTriggerFocus(true)
+      if (resolved.surface === "panel" && wasInside) {
+        restorePanelTriggerFocus()
       }
     } else if (!wasOpen && controller.open) {
       focusWasInsideOnCloseRef.current = false
-      restoredFocusOnCloseRef.current = false
     }
-  }, [controller.open, restorePanelTriggerFocus])
+  }, [controller.open, resolved.surface, restorePanelTriggerFocus])
 
   const setOpenAction = useCallback<ResponsiveInspectorActions["setOpen"]>(
     (nextOpen, reason = "none", event) => {
-      latestRef.current.controllerOnOpenChange(
+      controllerOnOpenChange(
         nextOpen,
         createOverlayChangeEventDetails({ reason, event }),
       )
     },
-    [],
+    [controllerOnOpenChange],
   )
 
   const setSnapPointAction = useCallback(
@@ -861,6 +844,7 @@ export function ResponsiveInspector<
       registerPanelTitleId,
       registerPanelDescriptionId,
       registerPanelId,
+      setPanelFinalFocus,
       setContentElement,
       setFocusInsideContent,
       getFocusWasInsideOnClose,
@@ -874,15 +858,17 @@ export function ResponsiveInspector<
       setContentElement,
       setFocusInsideContent,
       setOpenAction,
+      setPanelFinalFocus,
     ],
   )
 
-  const resolvedPanelId =
-    contentPanelIdOverride ?? panelProps?.id ?? generatedPanelId
+  const defaultPanelId = panelProps?.id ?? generatedPanelId
+  const resolvedPanelId = contentPanelIdOverride ?? defaultPanelId
   const isPanelMounted = controller.open || Boolean(panelProps?.keepMounted)
 
   const panelMetaValue = useMemo<ResponsiveInspectorPanelMetaValue>(
     () => ({
+      defaultPanelId,
       panelId: resolvedPanelId,
       isPanelMounted,
       panelProps,
@@ -890,6 +876,7 @@ export function ResponsiveInspector<
       panelDescriptionId,
     }),
     [
+      defaultPanelId,
       isPanelMounted,
       panelDescriptionId,
       panelProps,

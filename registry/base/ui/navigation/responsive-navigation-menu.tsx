@@ -34,6 +34,7 @@ import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import {
   toDrawerSwipeDirection,
@@ -123,11 +124,9 @@ interface NavigationDrilldownItemStateValue {
   readonly isOpen: boolean
   readonly isInPath: boolean
   readonly isActive: boolean
-  readonly capturedTitle: string
 }
 
 interface NavigationDrilldownItemActionsValue {
-  readonly setCapturedTitle: (title: string) => void
   readonly setTriggerElement: (element: HTMLElement | null) => void
   readonly getTriggerElement: () => HTMLElement | null
 }
@@ -160,12 +159,16 @@ function NavigationDrilldownSheetBody({
   )
 
   const handleRootSectionChange = useCallback(
-    (nextSectionId: string | null) => {
+    (
+      nextSectionId: string | null,
+      eventDetails?: ResponsiveOverlayChangeEventDetails,
+    ) => {
       setValue(
         nextSectionId,
-        createOverlayChangeEventDetails({
-          reason: nextSectionId === null ? "escape-key" : "trigger-press",
-        }),
+        eventDetails ??
+          createOverlayChangeEventDetails({
+            reason: nextSectionId === null ? "escape-key" : "trigger-press",
+          }),
       )
     },
     [setValue],
@@ -213,11 +216,18 @@ function NavigationDrilldownItem({
   const drilldown = useOptionalActionSheetDrilldown()
   const { surface, edge } = useAdaptedSurfaceEdge(staticCtx.resolved)
 
-  const [capturedTitle, setCapturedTitle] = useState<string>("")
+  const drilldownRemove = drilldown?.actions.remove
+  const drilldownSetTrigger = drilldown?.meta.setTriggerElement
   const triggerElementRef = useRef<HTMLElement | null>(null)
-  const setTriggerElement = useCallback((el: HTMLElement | null) => {
-    triggerElementRef.current = el
-  }, [])
+  const setTriggerElement = useCallback(
+    (el: HTMLElement | null) => {
+      triggerElementRef.current = el
+      if (surface === "sheet") {
+        drilldownSetTrigger?.(itemId, el)
+      }
+    },
+    [drilldownSetTrigger, itemId, surface],
+  )
   const getTriggerElement = useCallback(() => triggerElementRef.current, [])
 
   const isDrawerOpen =
@@ -233,15 +243,18 @@ function NavigationDrilldownItem({
     sheetStackIndex === drilldown.state.path.length - 1
   const isOpen = surface === "sheet" ? sheetInPath : isDrawerOpen
 
-  const drilldownRemove = drilldown?.actions.remove
   useIsomorphicLayoutEffect(() => {
-    if (surface !== "sheet" || drilldownRemove === undefined) {
+    if (surface !== "sheet") {
       return
     }
-    return () => {
-      drilldownRemove(itemId, { notify: false })
+    if (triggerElementRef.current !== null) {
+      drilldownSetTrigger?.(itemId, triggerElementRef.current)
     }
-  }, [drilldownRemove, itemId, surface])
+    return () => {
+      drilldownRemove?.(itemId, { notify: false })
+      drilldownSetTrigger?.(itemId, null)
+    }
+  }, [drilldownRemove, drilldownSetTrigger, itemId, surface])
 
   const { setValue } = staticCtx.actions
   const handleNestedDrawerOpenChange = useCallback(
@@ -267,22 +280,12 @@ function NavigationDrilldownItem({
       isOpen,
       isInPath: isOpen,
       isActive: surface === "sheet" ? sheetIsActive : isDrawerOpen,
-      capturedTitle,
     }),
-    [
-      capturedTitle,
-      disabled,
-      edge,
-      isDrawerOpen,
-      isOpen,
-      itemId,
-      sheetIsActive,
-      surface,
-    ],
+    [disabled, edge, isDrawerOpen, isOpen, itemId, sheetIsActive, surface],
   )
 
   const itemActionsValue = useMemo<NavigationDrilldownItemActionsValue>(
-    () => ({ setCapturedTitle, setTriggerElement, getTriggerElement }),
+    () => ({ setTriggerElement, getTriggerElement }),
     [getTriggerElement, setTriggerElement],
   )
 
@@ -403,20 +406,11 @@ function NavigationDrilldownTrigger({
   const drilldown = useOptionalActionSheetDrilldown()
 
   const effectiveDisabled = Boolean(disabled || itemState.disabled)
-  const { setTriggerElement, setCapturedTitle } = itemActions
-  const localTriggerRef = useRef<HTMLElement | null>(null)
+  const { setTriggerElement } = itemActions
   const mergedTriggerRef = useMergedRefs<HTMLElement>(
-    localTriggerRef,
     setTriggerElement,
     ref as Ref<HTMLElement> | undefined,
   )
-
-  useIsomorphicLayoutEffect(() => {
-    const label = localTriggerRef.current?.textContent?.trim() ?? ""
-    if (label.length > 0) {
-      setCapturedTitle(label)
-    }
-  }, [children, setCapturedTitle])
 
   const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     if (effectiveDisabled) {
@@ -425,9 +419,6 @@ function NavigationDrilldownTrigger({
       return
     }
     const label = event.currentTarget.textContent?.trim() ?? ""
-    if (label.length > 0) {
-      setCapturedTitle(label)
-    }
     onClick?.(event)
     if (event.defaultPrevented) {
       return
@@ -453,12 +444,9 @@ function NavigationDrilldownTrigger({
         id: itemState.itemId,
         title: label,
         triggerElement: event.currentTarget,
-        onRequestClose: () => {
-          const closeDetails = createOverlayChangeEventDetails({
-            reason: "escape-key",
-          })
+        onRequestClose: (closeDetails, context) => {
           staticCtx.actions.setValue(null, closeDetails)
-          if (!closeDetails.isCanceled) {
+          if (!closeDetails.isCanceled && !context?.isReset) {
             drilldown.actions.remove(itemState.itemId)
           }
         },
@@ -571,13 +559,29 @@ function NavigationDrilldownContent({
     itemState.surface === "sheet" && drilldown !== null
       ? drilldown.state.path.find((entry) => entry.id === itemState.itemId)
       : undefined
+  const hasStackTitle =
+    stackEntry?.title !== undefined && stackEntry.title.length > 0
+
+  const [lazyFallbackTitle, setLazyFallbackTitle] = useState<string>("")
+  const needsFallbackTitle =
+    itemState.isOpen && titleProp === undefined && !hasStackTitle
+
+  useIsomorphicLayoutEffect(() => {
+    if (!needsFallbackTitle) {
+      return
+    }
+    const label = itemActions.getTriggerElement()?.textContent?.trim() ?? ""
+    if (label.length > 0) {
+      setLazyFallbackTitle(label)
+    }
+  }, [itemActions, needsFallbackTitle])
 
   let resolvedTitle: ReactNode | undefined = titleProp
   if (resolvedTitle === undefined) {
-    if (itemState.capturedTitle.length > 0) {
-      resolvedTitle = itemState.capturedTitle
-    } else if (stackEntry?.title && stackEntry.title.length > 0) {
+    if (hasStackTitle) {
       resolvedTitle = stackEntry.title
+    } else if (lazyFallbackTitle.length > 0) {
+      resolvedTitle = lazyFallbackTitle
     }
   }
 
@@ -595,9 +599,18 @@ function NavigationDrilldownContent({
     },
     [itemId, setBackButtonElement],
   )
-  const handleSheetBack = useCallback(() => {
-    drilldown?.actions.pop()
-  }, [drilldown?.actions])
+  const handleSheetBack = useCallback(
+    (event: MouseEvent<HTMLButtonElement>) => {
+      drilldown?.actions.pop(
+        createOverlayChangeEventDetails({
+          reason: "close-press",
+          event: event.nativeEvent,
+          trigger: event.currentTarget,
+        }),
+      )
+    },
+    [drilldown?.actions],
+  )
 
   const bodyNode = (
     <ResponsiveOverlayBody dataSlot="responsive-navigation-menu-drilldown-body">

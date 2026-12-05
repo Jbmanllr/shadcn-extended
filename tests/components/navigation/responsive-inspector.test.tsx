@@ -1229,13 +1229,10 @@ describe("ResponsiveInspector", () => {
       ) as HTMLElement | null
       expect(panelHeader).not.toBeNull()
       expect(getComputedStyle(panelHeader!).flexShrink).toBe("0")
-      const headerInnerWithClose = panelHeader!
-        .firstElementChild as HTMLElement | null
-      const clearanceWithClose =
-        headerInnerWithClose !== null
-          ? parseCssPx(getComputedStyle(headerInnerWithClose).paddingInlineEnd)
-          : 0
-      expect(clearanceWithClose).toBeGreaterThan(0)
+      const clearanceWithClose = parseCssPx(
+        getComputedStyle(panelHeader!).paddingInlineEnd,
+      )
+      expect(clearanceWithClose).toBeGreaterThanOrEqual(48)
       // Default showCloseButton on panel is true
       await expect
         .element(page.getByRole("button", { name: "Close" }))
@@ -1266,14 +1263,9 @@ describe("ResponsiveInspector", () => {
         '[data-slot="sheet-header"][data-surface="panel"]',
       ) as HTMLElement | null
       expect(updatedPanelHeader).not.toBeNull()
-      const headerInnerWithoutClose = updatedPanelHeader!
-        .firstElementChild as HTMLElement | null
-      const clearanceWithoutClose =
-        headerInnerWithoutClose !== null
-          ? parseCssPx(
-              getComputedStyle(headerInnerWithoutClose).paddingInlineEnd,
-            )
-          : 0
+      const clearanceWithoutClose = parseCssPx(
+        getComputedStyle(updatedPanelHeader!).paddingInlineEnd,
+      )
       expect(clearanceWithoutClose).toBeLessThan(clearanceWithClose)
       const panelFooter = aside.querySelector(
         '[data-slot="sheet-footer"][data-surface="panel"]',
@@ -1768,6 +1760,183 @@ describe("ResponsiveInspector", () => {
       await expect.poll(() => document.activeElement === triggerEl).toBe(true)
     } finally {
       await view.unmount()
+    }
+  })
+
+  it("syncs panel custom-render IDs, honors post-commit finalFocus without latch, prioritizes Content style, and keeps Header flat", async () => {
+    await page.viewport(1280, 800)
+
+    // 1. Custom-render IDs on panel Title, Description, Content + panelProps.style < Content style + flat flex-row Header
+    const customTargetRef = createRef<HTMLButtonElement | null>()
+    let vetoClose = true
+
+    function HardenedInspectorFixture({
+      surface,
+      finalFocusMode,
+    }: {
+      readonly surface: "panel" | "sheet" | "drawer"
+      readonly finalFocusMode: "ref" | "default"
+    }) {
+      return (
+        <main className="flex gap-4 p-4">
+          <Button ref={customTargetRef} type="button">
+            Custom Final Focus Target
+          </Button>
+          <ResponsiveInspector
+            defaultOpen
+            responsive={{ base: surface }}
+            panelProps={{
+              style: { width: "420px", backgroundColor: "rgb(10, 20, 30)" },
+            }}
+            onOpenChange={(nextOpen, details) => {
+              if (!nextOpen && vetoClose) {
+                details.cancel()
+              }
+            }}
+          >
+            <ResponsiveInspectorTrigger render={<Button variant="outline" />}>
+              Inspect Target
+            </ResponsiveInspectorTrigger>
+            <ResponsiveInspectorContent
+              showCloseButton
+              finalFocus={
+                finalFocusMode === "ref" ? customTargetRef : undefined
+              }
+              style={{ width: "360px" }}
+              render={(props) => <aside {...props} id="custom-insp-aside-id" />}
+            >
+              <ResponsiveInspectorHeader
+                data-testid={`flat-header-${surface}`}
+                className="flex-row items-center justify-between"
+              >
+                <ResponsiveInspectorTitle
+                  render={(props) => (
+                    <h4 {...props} id="custom-insp-title-id" />
+                  )}
+                >
+                  Custom Inspector Title
+                </ResponsiveInspectorTitle>
+                <ResponsiveInspectorDescription
+                  render={(props) => <p {...props} id="custom-insp-desc-id" />}
+                >
+                  Meta
+                </ResponsiveInspectorDescription>
+              </ResponsiveInspectorHeader>
+              <ResponsiveInspectorBody>
+                <ResponsiveInspectorClose render={<Button variant="outline" />}>
+                  Dismiss Panel
+                </ResponsiveInspectorClose>
+              </ResponsiveInspectorBody>
+            </ResponsiveInspectorContent>
+          </ResponsiveInspector>
+        </main>
+      )
+    }
+
+    const panelView = await render(
+      <HardenedInspectorFixture surface="panel" finalFocusMode="ref" />,
+    )
+    try {
+      const aside = document.getElementById("custom-insp-aside-id")!
+      expect(aside).not.toBeNull()
+      await expect
+        .poll(() => aside.getAttribute("aria-labelledby"))
+        .toBe("custom-insp-title-id")
+      await expect
+        .poll(() => aside.getAttribute("aria-describedby"))
+        .toBe("custom-insp-desc-id")
+
+      const trigger = page.getByRole("button", { name: "Inspect Target" })
+      await expect
+        .poll(() => trigger.element().getAttribute("aria-controls"))
+        .toBe("custom-insp-aside-id")
+
+      // Content style overrides panelProps.style while preserving non-conflicting panelProps.style properties
+      expect(aside.style.width).toBe("360px")
+      expect(aside.style.backgroundColor).toBe("rgb(10, 20, 30)")
+
+      // Flat Header (no wrapper div): Title and Description are direct children in flex-row layout
+      const header = page.getByTestId("flat-header-panel").element()
+      const titleEl = document.getElementById("custom-insp-title-id")!
+      const descEl = document.getElementById("custom-insp-desc-id")!
+      expect(titleEl.parentElement).toBe(header)
+      expect(descEl.parentElement).toBe(header)
+      expect(descEl.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        titleEl.getBoundingClientRect().right - 1,
+      )
+      expect(
+        parseCssPx(getComputedStyle(header).paddingInlineEnd),
+      ).toBeGreaterThanOrEqual(48)
+
+      // Vetoed close must NOT steal focus prematurely from inside panel
+      const dismissBtn = page.getByRole("button", { name: "Dismiss Panel" })
+      ;(dismissBtn.element() as HTMLElement).focus()
+      await dismissBtn.click()
+      await nextFrames(2)
+      expect(document.activeElement).toBe(dismissBtn.element())
+
+      // Allowed close honors consumer finalFocus={customTargetRef} post-commit
+      vetoClose = false
+      await dismissBtn.click()
+      await expect
+        .poll(() => document.getElementById("custom-insp-aside-id"))
+        .toBeNull()
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(customTargetRef.current)
+
+      // Reopen and close a SECOND time -> focus restores again (no permanent latch!)
+      await trigger.click()
+      await expect
+        .poll(() => document.getElementById("custom-insp-aside-id"))
+        .not.toBeNull()
+      const dismissBtn2 = page.getByRole("button", { name: "Dismiss Panel" })
+      ;(dismissBtn2.element() as HTMLElement).focus()
+      await dismissBtn2.click()
+      await expect
+        .poll(() => document.getElementById("custom-insp-aside-id"))
+        .toBeNull()
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(customTargetRef.current)
+    } finally {
+      await panelView.unmount()
+    }
+
+    // Flat flex-row Header works uniformly on Sheet and Drawer (showCloseButton={true}) too
+    for (const surface of ["sheet", "drawer"] as const) {
+      const adaptedView = await render(
+        <ResponsiveInspector defaultOpen responsive={{ base: surface }}>
+          <ResponsiveInspectorContent showCloseButton>
+            <ResponsiveInspectorHeader
+              data-testid={`flat-header-${surface}`}
+              className="flex-row items-center justify-between"
+            >
+              <ResponsiveInspectorTitle data-testid={`flat-title-${surface}`}>
+                Title
+              </ResponsiveInspectorTitle>
+              <ResponsiveInspectorDescription
+                data-testid={`flat-desc-${surface}`}
+              >
+                Side
+              </ResponsiveInspectorDescription>
+            </ResponsiveInspectorHeader>
+            <ResponsiveInspectorBody>Body</ResponsiveInspectorBody>
+          </ResponsiveInspectorContent>
+        </ResponsiveInspector>,
+      )
+      try {
+        const header = page.getByTestId(`flat-header-${surface}`).element()
+        const titleEl = page.getByTestId(`flat-title-${surface}`).element()
+        const descEl = page.getByTestId(`flat-desc-${surface}`).element()
+        expect(titleEl.parentElement).toBe(header)
+        expect(descEl.parentElement).toBe(header)
+        expect(descEl.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+          titleEl.getBoundingClientRect().right - 1,
+        )
+      } finally {
+        await adaptedView.unmount()
+      }
     }
   })
 })

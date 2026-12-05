@@ -1719,4 +1719,166 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       await accView.unmount()
     }
   })
+
+  it("hardens Sheet drilldown close reasons, controlled-value focus return, and custom-render Title id sync", async () => {
+    await page.viewport(680, 844)
+    const nestedReasons: string[] = []
+    let vetoNestedClose = true
+
+    function NestedDrilldownReasonsHarness() {
+      const [nestedValue, setNestedValue] = useState<string | null>(null)
+      return (
+        <main>
+          <ResponsiveNavigationMenuDrilldown
+            defaultOpen
+            defaultValue="resources"
+            responsive={THREE_WAY}
+          >
+            <ResponsiveNavigationMenuPanel>
+              <ResponsiveNavigationMenuHeader>
+                <ResponsiveNavigationMenuTitle
+                  render={(props) => <h4 {...props} id="custom-nav-title-id" />}
+                >
+                  Custom Nav Heading
+                </ResponsiveNavigationMenuTitle>
+              </ResponsiveNavigationMenuHeader>
+              <ResponsiveNavigationMenuList>
+                <ResponsiveNavigationMenuItem value="resources">
+                  <ResponsiveNavigationMenuTrigger>
+                    Resources
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <ResponsiveNavigationMenuDrilldown
+                      aria-label="Nested guides"
+                      value={nestedValue}
+                      onValueChange={(next, details) => {
+                        if (next === null) {
+                          nestedReasons.push(details.reason)
+                          if (vetoNestedClose) {
+                            details.cancel()
+                            return
+                          }
+                        }
+                        setNestedValue(next)
+                      }}
+                    >
+                      <ResponsiveNavigationMenuList>
+                        <ResponsiveNavigationMenuItem value="components">
+                          <ResponsiveNavigationMenuTrigger>
+                            Components
+                          </ResponsiveNavigationMenuTrigger>
+                          <ResponsiveNavigationMenuContent>
+                            <ResponsiveNavigationMenuLink
+                              href="#overlays"
+                              onClick={(e) => e.preventDefault()}
+                            >
+                              Overlays
+                            </ResponsiveNavigationMenuLink>
+                          </ResponsiveNavigationMenuContent>
+                        </ResponsiveNavigationMenuItem>
+                      </ResponsiveNavigationMenuList>
+                    </ResponsiveNavigationMenuDrilldown>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+            </ResponsiveNavigationMenuPanel>
+          </ResponsiveNavigationMenuDrilldown>
+        </main>
+      )
+    }
+
+    const view = await render(<NestedDrilldownReasonsHarness />)
+    try {
+      // Custom-render Title id syncs onto inner <nav aria-labelledby>
+      const navEl = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-content"] nav',
+      )!
+      await expect
+        .poll(() => navEl.getAttribute("aria-labelledby"))
+        .toBe("custom-nav-title-id")
+
+      // Drill into nested "Components"
+      await page.getByRole("button", { name: "Components" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Overlays" }))
+        .toBeVisible()
+
+      // Vetoed Back click emits reason: "close-press" and keeps panel open
+      await page.getByRole("button", { name: "Back" }).click()
+      expect(nestedReasons).toEqual(["close-press"])
+      await expect
+        .element(page.getByRole("link", { name: "Overlays" }))
+        .toBeVisible()
+
+      // Allow Back click -> emits "close-press" and pops back to Resources
+      vetoNestedClose = false
+      await page.getByRole("button", { name: "Back" }).click()
+      expect(nestedReasons).toEqual(["close-press", "close-press"])
+      await expect
+        .element(page.getByRole("button", { name: "Components" }))
+        .toBeVisible()
+
+      // Re-enter and dismiss via Escape -> emits reason: "escape-key"
+      await page.getByRole("button", { name: "Components" }).click()
+      await expect
+        .element(page.getByRole("link", { name: "Overlays" }))
+        .toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      expect(nestedReasons).toEqual([
+        "close-press",
+        "close-press",
+        "escape-key",
+      ])
+    } finally {
+      await view.unmount()
+    }
+
+    // Controlled value Sheet open WITHOUT prior click restores focus to section trigger on Back & Escape
+    function ControlledValueFocusHarness() {
+      const [value, setValue] = useState<string | null>("products")
+      return (
+        <main>
+          <ResponsiveNavigationMenuDrilldown
+            open
+            value={value}
+            onValueChange={(next) => setValue(next)}
+            responsive={THREE_WAY}
+          >
+            <ResponsiveNavigationMenuPanel>
+              <ResponsiveNavigationMenuList>
+                <ResponsiveNavigationMenuItem value="products">
+                  <ResponsiveNavigationMenuTrigger>
+                    Products
+                  </ResponsiveNavigationMenuTrigger>
+                  <ResponsiveNavigationMenuContent>
+                    <ResponsiveNavigationMenuLink
+                      href="#analytics"
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      Analytics
+                    </ResponsiveNavigationMenuLink>
+                  </ResponsiveNavigationMenuContent>
+                </ResponsiveNavigationMenuItem>
+              </ResponsiveNavigationMenuList>
+            </ResponsiveNavigationMenuPanel>
+          </ResponsiveNavigationMenuDrilldown>
+        </main>
+      )
+    }
+
+    const controlledView = await render(<ControlledValueFocusHarness />)
+    try {
+      await expect
+        .element(page.getByRole("link", { name: "Analytics" }))
+        .toBeVisible()
+      await page.getByRole("button", { name: "Back" }).click()
+      const productsTrigger = page.getByRole("button", { name: "Products" })
+      await expect.element(productsTrigger).toBeVisible()
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(productsTrigger.element())
+    } finally {
+      await controlledView.unmount()
+    }
+  })
 })
