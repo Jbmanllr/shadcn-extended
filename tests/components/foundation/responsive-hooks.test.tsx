@@ -1,4 +1,7 @@
-import { useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
+import type { HTMLProps } from "@base-ui/react/types"
+import { useRender } from "@base-ui/react/use-render"
+import { createPortal } from "react-dom"
 import { hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -6,9 +9,31 @@ import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
 import {
+  ResponsiveAlertDialog,
+  ResponsiveAlertDialogContent,
+  ResponsiveAlertDialogTitle,
+} from "@/components/ui/responsive-alert-dialog"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogTitle,
+} from "@/components/ui/responsive-dialog"
+import {
+  ResponsivePopover,
+  ResponsivePopoverContent,
+  ResponsivePopoverTitle,
+  ResponsivePopoverTrigger,
+} from "@/components/ui/responsive-popover"
+import {
   ResponsiveProvider,
   useResponsiveConfig,
 } from "@/components/ui/responsive-provider"
+import {
+  ResponsiveSheet,
+  ResponsiveSheetContent,
+  ResponsiveSheetTitle,
+} from "@/components/ui/responsive-sheet"
+import { useSyncedRenderElementId, useTitleRegistry } from "@/lib/react-utils"
 import {
   useHasAnyHover,
   useHasCoarsePointer,
@@ -513,5 +538,315 @@ describe("useResponsiveSurface & ResponsiveProvider", () => {
     await page.getByTestId("toggle-breakpoints").click()
     await expect.element(output).toHaveTextContent("drawer")
     expect(observedConfigs[observedConfigs.length - 1]).not.toBe(initialConfig)
+  })
+
+  it("synchronizes element-form, function-form, swapped/removed render, and portal-ready ids in useSyncedRenderElementId without sticky loops", async () => {
+    type Mode = "element" | "fn-a" | "fn-b" | "fn-passthrough" | "none"
+
+    function SyncedRenderProbe({
+      mode,
+      usePortal,
+      ready,
+    }: {
+      readonly mode: Mode
+      readonly usePortal?: boolean
+      readonly ready?: boolean
+    }) {
+      const [slot, setSlot] = useState<HTMLDivElement | null>(null)
+      const renderProp =
+        mode === "element" ? (
+          <h4 id="elem-heading" />
+        ) : mode === "fn-a" ? (
+          (props: HTMLProps) => <h4 {...props} id="fn-heading-a" />
+        ) : mode === "fn-b" ? (
+          (props: HTMLProps) => <h4 {...props} id="fn-heading-b" />
+        ) : mode === "fn-passthrough" ? (
+          (props: HTMLProps) => <h4 {...props} />
+        ) : undefined
+
+      const { fallbackId, syncedId, ref } =
+        useSyncedRenderElementId<HTMLHeadingElement>({
+          render: renderProp,
+          ready: usePortal ? slot !== null && (ready ?? true) : (ready ?? true),
+        })
+
+      const headingNode = useRender({
+        defaultTagName: "h2",
+        render: renderProp,
+        ref,
+        props: {
+          id: fallbackId,
+          "data-testid": "synced-heading",
+          children: "Heading",
+        },
+      })
+
+      return (
+        <div>
+          <output
+            data-testid="id-probe"
+            data-fallback={fallbackId}
+            data-synced={syncedId}
+          >
+            {syncedId}
+          </output>
+          {usePortal ? (
+            <>
+              <div ref={setSlot} data-testid="portal-slot" />
+              {slot !== null ? createPortal(headingNode, slot) : null}
+            </>
+          ) : (
+            headingNode
+          )}
+        </div>
+      )
+    }
+
+    const view = await render(<SyncedRenderProbe mode="element" />)
+    const probe = page.getByTestId("id-probe")
+    const heading = page.getByTestId("synced-heading")
+
+    await expect.element(probe).toHaveAttribute("data-synced", "elem-heading")
+    await expect.element(heading).toHaveAttribute("id", "elem-heading")
+
+    await view.rerender(<SyncedRenderProbe mode="fn-a" />)
+    await expect.element(probe).toHaveAttribute("data-synced", "fn-heading-a")
+    await expect.element(heading).toHaveAttribute("id", "fn-heading-a")
+    expect(probe.element().getAttribute("data-fallback")).not.toBe(
+      "fn-heading-a",
+    )
+
+    await view.rerender(<SyncedRenderProbe mode="fn-b" />)
+    await expect.element(probe).toHaveAttribute("data-synced", "fn-heading-b")
+    await expect.element(heading).toHaveAttribute("id", "fn-heading-b")
+
+    await view.rerender(<SyncedRenderProbe mode="fn-passthrough" />)
+    const fallbackAfterSwap = probe.element().getAttribute("data-fallback")!
+    await expect
+      .element(probe)
+      .toHaveAttribute("data-synced", fallbackAfterSwap)
+    await expect.element(heading).toHaveAttribute("id", fallbackAfterSwap)
+
+    await view.rerender(<SyncedRenderProbe mode="none" />)
+    await expect
+      .element(probe)
+      .toHaveAttribute("data-synced", fallbackAfterSwap)
+    await expect.element(heading).toHaveAttribute("id", fallbackAfterSwap)
+    await view.unmount()
+
+    // Pass-2 slot-portal readiness gating
+    const portalView = await render(
+      <SyncedRenderProbe mode="fn-a" usePortal ready={true} />,
+    )
+    await expect
+      .element(page.getByTestId("id-probe"))
+      .toHaveAttribute("data-synced", "fn-heading-a")
+    await portalView.unmount()
+  })
+
+  it("preserves same-ID registration across two-owner handover in useTitleRegistry", async () => {
+    function TitleOwner({
+      register,
+      id,
+    }: {
+      readonly register: (id?: string) => () => void
+      readonly id: string
+    }) {
+      useEffect(() => register(id), [id, register])
+      return <span data-owner={id} />
+    }
+
+    const observedRegisters: Array<(id?: string) => () => void> = []
+
+    function HandoverHarness({
+      showA,
+      showB,
+    }: {
+      readonly showA: boolean
+      readonly showB: boolean
+    }) {
+      const registry = useTitleRegistry()
+      useEffect(() => {
+        observedRegisters.push(registry.registerTitle)
+      })
+
+      return (
+        <div>
+          <output
+            data-testid="registry-state"
+            data-title-id={registry.titleId ?? "none"}
+            data-title-ids={registry.titleIds.join(",")}
+            data-mounted={String(registry.hasMountedTitle)}
+          />
+          {showA ? (
+            <TitleOwner register={registry.registerTitle} id="shared-title" />
+          ) : null}
+          {showB ? (
+            <TitleOwner register={registry.registerTitle} id="shared-title" />
+          ) : null}
+        </div>
+      )
+    }
+
+    // Owner A registers -> Owner B registers same ID -> Owner A unmounts -> Owner B stays registered
+    const view = await render(<HandoverHarness showA={true} showB={false} />)
+    const state = page.getByTestId("registry-state")
+    await expect.element(state).toHaveAttribute("data-title-id", "shared-title")
+    await expect
+      .element(state)
+      .toHaveAttribute("data-title-ids", "shared-title")
+    await expect.element(state).toHaveAttribute("data-mounted", "true")
+
+    await view.rerender(<HandoverHarness showA={true} showB={true} />)
+    await expect.element(state).toHaveAttribute("data-title-id", "shared-title")
+    await expect
+      .element(state)
+      .toHaveAttribute("data-title-ids", "shared-title")
+
+    await view.rerender(<HandoverHarness showA={false} showB={true} />)
+    await expect.element(state).toHaveAttribute("data-title-id", "shared-title")
+    await expect
+      .element(state)
+      .toHaveAttribute("data-title-ids", "shared-title")
+    await expect.element(state).toHaveAttribute("data-mounted", "true")
+
+    await view.rerender(<HandoverHarness showA={false} showB={false} />)
+    await expect.element(state).toHaveAttribute("data-title-id", "none")
+    await expect.element(state).toHaveAttribute("data-title-ids", "")
+    await expect.element(state).toHaveAttribute("data-mounted", "false")
+    expect(observedRegisters.length).toBeGreaterThanOrEqual(4)
+    expect(new Set(observedRegisters).size).toBe(1)
+    await view.unmount()
+  })
+
+  it("keeps stock-delegating overlay Title aria-labelledby synced under function-form render id overrides and swaps", async () => {
+    type TitleRenderMode = "fn-a" | "fn-b" | "fn-passthrough" | "none"
+
+    function makeTitleRender(mode: TitleRenderMode, prefix: string) {
+      if (mode === "fn-a") {
+        return (props: HTMLProps) => <h4 {...props} id={`${prefix}-fn-a`} />
+      }
+      if (mode === "fn-b") {
+        return (props: HTMLProps) => <h4 {...props} id={`${prefix}-fn-b`} />
+      }
+      if (mode === "fn-passthrough") {
+        return (props: HTMLProps) => <h4 {...props} />
+      }
+      return undefined
+    }
+
+    async function assertSyncedTitleLifecycle(
+      prefix: string,
+      renderOverlay: (mode: TitleRenderMode) => ReactNode,
+      popupSelector: string,
+    ) {
+      const view = await render(renderOverlay("fn-a"))
+      try {
+        await expect
+          .poll(() => document.querySelector<HTMLElement>(popupSelector))
+          .not.toBeNull()
+        const getPopup = () =>
+          document.querySelector<HTMLElement>(popupSelector)!
+
+        await expect
+          .poll(() => getPopup().getAttribute("aria-labelledby"))
+          .toBe(`${prefix}-fn-a`)
+        expect(
+          document.getElementById(
+            getPopup().getAttribute("aria-labelledby") ?? "",
+          )?.textContent,
+        ).toBe(`${prefix} heading`)
+
+        await view.rerender(renderOverlay("fn-b"))
+        await expect
+          .poll(() => getPopup().getAttribute("aria-labelledby"))
+          .toBe(`${prefix}-fn-b`)
+        expect(
+          document.getElementById(
+            getPopup().getAttribute("aria-labelledby") ?? "",
+          )?.textContent,
+        ).toBe(`${prefix} heading`)
+
+        await view.rerender(renderOverlay("fn-passthrough"))
+        await expect
+          .poll(() => getPopup().getAttribute("aria-labelledby"))
+          .not.toBe(`${prefix}-fn-b`)
+        await expect
+          .poll(() => {
+            const labelledBy = getPopup().getAttribute("aria-labelledby") ?? ""
+            return document.getElementById(labelledBy)?.textContent ?? null
+          })
+          .toBe(`${prefix} heading`)
+
+        await view.rerender(renderOverlay("none"))
+        await expect
+          .poll(() => {
+            const labelledBy = getPopup().getAttribute("aria-labelledby") ?? ""
+            return document.getElementById(labelledBy)?.textContent ?? null
+          })
+          .toBe(`${prefix} heading`)
+      } finally {
+        await view.unmount()
+      }
+    }
+
+    await assertSyncedTitleLifecycle(
+      "dialog",
+      (mode) => (
+        <ResponsiveDialog responsive="base" defaultOpen>
+          <ResponsiveDialogContent>
+            <ResponsiveDialogTitle render={makeTitleRender(mode, "dialog")}>
+              dialog heading
+            </ResponsiveDialogTitle>
+          </ResponsiveDialogContent>
+        </ResponsiveDialog>
+      ),
+      '[data-slot="dialog-content"]',
+    )
+
+    await assertSyncedTitleLifecycle(
+      "alert-dialog",
+      (mode) => (
+        <ResponsiveAlertDialog responsive="base" defaultOpen>
+          <ResponsiveAlertDialogContent>
+            <ResponsiveAlertDialogTitle
+              render={makeTitleRender(mode, "alert-dialog")}
+            >
+              alert-dialog heading
+            </ResponsiveAlertDialogTitle>
+          </ResponsiveAlertDialogContent>
+        </ResponsiveAlertDialog>
+      ),
+      '[data-slot="alert-dialog-content"]',
+    )
+
+    await assertSyncedTitleLifecycle(
+      "sheet",
+      (mode) => (
+        <ResponsiveSheet responsive="base" defaultOpen>
+          <ResponsiveSheetContent>
+            <ResponsiveSheetTitle render={makeTitleRender(mode, "sheet")}>
+              sheet heading
+            </ResponsiveSheetTitle>
+          </ResponsiveSheetContent>
+        </ResponsiveSheet>
+      ),
+      '[data-slot="sheet-content"]',
+    )
+
+    await assertSyncedTitleLifecycle(
+      "popover",
+      (mode) => (
+        <ResponsivePopover responsive="base" defaultOpen>
+          <ResponsivePopoverTrigger>Open popover</ResponsivePopoverTrigger>
+          <ResponsivePopoverContent>
+            <ResponsivePopoverTitle render={makeTitleRender(mode, "popover")}>
+              popover heading
+            </ResponsivePopoverTitle>
+          </ResponsivePopoverContent>
+        </ResponsivePopover>
+      ),
+      '[data-slot="popover-content"]',
+    )
   })
 })

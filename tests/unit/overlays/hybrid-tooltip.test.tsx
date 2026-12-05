@@ -258,4 +258,29 @@ describe("HybridTooltip and HybridActionTooltip SSR", () => {
       ),
     ).toThrow(/HybridActionTooltipTrigger must be used within/)
   })
+
+  it("renders element-form custom render trigger id on popover Surface and keeps disabled + defaultOpen closed during SSR", () => {
+    const customIdHtml = renderToString(
+      <HybridTooltip surface="popover">
+        <HybridTooltipTrigger
+          render={<Button variant="outline" id="ssr-custom-trigger-id" />}
+        >
+          Custom SSR trigger
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Custom SSR help</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+    expect(customIdHtml).toContain('id="ssr-custom-trigger-id"')
+
+    const disabledDefaultOpenHtml = renderToString(
+      <HybridTooltip surface="popover" disabled defaultOpen>
+        <HybridTooltipTrigger render={<Button variant="outline" />}>
+          Disabled defaultOpen
+        </HybridTooltipTrigger>
+        <HybridTooltipContent>Should stay closed</HybridTooltipContent>
+      </HybridTooltip>,
+    )
+    expect(disabledDefaultOpenHtml).toContain('data-trigger-disabled=""')
+    expect(disabledDefaultOpenHtml).not.toContain("data-popup-open")
+  })
 })

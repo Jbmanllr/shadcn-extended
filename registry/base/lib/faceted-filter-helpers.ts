@@ -125,65 +125,6 @@ export function attachInlineScrollIntoViewGuard(
   }
 }
 
-interface TitleRegistrationEntry {
-  readonly id?: string | undefined
-}
-
-export interface TitleRegistryResult {
-  readonly titleIds: readonly string[]
-  readonly titleId: string | null
-  readonly hasMountedTitle: boolean
-  readonly registerTitle: (id?: string) => () => void
-}
-
-export function useTitleRegistry(): TitleRegistryResult {
-  const [entries, setEntries] = useState<readonly TitleRegistrationEntry[]>(
-    () => [],
-  )
-
-  const registerTitle = useCallback((id?: string) => {
-    const entry: TitleRegistrationEntry = { id }
-    setEntries((previous) => {
-      if (id !== undefined && previous.some((item) => item.id === id)) {
-        return previous
-      }
-      return [...previous, entry]
-    })
-
-    let unregistered = false
-    return () => {
-      if (unregistered) {
-        return
-      }
-      unregistered = true
-      setEntries((previous) => {
-        const next =
-          id !== undefined
-            ? previous.filter((item) => item.id !== id)
-            : previous.filter((item) => item !== entry)
-        return next.length === previous.length ? previous : next
-      })
-    }
-  }, [])
-
-  const titleIds = useMemo<readonly string[]>(() => {
-    const ids: string[] = []
-    for (const entry of entries) {
-      if (entry.id !== undefined) {
-        ids.push(entry.id)
-      }
-    }
-    return ids
-  }, [entries])
-
-  return {
-    titleIds,
-    titleId: titleIds[0] ?? null,
-    hasMountedTitle: entries.length > 0,
-    registerTitle,
-  }
-}
-
 export type FacetedFilterSelectionMode = "multiple" | "single"
 
 export type FacetedFilterSelectedOrder =

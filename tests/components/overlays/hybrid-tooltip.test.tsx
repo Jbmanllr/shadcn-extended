@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
+import type { HTMLProps } from "@base-ui/react/types"
 import { hydrateRoot, type Root } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1047,6 +1048,165 @@ describe("HybridTooltip & HybridActionTooltip", () => {
       expect(warnSpy).not.toHaveBeenCalled()
     } finally {
       await view.unmount()
+    }
+  })
+
+  it("wires aria-labelledby on coarse popover dialogs for element-form and function-form custom render trigger ids without sticky feedback loops", async () => {
+    await emulateCoarseTouch(390, 844, { setViewport: false, settleFrames: 0 })
+
+    type RenderMode =
+      "element-id" | "fn-id-a" | "fn-id-b" | "fn-default" | "none"
+
+    function CustomRenderIdHarness({ mode }: { readonly mode: RenderMode }) {
+      const renderProp =
+        mode === "element-id" ? (
+          <Button variant="outline" id="custom-el-trigger" />
+        ) : mode === "fn-id-a" ? (
+          (props: HTMLProps) => (
+            <button type="button" {...props} id="custom-fn-trigger-a" />
+          )
+        ) : mode === "fn-id-b" ? (
+          (props: HTMLProps) => (
+            <button type="button" {...props} id="custom-fn-trigger-b" />
+          )
+        ) : mode === "fn-default" ? (
+          (props: HTMLProps) => <button type="button" {...props} />
+        ) : undefined
+
+      return (
+        <main className="p-24">
+          <HybridTooltip defaultOpen>
+            <HybridTooltipTrigger render={renderProp}>
+              Custom ID infotip
+            </HybridTooltipTrigger>
+            <HybridTooltipContent>Accessible tooltip copy</HybridTooltipContent>
+          </HybridTooltip>
+        </main>
+      )
+    }
+
+    const view = await render(<CustomRenderIdHarness mode="element-id" />)
+    try {
+      const trigger = page.getByRole("button", { name: "Custom ID infotip" })
+      const dialog = page.getByRole("dialog")
+      await expect.element(dialog).toBeVisible()
+
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .toBe("custom-el-trigger")
+      expect(
+        document.getElementById(
+          dialog.element().getAttribute("aria-labelledby") ?? "",
+        ),
+      ).toBe(trigger.element())
+      expect((await runAxe(document.body)).violations).toEqual([])
+
+      await view.rerender(<CustomRenderIdHarness mode="fn-id-a" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .toBe("custom-fn-trigger-a")
+      expect(
+        document.getElementById(
+          dialog.element().getAttribute("aria-labelledby") ?? "",
+        ),
+      ).toBe(trigger.element())
+
+      await view.rerender(<CustomRenderIdHarness mode="fn-id-b" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .toBe("custom-fn-trigger-b")
+      expect(
+        document.getElementById(
+          dialog.element().getAttribute("aria-labelledby") ?? "",
+        ),
+      ).toBe(trigger.element())
+
+      // Removing the id override must NOT keep stale "custom-fn-trigger-b"
+      await view.rerender(<CustomRenderIdHarness mode="fn-default" />)
+      await expect
+        .poll(() => trigger.element().id)
+        .not.toBe("custom-fn-trigger-b")
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .toBe(trigger.element().id)
+      expect(
+        document.getElementById(
+          dialog.element().getAttribute("aria-labelledby") ?? "",
+        ),
+      ).toBe(trigger.element())
+
+      await view.rerender(<CustomRenderIdHarness mode="none" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .toBe(trigger.element().id)
+      expect(
+        document.getElementById(
+          dialog.element().getAttribute("aria-labelledby") ?? "",
+        ),
+      ).toBe(trigger.element())
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("keeps disabled + defaultOpen closed on mount and stays closed deterministically when re-enabled without user interaction", async () => {
+    function ReenableHarness({
+      surface,
+      disabled,
+    }: {
+      readonly surface: "tooltip" | "popover"
+      readonly disabled: boolean
+    }) {
+      return (
+        <main className="p-24">
+          <HybridTooltip surface={surface} disabled={disabled} defaultOpen>
+            <HybridTooltipTrigger
+              delay={0}
+              render={<Button variant="outline" />}
+            >
+              Reenable {surface}
+            </HybridTooltipTrigger>
+            <HybridTooltipContent>Reenable {surface} copy</HybridTooltipContent>
+          </HybridTooltip>
+        </main>
+      )
+    }
+
+    for (const surface of ["popover", "tooltip"] as const) {
+      const view = await render(
+        <ReenableHarness surface={surface} disabled={true} />,
+      )
+      try {
+        await nextFrames(2)
+        const selector =
+          surface === "popover"
+            ? '[data-slot="popover-content"]'
+            : '[data-slot="tooltip-content"]'
+        expect(document.querySelector(selector)).toBeNull()
+
+        // Re-enable without any user interaction -> must NOT spontaneously pop open.
+        await view.rerender(
+          <ReenableHarness surface={surface} disabled={false} />,
+        )
+        await nextFrames(3)
+        expect(document.querySelector(selector)).toBeNull()
+
+        // User interaction after re-enabling opens normally.
+        const trigger = page.getByRole("button", {
+          name: `Reenable ${surface}`,
+        })
+        if (surface === "popover") {
+          await trigger.click()
+        } else {
+          await moveMouseTo(5, 5)
+          await trigger.hover()
+        }
+        await expect
+          .element(page.getByText(`Reenable ${surface} copy`))
+          .toBeVisible()
+      } finally {
+        await view.unmount()
+      }
     }
   })
 })

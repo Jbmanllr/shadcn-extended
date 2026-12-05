@@ -7,7 +7,6 @@ import {
   useCallback,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -36,6 +35,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useInputCapability } from "@/hooks/use-input-capability"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 
 export type HybridTooltipSurface = "tooltip" | "popover"
 export type HybridTooltipSurfaceMode = "auto" | HybridTooltipSurface
@@ -68,9 +72,6 @@ export type HybridTooltipPositioningProps = Pick<
 
 const DEFAULT_POPOVER_OPEN_DELAY = 300
 const DEFAULT_POPOVER_CLOSE_DELAY = 0
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
@@ -114,8 +115,9 @@ interface HybridTooltipContextValue {
   readonly rootKind: HybridTooltipRootKind
   readonly surface: HybridTooltipSurface
   readonly disabled: boolean
+  readonly fallbackTriggerId?: string | undefined
   readonly triggerId?: string | undefined
-  readonly registerTriggerId?: ((id: string | undefined) => void) | undefined
+  readonly registerTriggerId?: ((id: string) => () => void) | undefined
 }
 
 const HybridTooltipContext = createContext<HybridTooltipContextValue | null>(
@@ -215,10 +217,18 @@ export function HybridTooltip({
 }: HybridTooltipProps) {
   const inputCapability = useInputCapability()
   const fallbackTriggerId = useId()
-  const [customTriggerId, setCustomTriggerId] = useState<string | undefined>(
-    undefined,
-  )
-  const triggerId = customTriggerId ?? fallbackTriggerId
+  const [registeredTrigger, setRegisteredTrigger] = useState<{
+    readonly owner: symbol
+    readonly id: string
+  } | null>(null)
+  const registerTriggerId = useCallback((id: string) => {
+    const owner = Symbol("hybrid-tooltip-trigger-id")
+    setRegisteredTrigger({ owner, id })
+    return () => {
+      setRegisteredTrigger((prev) => (prev?.owner === owner ? null : prev))
+    }
+  }, [])
+  const triggerId = registeredTrigger?.id ?? fallbackTriggerId
 
   let resolvedSurface: HybridTooltipSurface
   if (surface !== "auto") {
@@ -228,8 +238,8 @@ export function HybridTooltip({
   }
 
   const isControlled = open !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(
-    () => defaultOpen ?? false,
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(() =>
+    disabled ? false : (defaultOpen ?? false),
   )
   const [prevDisabled, setPrevDisabled] = useState(disabled)
 
@@ -266,10 +276,17 @@ export function HybridTooltip({
       rootKind: "hybrid",
       surface: resolvedSurface,
       disabled,
+      fallbackTriggerId,
       triggerId,
-      registerTriggerId: setCustomTriggerId,
+      registerTriggerId,
     }),
-    [disabled, resolvedSurface, triggerId],
+    [
+      disabled,
+      fallbackTriggerId,
+      registerTriggerId,
+      resolvedSurface,
+      triggerId,
+    ],
   )
 
   return (
@@ -474,19 +491,32 @@ export function HybridTooltipTrigger({
         )
       : false
 
+  const triggerWithWarningRef = useMergedRefs<HTMLElement>(
+    triggerElementRef,
+    ref,
+  )
+  const {
+    fallbackId: resolvedFallbackTriggerId,
+    syncedId: syncedTriggerId,
+    ref: mergedTriggerRef,
+  } = useSyncedRenderElementId<HTMLElement>({
+    render,
+    id: idProp,
+    fallbackId: context.fallbackTriggerId,
+    ref: triggerWithWarningRef,
+    ready: surface === "popover",
+  })
+
   useIsomorphicLayoutEffect(() => {
     if (
       surface !== "popover" ||
       registerTriggerId === undefined ||
-      idProp === undefined
+      syncedTriggerId === context.fallbackTriggerId
     ) {
       return
     }
-    registerTriggerId(idProp)
-    return () => {
-      registerTriggerId(undefined)
-    }
-  }, [idProp, registerTriggerId, surface])
+    return registerTriggerId(syncedTriggerId)
+  }, [context.fallbackTriggerId, registerTriggerId, surface, syncedTriggerId])
 
   useEffect(() => {
     if (
@@ -510,48 +540,6 @@ export function HybridTooltipTrigger({
     }
   }, [staticInteractiveTarget, surface])
 
-  const assignTriggerRef = useCallback(
-    (node: HTMLElement | null): (() => void) | undefined => {
-      const mirrorPopoverElement = surface === "popover"
-      if (mirrorPopoverElement) {
-        triggerElementRef.current = node
-      }
-      if (typeof ref === "function") {
-        const cleanup = ref(node)
-        if (typeof cleanup === "function") {
-          return () => {
-            if (mirrorPopoverElement) {
-              triggerElementRef.current = null
-            }
-            cleanup()
-          }
-        }
-        if (node !== null) {
-          return () => {
-            if (mirrorPopoverElement) {
-              triggerElementRef.current = null
-            }
-            ref(null)
-          }
-        }
-        return undefined
-      }
-      if (ref != null) {
-        ref.current = node
-        if (node !== null) {
-          return () => {
-            if (mirrorPopoverElement) {
-              triggerElementRef.current = null
-            }
-            ref.current = null
-          }
-        }
-      }
-      return undefined
-    },
-    [ref, surface],
-  )
-
   const isTriggerDisabled = disabledProp ?? context.disabled
   const isPopupDisabled = Boolean(context.disabled || isTriggerDisabled)
 
@@ -573,8 +561,8 @@ export function HybridTooltipTrigger({
 
     return (
       <PopoverTrigger
-        ref={assignTriggerRef}
-        id={idProp ?? context.triggerId}
+        ref={mergedTriggerRef}
+        id={resolvedFallbackTriggerId}
         nativeButton={nativeButton}
         openOnHover={isPopupDisabled ? false : openOnHover}
         delay={effectiveDelay}
@@ -590,7 +578,7 @@ export function HybridTooltipTrigger({
 
   return (
     <TooltipTrigger
-      ref={assignTriggerRef}
+      ref={mergedTriggerRef}
       id={idProp}
       delay={delay}
       closeDelay={closeDelay}

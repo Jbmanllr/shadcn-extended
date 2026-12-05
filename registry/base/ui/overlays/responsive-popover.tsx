@@ -43,6 +43,7 @@ import {
   useOptionalResponsiveOverlaySurface,
   useResponsiveOverlay,
   useResponsiveOverlaySurface,
+  useSyncedOverlayTitleProps,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
@@ -445,13 +446,22 @@ export type ResponsivePopoverTitleProps = PopoverPrimitive.Title.Props
 
 export function ResponsivePopoverTitle({
   className,
+  id,
+  render,
+  ref,
   ...props
 }: ResponsivePopoverTitleProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsivePopoverSurface>()
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "popover") {
     return (
-      <PopoverTitle data-surface="popover" className={className} {...props} />
+      <PopoverTitle
+        data-surface="popover"
+        className={className}
+        {...props}
+        {...syncedTitleProps}
+      />
     )
   }
 
@@ -460,6 +470,9 @@ export function ResponsivePopoverTitle({
       surface={resolved.surface}
       edge={resolved.edge}
       className={className}
+      id={id}
+      render={render}
+      ref={ref}
       {...props}
     />
   )

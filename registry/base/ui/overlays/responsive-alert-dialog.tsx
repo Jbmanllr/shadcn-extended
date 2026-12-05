@@ -53,6 +53,7 @@ import {
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
+  useSyncedOverlayTitleProps,
 } from "@/components/ui/responsive-overlay"
 import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import {
@@ -554,17 +555,32 @@ function ResponsiveAlertDialogMedia({
   )
 }
 
-function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
+function ResponsiveAlertDialogTitle({
+  id,
+  render,
+  ref,
+  ...props
+}: ResponsiveAlertDialogTitleProps) {
   const { resolved } =
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "alert-dialog") {
-    return <AlertDialogTitle data-surface="alert-dialog" {...props} />
+    return (
+      <AlertDialogTitle
+        data-surface="alert-dialog"
+        {...props}
+        {...syncedTitleProps}
+      />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
+      id={id}
+      render={render}
+      ref={ref}
       {...props}
     />
   )

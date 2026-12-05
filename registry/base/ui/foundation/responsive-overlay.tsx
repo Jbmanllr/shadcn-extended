@@ -8,11 +8,14 @@ import {
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
@@ -37,7 +40,11 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
@@ -77,7 +84,16 @@ import {
   type ResponsiveOverlayPrimitiveActions,
 } from "@/lib/responsive-overlay-helpers"
 
-export { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+export {
+  getRenderElementId,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
+  useSyncedRenderElementId,
+  useTitleRegistry,
+  type SyncedRenderElementIdResult,
+  type TitleRegistryResult,
+  type UseSyncedRenderElementIdOptions,
+} from "@/lib/react-utils"
 
 export {
   createOverlayChangeEventDetails,
@@ -100,7 +116,6 @@ export {
   useDrawerSnapPointsGuard,
   useNativeOverlayLifecycle,
   useOverlayPrimitiveHandleBridge,
-  useTitleRegistry,
   type AnchoredNativeTriggerGuardResult,
   type AnchoredOverlayPrimitiveHandleLike,
   type CreateOverlayChangeEventDetailsOptions,
@@ -121,7 +136,6 @@ export {
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
   type SyntheticOverlayChangeEventDetails,
-  type TitleRegistryResult,
   type UseAccessibleDialogNameWarningOptions,
   type UseAnchoredNativeTriggerGuardOptions,
   type UseDetachedOverlayTriggerOptions,
@@ -1656,9 +1670,60 @@ export function ResponsiveAdaptedOverlayHeader({
   )
 }
 
+/**
+ * Synchronizes a stock-delegating Base UI `Title` component's `id` prop with
+ * custom `render` DOM `id` overrides (both element-form and function-form) so
+ * Base UI's `titleElementId` (`aria-labelledby`) matches the rendered DOM node
+ * without feeding the derived DOM `id` back into function-form `render` props
+ * (`Coding Standards` §4).
+ */
+export function useSyncedOverlayTitleProps<
+  TRender extends
+    ReactElement | ComponentRenderFn<HTMLProps, never> | undefined,
+>({
+  render,
+  id,
+  ref,
+}: {
+  readonly render?: TRender
+  readonly id?: string | undefined
+  readonly ref?: Ref<HTMLHeadingElement> | undefined
+}): {
+  readonly id?: string | undefined
+  readonly render: TRender
+  readonly ref: (node: HTMLHeadingElement | null) => () => void
+} {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id,
+    ref,
+  })
+
+  const effectiveRender =
+    typeof render === "function" && syncedId !== fallbackId
+      ? (((renderProps: HTMLProps, state: never) =>
+          render({ ...renderProps, id: fallbackId }, state)) as TRender)
+      : (render as TRender)
+
+  const resolvedId = render === undefined ? id : syncedId
+
+  return {
+    ...(resolvedId !== undefined ? { id: resolvedId } : {}),
+    render: effectiveRender,
+    ref: mergedRef,
+  }
+}
+
 export function ResponsiveAdaptedOverlayTitle({
   surface,
   edge,
+  id,
+  render,
+  ref,
   ...props
 }: DrawerPrimitive.Title.Props & {
   readonly surface: "drawer" | "sheet"
@@ -1666,10 +1731,21 @@ export function ResponsiveAdaptedOverlayTitle({
 }) {
   const { defaultEdge } = useResponsiveConfig()
   const resolvedEdge = resolveSurfaceEdge(surface, edge, defaultEdge)
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
   return surface === "drawer" ? (
-    <DrawerTitle data-surface="drawer" data-edge={resolvedEdge} {...props} />
+    <DrawerTitle
+      data-surface="drawer"
+      data-edge={resolvedEdge}
+      {...props}
+      {...syncedTitleProps}
+    />
   ) : (
-    <SheetTitle data-surface="sheet" data-edge={resolvedEdge} {...props} />
+    <SheetTitle
+      data-surface="sheet"
+      data-edge={resolvedEdge}
+      {...props}
+      {...syncedTitleProps}
+    />
   )
 }
 

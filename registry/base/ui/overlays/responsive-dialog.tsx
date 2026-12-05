@@ -46,6 +46,7 @@ import {
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
+  useSyncedOverlayTitleProps,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
@@ -496,16 +497,27 @@ function ResponsiveDialogFooter({
   )
 }
 
-function ResponsiveDialogTitle(props: ResponsiveDialogTitleProps) {
+function ResponsiveDialogTitle({
+  id,
+  render,
+  ref,
+  ...props
+}: ResponsiveDialogTitleProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "dialog") {
-    return <DialogTitle data-surface="dialog" {...props} />
+    return (
+      <DialogTitle data-surface="dialog" {...props} {...syncedTitleProps} />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
+      id={id}
+      render={render}
+      ref={ref}
       {...props}
     />
   )
