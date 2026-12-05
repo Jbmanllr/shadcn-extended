@@ -76,6 +76,7 @@ function createFakeWindow() {
     keyCode?: number
     defaultPrevented?: boolean
     target?: FakeTarget | null
+    composedPath?: () => unknown[]
   }) {
     let defaultPrevented = init.defaultPrevented ?? false
     const preventDefault = vi.fn(() => {
@@ -94,6 +95,9 @@ function createFakeWindow() {
       isComposing: init.isComposing ?? false,
       keyCode: init.keyCode ?? 0,
       target: init.target ?? createFakeElement({ tagName: "BODY" }),
+      ...(init.composedPath !== undefined
+        ? { composedPath: init.composedPath }
+        : {}),
       get defaultPrevented() {
         return defaultPrevented
       },
@@ -796,5 +800,98 @@ describe("keyboard-shortcut-store", () => {
     fake.dispatchKeyDown({ key: "Escape", target: plainButton })
     expect(escHandler).toHaveBeenCalledTimes(1)
     unsub()
+  })
+
+  it("walks event.composedPath() for open ShadowRoot editable targets, preserves contenteditable=false islands, and falls back to event.target when composedPath is unavailable or empty", () => {
+    const fake = createFakeWindow()
+    vi.stubGlobal("window", fake.win)
+    vi.stubGlobal("navigator", { platform: "MacIntel" })
+
+    const shadowHost = createFakeElement({ tagName: "MY-WIDGET" })
+    const shadowRoot = {} // non-element node in composedPath
+    const shadowInput = createFakeElement({ tagName: "INPUT" })
+    const shadowEditable = createFakeElement({
+      tagName: "DIV",
+      isContentEditable: true,
+      contentEditableAttr: "true",
+    })
+    const shadowEditableChild = createFakeElement({
+      tagName: "SPAN",
+      isContentEditable: true,
+    })
+    const shadowIsland = createFakeElement({
+      tagName: "SPAN",
+      isContentEditable: false,
+      contentEditableAttr: "false",
+    })
+    const shadowIslandButton = createFakeElement({
+      tagName: "BUTTON",
+      isContentEditable: false,
+    })
+
+    const slashHandler = vi.fn()
+    const modKHandler = vi.fn()
+    const unsubSlash = subscribeCommandShortcut("/", slashHandler)
+    const unsubModK = subscribeCommandShortcut("mod+k", modKHandler)
+
+    try {
+      // Open ShadowRoot <input> retargets event.target to shadowHost, but composedPath() exposes shadowInput
+      fake.dispatchKeyDown({
+        key: "/",
+        code: "Slash",
+        target: shadowHost,
+        composedPath: () => [shadowInput, shadowRoot, shadowHost],
+      })
+      expect(slashHandler).not.toHaveBeenCalled()
+
+      // Open ShadowRoot contenteditable suppresses both "/" and "mod+k"
+      fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        target: shadowHost,
+        composedPath: () => [
+          shadowEditableChild,
+          shadowEditable,
+          shadowRoot,
+          shadowHost,
+        ],
+      })
+      expect(modKHandler).not.toHaveBeenCalled()
+
+      // Explicit contenteditable="false" island inside contenteditable="true" allows shortcuts
+      fake.dispatchKeyDown({
+        key: "k",
+        metaKey: true,
+        target: shadowHost,
+        composedPath: () => [
+          shadowIslandButton,
+          shadowIsland,
+          shadowEditable,
+          shadowRoot,
+          shadowHost,
+        ],
+      })
+      expect(modKHandler).toHaveBeenCalledTimes(1)
+
+      // Empty composedPath() falls back cleanly to event.target
+      fake.dispatchKeyDown({
+        key: "/",
+        code: "Slash",
+        target: shadowInput,
+        composedPath: () => [],
+      })
+      expect(slashHandler).not.toHaveBeenCalled()
+
+      fake.dispatchKeyDown({
+        key: "/",
+        code: "Slash",
+        target: shadowHost,
+        composedPath: () => [],
+      })
+      expect(slashHandler).toHaveBeenCalledTimes(1)
+    } finally {
+      unsubSlash()
+      unsubModK()
+    }
   })
 })

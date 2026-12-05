@@ -266,6 +266,9 @@ export function useCommandNavigation({
     Readonly<Record<string, string>>
   >(() => EMPTY_PAGE_LABELS)
 
+  const inputCapability = useInputCapability()
+  const isCoarseRef = useRef<boolean>(inputCapability === "coarse")
+
   const localInputRef = useRef<HTMLInputElement | null>(null)
   const localListRef = useRef<HTMLDivElement | null>(null)
   const inputRef = externalInputRef ?? localInputRef
@@ -273,11 +276,16 @@ export function useCommandNavigation({
 
   const searchRef = useRef<string>(search)
   const pagesRef = useRef<readonly string[]>(pages)
+  const onValueChangeRef = useRef(onValueChange)
+  const onPagesChangeRef = useRef(onPagesChange)
 
   useIsomorphicLayoutEffect(() => {
     searchRef.current = search
     pagesRef.current = pages
-  }, [pages, search])
+    onValueChangeRef.current = onValueChange
+    onPagesChangeRef.current = onPagesChange
+    isCoarseRef.current = inputCapability === "coarse"
+  }, [inputCapability, onPagesChange, onValueChange, pages, search])
 
   const resetScroll = useCallback(() => {
     if (listRef.current !== null) {
@@ -285,13 +293,26 @@ export function useCommandNavigation({
     }
   }, [listRef])
 
+  const refocusInputIfTouchSafe = useCallback(() => {
+    const input = inputRef.current
+    if (input === null) {
+      return
+    }
+    const doc = input.ownerDocument
+    const isInputFocused =
+      doc !== undefined && doc !== null && doc.activeElement === input
+    if (!isCoarseRef.current || isInputFocused) {
+      input.focus({ preventScroll: true })
+    }
+  }, [inputRef])
+
   const setSearch = useCallback(
     (next: string) => {
       if (next === searchRef.current) {
         return
       }
       const eventDetails = createProgrammaticSearchChangeEventDetails()
-      onValueChange?.(next, eventDetails)
+      onValueChangeRef.current?.(next, eventDetails)
       if (eventDetails.isCanceled) {
         return
       }
@@ -300,7 +321,7 @@ export function useCommandNavigation({
         setInternalSearch(next)
       }
     },
-    [isSearchControlled, onValueChange],
+    [isSearchControlled],
   )
 
   const handleSearchChange = useCallback(
@@ -313,7 +334,7 @@ export function useCommandNavigation({
         eventDetails.cancel()
         return
       }
-      onValueChange?.(nextValue, eventDetails)
+      onValueChangeRef.current?.(nextValue, eventDetails)
       if (eventDetails.isCanceled) {
         return
       }
@@ -322,19 +343,19 @@ export function useCommandNavigation({
         setInternalSearch(nextValue)
       }
     },
-    [isSearchControlled, onValueChange],
+    [isSearchControlled],
   )
 
   const updatePages = useCallback(
     (updater: (prev: readonly string[]) => readonly string[]) => {
       const next = updater(pagesRef.current)
-      pagesRef.current = next
       if (!isPagesControlled) {
+        pagesRef.current = next
         setInternalPages(next)
       }
-      onPagesChange?.(next)
+      onPagesChangeRef.current?.(next)
     },
-    [isPagesControlled, onPagesChange],
+    [isPagesControlled],
   )
 
   const pushPage = useCallback(
@@ -345,8 +366,11 @@ export function useCommandNavigation({
           prev[page] === label ? prev : { ...prev, [page]: label },
         )
       }
+      setSearch("")
+      resetScroll()
+      refocusInputIfTouchSafe()
     },
-    [updatePages],
+    [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages],
   )
 
   const popPage = useCallback(() => {
@@ -358,8 +382,8 @@ export function useCommandNavigation({
     )
     setSearch("")
     resetScroll()
-    inputRef.current?.focus({ preventScroll: true })
-  }, [inputRef, resetScroll, setSearch, updatePages])
+    refocusInputIfTouchSafe()
+  }, [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages])
 
   const goToPage = useCallback(
     (index: number) => {
@@ -370,9 +394,9 @@ export function useCommandNavigation({
       }
       setSearch("")
       resetScroll()
-      inputRef.current?.focus({ preventScroll: true })
+      refocusInputIfTouchSafe()
     },
-    [inputRef, resetScroll, setSearch, updatePages],
+    [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages],
   )
 
   const resetPages = useCallback(() => {

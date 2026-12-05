@@ -10,7 +10,6 @@ import {
   useId,
   useMemo,
   useRef,
-  useState,
   useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
@@ -65,7 +64,6 @@ import {
   type ResponsiveDialogTriggerProps,
 } from "@/components/ui/responsive-dialog"
 import {
-  createOverlayChangeEventDetails,
   extractPlainText,
   useIsomorphicLayoutEffect,
   useMergedRefs,
@@ -180,6 +178,42 @@ export interface ResponsiveCommandDialogProps<
   readonly onPagesChange?: ((pages: readonly string[]) => void) | undefined
 }
 
+interface ResponsiveCommandDialogBridgeProps {
+  readonly shortcut: ResponsiveCommandDialogProps["shortcut"]
+  readonly defaultValue: string
+  readonly resetPages: () => void
+  readonly setSearch: (next: string) => void
+}
+
+function ResponsiveCommandDialogBridge({
+  shortcut,
+  defaultValue,
+  resetPages,
+  setSearch,
+}: ResponsiveCommandDialogBridgeProps) {
+  const overlay = useResponsiveOverlay<ResponsiveDialogSurface>()
+  const wasOpenRef = useRef<boolean>(overlay.state.open)
+
+  const handleCloseReset = useEffectEvent(() => {
+    resetPages()
+    setSearch(defaultValue)
+  })
+
+  useEffect(() => {
+    const wasOpen = wasOpenRef.current
+    wasOpenRef.current = overlay.state.open
+    if (wasOpen && !overlay.state.open) {
+      handleCloseReset()
+    }
+  }, [overlay.state.open])
+
+  useCommandShortcut(shortcut, () => {
+    overlay.actions.setOpen(!overlay.state.open)
+  })
+
+  return null
+}
+
 export function ResponsiveCommandDialog<
   Payload = unknown,
   TBreakpoint extends string = Breakpoint,
@@ -217,12 +251,6 @@ export function ResponsiveCommandDialog<
   onItemHighlighted,
   children,
 }: ResponsiveCommandDialogProps<Payload, TBreakpoint>) {
-  const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
-    () => defaultOpen ?? false,
-  )
-  const isOpen = isOpenControlled ? openProp : uncontrolledOpen
-
   const nav = useCommandNavigation({
     value: valueProp,
     defaultValue,
@@ -231,29 +259,6 @@ export function ResponsiveCommandDialog<
     defaultPages,
     onPagesChange,
   })
-
-  const prevOpenRef = useRef<boolean>(isOpen)
-  const handledCloseResetRef = useRef<boolean>(false)
-
-  const handleExternalClose = useEffectEvent(() => {
-    const alreadyResetInHandler = handledCloseResetRef.current
-    handledCloseResetRef.current = false
-    if (!alreadyResetInHandler) {
-      nav.resetPages()
-      nav.setSearch(defaultValue)
-    }
-  })
-
-  useEffect(() => {
-    const wasOpen = prevOpenRef.current
-    prevOpenRef.current = isOpen
-
-    if (wasOpen && !isOpen) {
-      handleExternalClose()
-    } else if (isOpen) {
-      handledCloseResetRef.current = false
-    }
-  }, [isOpen])
 
   const {
     pagesRef: navPagesRef,
@@ -278,63 +283,9 @@ export function ResponsiveCommandDialog<
       }
 
       onOpenChangeProp?.(nextOpen, eventDetails)
-      if (eventDetails.isCanceled) {
-        return
-      }
-
-      if (!isOpenControlled && handle === undefined) {
-        setUncontrolledOpen(nextOpen)
-      }
-
-      if (!nextOpen) {
-        handledCloseResetRef.current = true
-        navResetPages()
-        navSetSearch(defaultValue)
-      }
     },
-    [
-      defaultValue,
-      handle,
-      isOpenControlled,
-      navPagesRef,
-      navPopPage,
-      navResetPages,
-      navSetSearch,
-      onOpenChangeProp,
-    ],
+    [navPagesRef, navPopPage, onOpenChangeProp],
   )
-
-  useCommandShortcut(shortcut, (event) => {
-    if (handle !== undefined && !isOpenControlled) {
-      if (handle.isOpen) {
-        handle.close()
-      } else {
-        handle.open(null)
-      }
-      return
-    }
-
-    const nextOpen = !isOpen
-    const details: ResponsiveDialogChangeEventDetails =
-      createOverlayChangeEventDetails({
-        reason: "none",
-        event,
-      })
-    onOpenChangeProp?.(nextOpen, details)
-    if (details.isCanceled) {
-      return
-    }
-
-    if (!isOpenControlled) {
-      setUncontrolledOpen(nextOpen)
-    }
-
-    if (!nextOpen) {
-      handledCloseResetRef.current = true
-      nav.resetPages()
-      nav.setSearch(defaultValue)
-    }
-  })
 
   const dialogNav = useMemo<CommandNavigationSlice>(
     () => ({
@@ -404,11 +355,38 @@ export function ResponsiveCommandDialog<
     [dialogMeta, dialogNav],
   )
 
+  const bridgeElement = (
+    <ResponsiveCommandDialogBridge
+      shortcut={shortcut}
+      defaultValue={defaultValue}
+      resetPages={navResetPages}
+      setSearch={navSetSearch}
+    />
+  )
+
+  const dialogChildren: ResponsiveDialogProps<
+    Payload,
+    TBreakpoint
+  >["children"] =
+    typeof children === "function" ? (
+      (renderProps) => (
+        <>
+          {bridgeElement}
+          {children(renderProps)}
+        </>
+      )
+    ) : (
+      <>
+        {bridgeElement}
+        {children}
+      </>
+    )
+
   return (
     <ResponsiveCommandDialogContext value={dialogContextValue}>
       <ResponsiveDialog
         responsive={responsive}
-        open={handle !== undefined && !isOpenControlled ? undefined : isOpen}
+        open={openProp}
         defaultOpen={defaultOpen}
         modal={modal}
         disablePointerDismissal={disablePointerDismissal}
@@ -421,7 +399,7 @@ export function ResponsiveCommandDialog<
         drawerProps={drawerProps}
         sheetProps={sheetProps}
       >
-        {children}
+        {dialogChildren}
       </ResponsiveDialog>
     </ResponsiveCommandDialogContext>
   )
@@ -595,6 +573,9 @@ export function ResponsiveCommandInput({
           onKeyDown={(event) => {
             onKeyDown?.(event)
             if (event.defaultPrevented) {
+              return
+            }
+            if (event.nativeEvent.isComposing || event.keyCode === 229) {
               return
             }
             if (
@@ -1057,7 +1038,6 @@ export function ResponsiveCommandPageTrigger({
   ...props
 }: ResponsiveCommandPageTriggerProps) {
   const actions = useCommandActions()
-  const meta = useCommandMeta()
 
   return (
     <ResponsiveCommandItem
@@ -1066,9 +1046,6 @@ export function ResponsiveCommandPageTrigger({
       onSelect={(selectedValue) => {
         onSelect?.(selectedValue)
         actions.pushPage(page, pageLabel)
-        actions.setSearch("")
-        actions.resetScroll()
-        meta.inputRef.current?.focus({ preventScroll: true })
       }}
       {...props}
     >

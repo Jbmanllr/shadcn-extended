@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -21,6 +21,7 @@ import {
   ResponsiveCommandShortcut,
   useResponsiveCommand,
 } from "@/components/ui/responsive-command"
+import { useCommandActions } from "@/components/ui/responsive-command-core"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { useCommandShortcut } from "@/lib/keyboard-shortcut-store"
 import { runAxe } from "../../setup/axe"
@@ -651,6 +652,258 @@ describe("ResponsiveCommand", () => {
     await userEvent.click(page.getByTestId("programmatic-set-search"))
     expect(vetoSpy.mock.calls.length).toBe(callsBefore + 1)
     await expect.element(input).toHaveValue("cal")
+
+    await view.unmount()
+  })
+
+  it("isolates open ShadowRoot input and contenteditable from global shortcuts while preserving contenteditable=false islands", async () => {
+    const slashSpy = vi.fn()
+    const modKSpy = vi.fn()
+
+    function ShadowDomShortcutHarness() {
+      const hostRef = useRef<HTMLDivElement | null>(null)
+      useCommandShortcut("/", slashSpy)
+      useCommandShortcut("mod+k", modKSpy)
+
+      useEffect(() => {
+        const host = hostRef.current
+        if (host === null || host.shadowRoot !== null) {
+          return
+        }
+        const shadow = host.attachShadow({ mode: "open" })
+        shadow.innerHTML = `
+          <input data-shadow-input type="text" aria-label="Shadow input" />
+          <div data-shadow-ce contenteditable="true" tabindex="0">
+            Editable
+            <span data-shadow-island contenteditable="false">
+              <button data-shadow-island-btn type="button">Island</button>
+            </span>
+          </div>
+        `
+      }, [])
+
+      return (
+        <main className="p-4">
+          <div ref={hostRef} data-testid="shadow-host" />
+        </main>
+      )
+    }
+
+    const view = await render(<ShadowDomShortcutHarness />)
+    await nextFrames(3)
+
+    const host = page.getByTestId("shadow-host").element() as HTMLDivElement
+    const shadow = host.shadowRoot!
+    expect(shadow).not.toBeNull()
+
+    const shadowInput = shadow.querySelector<HTMLInputElement>(
+      "[data-shadow-input]",
+    )!
+    const shadowCe = shadow.querySelector<HTMLDivElement>("[data-shadow-ce]")!
+    const shadowIslandBtn = shadow.querySelector<HTMLButtonElement>(
+      "[data-shadow-island-btn]",
+    )!
+    const isMac = /mac|iphone|ipad|ipod/i.test(navigator.platform)
+
+    // 1. Typing "/" inside open ShadowRoot <input> MUST NOT trigger global "/" shortcut
+    shadowInput.focus()
+    shadowInput.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "/",
+        code: "Slash",
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    )
+    expect(slashSpy).not.toHaveBeenCalled()
+
+    // 2. Pressing mod+k inside open ShadowRoot contenteditable MUST NOT trigger global mod+k
+    shadowCe.focus()
+    shadowCe.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        code: "KeyK",
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ...(isMac ? { metaKey: true } : { ctrlKey: true }),
+      }),
+    )
+    expect(modKSpy).not.toHaveBeenCalled()
+
+    // 3. Pressing mod+k or "/" inside contenteditable="false" island MUST trigger global shortcut
+    shadowIslandBtn.focus()
+    shadowIslandBtn.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "k",
+        code: "KeyK",
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+        ...(isMac ? { metaKey: true } : { ctrlKey: true }),
+      }),
+    )
+    expect(modKSpy).toHaveBeenCalledTimes(1)
+
+    shadowIslandBtn.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "/",
+        code: "Slash",
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      }),
+    )
+    expect(slashSpy).toHaveBeenCalledTimes(1)
+
+    await view.unmount()
+  })
+
+  it("guards Backspace and embedded Escape against IME composition, keeps actions context stable, and avoids coarse touch focus ambush", async () => {
+    const seenActions = new Set<unknown>()
+
+    function ActionsStabilityProbe() {
+      const actions = useCommandActions()
+      useEffect(() => {
+        seenActions.add(actions)
+      }, [actions])
+      return null
+    }
+
+    function HardeningHarness() {
+      const [tick, setTick] = useState(0)
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="rerender-inline-handlers"
+            onClick={() => setTick((n) => n + 1)}
+          >
+            Rerender {tick}
+          </button>
+          <ResponsiveCommand
+            defaultPages={["theme"]}
+            onValueChange={() => {}}
+            onPagesChange={() => {}}
+          >
+            <ActionsStabilityProbe />
+            <ResponsiveCommandInput
+              data-testid="hardening-input"
+              placeholder="Search..."
+            />
+            <ResponsiveCommandBreadcrumb />
+            <ResponsiveCommandList>
+              <ResponsiveCommandPage>
+                <ResponsiveCommandPageTrigger
+                  data-testid="hardening-page-trigger"
+                  page="theme"
+                  pageLabel="Theme"
+                >
+                  Theme
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="theme">
+                <ResponsiveCommandPageTrigger
+                  data-testid="hardening-nested-trigger"
+                  page="accent"
+                  pageLabel="Accent"
+                >
+                  Accent
+                </ResponsiveCommandPageTrigger>
+              </ResponsiveCommandPage>
+              <ResponsiveCommandPage page="accent">
+                <ResponsiveCommandItem
+                  data-testid="hardening-leaf"
+                  value="blue"
+                >
+                  Blue
+                </ResponsiveCommandItem>
+              </ResponsiveCommandPage>
+            </ResponsiveCommandList>
+          </ResponsiveCommand>
+        </main>
+      )
+    }
+
+    const view = await render(<HardeningHarness />)
+    await nextFrames(3)
+
+    // 1. Fresh inline onValueChange/onPagesChange handlers preserve ResponsiveCommandActionsContext identity
+    expect(seenActions.size).toBe(1)
+    await userEvent.click(page.getByTestId("rerender-inline-handlers"))
+    await userEvent.click(page.getByTestId("rerender-inline-handlers"))
+    await nextFrames(2)
+    expect(seenActions.size).toBe(1)
+
+    // 2. IME composition guards Backspace and embedded Escape from popping sub-pages
+    const input = page
+      .getByTestId("hardening-input")
+      .element() as HTMLInputElement
+    input.focus()
+
+    const composingBackspace = new KeyboardEvent("keydown", {
+      key: "Backspace",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingBackspace, "isComposing", { value: true })
+    input.dispatchEvent(composingBackspace)
+
+    const keyCode229Backspace = new KeyboardEvent("keydown", {
+      key: "Backspace",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    input.dispatchEvent(keyCode229Backspace)
+
+    const composingEscape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingEscape, "isComposing", { value: true })
+    input.dispatchEvent(composingEscape)
+
+    const keyCode229Escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    input.dispatchEvent(keyCode229Escape)
+    await nextFrames(2)
+    await expect
+      .element(page.getByTestId("hardening-nested-trigger"))
+      .toBeVisible()
+
+    // 3. Coarse-touch sub-page trigger & breadcrumb taps do NOT ambush-focus inactive search input
+    await emulateCoarseTouch(390, 844)
+    await nextFrames(3)
+
+    input.blur()
+    expect(document.activeElement).not.toBe(input)
+
+    await userEvent.click(page.getByTestId("hardening-nested-trigger"))
+    await expect.element(page.getByTestId("hardening-leaf")).toBeVisible()
+    expect(document.activeElement).not.toBe(input)
+
+    const backBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="responsive-command-breadcrumb-back"]',
+    )!
+    await userEvent.click(backBtn)
+    await expect
+      .element(page.getByTestId("hardening-nested-trigger"))
+      .toBeVisible()
+    expect(document.activeElement).not.toBe(input)
+
+    // When search input IS already active on coarse touch, pushing a page keeps focus in input
+    input.focus()
+    expect(document.activeElement).toBe(input)
+    await userEvent.click(page.getByTestId("hardening-nested-trigger"))
+    await expect.element(page.getByTestId("hardening-leaf")).toBeVisible()
+    expect(document.activeElement).toBe(input)
 
     await view.unmount()
   })

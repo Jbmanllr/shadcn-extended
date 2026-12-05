@@ -363,6 +363,49 @@ export function isEditableEventTarget(
   return false
 }
 
+function isEditableKeyboardEvent(
+  event: Pick<KeyboardEvent, "target"> & {
+    readonly composedPath?: (() => EventTarget[]) | undefined
+  },
+  policy: IgnoreEditablePolicy = "all",
+): boolean {
+  if (policy === "none") {
+    return false
+  }
+  const path =
+    typeof event.composedPath === "function" ? event.composedPath() : undefined
+  if (Array.isArray(path) && path.length > 0) {
+    let contentEditableBlocked = false
+    for (const node of path) {
+      if (!isElementLike(node) || typeof node.tagName !== "string") {
+        continue
+      }
+      if (!contentEditableBlocked) {
+        if (node.isContentEditable === true) {
+          return true
+        }
+        const attr = getContentEditableAttribute(node)
+        if (attr === "false") {
+          contentEditableBlocked = true
+        } else if (
+          attr === "" ||
+          attr === "true" ||
+          attr === "plaintext-only"
+        ) {
+          return true
+        } else if (node.isContentEditable === false) {
+          contentEditableBlocked = true
+        }
+      }
+      if (policy === "all" && isNativeOrAriaEditableElement(node)) {
+        return true
+      }
+    }
+    return false
+  }
+  return isEditableEventTarget(event.target, policy)
+}
+
 function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
   // WebKit/Safari reports IME composition via keyCode 229 even when isComposing is false.
   if (event.isComposing || event.keyCode === 229 || event.defaultPrevented) {
@@ -389,7 +432,7 @@ function dispatchKeyDown(store: ClientShortcutStore, event: KeyboardEvent) {
       if (event.repeat && !entry.allowRepeat) {
         continue
       }
-      if (isEditableEventTarget(event.target, entry.ignoreEditable)) {
+      if (isEditableKeyboardEvent(event, entry.ignoreEditable)) {
         continue
       }
       if (entry.preventDefault) {
