@@ -1,0 +1,24 @@
+{
+  "name": "responsive-time-picker-demo",
+  "type": "registry:component",
+  "title": "Responsive Time Picker Demo",
+  "description": "Runnable ResponsiveTimePicker demo showcasing 3-Surface staged Columns with Footer, Presets, and Now alongside footerless immediate List (minuteStep={15}).",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/responsive-time-picker",
+    "Jbmanllr/shadcn-extended/time-grid"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/pickers/time/responsive-time-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/responsive-time-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "responsive", "overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveTimePicker` with 3-Surface staged `Columns` (`Footer`, `Presets`, `Now`) and immediate `List` (`minuteStep={15}`).",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

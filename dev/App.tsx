@@ -53,6 +53,7 @@ import { ResponsiveCommandDemo } from "../registry/base/examples/pickers/respons
 import { ResponsiveContextMenuDemo } from "../registry/base/examples/menus/responsive-context-menu-demo"
 import { ResponsiveDatePickerDemo } from "../registry/base/examples/pickers/responsive-date-picker-demo"
 import { ResponsiveDateRangePickerDemo } from "../registry/base/examples/pickers/responsive-date-range-picker-demo"
+import { ResponsiveDateTimePickerDemo } from "../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
 import { ResponsiveDialogDemo } from "../registry/base/examples/overlays/responsive-dialog-demo"
 import { ResponsiveDropdownMenuDemo } from "../registry/base/examples/menus/responsive-dropdown-menu-demo"
 import { ResponsiveFacetedFilterDemo } from "../registry/base/examples/pickers/responsive-faceted-filter-demo"
@@ -65,6 +66,11 @@ import { ResponsivePopoverDemo } from "../registry/base/examples/overlays/respon
 import { ResponsiveSelectDemo } from "../registry/base/examples/pickers/responsive-select-demo"
 import { ResponsiveSheetDemo } from "../registry/base/examples/overlays/responsive-sheet-demo"
 import { ScrollProgressDemo } from "../registry/base/examples/navigation/scroll-progress-demo"
+import { DateTimePickerDemo } from "../registry/base/examples/pickers/datetime/date-time-picker-demo"
+import { ResponsiveTimePickerDemo } from "../registry/base/examples/pickers/time/responsive-time-picker-demo"
+import { ResponsiveTimeRangePickerDemo } from "../registry/base/examples/pickers/time/responsive-time-range-picker-demo"
+import { TimePickerDemo } from "../registry/base/examples/pickers/time/time-picker-demo"
+import { TimeRangePickerDemo } from "../registry/base/examples/pickers/time/time-range-picker-demo"
 import { FacetedFilterShowcase } from "./faceted-filter-showcase"
 
 const NavbarPlayground = lazy(() =>
@@ -73,17 +79,29 @@ const NavbarPlayground = lazy(() =>
   })),
 )
 
-type ShowcaseRoute = "showcase" | "playground-navbar"
+const TimePickersPlayground = lazy(() =>
+  import("./time-pickers-playground").then((module) => ({
+    default: module.TimePickersPlayground,
+  })),
+)
+
+type ShowcaseRoute =
+  "showcase" | "playground-navbar" | "playground-time-pickers"
 
 const NAVBAR_PLAYGROUND_HASH = "#playground/navbar"
+const TIME_PICKERS_PLAYGROUND_HASH = "#playground/time-pickers"
 
 function getShowcaseRouteSnapshot(): ShowcaseRoute {
   if (typeof window === "undefined") {
     return "showcase"
   }
-  return window.location.hash === NAVBAR_PLAYGROUND_HASH
-    ? "playground-navbar"
-    : "showcase"
+  if (window.location.hash === NAVBAR_PLAYGROUND_HASH) {
+    return "playground-navbar"
+  }
+  if (window.location.hash === TIME_PICKERS_PLAYGROUND_HASH) {
+    return "playground-time-pickers"
+  }
+  return "showcase"
 }
 
 function getShowcaseRouteServerSnapshot(): ShowcaseRoute {
@@ -264,6 +282,72 @@ const SHOWCASE_TIERS: readonly DemoTierSection[] = [
           "Date-range picker adapting 2-to-1 months with presets, half-range protection, and mobile Staged Draft commits.",
         surfaces: "Popover · Drawer · Sheet",
         Demo: ResponsiveDateRangePickerDemo,
+      },
+      {
+        id: "demo-time-picker",
+        title: "TimePicker",
+        description:
+          "Standalone Wall Time picker with scrollable Columns Popover, 2D Slots inline TimePickerPanel, List view, tolerant external Input with native HTML form submission/reset, Presets, and Now.",
+        surfaces: "Popover · Inline · Input",
+        fullWidth: true,
+        Demo: TimePickerDemo,
+      },
+      {
+        id: "demo-responsive-time-picker",
+        title: "ResponsiveTimePicker",
+        description:
+          "3-Surface Wall Time picker adapting across Popover, Drawer, and Sheet with touch-safe focus, swipe-protected staged Columns, Presets, Now, and immediate 15-minute List.",
+        surfaces: "Popover · Drawer · Sheet",
+        fullWidth: true,
+        action: (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setShowcaseHash(TIME_PICKERS_PLAYGROUND_HASH)
+            }}
+          >
+            Open Playground
+          </Button>
+        ),
+        Demo: ResponsiveTimePickerDemo,
+      },
+      {
+        id: "demo-time-range-picker",
+        title: "TimeRangePicker",
+        description:
+          "Standalone Wall Time range picker with dual external Inputs, Sticky Duration, DurationPreset, tabbed List Popover, dual HTML form submission/reset, and inline 2-click Slots.",
+        surfaces: "Popover · Inline · Tabs · Input",
+        fullWidth: true,
+        Demo: TimeRangePickerDemo,
+      },
+      {
+        id: "demo-responsive-time-range-picker",
+        title: "ResponsiveTimeRangePicker",
+        description:
+          "3-Surface Wall Time range picker adapting across Popover, Drawer, and Sheet with STAGED_ADAPTED_COMMIT_DEFAULTS, 44 px PickerTabs, 48 px List duration hints, Presets rail, multi-trigger coordination, and allowOvernight +1d.",
+        surfaces: "Popover · Drawer · Sheet · Tabs",
+        fullWidth: true,
+        Demo: ResponsiveTimeRangePickerDemo,
+      },
+      {
+        id: "demo-date-time-picker",
+        title: "DateTimePicker",
+        description:
+          "Standalone date-and-time picker pairing Calendar with all four Time* views across side-by-side Popover and inline DateTimePickerPanel, pure resolveOnSelect presets, DST Disambiguation, and native iso-utc form submission.",
+        surfaces: "Popover · Inline · Form",
+        fullWidth: true,
+        Demo: DateTimePickerDemo,
+      },
+      {
+        id: "demo-responsive-date-time-picker",
+        title: "ResponsiveDateTimePicker",
+        description:
+          "3-Surface Date & Time picker with pure-CSS 0 px ResponsiveDateTimePickerTabs, America/New_York DST disambiguation, min/max bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
+        surfaces: "Popover · Drawer · Sheet",
+        fullWidth: true,
+        Demo: ResponsiveDateTimePickerDemo,
       },
       {
         id: "demo-responsive-select",
@@ -535,6 +619,20 @@ export function App() {
       <ResponsiveProvider {...activePreset.providerProps}>
         <Suspense fallback={null}>
           <NavbarPlayground
+            onBackToShowcase={() => {
+              setShowcaseHash("#showcase")
+            }}
+          />
+        </Suspense>
+      </ResponsiveProvider>
+    )
+  }
+
+  if (route === "playground-time-pickers") {
+    return (
+      <ResponsiveProvider {...activePreset.providerProps}>
+        <Suspense fallback={null}>
+          <TimePickersPlayground
             onBackToShowcase={() => {
               setShowcaseHash("#showcase")
             }}

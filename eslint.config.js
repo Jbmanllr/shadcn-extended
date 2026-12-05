@@ -96,9 +96,9 @@ export default defineConfig(
   },
   {
     // Host `Calendar` (`react-day-picker` v10) exposes a `classNames` slot-map prop that
-    // `date-picker-base` must merge with `getDefaultClassNames()` and `buttonVariants()`
+    // `calendar-adapter` must merge with `getDefaultClassNames()` and `buttonVariants()`
     // at runtime without forking host `Calendar`.
-    files: ["registry/base/ui/pickers/date/date-picker-base.tsx"],
+    files: ["registry/base/ui/pickers/shared/calendar-adapter.tsx"],
     rules: {
       "shadcn/require-static-classes": [
         "error",
@@ -194,6 +194,42 @@ export default defineConfig(
             "bottom-[*env(safe-area-inset-*)*]",
             "left-[*env(safe-area-inset-*)*]",
             "right-[*env(safe-area-inset-*)*]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // `TimePickerBase` Columns scroller exposes CSS opt-in `--time-picker-scroll-snap`
+    // and zero-re-render overflow `mask-image` fades.
+    files: ["registry/base/ui/pickers/time/time-picker-base-views.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "[scroll-snap-type:var(--time-picker-scroll-snap,none)]",
+            "[mask-image:*]",
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // `TimePickerBase` List view exposes the cascade-safe private `--_tp-row-h`
+    // surface token and zero-re-render overflow `mask-image` fades.
+    files: ["registry/base/ui/pickers/time/time-picker-base-items.tsx"],
+    rules: {
+      "shadcn/no-arbitrary-values": [
+        "error",
+        {
+          allow: [
+            "layout",
+            "[--_tp-row-h:2.25rem]",
+            "[--_tp-row-h:2.75rem]",
+            "[--_tp-row-h:3rem]",
+            "[mask-image:*]",
           ],
         },
       ],

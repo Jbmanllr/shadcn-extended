@@ -3,6 +3,7 @@
 import { useCallback } from "react"
 import type { DateRange, PropsRange } from "react-day-picker"
 
+import type { DatePickerCalendarBaseProps } from "@/components/ui/calendar-adapter"
 import {
   DatePickerApplyBase,
   DatePickerCalendarAdapter,
@@ -22,7 +23,6 @@ import {
   DatePickerValueBase,
   useDatePickerBase,
   type DatePickerActionBaseProps,
-  type DatePickerCalendarBaseProps,
   type DatePickerCloseBaseProps,
   type DatePickerContentBaseProps,
   type DatePickerDescriptionBaseProps,
@@ -45,6 +45,7 @@ import {
   formatDateRangeValue,
   resolveDateRangePresetMonth,
 } from "@/lib/date-picker-helpers"
+import { isValidDate } from "@/lib/datetime-helpers"
 import type { Breakpoint } from "@/lib/responsive-engine"
 
 export type ResponsiveDateRangePickerProps<
@@ -53,26 +54,32 @@ export type ResponsiveDateRangePickerProps<
 
 function isDateRangeEmpty(value: DateRange | undefined): boolean {
   return (
-    value === undefined || (value.from === undefined && value.to === undefined)
+    value === undefined || (!isValidDate(value.from) && !isValidDate(value.to))
   )
 }
 
 function hasDateRangeValue(value: DateRange | undefined): value is DateRange {
-  return value !== undefined && value.from !== undefined
+  return value !== undefined && isValidDate(value.from)
 }
 
 function isDateRangeComplete(value: DateRange | undefined): boolean {
-  return value?.from !== undefined && value?.to !== undefined
+  return isValidDate(value?.from) && isValidDate(value?.to)
 }
 
 function isHalfRange(value: DateRange | undefined): boolean {
-  return value?.from !== undefined && value?.to === undefined
+  return isValidDate(value?.from) && !isValidDate(value?.to)
 }
 
 function getRangeInitialMonthDate(
   value: DateRange | undefined,
 ): Date | undefined {
-  return value?.from ?? value?.to
+  if (isValidDate(value?.from)) {
+    return value.from
+  }
+  if (isValidDate(value?.to)) {
+    return value.to
+  }
+  return undefined
 }
 
 export function ResponsiveDateRangePicker<
@@ -226,13 +233,26 @@ export function ResponsiveDateRangePickerCalendar({
     [actions, commit.actions, commit.state.mode],
   )
 
+  const selectedRange =
+    commit.state.value !== undefined &&
+    (isValidDate(commit.state.value.from) || isValidDate(commit.state.value.to))
+      ? {
+          from: isValidDate(commit.state.value.from)
+            ? commit.state.value.from
+            : undefined,
+          to: isValidDate(commit.state.value.to)
+            ? commit.state.value.to
+            : undefined,
+        }
+      : undefined
+
   return (
     <DatePickerCalendarAdapter
       {...props}
       selection={{
         mode: "range",
         required: state.required,
-        selected: commit.state.value,
+        selected: selectedRange,
         onSelect: handleSelect,
         excludeDisabled,
         resetOnSelect,

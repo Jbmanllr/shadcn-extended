@@ -2,10 +2,12 @@
   "name": "responsive-date-range-picker",
   "type": "registry:ui",
   "title": "Responsive Date Range Picker",
-  "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover and date-picker-base around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
+  "description": "3-way responsive date-range picker (DateRange | undefined) composing Tier 1 ResponsivePopover, date-picker-base, and props-driven CalendarAdapter around unmodified host Calendar (react-day-picker v10) with adaptive 2-to-1 month layouts, uniform 44 px adapted cells, transient half-range guard, staged Drawer/Sheet commit, composable presets with [M-1, M] alignment, and cached Intl.DateTimeFormat.formatRange formatting.",
   "dependencies": ["react-day-picker@^10.0.0"],
   "registryDependencies": [
+    "Jbmanllr/shadcn-extended/calendar-adapter",
     "Jbmanllr/shadcn-extended/date-picker-base",
+    "Jbmanllr/shadcn-extended/datetime-helpers",
     "Jbmanllr/shadcn-extended/selection-commit",
     "Jbmanllr/shadcn-extended/responsive-engine"
   ],
@@ -17,7 +19,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "picker", "date", "date-range"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover` and `date-picker-base` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Composes `ResponsivePopover`, `date-picker-base`, and props-driven `CalendarAdapter` around unmodified host `Calendar` (`react-day-picker` v10). Defaults `numberOfMonths` to `{ popover: 2, drawer: 1, sheet: 1 }`, `resetOnSelect` to `true`, and `commitMode` to `{ native: \"immediate\", drawer: \"staged\", sheet: \"staged\" }`, with uniform `44 px` adapted mobile cells, protecting incomplete half-ranges across immediate and staged Selection Commit flows with cached `Intl.DateTimeFormat.formatRange` formatting and zero hardcoded English strings.",
   "meta": {
     "base": "base",
     "tier": 2

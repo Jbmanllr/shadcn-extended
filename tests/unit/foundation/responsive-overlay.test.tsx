@@ -11,6 +11,8 @@ import {
   resolveOverlayTriggerSurface,
   resolveSurfaceModal,
   toBooleanModal,
+  useIsomorphicLayoutEffect,
+  useMergedRefs,
   useOverlayPrimitiveHandleBridge,
   useOverlaySurfaceHandles,
   useResponsiveOverlay,
@@ -18,11 +20,15 @@ import {
   useTitleRegistry,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
+import {
+  mergeRefs,
+  useIsomorphicLayoutEffect as reactUtilsUseIsomorphicLayoutEffect,
+  useMergedRefs as reactUtilsUseMergedRefs,
+} from "@/lib/react-utils"
 import { compileResponsiveTable } from "@/lib/responsive-engine"
 import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import {
   hasAccessibleDialogName,
-  mergeRefs,
   resolveAnchoredTriggerId,
 } from "@/lib/responsive-overlay-helpers"
 
@@ -291,6 +297,11 @@ describe("useResponsiveOverlayController SSR", () => {
 })
 
 describe("mergeRefs React 19 cleanup support", () => {
+  it("preserves ResponsiveOverlay re-exports of useMergedRefs and useIsomorphicLayoutEffect from react-utils", () => {
+    expect(useMergedRefs).toBe(reactUtilsUseMergedRefs)
+    expect(useIsomorphicLayoutEffect).toBe(reactUtilsUseIsomorphicLayoutEffect)
+  })
+
   it("invokes React 19 cleanup functions directly without calling ref(null), and falls back to ref(null) for void refs", () => {
     const cleanupSpy = vi.fn()
     const react19CallbackRef = vi.fn(() => cleanupSpy)

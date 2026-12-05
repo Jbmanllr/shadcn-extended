@@ -1,3 +1,5 @@
+import fs from "node:fs"
+import path from "node:path"
 import { describe, expect, it } from "vitest"
 
 import { getAssembledRegistryMap } from "../../setup/registry-test-helpers"
@@ -8,7 +10,10 @@ import {
   TIER1_CAPABILITY_ISOLATION_RULES,
   validateCapabilityIsolation,
 } from "../../../scripts/lib/capability-isolation.mjs"
-import { ROOT_DIR } from "../../../scripts/lib/registry-scan.mjs"
+import {
+  INTERNAL_UI_ITEMS,
+  ROOT_DIR,
+} from "../../../scripts/lib/registry-scan.mjs"
 
 describe(
   "capability-isolation transitive dependency rules",
@@ -776,6 +781,7 @@ describe(
       for (const tier1Key of [
         "input-capability-context",
         "media-query-store",
+        "react-utils",
         "responsive-engine",
         "use-responsive-surface",
         "use-input-capability",
@@ -791,7 +797,10 @@ describe(
       }
 
       for (const tier2Key of [
+        "datetime-helpers",
         "keyboard-shortcut-store",
+        "picker-roving-navigation",
+        "time-grid",
         "responsive-picker-frame",
         "selection-commit",
         "date-picker-base",
@@ -921,12 +930,89 @@ describe(
           ],
           files: [],
         },
+        {
+          name: "react-utils",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "picker-roving-navigation",
+          type: "registry:lib",
+          dependencies: ["cn", "@base-ui/react"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [],
+        },
+        {
+          name: "time-grid",
+          type: "registry:lib",
+          dependencies: ["react", "react-dom", "date-fns", "react-day-picker"],
+          registryDependencies: [
+            "button",
+            "Jbmanllr/shadcn-extended/react-utils",
+          ],
+          files: [],
+        },
       ]
+
+      const reactUtilsGraph = resolveTransitiveRegistryGraph(
+        "react-utils",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(reactUtilsGraph.found).toBe(true)
+      expect(Array.from(reactUtilsGraph.registryDependencies)).toEqual([])
+      expect(Array.from(reactUtilsGraph.transitiveDependencies)).toEqual([
+        "react",
+      ])
+
+      const pickerRovingGraph = resolveTransitiveRegistryGraph(
+        "picker-roving-navigation",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerRovingGraph.found).toBe(true)
+      expect(Array.from(pickerRovingGraph.registryDependencies)).toEqual([])
+      expect(Array.from(pickerRovingGraph.transitiveDependencies)).toEqual([])
+
+      const timeGridGraph = resolveTransitiveRegistryGraph(
+        "time-grid",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(timeGridGraph.found).toBe(true)
+      expect(Array.from(timeGridGraph.registryDependencies)).toEqual([])
+      expect(
+        Array.from(timeGridGraph.transitiveDependencies).filter(
+          (spec) => !spec.startsWith("@/"),
+        ),
+      ).toEqual([])
 
       const errors = validateCapabilityIsolation(poisoned)
       for (const [itemName, forbidden] of [
         ["input-capability-context", "cn"],
         ["input-capability-context", "media-query-store"],
+        ["react-utils", "cn"],
+        ["react-utils", "@base-ui/react"],
+        ["react-utils", "button"],
+        ["react-utils", "responsive-engine"],
+        ["picker-roving-navigation", "cn"],
+        ["picker-roving-navigation", "@base-ui/react"],
+        ["picker-roving-navigation", "button"],
+        ["picker-roving-navigation", "responsive-engine"],
+        ["time-grid", "react"],
+        ["time-grid", "react-dom"],
+        ["time-grid", "date-fns"],
+        ["time-grid", "react-day-picker"],
+        ["time-grid", "button"],
+        ["time-grid", "react-utils"],
         ["responsive-engine", "media-query-store"],
         ["use-input-capability", "responsive-engine"],
         ["use-input-capability", "cn"],
@@ -954,6 +1040,641 @@ describe(
         expect(
           errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
           `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces strict zero-dependency capability isolation on datetime-helpers", () => {
+      const itemsByName = getAssembledRegistryMap()
+
+      const dtGraph = resolveTransitiveRegistryGraph(
+        "datetime-helpers",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dtGraph.found).toBe(true)
+      expect(Array.from(dtGraph.registryDependencies)).toEqual([])
+      expect(Array.from(dtGraph.transitiveDependencies)).toEqual([])
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const poisonedDatetimeHelpers = [
+        {
+          name: "datetime-helpers",
+          type: "registry:lib",
+          dependencies: ["date-fns", "react-day-picker", "cn"],
+          registryDependencies: [
+            "drawer",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+          ],
+          files: [
+            {
+              path: "registry/base/lib/pickers/datetime-helpers.ts",
+              content: [
+                'import * as React from "react"',
+                'import { flushSync } from "react-dom"',
+                'import { set } from "date-fns/set"',
+                'import { TZDate } from "react-day-picker"',
+                "export { React, flushSync, set, TZDate }",
+              ].join("\n"),
+            },
+          ],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedDatetimeHelpers)
+      for (const forbidden of [
+        "drawer",
+        "responsive-engine",
+        "react",
+        "react-dom",
+        "date-fns",
+        "date-fns/set",
+        "react-day-picker",
+        "cn",
+      ]) {
+        expect(
+          errors.some(
+            (e) => e.includes("datetime-helpers") && e.includes(forbidden),
+          ),
+          `Expected datetime-helpers isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("registers picker-shell, responsive-picker-shell, and picker-tabs in INTERNAL_UI_ITEMS with strict isolation and zero widening of SHARED_INTERNAL_UI_ALLOWLIST", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("responsive-picker-shell")).toBe(true)
+      expect(INTERNAL_UI_ITEMS.has("picker-tabs")).toBe(true)
+
+      const invariantsSource = fs.readFileSync(
+        path.join(ROOT_DIR, "scripts", "check-registry-invariants.mjs"),
+        "utf8",
+      )
+      const allowlistMatch = invariantsSource.match(
+        /const SHARED_INTERNAL_UI_ALLOWLIST = new Set\(\[([\s\S]*?)\]\)/,
+      )
+      expect(allowlistMatch).not.toBeNull()
+      const entries = [
+        ...(allowlistMatch?.[1].matchAll(/"([^"]+)"/g) ?? []),
+      ].map((m) => m[1])
+      expect(entries).toEqual(["responsive-menu-parts", "faceted-filter-core"])
+
+      const pickerShellGraph = resolveTransitiveRegistryGraph(
+        "picker-shell",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerShellGraph.found).toBe(true)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "calendar",
+        "responsive-overlay",
+        "responsive-popover",
+        "responsive-picker-frame",
+      ]) {
+        expect(pickerShellGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const pickerTabsGraph = resolveTransitiveRegistryGraph(
+        "picker-tabs",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(pickerTabsGraph.found).toBe(true)
+      expect(Array.from(pickerTabsGraph.registryDependencies)).toEqual(["tabs"])
+
+      const responsivePickerShellGraph = resolveTransitiveRegistryGraph(
+        "responsive-picker-shell",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsivePickerShellGraph.found).toBe(true)
+      expect(
+        responsivePickerShellGraph.registryDependencies.has("picker-shell"),
+      ).toBe(true)
+      expect(responsivePickerShellGraph.registryDependencies.has("tabs")).toBe(
+        false,
+      )
+      expect(
+        responsivePickerShellGraph.registryDependencies.has("calendar"),
+      ).toBe(false)
+
+      const responsiveTimePickerGraph = resolveTransitiveRegistryGraph(
+        "responsive-time-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsiveTimePickerGraph.found).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has("time-picker-base"),
+      ).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has(
+          "responsive-picker-shell",
+        ),
+      ).toBe(true)
+      expect(
+        responsiveTimePickerGraph.registryDependencies.has(
+          "responsive-picker-frame",
+        ),
+      ).toBe(true)
+      for (const forbidden of [
+        "tabs",
+        "picker-tabs",
+        "calendar",
+        "date-picker-base",
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+      ]) {
+        expect(
+          responsiveTimePickerGraph.registryDependencies.has(forbidden),
+        ).toBe(false)
+      }
+      for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
+        expect(
+          Array.from(responsiveTimePickerGraph.transitiveDependencies).some(
+            (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
+          ),
+        ).toBe(false)
+      }
+
+      const poisonedResponsiveTimePicker = [
+        {
+          name: "responsive-time-picker",
+          type: "registry:ui",
+          dependencies: ["date-fns", "react-day-picker"],
+          registryDependencies: [
+            "tabs",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "calendar",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+      const rtpErrors = validateCapabilityIsolation(
+        poisonedResponsiveTimePicker,
+      )
+      for (const forbidden of [
+        "tabs",
+        "picker-tabs",
+        "calendar",
+        "date-picker-base",
+        "date-fns",
+        "react-day-picker",
+      ]) {
+        expect(
+          rtpErrors.some(
+            (e) =>
+              e.includes("responsive-time-picker") && e.includes(forbidden),
+          ),
+          `Expected responsive-time-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+
+      const responsiveTimeRangePickerGraph = resolveTransitiveRegistryGraph(
+        "responsive-time-range-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(responsiveTimeRangePickerGraph.found).toBe(true)
+      for (const expectedDep of [
+        "time-range-picker-base",
+        "responsive-picker-shell",
+        "responsive-picker-frame",
+        "picker-tabs",
+        "tabs",
+      ]) {
+        expect(
+          responsiveTimeRangePickerGraph.registryDependencies.has(expectedDep),
+        ).toBe(true)
+      }
+      for (const forbidden of [
+        "calendar",
+        "date-picker-base",
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+      ]) {
+        expect(
+          responsiveTimeRangePickerGraph.registryDependencies.has(forbidden),
+        ).toBe(false)
+      }
+      for (const forbiddenPkg of ["date-fns", "react-day-picker"]) {
+        expect(
+          Array.from(
+            responsiveTimeRangePickerGraph.transitiveDependencies,
+          ).some(
+            (dep) => dep === forbiddenPkg || dep.startsWith(`${forbiddenPkg}/`),
+          ),
+        ).toBe(false)
+      }
+
+      const poisonedResponsiveTimeRangePicker = [
+        {
+          name: "responsive-time-range-picker",
+          type: "registry:ui",
+          dependencies: ["date-fns", "react-day-picker"],
+          registryDependencies: [
+            "calendar",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+      const rtrpErrors = validateCapabilityIsolation(
+        poisonedResponsiveTimeRangePicker,
+      )
+      for (const forbidden of [
+        "calendar",
+        "date-picker-base",
+        "date-fns",
+        "react-day-picker",
+      ]) {
+        expect(
+          rtrpErrors.some(
+            (e) =>
+              e.includes("responsive-time-range-picker") &&
+              e.includes(forbidden),
+          ),
+          `Expected responsive-time-range-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces strict capability isolation on calendar-date-helpers, calendar-adapter (INTERNAL_UI_ITEMS), and trimmed date-picker-base", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("calendar-adapter")).toBe(true)
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "calendar-date-helpers",
+      )
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("calendar-adapter")
+
+      const calDateHelpersGraph = resolveTransitiveRegistryGraph(
+        "calendar-date-helpers",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(calDateHelpersGraph.found).toBe(true)
+      expect(Array.from(calDateHelpersGraph.registryDependencies)).toEqual([
+        "datetime-helpers",
+      ])
+
+      const calAdapterGraph = resolveTransitiveRegistryGraph(
+        "calendar-adapter",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(calAdapterGraph.found).toBe(true)
+      expect(Array.from(calAdapterGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "calendar",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "react-utils",
+      ])
+
+      const datePickerBase = itemsByName.get("date-picker-base") as
+        | {
+            readonly dependencies?: readonly string[]
+            readonly registryDependencies?: readonly string[]
+          }
+        | undefined
+      expect(datePickerBase).toBeDefined()
+      expect(datePickerBase?.dependencies ?? []).not.toContain("lucide-react")
+      expect(datePickerBase?.registryDependencies ?? []).not.toContain(
+        "calendar",
+      )
+      expect(datePickerBase?.registryDependencies ?? []).not.toContain("button")
+      expect(datePickerBase?.registryDependencies ?? []).toContain(
+        "Jbmanllr/shadcn-extended/calendar-adapter",
+      )
+      expect(datePickerBase?.registryDependencies ?? []).toContain(
+        "Jbmanllr/shadcn-extended/calendar-date-helpers",
+      )
+
+      const poisonedCalendarItems = [
+        {
+          name: "calendar-date-helpers",
+          type: "registry:lib",
+          dependencies: ["lucide-react"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/datetime-helpers",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/calendar-adapter",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "drawer",
+            "calendar",
+            "button",
+            "tabs",
+          ],
+          files: [],
+        },
+        {
+          name: "calendar-adapter",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "calendar",
+            "button",
+            "drawer",
+            "sheet",
+            "popover",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/shadcn-extended/responsive-picker-frame",
+            "Jbmanllr/shadcn-extended/responsive-engine",
+            "Jbmanllr/shadcn-extended/selection-commit",
+            "Jbmanllr/shadcn-extended/picker-shell",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedCalendarItems)
+      for (const [itemName, forbidden] of [
+        ["calendar-date-helpers", "responsive-engine"],
+        ["calendar-date-helpers", "calendar-adapter"],
+        ["calendar-date-helpers", "date-picker-base"],
+        ["calendar-date-helpers", "drawer"],
+        ["calendar-date-helpers", "calendar"],
+        ["calendar-date-helpers", "button"],
+        ["calendar-date-helpers", "tabs"],
+        ["calendar-date-helpers", "lucide-react"],
+        ["calendar-adapter", "drawer"],
+        ["calendar-adapter", "sheet"],
+        ["calendar-adapter", "popover"],
+        ["calendar-adapter", "date-picker-base"],
+        ["calendar-adapter", "responsive-picker-frame"],
+        ["calendar-adapter", "responsive-engine"],
+        ["calendar-adapter", "selection-commit"],
+        ["calendar-adapter", "picker-shell"],
+        ["calendar-adapter", "picker-tabs"],
+        ["calendar-adapter", "use-input-capability"],
+        ["calendar-adapter", "vaul"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces strict capability isolation and INTERNAL_UI_ITEMS registration on date-time-picker-base", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("date-time-picker-base")).toBe(true)
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "date-time-picker-base",
+      )
+
+      const dtpBaseGraph = resolveTransitiveRegistryGraph(
+        "date-time-picker-base",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dtpBaseGraph.found).toBe(true)
+      expect(Array.from(dtpBaseGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "calendar",
+        "calendar-adapter",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "input-capability-context",
+        "input-group",
+        "picker-roving-navigation",
+        "picker-shell",
+        "popover",
+        "react-utils",
+        "responsive-engine",
+        "selection-commit",
+        "selection-commit-core",
+        "time-grid",
+        "time-picker-base",
+      ])
+
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "picker-tabs",
+        "responsive-overlay",
+        "responsive-popover",
+        "responsive-picker-frame",
+        "responsive-picker-shell",
+        "date-picker-base",
+        "use-responsive-surface",
+        "use-input-capability",
+      ]) {
+        expect(dtpBaseGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedDateTimeBase = [
+        {
+          name: "date-time-picker-base",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "tabs",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/shadcn-extended/responsive-picker-shell",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedDateTimeBase)
+      for (const forbidden of [
+        "drawer",
+        "sheet",
+        "tabs",
+        "picker-tabs",
+        "responsive-picker-shell",
+        "date-picker-base",
+        "use-input-capability",
+        "vaul",
+      ]) {
+        expect(
+          errors.some(
+            (e) => e.includes("date-time-picker-base") && e.includes(forbidden),
+          ),
+          `Expected date-time-picker-base isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("locks public date-time-picker to its exact closed allowedTransitiveRegistryDeps and forbids responsive/tab/date-picker runtimes", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(INTERNAL_UI_ITEMS.has("date-time-picker")).toBe(false)
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty("date-time-picker")
+
+      expect(
+        validateCapabilityIsolation(itemsByName, {
+          rootDir: ROOT_DIR,
+          strictRuleKeys: true,
+        }),
+      ).toEqual([])
+
+      const dtpGraph = resolveTransitiveRegistryGraph(
+        "date-time-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dtpGraph.found).toBe(true)
+      expect(Array.from(dtpGraph.registryDependencies).sort()).toEqual([
+        "button",
+        "calendar",
+        "calendar-adapter",
+        "calendar-date-helpers",
+        "date-time-picker-base",
+        "datetime-helpers",
+        "input-capability-context",
+        "input-group",
+        "picker-roving-navigation",
+        "picker-shell",
+        "popover",
+        "react-utils",
+        "responsive-engine",
+        "selection-commit",
+        "selection-commit-core",
+        "time-grid",
+        "time-picker-base",
+      ])
+
+      const forbiddenDeps = [
+        "drawer",
+        "sheet",
+        "responsive-overlay",
+        "responsive-popover",
+        "responsive-picker-frame",
+        "responsive-picker-shell",
+        "date-picker-base",
+        "picker-tabs",
+        "tabs",
+        "use-responsive-surface",
+        "use-input-capability",
+      ] as const
+      for (const forbidden of forbiddenDeps) {
+        expect(dtpGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedDateTimePicker = [
+        {
+          name: "date-time-picker",
+          type: "registry:ui",
+          dependencies: ["vaul", "@radix-ui/react-popover"],
+          registryDependencies: [
+            "drawer",
+            "sheet",
+            "tabs",
+            "Jbmanllr/shadcn-extended/responsive-overlay",
+            "Jbmanllr/shadcn-extended/responsive-popover",
+            "Jbmanllr/shadcn-extended/responsive-picker-frame",
+            "Jbmanllr/shadcn-extended/responsive-picker-shell",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+            "Jbmanllr/shadcn-extended/picker-tabs",
+            "Jbmanllr/shadcn-extended/use-responsive-surface",
+            "Jbmanllr/shadcn-extended/use-input-capability",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedDateTimePicker)
+      for (const forbidden of [
+        ...forbiddenDeps,
+        "vaul",
+        "@radix-ui/react-popover",
+      ]) {
+        expect(
+          errors.some(
+            (e) => e.includes("date-time-picker") && e.includes(forbidden),
+          ),
+          `Expected date-time-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces strict capability isolation on responsive-date-time-picker (forbidding use-input-capability, responsive-action-sheet, responsive-command, and date-picker-base)", () => {
+      const itemsByName = getAssembledRegistryMap()
+      expect(ALL_CAPABILITY_ISOLATION_RULES).toHaveProperty(
+        "responsive-date-time-picker",
+      )
+
+      const rdtpGraph = resolveTransitiveRegistryGraph(
+        "responsive-date-time-picker",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(rdtpGraph.found).toBe(true)
+
+      for (const required of [
+        "calendar-adapter",
+        "calendar-date-helpers",
+        "datetime-helpers",
+        "date-time-picker-base",
+        "responsive-picker-shell",
+        "picker-tabs",
+        "tabs",
+      ]) {
+        expect(
+          rdtpGraph.registryDependencies.has(required),
+          `Expected responsive-date-time-picker to include "${required}"`,
+        ).toBe(true)
+      }
+
+      for (const forbidden of [
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+        "date-picker-base",
+      ]) {
+        expect(rdtpGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedResponsiveDateTime = [
+        {
+          name: "responsive-date-time-picker",
+          type: "registry:ui",
+          dependencies: ["vaul"],
+          registryDependencies: [
+            "Jbmanllr/shadcn-extended/use-input-capability",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-command",
+            "Jbmanllr/shadcn-extended/date-picker-base",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedResponsiveDateTime)
+      for (const forbidden of [
+        "use-input-capability",
+        "responsive-action-sheet",
+        "responsive-command",
+        "date-picker-base",
+        "vaul",
+      ]) {
+        expect(
+          errors.some(
+            (e) =>
+              e.includes("responsive-date-time-picker") &&
+              e.includes(forbidden),
+          ),
+          `Expected responsive-date-time-picker isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })

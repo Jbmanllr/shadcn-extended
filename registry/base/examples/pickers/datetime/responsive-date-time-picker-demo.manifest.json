@@ -1,0 +1,25 @@
+{
+  "name": "responsive-date-time-picker-demo",
+  "type": "registry:component",
+  "title": "Responsive Date Time Picker Demo",
+  "description": "Runnable ResponsiveDateTimePicker demo showcasing 3-Surface ResponsiveDateTimePickerTabs (layout=\"auto\"), America/New_York DST ambiguity disambiguation (earlier/later), minDateTime/maxDateTime bounds, and STAGED_ADAPTED_COMMIT_DEFAULTS.",
+  "dependencies": ["lucide-react"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/datetime-helpers",
+    "Jbmanllr/shadcn-extended/responsive-date-time-picker"
+  ],
+  "files": [
+    {
+      "path": "registry/base/examples/pickers/datetime/responsive-date-time-picker-demo.tsx",
+      "type": "registry:component",
+      "target": "@components/responsive-date-time-picker-demo.tsx"
+    }
+  ],
+  "categories": ["demo", "responsive", "overlay", "picker", "datetime"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Runnable demo for `ResponsiveDateTimePicker` showcasing 3-Surface `ResponsiveDateTimePickerTabs` (`layout=\"auto\"`), `America/New_York` DST (`state.dst` + `earlier`/`later`), `minDateTime`/`maxDateTime`, and `STAGED_ADAPTED_COMMIT_DEFAULTS`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

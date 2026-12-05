@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -13,250 +12,83 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { cn } from "cn"
-import { format as formatDate } from "date-fns/format"
-import { startOfMonth } from "date-fns/startOfMonth"
-import {
-  ChevronDownIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-} from "lucide-react"
-import {
-  TZDate,
-  getDefaultClassNames,
-  useDayPicker,
-  type ChevronProps,
-  type ClassNames,
-  type CustomComponents,
-  type DateRange,
-  type DayButtonProps,
-  type DropdownProps,
-  type Locale,
-  type PropsBase,
-  type PropsRange,
-  type PropsRangeRequired,
-  type PropsSingle,
-  type PropsSingleRequired,
-  type RootProps,
-  type WeekNumberProps,
-} from "react-day-picker"
+import { TZDate, type DateRange, type Locale } from "react-day-picker"
 
-import { Button, buttonVariants } from "@/components/ui/button"
-import { Calendar } from "@/components/ui/calendar"
 import {
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-} from "@/components/ui/responsive-overlay"
+  CalendarAdapter,
+  type CalendarAdapterSelectionProps,
+  type DatePickerCalendarBaseProps,
+} from "@/components/ui/calendar-adapter"
 import {
-  ResponsivePickerFrame,
-  ResponsivePickerHeader,
+  PickerApply,
+  PickerCancel,
+  PickerClear,
+  PickerFooter,
+  PickerPreset,
+  PickerPresets,
+  PickerReset,
+  PickerValue,
+  usePickerShell,
+  type PickerActionProps,
+  type PickerFooterProps,
+  type PickerPresetProps,
+} from "@/components/ui/picker-shell"
+import {
   ResponsivePickerScrollBody,
-  useTouchSafeInitialFocus,
   type PickerInitialFocusFn,
 } from "@/components/ui/responsive-picker-frame"
 import {
-  ResponsivePopover,
-  ResponsivePopoverClose,
-  ResponsivePopoverContent,
-  ResponsivePopoverDescription,
-  ResponsivePopoverHeader,
-  ResponsivePopoverTitle,
-  ResponsivePopoverTrigger,
-  type ResponsivePopoverActions,
-  type ResponsivePopoverChangeEventDetails,
-  type ResponsivePopoverCloseProps,
-  type ResponsivePopoverContentProps,
-  type ResponsivePopoverDescriptionProps,
-  type ResponsivePopoverDrawerProps,
-  type ResponsivePopoverHeaderProps,
-  type ResponsivePopoverSheetProps,
-  type ResponsivePopoverSurface,
-  type ResponsivePopoverTitleProps,
-  type ResponsivePopoverTriggerProps,
+  ResponsivePickerShell,
+  ResponsivePickerShellClose,
+  ResponsivePickerShellContent,
+  ResponsivePickerShellDescription,
+  ResponsivePickerShellHeader,
+  ResponsivePickerShellTitle,
+  ResponsivePickerShellTrigger,
+  useResponsivePickerShell,
+  type ResponsivePickerShellCloseProps,
+  type ResponsivePickerShellContentProps,
+  type ResponsivePickerShellDescriptionProps,
+  type ResponsivePickerShellHeaderProps,
+  type ResponsivePickerShellTitleProps,
+  type ResponsivePickerShellTriggerProps,
+} from "@/components/ui/responsive-picker-shell"
+import type {
+  ResponsivePopoverActions,
+  ResponsivePopoverChangeEventDetails,
+  ResponsivePopoverDrawerProps,
+  ResponsivePopoverSheetProps,
+  ResponsivePopoverSurface,
 } from "@/components/ui/responsive-popover"
 import {
-  SelectionCommitApply,
-  SelectionCommitCancel,
-  SelectionCommitClear,
-  SelectionCommitFooter,
-  SelectionCommitProvider,
-  SelectionCommitReset,
-  useSelectionCommit,
   useSelectionCommitContext,
-  type SelectionCommitActionButtonProps,
-  type SelectionCommitFooterProps,
   type SelectionCommitInput,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import {
-  FULL_DATE_FORMAT_OPTIONS,
-  formatDateValue,
   getTodayInTimeZone,
-  isPresetResolver,
-  resolveDatePickerPresetsLayout,
-  resolveNumberOfMonths,
+  startOfMonthInTimeZone,
   type DatePickerFormatOptions,
+} from "@/lib/calendar-date-helpers"
+import {
+  isPresetResolver,
+  resolveNumberOfMonths,
   type DatePickerMode,
   type DatePickerModeValueMap,
   type DatePickerPresetsLayout,
   type DatePickerPresetsPopoverPlacement,
-  type DatePickerResolvedPresetsLayout,
-  type ResponsiveNumberOfMonths,
 } from "@/lib/date-picker-helpers"
-import {
-  normalizeSurfaceKind,
-  type Breakpoint,
-  type EdgeDirection,
-  type ResponsiveModalProp,
-  type ResponsiveOverlayInput,
+import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import type {
+  Breakpoint,
+  EdgeDirection,
+  ResponsiveModalProp,
+  ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
-
-const DEFAULT_CALENDAR_CLASS_NAMES = getDefaultClassNames()
-const DEFAULT_DROPDOWN_FUTURE_YEARS = 10
-
-function StableCalendarRoot({ className, rootRef, ...props }: RootProps) {
-  return (
-    <div data-slot="calendar" ref={rootRef} className={className} {...props} />
-  )
-}
-
-function StableCalendarChevron({
-  className,
-  orientation,
-  ...props
-}: ChevronProps) {
-  if (orientation === "left") {
-    return <ChevronLeftIcon className={cn("size-4", className)} {...props} />
-  }
-  if (orientation === "right") {
-    return <ChevronRightIcon className={cn("size-4", className)} {...props} />
-  }
-  return (
-    <ChevronDownIcon
-      className={cn("size-3.5 text-muted-foreground", className)}
-      {...props}
-    />
-  )
-}
-
-/**
- * Hoisted `DayButton` override fixing upstream host `Calendar` defects without
- * forking: merges external `ref` with the internal focus ref (`shadcn-ui/ui#9401`),
- * reads `locale` from `useDayPicker()`, and omits `dark:hover:text-foreground`.
- */
-type StableCalendarDayButtonProps = DayButtonProps & {
-  readonly ref?: Ref<HTMLButtonElement> | undefined
-}
-
-function StableCalendarDayButton({
-  className,
-  day,
-  modifiers,
-  ref: externalRef,
-  ...props
-}: StableCalendarDayButtonProps) {
-  const { dayPickerProps } = useDayPicker()
-  const locale = dayPickerProps.locale
-
-  const ref = useRef<HTMLButtonElement>(null)
-  const mergedRef = useMergedRefs(ref, externalRef)
-
-  useEffect(() => {
-    if (modifiers.focused) {
-      ref.current?.focus()
-    }
-  }, [modifiers.focused])
-
-  return (
-    <Button
-      {...props}
-      ref={mergedRef}
-      variant="ghost"
-      size="icon"
-      data-day={day.date.toLocaleDateString(locale?.code)}
-      data-selected-single={
-        modifiers.selected &&
-        !modifiers.range_start &&
-        !modifiers.range_end &&
-        !modifiers.range_middle
-      }
-      data-range-start={modifiers.range_start}
-      data-range-end={modifiers.range_end}
-      data-range-middle={modifiers.range_middle}
-      className={cn(
-        "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 leading-none font-normal group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-3 group-data-[focused=true]/day:ring-ring/50 data-[range-end=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-end=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-muted data-[range-middle=true]:text-foreground data-[range-start=true]:rounded-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-start=true]:bg-primary data-[range-start=true]:text-primary-foreground data-[selected-single=true]:bg-primary data-[selected-single=true]:text-primary-foreground [&>span]:text-xs [&>span]:opacity-70",
-        className,
-      )}
-    />
-  )
-}
-
-/** Renders a semantic `<th>` and strips DayPicker's `week` object from DOM props. */
-function StableCalendarWeekNumber({
-  week: _week,
-  children,
-  ...props
-}: WeekNumberProps) {
-  return (
-    <th {...props}>
-      <div className="flex size-(--cell-size) items-center justify-center text-center">
-        {children}
-      </div>
-    </th>
-  )
-}
-
-/** Stamps `data-base-ui-swipe-ignore` so touch dropdowns don't hijack Drawer swipes. */
-function StableCalendarDropdown({
-  options,
-  className,
-  ...selectProps
-}: DropdownProps) {
-  const { classNames, components } = useDayPicker()
-  const selectedOption = options?.find(
-    ({ value }) => value === selectProps.value,
-  )
-  const SelectComponent = components.Select
-  const OptionComponent = components.Option
-  const ChevronComponent = components.Chevron
-
-  return (
-    <span
-      data-disabled={selectProps.disabled ? "" : undefined}
-      data-base-ui-swipe-ignore=""
-      className={classNames.dropdown_root}
-    >
-      <SelectComponent
-        data-base-ui-swipe-ignore=""
-        className={cn(classNames.dropdown, className)}
-        {...selectProps}
-      >
-        {options?.map(({ value, label, disabled }) => (
-          <OptionComponent key={value} value={value} disabled={disabled}>
-            {label}
-          </OptionComponent>
-        ))}
-      </SelectComponent>
-      <span className={classNames.caption_label} aria-hidden="true">
-        {selectedOption?.label}
-        <ChevronComponent orientation="down" className={classNames.chevron} />
-      </span>
-    </span>
-  )
-}
-
-export const STABLE_CALENDAR_COMPONENTS: Partial<CustomComponents> =
-  Object.freeze({
-    Root: StableCalendarRoot,
-    Chevron: StableCalendarChevron,
-    DayButton: StableCalendarDayButton,
-    WeekNumber: StableCalendarWeekNumber,
-    Dropdown: StableCalendarDropdown,
-  })
 
 export interface DatePickerBaseState {
   readonly surface: ResponsivePopoverSurface
@@ -361,18 +193,273 @@ export function useDatePickerBase(
   return context
 }
 
-const DatePickerPresetsLayoutContext =
-  createContext<DatePickerResolvedPresetsLayout | null>(null)
-
-interface DatePickerAnnouncementState {
-  readonly text: string
-  readonly seq: number
+interface DatePickerShellBridge<TValue> {
+  announceValue: (nextValue: TValue) => void
+  committedValue: TValue
 }
 
-const INITIAL_ANNOUNCEMENT: DatePickerAnnouncementState = Object.freeze({
-  text: "",
-  seq: 0,
-})
+interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
+  readonly mode: TMode
+  readonly emptyValue: DatePickerModeValueMap[TMode]
+  readonly initialValue: DatePickerModeValueMap[TMode]
+  readonly defaultValue: DatePickerModeValueMap[TMode] | undefined
+  readonly resetValue: DatePickerModeValueMap[TMode] | undefined
+  readonly required: boolean
+  readonly month: Date
+  readonly onMonthChange: (nextMonth: Date) => void
+  readonly locale: Partial<Locale> | undefined
+  readonly timeZone: string | undefined
+  readonly today: Date | undefined
+  readonly resolvedToday: Date
+  readonly numberOfMonthsRef: RefObject<number>
+  readonly defaultNumberOfMonths:
+    number | Readonly<Record<ResponsivePopoverSurface, number>>
+  readonly isEqual: (
+    a: DatePickerModeValueMap[TMode],
+    b: DatePickerModeValueMap[TMode],
+  ) => boolean
+  readonly isDraftValid:
+    ((value: DatePickerModeValueMap[TMode]) => boolean) | undefined
+  readonly resolvePresetMonth: (
+    value: DatePickerModeValueMap[TMode],
+    context: {
+      readonly numberOfMonths: number
+      readonly today: Date
+      readonly timeZone?: string | undefined
+    },
+  ) => Date | undefined
+  readonly shellBridgeRef: RefObject<
+    DatePickerShellBridge<DatePickerModeValueMap[TMode]>
+  >
+  readonly children?: ReactNode | undefined
+}
+
+function DatePickerBaseBridge<TMode extends DatePickerMode>({
+  mode,
+  emptyValue,
+  initialValue,
+  defaultValue,
+  resetValue,
+  required,
+  month,
+  onMonthChange,
+  locale,
+  timeZone,
+  today,
+  resolvedToday,
+  numberOfMonthsRef,
+  defaultNumberOfMonths,
+  isEqual,
+  isDraftValid,
+  resolvePresetMonth,
+  shellBridgeRef,
+  children,
+}: DatePickerBaseBridgeProps<TMode>) {
+  type TValue = DatePickerModeValueMap[TMode]
+
+  const shell = usePickerShell<TValue>()
+  const responsiveShell = useResponsivePickerShell()
+  const commit = useSelectionCommitContext<TValue>()
+  const { surface, edge, popupRef, initialFocus } = responsiveShell
+
+  const commitSnapshotRef = useRef<{
+    mode: SelectionCommitMode
+    isDirty: boolean
+    committedValue: TValue
+    resetValue: TValue
+  }>({
+    mode: "immediate",
+    isDirty: false,
+    committedValue: initialValue,
+    resetValue:
+      resetValue !== undefined
+        ? resetValue
+        : defaultValue !== undefined
+          ? defaultValue
+          : emptyValue,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const snap = commitSnapshotRef.current
+    snap.mode = commit.state.mode
+    snap.isDirty = commit.state.isDirty
+    snap.committedValue = commit.state.committedValue
+    snap.resetValue = commit.state.resetValue
+
+    const bridge = shellBridgeRef.current
+    bridge.announceValue = shell.actions.announceValue
+    bridge.committedValue = commit.state.committedValue
+  }, [
+    commit.state.committedValue,
+    commit.state.isDirty,
+    commit.state.mode,
+    commit.state.resetValue,
+    shell.actions.announceValue,
+    shellBridgeRef,
+  ])
+
+  const announce = shell.actions.announceValue
+
+  const applyPreset = useCallback(
+    (presetValue: TValue | ((today: Date) => TValue)) => {
+      const clickToday = getTodayInTimeZone(timeZone, today)
+      const nextValue = isPresetResolver(presetValue)
+        ? presetValue(clickToday)
+        : presetValue
+      const {
+        mode: currentMode,
+        isDirty,
+        committedValue,
+      } = commitSnapshotRef.current
+      const nextValid =
+        isDraftValid !== undefined ? isDraftValid(nextValue) : true
+      const willEmitCommittedChange =
+        currentMode === "immediate" &&
+        nextValid &&
+        !isEqual(nextValue, committedValue)
+
+      commit.actions.select(nextValue)
+      if (
+        currentMode === "staged" ||
+        !nextValid ||
+        (isDirty && !willEmitCommittedChange)
+      ) {
+        announce(nextValue)
+      }
+
+      const alignedMonth = resolvePresetMonth(nextValue, {
+        numberOfMonths: numberOfMonthsRef.current,
+        today: clickToday,
+        timeZone,
+      })
+      if (alignedMonth !== undefined) {
+        onMonthChange(alignedMonth)
+      }
+    },
+    [
+      announce,
+      commit.actions,
+      isDraftValid,
+      isEqual,
+      numberOfMonthsRef,
+      onMonthChange,
+      resolvePresetMonth,
+      timeZone,
+      today,
+    ],
+  )
+
+  const baseState = useMemo<DatePickerBaseState>(
+    () => ({
+      surface,
+      edge,
+      open: shell.state.open,
+      month,
+      locale,
+      timeZone,
+      today,
+      resolvedToday,
+      required,
+    }),
+    [
+      edge,
+      locale,
+      month,
+      required,
+      resolvedToday,
+      shell.state.open,
+      surface,
+      timeZone,
+      today,
+    ],
+  )
+
+  const syncNumberOfMonths = useCallback(
+    (months: number) => {
+      numberOfMonthsRef.current = months
+    },
+    [numberOfMonthsRef],
+  )
+
+  const announceCommitted = useCallback(() => {
+    announce(commitSnapshotRef.current.committedValue)
+  }, [announce])
+
+  const announceClear = useCallback(() => {
+    const { mode: currentMode, committedValue } = commitSnapshotRef.current
+    if (currentMode === "staged" || isEqual(emptyValue, committedValue)) {
+      announce(emptyValue)
+    }
+  }, [announce, emptyValue, isEqual])
+
+  const announceReset = useCallback(() => {
+    const {
+      mode: currentMode,
+      committedValue,
+      resetValue: currentResetValue,
+    } = commitSnapshotRef.current
+    if (
+      currentMode === "staged" ||
+      isEqual(currentResetValue, committedValue)
+    ) {
+      announce(currentResetValue)
+    }
+  }, [announce, isEqual])
+
+  const baseActions = useMemo<DatePickerBaseActions<TValue>>(
+    () => ({
+      setMonth: onMonthChange,
+      applyPreset,
+      announce,
+      announceCommitted,
+      announceClear,
+      announceReset,
+      syncNumberOfMonths,
+      close: shell.actions.requestClose,
+    }),
+    [
+      announce,
+      announceClear,
+      announceCommitted,
+      announceReset,
+      applyPreset,
+      onMonthChange,
+      shell.actions.requestClose,
+      syncNumberOfMonths,
+    ],
+  )
+
+  const baseMeta = useMemo<DatePickerBaseMeta<TValue, TMode>>(
+    () => ({
+      mode,
+      emptyValue,
+      popupRef,
+      initialFocus,
+      defaultNumberOfMonths,
+      isValueEqual: isEqual,
+    }),
+    [defaultNumberOfMonths, emptyValue, initialFocus, isEqual, mode, popupRef],
+  )
+
+  const baseContextValue = useMemo<DatePickerBaseContextValue<TValue, TMode>>(
+    () => ({
+      state: baseState,
+      actions: baseActions,
+      meta: baseMeta,
+    }),
+    [baseActions, baseMeta, baseState],
+  )
+
+  return (
+    <DatePickerBaseMetaContext value={baseMeta as AnyDatePickerBaseMeta}>
+      <DatePickerBaseContext
+        value={baseContextValue as AnyDatePickerBaseContextValue}
+      >
+        {children}
+      </DatePickerBaseContext>
+    </DatePickerBaseMetaContext>
+  )
+}
 
 export interface DatePickerRootSharedProps<
   TValue,
@@ -444,7 +531,11 @@ export interface DatePickerRootBaseProps<
   ) => Date | undefined
   readonly resolvePresetMonth: (
     value: DatePickerModeValueMap[TMode],
-    context: { readonly numberOfMonths: number; readonly today: Date },
+    context: {
+      readonly numberOfMonths: number
+      readonly today: Date
+      readonly timeZone?: string | undefined
+    },
   ) => Date | undefined
 }
 
@@ -461,7 +552,7 @@ export function DatePickerRootBase<
   emptyValue,
   onValueChange,
   required = false,
-  open: openProp,
+  open,
   defaultOpen = false,
   onOpenChange,
   onOpenChangeComplete,
@@ -492,120 +583,78 @@ export function DatePickerRootBase<
 }: DatePickerRootBaseProps<TMode, TBreakpoint>) {
   type TValue = DatePickerModeValueMap[TMode]
 
-  const resolved = useResponsiveSurface(responsive, "popover")
-  const surface: ResponsivePopoverSurface = resolved.surface
-  const edge: EdgeDirection | undefined =
-    "edge" in resolved ? resolved.edge : undefined
-
-  const isOpenControlled = openProp !== undefined
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen)
-  const open = isOpenControlled ? openProp : uncontrolledOpen
-
-  const todayAnchor = getTodayInTimeZone(timeZone, today)
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  const validToday = isValidDate(today) ? today : undefined
+  const todayAnchor = getTodayInTimeZone(resolvedTimeZone, validToday)
   const resolvedTodayTime = todayAnchor.getTime()
   const resolvedToday = useMemo(
     () =>
-      timeZone
-        ? new TZDate(resolvedTodayTime, timeZone)
+      resolvedTimeZone !== undefined
+        ? new TZDate(resolvedTodayTime, resolvedTimeZone)
         : new Date(resolvedTodayTime),
-    [resolvedTodayTime, timeZone],
+    [resolvedTimeZone, resolvedTodayTime],
   )
 
-  const monthPropTime = monthProp?.getTime()
+  const validMonthProp = isValidDate(monthProp) ? monthProp : undefined
+  const monthPropTime = validMonthProp?.getTime()
   const controlledMonth = useMemo(() => {
     if (monthPropTime === undefined) {
       return undefined
     }
-    return startOfMonth(
-      timeZone ? new TZDate(monthPropTime, timeZone) : new Date(monthPropTime),
-    )
-  }, [monthPropTime, timeZone])
+    return startOfMonthInTimeZone(new Date(monthPropTime), resolvedTimeZone)
+  }, [monthPropTime, resolvedTimeZone])
 
   const rawInitialValue = isControlled ? value : defaultValue
   const initialValue: TValue =
     rawInitialValue !== undefined ? rawInitialValue : emptyValue
 
+  // Lift uncontrolled month state above `ResponsivePickerShell` so it survives
+  // live Breakpoint Surface swaps (`popover <-> drawer <-> sheet`), re-zoning
+  // instants in `resolvedTimeZone` before `startOfMonth`.
   const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(() => {
-    if (defaultMonth !== undefined) {
-      return startOfMonth(defaultMonth)
+    const fromDefault = startOfMonthInTimeZone(defaultMonth, resolvedTimeZone)
+    if (fromDefault !== undefined) {
+      return fromDefault
     }
     const seedDate = getInitialMonthDate(initialValue)
-    if (seedDate !== undefined) {
-      return startOfMonth(seedDate)
+    const fromSeed = startOfMonthInTimeZone(seedDate, resolvedTimeZone)
+    if (fromSeed !== undefined) {
+      return fromSeed
     }
-    return startOfMonth(todayAnchor)
+    return startOfMonthInTimeZone(todayAnchor, resolvedTimeZone) ?? todayAnchor
   })
   const month = controlledMonth ?? uncontrolledMonth
 
-  const [announcement, setAnnouncement] =
-    useState<DatePickerAnnouncementState>(INITIAL_ANNOUNCEMENT)
-
-  const popupRef = useRef<HTMLDivElement | null>(null)
-  const popoverActionsRef = useRef<ResponsivePopoverActions | null>(null)
-  const effectiveActionsRef = actionsRef ?? popoverActionsRef
   const numberOfMonthsRef = useRef<number>(
-    resolveNumberOfMonths(undefined, surface, defaultNumberOfMonths),
-  )
-
-  const announce = useCallback(
-    (nextValue: TValue) => {
-      if (getSelectionAnnouncement === undefined) {
-        return
-      }
-      const nextText = getSelectionAnnouncement(nextValue)
-      setAnnouncement((prev) => ({
-        text: nextText,
-        seq: prev.seq + 1,
-      }))
-    },
-    [getSelectionAnnouncement],
+    resolveNumberOfMonths(undefined, "popover", defaultNumberOfMonths),
   )
 
   const handleMonthChange = useCallback(
     (nextMonth: Date) => {
-      const normalized = startOfMonth(nextMonth)
+      const normalized = startOfMonthInTimeZone(nextMonth, resolvedTimeZone)
+      if (normalized === undefined) {
+        return
+      }
       if (controlledMonth === undefined) {
         setUncontrolledMonth(normalized)
       }
       onMonthChange?.(normalized)
     },
-    [controlledMonth, onMonthChange],
+    [controlledMonth, onMonthChange, resolvedTimeZone],
   )
 
-  const requestClose = useCallback(() => {
-    if (effectiveActionsRef.current !== null) {
-      effectiveActionsRef.current.close()
-      return
-    }
-    if (!isOpenControlled) {
-      setUncontrolledOpen(false)
-    }
-  }, [effectiveActionsRef, isOpenControlled])
+  const shellBridgeRef = useRef<DatePickerShellBridge<TValue>>({
+    announceValue: () => {},
+    committedValue: initialValue,
+  })
 
   const handleCommitValueChange = useCallback(
     (nextValue: TValue) => {
       onValueChange?.(nextValue)
-      announce(nextValue)
+      shellBridgeRef.current.announceValue(nextValue)
     },
-    [announce, onValueChange],
+    [onValueChange],
   )
-
-  const commitSnapshotRef = useRef<{
-    mode: SelectionCommitMode
-    isDirty: boolean
-    committedValue: TValue
-    resetValue: TValue
-  }>({
-    mode: "immediate",
-    isDirty: false,
-    committedValue: initialValue,
-    resetValue:
-      resetValue !== undefined
-        ? resetValue
-        : defaultValue !== undefined
-          ? defaultValue
-          : emptyValue,
-  })
 
   const handleSelectionCancel = useCallback(
     (draft: TValue, details?: SelectionCommitOpenChangeDetails) => {
@@ -613,260 +662,84 @@ export function DatePickerRootBase<
       // Announce external dirty dismissals (Escape / outside-press); button-triggered
       // Cancel announces directly in `DatePickerCancelBase` so non-dirty cancels also announce.
       if (details !== undefined) {
-        announce(commitSnapshotRef.current.committedValue)
+        shellBridgeRef.current.announceValue(
+          shellBridgeRef.current.committedValue,
+        )
       }
     },
-    [announce, onCancel],
+    [onCancel],
   )
 
-  const commit = useSelectionCommit<TValue>({
-    value,
-    defaultValue,
-    resetValue,
-    isControlled,
-    emptyValue,
-    onValueChange: handleCommitValueChange,
-    surface,
-    edge,
-    commitMode,
-    defaultCommitMode,
-    dismissPolicy,
-    isEqual,
-    isEmpty,
-    isDraftValid,
-    canClear: required ? false : undefined,
-    closeOnCommit: true,
-    closeOnImmediateSelect: closeOnSelect,
-    requestClose,
-    onCancel: handleSelectionCancel,
-    onDirtyDismissAttempt,
-  })
-
-  useIsomorphicLayoutEffect(() => {
-    const snap = commitSnapshotRef.current
-    snap.mode = commit.state.mode
-    snap.isDirty = commit.state.isDirty
-    snap.committedValue = commit.state.committedValue
-    snap.resetValue = commit.state.resetValue
-  }, [
-    commit.state.committedValue,
-    commit.state.isDirty,
-    commit.state.mode,
-    commit.state.resetValue,
-  ])
-
-  const getCalendarInitialFocusTarget = useCallback((): HTMLElement | null => {
-    const popup = popupRef.current
-    if (!popup) {
-      return null
-    }
-    return popup.querySelector<HTMLElement>(
-      '[data-slot="calendar"] button[tabindex="0"]',
-    )
-  }, [])
-
-  const initialFocus = useTouchSafeInitialFocus(
-    getCalendarInitialFocusTarget,
-    popupRef,
-  )
-
-  const applyPreset = useCallback(
-    (presetValue: TValue | ((today: Date) => TValue)) => {
-      const clickToday = getTodayInTimeZone(timeZone, today)
-      const nextValue = isPresetResolver(presetValue)
-        ? presetValue(clickToday)
-        : presetValue
-      const {
-        mode: currentMode,
-        isDirty,
-        committedValue,
-      } = commitSnapshotRef.current
-      const nextValid =
-        isDraftValid !== undefined ? isDraftValid(nextValue) : true
-      const willEmitCommittedChange =
-        currentMode === "immediate" &&
-        nextValid &&
-        !isEqual(nextValue, committedValue)
-
-      commit.actions.select(nextValue)
-      if (
-        currentMode === "staged" ||
-        !nextValid ||
-        (isDirty && !willEmitCommittedChange)
-      ) {
-        announce(nextValue)
+  const getCalendarInitialFocusTarget = useCallback(
+    (popup: HTMLDivElement | null): HTMLElement | null => {
+      if (popup === null) {
+        return null
       }
-
-      const alignedMonth = resolvePresetMonth(nextValue, {
-        numberOfMonths: numberOfMonthsRef.current,
-        today: clickToday,
-      })
-      if (alignedMonth !== undefined) {
-        handleMonthChange(alignedMonth)
-      }
+      return popup.querySelector<HTMLElement>(
+        '[data-slot="calendar"] button[tabindex="0"]',
+      )
     },
-    [
-      announce,
-      commit.actions,
-      handleMonthChange,
-      isDraftValid,
-      isEqual,
-      resolvePresetMonth,
-      timeZone,
-      today,
-    ],
-  )
-
-  const { handleOpenChange: handleCommitOpenChange } = commit
-
-  const handlePopoverOpenChange = useCallback(
-    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
-      handleCommitOpenChange(nextOpen, details, onOpenChange)
-      if (details.isCanceled) {
-        return
-      }
-      if (!isOpenControlled) {
-        setUncontrolledOpen(nextOpen)
-      }
-    },
-    [handleCommitOpenChange, isOpenControlled, onOpenChange],
-  )
-
-  const baseState = useMemo<DatePickerBaseState>(
-    () => ({
-      surface,
-      edge,
-      open,
-      month,
-      locale,
-      timeZone,
-      today,
-      resolvedToday,
-      required,
-    }),
-    [
-      edge,
-      locale,
-      month,
-      open,
-      required,
-      resolvedToday,
-      surface,
-      timeZone,
-      today,
-    ],
-  )
-
-  const syncNumberOfMonths = useCallback((months: number) => {
-    numberOfMonthsRef.current = months
-  }, [])
-
-  const announceCommitted = useCallback(() => {
-    announce(commitSnapshotRef.current.committedValue)
-  }, [announce])
-
-  const announceClear = useCallback(() => {
-    const { mode: currentMode, committedValue } = commitSnapshotRef.current
-    if (currentMode === "staged" || isEqual(emptyValue, committedValue)) {
-      announce(emptyValue)
-    }
-  }, [announce, emptyValue, isEqual])
-
-  const announceReset = useCallback(() => {
-    const {
-      mode: currentMode,
-      committedValue,
-      resetValue: currentResetValue,
-    } = commitSnapshotRef.current
-    if (
-      currentMode === "staged" ||
-      isEqual(currentResetValue, committedValue)
-    ) {
-      announce(currentResetValue)
-    }
-  }, [announce, isEqual])
-
-  const baseActions = useMemo<DatePickerBaseActions<TValue>>(
-    () => ({
-      setMonth: handleMonthChange,
-      applyPreset,
-      announce,
-      announceCommitted,
-      announceClear,
-      announceReset,
-      syncNumberOfMonths,
-      close: requestClose,
-    }),
-    [
-      announce,
-      announceClear,
-      announceCommitted,
-      announceReset,
-      applyPreset,
-      handleMonthChange,
-      requestClose,
-      syncNumberOfMonths,
-    ],
-  )
-
-  const baseMeta = useMemo<DatePickerBaseMeta<TValue, TMode>>(
-    () => ({
-      mode,
-      emptyValue,
-      popupRef,
-      initialFocus,
-      defaultNumberOfMonths,
-      isValueEqual: isEqual,
-    }),
-    [defaultNumberOfMonths, emptyValue, initialFocus, isEqual, mode],
-  )
-
-  const baseContextValue = useMemo<DatePickerBaseContextValue<TValue, TMode>>(
-    () => ({
-      state: baseState,
-      actions: baseActions,
-      meta: baseMeta,
-    }),
-    [baseActions, baseMeta, baseState],
+    [],
   )
 
   return (
-    <SelectionCommitProvider value={commit.contextValue}>
-      <DatePickerBaseMetaContext value={baseMeta as AnyDatePickerBaseMeta}>
-        <DatePickerBaseContext
-          value={baseContextValue as AnyDatePickerBaseContextValue}
-        >
-          <ResponsivePopover
-            responsive={responsive}
-            open={open}
-            onOpenChange={handlePopoverOpenChange}
-            onOpenChangeComplete={onOpenChangeComplete}
-            actionsRef={effectiveActionsRef}
-            modal={modal}
-            drawerProps={drawerProps}
-            sheetProps={sheetProps}
-          >
-            {children}
-          </ResponsivePopover>
-          {getSelectionAnnouncement !== undefined ? (
-            <div
-              data-slot="date-picker-live-region"
-              data-announcement-seq={announcement.seq}
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-              className="sr-only"
-            >
-              <span key={announcement.seq}>{announcement.text}</span>
-            </div>
-          ) : null}
-        </DatePickerBaseContext>
-      </DatePickerBaseMetaContext>
-    </SelectionCommitProvider>
+    <ResponsivePickerShell<TValue, TBreakpoint>
+      responsive={responsive}
+      value={value}
+      defaultValue={defaultValue}
+      resetValue={resetValue}
+      isControlled={isControlled}
+      emptyValue={emptyValue}
+      onValueChange={handleCommitValueChange}
+      open={open}
+      defaultOpen={defaultOpen}
+      onOpenChange={onOpenChange}
+      onOpenChangeComplete={onOpenChangeComplete}
+      actionsRef={actionsRef}
+      modal={modal}
+      drawerProps={drawerProps}
+      sheetProps={sheetProps}
+      commitMode={commitMode}
+      defaultCommitMode={defaultCommitMode}
+      dismissPolicy={dismissPolicy}
+      closeOnSelect={closeOnSelect}
+      isEqual={isEqual}
+      isEmpty={isEmpty}
+      isDraftValid={isDraftValid}
+      canClear={required ? false : undefined}
+      onCancel={handleSelectionCancel}
+      onDirtyDismissAttempt={onDirtyDismissAttempt}
+      getSelectionAnnouncement={getSelectionAnnouncement}
+      liveRegionDataSlot="date-picker-live-region"
+      getInitialFocusTarget={getCalendarInitialFocusTarget}
+    >
+      <DatePickerBaseBridge<TMode>
+        mode={mode}
+        emptyValue={emptyValue}
+        initialValue={initialValue}
+        defaultValue={defaultValue}
+        resetValue={resetValue}
+        required={required}
+        month={month}
+        onMonthChange={handleMonthChange}
+        locale={locale}
+        timeZone={resolvedTimeZone}
+        today={validToday}
+        resolvedToday={resolvedToday}
+        numberOfMonthsRef={numberOfMonthsRef}
+        defaultNumberOfMonths={defaultNumberOfMonths}
+        isEqual={isEqual}
+        isDraftValid={isDraftValid}
+        resolvePresetMonth={resolvePresetMonth}
+        shellBridgeRef={shellBridgeRef}
+      >
+        {children}
+      </DatePickerBaseBridge>
+    </ResponsivePickerShell>
   )
 }
 
-export interface DatePickerTriggerBaseProps extends ResponsivePopoverTriggerProps {
+export interface DatePickerTriggerBaseProps extends ResponsivePickerShellTriggerProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -886,7 +759,7 @@ export function DatePickerTriggerBase({
   const meta = useDatePickerBaseMeta(mode)
 
   return (
-    <ResponsivePopoverTrigger
+    <ResponsivePickerShellTrigger
       {...getDatePickerPartAttr(meta.mode, "trigger")}
       {...props}
     />
@@ -937,47 +810,34 @@ export function DatePickerValueBase<
   ...props
 }: DatePickerValueBaseProps<TMode, TFormatted>) {
   const { state } = useDatePickerBase(mode)
-  const commit = useSelectionCommitContext<DatePickerModeValueMap[TMode]>()
-  const committed = commit.state.committedValue
 
-  let content: ReactNode
-  let isPlaceholder = false
-
-  if (typeof children === "function") {
-    content = children(committed)
-  } else if (children !== undefined) {
-    content = children
-  } else if (hasValue(committed)) {
-    content =
-      format !== undefined
-        ? format(committed)
-        : defaultFormat(committed, {
-            locale: state.locale,
-            timeZone: state.timeZone,
-            formatOptions,
-          })
-  } else {
-    content = placeholder ?? null
-    isPlaceholder = true
-  }
+  const formatDefault = useCallback(
+    (value: TFormatted) =>
+      defaultFormat(value, {
+        locale: state.locale,
+        timeZone: state.timeZone,
+        formatOptions,
+      }),
+    [defaultFormat, formatOptions, state.locale, state.timeZone],
+  )
 
   return (
-    <span
-      data-slot={dataSlot}
-      data-placeholder={isPlaceholder ? "" : undefined}
-      className={cn(
-        "truncate",
-        isPlaceholder && !state.open && "text-muted-foreground",
-        className,
-      )}
+    <PickerValue<DatePickerModeValueMap[TMode], TFormatted>
+      dataSlot={dataSlot}
+      open={state.open}
+      placeholder={placeholder}
+      hasValue={hasValue}
+      format={format}
+      defaultFormat={formatDefault}
+      className={className}
       {...props}
     >
-      {content}
-    </span>
+      {children}
+    </PickerValue>
   )
 }
 
-export interface DatePickerContentBaseProps extends ResponsivePopoverContentProps {
+export interface DatePickerContentBaseProps extends ResponsivePickerShellContentProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -992,60 +852,45 @@ export function DatePickerContentBase({
   children,
   ...props
 }: DatePickerContentBaseProps) {
-  const { state, meta } = useDatePickerBase(mode)
-  const pickerSurface = normalizeSurfaceKind(state.surface)
-  const mergedPopupRef = useMergedRefs(meta.popupRef, ref)
+  const { meta } = useDatePickerBase(mode)
 
   return (
-    <ResponsivePopoverContent
-      ref={mergedPopupRef}
+    <ResponsivePickerShellContent
+      ref={ref}
       {...getDatePickerPartAttr(meta.mode, "content")}
       align={align}
       sideOffset={sideOffset}
-      initialFocus={initialFocus ?? meta.initialFocus}
-      className={cn(
-        state.surface === "popover" ? "w-auto p-0" : "p-0",
-        className,
-      )}
+      initialFocus={initialFocus}
+      className={className}
       innerClassName={innerClassName}
       {...props}
     >
-      <ResponsivePickerFrame
-        surface={pickerSurface}
-        edge={state.edge}
-        className="data-[surface=native]:has-[>[data-presets-layout=side]]:grid data-[surface=native]:has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]"
-      >
-        {children}
-      </ResponsivePickerFrame>
-    </ResponsivePopoverContent>
+      {children}
+    </ResponsivePickerShellContent>
   )
 }
 
-export type DatePickerHeaderBaseProps = ResponsivePopoverHeaderProps
+export type DatePickerHeaderBaseProps = Omit<
+  ResponsivePickerShellHeaderProps,
+  "dataSlot" | "wrapperClassName"
+>
 
 export function DatePickerHeaderBase({
   className,
   ...props
 }: DatePickerHeaderBaseProps) {
-  const { state } = useDatePickerBase()
+  useDatePickerBase()
 
   return (
-    <ResponsivePickerHeader
-      data-slot="date-picker-header"
-      className="col-span-full"
-    >
-      <ResponsivePopoverHeader
-        className={cn(
-          state.surface === "popover" && "border-b border-border px-3 py-2.5",
-          className,
-        )}
-        {...props}
-      />
-    </ResponsivePickerHeader>
+    <ResponsivePickerShellHeader
+      dataSlot="date-picker-header"
+      className={className}
+      {...props}
+    />
   )
 }
 
-export interface DatePickerTitleBaseProps extends ResponsivePopoverTitleProps {
+export interface DatePickerTitleBaseProps extends ResponsivePickerShellTitleProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -1056,14 +901,14 @@ export function DatePickerTitleBase({
   const meta = useDatePickerBaseMeta(mode)
 
   return (
-    <ResponsivePopoverTitle
+    <ResponsivePickerShellTitle
       {...getDatePickerPartAttr(meta.mode, "title")}
       {...props}
     />
   )
 }
 
-export interface DatePickerDescriptionBaseProps extends ResponsivePopoverDescriptionProps {
+export interface DatePickerDescriptionBaseProps extends ResponsivePickerShellDescriptionProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -1074,14 +919,14 @@ export function DatePickerDescriptionBase({
   const meta = useDatePickerBaseMeta(mode)
 
   return (
-    <ResponsivePopoverDescription
+    <ResponsivePickerShellDescription
       {...getDatePickerPartAttr(meta.mode, "description")}
       {...props}
     />
   )
 }
 
-export interface DatePickerCloseBaseProps extends ResponsivePopoverCloseProps {
+export interface DatePickerCloseBaseProps extends ResponsivePickerShellCloseProps {
   readonly mode?: DatePickerMode | undefined
 }
 
@@ -1092,7 +937,7 @@ export function DatePickerCloseBase({
   const meta = useDatePickerBaseMeta(mode)
 
   return (
-    <ResponsivePopoverClose
+    <ResponsivePickerShellClose
       {...getDatePickerPartAttr(meta.mode, "close")}
       {...props}
     />
@@ -1114,54 +959,34 @@ export function DatePickerPresetsBase({
   children,
   ...props
 }: DatePickerPresetsBaseProps) {
-  const { state } = useDatePickerBase()
-  const resolvedLayout = resolveDatePickerPresetsLayout(
-    layout,
-    popoverPlacement,
-    state.surface,
-    state.edge,
-  )
+  useDatePickerBase()
 
   return (
-    <DatePickerPresetsLayoutContext value={resolvedLayout}>
-      <div
-        data-slot="date-picker-presets"
-        data-surface={state.surface}
-        data-presets-layout={resolvedLayout}
-        data-base-ui-swipe-ignore={resolvedLayout === "rail" ? "x" : undefined}
-        role={role}
-        aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Date presets")}
-        aria-labelledby={ariaLabelledBy}
-        className={cn(
-          "shrink-0",
-          resolvedLayout === "side" &&
-            "flex min-w-36 flex-col gap-1 border-r border-border p-2",
-          resolvedLayout === "bottom" &&
-            "order-2 flex flex-wrap items-center gap-1.5 border-t border-border p-2",
-          resolvedLayout === "rail" &&
-            "flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-2",
-          resolvedLayout === "wrap" &&
-            "flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-      </div>
-    </DatePickerPresetsLayoutContext>
+    <PickerPresets
+      dataSlot="date-picker-presets"
+      layout={layout}
+      popoverPlacement={popoverPlacement}
+      role={role}
+      aria-label={ariaLabel ?? (ariaLabelledBy ? undefined : "Date presets")}
+      aria-labelledby={ariaLabelledBy}
+      className={className}
+      {...props}
+    >
+      {children}
+    </PickerPresets>
   )
 }
 
-type PresetButtonClickEvent = Parameters<
-  NonNullable<ComponentProps<typeof Button>["onClick"]>
->[0]
-
 export interface DatePickerPresetBaseProps<TValue> extends Omit<
-  ComponentProps<typeof Button>,
-  "value" | "className"
+  PickerPresetProps<TValue>,
+  | "dataSlot"
+  | "value"
+  | "resolveOnSelect"
+  | "isActive"
+  | "selectOptions"
+  | "onSelectPreset"
 > {
   readonly value: TValue | ((today: Date) => TValue)
-  readonly className?: string | undefined
 }
 
 export interface DatePickerModePresetBaseProps<
@@ -1186,156 +1011,49 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
 
   const { state, actions, meta } = useDatePickerBase(mode)
   const commit = useSelectionCommitContext<TValue>()
-  const resolvedLayout = use(DatePickerPresetsLayoutContext)
 
   const resolvedPresetValue = isPresetResolver(value)
     ? value(state.resolvedToday)
     : value
   const isActive = meta.isValueEqual(resolvedPresetValue, commit.state.value)
-  const isAdapted = state.surface !== "popover"
-
-  let resolvedVariant = variant
-  if (resolvedVariant === undefined) {
-    if (isActive) {
-      resolvedVariant = "secondary"
-    } else if (resolvedLayout === "side") {
-      resolvedVariant = "ghost"
-    } else {
-      resolvedVariant = "outline"
-    }
-  }
-  const resolvedSize = size ?? (isAdapted ? "default" : "sm")
-
-  const handleClick = (event: PresetButtonClickEvent) => {
-    onClick?.(event)
-    if (!event.defaultPrevented) {
-      actions.applyPreset(value)
-    }
-  }
 
   return (
-    <Button
-      data-slot="date-picker-preset"
-      data-surface={state.surface}
-      data-active={isActive ? "true" : undefined}
+    <PickerPreset<TValue>
+      dataSlot="date-picker-preset"
+      isActive={isActive}
+      onSelectPreset={() => {
+        actions.applyPreset(value)
+      }}
       type={type}
-      variant={resolvedVariant}
-      size={resolvedSize}
-      aria-current={isActive ? "true" : undefined}
-      onClick={handleClick}
-      className={cn(
-        resolvedLayout === "side" && "w-full justify-start",
-        resolvedLayout === "rail" && "shrink-0",
-        "any-pointer-coarse:min-h-11",
-        isAdapted && "min-h-11 px-3",
-        className,
-      )}
+      variant={variant}
+      size={size}
+      onClick={onClick}
+      className={className}
       {...props}
     />
   )
 }
 
-export type DatePickerCalendarBaseProps = Omit<
-  PropsBase,
-  "mode" | "required" | "numberOfMonths" | "defaultMonth"
-> & {
-  readonly numberOfMonths?: ResponsiveNumberOfMonths | undefined
-  readonly buttonVariant?: ComponentProps<typeof Button>["variant"] | undefined
-  readonly ref?: Ref<HTMLDivElement> | undefined
-}
-
-export type DatePickerCalendarSelectionProps =
-  | {
-      readonly mode: "single"
-      readonly required: boolean
-      readonly selected: Date | undefined
-      readonly onSelect: (next: Date | undefined) => void
-    }
-  | {
-      readonly mode: "range"
-      readonly required: boolean
-      readonly selected: DateRange | undefined
-      readonly onSelect: (next: DateRange | undefined) => void
-      readonly excludeDisabled?: PropsRange["excludeDisabled"]
-      readonly resetOnSelect?: PropsRange["resetOnSelect"]
-      readonly min?: PropsRange["min"]
-      readonly max?: PropsRange["max"]
-    }
+export type DatePickerCalendarSelectionProps = CalendarAdapterSelectionProps
 
 export interface DatePickerCalendarAdapterProps extends DatePickerCalendarBaseProps {
   readonly selection: DatePickerCalendarSelectionProps
   readonly wrapperRef?: Ref<HTMLDivElement> | undefined
 }
 
-function buildCalendarSelectionProps(
-  selection: DatePickerCalendarSelectionProps,
-): PropsSingle | PropsSingleRequired | PropsRange | PropsRangeRequired {
-  if (selection.mode === "single") {
-    const onSelect = (next: Date | undefined) => {
-      selection.onSelect(next)
-    }
-    return selection.required
-      ? {
-          mode: "single",
-          required: true,
-          selected: selection.selected,
-          onSelect,
-        }
-      : {
-          mode: "single",
-          required: false,
-          selected: selection.selected,
-          onSelect,
-        }
-  }
-
-  const rangeShared = {
-    selected: selection.selected,
-    onSelect: (next: DateRange | undefined) => {
-      selection.onSelect(next)
-    },
-    excludeDisabled: selection.excludeDisabled,
-    resetOnSelect: selection.resetOnSelect,
-    min: selection.min,
-    max: selection.max,
-  }
-
-  return selection.required
-    ? { mode: "range", required: true, ...rangeShared }
-    : { mode: "range", required: false, ...rangeShared }
-}
-
 /**
- * Zero-fork adapter around unmodified host `Calendar` (`react-day-picker` v10):
- * - Merges module-level hoisted `STABLE_CALENDAR_COMPONENTS` under consumer
- *   `components` overrides (preventing DOM remounts, restoring `ref`-backed
- *   keyboard navigation, and adding `data-base-ui-swipe-ignore` on dropdowns).
- * - Composes full base stock classes + `getDefaultClassNames()[key]` via `cn`
- *   on every overridden `classNames` key (`root`, `nav`, `button_previous`,
- *   `button_next`, `caption_label`, `dropdown`, `dropdown_root`) without
- *   stripping stock positioning or `buttonVariants`.
- * - Applies responsive `--cell-size` (`44px` on Drawer/Sheet and coarse
- *   Popover, clamped 8-column width + `min-h-11` with `showWeekNumber`),
- *   `fixedWeeks`, `bg-transparent`, and lifted `month` / `numberOfMonths`.
+ * DatePickerBase-aware wrapper around props-driven `CalendarAdapter` that
+ * resolves `numberOfMonths` per Surface, syncs it back for preset alignment,
+ * and mounts `CalendarAdapter` inside `ResponsivePickerScrollBody`.
  */
 export function DatePickerCalendarAdapter({
   selection,
-  className,
-  classNames,
-  components,
-  captionLayout = "label",
-  buttonVariant = "ghost",
   numberOfMonths: numberOfMonthsProp,
-  fixedWeeks: fixedWeeksProp,
   month: monthProp,
   onMonthChange: onMonthChangeProp,
   locale: localeProp,
   timeZone: timeZoneProp,
   today: todayProp,
-  startMonth: startMonthProp,
-  endMonth: endMonthProp,
-  dateLib: dateLibProp,
-  showWeekNumber,
   ref,
   wrapperRef,
   ...props
@@ -1343,7 +1061,7 @@ export function DatePickerCalendarAdapter({
   const { state, actions, meta } = useDatePickerBase()
   const isAdapted = state.surface !== "popover"
   const resolvedLocale = localeProp ?? state.locale
-  const resolvedTimeZone = timeZoneProp ?? state.timeZone
+  const resolvedTimeZone = normalizeTimeZone(timeZoneProp ?? state.timeZone)
   const resolvedMonths = resolveNumberOfMonths(
     numberOfMonthsProp,
     state.surface,
@@ -1357,79 +1075,6 @@ export function DatePickerCalendarAdapter({
     syncNumberOfMonths(resolvedMonths)
   }, [resolvedMonths, syncNumberOfMonths])
 
-  const mergedComponents = useMemo<Partial<CustomComponents>>(
-    () =>
-      components !== undefined
-        ? { ...STABLE_CALENDAR_COMPONENTS, ...components }
-        : STABLE_CALENDAR_COMPONENTS,
-    [components],
-  )
-
-  const mergedClassNames = useMemo<Partial<ClassNames>>(() => {
-    const baseOverrides: Partial<ClassNames> = {
-      root: cn(
-        "w-fit",
-        isAdapted && "mx-auto w-full max-w-sm",
-        DEFAULT_CALENDAR_CLASS_NAMES.root,
-        classNames?.root,
-      ),
-      nav: cn(
-        "pointer-events-none absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1",
-        DEFAULT_CALENDAR_CLASS_NAMES.nav,
-        classNames?.nav,
-      ),
-      button_previous: cn(
-        buttonVariants({ variant: buttonVariant, size: "icon" }),
-        "pointer-events-auto size-(--cell-size) select-none aria-disabled:opacity-50",
-        DEFAULT_CALENDAR_CLASS_NAMES.button_previous,
-        classNames?.button_previous,
-      ),
-      button_next: cn(
-        buttonVariants({ variant: buttonVariant, size: "icon" }),
-        "pointer-events-auto size-(--cell-size) select-none aria-disabled:opacity-50",
-        DEFAULT_CALENDAR_CLASS_NAMES.button_next,
-        classNames?.button_next,
-      ),
-      caption_label: cn(
-        "font-medium select-none",
-        captionLayout === "label"
-          ? "text-sm"
-          : "flex items-center gap-1 rounded-(--cell-radius) text-sm",
-        isAdapted && "flex h-(--cell-size) items-center",
-        DEFAULT_CALENDAR_CLASS_NAMES.caption_label,
-        classNames?.caption_label,
-      ),
-      dropdown_root: cn(
-        "relative rounded-(--cell-radius)",
-        DEFAULT_CALENDAR_CLASS_NAMES.dropdown_root,
-        classNames?.dropdown_root,
-      ),
-      dropdown: cn(
-        "absolute inset-0 bg-popover opacity-0 any-pointer-coarse:text-base",
-        DEFAULT_CALENDAR_CLASS_NAMES.dropdown,
-        classNames?.dropdown,
-      ),
-      day_button: cn(
-        DEFAULT_CALENDAR_CLASS_NAMES.day_button,
-        isAdapted && showWeekNumber === true && "aspect-auto min-h-11",
-        classNames?.day_button,
-      ),
-    }
-
-    if (isAdapted && showWeekNumber === true) {
-      baseOverrides.day = cn(
-        "group/day relative aspect-auto h-full w-full rounded-(--cell-radius) p-0 text-center select-none [&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius) [&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)",
-        DEFAULT_CALENDAR_CLASS_NAMES.day,
-        classNames?.day,
-      )
-    }
-
-    return {
-      ...classNames,
-      ...baseOverrides,
-    }
-  }, [buttonVariant, captionLayout, classNames, isAdapted, showWeekNumber])
-
   const handleMonthChange = useCallback(
     (nextMonth: Date) => {
       setMonth(nextMonth)
@@ -1438,90 +1083,10 @@ export function DatePickerCalendarAdapter({
     [onMonthChangeProp, setMonth],
   )
 
-  const mergedDateLib = useMemo<PropsBase["dateLib"]>(() => {
-    if (dateLibProp?.format !== undefined) {
-      return dateLibProp
-    }
-    return {
-      ...dateLibProp,
-      // `react-day-picker` v10's default English `labelDayButton` formats via
-      // `dateLib.format(date, "PPPP")`, emitting ordinal days ("15th") that
-      // fail WCAG 2.5.3 `label-content-name-mismatch` against visible "15".
-      // Formatting `"PPPP"` with cardinal `Intl.DateTimeFormat` keeps v10's
-      // `"Today"`/`"selected"` modifier announcements, locale translations, and
-      // explicit consumer `labels` completely unmodified.
-      format: (date, formatStr, options) => {
-        if (formatStr === "PPPP") {
-          return formatDateValue(date, {
-            locale: options?.locale ?? resolvedLocale,
-            timeZone: resolvedTimeZone,
-            formatOptions: FULL_DATE_FORMAT_OPTIONS,
-          })
-        }
-        return formatDate(date, formatStr, options)
-      },
-    }
-  }, [dateLibProp, resolvedLocale, resolvedTimeZone])
-
-  const hasYearDropdown =
-    captionLayout === "dropdown" || captionLayout === "dropdown-years"
-  const effectiveToday =
+  const effectiveResolvedToday =
     todayProp !== undefined || timeZoneProp !== undefined
       ? getTodayInTimeZone(resolvedTimeZone, todayProp ?? state.today)
       : state.resolvedToday
-  const anchorYear = effectiveToday.getFullYear()
-  const startMonthYear = startMonthProp?.getFullYear()
-
-  const defaultEndMonth = useMemo(() => {
-    if (!hasYearDropdown || endMonthProp !== undefined) {
-      return undefined
-    }
-    const endYear = Math.max(
-      anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
-      startMonthYear ?? anchorYear + DEFAULT_DROPDOWN_FUTURE_YEARS,
-    )
-    return resolvedTimeZone
-      ? new TZDate(endYear, 11, 1, resolvedTimeZone)
-      : new Date(endYear, 11, 1)
-  }, [
-    anchorYear,
-    endMonthProp,
-    hasYearDropdown,
-    resolvedTimeZone,
-    startMonthYear,
-  ])
-
-  const sharedCalendarProps = {
-    captionLayout,
-    buttonVariant,
-    numberOfMonths: resolvedMonths,
-    fixedWeeks: fixedWeeksProp ?? isAdapted,
-    month: monthProp ?? state.month,
-    onMonthChange: handleMonthChange,
-    locale: resolvedLocale,
-    timeZone: resolvedTimeZone,
-    today: todayProp ?? state.today,
-    startMonth: startMonthProp,
-    endMonth: endMonthProp ?? defaultEndMonth,
-    dateLib: mergedDateLib,
-    showWeekNumber,
-    classNames: mergedClassNames,
-    components: mergedComponents,
-    ...props,
-  }
-
-  let surfaceCalendarClass: string
-  if (!isAdapted) {
-    surfaceCalendarClass = "any-pointer-coarse:[--cell-size:--spacing(11)]"
-  } else if (showWeekNumber) {
-    surfaceCalendarClass =
-      "bg-transparent [--cell-size:clamp(2.5rem,calc((100vw-3rem)/8),2.75rem)]"
-  } else {
-    surfaceCalendarClass = "bg-transparent [--cell-size:--spacing(11)]"
-  }
-  const calendarClassName = cn(surfaceCalendarClass, className)
-
-  const selectionProps = buildCalendarSelectionProps(selection)
 
   return (
     <ResponsivePickerScrollBody
@@ -1530,18 +1095,30 @@ export function DatePickerCalendarAdapter({
       data-surface={state.surface}
       className={isAdapted ? "px-2 py-2" : "order-1"}
     >
-      <Calendar
-        {...sharedCalendarProps}
-        {...selectionProps}
-        className={calendarClassName}
+      <CalendarAdapter
+        {...props}
+        selection={selection}
+        adapted={isAdapted}
+        numberOfMonths={resolvedMonths}
+        month={
+          monthProp !== undefined
+            ? (startOfMonthInTimeZone(monthProp, resolvedTimeZone) ??
+              state.month)
+            : state.month
+        }
+        onMonthChange={handleMonthChange}
+        locale={resolvedLocale}
+        timeZone={resolvedTimeZone}
+        today={todayProp ?? state.today}
+        resolvedToday={effectiveResolvedToday}
       />
     </ResponsivePickerScrollBody>
   )
 }
 
-export type DatePickerFooterBaseProps = SelectionCommitFooterProps
+export type DatePickerFooterBaseProps = PickerFooterProps
 
-export type DatePickerActionBaseProps = SelectionCommitActionButtonProps
+export type DatePickerActionBaseProps = PickerActionProps
 
 export function DatePickerApplyBase({
   onClick,
@@ -1563,7 +1140,7 @@ export function DatePickerApplyBase({
     }
   }
 
-  return <SelectionCommitApply onClick={handleClick} {...props} />
+  return <PickerApply onClick={handleClick} {...props} />
 }
 
 export function DatePickerClearBase({
@@ -1582,7 +1159,7 @@ export function DatePickerClearBase({
   }
 
   return (
-    <SelectionCommitClear
+    <PickerClear
       disabled={disabled ?? !commit.state.canClear}
       onClick={handleClick}
       {...props}
@@ -1604,7 +1181,7 @@ export function DatePickerResetBase({
     }
   }
 
-  return <SelectionCommitReset onClick={handleClick} {...props} />
+  return <PickerReset onClick={handleClick} {...props} />
 }
 
 export function DatePickerCancelBase({
@@ -1620,7 +1197,7 @@ export function DatePickerCancelBase({
     }
   }
 
-  return <SelectionCommitCancel onClick={handleClick} {...props} />
+  return <PickerCancel onClick={handleClick} {...props} />
 }
 
 const DEFAULT_DATE_PICKER_FOOTER_ACTIONS = (
@@ -1636,11 +1213,8 @@ export function DatePickerFooterBase({
   ...props
 }: DatePickerFooterBaseProps) {
   return (
-    <SelectionCommitFooter
-      className={cn("order-3 col-span-full", className)}
-      {...props}
-    >
+    <PickerFooter className={className} {...props}>
       {children ?? DEFAULT_DATE_PICKER_FOOTER_ACTIONS}
-    </SelectionCommitFooter>
+    </PickerFooter>
   )
 }

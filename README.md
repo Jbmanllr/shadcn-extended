@@ -1,6 +1,6 @@
 # shadcn-extended
 
-An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (66 registry items across Tiers 1–3: 23 public UI components, 7 public hooks, and 23 runnable demos).
+An open-source [Base UI](https://base-ui.com) responsive component registry for [shadcn/ui](https://ui.shadcn.com) (90 registry items across Tiers 1–3: 29 public UI components, 7 public hooks, and 29 runnable demos).
 
 > **Status:** Pre-release. Requires a `shadcn/ui` Base UI (`base-*`) project targeting `@base-ui/react`. Zero `@radix-ui/*`, `vaul`, `motion/react`, or `cmdk` dependencies.
 
@@ -12,28 +12,34 @@ Install any item directly via the `shadcn` CLI:
 pnpm dlx shadcn@latest add Jbmanllr/shadcn-extended/responsive-dialog
 ```
 
-Run the interactive local dev showcase (all 23 component demos plus fullscreen `Navbar` playground):
+Run the interactive local dev showcase (all 29 component demos plus fullscreen `Navbar` and `#playground/time-pickers` playgrounds):
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-## Components (23 Public UI Components · 66 Registry Items)
+## Components (29 Public UI Components · 90 Registry Items)
 
-### Tier 1 — Core Overlays & Shared Responsive Engine (15 items)
+### Tier 1 — Core Overlays & Shared Responsive Engine (16 items)
 
 - [ResponsiveDialog](./docs/components/responsive-dialog.md) (`responsive-dialog`)
 - [ResponsivePopover](./docs/components/responsive-popover.md) (`responsive-popover`)
 - [ResponsiveDropdownMenu](./docs/components/responsive-dropdown-menu.md) (`responsive-dropdown-menu`)
 - [ResponsiveSheet](./docs/components/responsive-sheet.md) (`responsive-sheet`)
 
-### Tier 2 — SaaS Pickers & Menus (27 items)
+### Tier 2 — SaaS Pickers & Menus (50 items)
 
 - [ResponsiveCombobox](./docs/components/responsive-combobox.md) (`responsive-combobox`)
 - [ResponsiveCommand](./docs/components/responsive-command.md) (`responsive-command`)
 - [ResponsiveDatePicker](./docs/components/responsive-date-picker.md) (`responsive-date-picker`)
 - [ResponsiveDateRangePicker](./docs/components/responsive-date-range-picker.md) (`responsive-date-range-picker`)
+- [TimePicker](./docs/components/time-picker.md) (`time-picker`)
+- [ResponsiveTimePicker](./docs/components/responsive-time-picker.md) (`responsive-time-picker`)
+- [TimeRangePicker](./docs/components/time-range-picker.md) (`time-range-picker`)
+- [ResponsiveTimeRangePicker](./docs/components/responsive-time-range-picker.md) (`responsive-time-range-picker`)
+- [DateTimePicker](./docs/components/date-time-picker.md) (`date-time-picker`)
+- [ResponsiveDateTimePicker](./docs/components/responsive-date-time-picker.md) (`responsive-date-time-picker`)
 - [ResponsiveSelect](./docs/components/responsive-select.md) (`responsive-select`)
 - [ResponsiveContextMenu](./docs/components/responsive-context-menu.md) (`responsive-context-menu`)
 - [FacetedFilter & FacetedFilterInline](./docs/components/faceted-filter.md) (`faceted-filter`)
@@ -68,7 +74,7 @@ pnpm dev
 - Agent index: [public/llms.txt](./public/llms.txt)
 - Registry manifest: [registry.json](./registry.json)
 - Domain vocabulary: [GLOSSARY.md](./GLOSSARY.md)
-- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0013](./docs/adr/0013-architectural-entropy-normalization-and-enforceable-invariants.md))
+- Architecture Decision Records: [docs/adr/](./docs/adr/) (`ADR-0001`–[ADR-0014](./docs/adr/0014-composable-time-and-date-time-pickers.md))
 
 ## Verification
 
@@ -77,7 +83,7 @@ pnpm check:t1            # Prettier, ESLint (@shadcn/lint), deslop, tsc, registr
 pnpm check:t2            # check:t1 + Playwright Chromium browser suite + registry build + verify:cli + Vite build
 pnpm check:t3            # check:t2 + base-nova / base-vega multi-style CLI verification
 pnpm test:browser        # Playwright Chromium + axe-core browser suite
-pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar parity
+pnpm test:browser:webkit # Targeted Playwright WebKit browser suite for 4-edge Navbar & time/datetime picker parity
 pnpm verify:cli          # Hermetic loopback shadcn add fixtures
 pnpm verify:cli:multi-style  # base-nova + base-vega multi-style verification
 ```

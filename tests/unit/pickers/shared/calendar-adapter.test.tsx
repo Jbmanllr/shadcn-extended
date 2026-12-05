@@ -1,0 +1,200 @@
+import { renderToString } from "react-dom/server"
+import { TZDate, getDefaultClassNames } from "react-day-picker"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
+
+import {
+  CalendarAdapter,
+  STABLE_CALENDAR_COMPONENTS,
+  type DatePickerCalendarBaseProps,
+} from "@/components/ui/calendar-adapter"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("CalendarAdapter", () => {
+  it("renders standalone via props without DatePickerBase context or ResponsivePickerScrollBody", () => {
+    const html = renderToString(
+      <CalendarAdapter
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+
+    expect(html).toContain('data-slot="calendar"')
+    expect(html).toContain('data-selected-single="true"')
+    expect(html).not.toContain('data-slot="date-picker-calendar"')
+    expect(html).not.toContain('data-responsive-overlay-body=""')
+    expect(html).not.toContain("dark:hover:text-foreground")
+    expect(STABLE_CALENDAR_COMPONENTS.DayButton).toBeTypeOf("function")
+  })
+
+  it("emits uniform 44 px adapted day_button classes and branches left selection radius on showWeekNumber while preserving aspect-square on Native Surface", () => {
+    const defaultClasses = getDefaultClassNames()
+
+    // 1. Native Surface (adapted=false): preserves aspect-square on day & day_button
+    const nativeHtml = renderToString(
+      <CalendarAdapter
+        adapted={false}
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+    const nativeDayCell = nativeHtml.match(
+      new RegExp(`<td[^>]*${defaultClasses.day}[^>]*>`),
+    )?.[0]
+    const nativeDayButton = nativeHtml.match(
+      new RegExp(`<button[^>]*${defaultClasses.day_button}[^>]*>`),
+    )?.[0]
+    expect(nativeDayCell).toContain("aspect-square")
+    expect(nativeDayCell).toContain(
+      "[&amp;:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)",
+    )
+    expect(nativeDayButton).toContain("aspect-square")
+    expect(nativeDayButton).not.toContain("aspect-auto")
+
+    // 2. Adapted 7-column (showWeekNumber=false): aspect-auto h-(--cell-size) min-h-11 + :first-child left radius
+    const adapted7Html = renderToString(
+      <CalendarAdapter
+        adapted
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+    const adapted7DayCell = adapted7Html.match(
+      new RegExp(`<td[^>]*${defaultClasses.day}[^>]*>`),
+    )?.[0]
+    const adapted7DayButton = adapted7Html.match(
+      new RegExp(`<button[^>]*${defaultClasses.day_button}[^>]*>`),
+    )?.[0]
+    expect(adapted7DayCell).toContain("aspect-auto")
+    expect(adapted7DayCell).toContain(
+      "[&amp;:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)",
+    )
+    expect(adapted7DayCell).not.toContain(":nth-child(2)")
+    expect(adapted7DayButton).toContain("aspect-auto")
+    expect(adapted7DayButton).toContain("h-(--cell-size)")
+    expect(adapted7DayButton).toContain("min-h-11")
+    expect(adapted7DayButton).not.toContain("aspect-square")
+
+    // 3. Adapted 8-column (showWeekNumber=true): aspect-auto h-(--cell-size) min-h-11 + :nth-child(2) left radius
+    const adapted8Html = renderToString(
+      <CalendarAdapter
+        adapted
+        showWeekNumber
+        month={new TZDate(2026, 6, 1, "UTC")}
+        timeZone="UTC"
+        selection={{
+          mode: "single",
+          required: false,
+          selected: new TZDate(2026, 6, 15, "UTC"),
+          onSelect: () => {},
+        }}
+      />,
+    )
+    const adapted8DayCell = adapted8Html.match(
+      new RegExp(`<td[^>]*${defaultClasses.day}[^>]*>`),
+    )?.[0]
+    const adapted8DayButton = adapted8Html.match(
+      new RegExp(`<button[^>]*${defaultClasses.day_button}[^>]*>`),
+    )?.[0]
+    expect(adapted8DayCell).toContain("aspect-auto")
+    expect(adapted8DayCell).toContain(
+      "[&amp;:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)",
+    )
+    expect(adapted8DayCell).not.toContain(":first-child")
+    expect(adapted8DayButton).toContain("aspect-auto")
+    expect(adapted8DayButton).toContain("h-(--cell-size)")
+    expect(adapted8DayButton).toContain("min-h-11")
+    expect(adapted8DayButton).not.toContain("aspect-square")
+  })
+
+  it("guards invalid startMonth, invalid timeZone, and extracts timezone-aware years for defaultEndMonth", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 2026-12-31T23:30:00Z is 2027-01-01 08:30 in Asia/Tokyo -> defaultEndMonth must reach 2037 (2027 + 10)
+    const yearBoundaryInstant = new Date("2026-12-31T23:30:00.000Z")
+    const tokyoDropdownHtml = renderToString(
+      <CalendarAdapter
+        captionLayout="dropdown"
+        timeZone="Asia/Tokyo"
+        today={yearBoundaryInstant}
+        month={yearBoundaryInstant}
+        startMonth={new Date(Number.NaN)}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: undefined,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    expect(tokyoDropdownHtml).toContain('value="2037"')
+
+    // Explicit future startMonth beyond anchorYear + 10 in resolvedTimeZone extends endYear safely
+    const futureStartHtml = renderToString(
+      <CalendarAdapter
+        captionLayout="dropdown"
+        timeZone="Asia/Tokyo"
+        today={new Date("2026-07-15T12:00:00.000Z")}
+        month={new Date("2040-12-31T23:30:00.000Z")}
+        startMonth={new Date("2040-12-31T23:30:00.000Z")}
+        selection={{
+          mode: "single",
+          required: false,
+          selected: undefined,
+          onSelect: () => {},
+        }}
+      />,
+    )
+    // 2040-12-31T23:30Z is 2041-01-01 in Asia/Tokyo
+    expect(futureStartHtml).toContain('value="2041"')
+
+    // Invalid month, today, selected, and timeZone never throw RangeError
+    expect(() =>
+      renderToString(
+        <CalendarAdapter
+          captionLayout="dropdown"
+          timeZone="UTC+2"
+          today={new Date(Number.NaN)}
+          month={new Date(Number.NaN)}
+          startMonth={new Date(Number.NaN)}
+          endMonth={new Date(Number.NaN)}
+          selection={{
+            mode: "single",
+            required: false,
+            selected: new Date(Number.NaN),
+            onSelect: () => {},
+          }}
+        />,
+      ),
+    ).not.toThrow()
+  })
+
+  it("omits defaultMonth and exposes no public cellAspect prop on DatePickerCalendarBaseProps", () => {
+    expectTypeOf<"defaultMonth">().not.toExtend<
+      keyof DatePickerCalendarBaseProps
+    >()
+    expectTypeOf<"cellAspect">().not.toExtend<
+      keyof DatePickerCalendarBaseProps
+    >()
+  })
+})

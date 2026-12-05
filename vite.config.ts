@@ -99,7 +99,7 @@ export default defineConfig({
             },
             {
               name: "registry-foundation",
-              test: /registry\/base\/(ui\/foundation|hooks|lib\/(?!navigation\/))/,
+              test: /registry\/base\/(ui\/foundation|hooks|lib\/(?!(?:navigation|pickers)\/))/,
             },
             {
               name: "registry-overlays-menus",
@@ -111,7 +111,7 @@ export default defineConfig({
             },
             {
               name: "registry-pickers",
-              test: /registry\/base\/(ui|examples)\/pickers\//,
+              test: /registry\/base\/(ui|lib|examples)\/pickers\//,
             },
           ],
         },

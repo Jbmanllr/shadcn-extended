@@ -117,6 +117,26 @@ export function buildNavbarNavigationMenuSmokeSource(
   componentsJson: FixtureConfig["componentsJson"],
 ): string
 
+export function buildTimePickerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildTimeRangePickerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildResponsiveTimePickerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildDateTimePickerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
+export function buildResponsiveDateTimePickerSmokeSource(
+  componentsJson: FixtureConfig["componentsJson"],
+): string
+
 export function buildIsolatedCapabilityFixtures(options: {
   readonly targets: TargetRegistryItems
   readonly mode: "t2" | "multi-style"

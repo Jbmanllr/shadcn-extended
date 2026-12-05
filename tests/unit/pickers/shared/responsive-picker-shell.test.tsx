@@ -1,0 +1,135 @@
+import { createRef } from "react"
+import { renderToString } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+
+import { Button } from "@/components/ui/button"
+import {
+  PickerFooter,
+  PickerPreset,
+  PickerPresets,
+  PickerValue,
+} from "@/components/ui/picker-shell"
+import {
+  ResponsivePickerShell,
+  ResponsivePickerShellClose,
+  ResponsivePickerShellContent,
+  ResponsivePickerShellDescription,
+  ResponsivePickerShellHeader,
+  ResponsivePickerShellTitle,
+  ResponsivePickerShellTrigger,
+  useResponsivePickerShell,
+  type ResponsivePickerShellContextValue,
+} from "@/components/ui/responsive-picker-shell"
+import type { ResponsivePopoverActions } from "@/components/ui/responsive-popover"
+
+describe("ResponsivePickerShell", () => {
+  it("composes PickerShell inside ResponsivePopover + ResponsivePickerFrame + useTouchSafeInitialFocus across Surfaces with zero auto-mounted form proxies", () => {
+    let nativeCtx: ResponsivePickerShellContextValue | null = null
+    let drawerCtx: ResponsivePickerShellContextValue | null = null
+    let sheetCtx: ResponsivePickerShellContextValue | null = null
+    const actionsRef = createRef<ResponsivePopoverActions | null>()
+    const finalFocusRef = createRef<HTMLButtonElement | null>()
+
+    function Probe({
+      onCapture,
+    }: {
+      readonly onCapture: (ctx: ResponsivePickerShellContextValue) => void
+    }) {
+      onCapture(useResponsivePickerShell())
+      return null
+    }
+
+    const nativeHtml = renderToString(
+      <ResponsivePickerShell<string | null>
+        responsive={{ base: "popover" }}
+        emptyValue={null}
+        defaultValue="09:00"
+        triggerId="start-trigger"
+        actionsRef={actionsRef}
+      >
+        <Probe
+          onCapture={(ctx) => {
+            nativeCtx = ctx
+          }}
+        />
+        <ResponsivePickerShellTrigger
+          id="start-trigger"
+          render={<Button variant="outline" />}
+        >
+          <PickerValue<string | null> placeholder="Select time" />
+        </ResponsivePickerShellTrigger>
+        <ResponsivePickerShellContent finalFocus={finalFocusRef}>
+          <ResponsivePickerShellHeader>
+            <ResponsivePickerShellTitle>Pick time</ResponsivePickerShellTitle>
+            <ResponsivePickerShellDescription>
+              Choose a slot
+            </ResponsivePickerShellDescription>
+            <ResponsivePickerShellClose>Close</ResponsivePickerShellClose>
+          </ResponsivePickerShellHeader>
+          <PickerPresets aria-label="Time presets">
+            <PickerPreset<string | null> value="09:00">9:00 AM</PickerPreset>
+          </PickerPresets>
+          <PickerFooter />
+        </ResponsivePickerShellContent>
+      </ResponsivePickerShell>,
+    )
+
+    expect(nativeCtx).not.toBeNull()
+    expect(nativeCtx!.surface).toBe("popover")
+    expect(typeof nativeCtx!.initialFocus).toBe("function")
+    expect(nativeCtx!.popupRef).toBeDefined()
+    expect(nativeHtml).toContain("09:00")
+    expect(nativeHtml).toContain('id="start-trigger"')
+    expect(nativeHtml).not.toContain('data-slot="picker-form-field"')
+
+    const drawerHtml = renderToString(
+      <ResponsivePickerShell<string | null>
+        responsive={{ base: { surface: "drawer", edge: "bottom" } }}
+        emptyValue={null}
+        defaultValue="14:00"
+        commitMode="staged"
+      >
+        <Probe
+          onCapture={(ctx) => {
+            drawerCtx = ctx
+          }}
+        />
+        <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+          <PickerValue<string | null> placeholder="Select time" />
+        </ResponsivePickerShellTrigger>
+        <ResponsivePickerShellContent>
+          <PickerPresets aria-label="Time presets">
+            <PickerPreset<string | null> value="14:00">2:00 PM</PickerPreset>
+          </PickerPresets>
+          <PickerFooter />
+        </ResponsivePickerShellContent>
+      </ResponsivePickerShell>,
+    )
+
+    expect(drawerCtx).not.toBeNull()
+    expect(drawerCtx!.surface).toBe("drawer")
+    expect(drawerCtx!.edge).toBe("bottom")
+    expect(drawerHtml).toContain("14:00")
+
+    renderToString(
+      <ResponsivePickerShell<string | null>
+        responsive={{ base: { surface: "sheet", edge: "right" } }}
+        emptyValue={null}
+        defaultValue="18:00"
+      >
+        <Probe
+          onCapture={(ctx) => {
+            sheetCtx = ctx
+          }}
+        />
+        <ResponsivePickerShellTrigger render={<Button variant="outline" />}>
+          <PickerValue<string | null> placeholder="Select time" />
+        </ResponsivePickerShellTrigger>
+      </ResponsivePickerShell>,
+    )
+
+    expect(sheetCtx).not.toBeNull()
+    expect(sheetCtx!.surface).toBe("sheet")
+    expect(sheetCtx!.edge).toBe("right")
+  })
+})

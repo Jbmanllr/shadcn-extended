@@ -1,0 +1,266 @@
+import { renderToString } from "react-dom/server"
+import { TZDate } from "react-day-picker"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import * as DateTimePickerModule from "@/components/ui/date-time-picker"
+import {
+  DateTimePicker,
+  DateTimePickerApply,
+  DateTimePickerCalendar,
+  DateTimePickerCancel,
+  DateTimePickerClear,
+  DateTimePickerClose,
+  DateTimePickerContent,
+  DateTimePickerDescription,
+  DateTimePickerFooter,
+  DateTimePickerHeader,
+  DateTimePickerNow,
+  DateTimePickerPanel,
+  DateTimePickerPreset,
+  DateTimePickerPresets,
+  DateTimePickerReset,
+  DateTimePickerTimeColumn,
+  DateTimePickerTimeColumns,
+  DateTimePickerTimeInput,
+  DateTimePickerTimeList,
+  DateTimePickerTimeSlot,
+  DateTimePickerTimeSlots,
+  DateTimePickerTitle,
+  DateTimePickerTrigger,
+  DateTimePickerValue,
+  useDateTimePicker,
+  type DateTimePickerProps,
+} from "@/components/ui/date-time-picker"
+import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe("DateTimePicker Node SSR & public contract", () => {
+  it("exports all 24 composable parts plus useDateTimePicker() and strictly omits DateTimePickerTabs", () => {
+    expect(typeof DateTimePicker).toBe("function")
+    expect(typeof DateTimePickerTrigger).toBe("function")
+    expect(typeof DateTimePickerValue).toBe("function")
+    expect(typeof DateTimePickerContent).toBe("function")
+    expect(typeof DateTimePickerPanel).toBe("function")
+    expect(typeof DateTimePickerHeader).toBe("function")
+    expect(typeof DateTimePickerTitle).toBe("function")
+    expect(typeof DateTimePickerDescription).toBe("function")
+    expect(typeof DateTimePickerClose).toBe("function")
+    expect(typeof DateTimePickerCalendar).toBe("function")
+    expect(typeof DateTimePickerTimeColumns).toBe("function")
+    expect(typeof DateTimePickerTimeColumn).toBe("function")
+    expect(typeof DateTimePickerTimeSlots).toBe("function")
+    expect(typeof DateTimePickerTimeSlot).toBe("function")
+    expect(typeof DateTimePickerTimeList).toBe("function")
+    expect(typeof DateTimePickerTimeInput).toBe("function")
+    expect(typeof DateTimePickerPresets).toBe("function")
+    expect(typeof DateTimePickerPreset).toBe("function")
+    expect(typeof DateTimePickerFooter).toBe("function")
+    expect(typeof DateTimePickerNow).toBe("function")
+    expect(typeof DateTimePickerApply).toBe("function")
+    expect(typeof DateTimePickerClear).toBe("function")
+    expect(typeof DateTimePickerReset).toBe("function")
+    expect(typeof DateTimePickerCancel).toBe("function")
+    expect(typeof useDateTimePicker).toBe("function")
+
+    expect("DateTimePickerTabs" in DateTimePickerModule).toBe(false)
+    expect("DateTimePickerTabsList" in DateTimePickerModule).toBe(false)
+    expect("DateTimePickerTab" in DateTimePickerModule).toBe(false)
+    expect("DateTimePickerTabPanel" in DateTimePickerModule).toBe(false)
+
+    // Compile-time guard: zero boolean `invalid` prop on public DateTimePickerProps
+    const _validProps: DateTimePickerProps = {
+      "aria-invalid": true,
+      // @ts-expect-error boolean `invalid` prop is forbidden; use `aria-invalid`
+      invalid: true,
+    }
+    expect(_validProps).toBeDefined()
+  })
+
+  it("renders deterministic SSR output with explicit timeZone, Popover Trigger/Value, and formValueFormat modes", () => {
+    const instant = new Date("2026-06-15T18:30:00.000Z") // 14:30 EDT in America/New_York
+
+    const htmlUtc = renderToString(
+      <DateTimePicker
+        defaultValue={instant}
+        timeZone="America/New_York"
+        locale="en-US"
+        hourCycle={24}
+        name="scheduledAt"
+        form="event-form"
+        aria-label="Event date and time"
+      >
+        <DateTimePickerTrigger>
+          <DateTimePickerValue placeholder="Pick date & time" />
+        </DateTimePickerTrigger>
+        <DateTimePickerContent>
+          <DateTimePickerHeader>
+            <DateTimePickerTitle>Event schedule</DateTimePickerTitle>
+            <DateTimePickerDescription>
+              Choose a date and time.
+            </DateTimePickerDescription>
+            <DateTimePickerClose />
+          </DateTimePickerHeader>
+          <DateTimePickerCalendar />
+          <DateTimePickerTimeColumns />
+        </DateTimePickerContent>
+      </DateTimePicker>,
+    )
+
+    expect(htmlUtc).toContain('data-date-time-picker-part="trigger"')
+    expect(htmlUtc).not.toContain('data-slot="date-time-picker-trigger"')
+    expect(htmlUtc).toContain('data-slot="date-time-picker-value"')
+    expect(htmlUtc).toContain("14:30")
+    expect(htmlUtc).toContain('data-slot="date-time-picker-field"')
+    expect(htmlUtc).toContain('name="scheduledAt"')
+    expect(htmlUtc).toContain('form="event-form"')
+    expect(htmlUtc).toContain('value="2026-06-15T18:30:00.000Z"')
+    expect(htmlUtc).not.toContain('aria-live="polite"')
+
+    const htmlOffset = renderToString(
+      <DateTimePicker
+        defaultValue={instant}
+        timeZone="America/New_York"
+        locale="en-US"
+        hourCycle={12}
+        granularity="second"
+        name="scheduledOffset"
+        formValueFormat="iso-offset"
+      >
+        <DateTimePickerTrigger>
+          <DateTimePickerValue />
+        </DateTimePickerTrigger>
+      </DateTimePicker>,
+    )
+
+    expect(htmlOffset).toContain("02:30:00")
+    expect(htmlOffset).toContain("PM")
+    expect(htmlOffset).toContain('value="2026-06-15T14:30:00-04:00"')
+
+    // Custom pure formatter + children(value) receives TZDate when timeZone is set
+    let emittedValue: Date | undefined
+    const htmlCustom = renderToString(
+      <DateTimePicker
+        defaultValue={instant}
+        timeZone="America/New_York"
+        name="scheduledEpoch"
+        formValueFormat={(d, ctx) =>
+          `${ctx.timeZone ?? "local"}:${d.getTime()}`
+        }
+      >
+        <DateTimePickerTrigger>
+          <DateTimePickerValue>
+            {(val) => {
+              emittedValue = val
+              return "RENDERED_VALUE"
+            }}
+          </DateTimePickerValue>
+        </DateTimePickerTrigger>
+      </DateTimePicker>,
+    )
+
+    expect(htmlCustom).toContain("RENDERED_VALUE")
+    expect(htmlCustom).toContain(
+      `value="America/New_York:${instant.getTime()}"`,
+    )
+    expect(emittedValue).toBeInstanceOf(TZDate)
+    expect(emittedValue?.getTime()).toBe(instant.getTime())
+  })
+
+  it("renders inline DateTimePickerPanel with all 4 Time* views, pure static & click-only resolveOnSelect presets, Now, and immediate vs staged Footer", () => {
+    const resolveOnSelectSpy = vi.fn(() => new Date("2026-06-20T14:00:00.000Z"))
+    const getNowSpy = vi.fn(() => new Date("2026-06-15T12:00:00.000Z"))
+    const resolved = resolveWallDateTime(
+      { year: 2026, month: 6, day: 15, hour: 10, minute: 30, second: 0 },
+      { timeZone: "UTC" },
+    )
+    const selected = new Date(resolved.epochMs!)
+
+    const captured: { current: ReturnType<typeof useDateTimePicker> | null } = {
+      current: null,
+    }
+    function StateProbe() {
+      captured.current = useDateTimePicker()
+      return null
+    }
+
+    const html = renderToString(
+      <DateTimePicker
+        defaultValue={selected}
+        timeZone="UTC"
+        locale="en-US"
+        hourCycle={24}
+        minuteStep={30}
+        getNow={getNowSpy}
+        commitMode="immediate"
+      >
+        <StateProbe />
+        <DateTimePickerPanel>
+          <DateTimePickerHeader>
+            <DateTimePickerTitle render={<h4 />}>
+              Inline schedule
+            </DateTimePickerTitle>
+            <DateTimePickerDescription>
+              Pick date and time inline.
+            </DateTimePickerDescription>
+            <DateTimePickerClose />
+          </DateTimePickerHeader>
+          <DateTimePickerPresets aria-label="Inline SSR presets">
+            <DateTimePickerPreset value={selected}>
+              Selected slot
+            </DateTimePickerPreset>
+            <DateTimePickerPreset resolveOnSelect={resolveOnSelectSpy}>
+              Tomorrow 09:00
+            </DateTimePickerPreset>
+          </DateTimePickerPresets>
+          <DateTimePickerCalendar />
+          <DateTimePickerTimeColumns>
+            <DateTimePickerTimeColumn type="hour" />
+            <DateTimePickerTimeColumn type="minute" />
+          </DateTimePickerTimeColumns>
+          <DateTimePickerTimeSlots>
+            <DateTimePickerTimeSlot value="10:30" />
+          </DateTimePickerTimeSlots>
+          <DateTimePickerTimeList />
+          <DateTimePickerTimeInput />
+          <DateTimePickerFooter visibility="always">
+            <DateTimePickerNow />
+            <DateTimePickerClear />
+            <DateTimePickerReset />
+            <DateTimePickerCancel />
+            <DateTimePickerApply />
+          </DateTimePickerFooter>
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+
+    expect(resolveOnSelectSpy).not.toHaveBeenCalled()
+    expect(getNowSpy).not.toHaveBeenCalled()
+    expect(captured.current?.state.mode).toBe("immediate")
+    expect(captured.current?.state.surface).toBe("popover")
+    expect(html).toContain('data-slot="date-time-picker-panel"')
+    expect(html).toContain('role="group"')
+    expect(html).not.toContain('data-date-time-picker-part="close"')
+    expect(html).toContain('data-slot="date-time-picker-time-columns"')
+    expect(html).toContain('data-slot="date-time-picker-time-slots"')
+    expect(html).toContain('data-slot="date-time-picker-time-list"')
+    expect(html).toContain('data-slot="date-time-picker-time-input"')
+    expect(html).toContain('aria-current="true"')
+    expect(html).toContain('data-slot="date-time-picker-now"')
+  })
+
+  it("renders DateTimePickerDemo deterministically in Node SSR with explicit timeZone and iso-utc form value", () => {
+    const html = renderToString(<DateTimePickerDemo />)
+
+    expect(html).toContain("Side-by-Side Popover")
+    expect(html).toContain("Inline DateTimePickerPanel")
+    expect(html).toContain('name="publishAt"')
+    expect(html).toContain('value="2026-06-18T18:00:00.000Z"')
+    expect(html).toContain('data-slot="date-time-picker-panel"')
+    expect(html).toContain('data-slot="date-time-picker-time-slots"')
+    expect(html).not.toContain("data-testid")
+  })
+})

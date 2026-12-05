@@ -2,15 +2,14 @@
 
 import {
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
-  type Ref,
   type RefObject,
 } from "react"
+
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 
 import {
   isGroupedFacetItems,
@@ -34,46 +33,6 @@ export function isDevEnvironment(): boolean {
     return process.env.NODE_ENV !== "production"
   } catch {
     return false
-  }
-}
-
-export const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
-
-function mergeRefs<T>(
-  ...refs: ReadonlyArray<Ref<T> | undefined>
-): (value: T | null) => () => void {
-  return (value: T | null) => {
-    const cleanups: Array<() => void> = []
-
-    for (const ref of refs) {
-      if (ref == null) {
-        continue
-      }
-      if (typeof ref === "function") {
-        const cleanup = ref(value)
-        if (typeof cleanup === "function") {
-          cleanups.push(cleanup)
-        } else if (value !== null) {
-          cleanups.push(() => {
-            ref(null)
-          })
-        }
-      } else {
-        ref.current = value
-        if (value !== null) {
-          cleanups.push(() => {
-            ref.current = null
-          })
-        }
-      }
-    }
-
-    return () => {
-      for (const cleanup of cleanups) {
-        cleanup()
-      }
-    }
   }
 }
 
@@ -164,18 +123,6 @@ export function attachInlineScrollIntoViewGuard(
       Reflect.deleteProperty(node, "scrollIntoView")
     }
   }
-}
-
-export function useMergedRefs<T>(
-  refA: Ref<T> | undefined,
-  refB?: Ref<T> | undefined,
-  refC?: Ref<T> | undefined,
-  refD?: Ref<T> | undefined,
-): (value: T | null) => () => void {
-  return useMemo(
-    () => mergeRefs(refA, refB, refC, refD),
-    [refA, refB, refC, refD],
-  )
 }
 
 interface TitleRegistrationEntry {

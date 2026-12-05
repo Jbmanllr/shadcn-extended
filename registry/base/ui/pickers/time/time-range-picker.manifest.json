@@ -1,0 +1,24 @@
+{
+  "name": "time-range-picker",
+  "type": "registry:ui",
+  "title": "Time Range Picker",
+  "description": "Standalone non-responsive Wall Time range picker (CompleteTimeRange | null) with host Popover, inline TimeRangePickerPanel, PickerTabs, duration and Overnight Window rules, opt-in Sticky Duration, standalone 2-click Slots, List duration hints, DurationPreset, external Partial Selection, dual HTML form integration (startName/endName), and useTimeRangePicker() with zero responsive or date-library dependencies.",
+  "dependencies": [],
+  "registryDependencies": [
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-range-picker-base"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/time/time-range-picker.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-range-picker.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Standalone non-responsive Time Range picker over unmodified host `Popover`, `Tabs`, `Button`, and `InputGroup` primitives with zero responsive overlay, Drawer, Sheet, Calendar, or date-library dependencies.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

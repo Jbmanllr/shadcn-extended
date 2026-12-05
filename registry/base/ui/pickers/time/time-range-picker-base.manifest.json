@@ -1,0 +1,35 @@
+{
+  "name": "time-range-picker-base",
+  "type": "registry:ui",
+  "title": "Time Range Picker Base",
+  "description": "Internal shared TimeRangePickerBase foundation reusing TimePickerBase's four Time Views, PickerShell, and PickerTabs with strict CompleteTimeRange | null commits, duration and Overnight Window rules, opt-in Sticky Duration, focus-before-hidden tabbed auto-advance, standalone 2-click Slots, List duration hints, external Partial Selection, and dual native HTML form proxies.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/picker-tabs",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/selection-commit",
+    "Jbmanllr/shadcn-extended/time-grid",
+    "Jbmanllr/shadcn-extended/time-picker-base"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/time/time-range-picker-base-core.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-range-picker-base-core.tsx"
+    },
+    {
+      "path": "registry/base/ui/pickers/time/time-range-picker-base.tsx",
+      "type": "registry:ui",
+      "target": "@ui/time-range-picker-base.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker", "time"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared Time Range picker foundation consumed through its entry point by `TimeRangePicker` and `ResponsiveTimeRangePicker`.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

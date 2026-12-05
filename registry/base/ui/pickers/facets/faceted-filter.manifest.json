@@ -10,7 +10,8 @@
     "input-group",
     "popover",
     "separator",
-    "Jbmanllr/shadcn-extended/facet-items"
+    "Jbmanllr/shadcn-extended/facet-items",
+    "Jbmanllr/shadcn-extended/react-utils"
   ],
   "files": [
     {

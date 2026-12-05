@@ -2,22 +2,19 @@
   "name": "date-picker-base",
   "type": "registry:ui",
   "title": "Date Picker Base",
-  "description": "Internal shared date-picker foundation wrapping unmodified host Calendar (react-day-picker v10) with module-level hoisted overrides, full stock classNames composition, responsive cell sizing and fixedWeeks, composable adaptive presets, lifted controlled month alignment, touch-safe initialFocus, and cached Intl.DateTimeFormat formatting.",
-  "dependencies": [
-    "cn",
-    "date-fns",
-    "lucide-react",
-    "react-day-picker@^10.0.0"
-  ],
+  "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
+  "dependencies": ["date-fns", "react-day-picker@^10.0.0"],
   "registryDependencies": [
-    "button",
-    "calendar",
-    "Jbmanllr/shadcn-extended/responsive-overlay",
-    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/calendar-adapter",
+    "Jbmanllr/shadcn-extended/calendar-date-helpers",
+    "Jbmanllr/shadcn-extended/datetime-helpers",
+    "Jbmanllr/shadcn-extended/picker-shell",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
     "Jbmanllr/shadcn-extended/responsive-picker-frame",
-    "Jbmanllr/shadcn-extended/selection-commit",
-    "Jbmanllr/shadcn-extended/use-responsive-surface",
-    "Jbmanllr/shadcn-extended/responsive-engine"
+    "Jbmanllr/shadcn-extended/responsive-picker-shell",
+    "Jbmanllr/shadcn-extended/responsive-popover",
+    "Jbmanllr/shadcn-extended/selection-commit"
   ],
   "files": [
     {
@@ -31,7 +28,7 @@
     }
   ],
   "categories": ["responsive", "overlay", "picker", "date"],
-  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` wrapping unmodified host `Calendar` (`react-day-picker` v10) and `Button` primitives using subpath `date-fns/*` imports only.",
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared foundation for `ResponsiveDatePicker` and `ResponsiveDateRangePicker` composing props-driven `CalendarAdapter`, acyclic `CalendarDateHelpers`, `PickerShell`, and `ResponsivePickerShell` using subpath `date-fns/*` imports only.",
   "meta": {
     "base": "base",
     "tier": 2

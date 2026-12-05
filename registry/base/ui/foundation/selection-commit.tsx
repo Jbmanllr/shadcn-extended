@@ -4,8 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +13,7 @@ import {
 import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
+import { useIsomorphicLayoutEffect } from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   type EdgeDirection,
@@ -30,12 +29,14 @@ import {
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,
+  type PendingInputController,
   type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
   type SelectionCommitMeta,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitSelectOptions,
   type SelectionCommitState,
   type SelectionCommitSurfaceKind,
   type SelectionDateRange,
@@ -52,20 +53,19 @@ export {
   resolveCommitMode,
   STAGED_ADAPTED_COMMIT_DEFAULTS,
   type DraftBuffer,
+  type PendingInputController,
   type SelectionCommitActions,
   type SelectionCommitContextValue,
   type SelectionCommitInput,
   type SelectionCommitMeta,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitSelectOptions,
   type SelectionCommitState,
   type SelectionCommitSurfaceKind,
   type SelectionDateRange,
   type StagedDismissPolicy,
 }
-
-const useIsomorphicLayoutEffect =
-  typeof window !== "undefined" ? useLayoutEffect : useEffect
 
 const INACTIVE_DRAFT: DraftBuffer<never> = Object.freeze({ active: false })
 
@@ -196,6 +196,11 @@ export function useSelectionCommitOpenChangeBridge<
   return { onOverlayOpenChange, bindCommitOpenChange }
 }
 
+export interface SelectionCommitInputGuard {
+  readonly hasRegisteredPendingInputs: () => boolean
+  readonly hasPendingInputRegistrations: boolean
+}
+
 export interface UseSelectionCommitResult<
   T,
 > extends SelectionCommitContextValue<T> {
@@ -207,6 +212,15 @@ export interface UseSelectionCommitResult<
    * HTML `<form>` reset or external host picker synchronization).
    */
   readonly setCommittedValue: (next: T | ((prev: T) => T)) => void
+  readonly registerPendingInput: (
+    controller: PendingInputController,
+  ) => () => void
+  readonly flushPendingInputs: () => boolean
+  readonly discardPendingInputs: () => void
+  readonly hasDirtyPendingInputs: () => boolean
+  readonly hasRegisteredPendingInputs: () => boolean
+  readonly hasPendingInputRegistrations: boolean
+  readonly inputGuard: SelectionCommitInputGuard
 }
 
 interface DeriveCommitSnapshotInput<T> {
@@ -303,6 +317,9 @@ export function useSelectionCommit<T>({
   const uncontrolledValueRef = useRef<T>(initialUncontrolledValue)
   const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
   const explicitCloseRef = useRef(false)
+  const pendingInputsRef = useRef<Set<PendingInputController>>(new Set())
+  const [hasPendingInputRegistrations, setHasPendingInputRegistrations] =
+    useState(false)
 
   const controlledCommittedValue: T =
     isControlled && valueProp !== undefined ? valueProp : emptyValue
@@ -461,8 +478,65 @@ export function useSelectionCommit<T>({
     ],
   )
 
+  const registerPendingInput = useCallback(
+    (controller: PendingInputController) => {
+      const registry = pendingInputsRef.current
+      const wasEmpty = registry.size === 0
+      registry.add(controller)
+      if (wasEmpty && registry.size > 0) {
+        setHasPendingInputRegistrations(true)
+      }
+      return () => {
+        if (registry.delete(controller) && registry.size === 0) {
+          setHasPendingInputRegistrations(false)
+        }
+      }
+    },
+    [],
+  )
+
+  const hasRegisteredPendingInputs = useCallback(
+    () => pendingInputsRef.current.size > 0,
+    [],
+  )
+
+  const flushPendingInputs = useCallback((): boolean => {
+    if (pendingInputsRef.current.size === 0) {
+      return true
+    }
+    let allValid = true
+    for (const controller of [...pendingInputsRef.current]) {
+      if (!controller.flushPendingInput()) {
+        allValid = false
+      }
+    }
+    return allValid
+  }, [])
+
+  const discardPendingInputs = useCallback(() => {
+    if (pendingInputsRef.current.size === 0) {
+      return
+    }
+    for (const controller of [...pendingInputsRef.current]) {
+      controller.discardPendingInput()
+    }
+  }, [])
+
+  const hasDirtyPendingInputs = useCallback((): boolean => {
+    if (pendingInputsRef.current.size === 0) {
+      return false
+    }
+    for (const controller of pendingInputsRef.current) {
+      if (controller.hasDirtyPendingInput?.() === true) {
+        return true
+      }
+    }
+    return false
+  }, [])
+
   const setCommittedValue = useCallback(
     (next: T | ((prev: T) => T)) => {
+      discardPendingInputs()
       updateDraftBuffer(INACTIVE_DRAFT)
       if (!latestConfigRef.current.isControlled) {
         const nextValue = isUpdater(next)
@@ -471,69 +545,106 @@ export function useSelectionCommit<T>({
         updateUncontrolledValue(nextValue)
       }
     },
-    [updateDraftBuffer, updateUncontrolledValue],
+    [discardPendingInputs, updateDraftBuffer, updateUncontrolledValue],
   )
 
   const select = useCallback(
-    (next: T | ((prev: T) => T)) => {
-      applyValueTransition(next, latestConfigRef.current.closeOnImmediateSelect)
+    (next: T | ((prev: T) => T), options?: SelectionCommitSelectOptions) => {
+      const shouldClose =
+        options?.close ?? latestConfigRef.current.closeOnImmediateSelect
+      applyValueTransition(next, shouldClose)
     },
     [applyValueTransition],
   )
 
-  const commit = useCallback((): boolean => {
-    const { config, snapshot } = readCurrentSnapshot()
-
-    if (!snapshot.canCommit) {
-      return false
-    }
-    if (snapshot.isDirty) {
-      if (!config.isControlled) {
-        updateUncontrolledValue(snapshot.value)
+  const commit = useCallback(
+    (onCommitted?: (value: T) => void): boolean => {
+      if (!flushPendingInputs()) {
+        return false
       }
-      config.onValueChange?.(snapshot.value)
-    }
-    updateDraftBuffer(INACTIVE_DRAFT)
-    if (config.closeOnCommit) {
-      closeExplicitly()
-    }
-    return true
-  }, [
-    closeExplicitly,
-    readCurrentSnapshot,
-    updateDraftBuffer,
-    updateUncontrolledValue,
-  ])
+      const { config, snapshot } = readCurrentSnapshot()
+
+      if (!snapshot.canCommit) {
+        return false
+      }
+      if (snapshot.isDirty) {
+        if (!config.isControlled) {
+          updateUncontrolledValue(snapshot.value)
+        }
+        config.onValueChange?.(snapshot.value)
+        if (typeof onCommitted === "function") {
+          onCommitted(snapshot.value)
+        }
+      }
+      updateDraftBuffer(INACTIVE_DRAFT)
+      if (config.closeOnCommit) {
+        closeExplicitly()
+      }
+      return true
+    },
+    [
+      closeExplicitly,
+      flushPendingInputs,
+      readCurrentSnapshot,
+      updateDraftBuffer,
+      updateUncontrolledValue,
+    ],
+  )
 
   const clear = useCallback(() => {
     const { config, snapshot } = readCurrentSnapshot()
     if (!snapshot.canClear) {
+      if (hasDirtyPendingInputs()) {
+        discardPendingInputs()
+      }
       return
     }
+    discardPendingInputs()
     applyValueTransition(config.emptyValue, false)
-  }, [applyValueTransition, readCurrentSnapshot])
+  }, [
+    applyValueTransition,
+    discardPendingInputs,
+    hasDirtyPendingInputs,
+    readCurrentSnapshot,
+  ])
 
   const reset = useCallback(() => {
     const { config, snapshot } = readCurrentSnapshot()
     if (!snapshot.canReset) {
+      if (hasDirtyPendingInputs()) {
+        discardPendingInputs()
+      }
       return
     }
+    discardPendingInputs()
     applyValueTransition(config.resolvedResetValue, false)
-  }, [applyValueTransition, readCurrentSnapshot])
+  }, [
+    applyValueTransition,
+    discardPendingInputs,
+    hasDirtyPendingInputs,
+    readCurrentSnapshot,
+  ])
 
   const discard = useCallback(() => {
+    discardPendingInputs()
     updateDraftBuffer(INACTIVE_DRAFT)
-  }, [updateDraftBuffer])
+  }, [discardPendingInputs, updateDraftBuffer])
 
   const cancel = useCallback(() => {
     const { config, snapshot } = readCurrentSnapshot()
 
+    discardPendingInputs()
     if (snapshot.isDirty) {
       config.onCancel?.(snapshot.value)
     }
     updateDraftBuffer(INACTIVE_DRAFT)
     closeExplicitly()
-  }, [closeExplicitly, readCurrentSnapshot, updateDraftBuffer])
+  }, [
+    closeExplicitly,
+    discardPendingInputs,
+    readCurrentSnapshot,
+    updateDraftBuffer,
+  ])
 
   const handleOpenChange = useCallback<SelectionCommitOpenChangeHandler>(
     (nextOpen, details, notifyOpenChange) => {
@@ -553,11 +664,12 @@ export function useSelectionCommit<T>({
         return
       }
 
+      const hasDirtyInput = hasDirtyPendingInputs()
+
       if (
-        snapshot.mode === "staged" &&
         config.dismissPolicy === "prevent" &&
-        snapshot.isDirty &&
-        PREVENTABLE_DISMISS_REASONS.has(details.reason)
+        PREVENTABLE_DISMISS_REASONS.has(details.reason) &&
+        ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
       ) {
         details.cancel()
         config.onDirtyDismissAttempt?.(details)
@@ -573,6 +685,7 @@ export function useSelectionCommit<T>({
         if (currentDraft.active) {
           updateDraftBuffer(INACTIVE_DRAFT)
         }
+        discardPendingInputs()
         return
       }
 
@@ -581,17 +694,29 @@ export function useSelectionCommit<T>({
           config.onCancel?.(snapshot.value, details)
         }
         updateDraftBuffer(INACTIVE_DRAFT)
+        discardPendingInputs()
         return
       }
 
       if (config.dismissPolicy === "commit") {
-        if (snapshot.isDirty && snapshot.canCommit) {
-          if (!config.isControlled) {
-            updateUncontrolledValue(snapshot.value)
+        const flushed = flushPendingInputs()
+        const postFlush = readCurrentSnapshot()
+        if (
+          flushed &&
+          postFlush.snapshot.isDirty &&
+          postFlush.snapshot.canCommit
+        ) {
+          if (!postFlush.config.isControlled) {
+            updateUncontrolledValue(postFlush.snapshot.value)
           }
-          config.onValueChange?.(snapshot.value)
-        } else if (snapshot.isDirty) {
-          config.onCancel?.(snapshot.value, details)
+          postFlush.config.onValueChange?.(postFlush.snapshot.value)
+        } else {
+          if (postFlush.snapshot.isDirty) {
+            postFlush.config.onCancel?.(postFlush.snapshot.value, details)
+          }
+          if (!flushed) {
+            discardPendingInputs()
+          }
         }
         updateDraftBuffer(INACTIVE_DRAFT)
         return
@@ -601,8 +726,16 @@ export function useSelectionCommit<T>({
         config.onCancel?.(snapshot.value, details)
       }
       updateDraftBuffer(INACTIVE_DRAFT)
+      discardPendingInputs()
     },
-    [readCurrentSnapshot, updateDraftBuffer, updateUncontrolledValue],
+    [
+      discardPendingInputs,
+      flushPendingInputs,
+      hasDirtyPendingInputs,
+      readCurrentSnapshot,
+      updateDraftBuffer,
+      updateUncontrolledValue,
+    ],
   )
 
   const state = useMemo<SelectionCommitState<T>>(
@@ -659,14 +792,46 @@ export function useSelectionCommit<T>({
     [actions, meta, state],
   )
 
-  return {
-    state,
-    actions,
-    meta,
-    contextValue,
-    handleOpenChange,
-    setCommittedValue,
-  }
+  const inputGuard = useMemo<SelectionCommitInputGuard>(
+    () => ({
+      hasRegisteredPendingInputs,
+      hasPendingInputRegistrations,
+    }),
+    [hasPendingInputRegistrations, hasRegisteredPendingInputs],
+  )
+
+  return useMemo(
+    () => ({
+      state,
+      actions,
+      meta,
+      contextValue,
+      handleOpenChange,
+      setCommittedValue,
+      registerPendingInput,
+      flushPendingInputs,
+      discardPendingInputs,
+      hasDirtyPendingInputs,
+      hasRegisteredPendingInputs,
+      hasPendingInputRegistrations,
+      inputGuard,
+    }),
+    [
+      actions,
+      contextValue,
+      discardPendingInputs,
+      flushPendingInputs,
+      handleOpenChange,
+      hasDirtyPendingInputs,
+      hasPendingInputRegistrations,
+      hasRegisteredPendingInputs,
+      inputGuard,
+      meta,
+      registerPendingInput,
+      setCommittedValue,
+      state,
+    ],
+  )
 }
 
 export const SelectionCommitContext =
@@ -683,13 +848,18 @@ const SelectionCommitModeContext = createContext<SelectionCommitMode | null>(
   null,
 )
 
+const SelectionCommitInputGuardContext =
+  createContext<SelectionCommitInputGuard | null>(null)
+
 export interface SelectionCommitProviderProps<T = unknown> {
   readonly value: SelectionCommitContextValue<T>
+  readonly inputGuard?: SelectionCommitInputGuard | undefined
   readonly children: ReactNode
 }
 
 export function SelectionCommitProvider<T = unknown>({
   value,
+  inputGuard,
   children,
 }: SelectionCommitProviderProps<T>) {
   return (
@@ -699,7 +869,9 @@ export function SelectionCommitProvider<T = unknown>({
       >
         <SelectionCommitMetaContext value={value.meta}>
           <SelectionCommitModeContext value={value.state.mode}>
-            {children}
+            <SelectionCommitInputGuardContext value={inputGuard ?? null}>
+              {children}
+            </SelectionCommitInputGuardContext>
           </SelectionCommitModeContext>
         </SelectionCommitMetaContext>
       </SelectionCommitActionsContext>
@@ -800,14 +972,14 @@ export function SelectionCommitFooter({
       data-edge={meta.edge}
       data-mode={mode}
       className={cn(
-        "flex shrink-0 items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
+        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
         className,
       )}
       {...props}
     >
       {children ?? (
         <>
-          <SelectionCommitClear className="mr-auto" />
+          <SelectionCommitClear className="me-auto" />
           <SelectionCommitApply />
         </>
       )}
@@ -817,6 +989,10 @@ export function SelectionCommitFooter({
 
 type ActionButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
+>[0]
+
+type ActionButtonMouseDownEvent = Parameters<
+  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
 >[0]
 
 export interface SelectionCommitActionButtonProps extends Omit<
@@ -833,17 +1009,33 @@ interface InternalSelectionCommitActionButtonProps extends SelectionCommitAction
   readonly slot: string
   readonly surface: SelectionCommitSurfaceKind
   readonly onAction: () => void
+  readonly discardInputGuard?: boolean | undefined
 }
 
 function SelectionCommitActionButton({
   slot,
   surface,
   onAction,
-  type = "button",
+  discardInputGuard = false,
   onClick,
+  onMouseDown,
   className,
   ...props
 }: InternalSelectionCommitActionButtonProps) {
+  const inputGuard = use(SelectionCommitInputGuardContext)
+
+  const handleMouseDown = (event: ActionButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    if (
+      !event.defaultPrevented &&
+      discardInputGuard &&
+      event.button === 0 &&
+      inputGuard?.hasRegisteredPendingInputs()
+    ) {
+      event.preventDefault()
+    }
+  }
+
   const handleClick = (event: ActionButtonClickEvent) => {
     onClick?.(event)
     if (!event.defaultPrevented) {
@@ -855,7 +1047,12 @@ function SelectionCommitActionButton({
     <Button
       data-slot={slot}
       data-surface={surface}
-      type={type}
+      data-time-picker-discard-input={
+        discardInputGuard && inputGuard?.hasPendingInputRegistrations
+          ? ""
+          : undefined
+      }
+      onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}
       {...props}
@@ -870,6 +1067,10 @@ export function SelectionCommitApply({
   ...props
 }: SelectionCommitActionButtonProps) {
   const { state, actions, meta } = useSelectionCommitContext()
+
+  if (state.mode === "immediate") {
+    return null
+  }
 
   return (
     <SelectionCommitActionButton
@@ -897,6 +1098,7 @@ export function SelectionCommitClear({
     <SelectionCommitActionButton
       slot="selection-commit-clear"
       surface={meta.activeSurface}
+      discardInputGuard
       variant={variant}
       disabled={disabledProp ?? !state.canClear}
       onAction={actions.clear}
@@ -919,6 +1121,7 @@ export function SelectionCommitReset({
     <SelectionCommitActionButton
       slot="selection-commit-reset"
       surface={meta.activeSurface}
+      discardInputGuard
       variant={variant}
       disabled={disabledProp ?? !state.canReset}
       onAction={actions.reset}
@@ -935,13 +1138,19 @@ export function SelectionCommitCancel({
   children = "Cancel",
   ...props
 }: SelectionCommitActionButtonProps) {
+  const mode = useSelectionCommitMode()
   const actions = useSelectionCommitActions()
   const meta = useSelectionCommitMeta()
+
+  if (mode === "immediate") {
+    return null
+  }
 
   return (
     <SelectionCommitActionButton
       slot="selection-commit-cancel"
       surface={meta.activeSurface}
+      discardInputGuard
       variant={variant}
       disabled={disabled}
       onAction={actions.cancel}

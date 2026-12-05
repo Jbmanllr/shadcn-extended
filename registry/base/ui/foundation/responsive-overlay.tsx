@@ -37,6 +37,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet"
 import { useCompiledResponsiveSurface } from "@/hooks/use-responsive-surface"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
@@ -65,8 +66,6 @@ import {
   useAnchoredNativeTriggerGuard,
   useDrawerSnapPointsGuard,
   useInlineTriggerRegistry,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   useOverlayPrimitiveHandleBridge,
   type AnchoredOverlayPrimitiveHandleLike,
   type DrawerSnapPointsConfig,
@@ -77,6 +76,8 @@ import {
   type ResponsiveOverlayFinalFocus,
   type ResponsiveOverlayPrimitiveActions,
 } from "@/lib/responsive-overlay-helpers"
+
+export { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 export {
   createOverlayChangeEventDetails,
@@ -97,8 +98,6 @@ export {
   useDevModalPopoverCloseWarning,
   useDevPostOpenCheck,
   useDrawerSnapPointsGuard,
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
   useNativeOverlayLifecycle,
   useOverlayPrimitiveHandleBridge,
   useTitleRegistry,
@@ -1085,6 +1084,7 @@ export function ResponsiveDrawerContentShell({
         data-edge={edge}
         finalFocus={resolvedFinalFocus}
         className={cn(
+          "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none motion-reduce:data-ending-style:duration-0",
           "data-[edge=bottom]:data-snap-points:pb-[max(0px,calc(var(--drawer-snap-point-offset,0px)+var(--drawer-swipe-movement-y,0px)))]",
           "data-[edge=top]:data-snap-points:pt-[max(0px,calc(-1*var(--drawer-snap-point-offset,0px)-var(--drawer-swipe-movement-y,0px)))]",
           className,
@@ -1218,7 +1218,10 @@ export function ResponsiveNonModalSheetContent({
         side={side}
         showCloseButton={hasCustomCloseControl ? false : showCloseButton}
         finalFocus={resolvedFinalFocus}
-        className={className}
+        className={cn(
+          "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          className,
+        )}
         {...props}
       >
         {children}
@@ -1235,7 +1238,7 @@ export function ResponsiveNonModalSheetContent({
         data-side={side}
         finalFocus={resolvedFinalFocus}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
+          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
           className,
         )}
         {...props}

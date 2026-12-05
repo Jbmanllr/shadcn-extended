@@ -361,7 +361,10 @@ export function ResponsivePopoverContent({
         initialFocus={initialFocus}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="popover"
-        className={className}
+        className={cn(
+          "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          className,
+        )}
         style={style}
         render={render}
         {...props}

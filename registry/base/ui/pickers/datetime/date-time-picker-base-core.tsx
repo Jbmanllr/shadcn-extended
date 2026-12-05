@@ -1,0 +1,1451 @@
+"use client"
+
+import { TZDate, type Matcher } from "react-day-picker"
+
+import { areDatesEqual } from "@/components/ui/selection-commit"
+import {
+  getDstGapsForDay,
+  getWallDateTimeParts,
+  isValidDate,
+  normalizeTimeZone,
+  resolveWallDateTime,
+  type DstDisambiguation,
+  type DstGap,
+  type WallDateParts,
+  type WallDateTimeParts,
+} from "@/lib/datetime-helpers"
+import { warnDevOnce } from "@/lib/responsive-engine"
+import {
+  DEFAULT_TIME_PICKER_LABELS,
+  SECONDS_PER_DAY,
+  areTimePartsEqual,
+  createTimeGrid,
+  formatTimeValue,
+  nearestEnabledTime,
+  parseTimeValue,
+  resolveTimeParts,
+  resolveTimePickerLabels,
+  secondsToTimeParts,
+  timePartsToSeconds,
+  truncateTimeParts,
+  type TimeDisabledPredicate,
+  type TimeGranularity,
+  type TimeGrid,
+  type TimeIntlHourCycle,
+  type TimeParts,
+  type TimePickerLabels,
+  type TimeValue,
+} from "@/lib/time-grid"
+
+const warnedFormValueFormats = new Set<string>()
+const warnedExternalTimeInput = new Set<string>()
+
+// ---------------------------------------------------------------------------
+// Public Domain Types, Draft Model, DST & Form-Value Helpers
+// ---------------------------------------------------------------------------
+
+export type AmbiguousOccurrence = "earlier" | "later"
+
+export interface DateTimeDraft {
+  readonly ymd: WallDateParts | null
+  readonly wallTime: TimeParts | null
+  readonly occurrencePreference: AmbiguousOccurrence | null
+  readonly resolvedDate: Date | undefined
+  readonly rejectedNonexistent?: boolean | undefined
+}
+
+export interface DateTimeSelectionDraft {
+  readonly ymd: WallDateParts | null
+  readonly wallTime: TimeParts | null
+  readonly occurrencePreference: AmbiguousOccurrence | null
+  readonly resolvedDate: Date | undefined
+  readonly isPartial: boolean
+}
+
+export type DateTimeDstStatus =
+  "unique" | "ambiguous" | "shifted" | "rejected-nonexistent"
+
+export interface DateTimeDstState {
+  readonly status: DateTimeDstStatus
+  readonly ambiguousCandidates?: readonly [Date, Date] | undefined
+}
+
+export type DateTimeFormValueFormat =
+  | "iso-utc"
+  | "iso-offset"
+  | ((value: Date, ctx: { readonly timeZone?: string | undefined }) => string)
+
+export interface DateTimePickerLabels extends TimePickerLabels {
+  readonly calendar?: string | undefined
+  readonly dateTab?: string | undefined
+  readonly timeTab?: string | undefined
+  readonly incompleteDateTimeError?: string | undefined
+  readonly dstAmbiguous?: string | undefined
+  readonly dstEarlierOccurrence?: string | undefined
+  readonly dstLaterOccurrence?: string | undefined
+  readonly dstShifted?: string | undefined
+  readonly dstRejectedNonexistent?: string | undefined
+}
+
+export const DEFAULT_DATE_TIME_PICKER_LABELS: Readonly<
+  Required<DateTimePickerLabels>
+> = Object.freeze({
+  ...DEFAULT_TIME_PICKER_LABELS,
+  openPicker: "Open date and time picker",
+  calendar: "Calendar",
+  dateTab: "Date",
+  timeTab: "Time",
+  incompleteDateTimeError: "Select both date and time",
+  dstAmbiguous: "Ambiguous time during daylight saving transition",
+  dstEarlierOccurrence: "Earlier occurrence",
+  dstLaterOccurrence: "Later occurrence",
+  dstShifted: "Time adjusted for daylight saving transition",
+  dstRejectedNonexistent: "Selected time does not exist on this date",
+})
+
+export function resolveDateTimePickerLabels(
+  overrides?: DateTimePickerLabels,
+): Readonly<Required<DateTimePickerLabels>> {
+  if (overrides === undefined) {
+    return DEFAULT_DATE_TIME_PICKER_LABELS
+  }
+  const base = resolveTimePickerLabels(overrides)
+  return {
+    ...base,
+    openPicker:
+      overrides.openPicker ?? DEFAULT_DATE_TIME_PICKER_LABELS.openPicker,
+    calendar: overrides.calendar ?? DEFAULT_DATE_TIME_PICKER_LABELS.calendar,
+    dateTab: overrides.dateTab ?? DEFAULT_DATE_TIME_PICKER_LABELS.dateTab,
+    timeTab: overrides.timeTab ?? DEFAULT_DATE_TIME_PICKER_LABELS.timeTab,
+    incompleteDateTimeError:
+      overrides.incompleteDateTimeError ??
+      DEFAULT_DATE_TIME_PICKER_LABELS.incompleteDateTimeError,
+    dstAmbiguous:
+      overrides.dstAmbiguous ?? DEFAULT_DATE_TIME_PICKER_LABELS.dstAmbiguous,
+    dstEarlierOccurrence:
+      overrides.dstEarlierOccurrence ??
+      DEFAULT_DATE_TIME_PICKER_LABELS.dstEarlierOccurrence,
+    dstLaterOccurrence:
+      overrides.dstLaterOccurrence ??
+      DEFAULT_DATE_TIME_PICKER_LABELS.dstLaterOccurrence,
+    dstShifted:
+      overrides.dstShifted ?? DEFAULT_DATE_TIME_PICKER_LABELS.dstShifted,
+    dstRejectedNonexistent:
+      overrides.dstRejectedNonexistent ??
+      DEFAULT_DATE_TIME_PICKER_LABELS.dstRejectedNonexistent,
+  }
+}
+
+export const EMPTY_DATETIME_DRAFT: DateTimeDraft = Object.freeze({
+  ymd: null,
+  wallTime: null,
+  occurrencePreference: null,
+  resolvedDate: undefined,
+})
+
+const DST_STATE_UNIQUE: DateTimeDstState = Object.freeze({ status: "unique" })
+const DST_STATE_SHIFTED: DateTimeDstState = Object.freeze({ status: "shifted" })
+const DST_STATE_REJECTED_NONEXISTENT: DateTimeDstState = Object.freeze({
+  status: "rejected-nonexistent",
+})
+
+const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
+
+export function areWallDatesEqual(
+  a: WallDateParts | null | undefined,
+  b: WallDateParts | null | undefined,
+): boolean {
+  if (a == null || b == null) {
+    return (a ?? null) === (b ?? null)
+  }
+  return a.year === b.year && a.month === b.month && a.day === b.day
+}
+
+export function compareWallDates(a: WallDateParts, b: WallDateParts): number {
+  if (a.year !== b.year) {
+    return a.year - b.year
+  }
+  if (a.month !== b.month) {
+    return a.month - b.month
+  }
+  return a.day - b.day
+}
+
+export function areDateTimeDraftsEqual(
+  a: DateTimeDraft,
+  b: DateTimeDraft,
+): boolean {
+  if (a === b) {
+    return true
+  }
+  return (
+    areWallDatesEqual(a.ymd, b.ymd) &&
+    areTimePartsEqual(a.wallTime, b.wallTime) &&
+    a.occurrencePreference === b.occurrencePreference &&
+    Boolean(a.rejectedNonexistent) === Boolean(b.rejectedNonexistent) &&
+    areDatesEqual(a.resolvedDate, b.resolvedDate)
+  )
+}
+
+export function isDateTimeDraftEmpty(draft: DateTimeDraft): boolean {
+  return (
+    draft.ymd === null &&
+    draft.wallTime === null &&
+    !isValidDate(draft.resolvedDate)
+  )
+}
+
+export function isDateTimeDraftPartial(draft: DateTimeDraft): boolean {
+  return !isDateTimeDraftEmpty(draft) && !isValidDate(draft.resolvedDate)
+}
+
+export function toPublicSelectionDraft(
+  draft: DateTimeDraft,
+): DateTimeSelectionDraft {
+  return Object.freeze({
+    ymd: draft.ymd,
+    wallTime: draft.wallTime,
+    occurrencePreference: draft.occurrencePreference,
+    resolvedDate: draft.resolvedDate,
+    isPartial: isDateTimeDraftPartial(draft),
+  })
+}
+
+/**
+ * Wraps a resolved UTC epoch timestamp as a read-only `TZDate` when a valid
+ * `timeZone` is active, or a native `Date` otherwise. Never constructs
+ * wall-clock `new TZDate(y, m, d, ...)`.
+ */
+export function createEmittedDate(
+  epochMs: number,
+  resolvedTimeZone: string | undefined,
+): Date {
+  return resolvedTimeZone !== undefined
+    ? new TZDate(epochMs, resolvedTimeZone)
+    : new Date(epochMs)
+}
+
+function detectOccurrencePreference(
+  epochMs: number,
+  wall: WallDateTimeParts,
+  resolvedTimeZone: string | undefined,
+): AmbiguousOccurrence | null {
+  const probe = resolveWallDateTime(
+    {
+      year: wall.year,
+      month: wall.month,
+      day: wall.day,
+      hour: wall.hour,
+      minute: wall.minute,
+      second: wall.second,
+      millisecond: wall.millisecond,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (probe.status !== "ambiguous") {
+    return null
+  }
+  if (probe.candidates[1].getTime() === epochMs) {
+    return "later"
+  }
+  if (probe.candidates[0].getTime() === epochMs) {
+    return "earlier"
+  }
+  return null
+}
+
+/**
+ * Creates a `DateTimeDraft` from an existing valid `Date` instant without
+ * mutating its timestamp or truncating out-of-grid seconds/milliseconds.
+ */
+export function createDateTimeDraftFromDate(
+  date: Date,
+  timeZone?: string,
+  preservedIntent?: {
+    readonly ymd: WallDateParts
+    readonly wallTime: TimeParts
+    readonly occurrencePreference: AmbiguousOccurrence | null
+  },
+): DateTimeDraft {
+  if (!isValidDate(date)) {
+    return EMPTY_DATETIME_DRAFT
+  }
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  const epochMs = date.getTime()
+  const emitted = createEmittedDate(epochMs, resolvedTimeZone)
+  const wall = getWallDateTimeParts(emitted, resolvedTimeZone)
+  if (wall === undefined) {
+    return EMPTY_DATETIME_DRAFT
+  }
+  if (preservedIntent !== undefined) {
+    return Object.freeze({
+      ymd: preservedIntent.ymd,
+      wallTime: preservedIntent.wallTime,
+      occurrencePreference: preservedIntent.occurrencePreference,
+      resolvedDate: emitted,
+    })
+  }
+  const ymd: WallDateParts = Object.freeze({
+    year: wall.year,
+    month: wall.month,
+    day: wall.day,
+  })
+  const wallTime: TimeParts = Object.freeze({
+    hour: wall.hour,
+    minute: wall.minute,
+    second: wall.second,
+  })
+  const occurrencePreference = detectOccurrencePreference(
+    epochMs,
+    wall,
+    resolvedTimeZone,
+  )
+  return Object.freeze({
+    ymd,
+    wallTime,
+    occurrencePreference,
+    resolvedDate: emitted,
+  })
+}
+
+export function createNoonAnchorForYmd(
+  ymd: WallDateParts,
+  resolvedTimeZone: string | undefined,
+): Date | undefined {
+  const resolved = resolveWallDateTime(
+    {
+      year: ymd.year,
+      month: ymd.month,
+      day: ymd.day,
+      hour: 12,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (resolved.epochMs !== undefined) {
+    return createEmittedDate(resolved.epochMs, resolvedTimeZone)
+  }
+  return undefined
+}
+
+export function isTimeInDstGaps(
+  parts: TimeParts,
+  gaps: readonly DstGap[],
+): boolean {
+  if (gaps.length === 0) {
+    return false
+  }
+  const sec = timePartsToSeconds(parts)
+  for (const gap of gaps) {
+    if (sec >= gap.startSecond && sec < gap.endSecond) {
+      return true
+    }
+  }
+  return false
+}
+
+export interface DateTimeBoundsOptions {
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+}
+
+export function isDateTimeWithinBounds(
+  date: Date | undefined,
+  bounds?: DateTimeBoundsOptions,
+): boolean {
+  if (!isValidDate(date)) {
+    return false
+  }
+  const ms = date.getTime()
+  if (isValidDate(bounds?.minDateTime) && ms < bounds.minDateTime.getTime()) {
+    return false
+  }
+  if (isValidDate(bounds?.maxDateTime) && ms > bounds.maxDateTime.getTime()) {
+    return false
+  }
+  return true
+}
+
+function getDayOfWeekFromWallDate(ymd: WallDateParts): number {
+  const probe = new Date(0)
+  probe.setUTCFullYear(ymd.year, ymd.month - 1, ymd.day)
+  probe.setUTCHours(12, 0, 0, 0)
+  return probe.getUTCDay()
+}
+
+function isObjectRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
+/**
+ * Evaluates `react-day-picker` `Matcher | Matcher[]` disabled matchers in the
+ * normalized `timeZone` without leaking host-timezone `Date` getters.
+ */
+export function isDateDisabledByMatcher(
+  date: Date,
+  matcher: Matcher | Matcher[] | undefined,
+  timeZone?: string,
+): boolean {
+  if (matcher === undefined || !isValidDate(date)) {
+    return false
+  }
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  const targetYmd = getWallDateTimeParts(date, resolvedTimeZone)
+  if (targetYmd === undefined) {
+    return false
+  }
+
+  const matchers: readonly Matcher[] = Array.isArray(matcher)
+    ? matcher
+    : [matcher]
+
+  for (const entry of matchers) {
+    if (typeof entry === "boolean") {
+      if (entry) {
+        return true
+      }
+      continue
+    }
+    if (typeof entry === "function") {
+      if (entry(createEmittedDate(date.getTime(), resolvedTimeZone))) {
+        return true
+      }
+      continue
+    }
+    if (entry instanceof Date) {
+      const mYmd = getWallDateTimeParts(entry, resolvedTimeZone)
+      if (mYmd !== undefined && compareWallDates(targetYmd, mYmd) === 0) {
+        return true
+      }
+      continue
+    }
+    if (Array.isArray(entry)) {
+      for (const candidate of entry) {
+        if (candidate instanceof Date) {
+          const mYmd = getWallDateTimeParts(candidate, resolvedTimeZone)
+          if (mYmd !== undefined && compareWallDates(targetYmd, mYmd) === 0) {
+            return true
+          }
+        }
+      }
+      continue
+    }
+    if (!isObjectRecord(entry)) {
+      continue
+    }
+
+    if ("dayOfWeek" in entry) {
+      const dow = getDayOfWeekFromWallDate(targetYmd)
+      const raw = entry.dayOfWeek
+      if (Array.isArray(raw)) {
+        if (raw.includes(dow)) {
+          return true
+        }
+      } else if (raw === dow) {
+        return true
+      }
+      continue
+    }
+
+    if ("before" in entry && "after" in entry) {
+      const beforeYmd =
+        entry.before instanceof Date
+          ? getWallDateTimeParts(entry.before, resolvedTimeZone)
+          : undefined
+      const afterYmd =
+        entry.after instanceof Date
+          ? getWallDateTimeParts(entry.after, resolvedTimeZone)
+          : undefined
+      if (beforeYmd !== undefined && afterYmd !== undefined) {
+        const isClosed = compareWallDates(beforeYmd, afterYmd) > 0
+        const isBefore = compareWallDates(targetYmd, beforeYmd) < 0
+        const isAfter = compareWallDates(targetYmd, afterYmd) > 0
+        if (isClosed ? isAfter && isBefore : isBefore || isAfter) {
+          return true
+        }
+      }
+      continue
+    }
+
+    if ("before" in entry && entry.before instanceof Date) {
+      const beforeYmd = getWallDateTimeParts(entry.before, resolvedTimeZone)
+      if (
+        beforeYmd !== undefined &&
+        compareWallDates(targetYmd, beforeYmd) < 0
+      ) {
+        return true
+      }
+      continue
+    }
+
+    if ("after" in entry && entry.after instanceof Date) {
+      const afterYmd = getWallDateTimeParts(entry.after, resolvedTimeZone)
+      if (afterYmd !== undefined && compareWallDates(targetYmd, afterYmd) > 0) {
+        return true
+      }
+      continue
+    }
+
+    if ("from" in entry) {
+      const fromYmd =
+        entry.from instanceof Date
+          ? getWallDateTimeParts(entry.from, resolvedTimeZone)
+          : undefined
+      const toYmd =
+        entry.to instanceof Date
+          ? getWallDateTimeParts(entry.to, resolvedTimeZone)
+          : undefined
+      if (fromYmd !== undefined && toYmd !== undefined) {
+        const [lo, hi] =
+          compareWallDates(fromYmd, toYmd) <= 0
+            ? [fromYmd, toYmd]
+            : [toYmd, fromYmd]
+        if (
+          compareWallDates(targetYmd, lo) >= 0 &&
+          compareWallDates(targetYmd, hi) <= 0
+        ) {
+          return true
+        }
+      } else if (
+        fromYmd !== undefined &&
+        compareWallDates(targetYmd, fromYmd) === 0
+      ) {
+        return true
+      }
+    }
+  }
+
+  return false
+}
+
+export interface BuildDateTimeDayGridOptions {
+  readonly ymd: WallDateParts | null
+  readonly timeZone?: string | undefined
+  readonly granularity?: TimeGranularity | undefined
+  readonly hourStep?: number | undefined
+  readonly minuteStep?: number | undefined
+  readonly secondStep?: number | undefined
+  readonly minTime?: TimeValue | TimeParts | undefined
+  readonly maxTime?: TimeValue | TimeParts | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+  readonly isTimeDisabled?: TimeDisabledPredicate | undefined
+  readonly disabledDates?: Matcher | Matcher[] | undefined
+}
+
+export interface DateTimeDayGridResult {
+  readonly grid: TimeGrid
+  readonly dstGaps: readonly DstGap[]
+  readonly isTimeNonexistent: ((parts: TimeParts) => boolean) | undefined
+  readonly dayFullyDisabled: boolean
+}
+
+export function buildDateTimeDayGrid({
+  ymd,
+  timeZone,
+  granularity = "minute",
+  hourStep,
+  minuteStep,
+  secondStep,
+  minTime,
+  maxTime,
+  minDateTime,
+  maxDateTime,
+  isTimeDisabled: consumerIsTimeDisabled,
+  disabledDates,
+}: BuildDateTimeDayGridOptions): DateTimeDayGridResult {
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  const dstGaps =
+    ymd !== null ? getDstGapsForDay(ymd, resolvedTimeZone) : EMPTY_DST_GAPS
+  const isTimeNonexistent =
+    dstGaps.length > 0
+      ? (parts: TimeParts) => isTimeInDstGaps(parts, dstGaps)
+      : undefined
+
+  const minTimeParts = resolveTimeParts(minTime)
+  const maxTimeParts = resolveTimeParts(maxTime)
+  let lowerSec = minTimeParts !== null ? timePartsToSeconds(minTimeParts) : 0
+  let upperSec =
+    maxTimeParts !== null
+      ? timePartsToSeconds(maxTimeParts)
+      : SECONDS_PER_DAY - 1
+
+  let dayFullyDisabled = false
+
+  if (ymd !== null) {
+    if (isValidDate(minDateTime)) {
+      const minParts = getWallDateTimeParts(minDateTime, resolvedTimeZone)
+      if (minParts !== undefined) {
+        const cmp = compareWallDates(ymd, minParts)
+        if (cmp < 0) {
+          dayFullyDisabled = true
+        } else if (cmp === 0) {
+          const minSec =
+            timePartsToSeconds(minParts) + (minParts.millisecond > 0 ? 1 : 0)
+          lowerSec = Math.max(lowerSec, minSec)
+        }
+      }
+    }
+
+    if (isValidDate(maxDateTime)) {
+      const maxParts = getWallDateTimeParts(maxDateTime, resolvedTimeZone)
+      if (maxParts !== undefined) {
+        const cmp = compareWallDates(ymd, maxParts)
+        if (cmp > 0) {
+          dayFullyDisabled = true
+        } else if (cmp === 0) {
+          const maxSec = timePartsToSeconds(maxParts)
+          upperSec = Math.min(upperSec, maxSec)
+        }
+      }
+    }
+
+    if (!dayFullyDisabled && disabledDates !== undefined) {
+      const anchor = createNoonAnchorForYmd(ymd, resolvedTimeZone)
+      if (
+        anchor !== undefined &&
+        isDateDisabledByMatcher(anchor, disabledDates, resolvedTimeZone)
+      ) {
+        dayFullyDisabled = true
+      }
+    }
+  }
+
+  if (dayFullyDisabled || lowerSec > upperSec) {
+    const emptyGrid = createTimeGrid({
+      granularity,
+      hourStep,
+      minuteStep,
+      secondStep,
+      min: "00:00:00",
+      max: "23:59:59",
+      isTimeDisabled: () => true,
+    })
+    return {
+      grid: emptyGrid,
+      dstGaps,
+      isTimeNonexistent,
+      dayFullyDisabled: true,
+    }
+  }
+
+  const combinedDisabled: TimeDisabledPredicate | undefined =
+    isTimeNonexistent !== undefined || consumerIsTimeDisabled !== undefined
+      ? (parts, formatted) => {
+          if (isTimeNonexistent !== undefined && isTimeNonexistent(parts)) {
+            return true
+          }
+          if (
+            consumerIsTimeDisabled !== undefined &&
+            consumerIsTimeDisabled(parts, formatted)
+          ) {
+            return true
+          }
+          return false
+        }
+      : undefined
+
+  const grid = createTimeGrid({
+    granularity,
+    hourStep,
+    minuteStep,
+    secondStep,
+    min: secondsToTimeParts(lowerSec),
+    max: secondsToTimeParts(upperSec),
+    isTimeDisabled: combinedDisabled,
+  })
+
+  return {
+    grid,
+    dstGaps,
+    isTimeNonexistent,
+    dayFullyDisabled: false,
+  }
+}
+
+export function computeDateTimeDstState(
+  draft: DateTimeDraft,
+  timeZone: string | undefined,
+  disambiguation: DstDisambiguation = "compatible",
+): DateTimeDstState {
+  if (draft.rejectedNonexistent === true) {
+    return DST_STATE_REJECTED_NONEXISTENT
+  }
+  if (draft.ymd === null || draft.wallTime === null) {
+    return DST_STATE_UNIQUE
+  }
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+  const effectivePolicy: DstDisambiguation =
+    draft.occurrencePreference ?? disambiguation
+  const result = resolveWallDateTime(
+    {
+      year: draft.ymd.year,
+      month: draft.ymd.month,
+      day: draft.ymd.day,
+      hour: draft.wallTime.hour,
+      minute: draft.wallTime.minute,
+      second: draft.wallTime.second,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: effectivePolicy },
+  )
+  if (result.status === "unique") {
+    return DST_STATE_UNIQUE
+  }
+  if (result.status === "ambiguous") {
+    return Object.freeze({
+      status: "ambiguous",
+      ambiguousCandidates: Object.freeze([
+        createEmittedDate(result.candidates[0].getTime(), resolvedTimeZone),
+        createEmittedDate(result.candidates[1].getTime(), resolvedTimeZone),
+      ]) as readonly [Date, Date],
+    })
+  }
+  if (result.status === "nonexistent") {
+    return result.rejected ? DST_STATE_REJECTED_NONEXISTENT : DST_STATE_SHIFTED
+  }
+  return DST_STATE_UNIQUE
+}
+
+export interface DateTimeAllowedConfig {
+  readonly timeZone?: string | undefined
+  readonly granularity?: TimeGranularity | undefined
+  readonly hourStep?: number | undefined
+  readonly minuteStep?: number | undefined
+  readonly secondStep?: number | undefined
+  readonly minTime?: TimeValue | TimeParts | undefined
+  readonly maxTime?: TimeValue | TimeParts | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+  readonly isTimeDisabled?: TimeDisabledPredicate | undefined
+  readonly disabledDates?: Matcher | Matcher[] | undefined
+}
+
+export function isDateTimeAllowedForConfig(
+  candidate: Date | undefined,
+  config: DateTimeAllowedConfig,
+): boolean {
+  if (!isValidDate(candidate)) {
+    return false
+  }
+  if (
+    !isDateTimeWithinBounds(candidate, {
+      minDateTime: config.minDateTime,
+      maxDateTime: config.maxDateTime,
+    })
+  ) {
+    return false
+  }
+  const resolvedTimeZone = normalizeTimeZone(config.timeZone)
+  if (
+    config.disabledDates !== undefined &&
+    isDateDisabledByMatcher(candidate, config.disabledDates, resolvedTimeZone)
+  ) {
+    return false
+  }
+  const wall = getWallDateTimeParts(candidate, resolvedTimeZone)
+  if (wall === undefined) {
+    return false
+  }
+  const granularity = config.granularity ?? "minute"
+  const { grid, dayFullyDisabled } = buildDateTimeDayGrid({
+    ymd: { year: wall.year, month: wall.month, day: wall.day },
+    timeZone: resolvedTimeZone,
+    granularity,
+    hourStep: config.hourStep,
+    minuteStep: config.minuteStep,
+    secondStep: config.secondStep,
+    minTime: config.minTime,
+    maxTime: config.maxTime,
+    minDateTime: config.minDateTime,
+    maxDateTime: config.maxDateTime,
+    isTimeDisabled: config.isTimeDisabled,
+    disabledDates: config.disabledDates,
+  })
+  if (dayFullyDisabled) {
+    return false
+  }
+  const truncated = truncateTimeParts(
+    { hour: wall.hour, minute: wall.minute, second: wall.second },
+    granularity,
+  )
+  const sec = timePartsToSeconds(truncated)
+  if (sec < grid.minSeconds || sec > grid.maxSeconds) {
+    return false
+  }
+  if (
+    grid.isTimeDisabled !== undefined &&
+    grid.isTimeDisabled(truncated, formatTimeValue(truncated, granularity))
+  ) {
+    return false
+  }
+  return true
+}
+
+export interface DateTimeTransitionOptions {
+  readonly timeZone?: string | undefined
+  readonly granularity?: TimeGranularity | undefined
+  readonly disambiguation?: DstDisambiguation | undefined
+  readonly defaultTime?: TimeValue | undefined
+  readonly hourStep?: number | undefined
+  readonly minuteStep?: number | undefined
+  readonly secondStep?: number | undefined
+  readonly minTime?: TimeValue | TimeParts | undefined
+  readonly maxTime?: TimeValue | TimeParts | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+  readonly isTimeDisabled?: TimeDisabledPredicate | undefined
+  readonly disabledDates?: Matcher | Matcher[] | undefined
+}
+
+export interface DateTimeDaySelectResult {
+  readonly changed: boolean
+  readonly draft: DateTimeDraft
+}
+
+/**
+ * Resolves a calendar day click against the current `DateTimeDraft`:
+ * - Extracts `(year, month, day)` exclusively via `getWallDateTimeParts`.
+ * - Treats same-day re-clicks as a strict no-op preserving Wall Time and any
+ *   chosen 2nd fall-back DST occurrence.
+ * - Preserves full existing Wall Time (including out-of-grid seconds & ms) and
+ *   original wall intent across spring-forward shifts.
+ * - Drops cleanly to date-only Partial Selection under `disambiguation="reject"`
+ *   with `rejectedNonexistent: true` and zero console warnings.
+ */
+export function applyDateTimeDaySelect(
+  currentDraft: DateTimeDraft,
+  clickedDate: Date | undefined,
+  options: DateTimeTransitionOptions,
+): DateTimeDaySelectResult {
+  if (!isValidDate(clickedDate)) {
+    return { changed: false, draft: currentDraft }
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const clickedParts = getWallDateTimeParts(clickedDate, resolvedTimeZone)
+  if (clickedParts === undefined) {
+    return { changed: false, draft: currentDraft }
+  }
+
+  const clickedYmd: WallDateParts = Object.freeze({
+    year: clickedParts.year,
+    month: clickedParts.month,
+    day: clickedParts.day,
+  })
+
+  if (
+    currentDraft.ymd !== null &&
+    areWallDatesEqual(currentDraft.ymd, clickedYmd)
+  ) {
+    return { changed: false, draft: currentDraft }
+  }
+
+  if (options.disabledDates !== undefined) {
+    const anchor = createNoonAnchorForYmd(clickedYmd, resolvedTimeZone)
+    if (
+      anchor !== undefined &&
+      isDateDisabledByMatcher(anchor, options.disabledDates, resolvedTimeZone)
+    ) {
+      return { changed: false, draft: currentDraft }
+    }
+  }
+
+  const granularity = options.granularity ?? "minute"
+  const disambiguation = options.disambiguation ?? "compatible"
+
+  let candidateWallTime: TimeParts | null = currentDraft.wallTime
+  let preservedMillisecond = 0
+  if (candidateWallTime !== null && isValidDate(currentDraft.resolvedDate)) {
+    preservedMillisecond =
+      getWallDateTimeParts(currentDraft.resolvedDate, resolvedTimeZone)
+        ?.millisecond ?? 0
+  } else if (candidateWallTime === null && options.defaultTime != null) {
+    const parsedDefault = parseTimeValue(options.defaultTime)
+    if (parsedDefault !== null) {
+      candidateWallTime = Object.freeze(
+        truncateTimeParts(parsedDefault, granularity),
+      )
+    }
+  }
+
+  if (candidateWallTime === null) {
+    return {
+      changed: true,
+      draft: Object.freeze({
+        ymd: clickedYmd,
+        wallTime: null,
+        occurrencePreference: null,
+        resolvedDate: undefined,
+      }),
+    }
+  }
+
+  const resolved = resolveWallDateTime(
+    {
+      year: clickedYmd.year,
+      month: clickedYmd.month,
+      day: clickedYmd.day,
+      hour: candidateWallTime.hour,
+      minute: candidateWallTime.minute,
+      second: candidateWallTime.second,
+      millisecond: preservedMillisecond,
+    },
+    { timeZone: resolvedTimeZone, disambiguation },
+  )
+
+  if (resolved.status === "nonexistent" && resolved.rejected) {
+    return {
+      changed: true,
+      draft: Object.freeze({
+        ymd: clickedYmd,
+        wallTime: null,
+        occurrencePreference: null,
+        resolvedDate: undefined,
+        rejectedNonexistent: true,
+      }),
+    }
+  }
+
+  if (resolved.status === "ambiguous" && resolved.rejected) {
+    return {
+      changed: true,
+      draft: Object.freeze({
+        ymd: clickedYmd,
+        wallTime: candidateWallTime,
+        occurrencePreference: null,
+        resolvedDate: undefined,
+      }),
+    }
+  }
+
+  if (resolved.epochMs === undefined) {
+    return {
+      changed: true,
+      draft: Object.freeze({
+        ymd: clickedYmd,
+        wallTime: null,
+        occurrencePreference: null,
+        resolvedDate: undefined,
+      }),
+    }
+  }
+
+  let emitted = createEmittedDate(resolved.epochMs, resolvedTimeZone)
+
+  // If the preserved wall time falls outside minDateTime/maxDateTime on a limit
+  // day, snap within that day's TimeGrid so day clicks never produce out-of-bounds instants.
+  if (
+    !isDateTimeWithinBounds(emitted, {
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    })
+  ) {
+    const { grid, dayFullyDisabled } = buildDateTimeDayGrid({
+      ymd: clickedYmd,
+      timeZone: resolvedTimeZone,
+      granularity,
+      hourStep: options.hourStep,
+      minuteStep: options.minuteStep,
+      secondStep: options.secondStep,
+      minTime: options.minTime,
+      maxTime: options.maxTime,
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+      isTimeDisabled: options.isTimeDisabled,
+      disabledDates: options.disabledDates,
+    })
+    if (dayFullyDisabled) {
+      return { changed: false, draft: currentDraft }
+    }
+    const snapped = nearestEnabledTime(
+      grid,
+      truncateTimeParts(candidateWallTime, granularity),
+    )
+    if (snapped === null) {
+      return {
+        changed: true,
+        draft: Object.freeze({
+          ymd: clickedYmd,
+          wallTime: null,
+          occurrencePreference: null,
+          resolvedDate: undefined,
+        }),
+      }
+    }
+    const snappedRes = resolveWallDateTime(
+      {
+        year: clickedYmd.year,
+        month: clickedYmd.month,
+        day: clickedYmd.day,
+        hour: snapped.hour,
+        minute: snapped.minute,
+        second: snapped.second,
+        millisecond: 0,
+      },
+      { timeZone: resolvedTimeZone, disambiguation },
+    )
+    if (snappedRes.epochMs === undefined) {
+      return {
+        changed: true,
+        draft: Object.freeze({
+          ymd: clickedYmd,
+          wallTime: null,
+          occurrencePreference: null,
+          resolvedDate: undefined,
+          ...(snappedRes.status === "nonexistent" && snappedRes.rejected
+            ? { rejectedNonexistent: true }
+            : {}),
+        }),
+      }
+    }
+    emitted = createEmittedDate(snappedRes.epochMs, resolvedTimeZone)
+    return {
+      changed: true,
+      draft: Object.freeze({
+        ymd: clickedYmd,
+        wallTime: Object.freeze(snapped),
+        occurrencePreference: null,
+        resolvedDate: emitted,
+      }),
+    }
+  }
+
+  return {
+    changed: true,
+    draft: Object.freeze({
+      ymd: clickedYmd,
+      wallTime: candidateWallTime,
+      occurrencePreference: null,
+      resolvedDate: emitted,
+    }),
+  }
+}
+
+/**
+ * Applies a time edit: zeroes milliseconds, truncates to **Time Granularity**,
+ * and resolves against the draft's `ymd` (or updates time-only Partial
+ * Selection when `ymd === null`).
+ */
+export function applyDateTimeTimeEdit(
+  currentDraft: DateTimeDraft,
+  nextTime: TimeParts | TimeValue | null,
+  options: Pick<
+    DateTimeTransitionOptions,
+    "timeZone" | "granularity" | "disambiguation"
+  >,
+): DateTimeDraft {
+  const granularity = options.granularity ?? "minute"
+  const disambiguation = options.disambiguation ?? "compatible"
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+
+  if (nextTime === null) {
+    if (currentDraft.ymd === null) {
+      return EMPTY_DATETIME_DRAFT
+    }
+    return Object.freeze({
+      ymd: currentDraft.ymd,
+      wallTime: null,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    })
+  }
+
+  const parsed = resolveTimeParts(nextTime)
+  if (parsed === null) {
+    return currentDraft
+  }
+
+  const truncated: TimeParts = Object.freeze(
+    truncateTimeParts(parsed, granularity),
+  )
+
+  if (currentDraft.ymd === null) {
+    return Object.freeze({
+      ymd: null,
+      wallTime: truncated,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    })
+  }
+
+  const resolved = resolveWallDateTime(
+    {
+      year: currentDraft.ymd.year,
+      month: currentDraft.ymd.month,
+      day: currentDraft.ymd.day,
+      hour: truncated.hour,
+      minute: truncated.minute,
+      second: truncated.second,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation },
+  )
+
+  if (resolved.status === "nonexistent" && resolved.rejected) {
+    return Object.freeze({
+      ymd: currentDraft.ymd,
+      wallTime: null,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+      rejectedNonexistent: true,
+    })
+  }
+
+  if (resolved.status === "ambiguous" && resolved.rejected) {
+    return Object.freeze({
+      ymd: currentDraft.ymd,
+      wallTime: truncated,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    })
+  }
+
+  if (resolved.epochMs === undefined) {
+    return Object.freeze({
+      ymd: currentDraft.ymd,
+      wallTime: null,
+      occurrencePreference: null,
+      resolvedDate: undefined,
+    })
+  }
+
+  return Object.freeze({
+    ymd: currentDraft.ymd,
+    wallTime: truncated,
+    occurrencePreference: null,
+    resolvedDate: createEmittedDate(resolved.epochMs, resolvedTimeZone),
+  })
+}
+
+/**
+ * Switches between `"earlier"` and `"later"` DST fall-back occurrences on the
+ * current draft without duplicating rows in the 24 h `TimeGrid`.
+ */
+export function applyDateTimeAmbiguousOccurrence(
+  currentDraft: DateTimeDraft,
+  occurrence: AmbiguousOccurrence,
+  options: { readonly timeZone?: string | undefined },
+): DateTimeDraft | null {
+  if (currentDraft.ymd === null || currentDraft.wallTime === null) {
+    return null
+  }
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const existingMs = isValidDate(currentDraft.resolvedDate)
+    ? (getWallDateTimeParts(currentDraft.resolvedDate, resolvedTimeZone)
+        ?.millisecond ?? 0)
+    : 0
+
+  const resolved = resolveWallDateTime(
+    {
+      year: currentDraft.ymd.year,
+      month: currentDraft.ymd.month,
+      day: currentDraft.ymd.day,
+      hour: currentDraft.wallTime.hour,
+      minute: currentDraft.wallTime.minute,
+      second: currentDraft.wallTime.second,
+      millisecond: existingMs,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: occurrence },
+  )
+  if (resolved.status !== "ambiguous" || resolved.epochMs === undefined) {
+    return null
+  }
+
+  return Object.freeze({
+    ymd: currentDraft.ymd,
+    wallTime: currentDraft.wallTime,
+    occurrencePreference: occurrence,
+    resolvedDate: createEmittedDate(resolved.epochMs, resolvedTimeZone),
+  })
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0")
+}
+
+function pad3(n: number): string {
+  return String(n).padStart(3, "0")
+}
+
+function formatIsoYear(year: number): string {
+  if (year < 0) {
+    return `-${String(Math.abs(year)).padStart(6, "0")}`
+  }
+  if (year > 9999) {
+    return `+${String(year).padStart(6, "0")}`
+  }
+  return String(year).padStart(4, "0")
+}
+
+function wallPartsToUtcMs(parts: WallDateTimeParts): number {
+  const probe = new Date(0)
+  probe.setUTCFullYear(parts.year, parts.month - 1, parts.day)
+  probe.setUTCHours(parts.hour, parts.minute, parts.second, parts.millisecond)
+  return probe.getTime()
+}
+
+/**
+ * Formats a committed `Date` for native `<form>` submission:
+ * - `"iso-utc"` (default): `Date.prototype.toISOString.call(value)`
+ * - `"iso-offset"`: ISO-8601 with explicit offset derived via `Intl.formatToParts`
+ *   (requires valid `timeZone`; emits `warnDevOnce` and falls back to `"iso-utc"` if absent)
+ * - custom render-pure function: `(value, { timeZone }) => string`
+ * - Rejects `"iso-local"` with `warnDevOnce` fallback to `"iso-utc"`.
+ */
+export function formatDateTimeFormValue(
+  value: Date | undefined,
+  formValueFormat: DateTimeFormValueFormat = "iso-utc",
+  timeZone?: string,
+): string {
+  if (!isValidDate(value)) {
+    return ""
+  }
+  const resolvedTimeZone = normalizeTimeZone(timeZone)
+
+  if (typeof formValueFormat === "function") {
+    return formValueFormat(value, { timeZone: resolvedTimeZone })
+  }
+
+  if (formValueFormat === "iso-utc") {
+    return Date.prototype.toISOString.call(value)
+  }
+
+  if (formValueFormat === "iso-offset") {
+    if (resolvedTimeZone === undefined) {
+      warnDevOnce(
+        warnedFormValueFormats,
+        "iso-offset-missing-timezone",
+        '[shadcn-extended] DateTimePicker formValueFormat="iso-offset" requires a valid timeZone prop; falling back to "iso-utc".',
+      )
+      return Date.prototype.toISOString.call(value)
+    }
+
+    const wall = getWallDateTimeParts(value, resolvedTimeZone)
+    if (wall === undefined) {
+      return Date.prototype.toISOString.call(value)
+    }
+    const offsetMs = wallPartsToUtcMs(wall) - value.getTime()
+    const sign = offsetMs < 0 ? "-" : "+"
+    const absSeconds = Math.round(Math.abs(offsetMs) / 1_000)
+    const offHours = Math.floor(absSeconds / 3_600)
+    const offMinutes = Math.floor((absSeconds % 3_600) / 60)
+    const offSeconds = absSeconds % 60
+    const offsetStr =
+      offSeconds !== 0
+        ? `${sign}${pad2(offHours)}:${pad2(offMinutes)}:${pad2(offSeconds)}`
+        : `${sign}${pad2(offHours)}:${pad2(offMinutes)}`
+    const msSuffix = wall.millisecond > 0 ? `.${pad3(wall.millisecond)}` : ""
+    return `${formatIsoYear(wall.year)}-${pad2(wall.month)}-${pad2(wall.day)}T${pad2(wall.hour)}:${pad2(wall.minute)}:${pad2(wall.second)}${msSuffix}${offsetStr}`
+  }
+
+  warnDevOnce(
+    warnedFormValueFormats,
+    `unsupported-format:${String(formValueFormat)}`,
+    `[shadcn-extended] DateTimePicker formValueFormat ${JSON.stringify(formValueFormat)} is not supported (use "iso-utc", "iso-offset", or a pure formatter function); falling back to "iso-utc".`,
+  )
+  return Date.prototype.toISOString.call(value)
+}
+
+export function buildDefaultDateTimeFormatOptions(
+  granularity: TimeGranularity,
+  intlHourCycle: TimeIntlHourCycle,
+): Intl.DateTimeFormatOptions {
+  if (granularity === "second") {
+    return {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: intlHourCycle,
+    }
+  }
+  if (granularity === "hour") {
+    return {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      hourCycle: intlHourCycle,
+    }
+  }
+  return {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: intlHourCycle,
+  }
+}
+
+export function readCurrentDateInstant(
+  getNow?: (() => Date) | undefined,
+): Date {
+  if (getNow !== undefined) {
+    const candidate = getNow()
+    if (isValidDate(candidate)) {
+      return candidate
+    }
+  }
+  return new Date()
+}
+
+export function warnExternalTimeInputOnce(componentName: string): void {
+  warnDevOnce(
+    warnedExternalTimeInput,
+    `${componentName}:external-time-input`,
+    `[shadcn-extended] ${componentName}TimeInput is supported only inside Content or inline Panel in v1 and returned null outside them.`,
+  )
+}
+
+function encodeMatcherNode(value: unknown): unknown {
+  if (value === undefined) {
+    return { $u: true }
+  }
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return value
+  }
+  if (typeof value === "function") {
+    return null
+  }
+  if (value instanceof Date) {
+    const time = value.getTime()
+    return { $d: Number.isNaN(time) ? null : time }
+  }
+  if (Array.isArray(value)) {
+    const result: unknown[] = []
+    for (const item of value) {
+      const encoded = encodeMatcherNode(item)
+      if (encoded === null && item !== null) {
+        return null
+      }
+      result.push(encoded)
+    }
+    return result
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>
+    const keys = Object.keys(record).sort()
+    const encoded: Record<string, unknown> = {}
+    for (const key of keys) {
+      const val = record[key]
+      if (val === undefined) {
+        continue
+      }
+      const next = encodeMatcherNode(val)
+      if (next === null && val !== null) {
+        return null
+      }
+      encoded[key] = next
+    }
+    return encoded
+  }
+  return null
+}
+
+function decodeMatcherNode(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(decodeMatcherNode)
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>
+    if (Object.hasOwn(record, "$u")) {
+      return undefined
+    }
+    if (Object.hasOwn(record, "$d")) {
+      const time = record.$d
+      return typeof time === "number" ? new Date(time) : new Date(Number.NaN)
+    }
+    const decoded: Record<string, unknown> = {}
+    for (const key of Object.keys(record)) {
+      decoded[key] = decodeMatcherNode(record[key])
+    }
+    return decoded
+  }
+  return value
+}
+
+/**
+ * Serializes a JSON-representable `Matcher | Matcher[]` into a stable key so
+ * fresh inline objects (e.g. `disabled={{ dayOfWeek: [0, 6] }}`) keep referential
+ * identity across parent renders. Returns `null` when any function matcher is
+ * present (falling back to reference identity).
+ */
+export function serializeMatcherSignature(
+  matcher: Matcher | Matcher[] | undefined,
+): string | null {
+  if (matcher === undefined) {
+    return ""
+  }
+  const encoded = encodeMatcherNode(matcher)
+  if (encoded === null) {
+    return null
+  }
+  return JSON.stringify(encoded)
+}
+
+export function deserializeMatcherSignature(
+  signature: string,
+): Matcher | Matcher[] | undefined {
+  if (signature.length === 0) {
+    return undefined
+  }
+  return decodeMatcherNode(JSON.parse(signature)) as Matcher | Matcher[]
+}
+
+export function areMatchersStructurallyEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (a instanceof Date || b instanceof Date) {
+    if (!(a instanceof Date) || !(b instanceof Date)) {
+      return false
+    }
+    return Object.is(a.getTime(), b.getTime())
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!areMatchersStructurallyEqual(a[i], b[i])) {
+        return false
+      }
+    }
+    return true
+  }
+  if (
+    a !== null &&
+    b !== null &&
+    typeof a === "object" &&
+    typeof b === "object"
+  ) {
+    const recA = a as Record<string, unknown>
+    const recB = b as Record<string, unknown>
+    const keysA = Object.keys(recA)
+    const keysB = Object.keys(recB)
+    if (keysA.length !== keysB.length) {
+      return false
+    }
+    for (let i = 0; i < keysA.length; i += 1) {
+      const key = keysA[i]!
+      if (
+        key !== keysB[i] ||
+        !areMatchersStructurallyEqual(recA[key], recB[key])
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+  return false
+}

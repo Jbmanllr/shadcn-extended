@@ -25,6 +25,7 @@ const BROWSER_OPTIMIZE_DEPS = [
   "@base-ui/react/select",
   "@base-ui/react/separator",
   "@base-ui/react/slider",
+  "@base-ui/react/tabs",
   "@base-ui/react/toggle",
   "@base-ui/react/toggle-group",
   "@base-ui/react/toolbar",
@@ -86,6 +87,7 @@ export default defineConfig({
           fileParallelism: false,
           include: [
             "tests/components/navigation/navbar/navbar-*.test.{ts,tsx}",
+            "tests/components/pickers/**/*-webkit.test.{ts,tsx}",
           ],
           setupFiles: ["./tests/setup/browser.ts"],
           browser: {

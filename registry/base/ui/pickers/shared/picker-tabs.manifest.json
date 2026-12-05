@@ -1,0 +1,21 @@
+{
+  "name": "picker-tabs",
+  "type": "registry:ui",
+  "title": "Picker Tabs Foundation",
+  "description": "Internal tabbed-picker wrapper isolating unmodified host Tabs with 44px touch-safe TabsList/TabsTrigger sizing on Drawer and Sheet, keepMounted TabsPanel defaults, and active tabpanel initialFocus bounding.",
+  "dependencies": ["cn"],
+  "registryDependencies": ["tabs"],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/shared/picker-tabs.tsx",
+      "type": "registry:ui",
+      "target": "@ui/picker-tabs.tsx"
+    }
+  ],
+  "categories": ["picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared tabbed-picker foundation wrapping unmodified host `Tabs` primitives strictly for tabbed pickers.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

@@ -29,7 +29,7 @@ const STOCK_OVERLAY_SHELL_TAG_RE =
   /(?:Drawer|Sheet|Dialog|AlertDialog|Popover|HoverCard|DropdownMenu|ContextMenu|Menubar|NavigationMenu|Tooltip|Select)(?:Sub)?Content$/
 
 const AUTHORED_OVERLAY_SHELL_TAG_RE =
-  /^(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter)\w*(?:Content|Shell)$/
+  /^(?:(?:Responsive|ActionSheet|HybridTooltip|FacetedFilter|TimePicker|TimeRangePicker|DateTimePicker|PickerShell)\w*(?:Content|Shell)|PickerShell)$/
 
 const VERTICAL_SEPARATOR_TAG_NAMES = new Set([
   "Separator",
@@ -80,9 +80,10 @@ const PICKER_ZONE_TAG_NAMES = new Set([
   "ResponsivePickerScrollBody",
   "ResponsivePickerFooter",
   "SelectionCommitFooter",
+  "PickerFooter",
 ])
 const PICKER_FOOTER_OR_LIST_TAG_RE =
-  /^(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*(?:Footer|List)$/
+  /^(?:(?:Responsive(?:Command|Combobox|Filters|Select|FacetedFilter|DatePicker|DateRangePicker)|FacetedFilter|DatePicker)\w*Footer|\w*(?:DateTime|Time)\w*Footer|\w*List)$/
 const INSET_PADDING_BOTTOM_TOKEN_RE = /(?:^|:)pb-(?:\[([^\]]+)\]|\(([^)]+)\))$/
 const PICKER_INSET_VALUE_RE =
   /(?:safe-area-inset-bottom|--drawer-keyboard-inset|--picker-bottom-inset)/
@@ -258,26 +259,108 @@ export function validateNoBaseUiDataSelectedVariant(
       !relPosix.startsWith("registry/base/lib/") &&
       !relPosix.startsWith("dev/")) ||
     // react-day-picker emits data-selected="true" (matching shadcn/tailwind.css), unlike Base UI's empty data-selected="".
-    path.posix.basename(relPosix) === "date-picker-base.tsx"
+    path.posix.basename(relPosix) === "calendar-adapter.tsx"
   ) {
     return []
   }
 
   const sourceFile = parsedSourceFile ?? parseWithParents(source, relPosix)
   const errors = []
+  const reportedSiteVariants = new Set()
+  const reportedChunks = new Set()
+  const allStringChunks = []
 
-  for (const chunk of collectStringChunks(sourceFile)) {
+  function markChunkReported(chunkNode) {
+    reportedChunks.add(chunkNode)
+    if (ts.isComputedPropertyName(chunkNode)) {
+      const inner = unwrapTypeExpressions(chunkNode.expression)
+      if (inner) {
+        reportedChunks.add(inner)
+      }
+    }
+  }
+
+  function inspectDataSelectedText(text, reportNode, chunkNode) {
     BASE_UI_DATA_SELECTED_VARIANT_RE.lastIndex = 0
     let match
-    while (
-      (match = BASE_UI_DATA_SELECTED_VARIANT_RE.exec(chunk.text)) !== null
-    ) {
+    while ((match = BASE_UI_DATA_SELECTED_VARIANT_RE.exec(text)) !== null) {
       const variant = match[1]
-      const line = getLineNumber(sourceFile, chunk)
+      const siteKey = `${reportNode.pos}:${variant}`
+      if (reportedSiteVariants.has(siteKey)) {
+        continue
+      }
+      reportedSiteVariants.add(siteKey)
+      markChunkReported(chunkNode)
+      const line = getLineNumber(sourceFile, reportNode)
       errors.push(
         `[no-base-ui-data-selected-variant] Forbidden Tailwind variant "${variant}:" in ${relPosix}:${line} — shadcn/tailwind.css only matches [data-selected="true"], whereas @base-ui/react emits empty data-selected="". Use aria-selected: or data-[selected]: instead.`,
       )
     }
+  }
+
+  function inspectClassExpr(expr, reportNode) {
+    for (const { text, chunkNode } of collectLexicalClassTextNodes(expr)) {
+      inspectDataSelectedText(text, reportNode, chunkNode)
+    }
+  }
+
+  function visit(node) {
+    if (
+      ts.isStringLiteral(node) ||
+      ts.isNoSubstitutionTemplateLiteral(node) ||
+      ts.isTemplateHead(node) ||
+      ts.isTemplateMiddle(node) ||
+      ts.isTemplateTail(node)
+    ) {
+      allStringChunks.push(node)
+    } else if (
+      ts.isJsxOpeningElement(node) ||
+      ts.isJsxSelfClosingElement(node)
+    ) {
+      for (const attr of node.attributes.properties) {
+        if (ts.isJsxAttribute(attr)) {
+          if (
+            attr.name.getText(sourceFile) === "className" &&
+            attr.initializer
+          ) {
+            if (ts.isStringLiteral(attr.initializer)) {
+              inspectClassExpr(attr.initializer, attr)
+            } else if (
+              ts.isJsxExpression(attr.initializer) &&
+              attr.initializer.expression
+            ) {
+              inspectClassExpr(attr.initializer.expression, attr)
+            }
+          }
+        } else if (ts.isJsxSpreadAttribute(attr)) {
+          for (const spreadObj of collectSpreadObjects(attr.expression)) {
+            for (const prop of spreadObj.properties) {
+              if (
+                ts.isShorthandPropertyAssignment(prop) &&
+                prop.name.text === "className"
+              ) {
+                inspectClassExpr(prop.name, attr)
+              } else if (
+                ts.isPropertyAssignment(prop) &&
+                getStaticPropertyName(prop.name) === "className"
+              ) {
+                inspectClassExpr(prop.initializer, attr)
+              }
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+
+  visit(sourceFile)
+
+  for (const chunk of allStringChunks) {
+    if (reportedChunks.has(chunk)) {
+      continue
+    }
+    inspectDataSelectedText(chunk.text, chunk, chunk)
   }
 
   return errors
@@ -309,6 +392,24 @@ export function validateNoOverlayShellDataSlotOverride(
             errors.push(
               `[no-overlay-shell-data-slot-override] Passing data-slot directly on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
             )
+          } else if (ts.isJsxSpreadAttribute(attr)) {
+            let spreadReported = false
+            for (const spreadObj of collectSpreadObjects(attr.expression)) {
+              for (const prop of spreadObj.properties) {
+                if (
+                  ts.isPropertyAssignment(prop) &&
+                  getStaticPropertyName(prop.name) === "data-slot"
+                ) {
+                  if (!spreadReported) {
+                    spreadReported = true
+                    const line = getLineNumber(sourceFile, attr)
+                    errors.push(
+                      `[no-overlay-shell-data-slot-override] Passing data-slot via spread on <${tagName}> is forbidden in ${relPosix}:${line} — it overwrites host data-slot="drawer-popup" and breaks [data-ending-style] close animations (shadcn-ui/ui#12665). Use data-<feature>-part="..." instead.`,
+                    )
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -1276,7 +1377,15 @@ function collectSpreadObjects(rawExpr, visited = new Set()) {
     return []
   }
   if (ts.isObjectLiteralExpression(expr)) {
-    return [expr]
+    const nextVisited = new Set(visited)
+    nextVisited.add(expr)
+    const objs = [expr]
+    for (const prop of expr.properties) {
+      if (ts.isSpreadAssignment(prop)) {
+        objs.push(...collectSpreadObjects(prop.expression, nextVisited))
+      }
+    }
+    return objs
   }
   if (ts.isIdentifier(expr)) {
     const nextVisited = new Set(visited)

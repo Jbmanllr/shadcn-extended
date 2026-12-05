@@ -44,7 +44,7 @@ import {
   type DrawerSnapPointsConfig,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
-import { mergeRefs } from "@/lib/responsive-overlay-helpers"
+import { mergeRefs } from "@/lib/react-utils"
 import {
   Sheet,
   SheetClose,

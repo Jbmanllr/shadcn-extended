@@ -21,7 +21,14 @@ export const INTERNAL_UI_ITEMS = new Set([
   "responsive-action-sheet",
   "responsive-picker-frame",
   "selection-commit",
+  "picker-shell",
+  "responsive-picker-shell",
+  "picker-tabs",
+  "calendar-adapter",
+  "time-picker-base",
+  "time-range-picker-base",
   "date-picker-base",
+  "date-time-picker-base",
 ])
 
 export const VALID_SHADCN_TARGET_ALIASES = new Set([

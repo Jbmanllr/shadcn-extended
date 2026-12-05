@@ -235,6 +235,13 @@ function resolveVitestCallRoot(expr: ts.Expression): VitestCallRoot | null {
   }
 }
 
+function getBrowserScreenshotPrefix(rel: string): string {
+  return /^navigation\/(?:navbar\/)?navbar-.*\.test\.tsx?$/.test(rel) ||
+    /^pickers\/(?:.+\/)?[^/]+-webkit\.test\.tsx?$/.test(rel)
+    ? "browser-webkit--webkit--"
+    : "browser--chromium--"
+}
+
 function findOversizedScreenshotTitles(
   rel: string,
   src: string,
@@ -380,6 +387,37 @@ describe("Registry documentation & metadata coverage", () => {
     expect(llmsContent).toContain(`${demoNames.length} Runnable Demos`)
     expect(llmsContent).toContain("Bar Item Display")
     expect(llmsContent).toContain("Navigation Rail")
+    expect(llmsContent).toContain("DST Disambiguation")
+    expect(llmsContent).toContain("`tabs`")
+
+    const glossaryContent = fs.readFileSync(
+      path.join(ROOT_DIR, "GLOSSARY.md"),
+      "utf8",
+    )
+    const pickerGlossaryTerms = [
+      "Wall Time",
+      "Time View",
+      "Time Granularity",
+      "Hour Cycle",
+      "Time Slot",
+      "Time Range",
+      "Sticky Duration",
+      "Overnight Window",
+      "Partial Selection",
+      "DST Disambiguation",
+    ] as const
+    for (const term of pickerGlossaryTerms) {
+      expect(
+        glossaryContent,
+        `GLOSSARY.md missing picker glossary term "${term}"`,
+      ).toContain(`**${term}**:`)
+      expect(
+        llmsContent,
+        `public/llms.txt missing picker glossary term "${term}"`,
+      ).toContain(term)
+    }
+    expect(glossaryContent).not.toContain("**TimeGrid**:")
+    expect(glossaryContent).not.toContain("**ColumnGoal**:")
 
     // Bidirectional docs/components/*.md check (every public UI has a doc, zero orphan docs)
     const docsComponentsDir = path.join(ROOT_DIR, "docs", "components")
@@ -463,6 +501,11 @@ describe("Registry documentation & metadata coverage", () => {
     const scannedRelSet = new Set(sources.map((entry) => entry.rel))
     expect(scannedRelSet.has("dev/App.tsx")).toBe(true)
     expect(scannedRelSet.has("dev/faceted-filter-showcase.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground-time.tsx")).toBe(true)
+    expect(scannedRelSet.has("dev/time-pickers-playground-datetime.tsx")).toBe(
+      true,
+    )
     expect(scannedRelSet.has("dev/navbar-playground.tsx")).toBe(false)
 
     const collisions = collectLandmarkCollisions(sources)
@@ -507,9 +550,7 @@ describe("Registry documentation & metadata coverage", () => {
         .relative(componentsTestsDir, filePath)
         .split(path.sep)
         .join("/")
-      const prefix = /^navigation\/navbar-.*\.test\.tsx?$/.test(rel)
-        ? "browser-webkit--webkit--"
-        : "browser--chromium--"
+      const prefix = getBrowserScreenshotPrefix(rel)
       const src = fs.readFileSync(filePath, "utf8")
       violations.push(...findOversizedScreenshotTitles(rel, src, prefix))
     }
@@ -517,6 +558,57 @@ describe("Registry documentation & metadata coverage", () => {
     expect(
       violations,
       `Oversized browser test titles trigger ENAMETOOLONG on Playwright failure screenshots:\n${violations.join("\n")}`,
+    ).toEqual([])
+  })
+
+  it("applies the 24-byte WebKit screenshot prefix to nested navbar WebKit and picker *-webkit suites and fails oversized titles", () => {
+    expect(
+      Buffer.byteLength(
+        getBrowserScreenshotPrefix("navigation/navbar/navbar-core.test.tsx"),
+        "utf8",
+      ),
+    ).toBe(24)
+    expect(
+      Buffer.byteLength(
+        getBrowserScreenshotPrefix("pickers/time/time-picker-webkit.test.tsx"),
+        "utf8",
+      ),
+    ).toBe(24)
+    expect(
+      Buffer.byteLength(
+        getBrowserScreenshotPrefix("pickers/time/time-picker-views.test.tsx"),
+        "utf8",
+      ),
+    ).toBe(19)
+
+    // 217-byte title fits Chromium (19 + 217 + 4 = 240B) but exceeds WebKit (24 + 217 + 4 = 245B > 240B).
+    const boundaryTitle = "a".repeat(217)
+    const sampleSource = `it(${JSON.stringify(boundaryTitle)}, () => {})`
+
+    const navbarRel = "navigation/navbar/navbar-layout-scroll.test.tsx"
+    const pickerWebkitRel = "pickers/time/time-picker-webkit.test.tsx"
+    const pickerChromiumRel = "pickers/time/time-picker-views.test.tsx"
+
+    expect(
+      findOversizedScreenshotTitles(
+        navbarRel,
+        sampleSource,
+        getBrowserScreenshotPrefix(navbarRel),
+      ),
+    ).toHaveLength(1)
+    expect(
+      findOversizedScreenshotTitles(
+        pickerWebkitRel,
+        sampleSource,
+        getBrowserScreenshotPrefix(pickerWebkitRel),
+      ),
+    ).toHaveLength(1)
+    expect(
+      findOversizedScreenshotTitles(
+        pickerChromiumRel,
+        sampleSource,
+        getBrowserScreenshotPrefix(pickerChromiumRel),
+      ),
     ).toEqual([])
   })
 

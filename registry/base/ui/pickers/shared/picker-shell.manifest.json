@@ -1,0 +1,32 @@
+{
+  "name": "picker-shell",
+  "type": "registry:ui",
+  "title": "Picker Shell Foundation",
+  "description": "Internal containerless picker shell owning SelectionCommit, open-change bridging, opt-in aria-live announcements, unmodified host Popover and inline Panel with four inline guards, PickerValue, PickerPresets/PickerPreset, PickerFooter, and opt-in PickerFormField.",
+  "dependencies": ["@base-ui/react", "cn"],
+  "registryDependencies": [
+    "button",
+    "popover",
+    "Jbmanllr/shadcn-extended/react-utils",
+    "Jbmanllr/shadcn-extended/responsive-engine",
+    "Jbmanllr/shadcn-extended/selection-commit"
+  ],
+  "files": [
+    {
+      "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
+      "type": "registry:ui",
+      "target": "@ui/picker-shell.tsx"
+    },
+    {
+      "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
+      "type": "registry:ui",
+      "target": "@ui/picker-form-field.tsx"
+    }
+  ],
+  "categories": ["overlay", "picker"],
+  "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Internal shared non-responsive picker shell wrapping unmodified host `Popover` and `Button` primitives.",
+  "meta": {
+    "base": "base",
+    "tier": 2
+  }
+}

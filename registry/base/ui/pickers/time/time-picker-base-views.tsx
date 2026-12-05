@@ -1,0 +1,1405 @@
+"use client"
+
+import {
+  createContext,
+  memo,
+  use,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type ComponentProps,
+  type FocusEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  type UIEvent,
+} from "react"
+import { flushSync } from "react-dom"
+import { cn } from "cn"
+import { ClockIcon } from "lucide-react"
+
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
+import {
+  PickerShellTrigger,
+  usePickerContainerActivation,
+  usePickerExternalInputTriggerGuard,
+  usePickerRootIdOwner,
+} from "@/components/ui/picker-shell"
+import {
+  shouldIgnorePickerKeyEvent,
+  useTimePickerActions,
+  useTimePickerCommitted,
+  useTimePickerConfig,
+  useTimePickerContainer,
+  useTimePickerDisplay,
+} from "@/components/ui/time-picker-base-core"
+import {
+  DEFAULT_OPTION_SELECTOR,
+  computeCenterScrollTop,
+  createActiveOptionStore,
+  createCenteredOffsetTopFocusStrategy,
+  createTypeaheadMatcher,
+  handleRovingKeyDown,
+  syncScrollOverflowAttributes,
+  type ActiveOptionStore,
+} from "@/lib/picker-roving-navigation"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  formatTimeValue,
+  hasEnabledTime,
+  isTimeInWindow,
+  nearestEnabledTime,
+  parseTimeInput,
+  resolveColumnPick,
+  resolveTypedTime,
+  stepEnabledTime,
+  truncateTimeParts,
+  updateColumnGoal,
+  type ColumnPick,
+  type TimeColumnKind,
+  type TimeGrid,
+  type TimeParts,
+  type TimeValue,
+} from "@/lib/time-grid"
+
+// ---------------------------------------------------------------------------
+// Shared Styles & Constants
+// ---------------------------------------------------------------------------
+
+const OVERFLOW_FADE_MASK_CLASS =
+  "[--tp-top-fade:0px] [--tp-bottom-fade:0px] data-[overflow-start]:[--tp-top-fade:var(--time-picker-fade-size)] data-[overflow-end]:[--tp-bottom-fade:var(--time-picker-fade-size)] data-[overflow-start]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)] data-[overflow-end]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)]"
+
+const CENTERED_COLUMN_FOCUS = createCenteredOffsetTopFocusStrategy<HTMLElement>(
+  {
+    behavior: "auto",
+    syncOverflow: true,
+  },
+)
+
+// ---------------------------------------------------------------------------
+// Columns View (`TimePickerColumnsBase` / `TimePickerColumnBase`)
+// ---------------------------------------------------------------------------
+
+interface TimePickerColumnsGroupContextValue {
+  readonly shiftColumn: (
+    currentList: HTMLDivElement | null,
+    delta: -1 | 1,
+  ) => void
+  readonly isFirstColumn: (type: TimeColumnKind) => boolean
+}
+
+const TimePickerColumnsGroupContext =
+  createContext<TimePickerColumnsGroupContextValue | null>(null)
+
+interface ColumnOptionItem {
+  readonly key: string
+  readonly label: string
+  readonly pick: ColumnPick
+  readonly disabled: boolean
+  readonly nonexistent: boolean
+}
+
+function isColumnOptionNonexistent(
+  grid: TimeGrid,
+  isTimeNonexistent: ((parts: TimeParts) => boolean) | undefined,
+  filter: {
+    readonly period?: "am" | "pm" | undefined
+    readonly hour?: number | undefined
+    readonly minute?: number | undefined
+    readonly second?: number | undefined
+  },
+): boolean {
+  if (isTimeNonexistent === undefined) {
+    return false
+  }
+  const hours =
+    filter.hour !== undefined
+      ? [filter.hour]
+      : filter.period === "am"
+        ? grid.hours.filter((h) => h < 12)
+        : filter.period === "pm"
+          ? grid.hours.filter((h) => h >= 12)
+          : grid.hours
+  const minutes = filter.minute !== undefined ? [filter.minute] : grid.minutes
+  const seconds = filter.second !== undefined ? [filter.second] : grid.seconds
+
+  let sawAny = false
+  for (const hour of hours) {
+    for (const minute of minutes) {
+      for (const second of seconds) {
+        const candidate: TimeParts = { hour, minute, second }
+        if (!isTimeInWindow(grid, candidate)) {
+          continue
+        }
+        sawAny = true
+        if (!isTimeNonexistent(candidate)) {
+          return false
+        }
+      }
+    }
+  }
+  return sawAny
+}
+
+interface TimeColumnOptionProps {
+  readonly id: string
+  readonly slotPrefix: string
+  readonly item: ColumnOptionItem
+  readonly selected: boolean
+  readonly store: ActiveOptionStore
+  readonly onPick: (item: ColumnOptionItem) => void
+  readonly onFocusOption: (id: string) => void
+}
+
+const TimeColumnOption = memo(function TimeColumnOption({
+  id,
+  slotPrefix,
+  item,
+  selected,
+  store,
+  onPick,
+  onFocusOption,
+}: TimeColumnOptionProps) {
+  const getIsActive = useCallback(() => store.getActiveId() === id, [id, store])
+  const isActive = useSyncExternalStore(
+    store.subscribe,
+    getIsActive,
+    getIsActive,
+  )
+
+  return (
+    <div
+      id={id}
+      role="option"
+      data-slot={`${slotPrefix}-option`}
+      data-option-key={item.key}
+      aria-selected={selected}
+      aria-disabled={item.disabled || undefined}
+      data-selected={selected ? "" : undefined}
+      data-highlighted={isActive ? "" : undefined}
+      data-disabled={item.disabled ? "" : undefined}
+      data-dst-nonexistent={item.nonexistent ? "" : undefined}
+      tabIndex={isActive && !item.disabled ? 0 : -1}
+      onClick={
+        item.disabled
+          ? undefined
+          : () => {
+              onFocusOption(id)
+              onPick(item)
+            }
+      }
+      onFocus={() => {
+        if (!item.disabled) {
+          onFocusOption(id)
+        }
+      }}
+      className="flex h-(--time-picker-option-height) min-w-14 shrink-0 snap-center cursor-default items-center justify-center rounded-md px-2 text-sm tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-primary aria-selected:font-medium aria-selected:text-primary-foreground aria-selected:hover:bg-primary aria-selected:hover:text-primary-foreground"
+    >
+      {item.label}
+    </div>
+  )
+})
+
+export interface TimePickerColumnBaseProps extends ComponentProps<"div"> {
+  readonly type: TimeColumnKind
+  readonly label?: ReactNode | undefined
+  readonly listClassName?: string | undefined
+}
+
+export function TimePickerColumnBase({
+  type,
+  label,
+  className,
+  listClassName,
+  ...props
+}: TimePickerColumnBaseProps) {
+  const config = useTimePickerConfig()
+  const actions = useTimePickerActions()
+  const display = useTimePickerDisplay()
+  const container = useTimePickerContainer()
+  const group = use(TimePickerColumnsGroupContext)
+
+  const baseId = useId()
+  const labelId = `${baseId}-label`
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  const isVisibleColumn =
+    type === "hour" ||
+    (type === "minute" && config.granularity !== "hour") ||
+    (type === "second" && config.granularity === "second") ||
+    (type === "period" && config.hourCycle === 12)
+
+  const claimPanelRootId =
+    isVisibleColumn &&
+    container === "inline" &&
+    (group?.isFirstColumn(type) ?? false)
+  const claimedRootId = usePickerRootIdOwner(
+    "panel-option",
+    claimPanelRootId ? undefined : "",
+  )
+  const panelRootId =
+    claimPanelRootId && claimedRootId !== undefined && claimedRootId.length > 0
+      ? claimedRootId
+      : undefined
+
+  const displayParts = display.displayParts
+  const displayPartsRef = useRef(displayParts)
+  useIsomorphicLayoutEffect(() => {
+    displayPartsRef.current = displayParts
+  }, [displayParts])
+
+  const displayHour = displayParts?.hour ?? null
+  const displayMinute = displayParts?.minute ?? null
+  const optionFilterHour =
+    type === "minute" || type === "second" ? displayHour : null
+  const optionFilterMinute = type === "second" ? displayMinute : null
+  const optionFilterPeriod: "am" | "pm" | null =
+    type === "hour" && config.hourCycle === 12
+      ? displayHour !== null
+        ? displayHour >= 12
+          ? "pm"
+          : "am"
+        : config.firstEnabled !== null && config.firstEnabled.hour >= 12
+          ? "pm"
+          : "am"
+      : null
+
+  const { grid, hourCycle, formatSegment, isTimeNonexistent } = config
+
+  const options = useMemo<readonly ColumnOptionItem[]>(() => {
+    if (!isVisibleColumn) {
+      return []
+    }
+
+    if (type === "hour") {
+      if (hourCycle === 24) {
+        return grid.hours.map((hour) => {
+          const disabled = !hasEnabledTime(grid, { hour })
+          return {
+            key: String(hour),
+            label: formatSegment("hour", hour),
+            pick: { column: "hour", value: hour } as const,
+            disabled,
+            nonexistent:
+              disabled &&
+              isColumnOptionNonexistent(grid, isTimeNonexistent, { hour }),
+          }
+        })
+      }
+      const activePeriod = optionFilterPeriod ?? "am"
+      return grid.hours
+        .filter((hour) => (activePeriod === "pm" ? hour >= 12 : hour < 12))
+        .map((hour) => {
+          const disabled = !hasEnabledTime(grid, { hour })
+          return {
+            key: String(hour),
+            label: formatSegment("hour", hour),
+            pick: { column: "hour", value: hour } as const,
+            disabled,
+            nonexistent:
+              disabled &&
+              isColumnOptionNonexistent(grid, isTimeNonexistent, { hour }),
+          }
+        })
+    }
+
+    if (type === "minute") {
+      const useHourFilter =
+        optionFilterHour !== null &&
+        hasEnabledTime(grid, { hour: optionFilterHour })
+      return grid.minutes.map((minute) => {
+        const filter =
+          useHourFilter && optionFilterHour !== null
+            ? { hour: optionFilterHour, minute }
+            : { minute }
+        const disabled = !hasEnabledTime(grid, filter)
+        return {
+          key: String(minute),
+          label: formatSegment("minute", minute),
+          pick: { column: "minute", value: minute } as const,
+          disabled,
+          nonexistent:
+            disabled &&
+            isColumnOptionNonexistent(grid, isTimeNonexistent, filter),
+        }
+      })
+    }
+
+    if (type === "second") {
+      const useHourMinuteFilter =
+        optionFilterHour !== null &&
+        optionFilterMinute !== null &&
+        hasEnabledTime(grid, {
+          hour: optionFilterHour,
+          minute: optionFilterMinute,
+        })
+      const useHourFilter =
+        !useHourMinuteFilter &&
+        optionFilterHour !== null &&
+        hasEnabledTime(grid, { hour: optionFilterHour })
+      return grid.seconds.map((second) => {
+        const filter =
+          useHourMinuteFilter &&
+          optionFilterHour !== null &&
+          optionFilterMinute !== null
+            ? {
+                hour: optionFilterHour,
+                minute: optionFilterMinute,
+                second,
+              }
+            : useHourFilter && optionFilterHour !== null
+              ? { hour: optionFilterHour, second }
+              : { second }
+        const disabled = !hasEnabledTime(grid, filter)
+        return {
+          key: String(second),
+          label: formatSegment("second", second),
+          pick: { column: "second", value: second } as const,
+          disabled,
+          nonexistent:
+            disabled &&
+            isColumnOptionNonexistent(grid, isTimeNonexistent, filter),
+        }
+      })
+    }
+
+    return (["am", "pm"] as const).map((period) => {
+      const disabled = !hasEnabledTime(grid, { period })
+      return {
+        key: period,
+        label: formatSegment("period", period),
+        pick: { column: "period", value: period } as const,
+        disabled,
+        nonexistent:
+          disabled &&
+          isColumnOptionNonexistent(grid, isTimeNonexistent, { period }),
+      }
+    })
+  }, [
+    formatSegment,
+    grid,
+    hourCycle,
+    isTimeNonexistent,
+    isVisibleColumn,
+    optionFilterHour,
+    optionFilterMinute,
+    optionFilterPeriod,
+    type,
+  ])
+
+  const selectedKey = useMemo<string | null>(() => {
+    if (displayParts === null || !isVisibleColumn) {
+      return null
+    }
+    const candidate =
+      type === "hour"
+        ? String(displayParts.hour)
+        : type === "minute"
+          ? String(displayParts.minute)
+          : type === "second"
+            ? String(displayParts.second)
+            : displayParts.hour >= 12
+              ? "pm"
+              : "am"
+    return options.some((opt) => opt.key === candidate) ? candidate : null
+  }, [displayParts, isVisibleColumn, options, type])
+
+  const firstEnabledOption = useMemo(
+    () => options.find((opt) => !opt.disabled) ?? null,
+    [options],
+  )
+  const hasEnabledOptions = firstEnabledOption !== null
+
+  const targetActiveKey = useMemo<string | null>(() => {
+    if (!hasEnabledOptions) {
+      return null
+    }
+    if (
+      selectedKey !== null &&
+      options.some((opt) => opt.key === selectedKey && !opt.disabled)
+    ) {
+      return selectedKey
+    }
+    if (displayParts !== null) {
+      const snapped = nearestEnabledTime(config.grid, displayParts)
+      if (snapped !== null) {
+        const snappedKey =
+          type === "hour"
+            ? String(snapped.hour)
+            : type === "minute"
+              ? String(snapped.minute)
+              : type === "second"
+                ? String(snapped.second)
+                : snapped.hour >= 12
+                  ? "pm"
+                  : "am"
+        if (options.some((opt) => opt.key === snappedKey && !opt.disabled)) {
+          return snappedKey
+        }
+      }
+    }
+    return firstEnabledOption.key
+  }, [
+    config.grid,
+    displayParts,
+    firstEnabledOption,
+    hasEnabledOptions,
+    options,
+    selectedKey,
+    type,
+  ])
+
+  const resolveOptionId = useCallback(
+    (key: string): string => {
+      if (panelRootId !== undefined && key === targetActiveKey) {
+        return panelRootId
+      }
+      return `${baseId}-opt-${key}`
+    },
+    [baseId, panelRootId, targetActiveKey],
+  )
+
+  const targetActiveId =
+    targetActiveKey !== null ? resolveOptionId(targetActiveKey) : null
+
+  const [store] = useState<ActiveOptionStore>(() =>
+    createActiveOptionStore(targetActiveId),
+  )
+
+  const typeahead = useMemo(
+    () =>
+      createTypeaheadMatcher({
+        mode: type === "period" ? "period" : "numeric",
+        locale: config.localeCode,
+      }),
+    [config.localeCode, type],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    store.setActiveId(targetActiveId)
+  }, [store, targetActiveId])
+
+  const centerTargetOption = useCallback(() => {
+    const scroller = listRef.current
+    if (scroller === null) {
+      return
+    }
+    const keyToCenter = selectedKey ?? targetActiveKey
+    if (keyToCenter !== null) {
+      const targetEl = scroller.querySelector<HTMLElement>(
+        `[data-option-key="${keyToCenter}"]`,
+      )
+      if (targetEl !== null) {
+        const top = computeCenterScrollTop(scroller, targetEl)
+        scroller.scrollTo({ top, behavior: "auto" })
+      }
+    }
+    syncScrollOverflowAttributes(scroller)
+  }, [selectedKey, targetActiveKey])
+
+  usePickerContainerActivation(centerTargetOption, listRef)
+
+  useEffect(() => {
+    const scroller = listRef.current
+    if (scroller === null) {
+      return
+    }
+    syncScrollOverflowAttributes(scroller)
+    if (typeof ResizeObserver === "undefined") {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      syncScrollOverflowAttributes(scroller)
+    })
+    observer.observe(scroller)
+    return () => {
+      observer.disconnect()
+    }
+  }, [options.length])
+
+  const optionsByKey = useMemo(() => {
+    const map = new Map<string, ColumnOptionItem>()
+    for (const opt of options) {
+      map.set(opt.key, opt)
+    }
+    return map
+  }, [options])
+
+  const commitPick = useCallback(
+    (
+      item: ColumnOptionItem,
+      pickOptions?: { readonly suppressAnnouncement?: boolean | undefined },
+    ) => {
+      if (config.disabled || config.readOnly || item.disabled) {
+        return
+      }
+      const currentGoal = actions.getColumnGoal()
+      const resolved = resolveColumnPick(
+        config.grid,
+        displayPartsRef.current,
+        item.pick,
+        currentGoal,
+      )
+      if (resolved === null) {
+        return
+      }
+      actions.setColumnGoal(updateColumnGoal(currentGoal, item.pick, resolved))
+      const formatted = formatTimeValue(resolved, config.grid.granularity)
+      actions.select(formatted, {
+        close: false,
+        preserveColumnGoal: true,
+        suppressAnnouncement: pickOptions?.suppressAnnouncement,
+      })
+    },
+    [actions, config.disabled, config.grid, config.readOnly],
+  )
+
+  const handleOptionClick = useCallback(
+    (item: ColumnOptionItem) => {
+      commitPick(item, { suppressAnnouncement: false })
+    },
+    [commitPick],
+  )
+
+  const handleOptionFocus = useCallback(
+    (optionId: string) => {
+      store.setActiveId(optionId)
+    },
+    [store],
+  )
+
+  const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    syncScrollOverflowAttributes(event.currentTarget)
+  }, [])
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (shouldIgnorePickerKeyEvent(event)) {
+        return
+      }
+      if (event.altKey && event.key === "ArrowUp") {
+        event.preventDefault()
+        actions.requestClose()
+        return
+      }
+
+      handleRovingKeyDown<HTMLElement>(event, {
+        container: listRef.current,
+        store,
+        mode: "linear",
+        itemSelector: DEFAULT_OPTION_SELECTOR,
+        loop: false,
+        pageStep: 5,
+        dir: "ltr",
+        horizontalKeys: "callback",
+        onHorizontalNavigate: (delta) => {
+          group?.shiftColumn(listRef.current, delta)
+        },
+        typeahead,
+        fallbackToStoreActiveId: true,
+        focusItem: CENTERED_COLUMN_FOCUS,
+        activateOnEnter: true,
+        activateOnSpace: true,
+        onMove: (item) => {
+          const key = item.getAttribute("data-option-key")
+          if (key === null) {
+            return
+          }
+          const option = optionsByKey.get(key)
+          if (option !== undefined) {
+            commitPick(option, { suppressAnnouncement: true })
+          }
+        },
+        onActivate: (item, _index, key) => {
+          const optionKey = item.getAttribute("data-option-key")
+          if (optionKey !== null) {
+            const option = optionsByKey.get(optionKey)
+            if (option !== undefined) {
+              commitPick(option, { suppressAnnouncement: false })
+            }
+          }
+          if (key === "Enter" && !config.disabled && !config.readOnly) {
+            if (actions.onConfirm?.() === true) {
+              return
+            }
+            if (display.mode === "staged") {
+              actions.commit()
+            } else if (container === "overlay") {
+              actions.requestClose()
+            }
+          }
+        },
+      })
+    },
+    [
+      actions,
+      commitPick,
+      config.disabled,
+      config.readOnly,
+      container,
+      display.mode,
+      group,
+      optionsByKey,
+      store,
+      typeahead,
+    ],
+  )
+
+  if (!isVisibleColumn) {
+    return null
+  }
+
+  const resolvedLabel: ReactNode =
+    label ??
+    (type === "hour"
+      ? config.labels.hour
+      : type === "minute"
+        ? config.labels.minute
+        : type === "second"
+          ? config.labels.second
+          : config.labels.period)
+
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
+
+  return (
+    <div
+      data-slot={`${slotPrefix}-column`}
+      data-column={type}
+      className={cn(
+        "flex max-h-full min-h-0 flex-col items-center gap-1",
+        className,
+      )}
+      {...props}
+    >
+      <span
+        id={labelId}
+        data-slot={`${slotPrefix}-column-label`}
+        className="shrink-0 text-xs font-medium text-muted-foreground select-none"
+      >
+        {resolvedLabel}
+      </span>
+      <div
+        ref={listRef}
+        role="listbox"
+        aria-labelledby={labelId}
+        aria-readonly={config.readOnly ? "true" : undefined}
+        data-slot={`${slotPrefix}-column-list`}
+        data-column={type}
+        data-readonly={config.readOnly ? "" : undefined}
+        tabIndex={hasEnabledOptions ? -1 : 0}
+        onScroll={handleScroll}
+        onKeyDown={handleKeyDown}
+        className={cn(
+          "relative flex min-h-0 flex-1 max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
+          "[scroll-snap-type:var(--time-picker-scroll-snap,none)] motion-reduce:[--time-picker-scroll-snap:none] motion-reduce:snap-none",
+          OVERFLOW_FADE_MASK_CLASS,
+          listClassName,
+        )}
+      >
+        {options.map((item) => (
+          <TimeColumnOption
+            key={item.key}
+            id={resolveOptionId(item.key)}
+            slotPrefix={slotPrefix}
+            item={item}
+            selected={selectedKey === item.key}
+            store={store}
+            onPick={handleOptionClick}
+            onFocusOption={handleOptionFocus}
+          />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export type TimePickerColumnsBaseProps = ComponentProps<"div">
+
+export function TimePickerColumnsBase({
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  className,
+  children,
+  ref,
+  ...props
+}: TimePickerColumnsBaseProps) {
+  const config = useTimePickerConfig()
+  const actions = useTimePickerActions()
+  const groupRef = useRef<HTMLDivElement | null>(null)
+  const mergedRef = useMergedRefs(groupRef, ref)
+
+  usePickerContainerActivation(actions.resetColumnGoal)
+
+  const defaultColumns = useMemo<readonly TimeColumnKind[]>(() => {
+    const core: TimeColumnKind[] = ["hour"]
+    if (config.granularity !== "hour") {
+      core.push("minute")
+    }
+    if (config.granularity === "second") {
+      core.push("second")
+    }
+    if (config.hourCycle === 12) {
+      if (config.periodPosition === "start") {
+        return ["period", ...core]
+      }
+      return [...core, "period"]
+    }
+    return core
+  }, [config.granularity, config.hourCycle, config.periodPosition])
+
+  const firstDefaultColumn = defaultColumns[0] ?? "hour"
+
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
+
+  const shiftColumn = useCallback(
+    (currentList: HTMLDivElement | null, delta: -1 | 1) => {
+      const groupEl = groupRef.current
+      if (groupEl === null || currentList === null) {
+        return
+      }
+      const lists = Array.from(
+        groupEl.querySelectorAll<HTMLDivElement>(
+          `[data-slot="${slotPrefix}-column-list"]`,
+        ),
+      )
+      const currentIdx = lists.indexOf(currentList)
+      if (currentIdx === -1) {
+        return
+      }
+      const nextIdx = currentIdx + delta
+      if (nextIdx < 0 || nextIdx >= lists.length) {
+        return
+      }
+      const targetList = lists[nextIdx]
+      if (targetList === undefined) {
+        return
+      }
+      const targetOption =
+        targetList.querySelector<HTMLElement>(
+          '[role="option"][tabindex="0"]',
+        ) ?? targetList.querySelector<HTMLElement>(DEFAULT_OPTION_SELECTOR)
+      if (targetOption !== null) {
+        targetOption.focus({ preventScroll: true })
+        const top = computeCenterScrollTop(targetList, targetOption)
+        targetList.scrollTo({ top, behavior: "auto" })
+        syncScrollOverflowAttributes(targetList)
+      } else {
+        targetList.focus({ preventScroll: true })
+      }
+    },
+    [slotPrefix],
+  )
+
+  const isFirstColumn = useCallback(
+    (type: TimeColumnKind) => type === firstDefaultColumn,
+    [firstDefaultColumn],
+  )
+
+  const groupContext = useMemo<TimePickerColumnsGroupContextValue>(
+    () => ({ shiftColumn, isFirstColumn }),
+    [isFirstColumn, shiftColumn],
+  )
+
+  const resolvedAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp === undefined ? config.labels.columns : undefined)
+
+  return (
+    <TimePickerColumnsGroupContext value={groupContext}>
+      <div
+        ref={mergedRef}
+        role="group"
+        dir="ltr"
+        data-slot={`${slotPrefix}-columns`}
+        data-surface={config.surface}
+        data-bound={config.bound}
+        data-base-ui-swipe-ignore="y"
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={ariaLabelledByProp}
+        className={cn(
+          "flex items-start justify-center gap-2 overflow-hidden px-3 py-2",
+          "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.65)]",
+          "any-pointer-coarse:[--time-picker-option-height:2.75rem]",
+          "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
+          className,
+        )}
+        {...props}
+      >
+        {children ??
+          defaultColumns.map((columnType) => (
+            <TimePickerColumnBase key={columnType} type={columnType} />
+          ))}
+      </div>
+    </TimePickerColumnsGroupContext>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Input View (`TimePickerInputBase`)
+// ---------------------------------------------------------------------------
+
+export interface TimePickerInputBaseProps extends Omit<
+  ComponentProps<"input">,
+  "type" | "value" | "defaultValue" | "name" | "onChange" | "ref"
+> {
+  readonly ref?: Ref<HTMLInputElement> | undefined
+  readonly containerClassName?: string | undefined
+  readonly trigger?: ReactNode | null | undefined
+  readonly onChange?:
+    ((event: ChangeEvent<HTMLInputElement>) => void) | undefined
+}
+
+export function TimePickerInputBase({
+  id: idProp,
+  inputMode: inputModeProp,
+  placeholder: placeholderProp,
+  disabled: disabledProp,
+  readOnly: readOnlyProp,
+  required: requiredProp,
+  "aria-label": ariaLabelProp,
+  "aria-labelledby": ariaLabelledByProp,
+  "aria-invalid": ariaInvalidProp,
+  "aria-required": ariaRequiredProp,
+  className,
+  containerClassName,
+  trigger,
+  onChange,
+  onBlur,
+  onKeyDown,
+  ref,
+  ...props
+}: TimePickerInputBaseProps) {
+  const config = useTimePickerConfig()
+  const actions = useTimePickerActions()
+  const committed = useTimePickerCommitted()
+  const display = useTimePickerDisplay()
+  const container = useTimePickerContainer()
+
+  const isExternal = container === "external"
+  const generatedId = useId()
+  const claimedExternalId = usePickerRootIdOwner(
+    "external-input",
+    isExternal ? idProp : "",
+  )
+  const resolvedId = isExternal
+    ? (idProp ??
+      (claimedExternalId !== undefined && claimedExternalId.length > 0
+        ? claimedExternalId
+        : generatedId))
+    : (idProp ?? generatedId)
+
+  const showExternalTrigger = usePickerExternalInputTriggerGuard({
+    componentName: config.componentName,
+    enabled: isExternal && trigger !== null,
+  })
+
+  const overlayDraftKey =
+    container === "overlay" ? (config.bound ?? "default") : null
+  const inputElRef = useRef<HTMLInputElement | null>(null)
+  const [editText, setEditText] = useState<string | null>(() =>
+    overlayDraftKey !== null
+      ? (actions.getOverlayDraftText?.(overlayDraftKey) ?? null)
+      : null,
+  )
+  const [localInvalid, setLocalInvalid] = useState(false)
+  const editTextRef = useRef<string | null>(editText)
+  const localInvalidRef = useRef(false)
+  const lastFlushedInvalidRef = useRef<string | null>(null)
+
+  const activeValue: TimeValue = isExternal
+    ? committed.committedValue
+    : display.displayValue
+  const activeParts = isExternal
+    ? committed.committedParts
+    : display.displayParts
+  const formattedValue = activeValue !== null ? config.format(activeValue) : ""
+  const displayedText = editText !== null ? editText : formattedValue
+
+  const isDisabled = disabledProp ?? config.disabled
+  const isReadOnly = readOnlyProp ?? config.readOnly
+  const isRequired = requiredProp ?? config.required
+  const isInvalid =
+    localInvalid ||
+    ariaInvalidProp === true ||
+    ariaInvalidProp === "true" ||
+    config.ariaInvalid
+
+  const latestRef = useRef({
+    isExternal,
+    overlayDraftKey,
+    isDisabled,
+    isReadOnly,
+    isRequired,
+    open: committed.open,
+    activeValue,
+    activeParts,
+    mode: display.mode,
+    config,
+    actions,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    const latest = latestRef.current
+    latest.isExternal = isExternal
+    latest.overlayDraftKey = overlayDraftKey
+    latest.isDisabled = isDisabled
+    latest.isReadOnly = isReadOnly
+    latest.isRequired = isRequired
+    latest.open = committed.open
+    latest.activeValue = activeValue
+    latest.activeParts = activeParts
+    latest.mode = display.mode
+    latest.config = config
+    latest.actions = actions
+  })
+
+  const clearEditState = useCallback(() => {
+    editTextRef.current = null
+    localInvalidRef.current = false
+    lastFlushedInvalidRef.current = null
+    if (latestRef.current.overlayDraftKey !== null) {
+      latestRef.current.actions.setOverlayDraftText?.(
+        latestRef.current.overlayDraftKey,
+        null,
+      )
+    }
+    setEditText(null)
+    setLocalInvalid(false)
+    inputElRef.current?.setCustomValidity(
+      latestRef.current.config.inputValidityMessage ?? "",
+    )
+  }, [])
+
+  const applyValidValue = useCallback((nextCanonical: TimeValue) => {
+    const latest = latestRef.current
+    if (latest.isExternal && !latest.open) {
+      latest.actions.commitExternalValue(nextCanonical)
+    } else {
+      latest.actions.select(nextCanonical, { close: false })
+    }
+  }, [])
+
+  const markInvalid = useCallback((rawText: string, message: string) => {
+    localInvalidRef.current = true
+    setLocalInvalid(true)
+    inputElRef.current?.setCustomValidity(message)
+    if (lastFlushedInvalidRef.current !== rawText) {
+      lastFlushedInvalidRef.current = rawText
+      latestRef.current.config.onInvalidInput?.(rawText)
+    }
+  }, [])
+
+  const evaluateAndFlush = useCallback((): {
+    readonly valid: boolean
+    readonly nextCanonical: TimeValue
+    readonly mutated: boolean
+  } => {
+    const latest = latestRef.current
+    const currentEdit = editTextRef.current
+    if (currentEdit === null) {
+      return {
+        valid: !localInvalidRef.current,
+        nextCanonical: latest.activeValue,
+        mutated: false,
+      }
+    }
+    const trimmed = currentEdit.trim()
+    if (trimmed.length === 0) {
+      if (latest.isRequired) {
+        markInvalid(currentEdit, latest.config.labels.requiredError)
+        return {
+          valid: false,
+          nextCanonical: latest.activeValue,
+          mutated: false,
+        }
+      }
+      clearEditState()
+      applyValidValue(null)
+      return { valid: true, nextCanonical: null, mutated: true }
+    }
+
+    let resolved: TimeParts | null = null
+    if (latest.config.onResolveTypedWallTime !== undefined) {
+      const parsedRaw = parseTimeInput(trimmed, {
+        locale: latest.config.locale,
+        hourCycle: latest.config.hourCycle,
+      })
+      if (parsedRaw !== null) {
+        const truncated = truncateTimeParts(
+          parsedRaw.parts,
+          latest.config.grid.granularity,
+        )
+        let candidate = truncated
+        if (
+          parsedRaw.explicitPeriod === null &&
+          latest.config.hourCycle === 12 &&
+          truncated.hour >= 1 &&
+          truncated.hour <= 12
+        ) {
+          const amCandidate: TimeParts = {
+            hour: truncated.hour === 12 ? 0 : truncated.hour,
+            minute: truncated.minute,
+            second: truncated.second,
+          }
+          const pmCandidate: TimeParts = {
+            hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
+            minute: truncated.minute,
+            second: truncated.second,
+          }
+          const refParts = latest.activeParts
+          candidate =
+            refParts !== null
+              ? refParts.hour >= 12
+                ? pmCandidate
+                : amCandidate
+              : truncated.hour === 12
+                ? pmCandidate
+                : amCandidate
+        }
+        const customResult = latest.config.onResolveTypedWallTime(
+          candidate,
+          currentEdit,
+        )
+        if (customResult === "reject") {
+          markInvalid(currentEdit, latest.config.labels.invalidTimeError)
+          return {
+            valid: false,
+            nextCanonical: latest.activeValue,
+            mutated: false,
+          }
+        }
+        if (customResult !== null) {
+          resolved = customResult
+        }
+      }
+    }
+    if (resolved === null) {
+      resolved = resolveTypedTime(trimmed, {
+        grid: latest.config.grid,
+        hourCycle: latest.config.hourCycle,
+        locale: latest.config.locale,
+        referenceTime: latest.activeParts,
+      })
+    }
+    if (resolved === null) {
+      markInvalid(currentEdit, latest.config.labels.invalidTimeError)
+      return {
+        valid: false,
+        nextCanonical: latest.activeValue,
+        mutated: false,
+      }
+    }
+
+    const nextCanonical = formatTimeValue(
+      resolved,
+      latest.config.grid.granularity,
+    )
+    clearEditState()
+    applyValidValue(nextCanonical)
+    return { valid: true, nextCanonical, mutated: true }
+  }, [applyValidValue, clearEditState, markInvalid])
+
+  const flushPendingInput = useCallback(
+    (): boolean => evaluateAndFlush().valid,
+    [evaluateAndFlush],
+  )
+
+  const hasDirtyPendingInput = useCallback(
+    (): boolean => editTextRef.current !== null,
+    [],
+  )
+
+  const pendingController = useMemo(
+    () => ({
+      flushPendingInput,
+      discardPendingInput: clearEditState,
+      hasDirtyPendingInput,
+    }),
+    [clearEditState, flushPendingInput, hasDirtyPendingInput],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    return actions.registerPendingInput(pendingController)
+  }, [actions, pendingController])
+
+  useIsomorphicLayoutEffect(() => {
+    const inputEl = inputElRef.current
+    if (
+      inputEl === null ||
+      editTextRef.current !== null ||
+      localInvalidRef.current
+    ) {
+      return
+    }
+    inputEl.setCustomValidity(config.inputValidityMessage ?? "")
+  }, [config.inputValidityMessage])
+
+  const registerExternalFocusRef = useCallback(
+    (node: HTMLInputElement | null) => {
+      inputElRef.current = node
+      const cleanups: (() => void)[] = []
+      if (actions.registerInputElement !== undefined) {
+        cleanups.push(actions.registerInputElement(node))
+      }
+      if (isExternal) {
+        cleanups.push(actions.registerFocusTarget("external-input", node))
+      }
+      if (cleanups.length === 0) {
+        return
+      }
+      return () => {
+        for (const cleanup of cleanups) {
+          cleanup()
+        }
+      }
+    },
+    [actions, isExternal],
+  )
+
+  const mergedInputRef = useMergedRefs(registerExternalFocusRef, ref)
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    onChange?.(event)
+    if (event.defaultPrevented || isDisabled || isReadOnly) {
+      return
+    }
+    const nextText = event.target.value
+    editTextRef.current = nextText
+    if (overlayDraftKey !== null) {
+      actions.setOverlayDraftText?.(overlayDraftKey, nextText)
+    }
+    setEditText(nextText)
+    if (localInvalidRef.current || lastFlushedInvalidRef.current !== null) {
+      localInvalidRef.current = false
+      lastFlushedInvalidRef.current = null
+      setLocalInvalid(false)
+      event.target.setCustomValidity("")
+    }
+  }
+
+  const handleBlur = (event: FocusEvent<HTMLInputElement>) => {
+    onBlur?.(event)
+    if (event.defaultPrevented || isDisabled || isReadOnly) {
+      return
+    }
+    const related = event.relatedTarget as Element | null
+    if (related?.closest("[data-time-picker-discard-input]") != null) {
+      return
+    }
+    flushPendingInput()
+    if (isExternal) {
+      actions.onExternalBlur?.(event)
+    }
+  }
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event)
+    if (event.defaultPrevented) {
+      return
+    }
+
+    if (event.altKey && event.key === "ArrowDown") {
+      event.preventDefault()
+      if (!isDisabled && !isReadOnly) {
+        flushPendingInput()
+        actions.setOpen(true)
+      }
+      return
+    }
+
+    if (event.altKey && event.key === "ArrowUp") {
+      if (committed.open) {
+        event.preventDefault()
+        actions.requestClose()
+      }
+      return
+    }
+
+    if (
+      isExternal &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
+      if (isDisabled || isReadOnly) {
+        return
+      }
+      event.preventDefault()
+      const currentEdit = editTextRef.current
+      const typedBase =
+        currentEdit !== null && currentEdit.trim().length > 0
+          ? resolveTypedTime(currentEdit.trim(), {
+              grid: config.grid,
+              hourCycle: config.hourCycle,
+              locale: config.locale,
+              referenceTime: activeParts,
+            })
+          : null
+      const baseParts = typedBase ?? activeParts
+      const stepped = stepEnabledTime(
+        config.grid,
+        baseParts,
+        event.key === "ArrowUp" ? 1 : -1,
+      )
+      if (stepped !== null) {
+        const nextCanonical = formatTimeValue(stepped, config.grid.granularity)
+        clearEditState()
+        applyValidValue(nextCanonical)
+        if (!committed.open) {
+          actions.syncProxyDomValue(nextCanonical)
+        }
+      }
+      return
+    }
+
+    if (event.key === "Enter") {
+      if (isDisabled || isReadOnly) {
+        if (!isExternal) {
+          event.preventDefault()
+        }
+        return
+      }
+      if (isExternal) {
+        let flushResult: {
+          readonly valid: boolean
+          readonly nextCanonical: TimeValue
+          readonly mutated: boolean
+        } = {
+          valid: true,
+          nextCanonical: activeValue,
+          mutated: false,
+        }
+        flushSync(() => {
+          flushResult = evaluateAndFlush()
+        })
+        if (
+          actions.onExternalEnter?.({
+            valid: flushResult.valid,
+            nextCanonical: flushResult.nextCanonical,
+            event,
+          }) === true
+        ) {
+          return
+        }
+        if (flushResult.valid) {
+          actions.syncProxyDomValue(flushResult.nextCanonical ?? "")
+        }
+        return
+      }
+      event.preventDefault()
+      const result = evaluateAndFlush()
+      if (result.valid) {
+        if (actions.onConfirm?.() === true) {
+          return
+        }
+        if (container === "overlay") {
+          if (display.mode === "staged") {
+            actions.commit()
+          } else {
+            actions.requestClose()
+          }
+        }
+      }
+      return
+    }
+
+    if (event.key === "Escape" && editTextRef.current !== null) {
+      event.stopPropagation()
+      clearEditState()
+    }
+  }
+
+  const defaultPlaceholder =
+    config.granularity === "second"
+      ? config.hourCycle === 24
+        ? "HH:mm:ss"
+        : "hh:mm:ss AM"
+      : config.hourCycle === 24
+        ? "HH:mm"
+        : "hh:mm AM"
+
+  const resolvedAriaLabel =
+    ariaLabelProp ??
+    (ariaLabelledByProp === undefined ? config.labels.input : undefined)
+
+  const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
+  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
+
+  return (
+    <InputGroup
+      data-slot={`${slotPrefix}-input`}
+      data-container={container}
+      data-bound={config.bound}
+      data-incomplete={config.incomplete ? "" : undefined}
+      data-base-ui-swipe-ignore=""
+      data-invalid={isInvalid ? "" : undefined}
+      data-readonly={isReadOnly ? "" : undefined}
+      data-disabled={isDisabled ? "" : undefined}
+      className={cn("any-pointer-coarse:h-11", containerClassName)}
+    >
+      <InputGroupInput
+        ref={mergedInputRef}
+        id={resolvedId}
+        type="text"
+        inputMode={
+          inputModeProp ?? (config.hourCycle === 24 ? "numeric" : "text")
+        }
+        autoComplete="off"
+        spellCheck={false}
+        placeholder={placeholderProp ?? defaultPlaceholder}
+        value={displayedText}
+        disabled={isDisabled}
+        readOnly={isReadOnly}
+        required={isRequired}
+        data-bound={config.bound}
+        data-incomplete={config.incomplete ? "" : undefined}
+        aria-label={resolvedAriaLabel}
+        aria-labelledby={ariaLabelledByProp}
+        aria-invalid={isInvalid ? "true" : undefined}
+        aria-required={ariaRequiredProp ?? (isRequired ? true : undefined)}
+        aria-keyshortcuts="Alt+ArrowDown"
+        onChange={handleChange}
+        onBlur={handleBlur}
+        onKeyDown={handleKeyDown}
+        className={cn("tabular-nums any-pointer-coarse:text-base", className)}
+        {...props}
+      />
+      {showExternalTrigger ? (
+        <InputGroupAddon align="inline-end">
+          {trigger !== undefined ? (
+            trigger
+          ) : (
+            <TriggerComponent
+              id={config.inputTriggerId}
+              data-slot={`${slotPrefix}-input-trigger`}
+              data-bound={config.bound}
+              aria-haspopup="dialog"
+              aria-label={config.labels.openPicker}
+              disabled={isDisabled || isReadOnly}
+              render={
+                <InputGroupButton
+                  size="icon-xs"
+                  variant="ghost"
+                  className="any-pointer-coarse:size-11"
+                />
+              }
+            >
+              <ClockIcon aria-hidden="true" />
+            </TriggerComponent>
+          )}
+        </InputGroupAddon>
+      ) : null}
+    </InputGroup>
+  )
+}
