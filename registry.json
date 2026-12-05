@@ -599,7 +599,7 @@
       "title": "Date Picker Base",
       "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
       "dependencies": [
-        "date-fns",
+        "date-fns@^4.0.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [

@@ -729,9 +729,9 @@ export function ResponsiveActionBarContent({
       disabled={config.disabled}
       loopFocus={config.loopFocus}
       className={cn(
-        "flex flex-wrap items-center gap-1.5 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
-        config.surface === "sheet" && "p-3",
-        config.surface === "sheet" && hasLeading && "pt-0",
+        "flex flex-wrap items-center gap-1.5 p-3 outline-none data-[orientation=vertical]:flex-col data-[orientation=vertical]:flex-nowrap data-[orientation=vertical]:items-stretch",
+        hasLeading && "pt-0",
+        config.surface === "sheet" && !hasLeading && showCloseButton && "pe-12",
       )}
       {...toolbarAriaProps}
     >
@@ -749,7 +749,6 @@ export function ResponsiveActionBarContent({
           componentName="ResponsiveActionBar"
           warnMissingAccessibleName={false}
           innerDataSlot="responsive-action-bar-inner"
-          innerClassName="p-3 data-[edge=bottom]:pb-[calc(0.75rem+max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px)))]"
           initialFocus={resolvedInitialFocus}
           finalFocus={resolvedFinalFocus}
           className={className}
@@ -759,7 +758,7 @@ export function ResponsiveActionBarContent({
         >
           <DrawerHeader
             hidden={!hasLeading}
-            className={cn("p-0 pb-2", !hasLeading && "hidden")}
+            className={cn("p-3 pb-0", !hasLeading && "hidden")}
           >
             <div ref={setLeadingSlot} className="contents" />
           </DrawerHeader>
@@ -789,14 +788,12 @@ export function ResponsiveActionBarContent({
       >
         <SheetHeader
           hidden={!hasLeading}
-          className={cn(!hasLeading && "hidden")}
+          className={cn(
+            !hasLeading && "hidden",
+            hasLeading && showCloseButton && "pe-12",
+          )}
         >
-          <div
-            ref={setLeadingSlot}
-            className={
-              showCloseButton ? "flex flex-col gap-1.5 pe-8" : "contents"
-            }
-          />
+          <div ref={setLeadingSlot} className="contents" />
         </SheetHeader>
         {innerToolbar}
       </ResponsiveSheetContentShell>

@@ -209,15 +209,53 @@ export interface ResponsiveBreadcrumbEllipsisTriggerProps<
   readonly className?: string | undefined
 }
 
+function hasVisibleTextNode(node: ReactNode): boolean {
+  if (typeof node === "string") {
+    return node.trim().length > 0
+  }
+  if (typeof node === "number" || typeof node === "bigint") {
+    return true
+  }
+  if (Array.isArray(node)) {
+    return node.some(hasVisibleTextNode)
+  }
+  if (
+    isValidElement<{
+      "aria-hidden"?: boolean | "true" | "false"
+      children?: ReactNode
+    }>(node)
+  ) {
+    const ariaHidden = node.props["aria-hidden"]
+    if (ariaHidden === true || ariaHidden === "true") {
+      return false
+    }
+    return hasVisibleTextNode(node.props.children)
+  }
+  return false
+}
+
 export function ResponsiveBreadcrumbEllipsisTrigger<Payload = unknown>({
-  "aria-label": ariaLabel = DEFAULT_ELLIPSIS_LABEL,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
   className,
   children,
   ...props
 }: ResponsiveBreadcrumbEllipsisTriggerProps<Payload>) {
+  const resolvedAriaLabel =
+    ariaLabel !== undefined
+      ? ariaLabel
+      : ariaLabelledBy !== undefined || hasVisibleTextNode(children)
+        ? undefined
+        : DEFAULT_ELLIPSIS_LABEL
+
   return (
     <ResponsiveDropdownMenuTrigger
-      aria-label={ariaLabel}
+      {...(resolvedAriaLabel !== undefined
+        ? { "aria-label": resolvedAriaLabel }
+        : {})}
+      {...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {})}
       render={
         <Button
           variant="ghost"
@@ -445,7 +483,9 @@ function renderCollapsedSegment(
       disabled={segment.disabled}
       aria-current={isCurrent ? "page" : undefined}
       {...(itemRender !== undefined ? { render: itemRender } : {})}
-      {...(segment.onClick !== undefined ? { onClick: segment.onClick } : {})}
+      {...(!segment.disabled && segment.onClick !== undefined
+        ? { onClick: segment.onClick }
+        : {})}
     >
       {segment.label}
     </ResponsiveBreadcrumbMenuItem>

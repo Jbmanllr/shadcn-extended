@@ -841,6 +841,23 @@ describe(
       expect(dialogGraph.registryDependencies.has("button")).toBe(true)
       expect(dialogGraph.registryDependencies.has("dialog")).toBe(true)
 
+      const dropdownGraph = resolveTransitiveRegistryGraph(
+        "responsive-dropdown-menu",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dropdownGraph.found).toBe(true)
+      expect(
+        dropdownGraph.registryDependencies.has("use-input-capability"),
+      ).toBe(false)
+
+      const datePickerBaseItem = itemsByName.get("date-picker-base") as
+        { readonly dependencies?: readonly string[] } | undefined
+      expect(datePickerBaseItem?.dependencies).toContain("date-fns@^4.0.0")
+      expect(datePickerBaseItem?.dependencies).toContain(
+        "react-day-picker@^10.0.0",
+      )
+
       const poisoned = [
         {
           name: "input-capability-context",

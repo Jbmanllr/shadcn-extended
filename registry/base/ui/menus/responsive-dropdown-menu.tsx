@@ -463,6 +463,9 @@ export interface ResponsiveDropdownMenuContentProps
     | undefined
 }
 
+const NATIVE_MENU_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
+
 export function ResponsiveDropdownMenuContent({
   align = "start",
   alignOffset = 0,
@@ -503,7 +506,7 @@ export function ResponsiveDropdownMenuContent({
         sideOffset={sideOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={cn("w-auto", className)}
+        className={cn("w-auto", NATIVE_MENU_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...dropdownAriaProps}
@@ -538,6 +541,8 @@ export function ResponsiveDropdownMenuContent({
 
 const dropdownMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
+  nativeItemClassName: "pointer-coarse:min-h-11",
+  nativeSubContentClassName: NATIVE_MENU_REDUCED_MOTION_CLASS,
   primitives: {
     Group: DropdownMenuGroup,
     Label: DropdownMenuLabel,
