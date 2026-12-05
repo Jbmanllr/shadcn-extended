@@ -747,4 +747,31 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(html).not.toContain("nativebutton")
     expect(errorSpy).not.toHaveBeenCalled()
   })
+
+  it("keeps data-placeholder on empty multiple-select even when items include a null-valued option", () => {
+    const itemsWithNull = [
+      { value: null, label: "All" },
+      { value: "us-east", label: "US East" },
+    ] as const
+
+    for (const surface of ["select", "drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect<string | null, true>
+            multiple
+            responsive={{ base: surface }}
+            defaultValue={[]}
+            items={itemsWithNull}
+          >
+            <ResponsiveSelectTrigger>
+              <ResponsiveSelectValue placeholder="Choose..." />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain('data-placeholder=""')
+      expect(html).toContain("Choose...")
+    }
+  })
 })

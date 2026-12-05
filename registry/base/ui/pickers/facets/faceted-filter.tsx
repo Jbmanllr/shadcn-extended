@@ -1,14 +1,15 @@
 "use client"
 
 import {
+  cloneElement,
   isValidElement,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -101,7 +102,10 @@ import {
   type FacetedFilterSurfaceKind,
   type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import {
   createFacetItems,
   flattenFacetVirtualRows,
@@ -1073,19 +1077,6 @@ export function FacetedFilterHeader({
 
 const EMPTY_INLINE_TEXT_STATE: Record<string, never> = Object.freeze({})
 
-function getRenderElementId(
-  render: PopoverPrimitive.Title.Props["render"],
-): string | undefined {
-  if (
-    isValidElement<{ readonly id?: unknown }>(render) &&
-    typeof render.props.id === "string" &&
-    render.props.id.length > 0
-  ) {
-    return render.props.id
-  }
-  return undefined
-}
-
 export interface FacetedFilterTitleProps extends Omit<
   PopoverPrimitive.Title.Props,
   "className"
@@ -1135,52 +1126,23 @@ export function FacetedFilterTitle({
   const { registerTitle } = useFacetedFilterActions()
   const isHubAdapted = meta.adapter.isHubAdapted ?? false
   const isInline = meta.adapter.surface === "inline"
-  const generatedId = useId()
-  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
-  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedIdState, setMountedIdState] = useState<{
-    readonly render: FacetedFilterTitleProps["render"]
-    readonly fallbackId: string
-    readonly id: string
-  } | null>(null)
-  const activeMountedId =
-    typeof render === "function" &&
-    mountedIdState !== null &&
-    mountedIdState.render === render &&
-    mountedIdState.fallbackId === fallbackId
-      ? mountedIdState.id
-      : null
-  const popoverId = activeMountedId ?? fallbackId
-  const mergedRef = useMergedRefs(titleNodeRef, ref)
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: !isHubAdapted,
+  })
 
   useIsomorphicLayoutEffect(() => {
     if (isHubAdapted) {
       return
     }
-    const domId = titleNodeRef.current?.id
-    const nextMountedId =
-      typeof render === "function" &&
-      domId !== undefined &&
-      domId.length > 0 &&
-      domId !== fallbackId
-        ? domId
-        : null
-    setMountedIdState((prev) => {
-      if (nextMountedId === null) {
-        return prev === null ? prev : null
-      }
-      if (
-        prev !== null &&
-        prev.render === render &&
-        prev.fallbackId === fallbackId &&
-        prev.id === nextMountedId
-      ) {
-        return prev
-      }
-      return { render, fallbackId, id: nextMountedId }
-    })
-    return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, isHubAdapted, isInline, registerTitle, render])
+    return registerTitle(syncedId)
+  }, [isHubAdapted, registerTitle, syncedId])
 
   if (isHubAdapted) {
     return null
@@ -1196,13 +1158,27 @@ export function FacetedFilterTitle({
       />
     )
   }
+
+  let effectiveRender: FacetedFilterTitleProps["render"] = render
+  if (syncedId !== fallbackId) {
+    if (typeof render === "function") {
+      effectiveRender = (renderProps, state) =>
+        render({ ...renderProps, id: fallbackId }, state)
+    } else if (isValidElement(render)) {
+      effectiveRender = cloneElement(
+        render as ReactElement<{ readonly id?: string | undefined }>,
+        { id: fallbackId },
+      )
+    }
+  }
+
   return (
     <PopoverTitle
       ref={mergedRef}
-      id={popoverId}
+      id={syncedId}
       data-faceted-filter-part="title"
       className={className}
-      render={render}
+      render={effectiveRender}
       {...props}
     />
   )

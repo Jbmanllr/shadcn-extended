@@ -907,4 +907,48 @@ describe("ResponsiveCommand", () => {
 
     await view.unmount()
   })
+
+  it("preserves search when controlled pages declines onPagesChange", async () => {
+    const onPagesChange = vi.fn()
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveCommand pages={[]} onPagesChange={onPagesChange}>
+          <ResponsiveCommandInput
+            data-testid="declined-cmd-input"
+            placeholder="Search..."
+          />
+          <ResponsiveCommandList>
+            <ResponsiveCommandPage>
+              <ResponsiveCommandPageTrigger
+                data-testid="declined-push-theme"
+                page="theme"
+                pageLabel="Theme"
+                value="theme"
+              >
+                Theme
+              </ResponsiveCommandPageTrigger>
+            </ResponsiveCommandPage>
+            <ResponsiveCommandPage page="theme">
+              <ResponsiveCommandItem value="dark">Dark</ResponsiveCommandItem>
+            </ResponsiveCommandPage>
+          </ResponsiveCommandList>
+        </ResponsiveCommand>
+      </main>,
+    )
+
+    const input = page.getByTestId("declined-cmd-input")
+    await userEvent.click(input)
+    await userEvent.type(input, "the")
+    await expect.element(input).toHaveValue("the")
+
+    // Clicking trigger calls onPagesChange(["theme"]), which parent declines (pages stays [])
+    await userEvent.click(page.getByTestId("declined-push-theme"))
+    await nextFrames(3)
+    expect(onPagesChange).toHaveBeenCalledWith(["theme"])
+    await expect.element(input).toHaveValue("the")
+    await expect.element(page.getByTestId("declined-push-theme")).toBeVisible()
+
+    await view.unmount()
+  })
 })

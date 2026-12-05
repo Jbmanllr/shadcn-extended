@@ -209,6 +209,47 @@ describe("ResponsiveFilters hardening (#211)", () => {
           .getAttribute("aria-selected"),
       ).toBe("true")
 
+      if (surface === "sheet") {
+        // After a refused controlled Sheet close, Back and Escape must still pop cleanly!
+        await userEvent.click(page.getByRole("button", { name: "Back" }))
+        await expect
+          .poll(() =>
+            document.querySelector('[data-filters-part="facet-content"]'),
+          )
+          .toBeNull()
+        await expect
+          .element(page.getByRole("heading", { name: "Filters" }))
+          .toBeVisible()
+
+        // Re-drill into Status, trigger another refused controlled close, then press Escape to pop back
+        await userEvent.click(page.getByRole("button", { name: /Status/i }))
+        await expect
+          .element(page.getByRole("option", { name: "Todo" }))
+          .toBeVisible()
+        ;(
+          page
+            .getByTestId(`imp-close-${surface}`)
+            .element() as HTMLButtonElement
+        ).click()
+        await nextFrames(4)
+        await userEvent.keyboard("{Escape}")
+        await expect
+          .poll(() =>
+            document.querySelector('[data-filters-part="facet-content"]'),
+          )
+          .toBeNull()
+        await expect
+          .element(page.getByRole("heading", { name: "Filters" }))
+          .toBeVisible()
+
+        // Re-drill into Status for step 2 (external close)
+        await userEvent.click(page.getByRole("button", { name: /Status/i }))
+        await expect
+          .element(page.getByRole("option", { name: "Todo" }))
+          .toBeVisible()
+        onActiveFacetChange.mockClear()
+      }
+
       // 2. External open: true -> false clears activeFacet once, notifies onActiveFacetChange(null) ONCE, discards draft silently
       ;(
         page.getByTestId(`ext-close-${surface}`).element() as HTMLButtonElement

@@ -372,7 +372,7 @@ export function resolveSelectValueLabel<Value = unknown>({
   if (
     !hasSelected &&
     placeholder != null &&
-    !hasNullSelectItemLabel(items, itemsIndex)
+    (multiple || !hasNullSelectItemLabel(items, itemsIndex))
   ) {
     return placeholder
   }
@@ -1221,7 +1221,8 @@ export function ResponsiveSelectTrigger({
     structure.multiple,
     structure.meta.itemToStringValue,
   )
-  const showPlaceholder = isCommittedEmpty && !structure.meta.hasNullItemLabel
+  const showPlaceholder =
+    isCommittedEmpty && (structure.multiple || !structure.meta.hasNullItemLabel)
 
   const mergedTriggerRef = useMergedRefs<HTMLButtonElement>(
     setTriggerElement,
@@ -1454,7 +1455,8 @@ export function ResponsiveSelectValue({
     structure.multiple,
     structure.meta.itemToStringValue,
   )
-  const showPlaceholder = isCommittedEmpty && !structure.meta.hasNullItemLabel
+  const showPlaceholder =
+    isCommittedEmpty && (structure.multiple || !structure.meta.hasNullItemLabel)
 
   if (structure.surface === "select") {
     return (

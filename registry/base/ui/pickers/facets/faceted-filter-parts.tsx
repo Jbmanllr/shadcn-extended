@@ -445,7 +445,7 @@ export interface FacetedFilterItemProps extends Omit<
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
-export function FacetedFilterItem({
+function FacetedFilterItemBase({
   value,
   icon,
   count,
@@ -462,11 +462,9 @@ export function FacetedFilterItem({
   ...props
 }: FacetedFilterItemProps) {
   const state = useFacetedFilterState()
-  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const bridge = useFacetedFilterBridge()
   const { getScrollElement } = bridge
-  const filteredLeafCount = useFacetedFilterFilteredCount()
 
   const inlineScrollGuardRef = useCallback(
     (node: HTMLDivElement | null) => {
@@ -495,22 +493,8 @@ export function FacetedFilterItem({
     selectionLock === "min" && state.selectionMode === "single"
   const isBoundDisabled = selectionLock !== undefined && !isSingleMinLock
   const resolvedDisabled = Boolean(disabledProp) || isBoundDisabled
-
-  const shouldEmitSetPosition =
-    index !== undefined && (state.virtualized || queryState.hasMore)
-  const resolvedAriaPosInSet =
-    ariaPosInSetProp ?? (shouldEmitSetPosition ? index + 1 : undefined)
-  const resolvedAriaSetSize =
-    ariaSetSizeProp ??
-    (shouldEmitSetPosition
-      ? computeFacetAriaSetSize({
-          virtualized: state.virtualized,
-          hasMore: queryState.hasMore,
-          leafCount: filteredLeafCount ?? queryState.displayedLeafCount,
-          totalCount: queryState.totalCount,
-          pinnedOutOfWindowCount: queryState.pinnedOutOfWindowCount,
-        })
-      : undefined)
+  const resolvedAriaPosInSet = ariaPosInSetProp
+  const resolvedAriaSetSize = ariaSetSizeProp
 
   const handleClickCapture = (event: ComboboxItemClickCaptureEvent) => {
     onClickCapture?.(event)
@@ -606,6 +590,44 @@ export function FacetedFilterItem({
       ) : null}
     </Combobox.Item>
   )
+}
+
+function FacetedFilterIndexedItem(
+  props: FacetedFilterItemProps & { readonly index: number },
+) {
+  const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
+  const filteredLeafCount = useFacetedFilterFilteredCount()
+  const shouldEmitSetPosition = state.virtualized || queryState.hasMore
+  const resolvedAriaPosInSet =
+    props["aria-posinset"] ??
+    (shouldEmitSetPosition ? props.index + 1 : undefined)
+  const resolvedAriaSetSize =
+    props["aria-setsize"] ??
+    (shouldEmitSetPosition
+      ? computeFacetAriaSetSize({
+          virtualized: state.virtualized,
+          hasMore: queryState.hasMore,
+          leafCount: filteredLeafCount ?? queryState.displayedLeafCount,
+          totalCount: queryState.totalCount,
+          pinnedOutOfWindowCount: queryState.pinnedOutOfWindowCount,
+        })
+      : undefined)
+
+  return (
+    <FacetedFilterItemBase
+      {...props}
+      aria-posinset={resolvedAriaPosInSet}
+      aria-setsize={resolvedAriaSetSize}
+    />
+  )
+}
+
+export function FacetedFilterItem(props: FacetedFilterItemProps) {
+  if (props.index !== undefined) {
+    return <FacetedFilterIndexedItem {...props} index={props.index} />
+  }
+  return <FacetedFilterItemBase {...props} />
 }
 
 const EMPTY_GROUP_LABEL_RENDER_STATE: Record<string, never> = Object.freeze({})

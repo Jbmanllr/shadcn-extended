@@ -1262,10 +1262,6 @@ export function ResponsiveComboboxChipsInput({
   )
 
   if (state.surface === "combobox" || isInsideContent) {
-    const stripFieldName =
-      !isInsideContent &&
-      meta.ownsCommittedFormProxy &&
-      props.render === undefined
     return (
       <Combobox.Input
         ref={mergedChipsInputRef}
@@ -1281,13 +1277,6 @@ export function ResponsiveComboboxChipsInput({
           "min-w-16 flex-1 bg-transparent outline-none any-pointer-coarse:text-base",
           className,
         )}
-        {...(stripFieldName
-          ? {
-              render: (inputProps) => (
-                <input {...inputProps} name={props.name ?? ""} />
-              ),
-            }
-          : {})}
         {...props}
         form={props.form ?? (isInsideContent ? "" : meta.form)}
       />

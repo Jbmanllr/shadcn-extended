@@ -1173,9 +1173,10 @@ export function ResponsiveFilters<
         nextOpen,
         details,
         handleRootOpenChange,
+        { isOpenControlled },
       )
     },
-    [drilldownController, handleRootOpenChange],
+    [drilldownController, handleRootOpenChange, isOpenControlled],
   )
 
   const openFacet = useCallback(

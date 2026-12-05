@@ -4,6 +4,8 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -23,9 +25,41 @@ import {
 } from "@/components/ui/responsive-overlay"
 import { useInputCapability } from "@/hooks/use-input-capability"
 
+function resetCommandListScroll(listEl: HTMLDivElement | null): void {
+  if (listEl !== null) {
+    listEl.scrollTop = 0
+  }
+}
+
+function refocusCommandInputIfTouchSafe(
+  input: HTMLInputElement | null,
+  isCoarse: boolean,
+): void {
+  if (input === null) {
+    return
+  }
+  const doc = input.ownerDocument
+  const isInputFocused =
+    doc !== undefined && doc !== null && doc.activeElement === input
+  if (!isCoarse || isInputFocused) {
+    input.focus({ preventScroll: true })
+  }
+}
 const EMPTY_PAGES: readonly string[] = Object.freeze([])
 const EMPTY_PAGE_LABELS: Readonly<Record<string, string>> = Object.freeze({})
 const PUNCTUATION_RE = /[\p{P}\p{S}]+/gu
+
+function arePagesEqual(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) {
+    return false
+  }
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) {
+      return false
+    }
+  }
+  return true
+}
 
 interface VisibilityItemRecord {
   readonly groupId: string | null
@@ -278,6 +312,8 @@ export function useCommandNavigation({
   const pagesRef = useRef<readonly string[]>(pages)
   const onValueChangeRef = useRef(onValueChange)
   const onPagesChangeRef = useRef(onPagesChange)
+  const inputRefHolder = useRef(inputRef)
+  const listRefHolder = useRef(listRef)
 
   useIsomorphicLayoutEffect(() => {
     searchRef.current = search
@@ -285,26 +321,28 @@ export function useCommandNavigation({
     onValueChangeRef.current = onValueChange
     onPagesChangeRef.current = onPagesChange
     isCoarseRef.current = inputCapability === "coarse"
-  }, [inputCapability, onPagesChange, onValueChange, pages, search])
+    inputRefHolder.current = inputRef
+    listRefHolder.current = listRef
+  }, [
+    inputCapability,
+    inputRef,
+    listRef,
+    onPagesChange,
+    onValueChange,
+    pages,
+    search,
+  ])
 
   const resetScroll = useCallback(() => {
-    if (listRef.current !== null) {
-      listRef.current.scrollTop = 0
-    }
-  }, [listRef])
+    resetCommandListScroll(listRefHolder.current.current)
+  }, [])
 
   const refocusInputIfTouchSafe = useCallback(() => {
-    const input = inputRef.current
-    if (input === null) {
-      return
-    }
-    const doc = input.ownerDocument
-    const isInputFocused =
-      doc !== undefined && doc !== null && doc.activeElement === input
-    if (!isCoarseRef.current || isInputFocused) {
-      input.focus({ preventScroll: true })
-    }
-  }, [inputRef])
+    refocusCommandInputIfTouchSafe(
+      inputRefHolder.current.current,
+      isCoarseRef.current,
+    )
+  }, [])
 
   const setSearch = useCallback(
     (next: string) => {
@@ -346,6 +384,45 @@ export function useCommandNavigation({
     [isSearchControlled],
   )
 
+  const prevControlledPagesRef = useRef<readonly string[]>(pages)
+  const pendingControlledNavRef = useRef<{
+    readonly expectedPages: readonly string[]
+    readonly label?:
+      { readonly page: string; readonly text: string } | undefined
+  } | null>(null)
+
+  const runControlledPageTransition = useEffectEvent(
+    (label?: { readonly page: string; readonly text: string }) => {
+      if (label !== undefined) {
+        setPageLabels((prev) =>
+          prev[label.page] === label.text
+            ? prev
+            : { ...prev, [label.page]: label.text },
+        )
+      }
+      setSearch("")
+      resetScroll()
+      refocusInputIfTouchSafe()
+    },
+  )
+
+  useEffect(() => {
+    const prevPages = prevControlledPagesRef.current
+    prevControlledPagesRef.current = pages
+    if (!isPagesControlled || arePagesEqual(prevPages, pages)) {
+      return
+    }
+    const pending = pendingControlledNavRef.current
+    pendingControlledNavRef.current = null
+    if (pending !== null && arePagesEqual(pending.expectedPages, pages)) {
+      runControlledPageTransition(pending.label)
+    } else if (pages.length === 0) {
+      setPageLabels((prev) =>
+        Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
+      )
+    }
+  }, [isPagesControlled, pages])
+
   const updatePages = useCallback(
     (updater: (prev: readonly string[]) => readonly string[]) => {
       const next = updater(pagesRef.current)
@@ -360,7 +437,16 @@ export function useCommandNavigation({
 
   const pushPage = useCallback(
     (page: string, label?: string) => {
-      updatePages((prev) => [...prev, page])
+      const next = [...pagesRef.current, page]
+      if (isPagesControlled) {
+        pendingControlledNavRef.current = {
+          expectedPages: next,
+          label: label !== undefined ? { page, text: label } : undefined,
+        }
+        updatePages(() => next)
+        return
+      }
+      updatePages(() => next)
       if (label !== undefined) {
         setPageLabels((prev) =>
           prev[page] === label ? prev : { ...prev, [page]: label },
@@ -370,43 +456,70 @@ export function useCommandNavigation({
       resetScroll()
       refocusInputIfTouchSafe()
     },
-    [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages],
+    [
+      isPagesControlled,
+      refocusInputIfTouchSafe,
+      resetScroll,
+      setSearch,
+      updatePages,
+    ],
   )
 
   const popPage = useCallback(() => {
     if (pagesRef.current.length === 0) {
       return
     }
-    updatePages((prev) =>
-      prev.length > 0 ? prev.slice(0, prev.length - 1) : prev,
-    )
+    const next = pagesRef.current.slice(0, pagesRef.current.length - 1)
+    if (isPagesControlled) {
+      pendingControlledNavRef.current = { expectedPages: next }
+      updatePages(() => next)
+      return
+    }
+    updatePages(() => next)
     setSearch("")
     resetScroll()
     refocusInputIfTouchSafe()
-  }, [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages])
+  }, [
+    isPagesControlled,
+    refocusInputIfTouchSafe,
+    resetScroll,
+    setSearch,
+    updatePages,
+  ])
 
   const goToPage = useCallback(
     (index: number) => {
-      if (index < 0) {
-        updatePages(() => EMPTY_PAGES)
-      } else {
-        updatePages((prev) => prev.slice(0, index + 1))
+      const next =
+        index < 0 ? EMPTY_PAGES : pagesRef.current.slice(0, index + 1)
+      if (isPagesControlled) {
+        pendingControlledNavRef.current = { expectedPages: next }
+        updatePages(() => next)
+        return
       }
+      updatePages(() => next)
       setSearch("")
       resetScroll()
       refocusInputIfTouchSafe()
     },
-    [refocusInputIfTouchSafe, resetScroll, setSearch, updatePages],
+    [
+      isPagesControlled,
+      refocusInputIfTouchSafe,
+      resetScroll,
+      setSearch,
+      updatePages,
+    ],
   )
 
   const resetPages = useCallback(() => {
     if (pagesRef.current.length > 0) {
       updatePages(() => EMPTY_PAGES)
     }
-    setPageLabels((prev) =>
-      Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
-    )
-  }, [updatePages])
+    if (!isPagesControlled) {
+      setPageLabels((prev) =>
+        Object.keys(prev).length > 0 ? EMPTY_PAGE_LABELS : prev,
+      )
+    }
+  }, [isPagesControlled, updatePages])
 
   return {
     search,

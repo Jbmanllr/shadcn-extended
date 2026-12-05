@@ -357,6 +357,7 @@ export interface ActionSheetDrilldownController {
     nextOpen: boolean,
     details: TDetails,
     onOpenChange?: (open: boolean, details: TDetails) => void,
+    options?: { readonly isOpenControlled?: boolean | undefined },
   ) => boolean
   readonly bind: (
     binding: ActionSheetDrilldownControllerBinding | null,
@@ -382,7 +383,7 @@ export function useActionSheetDrilldownController(): ActionSheetDrilldownControl
       getDepth,
       pop,
       reset,
-      handleSheetOpenChange(nextOpen, details, onOpenChange) {
+      handleSheetOpenChange(nextOpen, details, onOpenChange, options) {
         const intercepted = interceptActionSheetEscapeDismiss(
           nextOpen,
           details,
@@ -392,7 +393,12 @@ export function useActionSheetDrilldownController(): ActionSheetDrilldownControl
             onOpenChange,
           },
         )
-        if (!intercepted && !nextOpen && !details.isCanceled) {
+        if (
+          !intercepted &&
+          !nextOpen &&
+          !details.isCanceled &&
+          options?.isOpenControlled !== true
+        ) {
           reset(
             createOverlayChangeEventDetails({
               reason: details.reason,
@@ -1114,8 +1120,10 @@ export function ActionSheetDrilldownProvider({
         eventDetails ?? createOverlayChangeEventDetails({ reason: "none" })
       pendingPopFocusRef.current = null
       pendingPushFocusIdRef.current = null
-      effectivePathRef.current = EMPTY_DRILLDOWN_PATH
-      setInternalPath(EMPTY_DRILLDOWN_PATH)
+      if (!isControlled) {
+        effectivePathRef.current = EMPTY_DRILLDOWN_PATH
+        setInternalPath(EMPTY_DRILLDOWN_PATH)
+      }
 
       for (let i = currentPath.length - 1; i >= 0; i -= 1) {
         const entry = currentPath[i]
