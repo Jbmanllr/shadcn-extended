@@ -96,14 +96,17 @@ describe("calendar-date-helpers", () => {
       "",
     )
     expect(
-      formatDateValue(valid, { locale: "en-US", timeZone: "Invalid/Zone" }),
+      formatDateValue(valid, {
+        locale: "en-US",
+        timeZone: "Invalid/CalendarDateHelpersZone",
+      }),
     ).toBe(
       new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(valid),
     )
     expect(
       formatDateValue(valid, {
         locale: "en-US",
-        formatOptions: { dateStyle: "short", timeZone: "UTC+2" },
+        formatOptions: { dateStyle: "short", timeZone: "UTC+99" },
       }),
     ).toBe(
       new Intl.DateTimeFormat("en-US", { dateStyle: "short" }).format(valid),
@@ -129,7 +132,7 @@ describe("calendar-date-helpers", () => {
     expect(
       formatDateRangeValue(
         { from: valid, to: new Date("2026-07-20T23:30:00.000Z") },
-        { locale: "en-US", timeZone: "-00:30" },
+        { locale: "en-US", timeZone: "-00:47" },
       ),
     ).toBe(
       new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).formatRange(
