@@ -59,6 +59,7 @@ import {
   type TimePickerCommittedContextValue,
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
+  type TimePickerResolveTypedWallTimeFn,
   type TimePickerSelectOptions,
 } from "@/components/ui/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
@@ -72,6 +73,7 @@ import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   firstEnabledTime,
   formatTimeValue,
+  isTimeInWindow,
   nearestEnabledTime,
   truncateTimeParts,
   type ColumnGoal,
@@ -353,6 +355,8 @@ export function DateTimePickerBaseInner<
     maxTime,
     isTimeDisabled,
     effectiveDisabledDates,
+    dayGrid,
+    isTimeNonexistent,
     getNow,
     onInvalidInput,
     onValueChange,
@@ -396,6 +400,8 @@ export function DateTimePickerBaseInner<
     latest.maxTime = maxTime
     latest.isTimeDisabled = isTimeDisabled
     latest.effectiveDisabledDates = effectiveDisabledDates
+    latest.dayGrid = dayGrid
+    latest.isTimeNonexistent = isTimeNonexistent
     latest.getNow = getNow
     latest.onInvalidInput = onInvalidInput
     latest.onValueChange = onValueChange
@@ -1233,6 +1239,57 @@ export function DateTimePickerBaseInner<
     return displayDraft.wallTime
   }, [displayDraft.resolvedDate, displayDraft.wallTime, timeZone])
 
+  const resolveTypedWallTime = useCallback<TimePickerResolveTypedWallTimeFn>(
+    (candidate) => {
+      const latest = latestRef.current
+      if (latest.disabled || latest.readOnly) {
+        return null
+      }
+      const ymd = latest.displayDraft.ymd
+      if (
+        ymd === null ||
+        latest.isTimeNonexistent === undefined ||
+        !latest.isTimeNonexistent(candidate) ||
+        !isTimeInWindow(latest.dayGrid, candidate)
+      ) {
+        return null
+      }
+      const resolved = resolveWallDateTime(
+        {
+          year: ymd.year,
+          month: ymd.month,
+          day: ymd.day,
+          hour: candidate.hour,
+          minute: candidate.minute,
+          second: candidate.second,
+          millisecond: 0,
+        },
+        { timeZone: latest.timeZone, disambiguation: latest.dstDisambiguation },
+      )
+      if (resolved.status === "nonexistent" && resolved.rejected) {
+        const rejectedDraft = applyDateTimeTimeEdit(
+          latest.displayDraft,
+          candidate,
+          {
+            timeZone: latest.timeZone,
+            granularity: latest.granularity,
+            disambiguation: latest.dstDisambiguation,
+          },
+        )
+        columnGoalRef.current = null
+        recordIntentFromDraft(rejectedDraft)
+        commit.actions.select(rejectedDraft, { close: false })
+        return "reject"
+      }
+      if (resolved.epochMs === undefined) {
+        return "reject"
+      }
+      const emitted = createEmittedDate(resolved.epochMs, latest.timeZone)
+      return isDateTimeAllowed(emitted) ? candidate : "reject"
+    },
+    [commit.actions, isDateTimeAllowed, recordIntentFromDraft],
+  )
+
   const timeConfigValue = useMemo<TimePickerConfigContextValue>(
     () => ({
       id,
@@ -1256,6 +1313,7 @@ export function DateTimePickerBaseInner<
       formatSegment,
       getNow: undefined,
       onInvalidInput: stableOnInvalidInput,
+      onResolveTypedWallTime: resolveTypedWallTime,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -1282,6 +1340,7 @@ export function DateTimePickerBaseInner<
       periodPosition,
       readOnly,
       required,
+      resolveTypedWallTime,
       scrollBodyAdapter,
       shell.meta.hasLiveRegion,
       shell.state.edge,

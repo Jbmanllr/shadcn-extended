@@ -742,6 +742,113 @@ describe("DateTimePicker day clicks, Partial Selection & DST Disambiguation", ()
 
     await view4.unmount()
   })
+
+  it("honors dstDisambiguation reject, earlier, compatible/later, and bounds when typing nonexistent spring-forward wall time in TimeInput (QA-D2)", async () => {
+    const mar8At0100 = new Date("2026-03-08T06:00:00.000Z") // 01:00 EST
+    const probeRef: { current: UseDateTimePickerResult | null } = {
+      current: null,
+    }
+    const iso = (d: unknown) => Date.prototype.toISOString.call(d as Date)
+    function DstInputProbe() {
+      probeRef.current = useDateTimePicker()
+      return null
+    }
+    const runDstInput = async (opts: {
+      readonly disambiguation: "reject" | "earlier" | "compatible" | "later"
+      readonly onValueChange: (value: Date | undefined) => void
+      readonly onInvalidInput?: ((rawText: string) => void) | undefined
+      readonly minDateTime?: Date | undefined
+    }) => {
+      const view = await render(
+        <DateTimePicker
+          defaultValue={mar8At0100}
+          onValueChange={opts.onValueChange}
+          onInvalidInput={opts.onInvalidInput}
+          minDateTime={opts.minDateTime}
+          timeZone="America/New_York"
+          dstDisambiguation={opts.disambiguation}
+          locale="en-US"
+          hourCycle={12}
+          minuteStep={30}
+        >
+          <DstInputProbe />
+          <DateTimePickerTrigger aria-label="DST input trigger">
+            <DateTimePickerValue />
+          </DateTimePickerTrigger>
+          <DateTimePickerContent>
+            <DateTimePickerTimeInput aria-label="DST wall time input" />
+          </DateTimePickerContent>
+        </DateTimePicker>,
+      )
+      await page.getByRole("button", { name: "DST input trigger" }).click()
+      const input = page.getByRole("textbox", { name: "DST wall time input" })
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "2:30 AM{Enter}")
+      await nextFrames(2)
+      return { view, input }
+    }
+
+    // 1. "reject": marks aria-invalid="true", sets rejected-nonexistent partial state, stays open, no pre-snap
+    const onRejectChange = vi.fn()
+    const onRejectInvalid = vi.fn()
+    const r1 = await runDstInput({
+      disambiguation: "reject",
+      onValueChange: onRejectChange,
+      onInvalidInput: onRejectInvalid,
+    })
+    expect(onRejectChange).not.toHaveBeenCalled()
+    expect(onRejectInvalid).toHaveBeenCalledWith("2:30 AM")
+    await expect.element(r1.input).toHaveAttribute("aria-invalid", "true")
+    expect(probeRef.current?.state.dst.status).toBe("rejected-nonexistent")
+    expect(probeRef.current?.state.isPartial).toBe(true)
+    expect(
+      document.querySelector('[data-date-time-picker-part="content"]'),
+    ).not.toBeNull()
+    await userEvent.clear(r1.input)
+    await userEvent.type(r1.input, "3:30 AM{Enter}")
+    await expect
+      .poll(() =>
+        document.querySelector('[data-date-time-picker-part="content"]'),
+      )
+      .toBeNull()
+    expect(iso(onRejectChange.mock.calls.at(-1)?.[0])).toBe(
+      "2026-03-08T07:30:00.000Z",
+    )
+    expect(probeRef.current?.state.dst.status).toBe("unique")
+    await r1.view.unmount()
+
+    // 2. "earlier" -> 01:30 EST (06:30Z); "compatible" / "later" -> 03:30 EDT (07:30Z)
+    for (const [disambiguation, expectedIso] of [
+      ["earlier", "2026-03-08T06:30:00.000Z"],
+      ["compatible", "2026-03-08T07:30:00.000Z"],
+      ["later", "2026-03-08T07:30:00.000Z"],
+    ] as const) {
+      const onShiftChange = vi.fn()
+      const r = await runDstInput({
+        disambiguation,
+        onValueChange: onShiftChange,
+      })
+      expect(onShiftChange).toHaveBeenCalledTimes(1)
+      expect(iso(onShiftChange.mock.calls[0]?.[0])).toBe(expectedIso)
+      expect(probeRef.current?.state.dst.status).toBe("shifted")
+      await r.view.unmount()
+    }
+
+    // 3. Bounds enforcement: "earlier" shifts to 01:30 EST < minDateTime (01:45 EST) -> rejected & stays open
+    const onBoundedChange = vi.fn()
+    const r4 = await runDstInput({
+      disambiguation: "earlier",
+      onValueChange: onBoundedChange,
+      minDateTime: new Date("2026-03-08T06:45:00.000Z"),
+    })
+    expect(onBoundedChange).not.toHaveBeenCalled()
+    await expect.element(r4.input).toHaveAttribute("aria-invalid", "true")
+    expect(
+      document.querySelector('[data-date-time-picker-part="content"]'),
+    ).not.toBeNull()
+    await r4.view.unmount()
+  })
 })
 
 describe("DateTimePicker Presets, Now, bounds & atomic Clear/Reset", () => {
