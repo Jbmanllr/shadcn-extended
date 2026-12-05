@@ -52,6 +52,7 @@ import { useResponsiveConfig } from "@/lib/responsive-config-context"
 import {
   compileResponsiveTable,
   getResolvedSurfaceEdge,
+  resolveOverlayShowCloseButton,
   resolveSurfaceEdge,
   type Breakpoint,
   type CompiledResponsiveTable,
@@ -61,6 +62,7 @@ import {
   type ResolvedSurfaceVariant,
   type ResponsiveInput,
   type ResponsiveModalProp,
+  type ResponsiveShowCloseButton,
 } from "@/lib/responsive-engine"
 import {
   useResponsiveOverlayHandleState,
@@ -97,6 +99,8 @@ export {
   type TitleRegistryResult,
   type UseSyncedRenderElementIdOptions,
 } from "@/lib/react-utils"
+
+export { resolveOverlayShowCloseButton, type ResponsiveShowCloseButton }
 
 export {
   createOverlayChangeEventDetails,
@@ -1072,6 +1076,8 @@ export interface ResponsiveDrawerContentShellProps extends Omit<
 > {
   readonly className?: string | undefined
   readonly edge: EdgeDirection
+  readonly showCloseButton?: boolean | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly innerClassName?: string | undefined
   readonly innerDataSlot?: string | undefined
   readonly padUnstructured?: boolean | undefined
@@ -1094,6 +1100,8 @@ export interface ResponsiveDrawerContentShellProps extends Omit<
  */
 export function ResponsiveDrawerContentShell({
   edge,
+  showCloseButton = false,
+  closeIcon,
   className,
   innerClassName,
   innerDataSlot = "responsive-overlay-inner",
@@ -1150,6 +1158,13 @@ export function ResponsiveDrawerContentShell({
         >
           {children}
         </div>
+        {showCloseButton ? (
+          <ResponsiveOverlayCloseButton
+            surface="drawer"
+            closeIcon={closeIcon}
+            className="group-data-[swipe-direction=left]/drawer-popup:end-5"
+          />
+        ) : null}
       </DrawerContent>
     </DrawerPrimitive.VirtualKeyboardProvider>
   )
@@ -1170,6 +1185,15 @@ export const DEFAULT_OVERLAY_CLOSE_ICON = (
   </svg>
 )
 
+const OVERLAY_DRAWER_CLOSE_CLASS =
+  "absolute top-3 end-3 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
+
+const OVERLAY_SHEET_CLOSE_CLASS =
+  "absolute top-3 end-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
+
+const SHEET_MODAL_RTL_CLOSE_FLIP_CLASS =
+  "rtl:[&>:where([data-slot=sheet-close].right-3)]:right-auto rtl:[&>:where([data-slot=sheet-close].right-3)]:left-3 rtl:[&>:where([data-slot=sheet-close].right-4)]:right-auto rtl:[&>:where([data-slot=sheet-close].right-4)]:left-4"
+
 export interface ResponsiveOverlayCloseButtonProps {
   readonly surface: "drawer" | "sheet"
   readonly closeIcon?: ReactNode | undefined
@@ -1184,7 +1208,12 @@ export function ResponsiveOverlayCloseButton({
   const button = (
     <Button
       variant="ghost"
-      className={cn("absolute top-3 right-3", className)}
+      className={cn(
+        surface === "drawer"
+          ? OVERLAY_DRAWER_CLOSE_CLASS
+          : OVERLAY_SHEET_CLOSE_CLASS,
+        className,
+      )}
       size="icon-sm"
     />
   )
@@ -1265,6 +1294,7 @@ export function ResponsiveNonModalSheetContent({
         finalFocus={resolvedFinalFocus}
         className={cn(
           "motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          SHEET_MODAL_RTL_CLOSE_FLIP_CLASS,
           className,
         )}
         {...props}

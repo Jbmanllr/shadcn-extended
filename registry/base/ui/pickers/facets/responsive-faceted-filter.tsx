@@ -1111,9 +1111,8 @@ export const ResponsiveFacetedFilterTriggerBadges = FacetedFilterTriggerBadges
 
 export interface ResponsiveFacetedFilterContentProps extends Omit<
   ResponsivePopoverContentProps,
-  "initialFocus" | "finalFocus" | "showCloseButton"
+  "initialFocus" | "finalFocus"
 > {
-  readonly showCloseButton?: boolean | undefined
   readonly initialFocus?: ResponsivePopoverContentProps["initialFocus"]
   readonly finalFocus?: ResponsivePopoverContentProps["finalFocus"]
 }
@@ -1122,7 +1121,7 @@ export function ResponsiveFacetedFilterContent({
   align = "start",
   side = "bottom",
   sideOffset = 4,
-  showCloseButton = true,
+  showCloseButton,
   initialFocus: initialFocusProp,
   finalFocus,
   className,

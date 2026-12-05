@@ -43,6 +43,7 @@ import {
 } from "@/components/ui/popover"
 import {
   resolveAndFocusTarget,
+  resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   ResponsiveAdaptedOverlayClose,
   ResponsiveAdaptedOverlayDescription,
@@ -68,6 +69,7 @@ import {
   useResponsiveOverlaySurface,
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveShowCloseButton,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
 } from "@/components/ui/responsive-overlay"
@@ -1182,7 +1184,9 @@ export interface ResponsiveHoverCardContentProps
   extends
     Omit<PopoverPrimitive.Popup.Props, "className" | "style" | "render">,
     ResponsiveHoverCardPositioningProps {
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly innerClassName?: string | undefined
   readonly style?:
@@ -1249,7 +1253,8 @@ export function ResponsiveHoverCardContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 4,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   className,
@@ -1331,6 +1336,11 @@ export function ResponsiveHoverCardContent({
       <ResponsiveDrawerContentShell
         ref={mergedPopupRef}
         edge={resolved.edge}
+        showCloseButton={resolveOverlayShowCloseButton(
+          showCloseButton,
+          "drawer",
+        )}
+        closeIcon={closeIcon}
         componentName={componentName}
         innerDataSlot="responsive-hover-card-inner"
         padUnstructured
@@ -1353,7 +1363,8 @@ export function ResponsiveHoverCardContent({
       ref={mergedPopupRef}
       edge={resolved.edge}
       modal={modal}
-      showCloseButton={showCloseButton}
+      showCloseButton={resolveOverlayShowCloseButton(showCloseButton, "sheet")}
+      closeIcon={closeIcon}
       componentName={componentName}
       innerDataSlot="responsive-hover-card-inner"
       padUnstructured

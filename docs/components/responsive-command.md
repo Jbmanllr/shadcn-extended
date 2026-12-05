@@ -128,7 +128,7 @@ Mount `<ResponsiveCommand>` directly inside sidebars, cards, or `<ResponsiveFilt
 ## Composable Parts & Hooks
 
 - **Embedded core**: `ResponsiveCommand`, `ResponsiveCommandInput`, `ResponsiveCommandList`, `ResponsiveCommandEmpty`, `ResponsiveCommandLoading`, `ResponsiveCommandGroup`, `ResponsiveCommandItem` (`closeOnSelect`, default `true`), `ResponsiveCommandSeparator`, `ResponsiveCommandShortcut`, `ResponsiveCommandFooter`, `ResponsiveCommandPage`, `ResponsiveCommandPageTrigger`, `ResponsiveCommandBreadcrumb`.
-- **3-way overlay**: `ResponsiveCommandDialog`, `ResponsiveCommandTrigger`, `ResponsiveCommandDialogContent` (supplies `sr-only` default `title="Command Palette"` and `description="Search for a command to run..."`).
+- **3-way overlay**: `ResponsiveCommandDialog`, `ResponsiveCommandTrigger`, `ResponsiveCommandDialogContent` (supplies `sr-only` default `title="Command Palette"` and `description="Search for a command to run..."`; keeps `showCloseButton = false` by default while inheriting harmonized `ResponsiveShowCloseButton<"dialog" | "drawer" | "sheet">`, `closeIcon`, and logical RTL close alignment from `ResponsiveDialogContent`).
 - **Hooks**: `useResponsiveCommand`, `useCommandShortcut` (from `@/lib/keyboard-shortcut-store`).
 
 ## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene

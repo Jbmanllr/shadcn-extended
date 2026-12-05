@@ -34,6 +34,7 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
+  resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   useAnchoredOverlayController,
   useDetachedOverlayTrigger,
@@ -47,6 +48,7 @@ import {
   type ResponsiveDrawerOptions,
   type ResponsiveOverlayPrimitiveActions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import type {
   Breakpoint,
@@ -309,7 +311,9 @@ export interface ResponsivePopoverContentProps
   extends
     Omit<PopoverPrimitive.Popup.Props, "className" | "style" | "render">,
     ResponsivePopoverPositioningProps {
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly innerClassName?: string | undefined
   readonly style?:
@@ -327,7 +331,8 @@ export function ResponsivePopoverContent({
   alignOffset = 0,
   side = "bottom",
   sideOffset = 4,
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   className,
@@ -381,6 +386,11 @@ export function ResponsivePopoverContent({
       <ResponsiveDrawerContentShell
         ref={ref}
         edge={state.resolved.edge}
+        showCloseButton={resolveOverlayShowCloseButton(
+          showCloseButton,
+          "drawer",
+        )}
+        closeIcon={closeIcon}
         componentName="ResponsivePopover"
         innerDataSlot="responsive-popover-inner"
         padUnstructured
@@ -402,11 +412,12 @@ export function ResponsivePopoverContent({
       ref={ref}
       edge={state.resolved.edge}
       modal={state.modal}
-      showCloseButton={showCloseButton}
+      showCloseButton={resolveOverlayShowCloseButton(showCloseButton, "sheet")}
+      closeIcon={closeIcon}
       componentName="ResponsivePopover"
       innerDataSlot="responsive-popover-inner"
       padUnstructured
-      innerClassName={innerClassName}
+      innerClassName={cn("gap-4", innerClassName)}
       initialFocus={initialFocus}
       finalFocus={finalFocus}
       className={className}
@@ -535,7 +546,12 @@ export function ResponsivePopoverBody({
       dataSlot="responsive-popover-body"
       data-surface={resolved.surface}
       data-edge={resolved.edge}
-      className={cn("px-4 py-4", className)}
+      className={cn(
+        resolved.surface === "drawer"
+          ? "px-4 py-4"
+          : "-my-1 px-4 py-1 first:mt-0 first:pt-4 last:mb-0 last:pb-4",
+        className,
+      )}
       {...props}
     />
   )

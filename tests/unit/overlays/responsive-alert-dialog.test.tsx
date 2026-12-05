@@ -175,7 +175,7 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
     expect(html).not.toContain('data-edge="right"')
   })
 
-  it("omits dismissal opt-out props from public ResponsiveAlertDialogProps type", () => {
+  it("omits dismissal opt-out props from public ResponsiveAlertDialogProps and ResponsiveAlertDialogContentProps types while exposing innerClassName", () => {
     type Keys = keyof ResponsiveAlertDialogProps
     expectTypeOf<"modal">().not.toExtend<Keys>()
     expectTypeOf<"disablePointerDismissal">().not.toExtend<Keys>()
@@ -183,5 +183,11 @@ describe("ResponsiveAlertDialog SSR & manifest invariants", () => {
     expectTypeOf<"drawerProps">().not.toExtend<Keys>()
     expectTypeOf<"sheetProps">().not.toExtend<Keys>()
     expectTypeOf<"snapPoints">().not.toExtend<Keys>()
+
+    type ContentKeys =
+      keyof import("@/components/ui/responsive-alert-dialog").ResponsiveAlertDialogContentProps
+    expectTypeOf<"showCloseButton">().not.toExtend<ContentKeys>()
+    expectTypeOf<"closeIcon">().not.toExtend<ContentKeys>()
+    expectTypeOf<"innerClassName">().toExtend<ContentKeys>()
   })
 })

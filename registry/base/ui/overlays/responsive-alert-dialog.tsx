@@ -115,6 +115,7 @@ export interface ResponsiveAlertDialogContentProps extends Omit<
 > {
   readonly size?: ResponsiveAlertDialogContentSize | undefined
   readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsiveAlertDialogContentState) => CSSProperties | undefined)
@@ -369,6 +370,7 @@ function ResponsiveAlertDialogContent({
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   children,
   ref,
   ...props
@@ -452,6 +454,7 @@ function ResponsiveAlertDialogContent({
         edge={state.resolved.edge}
         innerDataSlot="responsive-alert-dialog-inner"
         padUnstructured
+        innerClassName={innerClassName}
         initialFocus={resolvedInitialFocus}
         finalFocus={finalFocus}
         componentName="ResponsiveAlertDialog"
@@ -477,6 +480,7 @@ function ResponsiveAlertDialogContent({
       showCloseButton={false}
       innerDataSlot="responsive-alert-dialog-inner"
       padUnstructured
+      innerClassName={innerClassName}
       data-size={size}
       initialFocus={resolvedInitialFocus}
       finalFocus={finalFocus}

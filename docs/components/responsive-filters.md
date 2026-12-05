@@ -180,7 +180,7 @@ const { actions } = useResponsiveFilters()
 
 ## Composable Parts & Hooks
 
-Exports `ResponsiveFilters`, `ResponsiveFiltersTrigger`, `ResponsiveFiltersCount`, `ResponsiveFiltersContent`, `ResponsiveFiltersHeader`, `ResponsiveFiltersTitle`, `ResponsiveFiltersDescription`, `ResponsiveFiltersClose`, `ResponsiveFiltersList`, `ResponsiveFiltersItem`, `ResponsiveFiltersSeparator`, `ResponsiveFiltersFooter`, `ResponsiveFiltersApply`, `ResponsiveFiltersClear`, `ResponsiveFiltersReset`, `ResponsiveFiltersCancel`, plus `useResponsiveFilters`, `useResponsiveFilterSlice`, `createFacetItems`, `groupFacetOptions`, `areFilterRecordsEqual`, `countActiveFilters`, and `countFilterSlice`.
+Exports `ResponsiveFilters`, `ResponsiveFiltersTrigger`, `ResponsiveFiltersCount`, `ResponsiveFiltersContent` (accepting `showCloseButton?: ResponsiveShowCloseButton<"drawer" | "sheet">` defaulting to `true` on `"sheet"` and `false` on `"drawer"`, `closeIcon`, and `innerClassName` forwarded on **Drawer** and **Sheet** and ignored on `"bar"`, with logical inline-end RTL close positioning and symmetric `pe-12` clearance on `ResponsiveFiltersHeader` across **Sheet** and opt-in **Drawer**), `ResponsiveFiltersHeader`, `ResponsiveFiltersTitle`, `ResponsiveFiltersDescription`, `ResponsiveFiltersClose`, `ResponsiveFiltersList`, `ResponsiveFiltersItem`, `ResponsiveFiltersSeparator`, `ResponsiveFiltersFooter`, `ResponsiveFiltersApply`, `ResponsiveFiltersClear`, `ResponsiveFiltersReset`, `ResponsiveFiltersCancel`, plus `useResponsiveFilters`, `useResponsiveFilterSlice`, `createFacetItems`, `groupFacetOptions`, `areFilterRecordsEqual`, `countActiveFilters`, and `countFilterSlice`.
 
 ## Base UI Quick Start Peer CSS & Mobile Drawer Hygiene
 

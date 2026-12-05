@@ -29,10 +29,12 @@ import {
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveSheetContentShell,
+  resolveOverlayShowCloseButton,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import {
   ResponsivePickerFrame,
@@ -261,10 +263,13 @@ export interface ResponsiveFiltersContentProps extends Omit<
   ComponentProps<"div">,
   "className"
 > {
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly initialFocus?: DialogPrimitive.Popup.Props["initialFocus"]
   readonly finalFocus?: ResponsiveOverlayFinalFocus | undefined
   readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
   readonly ref?: Ref<HTMLDivElement> | undefined
 }
 
@@ -300,10 +305,12 @@ function selectContentSnapshot(state: ResponsiveFiltersState): ContentSnapshot {
 }
 
 export function ResponsiveFiltersContent({
-  showCloseButton = true,
+  showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   children,
   ref,
   "aria-label": ariaLabelProp,
@@ -324,9 +331,14 @@ export function ResponsiveFiltersContent({
   const hasTitle = use(ResponsiveFiltersTitlePresenceContext)
   const overlayContext = useResponsiveOverlay<ResponsiveFiltersSurface>()
 
+  const resolvedShowCloseButton =
+    surface === "bar"
+      ? false
+      : resolveOverlayShowCloseButton(showCloseButton, surface)
+
   const contentMeta = useMemo<ResponsiveFiltersContentMetaValue>(
-    () => ({ showCloseButton }),
-    [showCloseButton],
+    () => ({ showCloseButton: resolvedShowCloseButton }),
+    [resolvedShowCloseButton],
   )
 
   const barAriaLabel =
@@ -376,12 +388,15 @@ export function ResponsiveFiltersContent({
         <ResponsiveDrawerContentShell
           ref={ref}
           edge={edge}
+          showCloseButton={resolvedShowCloseButton}
+          closeIcon={closeIcon}
           open={open}
           initialFocus={initialFocus}
           finalFocus={finalFocus}
           componentName="ResponsiveFilters"
           warnMissingAccessibleName={false}
           innerDataSlot="responsive-filters-inner"
+          innerClassName={innerClassName}
           {...adaptedAriaProps}
           data-filters-content=""
           data-mode={mode}
@@ -409,13 +424,15 @@ export function ResponsiveFiltersContent({
         ref={ref}
         edge={edge}
         modal={overlayContext.state.modal}
-        showCloseButton={showCloseButton}
+        showCloseButton={resolvedShowCloseButton}
+        closeIcon={closeIcon}
         open={open}
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         componentName="ResponsiveFilters"
         warnMissingAccessibleName={false}
         innerDataSlot="responsive-filters-inner"
+        innerClassName={innerClassName}
         {...adaptedAriaProps}
         data-filters-content=""
         data-mode={mode}
@@ -489,14 +506,11 @@ export function ResponsiveFiltersHeader({
       surface={surface}
       edge={edge}
       data-filters-part="header"
-      data-has-close={
-        surface === "sheet" && contentMeta.showCloseButton ? "" : undefined
-      }
+      data-has-close={contentMeta.showCloseButton ? "" : undefined}
       className={cn(
-        "border-b border-border",
-        surface === "drawer"
-          ? "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left"
-          : "data-[has-close]:pe-12",
+        "border-b border-border data-[has-close]:pe-12",
+        surface === "drawer" &&
+          "pb-3 group-data-[swipe-axis=y]/drawer-popup:text-left",
         className,
       )}
       {...props}

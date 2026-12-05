@@ -111,7 +111,7 @@ describe("ResponsiveSheet SSR and type contracts", () => {
     expect(first).toContain("Edit profile")
   })
 
-  it("enforces 2-way surface union, omits side from Content, and restricts showCloseButton to scalar boolean", () => {
+  it("enforces 2-way surface union, omits side from Content, and narrows harmonized showCloseButton to sheet | drawer", () => {
     const validResponsive: ResponsiveSheetProps["responsive"] = {
       base: { surface: "drawer", edge: "bottom" },
       md: { surface: "sheet", edge: "left" },
@@ -130,9 +130,18 @@ describe("ResponsiveSheet SSR and type contracts", () => {
     }
     expect(invalidContentProps).toBeDefined()
 
-    const invalidShowCloseButton: ResponsiveSheetContentProps = {
-      // @ts-expect-error showCloseButton is scalar boolean on ResponsiveSheetContent
+    const validShowCloseButtonMap: ResponsiveSheetContentProps = {
       showCloseButton: { sheet: true, drawer: false },
+      innerClassName: "gap-2",
+    }
+    expect(validShowCloseButtonMap.showCloseButton).toEqual({
+      sheet: true,
+      drawer: false,
+    })
+
+    const invalidShowCloseButton: ResponsiveSheetContentProps = {
+      // @ts-expect-error "dialog" is not in the 2-way ResponsiveSheetSurface union
+      showCloseButton: { dialog: true },
     }
     expect(invalidShowCloseButton).toBeDefined()
 

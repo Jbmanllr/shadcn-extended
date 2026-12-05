@@ -88,6 +88,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
+      "dialog",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -113,7 +114,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "responsive-sheet": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: ["use-input-capability", "dialog"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,

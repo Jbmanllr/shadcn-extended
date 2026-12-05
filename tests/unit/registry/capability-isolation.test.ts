@@ -816,6 +816,31 @@ describe(
           ?.allowedTransitiveRegistryDeps,
       ).toEqual(["use-scroll-state"])
 
+      const overlayGraph = resolveTransitiveRegistryGraph(
+        "responsive-overlay",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(overlayGraph.found).toBe(true)
+      expect(overlayGraph.registryDependencies.has("dialog")).toBe(false)
+
+      const sheetGraph = resolveTransitiveRegistryGraph(
+        "responsive-sheet",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(sheetGraph.found).toBe(true)
+      expect(sheetGraph.registryDependencies.has("dialog")).toBe(false)
+
+      const dialogGraph = resolveTransitiveRegistryGraph(
+        "responsive-dialog",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dialogGraph.found).toBe(true)
+      expect(dialogGraph.registryDependencies.has("button")).toBe(true)
+      expect(dialogGraph.registryDependencies.has("dialog")).toBe(true)
+
       const poisoned = [
         {
           name: "input-capability-context",

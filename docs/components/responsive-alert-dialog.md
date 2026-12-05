@@ -96,7 +96,7 @@ Exports 10 composable parts:
 
 - `ResponsiveAlertDialog` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, and `defaultTriggerId` (intentionally omits `modal`, `disablePointerDismissal`, `drawerProps`, and `sheetProps` so modal lock cannot be weakened).
 - `ResponsiveAlertDialogTrigger` — preserves Base UI `render` and `nativeButton`; supports detached `handle`, `id`, and `payload`, and composes cleanly inside `<ResponsiveActionBarAction render={<ResponsiveAlertDialogTrigger />} />`.
-- `ResponsiveAlertDialogContent` — accepts `size?: "default" | "sm"` (on `"alert-dialog"`) and stamps `data-surface` and `data-edge`.
+- `ResponsiveAlertDialogContent` — accepts `size?: "default" | "sm"` (on `"alert-dialog"`) and `innerClassName` (merged onto the inner scrollable shell on **Drawer** and **Sheet**, ignored on `"alert-dialog"`), stamps `data-surface` and `data-edge`, and intentionally omits `showCloseButton` and `closeIcon`.
 - `ResponsiveAlertDialogHeader`, `ResponsiveAlertDialogMedia`, `ResponsiveAlertDialogTitle`, `ResponsiveAlertDialogDescription` — semantic confirmation header and media slots.
 - `ResponsiveAlertDialogFooter` — normalized footer alignment across all 3 **Surfaces**.
 - `ResponsiveAlertDialogAction` — wraps host `Button` (does not auto-close unless wired to state or `handle.close()` for async confirmation flows).

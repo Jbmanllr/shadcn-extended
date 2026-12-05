@@ -33,10 +33,10 @@ import {
   ResponsiveAdaptedOverlayTrigger,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayBody,
-  ResponsiveOverlayCloseButton,
   ResponsiveSheetContentShell,
   isVerticalEdge,
   resolveFinalFocusTarget,
+  resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
   useDetachedOverlayTrigger,
@@ -46,6 +46,7 @@ import {
   useResponsiveOverlay,
   useSyncedRenderElementId,
   type ResponsiveOverlayFinalFocus,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import { SheetFooter, SheetHeader } from "@/components/ui/sheet"
 import { resolveSurfaceEdge } from "@/lib/responsive-engine"
@@ -94,7 +95,9 @@ export interface ResponsiveInspectorContentProps extends Omit<
   DialogPrimitive.Popup.Props,
   "className" | "render" | "style" | "ref"
 > {
-  readonly showCloseButton?: boolean | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<ResponsiveInspectorSurface> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly style?: CSSProperties | undefined
   readonly render?:
@@ -138,7 +141,7 @@ const PANEL_CLOSE_BUTTON_RENDER = (
   <Button
     variant="ghost"
     size="icon-sm"
-    className="absolute top-3 right-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
+    className="absolute top-3 end-3 after:content-none after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 pointer-coarse:after:content-['']"
   />
 )
 
@@ -157,13 +160,6 @@ function isResponsiveInspectorSurface(
   value: string | null | undefined,
 ): value is ResponsiveInspectorSurface {
   return value === "panel" || value === "drawer" || value === "sheet"
-}
-
-function resolveShowCloseButton(
-  showCloseButton: boolean | undefined,
-  surface: ResponsiveInspectorSurface,
-): boolean {
-  return showCloseButton ?? surface !== "drawer"
 }
 
 function ResponsiveInspectorPanelTrigger<Payload = unknown>({
@@ -367,12 +363,14 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
 interface ResponsiveInspectorPanelContentProps {
   readonly isOpen: boolean
   readonly resolvedShowClose: boolean
+  readonly closeIcon: ReactNode | undefined
   readonly className: string | undefined
   readonly style: CSSProperties | undefined
   readonly render: ResponsiveInspectorContentProps["render"]
   readonly contentProps: Omit<
     ResponsiveInspectorContentProps,
     | "showCloseButton"
+    | "closeIcon"
     | "initialFocus"
     | "finalFocus"
     | "className"
@@ -389,6 +387,7 @@ interface ResponsiveInspectorPanelContentProps {
 function ResponsiveInspectorPanelContent({
   isOpen,
   resolvedShowClose,
+  closeIcon,
   className,
   style,
   render,
@@ -522,7 +521,7 @@ function ResponsiveInspectorPanelContent({
         </div>
         {resolvedShowClose ? (
           <ResponsiveInspectorClose render={PANEL_CLOSE_BUTTON_RENDER}>
-            {DEFAULT_OVERLAY_CLOSE_ICON}
+            {closeIcon ?? DEFAULT_OVERLAY_CLOSE_ICON}
             <span className="sr-only">Close</span>
           </ResponsiveInspectorClose>
         ) : null}
@@ -556,6 +555,7 @@ function ResponsiveInspectorPanelContent({
 
 function ResponsiveInspectorContent({
   showCloseButton,
+  closeIcon,
   initialFocus,
   finalFocus,
   className,
@@ -628,7 +628,10 @@ function ResponsiveInspectorContent({
     [getFocusWasInsideOnClose, handle, resolveFinalFocus, triggerRef],
   )
 
-  const resolvedShowClose = resolveShowCloseButton(showCloseButton, surface)
+  const resolvedShowClose = resolveOverlayShowCloseButton(
+    showCloseButton,
+    surface,
+  )
 
   if (surface === "panel") {
     if (!overlayState.open && !panelMeta.panelProps?.keepMounted) {
@@ -638,6 +641,7 @@ function ResponsiveInspectorContent({
       <ResponsiveInspectorPanelContent
         isOpen={overlayState.open}
         resolvedShowClose={resolvedShowClose}
+        closeIcon={closeIcon}
         className={className}
         style={style}
         render={render}
@@ -663,6 +667,8 @@ function ResponsiveInspectorContent({
         <ResponsiveDrawerContentShell
           ref={mergedContentRef}
           edge={resolvedEdge}
+          showCloseButton={resolvedShowClose}
+          closeIcon={closeIcon}
           innerDataSlot="responsive-inspector-inner"
           initialFocus={effectiveInitialFocus}
           finalFocus={effectiveFinalFocus}
@@ -673,12 +679,6 @@ function ResponsiveInspectorContent({
           {...props}
         >
           {children}
-          {resolvedShowClose ? (
-            <ResponsiveOverlayCloseButton
-              surface="drawer"
-              className="group-data-[swipe-direction=left]/drawer-popup:right-5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
-            />
-          ) : null}
         </ResponsiveDrawerContentShell>
       </ResponsiveInspectorHasCloseButtonContext>
     )
@@ -693,6 +693,7 @@ function ResponsiveInspectorContent({
         edge={resolvedEdge}
         modal={overlayState.modal}
         showCloseButton={resolvedShowClose}
+        closeIcon={closeIcon}
         innerDataSlot="responsive-inspector-inner"
         innerClassName="gap-4"
         initialFocus={effectiveInitialFocus}
