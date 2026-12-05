@@ -481,4 +481,124 @@ describe("ResponsiveCombobox audit fixes", () => {
     )
     expect(html).toContain('<span data-slot="responsive-combobox-description"')
   })
+
+  it("preserves stock host data-slot attributes while stamping data-combobox-part across all 3 Surfaces", () => {
+    for (const surface of ["combobox", "drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            defaultValue="vite"
+            responsive={{ base: surface }}
+          >
+            <ResponsiveComboboxInput placeholder="Pick framework" />
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle>Frameworks</ResponsiveComboboxTitle>
+              <ResponsiveComboboxDescription>
+                Choose a framework
+              </ResponsiveComboboxDescription>
+            </ResponsiveComboboxHeader>
+          </ResponsiveCombobox>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain('data-slot="input-group"')
+      expect(html).not.toContain('data-slot="responsive-combobox-input-group"')
+      expect(html).toContain('data-combobox-part="input-group"')
+      expect(html).toContain('data-combobox-part="header"')
+      expect(html).toContain('data-combobox-part="title"')
+      expect(html).toContain('data-combobox-part="description"')
+
+      if (surface === "drawer") {
+        expect(html).toContain('data-slot="drawer-header"')
+        expect(html).toContain('data-slot="drawer-title"')
+        expect(html).toContain('data-slot="drawer-description"')
+      } else if (surface === "sheet") {
+        expect(html).toContain('data-slot="sheet-header"')
+        expect(html).toContain('data-slot="sheet-title"')
+        expect(html).toContain('data-slot="sheet-description"')
+      }
+    }
+  })
+
+  it("composes WCAG 2.5.3 accessible name on adapted ResponsiveComboboxChipsInput when aria-label and placeholder are both set", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput
+              aria-label="Frameworks"
+              placeholder="Add frameworks..."
+            />
+          </ResponsiveComboboxChips>
+        </ResponsiveCombobox>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain('aria-label="Frameworks: Add frameworks..."')
+  })
+
+  it("forwards aria-required and data-required across triggers and inputs including staged native mode", () => {
+    for (const surface of ["combobox", "drawer", "sheet"] as const) {
+      const inputHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            commitMode="staged"
+            required
+            name="framework"
+            responsive={{ base: surface }}
+          >
+            <ResponsiveComboboxInput placeholder="Pick framework" />
+          </ResponsiveCombobox>
+        </ResponsiveProvider>,
+      )
+
+      expect(inputHtml).toContain('aria-required="true"')
+      expect(inputHtml).toContain('data-required=""')
+
+      const triggerHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveCombobox
+            items={FRAMEWORK_ITEMS}
+            commitMode="staged"
+            required
+            name="framework"
+            responsive={{ base: surface }}
+          >
+            <ResponsiveComboboxTrigger>
+              <ResponsiveComboboxValue placeholder="Pick" />
+            </ResponsiveComboboxTrigger>
+          </ResponsiveCombobox>
+        </ResponsiveProvider>,
+      )
+
+      expect(triggerHtml).toContain('aria-required="true"')
+      expect(triggerHtml).toContain('data-required=""')
+
+      const chipsHtml = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveCombobox
+            multiple
+            items={FRAMEWORK_ITEMS}
+            commitMode="staged"
+            required
+            name="frameworks"
+            responsive={{ base: surface }}
+          >
+            <ResponsiveComboboxChips>
+              <ResponsiveComboboxChipsInput placeholder="Add..." />
+            </ResponsiveComboboxChips>
+          </ResponsiveCombobox>
+        </ResponsiveProvider>,
+      )
+
+      expect(chipsHtml).toContain('aria-required="true"')
+      expect(chipsHtml).toContain('data-required=""')
+    }
+  })
 })

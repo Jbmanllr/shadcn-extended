@@ -37,7 +37,7 @@ import {
   toBooleanModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
-  useResponsiveOverlay,
+  useResponsiveOverlayActions,
   useResponsiveOverlayController,
   useTitleRegistry,
   type ResponsiveDrawerOptions,
@@ -128,6 +128,45 @@ export function createBlockedTriggerHandlers<
 function isReadonlyArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value)
 }
+
+const NOOP = () => {}
+
+function serializeComboboxValue(value: unknown): string {
+  if (value == null) {
+    return ""
+  }
+  if (typeof value === "string") {
+    return value
+  }
+  try {
+    return JSON.stringify(value)
+  } catch {
+    return String(value)
+  }
+}
+
+function stringifyComboboxValue<Value = unknown>(
+  item: Value | null | undefined,
+  itemToStringValue?: ((itemValue: Value) => string) | undefined,
+): string {
+  if (itemToStringValue !== undefined && item != null) {
+    return itemToStringValue(item) ?? ""
+  }
+  if (hasValueProp(item) && hasLabelProp(item)) {
+    return serializeComboboxValue(item.value)
+  }
+  return serializeComboboxValue(item)
+}
+
+interface UncontrolledInputEditState {
+  readonly active: boolean
+  readonly value: string
+}
+
+const INACTIVE_INPUT_EDIT: UncontrolledInputEditState = Object.freeze({
+  active: false,
+  value: "",
+})
 
 interface ComboboxCollectionMeta {
   readonly resolveLabel: (
@@ -390,16 +429,15 @@ interface ResponsiveComboboxState {
   readonly surface: ResponsiveComboboxSurface
   readonly pickerSurface: PickerSurfaceKind
   readonly edge: EdgeDirection | undefined
-  readonly open: boolean
   readonly multiple: boolean
   readonly disabled: boolean
   readonly readOnly: boolean
+  readonly required: boolean
   readonly virtualized: boolean
   readonly hasInputValue: boolean
   readonly committedValue: unknown
   readonly committedLabel: string
   readonly isCommittedEmpty: boolean
-  readonly titleId: string | null
 }
 
 interface ResponsiveComboboxActions {
@@ -408,12 +446,19 @@ interface ResponsiveComboboxActions {
   readonly registerTitle: (id?: string) => () => void
   readonly registerInputElement: (
     node: HTMLInputElement | null,
+    isInsideContent?: boolean,
+  ) => (() => void) | undefined
+  readonly registerTriggerElement: (
+    node: HTMLElement | null,
+    isPageTrigger?: boolean,
   ) => (() => void) | undefined
   readonly registerPopupElement: (node: HTMLDivElement | null) => void
 }
 
 interface ResponsiveComboboxMeta {
   readonly rootId: string | undefined
+  readonly form: string | undefined
+  readonly ownsCommittedFormProxy: boolean
   readonly items: unknown
   readonly hasNullItemLabel: boolean
   readonly itemToStringLabel: ((value: unknown) => string) | undefined
@@ -436,12 +481,24 @@ interface ResponsiveComboboxStaticValue {
   readonly multiple: boolean
   readonly disabled: boolean
   readonly readOnly: boolean
+  readonly required: boolean
   readonly virtualized: boolean
   readonly rootId: string | undefined
   readonly registerTitle: (id?: string) => () => void
   readonly registerInputElement: (
     node: HTMLInputElement | null,
+    isInsideContent?: boolean,
   ) => (() => void) | undefined
+  readonly registerTriggerElement: (
+    node: HTMLElement | null,
+    isPageTrigger?: boolean,
+  ) => (() => void) | undefined
+}
+
+const ResponsiveComboboxTitleIdContext = createContext<string | null>(null)
+
+export function useResponsiveComboboxTitleId(): string | null {
+  return use(ResponsiveComboboxTitleIdContext)
 }
 
 const ResponsiveComboboxStaticContext =
@@ -578,12 +635,17 @@ export function ResponsiveCombobox<
   sheetProps,
   actionsRef: actionsRefProp,
   id: rootId,
+  name,
   form,
+  autoComplete,
+  inputRef: inputRefProp,
+  required = false,
   inputValue: inputValueProp,
   defaultInputValue,
   onInputValueChange: onInputValueChangeProp,
   items,
   itemToStringLabel,
+  itemToStringValue,
   isItemEqualToValue,
   highlightItemOnHover: highlightItemOnHoverProp,
   virtualized = false,
@@ -594,6 +656,8 @@ export function ResponsiveCombobox<
 }: ResponsiveComboboxProps<Value, Multiple, Item, TBreakpoint>) {
   const isMultiple = multiple === true
   const erasedItemToStringLabel = itemToStringLabel as
+    ((value: unknown) => string) | undefined
+  const erasedItemToStringValue = itemToStringValue as
     ((value: unknown) => string) | undefined
   const erasedIsItemEqualToValue = isItemEqualToValue as
     ((itemValue: unknown, value: unknown) => boolean) | undefined
@@ -631,63 +695,47 @@ export function ResponsiveCombobox<
   )
 
   const inputRef = useRef<HTMLInputElement | null>(null)
-  const mountedInputsRef = useRef<Set<HTMLInputElement>>(new Set())
+  const pageInputRef = useRef<HTMLInputElement | null>(null)
+  const formProxyInputRef = useRef<HTMLInputElement | null>(null)
+  const triggerNodeRef = useRef<HTMLElement | null>(null)
+  const mountedInputsRef = useRef<Map<HTMLInputElement, boolean>>(new Map())
+  const mountedPageTriggersRef = useRef<Set<HTMLElement>>(new Set())
   const popupRef = useRef<HTMLDivElement | null>(null)
   const latestChangeDetailsRef = useRef<
     Combobox.Root.ChangeEventDetails | undefined
   >(undefined)
 
+  const [mountedInputScope, setMountedInputScope] = useState<
+    "none" | "page" | "content"
+  >("none")
+  const [hasPageTrigger, setHasPageTrigger] = useState(false)
+  const [ancestorForm, setAncestorForm] = useState<HTMLFormElement | null>(null)
+
   const { titleId: activeTitleId, registerTitle } = useTitleRegistry()
 
   const isInputControlled = inputValueProp !== undefined
-  const [uncontrolledInputValue, setUncontrolledInputValue] = useState<string>(
-    () => {
-      if (defaultInputValue !== undefined) {
-        return String(defaultInputValue)
-      }
-      const initialCommittedValue = isValueControlled
-        ? normalizedControlledValue
-        : (normalizedDefaultValue ?? emptyValue)
-      if (!isMultiple && initialCommittedValue !== null) {
-        return resolveComboboxValueLabel(
-          initialCommittedValue,
-          items,
-          itemsIndex,
-          erasedItemToStringLabel,
-          erasedIsItemEqualToValue,
-          false,
-        )
-      }
-      return ""
-    },
-  )
-  const currentInputValue = isInputControlled
-    ? String(inputValueProp ?? "")
-    : uncontrolledInputValue
-  const hasInputValue = currentInputValue.length > 0
+  const [uncontrolledEdit, setUncontrolledEdit] =
+    useState<UncontrolledInputEditState>(() =>
+      defaultInputValue !== undefined
+        ? { active: true, value: String(defaultInputValue) }
+        : INACTIVE_INPUT_EDIT,
+    )
 
-  const currentInputValueRef = useRef(currentInputValue)
+  const currentInputValueRef = useRef("")
   const committedLabelRef = useRef("")
   const surfaceRef = useRef<ResponsiveComboboxSurface>("combobox")
-  const controllerOpenRef = useRef(false)
+  const isInputInsideContentRef = useRef(false)
+  const controllerOpenRef = useRef(Boolean(openProp ?? defaultOpen))
+  const isOpenControlledRef = useRef(openProp !== undefined)
+  const commitModeRef = useRef<"immediate" | "staged">("immediate")
 
   const { onOverlayOpenChange, bindCommitOpenChange } =
     useSelectionCommitOpenChangeBridge<ResponsiveOverlayChangeEventDetails>({
       onOpenChange: onOpenChangeProp,
       preventOpen: disabled || readOnly,
       onAfterOpenChange: (nextOpen) => {
-        const wasOpen = controllerOpenRef.current
-        controllerOpenRef.current = nextOpen
-        if (
-          nextOpen &&
-          !wasOpen &&
-          surfaceRef.current !== "combobox" &&
-          !isInputControlled &&
-          currentInputValueRef.current.length > 0 &&
-          currentInputValueRef.current === committedLabelRef.current
-        ) {
-          currentInputValueRef.current = ""
-          setUncontrolledInputValue("")
+        if (!isOpenControlledRef.current) {
+          controllerOpenRef.current = nextOpen
         }
       },
     })
@@ -729,7 +777,7 @@ export function ResponsiveCombobox<
   )
 
   const notifyCommittedValueChange = useCallback(
-    (next: unknown) => {
+    (next: unknown): boolean => {
       const normalized = normalizeComboboxValue(next, isMultiple)
       const details = latestChangeDetailsRef.current
       latestChangeDetailsRef.current = undefined
@@ -737,8 +785,19 @@ export function ResponsiveCombobox<
         normalized as ComboboxOutputValue<Value, Multiple>,
         details,
       )
+      const allowed = details?.isCanceled !== true
+      if (
+        allowed &&
+        !isInputControlled &&
+        surfaceRef.current === "combobox" &&
+        !isMultiple &&
+        !isInputInsideContentRef.current
+      ) {
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+      }
+      return allowed
     },
-    [isMultiple, onValueChangeProp],
+    [isInputControlled, isMultiple, onValueChangeProp],
   )
 
   const requestClose = controller.contextValue.actions.close
@@ -758,6 +817,8 @@ export function ResponsiveCombobox<
     isControlled: isValueControlled,
     emptyValue,
     onValueChange: notifyCommittedValueChange,
+    open: controller.open,
+    isOpenControlled: openProp !== undefined,
     surface,
     edge,
     commitMode,
@@ -796,22 +857,95 @@ export function ResponsiveCombobox<
   )
   const isCommittedEmpty = isComboboxValueEmpty(committedValue, isMultiple)
 
+  const isInputInsideContent =
+    mountedInputScope === "content" ||
+    (mountedInputScope === "none" && hasPageTrigger)
+
+  // Render-time edit-state resets on closed Surface swap or external closed value change (zero extra effects).
+  const [prevSurface, setPrevSurface] =
+    useState<ResponsiveComboboxSurface>(surface)
+  if (prevSurface !== surface) {
+    setPrevSurface(surface)
+    if (uncontrolledEdit.active && !controller.open) {
+      setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+    }
+  }
+
+  const [prevCommittedValue, setPrevCommittedValue] =
+    useState<unknown>(committedValue)
+  if (!isEqual(prevCommittedValue, committedValue)) {
+    setPrevCommittedValue(committedValue)
+    if (
+      uncontrolledEdit.active &&
+      !controller.open &&
+      !isAdapted &&
+      !isMultiple &&
+      !isInputInsideContent
+    ) {
+      setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+    }
+  }
+
+  const idleInputValue =
+    !isAdapted && !isMultiple && !isInputInsideContent ? committedLabel : ""
+  const effectiveInputValue = isInputControlled
+    ? String(inputValueProp ?? "")
+    : uncontrolledEdit.active
+      ? uncontrolledEdit.value
+      : idleInputValue
+  const hasInputValue = effectiveInputValue.length > 0
+
+  const ownsCommittedFormProxy =
+    isAdapted || selectionCommit.state.mode === "staged"
+
   useIsomorphicLayoutEffect(() => {
     bindCommitOpenChange(selectionCommit.handleOpenChange)
-    currentInputValueRef.current = currentInputValue
+    currentInputValueRef.current = effectiveInputValue
     committedLabelRef.current = committedLabel
     surfaceRef.current = surface
+    isInputInsideContentRef.current = isInputInsideContent
     controllerOpenRef.current = controller.open
+    isOpenControlledRef.current = openProp !== undefined
+    commitModeRef.current = selectionCommit.state.mode
   }, [
     bindCommitOpenChange,
     committedLabel,
     controller.open,
-    currentInputValue,
+    effectiveInputValue,
+    isInputInsideContent,
+    openProp,
     selectionCommit.handleOpenChange,
+    selectionCommit.state.mode,
     surface,
   ])
 
-  // Passive native HTML <form> reset handling across all 3 Surfaces.
+  const syncAncestorForm = useCallback(() => {
+    const nextForm =
+      formProxyInputRef.current?.form ??
+      pageInputRef.current?.form ??
+      triggerNodeRef.current?.closest("form") ??
+      null
+    setAncestorForm((prev) => (prev === nextForm ? prev : nextForm))
+  }, [])
+
+  const attachFormProxyInput = useCallback(
+    (node: HTMLInputElement | null) => {
+      formProxyInputRef.current = node
+      syncAncestorForm()
+      return () => {
+        if (formProxyInputRef.current === node) {
+          formProxyInputRef.current = null
+        }
+        syncAncestorForm()
+      }
+    },
+    [syncAncestorForm],
+  )
+  const mergedProxyInputRef = useMergedRefs(attachFormProxyInput, inputRefProp)
+
+  // Passive native HTML <form> reset handling across all 3 Surfaces with
+  // strict HTML `form` attribute precedence (`form=""` dissociates; omitted
+  // `form` re-syncs late-mounted input/trigger refs).
   const handleNativeFormReset = useEffectEvent(() => {
     latestChangeDetailsRef.current = undefined
     if (isValueControlled) {
@@ -819,27 +953,35 @@ export function ResponsiveCombobox<
     } else {
       selectionCommit.setCommittedValue(initialDefaultValueRef.current)
     }
+    const isPatternAPageSingle =
+      surfaceRef.current === "combobox" &&
+      !isMultiple &&
+      !isInputInsideContentRef.current
     if (!isInputControlled) {
       const resetTargetValue = isValueControlled
         ? committedValue
         : initialDefaultValueRef.current
-      const nextInput =
-        !isValueControlled && defaultInputValueRef.current !== undefined
-          ? String(defaultInputValueRef.current)
-          : surfaceRef.current === "combobox" &&
-              !isMultiple &&
-              resetTargetValue !== null
-            ? resolveComboboxValueLabel(
-                resetTargetValue,
-                items,
-                itemsIndex,
-                erasedItemToStringLabel,
-                erasedIsItemEqualToValue,
-                false,
-              )
-            : ""
+      const useDefaultInput =
+        !isValueControlled &&
+        defaultInputValueRef.current !== undefined &&
+        isPatternAPageSingle
+      const nextEdit = useDefaultInput
+        ? { active: true, value: String(defaultInputValueRef.current) }
+        : INACTIVE_INPUT_EDIT
+      const nextInput = useDefaultInput
+        ? String(defaultInputValueRef.current)
+        : isPatternAPageSingle && resetTargetValue !== null
+          ? resolveComboboxValueLabel(
+              resetTargetValue,
+              items,
+              itemsIndex,
+              erasedItemToStringLabel,
+              erasedIsItemEqualToValue,
+              false,
+            )
+          : ""
       currentInputValueRef.current = nextInput
-      setUncontrolledInputValue(nextInput)
+      setUncontrolledEdit(nextEdit)
       if (inputRef.current !== null && inputRef.current.value !== nextInput) {
         inputRef.current.value = nextInput
       }
@@ -851,17 +993,26 @@ export function ResponsiveCombobox<
     }
   })
 
+  const resolveCurrentAncestorForm = useEffectEvent(
+    () =>
+      formProxyInputRef.current?.form ??
+      pageInputRef.current?.form ??
+      triggerNodeRef.current?.closest("form") ??
+      controller.contextValue.meta.triggerRef.current?.closest("form") ??
+      null,
+  )
+
   useEffect(() => {
     let targetForm: HTMLFormElement | null = null
     if (form !== undefined) {
-      const byId = document.getElementById(form)
-      if (byId instanceof HTMLFormElement) {
-        targetForm = byId
+      if (form.length > 0) {
+        const byId = document.getElementById(form)
+        if (byId instanceof HTMLFormElement) {
+          targetForm = byId
+        }
       }
     } else {
-      const inputEl = inputRef.current
-      const triggerEl = controller.contextValue.meta.triggerRef.current
-      targetForm = inputEl?.form ?? triggerEl?.closest("form") ?? null
+      targetForm = ancestorForm ?? resolveCurrentAncestorForm()
     }
     if (targetForm === null) {
       return
@@ -887,19 +1038,45 @@ export function ResponsiveCombobox<
       pendingTimers.clear()
       targetForm.removeEventListener("reset", handleReset)
     }
-  }, [controller.contextValue.meta.triggerRef, form, surface])
+  }, [ancestorForm, form, ownsCommittedFormProxy, surface])
 
   const initialFocus = useTouchSafeInitialFocus(inputRef, popupRef)
 
   const hasInitialFocusTarget = useCallback(() => inputRef.current !== null, [])
 
+  const syncMountedInputScope = useCallback(() => {
+    let hasPage = false
+    let hasContent = false
+    let lastPageInput: HTMLInputElement | null = null
+    for (const [el, inside] of mountedInputsRef.current) {
+      if (inside) {
+        hasContent = true
+      } else {
+        hasPage = true
+        lastPageInput = el
+      }
+    }
+    pageInputRef.current = lastPageInput
+    const nextScope: "none" | "page" | "content" = hasPage
+      ? "page"
+      : hasContent
+        ? "content"
+        : "none"
+    setMountedInputScope((prev) => (prev === nextScope ? prev : nextScope))
+    syncAncestorForm()
+  }, [syncAncestorForm])
+
   const registerInputElement = useCallback(
-    (node: HTMLInputElement | null): (() => void) | undefined => {
+    (
+      node: HTMLInputElement | null,
+      isInsideContentArg = false,
+    ): (() => void) | undefined => {
       if (node === null) {
         return undefined
       }
-      mountedInputsRef.current.add(node)
+      mountedInputsRef.current.set(node, isInsideContentArg)
       inputRef.current = node
+      syncMountedInputScope()
 
       if (mountedInputsRef.current.size > 1) {
         warnDevOnce(
@@ -913,14 +1090,45 @@ export function ResponsiveCombobox<
         mountedInputsRef.current.delete(node)
         if (inputRef.current === node) {
           let fallback: HTMLInputElement | null = null
-          for (const candidate of mountedInputsRef.current) {
+          for (const candidate of mountedInputsRef.current.keys()) {
             fallback = candidate
           }
           inputRef.current = fallback
         }
+        syncMountedInputScope()
       }
     },
-    [],
+    [syncMountedInputScope],
+  )
+
+  const registerTriggerElement = useCallback(
+    (
+      node: HTMLElement | null,
+      isPageTriggerArg = false,
+    ): (() => void) | undefined => {
+      if (node === null) {
+        return undefined
+      }
+      triggerNodeRef.current = node
+      if (isPageTriggerArg) {
+        mountedPageTriggersRef.current.add(node)
+        setHasPageTrigger(true)
+      }
+      syncAncestorForm()
+      return () => {
+        if (triggerNodeRef.current === node) {
+          triggerNodeRef.current = null
+        }
+        if (isPageTriggerArg) {
+          mountedPageTriggersRef.current.delete(node)
+          if (mountedPageTriggersRef.current.size === 0) {
+            setHasPageTrigger(false)
+          }
+        }
+        syncAncestorForm()
+      }
+    },
+    [syncAncestorForm],
   )
 
   const registerPopupElement = useCallback((node: HTMLDivElement | null) => {
@@ -942,7 +1150,7 @@ export function ResponsiveCombobox<
       onInputValueChangeProp?.("", details)
       if (!details.isCanceled && !isInputControlled) {
         currentInputValueRef.current = ""
-        setUncontrolledInputValue("")
+        setUncontrolledEdit(INACTIVE_INPUT_EDIT)
       }
     }
   }, [
@@ -964,7 +1172,7 @@ export function ResponsiveCombobox<
     onInputValueChangeProp?.("", details)
     if (!details.isCanceled && !isInputControlled) {
       currentInputValueRef.current = ""
-      setUncontrolledInputValue("")
+      setUncontrolledEdit(INACTIVE_INPUT_EDIT)
     }
     inputRef.current?.focus()
   }, [disabled, isInputControlled, onInputValueChangeProp])
@@ -975,23 +1183,34 @@ export function ResponsiveCombobox<
         return
       }
       latestChangeDetailsRef.current = eventDetails
-      // Closed page interactions (e.g. closed ChipRemove or page showClear on
-      // Drawer/Sheet) update the committed value immediately without opening
-      // the overlay or stranding an invisible Staged Draft.
-      if (
-        !controllerOpenRef.current &&
-        (eventDetails.reason === "chip-remove-press" ||
-          eventDetails.reason === "clear-press")
-      ) {
-        const normalized = normalizeComboboxValue(next, isMultiple)
-        setCommittedValue(normalized)
-        notifyCommittedValueChange(normalized)
-        return
+      try {
+        // Closed page interactions (e.g. closed ChipRemove or page showClear on
+        // Drawer/Sheet) update the committed value immediately without opening
+        // the overlay or stranding an invisible Staged Draft, honoring cancel().
+        if (
+          !controllerOpenRef.current &&
+          (eventDetails.reason === "chip-remove-press" ||
+            eventDetails.reason === "clear-press")
+        ) {
+          const normalized = normalizeComboboxValue(next, isMultiple)
+          const allowed = notifyCommittedValueChange(normalized)
+          if (!allowed) {
+            return
+          }
+          setCommittedValue(normalized)
+          if (!isInputControlled) {
+            setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          }
+          return
+        }
+        selectionCommitActions.select(next)
+      } finally {
+        latestChangeDetailsRef.current = undefined
       }
-      selectionCommitActions.select(next)
     },
     [
       disabled,
+      isInputControlled,
       isMultiple,
       notifyCommittedValueChange,
       readOnly,
@@ -1015,27 +1234,54 @@ export function ResponsiveCombobox<
       onInputValueChangeProp?.(nextQuery, eventDetails)
       if (!eventDetails.isCanceled && !isInputControlled) {
         currentInputValueRef.current = nextQuery
-        setUncontrolledInputValue(nextQuery)
+        if (
+          eventDetails.reason === "item-press" &&
+          commitModeRef.current === "immediate" &&
+          !isMultiple
+        ) {
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          return
+        }
+        if (
+          eventDetails.reason === "clear-press" ||
+          eventDetails.reason === "input-clear"
+        ) {
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          return
+        }
+        if (
+          !controllerOpenRef.current &&
+          surfaceRef.current === "combobox" &&
+          !isMultiple &&
+          !isInputInsideContentRef.current &&
+          nextQuery === committedLabelRef.current
+        ) {
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          return
+        }
+        setUncontrolledEdit({ active: true, value: nextQuery })
       }
     },
-    [isInputControlled, onInputValueChangeProp],
+    [isInputControlled, isMultiple, onInputValueChangeProp],
   )
 
   const handleOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
-      if (
-        !nextOpen &&
-        !controllerOpenRef.current &&
-        surfaceRef.current !== "combobox" &&
-        currentInputValueRef.current.length > 0
-      ) {
-        const details = createOverlayChangeEventDetails({
-          reason: "input-clear",
-        })
-        onInputValueChangeProp?.("", details)
-        if (!details.isCanceled && !isInputControlled) {
-          currentInputValueRef.current = ""
-          setUncontrolledInputValue("")
+      if (!nextOpen && !controllerOpenRef.current) {
+        if (
+          surfaceRef.current !== "combobox" &&
+          currentInputValueRef.current.length > 0
+        ) {
+          const details = createOverlayChangeEventDetails({
+            reason: "input-clear",
+          })
+          onInputValueChangeProp?.("", details)
+          if (!details.isCanceled && !isInputControlled) {
+            currentInputValueRef.current = ""
+            setUncontrolledEdit(INACTIVE_INPUT_EDIT)
+          }
+        } else if (!isInputControlled) {
+          setUncontrolledEdit(INACTIVE_INPUT_EDIT)
         }
       }
       onOpenChangeCompleteProp?.(nextOpen)
@@ -1043,27 +1289,100 @@ export function ResponsiveCombobox<
     [isInputControlled, onInputValueChangeProp, onOpenChangeCompleteProp],
   )
 
+  const focusVisibleControl = useCallback(() => {
+    ;(
+      pageInputRef.current ??
+      triggerNodeRef.current ??
+      controller.contextValue.meta.triggerRef.current
+    )?.focus()
+  }, [controller.contextValue.meta.triggerRef])
+
+  const handleProxyInvalid = useCallback(() => {
+    if (!controllerOpenRef.current) {
+      focusVisibleControl()
+    }
+  }, [focusVisibleControl])
+
+  const proxyInputValue = useMemo(() => {
+    if (!isMultiple) {
+      return stringifyComboboxValue(committedValue, erasedItemToStringValue)
+    }
+    if (!isReadonlyArray(committedValue) || committedValue.length === 0) {
+      return ""
+    }
+    const joined = committedValue
+      .map((entry) => stringifyComboboxValue(entry, erasedItemToStringValue))
+      .join(",")
+    return joined.length > 0 ? joined : "1"
+  }, [committedValue, erasedItemToStringValue, isMultiple])
+
+  const committedFormInputs = ownsCommittedFormProxy ? (
+    <>
+      <input
+        ref={mergedProxyInputRef}
+        type="text"
+        form={form}
+        autoComplete={autoComplete}
+        value={proxyInputValue}
+        onChange={NOOP}
+        required={required}
+        disabled={disabled}
+        readOnly={readOnly}
+        tabIndex={-1}
+        aria-hidden="true"
+        onInvalid={handleProxyInvalid}
+        onFocus={focusVisibleControl}
+        className="sr-only"
+      />
+      {name !== undefined && !isMultiple && (
+        <input
+          type="hidden"
+          name={name}
+          form={form}
+          value={proxyInputValue}
+          disabled={disabled}
+        />
+      )}
+      {name !== undefined &&
+        isMultiple &&
+        isReadonlyArray(committedValue) &&
+        committedValue.map((entry, idx) => {
+          const serialized = stringifyComboboxValue(
+            entry,
+            erasedItemToStringValue,
+          )
+          return (
+            <input
+              key={`${serialized}-${idx}`}
+              type="hidden"
+              name={name}
+              form={form}
+              value={serialized}
+              disabled={disabled}
+            />
+          )
+        })}
+    </>
+  ) : null
+
   const comboboxState = useMemo<ResponsiveComboboxState>(
     () => ({
       surface,
       pickerSurface,
       edge,
-      open: controller.open,
       multiple: isMultiple,
       disabled,
       readOnly,
+      required,
       virtualized,
       hasInputValue,
       committedValue,
       committedLabel,
       isCommittedEmpty,
-      titleId: activeTitleId,
     }),
     [
-      activeTitleId,
       committedLabel,
       committedValue,
-      controller.open,
       disabled,
       edge,
       hasInputValue,
@@ -1071,6 +1390,7 @@ export function ResponsiveCombobox<
       isMultiple,
       pickerSurface,
       readOnly,
+      required,
       surface,
       virtualized,
     ],
@@ -1082,6 +1402,7 @@ export function ResponsiveCombobox<
       clearSearchQuery,
       registerTitle,
       registerInputElement,
+      registerTriggerElement,
       registerPopupElement,
     }),
     [
@@ -1090,12 +1411,15 @@ export function ResponsiveCombobox<
       registerInputElement,
       registerPopupElement,
       registerTitle,
+      registerTriggerElement,
     ],
   )
 
   const comboboxMeta = useMemo<ResponsiveComboboxMeta>(
     () => ({
       rootId,
+      form,
+      ownsCommittedFormProxy,
       items,
       hasNullItemLabel,
       itemToStringLabel: erasedItemToStringLabel,
@@ -1106,10 +1430,12 @@ export function ResponsiveCombobox<
     [
       erasedIsItemEqualToValue,
       erasedItemToStringLabel,
+      form,
       hasInitialFocusTarget,
       hasNullItemLabel,
       initialFocus,
       items,
+      ownsCommittedFormProxy,
       rootId,
     ],
   )
@@ -1122,10 +1448,12 @@ export function ResponsiveCombobox<
       multiple: isMultiple,
       disabled,
       readOnly,
+      required,
       virtualized,
       rootId,
       registerTitle,
       registerInputElement,
+      registerTriggerElement,
     }),
     [
       disabled,
@@ -1135,6 +1463,8 @@ export function ResponsiveCombobox<
       readOnly,
       registerInputElement,
       registerTitle,
+      registerTriggerElement,
+      required,
       rootId,
       surface,
       virtualized,
@@ -1157,67 +1487,75 @@ export function ResponsiveCombobox<
     <ResponsiveOverlayProvider value={controller.contextValue}>
       <SelectionCommitProvider value={selectionCommit.contextValue}>
         <ResponsiveComboboxStaticContext value={comboboxStatic}>
-          <ResponsiveComboboxContext value={comboboxContextValue}>
-            <Combobox.Root<Value, Multiple, Item>
-              {...rootProps}
-              id={rootId}
-              form={form}
-              inline={isAdapted}
-              multiple={multiple}
-              items={items}
-              itemToStringLabel={itemToStringLabel}
-              isItemEqualToValue={isItemEqualToValue}
-              virtualized={virtualized}
-              disabled={disabled}
-              readOnly={readOnly}
-              modal={comboboxModal}
-              highlightItemOnHover={resolvedHighlightItemOnHover}
-              open={controller.open}
-              onOpenChange={controller.onOpenChange}
-              onOpenChangeComplete={
-                isAdapted ? undefined : handleOpenChangeComplete
-              }
-              actionsRef={isAdapted ? undefined : controller.actionsRef}
-              value={
-                selectionCommit.state.value as Combobox.Root.Props<
-                  Value,
-                  Multiple,
-                  Item
-                >["value"]
-              }
-              onValueChange={handleComboboxValueChange}
-              inputValue={currentInputValue}
-              onInputValueChange={handleInputValueChange}
-            >
-              {surface === "combobox" ? (
-                children
-              ) : (
-                <ResponsiveAdaptedOverlayRoot
-                  surface={surface}
-                  open={controller.open}
-                  modal={controller.modal}
-                  swipeDirection={
-                    "swipeDirection" in controller.resolved
-                      ? controller.resolved.swipeDirection
-                      : "down"
-                  }
-                  showSwipeHandle={drawerProps?.showSwipeHandle}
-                  drawerDisablePointerDismissal={
-                    drawerProps?.disablePointerDismissal
-                  }
-                  sheetDisablePointerDismissal={
-                    sheetProps?.disablePointerDismissal
-                  }
-                  onOpenChange={controller.onOpenChange}
-                  onOpenChangeComplete={handleOpenChangeComplete}
-                  actionsRef={controller.actionsRef}
-                  snapPointsProps={controller.snapPointsProps}
-                >
-                  {children}
-                </ResponsiveAdaptedOverlayRoot>
-              )}
-            </Combobox.Root>
-          </ResponsiveComboboxContext>
+          <ResponsiveComboboxTitleIdContext value={activeTitleId}>
+            <ResponsiveComboboxContext value={comboboxContextValue}>
+              <Combobox.Root<Value, Multiple, Item>
+                {...rootProps}
+                id={rootId}
+                name={ownsCommittedFormProxy ? undefined : name}
+                form={ownsCommittedFormProxy ? "" : form}
+                autoComplete={ownsCommittedFormProxy ? undefined : autoComplete}
+                inputRef={ownsCommittedFormProxy ? undefined : inputRefProp}
+                required={ownsCommittedFormProxy ? false : required}
+                inline={isAdapted}
+                multiple={multiple}
+                items={items}
+                itemToStringLabel={itemToStringLabel}
+                itemToStringValue={itemToStringValue}
+                isItemEqualToValue={isItemEqualToValue}
+                virtualized={virtualized}
+                disabled={disabled}
+                readOnly={readOnly}
+                modal={comboboxModal}
+                highlightItemOnHover={resolvedHighlightItemOnHover}
+                open={controller.open}
+                onOpenChange={controller.onOpenChange}
+                onOpenChangeComplete={
+                  isAdapted ? undefined : handleOpenChangeComplete
+                }
+                actionsRef={isAdapted ? undefined : controller.actionsRef}
+                value={
+                  selectionCommit.state.value as Combobox.Root.Props<
+                    Value,
+                    Multiple,
+                    Item
+                  >["value"]
+                }
+                onValueChange={handleComboboxValueChange}
+                inputValue={effectiveInputValue}
+                onInputValueChange={handleInputValueChange}
+              >
+                {surface === "combobox" ? (
+                  children
+                ) : (
+                  <ResponsiveAdaptedOverlayRoot
+                    surface={surface}
+                    open={controller.open}
+                    modal={controller.modal}
+                    swipeDirection={
+                      "swipeDirection" in controller.resolved
+                        ? controller.resolved.swipeDirection
+                        : "down"
+                    }
+                    showSwipeHandle={drawerProps?.showSwipeHandle}
+                    drawerDisablePointerDismissal={
+                      drawerProps?.disablePointerDismissal
+                    }
+                    sheetDisablePointerDismissal={
+                      sheetProps?.disablePointerDismissal
+                    }
+                    onOpenChange={controller.onOpenChange}
+                    onOpenChangeComplete={handleOpenChangeComplete}
+                    actionsRef={controller.actionsRef}
+                    snapPointsProps={controller.snapPointsProps}
+                  >
+                    {children}
+                  </ResponsiveAdaptedOverlayRoot>
+                )}
+              </Combobox.Root>
+              {committedFormInputs}
+            </ResponsiveComboboxContext>
+          </ResponsiveComboboxTitleIdContext>
         </ResponsiveComboboxStaticContext>
       </SelectionCommitProvider>
     </ResponsiveOverlayProvider>
@@ -1280,14 +1618,22 @@ export function ResponsiveComboboxTrigger({
   ...props
 }: ResponsiveComboboxTriggerProps) {
   const staticState = useResponsiveComboboxStatic()
-  const overlay = useResponsiveOverlay()
-  const { setTriggerElement } = overlay.actions
+  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { registerTriggerElement } = staticState
   const resolvedId = idProp ?? staticState.rootId
   const resolvedDisabled = disabledProp ?? staticState.disabled
   const isReadOnly = staticState.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
 
-  const mergedRef = useMergedRefs<HTMLButtonElement>(setTriggerElement, ref)
+  const attachPageTrigger = useCallback(
+    (node: HTMLButtonElement | null) => registerTriggerElement(node, true),
+    [registerTriggerElement],
+  )
+  const mergedRef = useMergedRefs<HTMLButtonElement>(
+    setTriggerElement,
+    attachPageTrigger,
+    ref,
+  )
   const blockedHandlers = createBlockedTriggerHandlers(
     isBlocked,
     onClick,
@@ -1314,6 +1660,8 @@ export function ResponsiveComboboxTrigger({
         id={resolvedId}
         data-slot="combobox-trigger"
         disabled={resolvedDisabled}
+        aria-required={staticState.required || undefined}
+        data-required={staticState.required ? "" : undefined}
         data-readonly={isReadOnly ? "" : undefined}
         onClick={blockedHandlers.onClick}
         onKeyDown={blockedHandlers.onKeyDown}
@@ -1341,6 +1689,8 @@ export function ResponsiveComboboxTrigger({
       id={resolvedId}
       data-slot="combobox-trigger"
       disabled={resolvedDisabled}
+      aria-required={staticState.required || undefined}
+      data-required={staticState.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       onClick={blockedHandlers.onClick}
       onKeyDown={blockedHandlers.onKeyDown}
@@ -1390,6 +1740,7 @@ export function AdaptedComboboxSearchHeader({
       className="border-b border-border p-2"
     >
       <InputGroup
+        data-combobox-part="input-group"
         data-base-ui-swipe-ignore=""
         className={cn("min-h-11", groupClassName)}
       >
@@ -1416,6 +1767,7 @@ export function AdaptedComboboxSearchHeader({
             />
           )}
           {...props}
+          form={props.form ?? ""}
         />
         {showClearButton && state.hasInputValue ? (
           <InputGroupAddon align="inline-end">

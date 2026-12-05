@@ -1156,6 +1156,7 @@
       "registryDependencies": [
         "input-group",
         "button",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
