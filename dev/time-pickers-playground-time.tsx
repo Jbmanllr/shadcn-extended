@@ -633,7 +633,11 @@ export function TimeWorkbenchSection({
                     locale={locale}
                     minuteStep={minuteStep}
                     secondStep={secondStep}
-                    commitMode={commitMode}
+                    commitMode={
+                      typeof commitMode === "string"
+                        ? commitMode
+                        : commitMode?.native
+                    }
                   >
                     <div className="flex flex-col gap-3">
                       <div className="flex flex-wrap items-center gap-3">
@@ -791,7 +795,11 @@ export function TimeWorkbenchSection({
                     locale={locale}
                     minuteStep={minuteStep}
                     secondStep={secondStep}
-                    commitMode={commitMode}
+                    commitMode={
+                      typeof commitMode === "string"
+                        ? commitMode
+                        : commitMode?.native
+                    }
                     durationPolicy={durationPolicy}
                     allowOvernight={allowOvernight}
                   >

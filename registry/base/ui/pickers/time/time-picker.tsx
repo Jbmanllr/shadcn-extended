@@ -1,6 +1,9 @@
 "use client"
 
-import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
+import {
+  IMMEDIATE_COMMIT_DEFAULTS,
+  type SelectionCommitMode,
+} from "@/components/ui/selection-commit"
 import {
   TimePickerApplyBase,
   TimePickerCancelBase,
@@ -64,7 +67,7 @@ export type {
   UseTimePickerResult,
 }
 
-export type TimePickerProps = Omit<
+export interface TimePickerProps extends Omit<
   TimePickerRootBaseProps,
   | "isControlled"
   | "surface"
@@ -76,7 +79,11 @@ export type TimePickerProps = Omit<
   | "componentName"
   | "enableLiveRegion"
   | "defaultCommitMode"
->
+  | "onResolveTypedWallTime"
+  | "commitMode"
+> {
+  readonly commitMode?: SelectionCommitMode | undefined
+}
 
 export function TimePicker(props: TimePickerProps) {
   const isControlled = Object.hasOwn(props, "value")

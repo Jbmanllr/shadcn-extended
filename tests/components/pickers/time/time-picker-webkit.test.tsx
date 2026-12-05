@@ -35,7 +35,10 @@ import {
   TimePickerFooter,
   TimePickerInput,
   TimePickerList,
+  TimePickerNow,
   TimePickerPanel,
+  TimePickerPreset,
+  TimePickerPresets,
   TimePickerReset,
 } from "@/components/ui/time-picker"
 import {
@@ -440,6 +443,52 @@ describe("TimePicker WebKit parity", () => {
       from: "09:00",
       to: "09:30",
     })
+
+    await view.unmount()
+  })
+
+  it("enforces ADR-0014 blur-discard on Now and Preset in WebKit without spurious onInvalidInput", async () => {
+    const onInvalidInput = vi.fn()
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          onValueChange={onValueChange}
+          onInvalidInput={onInvalidInput}
+          getNow={() => "11:30"}
+          minuteStep={15}
+        >
+          <TimePickerInput data-testid="wk-input" />
+          <TimePickerPanel>
+            <TimePickerNow />
+            <TimePickerPresets>
+              <TimePickerPreset value="14:00">2:00 PM</TimePickerPreset>
+            </TimePickerPresets>
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-testid="wk-input"]',
+    )!
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "not-a-time")
+    await userEvent.click(page.getByRole("button", { name: "Now" }))
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenLastCalledWith("11:30")
+
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "still-bad")
+    await userEvent.click(page.getByRole("button", { name: "2:00 PM" }))
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenLastCalledWith("14:00")
 
     await view.unmount()
   })

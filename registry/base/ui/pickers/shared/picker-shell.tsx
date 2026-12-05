@@ -1535,15 +1535,18 @@ function PickerPresetButton<TValue>({
   selectValue,
   selectOptions,
   onSelectPreset,
+  hasRegisteredPendingInputs,
   variant,
   size,
   onClick,
+  onMouseDown,
   className,
   ...props
 }: Omit<PickerPresetProps<TValue>, "isActive"> & {
   readonly isActive: boolean
   readonly activeSurface: string
   readonly closeOnSelect: boolean
+  readonly hasRegisteredPendingInputs?: (() => boolean) | undefined
   readonly selectValue: (
     next: TValue,
     options?: SelectionCommitSelectOptions,
@@ -1565,6 +1568,19 @@ function PickerPresetButton<TValue>({
   }
   const resolvedSize = size ?? (isAdapted ? "default" : "sm")
 
+  const handleMouseDown: ComponentProps<typeof Button>["onMouseDown"] = (
+    event,
+  ) => {
+    onMouseDown?.(event)
+    if (
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      hasRegisteredPendingInputs?.()
+    ) {
+      event.preventDefault()
+    }
+  }
+
   const handleClick = (event: PresetButtonClickEvent) => {
     onClick?.(event)
     if (event.defaultPrevented) {
@@ -1584,9 +1600,11 @@ function PickerPresetButton<TValue>({
       data-slot={dataSlot}
       data-surface={activeSurface}
       data-active={isActive ? "true" : undefined}
+      data-time-picker-discard-input=""
       variant={resolvedVariant}
       size={resolvedSize}
       aria-current={isActive ? "true" : undefined}
+      onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(
         resolvedLayout === "side" &&
@@ -1629,6 +1647,7 @@ function PickerPresetWithCommit<TValue>({
       isActive={isActive}
       activeSurface={activeSurface}
       closeOnSelect={shell?.meta.closeOnSelect ?? true}
+      hasRegisteredPendingInputs={shell?.actions.hasRegisteredPendingInputs}
       selectValue={commit.actions.select}
       {...props}
     />
@@ -1655,6 +1674,7 @@ export function PickerPreset<TValue>({
         isActive={isActiveProp ?? false}
         activeSurface={shell.state.surface}
         closeOnSelect={shell.meta.closeOnSelect}
+        hasRegisteredPendingInputs={shell.actions.hasRegisteredPendingInputs}
         selectValue={shell.actions.select}
         {...props}
       />

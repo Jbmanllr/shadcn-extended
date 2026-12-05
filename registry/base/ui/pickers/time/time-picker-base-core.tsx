@@ -252,6 +252,8 @@ export interface TimePickerConfigContextValue {
   readonly incomplete?: boolean | undefined
   readonly inputTriggerId?: string | undefined
   readonly inputValidityMessage?: string | undefined
+  readonly form?: string | undefined
+  readonly canOwnInputValidity?: boolean | undefined
 }
 
 export interface TimePickerExternalEnterDetails {
@@ -837,6 +839,9 @@ function TimePickerBaseInner<
   }, [])
 
   const syncProxyDomValue = useCallback((canonical: string) => {
+    if (latestRef.current.isControlled) {
+      return
+    }
     if (proxyInputRef.current !== null) {
       proxyInputRef.current.value = canonical
     }
@@ -1035,10 +1040,14 @@ function TimePickerBaseInner<
       columnGoalRef.current = null
       if (controlled) {
         commit.actions.discard()
-        syncProxyDomValue(latest.committedValue ?? "")
+        if (proxyInputRef.current !== null) {
+          proxyInputRef.current.value = latest.committedValue ?? ""
+        }
         return
       }
-      syncProxyDomValue(initialDefaultValue ?? "")
+      if (proxyInputRef.current !== null) {
+        proxyInputRef.current.value = initialDefaultValue ?? ""
+      }
     },
   })
 
@@ -1072,6 +1081,7 @@ function TimePickerBaseInner<
       triggerAdapter,
       componentName,
       hasLiveRegion: shell.meta.hasLiveRegion,
+      form,
     }),
     [
       ariaInvalid,
@@ -1079,6 +1089,7 @@ function TimePickerBaseInner<
       componentName,
       disabled,
       firstEnabled,
+      form,
       format,
       formatSegment,
       granularity,

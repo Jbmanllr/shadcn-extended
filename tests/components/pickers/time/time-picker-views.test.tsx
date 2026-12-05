@@ -1446,4 +1446,125 @@ describe("TimePicker List View", () => {
     expect(slotRect.bottom).toBeLessThanOrEqual(scrollerRect.bottom + 2)
     await slotsView.unmount()
   })
+
+  it("guards IME composition, preserves label htmlFor vs bare id naming, protects controlled proxy, and enforces Now/Preset blur-discard", async () => {
+    const onInvalidInput = vi.fn()
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main>
+        <form data-testid="tp-hardening-form">
+          <label htmlFor="labeled-time">Start time</label>
+          <TimePicker
+            id="labeled-time"
+            name="controlledTime"
+            value="09:00"
+            onValueChange={onValueChange}
+            onInvalidInput={onInvalidInput}
+            getNow={() => "11:30"}
+            minuteStep={15}
+          >
+            <TimePickerInput data-testid="labeled-input" />
+            <TimePickerPanel>
+              <TimePickerNow />
+              <TimePickerPresets>
+                <TimePickerPreset value="14:00">2:00 PM</TimePickerPreset>
+              </TimePickerPresets>
+              <TimePickerSlots className="grid-cols-4" />
+            </TimePickerPanel>
+          </TimePicker>
+
+          <TimePicker id="bare-id-time" defaultValue="10:00">
+            <TimePickerInput data-testid="bare-id-input" />
+          </TimePicker>
+        </form>
+      </main>,
+    )
+
+    await nextFrames(2)
+    const labeledInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="labeled-input"]',
+    )!
+    const bareIdInput = document.querySelector<HTMLInputElement>(
+      '[data-testid="bare-id-input"]',
+    )!
+    const formEl = document.querySelector<HTMLFormElement>(
+      '[data-testid="tp-hardening-form"]',
+    )!
+
+    // 1. WCAG 2.5.3: external <label htmlFor> is NOT shadowed by aria-label="Time input",
+    //    while bare id WITHOUT <label> retains aria-label="Time input".
+    expect(labeledInput.getAttribute("aria-label")).toBeNull()
+    expect(bareIdInput.getAttribute("aria-label")).toBe("Time input")
+    const axeResults = await runAxe(view.container)
+    expect(axeResults.violations).toHaveLength(0)
+
+    // 2. IME composition guard: ArrowUp / Enter / Escape during composition never mutate or flush
+    await userEvent.click(labeledInput)
+    await userEvent.clear(labeledInput)
+    await userEvent.type(labeledInput, "10:30")
+    const imeArrow = new KeyboardEvent("keydown", {
+      key: "ArrowUp",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    })
+    labeledInput.dispatchEvent(imeArrow)
+    const imeEnter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(imeEnter, "keyCode", { value: 229 })
+    labeledInput.dispatchEvent(imeEnter)
+    const imeEscape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+      isComposing: true,
+    })
+    labeledInput.dispatchEvent(imeEscape)
+    await nextFrames(1)
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(labeledInput.value).toBe("10:30")
+
+    // 3. Controlled form proxy integrity: rejected ArrowUp / Enter must NOT clobber proxy .value
+    await userEvent.keyboard("{Enter}")
+    await nextFrames(1)
+    expect(onValueChange).toHaveBeenCalledWith("10:30")
+    expect(new FormData(formEl).get("controlledTime")).toBe("09:00")
+    await userEvent.keyboard("{ArrowUp}")
+    await nextFrames(1)
+    expect(new FormData(formEl).get("controlledTime")).toBe("09:00")
+
+    // 4. ADR-0014 §2 blur-discard on Now & Preset: typing invalid text then clicking Now/Preset
+    //    discards cleanly with zero spurious onInvalidInput errors
+    onInvalidInput.mockClear()
+    await userEvent.clear(labeledInput)
+    await userEvent.type(labeledInput, "invalid-xyz")
+    await userEvent.click(page.getByRole("button", { name: "Now" }))
+    await nextFrames(1)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+
+    await userEvent.click(labeledInput)
+    await userEvent.clear(labeledInput)
+    await userEvent.type(labeledInput, "bad-preset-input")
+    await userEvent.click(page.getByRole("button", { name: "2:00 PM" }))
+    await nextFrames(1)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+
+    // 5. Dense TimeSlots grid keyboard navigation (ArrowRight, ArrowLeft, End, Home, ArrowDown)
+    const firstSlot = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-slots"] [data-slot="time-picker-slot"]',
+    )!
+    firstSlot.focus()
+    await userEvent.keyboard("{ArrowRight}")
+    expect(document.activeElement).not.toBe(firstSlot)
+    await userEvent.keyboard("{Home}")
+    expect(document.activeElement).toBe(firstSlot)
+    await userEvent.keyboard("{ArrowDown}")
+    expect(document.activeElement).not.toBe(firstSlot)
+
+    await view.unmount()
+  })
 })

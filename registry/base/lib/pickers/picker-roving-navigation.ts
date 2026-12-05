@@ -305,23 +305,92 @@ export interface TypeaheadMatcher {
 const DEFAULT_TEXT_TYPEAHEAD_TIMEOUT_MS = 500
 const DEFAULT_NUMERIC_TYPEAHEAD_TIMEOUT_MS = 700
 const MAX_COLLATOR_CACHE_SIZE = 32
+const MAX_WARNED_LOCALES = 256
 const COLLATOR_CACHE = new Map<string, Intl.Collator>()
+const WARNED_INVALID_LOCALES = new Set<string>()
+
+declare const process: {
+  readonly env: {
+    readonly NODE_ENV?: string
+  }
+}
+
+function isDevEnvironment(): boolean {
+  try {
+    return process.env.NODE_ENV !== "production"
+  } catch {
+    return false
+  }
+}
+
+function warnDevOnce(key: string, message: string): void {
+  if (!isDevEnvironment() || WARNED_INVALID_LOCALES.has(key)) {
+    return
+  }
+  if (WARNED_INVALID_LOCALES.size >= MAX_WARNED_LOCALES) {
+    const oldestKey = WARNED_INVALID_LOCALES.keys().next().value
+    if (oldestKey !== undefined) {
+      WARNED_INVALID_LOCALES.delete(oldestKey)
+    }
+  }
+  WARNED_INVALID_LOCALES.add(key)
+  console.warn(message)
+}
+
+function normalizeCollatorLocale(
+  locale: string | undefined,
+): string | undefined {
+  if (locale === undefined || locale.length === 0) {
+    return undefined
+  }
+  const trimmed = locale.trim()
+  if (trimmed.length === 0) {
+    warnDevOnce(
+      `invalid-collator-locale:${locale}`,
+      `[shadcn-extended] Invalid locale ${JSON.stringify(locale)} for Intl.Collator; falling back to host locale.`,
+    )
+    return undefined
+  }
+  return trimmed
+}
 
 /**
  * Returns a cached `Intl.Collator` configured for accent- and case-insensitive
  * prefix search (`{ usage: "search", sensitivity: "base" }`). Built once per
- * locale rather than per option or keypress.
+ * locale rather than per option or keypress, with safe host-locale fallback
+ * for malformed locale tags.
  */
 export function getTypeaheadCollator(locale?: string): Intl.Collator {
-  const key = locale ?? ""
+  const normalized = normalizeCollatorLocale(locale)
+  const key = normalized ?? ""
   const cached = COLLATOR_CACHE.get(key)
   if (cached !== undefined) {
     return cached
   }
-  const collator = new Intl.Collator(locale, {
-    usage: "search",
-    sensitivity: "base",
-  })
+  let collator: Intl.Collator
+  try {
+    collator = new Intl.Collator(normalized, {
+      usage: "search",
+      sensitivity: "base",
+    })
+  } catch {
+    if (normalized !== undefined) {
+      warnDevOnce(
+        `invalid-collator-locale:${normalized}`,
+        `[shadcn-extended] Invalid locale ${JSON.stringify(normalized)} for Intl.Collator; falling back to host locale.`,
+      )
+    }
+    const fallbackCached = COLLATOR_CACHE.get("")
+    if (fallbackCached !== undefined) {
+      collator = fallbackCached
+    } else {
+      collator = new Intl.Collator(undefined, {
+        usage: "search",
+        sensitivity: "base",
+      })
+      COLLATOR_CACHE.set("", collator)
+    }
+  }
   if (COLLATOR_CACHE.size >= MAX_COLLATOR_CACHE_SIZE) {
     const oldestKey = COLLATOR_CACHE.keys().next().value
     if (oldestKey !== undefined) {
@@ -1076,6 +1145,70 @@ const IGNORED_KEY_RESULT: HandleRovingKeyDownResult<never> = Object.freeze({
   index: -1,
 })
 
+function isHandledRovingKey<TItem extends RovingItemElementLike>(
+  key: string,
+  mode: "linear" | "grid",
+  options: HandleRovingKeyDownOptions<TItem>,
+): boolean {
+  if (
+    key === "ArrowUp" ||
+    key === "ArrowDown" ||
+    key === "Home" ||
+    key === "End"
+  ) {
+    return true
+  }
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    return (
+      mode === "grid" ||
+      (options.horizontalKeys === "callback" &&
+        options.onHorizontalNavigate !== undefined)
+    )
+  }
+  if (key === "PageUp" || key === "PageDown") {
+    return mode === "linear"
+  }
+  if (key === "Enter") {
+    return options.activateOnEnter !== false
+  }
+  if (key === " ") {
+    return options.activateOnSpace !== false || options.typeahead != null
+  }
+  return options.typeahead != null && key.length === 1
+}
+
+function resolveGridNonVerticalIndex(
+  key: string,
+  currentIndex: number,
+  count: number,
+  options?: ResolveGridRovingOptions,
+): number | null {
+  if (count <= 0) {
+    return null
+  }
+  if (key === "Home") {
+    return 0
+  }
+  if (key === "End") {
+    return count - 1
+  }
+  if (key === "ArrowLeft" || key === "ArrowRight") {
+    const loop = options?.loop === true
+    const isRtl = options?.dir === "rtl"
+    const index = normalizeIndex(currentIndex, count)
+    const step = (key === "ArrowRight" ? 1 : -1) * (isRtl ? -1 : 1)
+    if (index === -1) {
+      return step > 0 ? 0 : count - 1
+    }
+    const candidate = index + step
+    if (loop) {
+      return (candidate + count) % count
+    }
+    return Math.max(0, Math.min(count - 1, candidate))
+  }
+  return null
+}
+
 /**
  * Duck-typed keyboard roving handler unifying 1D linear roving, 2D spatial
  * grid roving, horizontal key policies, activation (`Enter`/`Space`), and
@@ -1096,6 +1229,11 @@ export function handleRovingKeyDown<
     return IGNORED_KEY_RESULT
   }
 
+  const mode = options.mode ?? "linear"
+  if (!isHandledRovingKey(event.key, mode, options)) {
+    return IGNORED_KEY_RESULT
+  }
+
   const items = getRovingItems<TItem>(
     options.container,
     options.itemSelector ?? DEFAULT_OPTION_SELECTOR,
@@ -1104,7 +1242,6 @@ export function handleRovingKeyDown<
     return IGNORED_KEY_RESULT
   }
 
-  const mode = options.mode ?? "linear"
   const dir = options.dir ?? "ltr"
   const focusItem =
     options.focusItem ?? (DEFAULT_FOCUS_STRATEGY as RovingFocusStrategy<TItem>)
@@ -1117,14 +1254,25 @@ export function handleRovingKeyDown<
   )
 
   if (mode === "grid") {
-    const getRect =
-      options.getItemRect ??
-      ((item: TItem) => item.getBoundingClientRect?.() ?? ZERO_RECT)
-    const rects = items.map(getRect)
-    const nextIndex = resolveGridRovingIndex(rects, currentIndex, event.key, {
-      loop: options.loop,
-      dir,
-    })
+    let nextIndex = resolveGridNonVerticalIndex(
+      event.key,
+      currentIndex,
+      items.length,
+      { loop: options.loop, dir },
+    )
+    if (
+      nextIndex === null &&
+      (event.key === "ArrowUp" || event.key === "ArrowDown")
+    ) {
+      const getRect =
+        options.getItemRect ??
+        ((item: TItem) => item.getBoundingClientRect?.() ?? ZERO_RECT)
+      const rects = items.map(getRect)
+      nextIndex = resolveGridRovingIndex(rects, currentIndex, event.key, {
+        loop: options.loop,
+        dir,
+      })
+    }
     if (nextIndex !== null) {
       const nextItem = items[nextIndex]
       if (nextItem !== undefined) {

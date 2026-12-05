@@ -663,4 +663,46 @@ describe("TimeGrid nearestEnabledTime, stepEnabledTime, resolveColumnPick, and e
       ["10:00", false],
     ])
   })
+
+  it("extracts disambiguateBare12HourParts enforcing amEnabled !== pmEnabled and amInWindow !== pmInWindow", async () => {
+    const mod = await import("@/lib/time-grid")
+    const afternoonGrid = createTimeGrid({
+      min: "13:00",
+      max: "17:00",
+      minuteStep: 15,
+    })
+    expect(
+      mod.disambiguateBare12HourParts(
+        { hour: 2, minute: 30, second: 0 },
+        { grid: afternoonGrid },
+      ),
+    ).toEqual({ hour: 14, minute: 30, second: 0 })
+
+    // When AM is disabled (e.g. DST gap at 02:30) and PM (14:30) is enabled -> picks PM
+    const gapGrid = createTimeGrid({
+      min: "00:00",
+      max: "23:59",
+      minuteStep: 15,
+      isTimeDisabled: (parts) => parts.hour === 2,
+    })
+    expect(
+      mod.disambiguateBare12HourParts(
+        { hour: 2, minute: 30, second: 0 },
+        { grid: gapGrid },
+      ),
+    ).toEqual({ hour: 14, minute: 30, second: 0 })
+
+    // When neither AM nor PM is in window -> returns null
+    const narrowGrid = createTimeGrid({
+      min: "09:00",
+      max: "11:00",
+      minuteStep: 15,
+    })
+    expect(
+      mod.disambiguateBare12HourParts(
+        { hour: 5, minute: 0, second: 0 },
+        { grid: narrowGrid },
+      ),
+    ).toBeNull()
+  })
 })

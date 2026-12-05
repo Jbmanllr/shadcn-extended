@@ -171,6 +171,7 @@ export interface ResponsiveTimePickerProps<
   | "componentName"
   | "enableLiveRegion"
   | "defaultCommitMode"
+  | "onResolveTypedWallTime"
 > {
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
