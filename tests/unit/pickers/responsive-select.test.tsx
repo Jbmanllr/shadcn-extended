@@ -26,12 +26,10 @@ import {
   ResponsiveSelectTitle,
   ResponsiveSelectTrigger,
   ResponsiveSelectValue,
-  resolveSelectValueLabel,
-} from "@/components/ui/responsive-select"
-import {
   buildSelectItemsIndex,
+  resolveSelectValueLabel,
   useResponsiveSelect,
-} from "@/components/ui/responsive-select-core"
+} from "@/components/ui/responsive-select"
 import {
   useSelectionCommitContext,
   type SelectionCommitState,
@@ -641,5 +639,112 @@ describe("ResponsiveSelect audit fixes", () => {
     expect(selectContext!.state.canClear).toBe(true)
     expect(selectContext!.state.canReset).toBe(true)
     expect(typeof selectContext!.actions.discard).toBe("function")
+  })
+
+  it("omits data-placeholder when items include a null-valued option across all 3 Surfaces", () => {
+    const nullItems = [
+      { value: null, label: "All regions" },
+      { value: "us-east", label: "US East" },
+    ] as const
+
+    for (const surface of ["select", "drawer", "sheet"] as const) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: surface }}
+            items={nullItems}
+            defaultValue={null}
+          >
+            <ResponsiveSelectTrigger aria-label="Region">
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toContain("All regions")
+      expect(html).not.toContain('data-placeholder=""')
+    }
+  })
+
+  it("forwards aria-required and data-required on ResponsiveSelectTrigger across all 3 Surfaces including staged select", () => {
+    for (const entry of [
+      { surface: "select" as const, commitMode: "staged" as const },
+      { surface: "drawer" as const, commitMode: "staged" as const },
+      { surface: "sheet" as const, commitMode: "staged" as const },
+    ]) {
+      const html = renderToString(
+        <ResponsiveProvider ssrBreakpoint="base">
+          <ResponsiveSelect
+            responsive={{ base: entry.surface }}
+            commitMode={entry.commitMode}
+            required
+            name="region"
+            items={[{ value: "us-east", label: "US East" }]}
+          >
+            <ResponsiveSelectTrigger aria-label="Region">
+              <ResponsiveSelectValue placeholder="Choose region" />
+            </ResponsiveSelectTrigger>
+          </ResponsiveSelect>
+        </ResponsiveProvider>,
+      )
+
+      expect(html).toMatch(
+        /<button[^>]*data-slot="select-trigger"[^>]*aria-required="true"|<button[^>]*aria-required="true"[^>]*data-slot="select-trigger"/,
+      )
+      expect(html).toMatch(
+        /<button[^>]*data-slot="select-trigger"[^>]*data-required=""|<button[^>]*data-required=""[^>]*data-slot="select-trigger"/,
+      )
+    }
+  })
+
+  it("supports custom render and function-form style on adapted Group, Label, and Item without leaking nativeButton", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="base">
+        <ResponsiveSelect
+          responsive={{ base: "drawer" }}
+          defaultValue="us-east"
+          items={[{ value: "us-east", label: "US East" }]}
+        >
+          <ResponsiveSelectGroup
+            render={<section data-custom-group="yes" />}
+            style={() => ({ paddingLeft: "12px" })}
+          >
+            <ResponsiveSelectLabel
+              render={<h3 id="custom-group-label" data-custom-label="yes" />}
+              style={() => ({ letterSpacing: "0.02em" })}
+            >
+              Regions
+            </ResponsiveSelectLabel>
+            <ResponsiveSelectItem
+              value="us-east"
+              disabled
+              nativeButton={false}
+              render={<article data-custom-item="yes" />}
+              style={(state) => ({
+                fontWeight: state.disabled ? 700 : 400,
+              })}
+            >
+              US East
+            </ResponsiveSelectItem>
+          </ResponsiveSelectGroup>
+        </ResponsiveSelect>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain("<section")
+    expect(html).toContain('data-custom-group="yes"')
+    expect(html).toContain("padding-left:12px")
+    expect(html).toContain("<h3")
+    expect(html).toContain('id="custom-group-label"')
+    expect(html).toContain('data-custom-label="yes"')
+    expect(html).toContain("letter-spacing:0.02em")
+    expect(html).toContain("<article")
+    expect(html).toContain('data-custom-item="yes"')
+    expect(html).toContain("font-weight:700")
+    expect(html).not.toContain("nativeButton")
+    expect(html).not.toContain("nativebutton")
+    expect(errorSpy).not.toHaveBeenCalled()
   })
 })

@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentProps,
+  type CSSProperties,
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
@@ -35,6 +36,7 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
+  useSyncedRenderElementId,
   useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
@@ -94,6 +96,7 @@ export {
   type ResponsiveSelectOptionGroup,
   type ResponsiveSelectItems,
   type ResolveSelectValueLabelOptions,
+  buildSelectItemsIndex,
   resolveSelectValueLabel,
   type ResponsiveSelectSurface,
   type ResponsiveSelectChangeEventDetails,
@@ -104,6 +107,7 @@ export {
   type ResponsiveSelectControllerActions,
   type ResponsiveSelectMeta,
   type ResponsiveSelectContextValue,
+  useResponsiveSelect,
   type ResponsiveSelectProps,
   ResponsiveSelect,
   type ResponsiveSelectTriggerState,
@@ -652,6 +656,10 @@ export function ResponsiveSelectContent({
   )
 }
 
+const EMPTY_SELECT_GROUP_STATE: SelectPrimitive.Group.State = Object.freeze({})
+const EMPTY_SELECT_LABEL_STATE: SelectPrimitive.GroupLabel.State =
+  Object.freeze({})
+
 export interface ResponsiveSelectGroupProps extends Omit<
   ComponentProps<typeof SelectGroup>,
   "className"
@@ -659,12 +667,13 @@ export interface ResponsiveSelectGroupProps extends Omit<
   readonly className?: string | undefined
 }
 
-export function ResponsiveSelectGroup({
+function AdaptedSelectGroup({
   className,
+  render,
+  style,
   children,
   ...props
 }: ResponsiveSelectGroupProps) {
-  const structure = useResponsiveSelectStructure()
   const { titleIds: labelIds, registerTitle: registerLabel } =
     useTitleRegistry()
 
@@ -673,26 +682,67 @@ export function ResponsiveSelectGroup({
     [registerLabel],
   )
 
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_SELECT_GROUP_STATE) : style
+
+  const groupElement = useRender({
+    defaultTagName: "div",
+    render: render as useRender.RenderProp | undefined,
+    props: mergeProps<"div">(
+      {
+        role: "group",
+        ...(labelIds.length > 0
+          ? { "aria-labelledby": labelIds.join(" ") }
+          : {}),
+        className: cn("flex flex-col gap-0.5 py-1", className),
+        ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+        children,
+      },
+      props as ComponentProps<"div">,
+      {
+        "data-slot": "select-group",
+      } as ComponentProps<"div">,
+    ),
+  })
+
+  return (
+    <AdaptedGroupContext value={groupContextValue}>
+      {groupElement}
+    </AdaptedGroupContext>
+  )
+}
+
+export function ResponsiveSelectGroup({
+  className,
+  render,
+  style,
+  children,
+  ...props
+}: ResponsiveSelectGroupProps) {
+  const structure = useResponsiveSelectStructure()
+
   if (structure.surface === "select") {
     return (
-      <SelectGroup className={className} {...props}>
+      <SelectGroup
+        className={className}
+        render={render}
+        style={style}
+        {...props}
+      >
         {children}
       </SelectGroup>
     )
   }
 
   return (
-    <AdaptedGroupContext value={groupContextValue}>
-      <div
-        role="group"
-        aria-labelledby={labelIds.length > 0 ? labelIds.join(" ") : undefined}
-        data-slot="select-group"
-        className={cn("flex flex-col gap-0.5 py-1", className)}
-        {...(props as ComponentProps<"div">)}
-      >
-        {children}
-      </div>
-    </AdaptedGroupContext>
+    <AdaptedSelectGroup
+      className={className}
+      render={render}
+      style={style}
+      {...props}
+    >
+      {children}
+    </AdaptedSelectGroup>
   )
 }
 
@@ -703,38 +753,89 @@ export interface ResponsiveSelectLabelProps extends Omit<
   readonly className?: string | undefined
 }
 
+function AdaptedSelectLabel({
+  id: idProp,
+  className,
+  render,
+  style,
+  ref,
+  ...props
+}: ResponsiveSelectLabelProps) {
+  const group = use(AdaptedGroupContext)
+  const registerLabel = group?.registerLabel
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedLabelRef,
+  } = useSyncedRenderElementId<HTMLDivElement>({
+    render,
+    id: idProp,
+    ref,
+  })
+
+  useIsomorphicLayoutEffect(() => {
+    if (registerLabel === undefined) {
+      return
+    }
+    return registerLabel(syncedId)
+  }, [registerLabel, syncedId])
+
+  const resolvedStyle =
+    typeof style === "function" ? style(EMPTY_SELECT_LABEL_STATE) : style
+
+  return useRender({
+    defaultTagName: "div",
+    ref: syncedLabelRef,
+    render: render as useRender.RenderProp | undefined,
+    props: mergeProps<"div">(
+      {
+        id: fallbackId,
+        role: "presentation",
+        className: cn(
+          "px-3 py-1.5 text-xs font-medium text-muted-foreground",
+          className,
+        ),
+        ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+      },
+      props as ComponentProps<"div">,
+      {
+        "data-slot": "select-label",
+      } as ComponentProps<"div">,
+    ),
+  })
+}
+
 export function ResponsiveSelectLabel({
   id: idProp,
   className,
+  render,
+  style,
+  ref,
   ...props
 }: ResponsiveSelectLabelProps) {
   const structure = useResponsiveSelectStructure()
-  const group = use(AdaptedGroupContext)
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
-  const registerLabel = group?.registerLabel
-
-  useIsomorphicLayoutEffect(() => {
-    if (structure.surface === "select" || registerLabel === undefined) {
-      return
-    }
-    return registerLabel(resolvedId)
-  }, [registerLabel, resolvedId, structure.surface])
 
   if (structure.surface === "select") {
-    return <SelectLabel id={idProp} className={className} {...props} />
+    return (
+      <SelectLabel
+        ref={ref}
+        id={idProp}
+        render={render}
+        style={style}
+        className={className}
+        {...props}
+      />
+    )
   }
 
   return (
-    <div
-      id={resolvedId}
-      role="presentation"
-      data-slot="select-label"
-      className={cn(
-        "px-3 py-1.5 text-xs font-medium text-muted-foreground",
-        className,
-      )}
-      {...(props as ComponentProps<"div">)}
+    <AdaptedSelectLabel
+      ref={ref}
+      id={idProp}
+      render={render}
+      style={style}
+      className={className}
+      {...props}
     />
   )
 }
@@ -753,7 +854,7 @@ const ADAPTED_SELECT_ITEM_STATE_MAPPING = {
 
 interface AdaptedSelectItemProps<Value = unknown> extends Omit<
   ComponentProps<"div">,
-  "className"
+  "className" | "style"
 > {
   readonly value: Value
   readonly label?: string | undefined
@@ -762,6 +863,10 @@ interface AdaptedSelectItemProps<Value = unknown> extends Omit<
   readonly readOnly: boolean
   readonly highlightItemOnHover: boolean
   readonly className?: string | undefined
+  readonly style?:
+    | CSSProperties
+    | ((state: AdaptedSelectItemRenderState) => CSSProperties | undefined)
+    | undefined
   readonly render?:
     useRender.RenderProp<AdaptedSelectItemRenderState> | undefined
 }
@@ -774,6 +879,7 @@ function AdaptedSelectItem<Value = unknown>({
   readOnly,
   highlightItemOnHover,
   className,
+  style,
   onClick,
   onFocus,
   render,
@@ -851,14 +957,18 @@ function AdaptedSelectItem<Value = unknown>({
     </>
   )
 
+  const itemRenderState: AdaptedSelectItemRenderState = {
+    selected: isSelected,
+    highlighted: isActive,
+    disabled: isItemDisabled,
+  }
+  const resolvedStyle =
+    typeof style === "function" ? style(itemRenderState) : style
+
   return useRender<AdaptedSelectItemRenderState, HTMLDivElement>({
     defaultTagName: "div",
     render,
-    state: {
-      selected: isSelected,
-      highlighted: isActive,
-      disabled: isItemDisabled,
-    },
+    state: itemRenderState,
     stateAttributesMapping: ADAPTED_SELECT_ITEM_STATE_MAPPING,
     props: mergeProps<"div">(
       {
@@ -874,6 +984,7 @@ function AdaptedSelectItem<Value = unknown>({
           highlightItemOnHover && "hover:bg-accent/60",
           className,
         ),
+        ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
         children: optionContent,
       },
       props,
@@ -909,7 +1020,9 @@ export function ResponsiveSelectItem<Value = unknown>({
   value,
   label,
   disabled: disabledProp = false,
+  nativeButton,
   className,
+  style,
   onClick,
   onFocus,
   render,
@@ -924,7 +1037,9 @@ export function ResponsiveSelectItem<Value = unknown>({
         value={value}
         label={label}
         disabled={disabledProp}
+        nativeButton={nativeButton}
         render={render}
+        style={style}
         onClick={onClick}
         onFocus={onFocus}
         className={className}
@@ -944,12 +1059,13 @@ export function ResponsiveSelectItem<Value = unknown>({
       readOnly={structure.readOnly}
       highlightItemOnHover={structure.meta.highlightItemOnHover}
       className={className}
+      style={style as AdaptedSelectItemProps<Value>["style"]}
       onClick={onClick as ComponentProps<"div">["onClick"]}
       onFocus={onFocus as ComponentProps<"div">["onFocus"]}
       render={
         render as useRender.RenderProp<AdaptedSelectItemRenderState> | undefined
       }
-      {...(props as ComponentProps<"div">)}
+      {...(props as Omit<ComponentProps<"div">, "style">)}
     >
       {children}
     </AdaptedSelectItem>
@@ -1064,30 +1180,43 @@ export interface ResponsiveSelectTitleProps extends Omit<
 export function ResponsiveSelectTitle({
   id: idProp,
   className,
+  render,
+  ref,
   ...props
 }: ResponsiveSelectTitleProps) {
   const structure = useResponsiveSelectStructure()
   const slots = use(ResponsiveSelectContentSlotsContext)
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
   const registerTitle = slots?.registerTitle
+  const isAdapted = structure.surface !== "select"
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedTitleRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: isAdapted,
+  })
 
   useIsomorphicLayoutEffect(() => {
-    if (structure.surface === "select" || registerTitle === undefined) {
+    if (!isAdapted || registerTitle === undefined) {
       return
     }
-    return registerTitle(resolvedId)
-  }, [registerTitle, resolvedId, structure.surface])
+    return registerTitle(syncedId)
+  }, [isAdapted, registerTitle, syncedId])
 
-  if (structure.surface === "select") {
+  if (!isAdapted) {
     return null
   }
 
   return (
     <ResponsiveAdaptedOverlayTitle
+      ref={syncedTitleRef}
       surface={structure.surface}
       edge={resolveSurfaceEdge(structure.surface, structure.edge)}
-      id={resolvedId}
+      id={fallbackId}
+      render={render}
       className={className}
       {...props}
     />
