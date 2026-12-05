@@ -1457,6 +1457,7 @@
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/faceted-filter",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/use-input-capability",

@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   FacetedFilterFooter,
@@ -21,7 +21,12 @@ import {
   ResponsiveFacetedFilterTriggerClear,
   ResponsiveFacetedFilterTriggerGroup,
   createFacetItems,
+  type ResponsiveFacetedFilterContentProps,
 } from "@/components/ui/responsive-faceted-filter"
+import {
+  resolveOverlayShowCloseButton,
+  type ResponsiveShowCloseButton,
+} from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
   ResponsiveFiltersProvider,
@@ -430,5 +435,70 @@ describe("ResponsiveFacetedFilter SSR", () => {
 
     expect(footerHtml).toContain('data-slot="faceted-filter-footer"')
     expect(footerHtml).toContain('data-picker-zone="footer"')
+  })
+
+  it("supports custom TBreakpoint generic maps and discriminated narrowed onCancel types (#210)", () => {
+    type CustomBreakpoint = "base" | "tablet" | "desktop"
+
+    const customResponsive = (
+      <ResponsiveFacetedFilter<
+        { readonly value: string; readonly label: string },
+        CustomBreakpoint
+      >
+        title="Status"
+        items={STATUS_ITEMS}
+        responsive={{ base: "drawer", tablet: "sheet", desktop: "popover" }}
+        onCancel={(draft) => {
+          expectTypeOf(draft).toEqualTypeOf<string[]>()
+        }}
+      >
+        <ResponsiveFacetedFilterTrigger />
+      </ResponsiveFacetedFilter>
+    )
+
+    const singleCancel = (
+      <ResponsiveFacetedFilter
+        title="Priority"
+        selectionMode="single"
+        items={PRIORITY_ITEMS}
+        onCancel={(draft) => {
+          expectTypeOf(draft).toEqualTypeOf<string | null>()
+        }}
+      >
+        <ResponsiveFacetedFilterTrigger />
+      </ResponsiveFacetedFilter>
+    )
+
+    const html = renderToString(
+      <ResponsiveProvider
+        breakpoints={{ tablet: "40rem", desktop: "64rem" } as const}
+        defaultResponsive="tablet"
+        ssrBreakpoint="tablet"
+      >
+        {customResponsive}
+        {singleCancel}
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toContain("Status")
+    expect(html).toContain("Priority")
+  })
+
+  it("resolves harmonized ResponsiveShowCloseButton defaults across Drawer and Sheet (#210)", () => {
+    expectTypeOf<
+      ResponsiveFacetedFilterContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+
+    const optInDrawer: ResponsiveShowCloseButton<"drawer" | "sheet"> = {
+      drawer: true,
+    }
+    expect(resolveOverlayShowCloseButton(undefined, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(undefined, "drawer")).toBe(false)
+    expect(resolveOverlayShowCloseButton(optInDrawer, "drawer")).toBe(true)
+    expect(resolveOverlayShowCloseButton(optInDrawer, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(false, "sheet")).toBe(false)
+    expect(resolveOverlayShowCloseButton({ sheet: false }, "sheet")).toBe(false)
   })
 })
