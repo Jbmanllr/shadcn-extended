@@ -719,12 +719,32 @@ export function computeAppliedDurationRange(params: {
 }): CompleteTimeRange | null {
   const current = normalizeTimeRangeValue(params.currentRange)
   const fromParts = parseTimeValue(current?.from)
-  if (fromParts === null || !Number.isFinite(params.durationSeconds)) {
+  if (
+    fromParts === null ||
+    !Number.isFinite(params.durationSeconds) ||
+    params.durationSeconds <= 0 ||
+    params.durationSeconds >= SECONDS_PER_DAY
+  ) {
     return null
   }
   const toGrid = deriveTimeRangeToGrid(params.rules, fromParts)
   const shifted = shiftTimeBySeconds(fromParts, params.durationSeconds)
+  if (
+    shifted.dayOffset < 0 ||
+    shifted.dayOffset > (params.rules.effectiveAllowOvernight ? 1 : 0)
+  ) {
+    return null
+  }
   if (!isTimeEnabled(toGrid, shifted.time)) {
+    return null
+  }
+  const computedDuration = computeValidatedTimeRangeDuration(
+    params.rules,
+    fromParts,
+    shifted.time,
+    false,
+  )
+  if (computedDuration !== params.durationSeconds) {
     return null
   }
   const nextRange: CompleteTimeRange = {

@@ -6,6 +6,7 @@
   "dependencies": ["@base-ui/react", "cn"],
   "registryDependencies": [
     "button",
+    "Jbmanllr/shadcn-extended/input-capability-context",
     "Jbmanllr/shadcn-extended/picker-shell",
     "Jbmanllr/shadcn-extended/picker-tabs",
     "Jbmanllr/shadcn-extended/react-utils",

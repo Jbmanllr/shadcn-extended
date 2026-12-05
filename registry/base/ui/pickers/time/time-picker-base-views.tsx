@@ -889,7 +889,7 @@ export function TimePickerInputBase({
   const claimedExternalId = usePickerRootIdOwner(
     "external-input",
     idProp,
-    isExternal,
+    isExternal && config.bound !== "to",
   )
   const resolvedId = isExternal
     ? (idProp ?? claimedExternalId ?? generatedId)
