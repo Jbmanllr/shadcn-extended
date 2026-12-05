@@ -657,13 +657,14 @@ function TimeRangePickerBaseInner<
     maybeWarnStagedWithoutApply(
       staticConfig,
       commit.state.mode,
-      regsRef.current.overlayBodyCount > 0 || !shell.state.hasOverlayContent,
+      regsRef.current.overlayBodyCount > 0 ||
+        shell.meta.overlayContentCountRef.current === 0,
       regsRef.current.applyButtonCount,
     )
   }, [
     commit.state.mode,
     endName,
-    shell.state.hasOverlayContent,
+    shell.meta.overlayContentCountRef,
     startName,
     staticConfig,
   ])

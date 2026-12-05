@@ -38,8 +38,10 @@ function isFormElementLike(node: unknown): node is HTMLFormElement {
 }
 
 /**
- * Resolves the owning `<form>` honoring HTML `form` attribute precedence over
- * ancestor `<form>`, active even when no `name` prop is supplied.
+ * Resolves the owning `<form>` honoring strict HTML `form` attribute semantics:
+ * - `formAttr` omitted (`undefined`) -> nearest ancestor `<form>` (via proxy or fallback)
+ * - `formAttr === ""` -> dissociated (`null`, never falls back to ancestor `<form>`)
+ * - `formAttr === "id"` -> matching `<form>` by `id` (or `null` when absent)
  */
 export function resolvePickerFormTarget({
   formAttr,
@@ -47,7 +49,10 @@ export function resolvePickerFormTarget({
   fallbackElement,
   getElementById,
 }: ResolvePickerFormTargetOptions): HTMLFormElement | null {
-  if (formAttr !== undefined && formAttr.length > 0) {
+  if (formAttr !== undefined) {
+    if (formAttr.length === 0) {
+      return null
+    }
     const lookup =
       getElementById ??
       (typeof document !== "undefined"
@@ -71,6 +76,32 @@ export function resolvePickerFormTarget({
   }
 
   return null
+}
+
+/**
+ * Determines whether a visible `<input>` can safely own partial-selection
+ * custom validity on behalf of a hidden `PickerFormField` proxy (ADR-0014 §6,
+ * Coding Standards §8). Returns `true` only when the visible input is
+ * connected, participates in HTML constraint validation (`willValidate`), and
+ * matches the proxy's exact `<form>` ownership.
+ */
+export function canDelegatePartialValidity(
+  input: HTMLInputElement | null,
+  proxy: HTMLInputElement | null,
+): boolean {
+  if (input === null || proxy === null) {
+    return false
+  }
+  if (!input.isConnected || !input.willValidate) {
+    return false
+  }
+  if (proxy.form !== null) {
+    return input.form === proxy.form
+  }
+  if (proxy.hasAttribute("form")) {
+    return false
+  }
+  return input.form === null
 }
 
 /**

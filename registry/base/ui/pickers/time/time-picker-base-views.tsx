@@ -243,14 +243,11 @@ export function TimePickerColumnBase({
     isVisibleColumn &&
     container === "inline" &&
     (group?.isFirstColumn(type) ?? false)
-  const claimedRootId = usePickerRootIdOwner(
+  const panelRootId = usePickerRootIdOwner(
     "panel-option",
-    claimPanelRootId ? undefined : "",
+    undefined,
+    claimPanelRootId,
   )
-  const panelRootId =
-    claimPanelRootId && claimedRootId !== undefined && claimedRootId.length > 0
-      ? claimedRootId
-      : undefined
 
   const displayParts = display.displayParts
   const displayPartsRef = useRef(displayParts)
@@ -889,13 +886,11 @@ export function TimePickerInputBase({
   const generatedId = useId()
   const claimedExternalId = usePickerRootIdOwner(
     "external-input",
-    isExternal ? idProp : "",
+    idProp,
+    isExternal,
   )
   const resolvedId = isExternal
-    ? (idProp ??
-      (claimedExternalId !== undefined && claimedExternalId.length > 0
-        ? claimedExternalId
-        : generatedId))
+    ? (idProp ?? claimedExternalId ?? generatedId)
     : (idProp ?? generatedId)
 
   const showExternalTrigger = usePickerExternalInputTriggerGuard({

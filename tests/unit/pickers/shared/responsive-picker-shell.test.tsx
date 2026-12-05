@@ -1,6 +1,6 @@
 import { createRef } from "react"
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -18,6 +18,7 @@ import {
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
   useResponsivePickerShell,
+  useStabilizedResponsiveInput,
   type ResponsivePickerShellContextValue,
 } from "@/components/ui/responsive-picker-shell"
 import type { ResponsivePopoverActions } from "@/components/ui/responsive-popover"
@@ -131,5 +132,27 @@ describe("ResponsivePickerShell", () => {
     expect(sheetCtx).not.toBeNull()
     expect(sheetCtx!.surface).toBe("sheet")
     expect(sheetCtx!.edge).toBe("right")
+  })
+
+  it("stabilizes responsive inputs via ResponsiveEngine helpers without JSON.stringify/JSON.parse", () => {
+    const stringifySpy = vi.spyOn(JSON, "stringify")
+    const parseSpy = vi.spyOn(JSON, "parse")
+    let captured: unknown = null
+
+    function StabilizeProbe() {
+      captured = useStabilizedResponsiveInput({
+        base: { surface: "drawer" },
+        lg: "popover",
+      })
+      return null
+    }
+
+    renderToString(<StabilizeProbe />)
+    expect(captured).toEqual({ base: "drawer", lg: "popover" })
+    expect(Object.isFrozen(captured)).toBe(true)
+    expect(stringifySpy).not.toHaveBeenCalled()
+    expect(parseSpy).not.toHaveBeenCalled()
+    stringifySpy.mockRestore()
+    parseSpy.mockRestore()
   })
 })

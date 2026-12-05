@@ -449,50 +449,17 @@ export function ResponsiveDateTimePicker<
 
   const hasApplyButton = useCallback(() => applyCountRef.current > 0, [])
 
-  const responsiveSignature =
-    responsive === undefined
-      ? ""
-      : typeof responsive === "string"
-        ? `s:${responsive}`
-        : JSON.stringify(
-            Object.entries(responsive)
-              .filter(([, val]) => val !== undefined)
-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
-          )
-  const stabilizedResponsive = useMemo<
-    ResponsiveOverlayInput<"popover", string> | undefined
-  >(() => {
-    if (responsiveSignature.length === 0) {
-      return undefined
-    }
-    if (responsiveSignature.startsWith("s:")) {
-      return responsiveSignature.slice(2) as ResponsiveOverlayInput<
-        "popover",
-        string
-      >
-    }
-    return Object.fromEntries(
-      JSON.parse(responsiveSignature) as [string, unknown][],
-    ) as ResponsiveOverlayInput<"popover", string>
-  }, [responsiveSignature])
-
   const shellConfig = useMemo<ResponsiveDateTimePickerShellConfig>(
     () => ({
-      responsive: stabilizedResponsive,
+      responsive: responsive as
+        ResponsiveOverlayInput<"popover", string> | undefined,
       modal,
       drawerProps,
       sheetProps,
       dismissPolicy,
       hasApplyButton,
     }),
-    [
-      dismissPolicy,
-      drawerProps,
-      hasApplyButton,
-      modal,
-      sheetProps,
-      stabilizedResponsive,
-    ],
+    [dismissPolicy, drawerProps, hasApplyButton, modal, responsive, sheetProps],
   )
 
   const liftedTabsContext =

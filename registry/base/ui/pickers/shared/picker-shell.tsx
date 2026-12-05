@@ -1,17 +1,20 @@
 "use client"
 
 import {
+  cloneElement,
   createContext,
   isValidElement,
   use,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
@@ -51,7 +54,10 @@ import {
   type StagedDismissPolicy,
   type UseSelectionCommitResult,
 } from "@/components/ui/selection-commit"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import {
   normalizeSurfaceKind,
   warnDevOnce,
@@ -59,6 +65,117 @@ import {
 } from "@/lib/responsive-engine"
 
 const NOOP = () => {}
+const RETURN_TRUE = () => true
+const RETURN_FALSE = () => false
+const SUBSCRIBE_NOOP = () => NOOP
+
+interface OverlayContentStore {
+  readonly countRef: RefObject<number>
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getSnapshot: () => boolean
+  readonly getServerSnapshot: () => boolean
+  readonly register: () => () => void
+  readonly markMounted: () => void
+}
+
+function createOverlayContentStore(): OverlayContentStore {
+  const countRef = { current: 0 }
+  let initialized = false
+  const listeners = new Set<() => void>()
+
+  const getSnapshot = () => (initialized ? countRef.current > 0 : true)
+  const notify = () => {
+    for (const listener of listeners) {
+      listener()
+    }
+  }
+
+  return {
+    countRef,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getSnapshot,
+    getServerSnapshot: RETURN_TRUE,
+    register() {
+      const prev = getSnapshot()
+      countRef.current += 1
+      initialized = true
+      if (getSnapshot() !== prev) {
+        notify()
+      }
+      let active = true
+      return () => {
+        if (!active) {
+          return
+        }
+        active = false
+        const prevCleanup = getSnapshot()
+        countRef.current = Math.max(0, countRef.current - 1)
+        if (getSnapshot() !== prevCleanup) {
+          notify()
+        }
+      }
+    },
+    markMounted() {
+      const prev = getSnapshot()
+      initialized = true
+      if (getSnapshot() !== prev) {
+        notify()
+      }
+    },
+  }
+}
+
+interface RootIdStore {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly getOwner: () => symbol | null
+  readonly register: (token: symbol, role: PickerRootIdRole) => () => void
+}
+
+function createRootIdStore(): RootIdStore {
+  let claimants: PickerRootIdClaimant[] = []
+  let seq = 0
+  let owner: symbol | null = null
+  const listeners = new Set<() => void>()
+
+  const syncOwner = () => {
+    const nextOwner = resolvePickerRootIdOwner(claimants)
+    if (nextOwner !== owner) {
+      owner = nextOwner
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+    getOwner: () => owner,
+    register(token, role) {
+      seq += 1
+      claimants.push({ token, role, order: seq })
+      syncOwner()
+      let active = true
+      return () => {
+        if (!active) {
+          return
+        }
+        active = false
+        claimants = claimants.filter((entry) => entry.token !== token)
+        syncOwner()
+      }
+    },
+  }
+}
 
 const EMPTY_INLINE_RENDER_STATE: Record<string, never> = Object.freeze({})
 
@@ -162,14 +279,16 @@ export interface PickerShellState {
   readonly edge: EdgeDirection | undefined
   readonly open: boolean
   readonly id: string | undefined
-  readonly hasOverlayContent: boolean
-  readonly hasPendingInputRegistrations: boolean
 }
 
 export interface PickerShellActions<TValue = unknown> {
   readonly requestClose: () => void
   readonly announceValue: (value: TValue) => void
   readonly announceText: (text: string) => void
+  readonly select: (
+    next: TValue | ((prev: TValue) => TValue),
+    options?: SelectionCommitSelectOptions,
+  ) => void
   readonly registerPendingInput: (
     controller: PendingInputController,
   ) => () => void
@@ -178,10 +297,6 @@ export interface PickerShellActions<TValue = unknown> {
   readonly hasDirtyPendingInputs: () => boolean
   readonly hasRegisteredPendingInputs: () => boolean
   readonly registerOverlayContent: () => () => void
-  readonly registerRootIdClaimant: (role: PickerRootIdRole) => {
-    readonly token: symbol
-    readonly unregister: () => void
-  }
   readonly setCommittedValue: (
     next: TValue | ((prev: TValue) => TValue),
   ) => void
@@ -190,10 +305,11 @@ export interface PickerShellActions<TValue = unknown> {
 export interface PickerShellMeta<TValue = unknown> {
   readonly emptyValue: TValue
   readonly isValueEqual: (a: TValue, b: TValue) => boolean
-  readonly rootIdOwner: symbol | null
   readonly closeOnSelect: boolean
   readonly hasLiveRegion: boolean
   readonly overlayContentCountRef: RefObject<number>
+  readonly overlayContentStore: OverlayContentStore
+  readonly rootIdStore: RootIdStore
 }
 
 export interface PickerShellContextValue<TValue = unknown> {
@@ -203,7 +319,7 @@ export interface PickerShellContextValue<TValue = unknown> {
   readonly commit: UseSelectionCommitResult<TValue>
 }
 
-type PickerShellChromeContextValue<TValue = unknown> = Omit<
+export type PickerShellChromeContextValue<TValue = unknown> = Omit<
   PickerShellContextValue<TValue>,
   "commit"
 >
@@ -213,6 +329,16 @@ const PickerShellChromeContext =
 const useOptionalPickerShellChrome = <TValue = unknown,>() =>
   use(PickerShellChromeContext) as PickerShellChromeContextValue<TValue> | null
 
+export function usePickerShellChrome<
+  TValue = unknown,
+>(): PickerShellChromeContextValue<TValue> {
+  const context = use(PickerShellChromeContext)
+  if (context === null) {
+    throw new Error("PickerShell parts must be used within a PickerShell root.")
+  }
+  return context as PickerShellChromeContextValue<TValue>
+}
+
 export function usePickerShell<
   TValue = unknown,
 >(): PickerShellContextValue<TValue> {
@@ -221,12 +347,6 @@ export function usePickerShell<
     throw new Error("PickerShell parts must be used within a PickerShell root.")
   }
   return context as PickerShellContextValue<TValue>
-}
-
-export function useOptionalPickerShell<
-  TValue = unknown,
->(): PickerShellContextValue<TValue> | null {
-  return use(PickerShellContext) as PickerShellContextValue<TValue> | null
 }
 
 export interface PickerContainerScopeContextValue {
@@ -386,46 +506,42 @@ export function usePickerContainerActivation(
 
 /**
  * Coordinates root `id` ownership across `external-input -> trigger -> first
- * panel-option` without duplicating DOM IDs.
+ * panel-option` without duplicating DOM IDs or invalidating the parent shell.
  */
 export function usePickerRootIdOwner(
   role: PickerRootIdRole,
   explicitId?: string | undefined,
+  enabled = true,
 ): string | undefined {
   const shell = useOptionalPickerShellChrome()
   const rootId = shell?.state.id
-  const registerRootIdClaimant = shell?.actions.registerRootIdClaimant
-  const rootIdOwner = shell?.meta.rootIdOwner ?? null
-  const [claimToken, setClaimToken] = useState<symbol | null>(null)
+  const rootIdStore = shell?.meta.rootIdStore
+  const [token] = useState(() => Symbol(role))
+
+  const shouldClaim =
+    enabled &&
+    explicitId === undefined &&
+    rootId !== undefined &&
+    rootIdStore !== undefined
 
   useIsomorphicLayoutEffect(() => {
-    if (
-      explicitId !== undefined ||
-      rootId === undefined ||
-      registerRootIdClaimant === undefined
-    ) {
-      setClaimToken(null)
+    if (!shouldClaim) {
       return
     }
-    const { token, unregister } = registerRootIdClaimant(role)
-    setClaimToken(token)
-    return () => {
-      unregister()
-      setClaimToken(null)
-    }
-  }, [explicitId, registerRootIdClaimant, role, rootId])
+    return rootIdStore.register(token, role)
+  }, [role, rootIdStore, shouldClaim, token])
+
+  const isOwner = useSyncExternalStore(
+    rootIdStore !== undefined ? rootIdStore.subscribe : SUBSCRIBE_NOOP,
+    () =>
+      rootIdStore !== undefined ? rootIdStore.getOwner() === token : false,
+    RETURN_FALSE,
+  )
 
   if (explicitId !== undefined) {
     return explicitId
   }
-  if (
-    rootId !== undefined &&
-    claimToken !== null &&
-    rootIdOwner === claimToken
-  ) {
-    return rootId
-  }
-  return undefined
+  return shouldClaim && isOwner ? rootId : undefined
 }
 
 /**
@@ -445,9 +561,24 @@ export function useRegisterPickerOverlayContent(): void {
 }
 
 /**
+ * Subscribes strictly to whether an overlay `*Content` is mounted under the
+ * enclosing `PickerShell`, synchronized before paint via `useSyncExternalStore`.
+ */
+export function usePickerHasOverlayContent(): boolean {
+  const shell = useOptionalPickerShellChrome()
+  const store = shell?.meta.overlayContentStore
+
+  return useSyncExternalStore(
+    store !== undefined ? store.subscribe : SUBSCRIBE_NOOP,
+    store !== undefined ? store.getSnapshot : RETURN_TRUE,
+    store !== undefined ? store.getServerSnapshot : RETURN_TRUE,
+  )
+}
+
+/**
  * Guard #2 for inline `Panel` setups: auto-hides an external `*Input` clock
- * trigger and emits a single `warnDevOnce` warning when no `*Content` overlay
- * is mounted under the enclosing `PickerShell`.
+ * trigger before first paint and emits a single `warnDevOnce` warning when no
+ * `*Content` overlay is mounted under the enclosing `PickerShell`.
  */
 export function usePickerExternalInputTriggerGuard({
   componentName,
@@ -457,7 +588,7 @@ export function usePickerExternalInputTriggerGuard({
   readonly enabled?: boolean | undefined
 }): boolean {
   const shell = useOptionalPickerShellChrome()
-  const hasOverlayContent = shell?.state.hasOverlayContent ?? true
+  const hasOverlayContent = usePickerHasOverlayContent()
   const overlayContentCountRef = shell?.meta.overlayContentCountRef
 
   useEffect(() => {
@@ -491,7 +622,7 @@ export interface PickerShellProps<
   readonly resetValue?: TValue | undefined
   readonly isControlled?: boolean | undefined
   readonly emptyValue: TValue
-  readonly onValueChange?: ((value: TValue) => void) | undefined
+  readonly onValueChange?: ((value: TValue) => boolean | void) | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -584,50 +715,18 @@ export function PickerShell<
   const hasLiveRegion =
     getSelectionAnnouncement !== undefined || enableLiveRegion
 
-  const overlayContentCountRef = useRef(0)
-  const [hasOverlayContent, setHasOverlayContent] = useState(true)
-
-  const claimantsRef = useRef<PickerRootIdClaimant[]>([])
-  const claimantSeqRef = useRef(0)
-  const [rootIdOwner, setRootIdOwner] = useState<symbol | null>(null)
+  const [overlayContentStore] = useState(createOverlayContentStore)
+  const [rootIdStore] = useState(createRootIdStore)
 
   useIsomorphicLayoutEffect(() => {
     openRef.current = open
   }, [open])
 
-  useEffect(() => {
-    if (overlayContentCountRef.current === 0) {
-      setHasOverlayContent(false)
-    }
-  }, [])
+  useIsomorphicLayoutEffect(() => {
+    overlayContentStore.markMounted()
+  }, [overlayContentStore])
 
-  const registerOverlayContent = useCallback(() => {
-    overlayContentCountRef.current += 1
-    setHasOverlayContent(true)
-    return () => {
-      overlayContentCountRef.current = Math.max(
-        0,
-        overlayContentCountRef.current - 1,
-      )
-      if (overlayContentCountRef.current === 0) setHasOverlayContent(false)
-    }
-  }, [])
-
-  const registerRootIdClaimant = useCallback((role: PickerRootIdRole) => {
-    const token = Symbol(role)
-    claimantSeqRef.current += 1
-    claimantsRef.current.push({ token, role, order: claimantSeqRef.current })
-    setRootIdOwner(resolvePickerRootIdOwner(claimantsRef.current))
-    return {
-      token,
-      unregister: () => {
-        claimantsRef.current = claimantsRef.current.filter(
-          (entry) => entry.token !== token,
-        )
-        setRootIdOwner(resolvePickerRootIdOwner(claimantsRef.current))
-      },
-    }
-  }, [])
+  const registerOverlayContent = overlayContentStore.register
 
   const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
   useIsomorphicLayoutEffect(() => {
@@ -663,8 +762,8 @@ export function PickerShell<
 
   const handleAfterOpenChange = useCallback(
     (nextOpen: boolean, details: TDetails) => {
-      openRef.current = nextOpen
       if (!isOpenControlled) {
+        openRef.current = nextOpen
         setUncontrolledOpen(nextOpen)
       }
       onAfterOpenChange?.(nextOpen, details)
@@ -686,6 +785,8 @@ export function PickerShell<
     isControlled,
     emptyValue,
     onValueChange,
+    open,
+    isOpenControlled,
     surface,
     edge,
     commitMode,
@@ -713,18 +814,8 @@ export function PickerShell<
       edge,
       open,
       id,
-      hasOverlayContent,
-      hasPendingInputRegistrations: commit.hasPendingInputRegistrations,
     }),
-    [
-      commit.hasPendingInputRegistrations,
-      edge,
-      hasOverlayContent,
-      id,
-      normalizedSurface,
-      open,
-      surface,
-    ],
+    [edge, id, normalizedSurface, open, surface],
   )
 
   const shellActions = useMemo<PickerShellActions<TValue>>(
@@ -732,18 +823,19 @@ export function PickerShell<
       requestClose,
       announceValue,
       announceText,
+      select: commit.actions.select,
       registerPendingInput: commit.registerPendingInput,
       flushPendingInputs: commit.flushPendingInputs,
       discardPendingInputs: commit.discardPendingInputs,
       hasDirtyPendingInputs: commit.hasDirtyPendingInputs,
       hasRegisteredPendingInputs: commit.hasRegisteredPendingInputs,
       registerOverlayContent,
-      registerRootIdClaimant,
       setCommittedValue: commit.setCommittedValue,
     }),
     [
       announceText,
       announceValue,
+      commit.actions.select,
       commit.discardPendingInputs,
       commit.flushPendingInputs,
       commit.hasDirtyPendingInputs,
@@ -751,7 +843,6 @@ export function PickerShell<
       commit.registerPendingInput,
       commit.setCommittedValue,
       registerOverlayContent,
-      registerRootIdClaimant,
       requestClose,
     ],
   )
@@ -760,12 +851,20 @@ export function PickerShell<
     () => ({
       emptyValue,
       isValueEqual: isEqual,
-      rootIdOwner,
       closeOnSelect,
       hasLiveRegion,
-      overlayContentCountRef,
+      overlayContentCountRef: overlayContentStore.countRef,
+      overlayContentStore,
+      rootIdStore,
     }),
-    [closeOnSelect, emptyValue, hasLiveRegion, isEqual, rootIdOwner],
+    [
+      closeOnSelect,
+      emptyValue,
+      hasLiveRegion,
+      isEqual,
+      overlayContentStore,
+      rootIdStore,
+    ],
   )
 
   const shellChromeValue = useMemo<PickerShellChromeContextValue<TValue>>(
@@ -971,17 +1070,57 @@ export function PickerShellHeader({
   )
 }
 
-function getRenderElementId(
-  render: PopoverPrimitive.Title.Props["render"],
-): string | undefined {
-  if (
-    isValidElement<{ readonly id?: unknown }>(render) &&
-    typeof render.props.id === "string" &&
-    render.props.id.length > 0
-  ) {
-    return render.props.id
+function useSyncedBaseUiElementProps<TElement extends HTMLElement, TRender>({
+  render,
+  id,
+  ref,
+}: {
+  readonly render?: TRender
+  readonly id?: string | undefined
+  readonly ref?: Ref<TElement> | undefined
+}): {
+  readonly fallbackId: string
+  readonly syncedId: string
+  readonly resolvedId: string | undefined
+  readonly render: TRender
+  readonly ref: (node: TElement | null) => () => void
+} {
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<TElement>({
+    render,
+    id,
+    ref,
+  })
+
+  let effectiveRender: TRender = render as TRender
+  if (syncedId !== fallbackId) {
+    if (typeof render === "function") {
+      effectiveRender = ((
+        renderProps: Record<string, unknown>,
+        state: unknown,
+      ) =>
+        (render as (p: Record<string, unknown>, s: unknown) => ReactNode)(
+          { ...renderProps, id: fallbackId },
+          state,
+        )) as TRender
+    } else if (isValidElement(render)) {
+      effectiveRender = cloneElement(
+        render as ReactElement<{ readonly id?: string | undefined }>,
+        { id: fallbackId },
+      ) as TRender
+    }
   }
-  return undefined
+
+  return {
+    fallbackId,
+    syncedId,
+    resolvedId: render === undefined ? id : syncedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  }
 }
 
 export interface PickerShellTitleProps extends Omit<
@@ -1032,54 +1171,29 @@ export function PickerShellTitle({
   ...props
 }: PickerShellTitleProps) {
   const { container, registerTitle } = usePickerContainerScope()
-  const generatedId = useId()
-  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
-  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedIdState, setMountedIdState] = useState<{
-    readonly render: PickerShellTitleProps["render"]
-    readonly fallbackId: string
-    readonly id: string
-  } | null>(null)
-
-  const activeMountedId =
-    typeof render === "function" &&
-    mountedIdState !== null &&
-    mountedIdState.render === render &&
-    mountedIdState.fallbackId === fallbackId
-      ? mountedIdState.id
-      : null
-
-  const mergedRef = useMergedRefs(titleNodeRef, ref)
+  const {
+    fallbackId,
+    syncedId,
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLHeadingElement,
+    PickerShellTitleProps["render"]
+  >({
+    render,
+    id: idProp,
+    ref,
+  })
 
   useIsomorphicLayoutEffect(() => {
-    const domId = titleNodeRef.current?.id
-    const nextMountedId =
-      typeof render === "function" &&
-      domId !== undefined &&
-      domId.length > 0 &&
-      domId !== fallbackId
-        ? domId
-        : null
-    setMountedIdState((prev) => {
-      if (nextMountedId === null) {
-        return prev === null ? prev : null
-      }
-      if (
-        prev !== null &&
-        prev.render === render &&
-        prev.fallbackId === fallbackId &&
-        prev.id === nextMountedId
-      ) {
-        return prev
-      }
-      return { render, fallbackId, id: nextMountedId }
-    })
-    return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, registerTitle, render])
+    if (container !== "inline") {
+      return
+    }
+    return registerTitle(syncedId)
+  }, [container, registerTitle, syncedId])
 
   if (container === "inline") {
-    // Pass `fallbackId` (never `activeMountedId`) to prevent sticky feedback loops
-    // when a function-form `render` changes or is removed.
     return (
       <PickerShellInlineTitle
         ref={mergedRef}
@@ -1095,9 +1209,9 @@ export function PickerShellTitle({
   return (
     <PopoverTitle
       ref={mergedRef}
-      id={activeMountedId ?? fallbackId}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       className={className}
-      render={render}
+      render={effectiveRender}
       {...props}
     />
   )
@@ -1147,23 +1261,37 @@ export function PickerShellDescription({
   dataSlot,
   className,
   render,
+  ref,
   ...props
 }: PickerShellDescriptionProps) {
   const { container, registerDescription } = usePickerContainerScope()
-  const generatedId = useId()
-  const effectiveId = idProp ?? generatedId
+  const {
+    fallbackId,
+    syncedId,
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    PickerShellDescriptionProps["render"]
+  >({
+    render,
+    id: idProp,
+    ref,
+  })
 
   useIsomorphicLayoutEffect(() => {
     if (container !== "inline") {
       return
     }
-    return registerDescription(effectiveId)
-  }, [container, effectiveId, registerDescription])
+    return registerDescription(syncedId)
+  }, [container, registerDescription, syncedId])
 
   if (container === "inline") {
     return (
       <PickerShellInlineDescription
-        id={effectiveId}
+        ref={mergedRef}
+        id={fallbackId}
         dataSlot={dataSlot}
         className={className}
         render={render}
@@ -1174,9 +1302,10 @@ export function PickerShellDescription({
 
   return (
     <PopoverDescription
-      id={idProp}
+      ref={mergedRef}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       className={className}
-      render={render}
+      render={effectiveRender}
       {...props}
     />
   )
@@ -1215,10 +1344,10 @@ function defaultHasValue<TValue, TFormatted>(
   return value !== null && value !== undefined && value !== ""
 }
 
-export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
+function PickerValueDisplay<TValue, TFormatted = NonNullable<TValue>>({
   dataSlot = "picker-value",
-  value: valueProp,
-  open: openProp,
+  committed,
+  isOpen,
   placeholder,
   hasValue,
   format,
@@ -1226,12 +1355,10 @@ export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
   className,
   children,
   ...props
-}: PickerValueProps<TValue, TFormatted>) {
-  const shell = useOptionalPickerShell<TValue>()
-  const commit = useSelectionCommitContext<TValue>()
-  const committed =
-    valueProp !== undefined ? valueProp : commit.state.committedValue
-  const isOpen = openProp ?? shell?.state.open ?? false
+}: Omit<PickerValueProps<TValue, TFormatted>, "value" | "open"> & {
+  readonly committed: TValue
+  readonly isOpen: boolean
+}) {
   const checkValue =
     hasValue ??
     (defaultHasValue as (value: TValue) => value is TFormatted & TValue)
@@ -1268,6 +1395,45 @@ export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
     >
       {content}
     </span>
+  )
+}
+
+function PickerValueFromCommit<TValue, TFormatted = NonNullable<TValue>>({
+  isOpen,
+  ...props
+}: Omit<PickerValueProps<TValue, TFormatted>, "value" | "open"> & {
+  readonly isOpen: boolean
+}) {
+  const commit = useSelectionCommitContext<TValue>()
+  return (
+    <PickerValueDisplay<TValue, TFormatted>
+      committed={commit.state.committedValue}
+      isOpen={isOpen}
+      {...props}
+    />
+  )
+}
+
+export function PickerValue<TValue, TFormatted = NonNullable<TValue>>({
+  value: valueProp,
+  open: openProp,
+  ...props
+}: PickerValueProps<TValue, TFormatted>) {
+  const shell = useOptionalPickerShellChrome<TValue>()
+  const isOpen = openProp ?? shell?.state.open ?? false
+
+  if (valueProp !== undefined) {
+    return (
+      <PickerValueDisplay<TValue, TFormatted>
+        committed={valueProp}
+        isOpen={isOpen}
+        {...props}
+      />
+    )
+  }
+
+  return (
+    <PickerValueFromCommit<TValue, TFormatted> isOpen={isOpen} {...props} />
   )
 }
 
@@ -1359,11 +1525,14 @@ export interface PickerPresetProps<TValue> extends Omit<
   readonly className?: string | undefined
 }
 
-export function PickerPreset<TValue>({
+function PickerPresetButton<TValue>({
   dataSlot = "picker-preset",
   value,
   resolveOnSelect,
-  isActive: isActiveProp,
+  isActive,
+  activeSurface,
+  closeOnSelect,
+  selectValue,
   selectOptions,
   onSelectPreset,
   variant,
@@ -1371,22 +1540,18 @@ export function PickerPreset<TValue>({
   onClick,
   className,
   ...props
-}: PickerPresetProps<TValue>) {
-  const shell = useOptionalPickerShell<TValue>()
+}: Omit<PickerPresetProps<TValue>, "isActive"> & {
+  readonly isActive: boolean
+  readonly activeSurface: string
+  readonly closeOnSelect: boolean
+  readonly selectValue: (
+    next: TValue,
+    options?: SelectionCommitSelectOptions,
+  ) => void
+}) {
   const { container } = usePickerContainerScope()
-  const commit = useSelectionCommitContext<TValue>()
   const resolvedLayout = use(PickerPresetsLayoutContext)
-
-  const activeSurface = shell?.state.surface ?? commit.meta.activeSurface
   const isAdapted = normalizeSurfaceKind(activeSurface) !== "native"
-  const isValueEqual = shell?.meta.isValueEqual ?? areValuesEqual
-
-  const isActive =
-    isActiveProp !== undefined
-      ? isActiveProp
-      : resolveOnSelect === undefined && value !== undefined
-        ? isValueEqual(value, commit.state.value)
-        : false
 
   let resolvedVariant = variant
   if (resolvedVariant === undefined) {
@@ -1411,10 +1576,7 @@ export function PickerPreset<TValue>({
       onSelectPreset(nextValue)
       return
     }
-    commit.actions.select(
-      nextValue,
-      selectOptions ?? { close: shell?.meta.closeOnSelect ?? true },
-    )
+    selectValue(nextValue, selectOptions ?? { close: closeOnSelect })
   }
 
   return (
@@ -1436,6 +1598,75 @@ export function PickerPreset<TValue>({
         isAdapted && "min-h-11 px-3",
         className,
       )}
+      {...props}
+    />
+  )
+}
+
+function PickerPresetWithCommit<TValue>({
+  value,
+  resolveOnSelect,
+  isActive: isActiveProp,
+  shell,
+  ...props
+}: PickerPresetProps<TValue> & {
+  readonly shell: PickerShellChromeContextValue<TValue> | null
+}) {
+  const commit = useSelectionCommitContext<TValue>()
+  const activeSurface = shell?.state.surface ?? commit.meta.activeSurface
+  const isValueEqual = shell?.meta.isValueEqual ?? areValuesEqual
+  const isActive =
+    isActiveProp !== undefined
+      ? isActiveProp
+      : resolveOnSelect === undefined && value !== undefined
+        ? isValueEqual(value, commit.state.value)
+        : false
+
+  return (
+    <PickerPresetButton<TValue>
+      value={value}
+      resolveOnSelect={resolveOnSelect}
+      isActive={isActive}
+      activeSurface={activeSurface}
+      closeOnSelect={shell?.meta.closeOnSelect ?? true}
+      selectValue={commit.actions.select}
+      {...props}
+    />
+  )
+}
+
+export function PickerPreset<TValue>({
+  value,
+  resolveOnSelect,
+  isActive: isActiveProp,
+  ...props
+}: PickerPresetProps<TValue>) {
+  const shell = useOptionalPickerShellChrome<TValue>()
+  const needsCommitValue =
+    isActiveProp === undefined &&
+    resolveOnSelect === undefined &&
+    value !== undefined
+
+  if (shell !== null && !needsCommitValue) {
+    return (
+      <PickerPresetButton<TValue>
+        value={value}
+        resolveOnSelect={resolveOnSelect}
+        isActive={isActiveProp ?? false}
+        activeSurface={shell.state.surface}
+        closeOnSelect={shell.meta.closeOnSelect}
+        selectValue={shell.actions.select}
+        {...props}
+      />
+    )
+  }
+
+  return (
+    <PickerPresetWithCommit<TValue>
+      value={value}
+      resolveOnSelect={resolveOnSelect}
+      isActive={isActiveProp}
+      shell={shell}
       {...props}
     />
   )
@@ -1486,6 +1717,7 @@ export function PickerFooter({
 export {
   PickerFormField,
   attachPickerFormResetListener,
+  canDelegatePartialValidity,
   resolvePickerFormTarget,
   usePickerFormField,
   type PickerFormFieldController,
