@@ -1328,6 +1328,16 @@ describe(
       expect(Array.from(calDateHelpersGraph.registryDependencies)).toEqual([
         "datetime-helpers",
       ])
+      expect(
+        Array.from(calDateHelpersGraph.directDependencies).some(
+          (dep) => dep === "date-fns" || dep.startsWith("date-fns/"),
+        ),
+      ).toBe(false)
+      expect(
+        Array.from(calDateHelpersGraph.transitiveDependencies).some(
+          (dep) => dep === "date-fns" || dep.startsWith("date-fns/"),
+        ),
+      ).toBe(false)
 
       const calAdapterGraph = resolveTransitiveRegistryGraph(
         "calendar-adapter",
@@ -1366,7 +1376,7 @@ describe(
         {
           name: "calendar-date-helpers",
           type: "registry:lib",
-          dependencies: ["lucide-react"],
+          dependencies: ["lucide-react", "date-fns"],
           registryDependencies: [
             "Jbmanllr/shadcn-extended/datetime-helpers",
             "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1377,7 +1387,13 @@ describe(
             "button",
             "tabs",
           ],
-          files: [],
+          files: [
+            {
+              path: "registry/base/lib/pickers/calendar-date-helpers.ts",
+              content:
+                'import { startOfDay } from "date-fns/startOfDay"\nexport { startOfDay }',
+            },
+          ],
         },
         {
           name: "calendar-adapter",
@@ -1411,6 +1427,8 @@ describe(
         ["calendar-date-helpers", "button"],
         ["calendar-date-helpers", "tabs"],
         ["calendar-date-helpers", "lucide-react"],
+        ["calendar-date-helpers", "date-fns"],
+        ["calendar-date-helpers", "date-fns/startOfDay"],
         ["calendar-adapter", "drawer"],
         ["calendar-adapter", "sheet"],
         ["calendar-adapter", "popover"],

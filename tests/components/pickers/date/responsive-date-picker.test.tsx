@@ -3,7 +3,7 @@ import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { addDays } from "date-fns/addDays"
 import { addMonths } from "date-fns/addMonths"
-import { getDefaultClassNames } from "react-day-picker"
+import { getDefaultClassNames, type CustomComponents } from "react-day-picker"
 import { fr } from "react-day-picker/locale"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
@@ -1684,5 +1684,205 @@ describe("ResponsiveDatePicker", () => {
       )
       .toContain("November 2026")
     await nyView.unmount()
+  })
+
+  it("anchors westward timeZone months, aligns RTL me-auto footer, supports layout='bottom' & polymorphic presets, and memoizes CalendarAdapter", async () => {
+    await page.viewport(1280, 800)
+
+    // 1. Westward timeZone switches keep uncontrolled wall month anchored
+    function TimeZoneSwitchHarness() {
+      const [tz, setTz] = useState("Asia/Tokyo")
+      return (
+        <div className="p-4">
+          <ResponsiveDatePicker
+            responsive={{ base: "drawer", lg: "popover" }}
+            defaultOpen
+            defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
+            timeZone={tz}
+          >
+            <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+              <ResponsiveDatePickerValue placeholder="TZ date" />
+            </ResponsiveDatePickerTrigger>
+            <ResponsiveDatePickerContent>
+              <ResponsiveDatePickerHeader>
+                <ResponsiveDatePickerTitle>TZ month</ResponsiveDatePickerTitle>
+                <button
+                  type="button"
+                  data-testid="switch-ny"
+                  onClick={() => setTz("America/New_York")}
+                >
+                  NY
+                </button>
+                <button
+                  type="button"
+                  data-testid="switch-honolulu"
+                  onClick={() => setTz("Pacific/Honolulu")}
+                >
+                  Honolulu
+                </button>
+              </ResponsiveDatePickerHeader>
+              <ResponsiveDatePickerCalendar />
+            </ResponsiveDatePickerContent>
+          </ResponsiveDatePicker>
+        </div>
+      )
+    }
+
+    const tzView = await render(<TimeZoneSwitchHarness />)
+    await expect
+      .poll(() =>
+        document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+      )
+      .toContain("July 2026")
+
+    await page.getByTestId("switch-ny").click()
+    await nextFrames(2)
+    expect(
+      document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+    ).toContain("July 2026")
+
+    const nextBtn =
+      document.querySelector<HTMLButtonElement>(".rdp-button_next")!
+    await userEvent.click(nextBtn)
+    await expect
+      .poll(() =>
+        document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+      )
+      .toContain("August 2026")
+
+    await page.getByTestId("switch-honolulu").click()
+    await nextFrames(2)
+    expect(
+      document.querySelector(".rdp-caption_label")?.textContent?.trim(),
+    ).toContain("August 2026")
+    await tzView.unmount()
+
+    // 2. RTL me-auto footer alignment + layout="bottom" + polymorphic non-button preset omitting type="button" + CalendarAdapter memoization
+    const dayRenders = vi.fn()
+    const stableComponents: Partial<CustomComponents> = {
+      Day: (dayProps) => {
+        dayRenders()
+        const { day: _day, modifiers: _modifiers, ...tdProps } = dayProps
+        return <td {...tdProps} />
+      },
+    }
+    const onValueChange = vi.fn()
+
+    function RtlAndMemoHarness() {
+      const [tick, setTick] = useState(0)
+      const selected = new Date("2026-07-15T12:00:00.000Z")
+      const today = new Date("2026-07-15T12:00:00.000Z")
+      const month = new Date("2026-07-01T12:00:00.000Z")
+
+      return (
+        <div dir="rtl" className="p-4">
+          <ResponsiveDatePicker
+            responsive={{ base: "drawer", lg: "popover" }}
+            defaultOpen
+            value={selected}
+            onValueChange={onValueChange}
+            month={month}
+            today={today}
+            timeZone="UTC"
+            commitMode="staged"
+          >
+            <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+              <ResponsiveDatePickerValue placeholder="Date" />
+            </ResponsiveDatePickerTrigger>
+            <ResponsiveDatePickerContent>
+              <ResponsiveDatePickerHeader>
+                <ResponsiveDatePickerTitle>RTL date</ResponsiveDatePickerTitle>
+                <button
+                  type="button"
+                  data-testid="memo-tick"
+                  onClick={() => setTick((n) => n + 1)}
+                >
+                  Tick {tick}
+                </button>
+              </ResponsiveDatePickerHeader>
+              <ResponsiveDatePickerPresets layout="bottom">
+                <ResponsiveDatePickerPreset
+                  data-testid="poly-preset"
+                  value={new Date("2026-07-20T12:00:00.000Z")}
+                  render={<div />}
+                  nativeButton={false}
+                >
+                  July 20
+                </ResponsiveDatePickerPreset>
+              </ResponsiveDatePickerPresets>
+              <ResponsiveDatePickerCalendar
+                month={month}
+                today={today}
+                timeZone="UTC"
+                components={stableComponents}
+              />
+              <ResponsiveDatePickerFooter />
+            </ResponsiveDatePickerContent>
+          </ResponsiveDatePicker>
+        </div>
+      )
+    }
+
+    document.documentElement.dir = "rtl"
+    const rtlView = await render(<RtlAndMemoHarness />)
+    try {
+      await expect
+        .poll(() => document.querySelector('[data-slot="calendar"]'))
+        .not.toBeNull()
+      await nextFrames(3)
+
+      // RTL footer: Clear (me-auto) sits on the inline-start (right) edge, Apply on inline-end (left) edge
+      const clearBtn = document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-clear"]',
+      )!
+      const applyBtn = document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!
+      expect(clearBtn.className).toContain("me-auto")
+      expect(clearBtn.className).not.toContain("mr-auto")
+      expect(clearBtn.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        applyBtn.getBoundingClientRect().right - 1,
+      )
+
+      // layout="bottom" places presets below calendar
+      const presetsEl = document.querySelector<HTMLElement>(
+        '[data-slot="date-picker-presets"]',
+      )!
+      const calEl = document.querySelector<HTMLElement>(
+        '[data-slot="date-picker-calendar"]',
+      )!
+      expect(presetsEl.getAttribute("data-presets-layout")).toBe("bottom")
+      expect(presetsEl.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        calEl.getBoundingClientRect().bottom - 2,
+      )
+
+      // Polymorphic non-button preset omits invalid type="button" and activates on click
+      const polyPreset = document.querySelector<HTMLElement>(
+        '[data-testid="poly-preset"]',
+      )!
+      expect(polyPreset.tagName).toBe("DIV")
+      expect(polyPreset.hasAttribute("type")).toBe(false)
+
+      // Focus the unrelated button first so DayPicker's initial-focus onBlur settles,
+      // then verify unrelated parent re-renders with fresh Date instances of identical
+      // timestamps trigger 0 CalendarAdapter re-renders.
+      await page.getByTestId("memo-tick").click()
+      await expect
+        .element(page.getByTestId("memo-tick"))
+        .toHaveTextContent("Tick 1")
+      const rendersBeforeTick = dayRenders.mock.calls.length
+      expect(rendersBeforeTick).toBeGreaterThan(0)
+      await page.getByTestId("memo-tick").click()
+      await expect
+        .element(page.getByTestId("memo-tick"))
+        .toHaveTextContent("Tick 2")
+      expect(dayRenders.mock.calls.length).toBe(rendersBeforeTick)
+
+      const axeResults = await runAxe()
+      expect(axeResults.violations).toEqual([])
+    } finally {
+      document.documentElement.dir = ""
+      await rtlView.unmount()
+    }
   })
 })

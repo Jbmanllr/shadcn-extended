@@ -351,4 +351,35 @@ describe("ResponsiveDateRangePicker SSR", () => {
     expect(invalidHtml).toContain("Safe range empty")
     expect(invalidHtml).toContain('data-placeholder=""')
   })
+
+  it("supports layout='bottom' and omits type='button' on polymorphic non-button range presets during SSR", () => {
+    const today = new Date(2026, 6, 20)
+    const html = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={{ from: subDays(today, 6), to: today }}
+        today={today}
+        commitMode="staged"
+      >
+        <ResponsiveDateRangePickerPresets layout="bottom">
+          <ResponsiveDateRangePickerPreset
+            value={(d) => ({ from: subDays(d, 6), to: d })}
+            render={<div />}
+            nativeButton={false}
+          >
+            Last 7 days chip
+          </ResponsiveDateRangePickerPreset>
+        </ResponsiveDateRangePickerPresets>
+        <ResponsiveDateRangePickerFooter />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain('data-presets-layout="bottom"')
+    expect(html).toContain("me-auto")
+    expect(html).not.toContain("mr-auto")
+    const presetTagMatch = html.match(
+      /<div[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(presetTagMatch?.[0]).toBeDefined()
+    expect(presetTagMatch?.[0]).not.toContain('type="button"')
+  })
 })

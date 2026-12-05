@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 import type { DateRange, PropsRange } from "react-day-picker"
 
 import type { DatePickerCalendarBaseProps } from "@/components/ui/calendar-adapter"
@@ -23,6 +23,7 @@ import {
   DatePickerValueBase,
   useDatePickerBase,
   type DatePickerActionBaseProps,
+  type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
   type DatePickerContentBaseProps,
   type DatePickerDescriptionBaseProps,
@@ -64,10 +65,6 @@ function hasDateRangeValue(value: DateRange | undefined): value is DateRange {
 
 function isDateRangeComplete(value: DateRange | undefined): boolean {
   return isValidDate(value?.from) && isValidDate(value?.to)
-}
-
-function isHalfRange(value: DateRange | undefined): boolean {
-  return isValidDate(value?.from) && !isValidDate(value?.to)
 }
 
 function getRangeInitialMonthDate(
@@ -223,44 +220,44 @@ export function ResponsiveDateRangePickerCalendar({
   const { state, actions } = useDatePickerBase("range")
   const commit = useSelectionCommitContext<DateRange | undefined>()
 
-  const handleSelect = useCallback(
-    (next: DateRange | undefined) => {
-      commit.actions.select(next)
-      if (commit.state.mode === "staged" || isHalfRange(next)) {
-        actions.announce(next)
-      }
-    },
-    [actions, commit.actions, commit.state.mode],
+  const fromEpochMs = isValidDate(commit.state.value?.from)
+    ? commit.state.value.from.getTime()
+    : undefined
+  const toEpochMs = isValidDate(commit.state.value?.to)
+    ? commit.state.value.to.getTime()
+    : undefined
+
+  const selection = useMemo<DatePickerCalendarSelectionProps>(
+    () => ({
+      mode: "range",
+      required: state.required,
+      selected:
+        fromEpochMs !== undefined || toEpochMs !== undefined
+          ? {
+              from:
+                fromEpochMs !== undefined ? new Date(fromEpochMs) : undefined,
+              to: toEpochMs !== undefined ? new Date(toEpochMs) : undefined,
+            }
+          : undefined,
+      onSelect: actions.select,
+      excludeDisabled,
+      resetOnSelect,
+      min,
+      max,
+    }),
+    [
+      actions.select,
+      excludeDisabled,
+      fromEpochMs,
+      max,
+      min,
+      resetOnSelect,
+      state.required,
+      toEpochMs,
+    ],
   )
 
-  const selectedRange =
-    commit.state.value !== undefined &&
-    (isValidDate(commit.state.value.from) || isValidDate(commit.state.value.to))
-      ? {
-          from: isValidDate(commit.state.value.from)
-            ? commit.state.value.from
-            : undefined,
-          to: isValidDate(commit.state.value.to)
-            ? commit.state.value.to
-            : undefined,
-        }
-      : undefined
-
-  return (
-    <DatePickerCalendarAdapter
-      {...props}
-      selection={{
-        mode: "range",
-        required: state.required,
-        selected: selectedRange,
-        onSelect: handleSelect,
-        excludeDisabled,
-        resetOnSelect,
-        min,
-        max,
-      }}
-    />
-  )
+  return <DatePickerCalendarAdapter {...props} selection={selection} />
 }
 
 export type ResponsiveDateRangePickerFooterProps = DatePickerFooterBaseProps

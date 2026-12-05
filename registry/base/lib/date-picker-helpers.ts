@@ -9,7 +9,6 @@ import {
   type DatePickerFormatOptions,
 } from "@/lib/calendar-date-helpers"
 import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
-import type { EdgeDirection } from "@/lib/responsive-engine"
 
 export type DatePickerSurface = "popover" | "drawer" | "sheet"
 
@@ -143,30 +142,4 @@ export function isPresetResolver<TValue>(
   value: TValue | ((today: Date) => TValue),
 ): value is (today: Date) => TValue {
   return typeof value === "function"
-}
-
-export type DatePickerPresetsLayout = "auto" | "side" | "rail" | "wrap"
-export type DatePickerResolvedPresetsLayout =
-  "side" | "bottom" | "rail" | "wrap"
-export type DatePickerPresetsPopoverPlacement = "side" | "bottom"
-
-export function resolveDatePickerPresetsLayout(
-  layout: DatePickerPresetsLayout,
-  popoverPlacement: DatePickerPresetsPopoverPlacement,
-  surface: DatePickerSurface,
-  edge: EdgeDirection | undefined,
-): DatePickerResolvedPresetsLayout {
-  if (layout !== "auto") {
-    return layout
-  }
-  if (surface === "popover") {
-    return popoverPlacement === "bottom" ? "bottom" : "side"
-  }
-  if (
-    surface === "drawer" &&
-    (edge === undefined || edge === "bottom" || edge === "top")
-  ) {
-    return "rail"
-  }
-  return "wrap"
 }

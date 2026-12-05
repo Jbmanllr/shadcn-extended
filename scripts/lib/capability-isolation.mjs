@@ -150,6 +150,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
     ],
     forbiddenTransitivePackages: [
+      "date-fns",
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],

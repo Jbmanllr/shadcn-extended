@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback } from "react"
+import { useCallback, useMemo } from "react"
 
 import type { DatePickerCalendarBaseProps } from "@/components/ui/calendar-adapter"
 import {
@@ -22,6 +22,7 @@ import {
   DatePickerValueBase,
   useDatePickerBase,
   type DatePickerActionBaseProps,
+  type DatePickerCalendarSelectionProps,
   type DatePickerCloseBaseProps,
   type DatePickerContentBaseProps,
   type DatePickerDescriptionBaseProps,
@@ -187,29 +188,22 @@ export function ResponsiveDatePickerCalendar({
   const { state, actions } = useDatePickerBase("single")
   const commit = useSelectionCommitContext<Date | undefined>()
 
-  const handleSelect = useCallback(
-    (next: Date | undefined) => {
-      commit.actions.select(next)
-      if (commit.state.mode === "staged") {
-        actions.announce(next)
-      }
-    },
-    [actions, commit.actions, commit.state.mode],
+  const selectedEpochMs = isValidDate(commit.state.value)
+    ? commit.state.value.getTime()
+    : undefined
+
+  const selection = useMemo<DatePickerCalendarSelectionProps>(
+    () => ({
+      mode: "single",
+      required: state.required,
+      selected:
+        selectedEpochMs !== undefined ? new Date(selectedEpochMs) : undefined,
+      onSelect: actions.select,
+    }),
+    [actions.select, selectedEpochMs, state.required],
   )
 
-  return (
-    <DatePickerCalendarAdapter
-      {...props}
-      selection={{
-        mode: "single",
-        required: state.required,
-        selected: isValidDate(commit.state.value)
-          ? commit.state.value
-          : undefined,
-        onSelect: handleSelect,
-      }}
-    />
-  )
+  return <DatePickerCalendarAdapter {...props} selection={selection} />
 }
 
 export type ResponsiveDatePickerFooterProps = DatePickerFooterBaseProps

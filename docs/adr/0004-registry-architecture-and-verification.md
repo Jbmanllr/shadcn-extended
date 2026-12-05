@@ -34,7 +34,7 @@
      - `picker-roving-navigation` (`registry:lib`, zero npm/registry dependencies, per [ADR-0014](0014-composable-time-and-date-time-pickers.md)): `lib/pickers/picker-roving-navigation.ts`
      - `time-grid` (`registry:lib`, zero runtime dependencies including zero React, per [ADR-0014](0014-composable-time-and-date-time-pickers.md)): `lib/pickers/time-grid.ts`, `lib/pickers/time-grid-engine.ts`, `lib/pickers/time-grid-format.ts`, `lib/pickers/time-grid-range.ts`
      - `datetime-helpers` (`registry:lib`, zero runtime dependencies including zero React, per [ADR-0014](0014-composable-time-and-date-time-pickers.md)): `lib/pickers/datetime-helpers.ts`
-     - `calendar-date-helpers` (`registry:lib`, depending solely on `datetime-helpers`, subpath `date-fns/*`, and `react-day-picker`, per [ADR-0014](0014-composable-time-and-date-time-pickers.md)): `lib/pickers/calendar-date-helpers.ts`
+     - `calendar-date-helpers` (`registry:lib`, depending solely on `datetime-helpers` and `react-day-picker`, zero direct `date-fns` imports, per [ADR-0014](0014-composable-time-and-date-time-pickers.md)): `lib/pickers/calendar-date-helpers.ts`
      - `bar-retraction-lock-context` (`registry:lib`, zero npm dependencies, zero registry dependencies, per [ADR-0012](0012-unified-4-edge-navbar-and-shared-bar-primitives.md)): `lib/navigation/bar-retraction-lock-context.ts`
      - `selection-commit` (`registry:ui`, depending on `selection-commit-core`, `input-capability-context`, `react-utils`, and `button`): `ui/foundation/selection-commit.tsx`
      - `responsive-picker-frame` (`registry:ui`): `lib/responsive-picker-focus.ts`, `ui/foundation/responsive-picker-frame.tsx`

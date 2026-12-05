@@ -422,4 +422,35 @@ describe("ResponsiveDatePicker SSR", () => {
     expect(invalidHtml).toContain("Safe empty")
     expect(invalidHtml).toContain('data-placeholder=""')
   })
+
+  it("supports layout='bottom', logical RTL me-auto default footer, and omits type='button' on polymorphic non-button presets during SSR", () => {
+    const fixedDate = new Date(2026, 6, 15)
+    const html = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={fixedDate}
+        today={fixedDate}
+        commitMode="staged"
+      >
+        <ResponsiveDatePickerPresets layout="bottom">
+          <ResponsiveDatePickerPreset
+            value={(today) => today}
+            render={<div />}
+            nativeButton={false}
+          >
+            Today chip
+          </ResponsiveDatePickerPreset>
+        </ResponsiveDatePickerPresets>
+        <ResponsiveDatePickerFooter />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(html).toContain('data-presets-layout="bottom"')
+    expect(html).toContain("me-auto")
+    expect(html).not.toContain("mr-auto")
+    const presetTagMatch = html.match(
+      /<div[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(presetTagMatch?.[0]).toBeDefined()
+    expect(presetTagMatch?.[0]).not.toContain('type="button"')
+  })
 })

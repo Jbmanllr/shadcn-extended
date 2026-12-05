@@ -32,6 +32,8 @@ import {
   type PickerActionProps,
   type PickerFooterProps,
   type PickerPresetProps,
+  type PickerPresetsLayout,
+  type PickerPresetsPopoverPlacement,
 } from "@/components/ui/picker-shell"
 import {
   ResponsivePickerScrollBody,
@@ -78,10 +80,13 @@ import {
   resolveNumberOfMonths,
   type DatePickerMode,
   type DatePickerModeValueMap,
-  type DatePickerPresetsLayout,
-  type DatePickerPresetsPopoverPlacement,
 } from "@/lib/date-picker-helpers"
-import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  normalizeTimeZone,
+  resolveWallDateTime,
+} from "@/lib/datetime-helpers"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import type {
   Breakpoint,
@@ -104,6 +109,7 @@ export interface DatePickerBaseState {
 
 export interface DatePickerBaseActions<TValue = unknown> {
   readonly setMonth: (nextMonth: Date) => void
+  readonly select: (nextValue: TValue) => void
   readonly applyPreset: (
     presetValue: TValue | ((today: Date) => TValue),
   ) => void
@@ -111,7 +117,7 @@ export interface DatePickerBaseActions<TValue = unknown> {
   readonly announceCommitted: () => void
   readonly announceClear: () => void
   readonly announceReset: () => void
-  readonly syncNumberOfMonths: (months: number) => void
+  readonly syncNumberOfMonths: (months: number | undefined) => void
   readonly close: () => void
 }
 
@@ -211,7 +217,7 @@ interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
   readonly timeZone: string | undefined
   readonly today: Date | undefined
   readonly resolvedToday: Date
-  readonly numberOfMonthsRef: RefObject<number>
+  readonly numberOfMonthsRef: RefObject<number | undefined>
   readonly defaultNumberOfMonths:
     number | Readonly<Record<ResponsivePopoverSurface, number>>
   readonly isEqual: (
@@ -263,11 +269,13 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const { surface, edge, popupRef, initialFocus } = responsiveShell
 
   const commitSnapshotRef = useRef<{
+    surface: ResponsivePopoverSurface
     mode: SelectionCommitMode
     isDirty: boolean
     committedValue: TValue
     resetValue: TValue
   }>({
+    surface,
     mode: "immediate",
     isDirty: false,
     committedValue: initialValue,
@@ -281,6 +289,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
 
   useIsomorphicLayoutEffect(() => {
     const snap = commitSnapshotRef.current
+    snap.surface = surface
     snap.mode = commit.state.mode
     snap.isDirty = commit.state.isDirty
     snap.committedValue = commit.state.committedValue
@@ -296,16 +305,13 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     commit.state.resetValue,
     shell.actions.announceValue,
     shellBridgeRef,
+    surface,
   ])
 
   const announce = shell.actions.announceValue
 
-  const applyPreset = useCallback(
-    (presetValue: TValue | ((today: Date) => TValue)) => {
-      const clickToday = getTodayInTimeZone(timeZone, today)
-      const nextValue = isPresetResolver(presetValue)
-        ? presetValue(clickToday)
-        : presetValue
+  const selectValue = useCallback(
+    (nextValue: TValue) => {
       const {
         mode: currentMode,
         isDirty,
@@ -326,9 +332,27 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       ) {
         announce(nextValue)
       }
+    },
+    [announce, commit.actions, isDraftValid, isEqual],
+  )
 
+  const applyPreset = useCallback(
+    (presetValue: TValue | ((today: Date) => TValue)) => {
+      const clickToday = getTodayInTimeZone(timeZone, today)
+      const nextValue = isPresetResolver(presetValue)
+        ? presetValue(clickToday)
+        : presetValue
+      selectValue(nextValue)
+
+      const activeNumberOfMonths =
+        numberOfMonthsRef.current ??
+        resolveNumberOfMonths(
+          undefined,
+          commitSnapshotRef.current.surface,
+          defaultNumberOfMonths,
+        )
       const alignedMonth = resolvePresetMonth(nextValue, {
-        numberOfMonths: numberOfMonthsRef.current,
+        numberOfMonths: activeNumberOfMonths,
         today: clickToday,
         timeZone,
       })
@@ -337,13 +361,11 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       }
     },
     [
-      announce,
-      commit.actions,
-      isDraftValid,
-      isEqual,
+      defaultNumberOfMonths,
       numberOfMonthsRef,
       onMonthChange,
       resolvePresetMonth,
+      selectValue,
       timeZone,
       today,
     ],
@@ -375,7 +397,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 
   const syncNumberOfMonths = useCallback(
-    (months: number) => {
+    (months: number | undefined) => {
       numberOfMonthsRef.current = months
     },
     [numberOfMonthsRef],
@@ -409,6 +431,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const baseActions = useMemo<DatePickerBaseActions<TValue>>(
     () => ({
       setMonth: onMonthChange,
+      select: selectValue,
       applyPreset,
       announce,
       announceCommitted,
@@ -424,6 +447,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       announceReset,
       applyPreset,
       onMonthChange,
+      selectValue,
       shell.actions.requestClose,
       syncNumberOfMonths,
     ],
@@ -539,6 +563,50 @@ export interface DatePickerRootBaseProps<
   ) => Date | undefined
 }
 
+interface WallYearMonth {
+  readonly year: number
+  /** 1-based calendar month (`1` .. `12`). */
+  readonly month: number
+}
+
+function toWallYearMonth(
+  date: Date | undefined,
+  resolvedTimeZone: string | undefined,
+): WallYearMonth | undefined {
+  if (!isValidDate(date)) {
+    return undefined
+  }
+  const parts = getWallDateTimeParts(date, resolvedTimeZone)
+  return parts !== undefined
+    ? { year: parts.year, month: parts.month }
+    : undefined
+}
+
+function resolveWallYearMonthDate(
+  year: number,
+  month: number,
+  resolvedTimeZone: string | undefined,
+): Date {
+  const resolved = resolveWallDateTime(
+    {
+      year,
+      month,
+      day: 1,
+      hour: 0,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (resolved.epochMs !== undefined) {
+    return resolvedTimeZone !== undefined
+      ? new TZDate(resolved.epochMs, resolvedTimeZone)
+      : new Date(resolved.epochMs)
+  }
+  return new Date(year, month - 1, 1)
+}
+
 export function DatePickerRootBase<
   TMode extends DatePickerMode,
   TBreakpoint extends string = Breakpoint,
@@ -584,7 +652,12 @@ export function DatePickerRootBase<
   type TValue = DatePickerModeValueMap[TMode]
 
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const validToday = isValidDate(today) ? today : undefined
+  const validTodayEpochMs = isValidDate(today) ? today.getTime() : undefined
+  const validToday = useMemo(
+    () =>
+      validTodayEpochMs !== undefined ? new Date(validTodayEpochMs) : undefined,
+    [validTodayEpochMs],
+  )
   const todayAnchor = getTodayInTimeZone(resolvedTimeZone, validToday)
   const resolvedTodayTime = todayAnchor.getTime()
   const resolvedToday = useMemo(
@@ -608,36 +681,61 @@ export function DatePickerRootBase<
   const initialValue: TValue =
     rawInitialValue !== undefined ? rawInitialValue : emptyValue
 
-  // Lift uncontrolled month state above `ResponsivePickerShell` so it survives
-  // live Breakpoint Surface swaps (`popover <-> drawer <-> sheet`), re-zoning
-  // instants in `resolvedTimeZone` before `startOfMonth`.
-  const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(() => {
-    const fromDefault = startOfMonthInTimeZone(defaultMonth, resolvedTimeZone)
-    if (fromDefault !== undefined) {
-      return fromDefault
-    }
-    const seedDate = getInitialMonthDate(initialValue)
-    const fromSeed = startOfMonthInTimeZone(seedDate, resolvedTimeZone)
-    if (fromSeed !== undefined) {
-      return fromSeed
-    }
-    return startOfMonthInTimeZone(todayAnchor, resolvedTimeZone) ?? todayAnchor
-  })
+  // Lift uncontrolled calendar month as a timezone-agnostic wall year-month
+  // tuple above `ResponsivePickerShell` so it survives live Breakpoint Surface
+  // swaps (`popover <-> drawer <-> sheet`) and westward `timeZone` switches.
+  const [uncontrolledWallMonth, setUncontrolledWallMonth] =
+    useState<WallYearMonth>(() => {
+      const fromDefault = toWallYearMonth(defaultMonth, resolvedTimeZone)
+      if (fromDefault !== undefined) {
+        return fromDefault
+      }
+      const seedDate = getInitialMonthDate(initialValue)
+      const fromSeed = toWallYearMonth(seedDate, resolvedTimeZone)
+      if (fromSeed !== undefined) {
+        return fromSeed
+      }
+      return (
+        toWallYearMonth(todayAnchor, resolvedTimeZone) ?? {
+          year: todayAnchor.getFullYear(),
+          month: todayAnchor.getMonth() + 1,
+        }
+      )
+    })
+
+  const uncontrolledYear = uncontrolledWallMonth.year
+  const uncontrolledMonthNumber = uncontrolledWallMonth.month
+  const uncontrolledMonth = useMemo(
+    () =>
+      resolveWallYearMonthDate(
+        uncontrolledYear,
+        uncontrolledMonthNumber,
+        resolvedTimeZone,
+      ),
+    [resolvedTimeZone, uncontrolledMonthNumber, uncontrolledYear],
+  )
   const month = controlledMonth ?? uncontrolledMonth
 
-  const numberOfMonthsRef = useRef<number>(
-    resolveNumberOfMonths(undefined, "popover", defaultNumberOfMonths),
-  )
+  const numberOfMonthsRef = useRef<number | undefined>(undefined)
 
   const handleMonthChange = useCallback(
     (nextMonth: Date) => {
-      const normalized = startOfMonthInTimeZone(nextMonth, resolvedTimeZone)
-      if (normalized === undefined) {
+      const wallMonth = toWallYearMonth(nextMonth, resolvedTimeZone)
+      if (wallMonth === undefined) {
         return
       }
       if (controlledMonth === undefined) {
-        setUncontrolledMonth(normalized)
+        setUncontrolledWallMonth((prev) =>
+          prev.year === wallMonth.year && prev.month === wallMonth.month
+            ? prev
+            : wallMonth,
+        )
       }
+      const normalized = resolveWallYearMonthDate(
+        wallMonth.year,
+        wallMonth.month,
+        resolvedTimeZone,
+      )
       onMonthChange?.(normalized)
     },
     [controlledMonth, onMonthChange, resolvedTimeZone],
@@ -852,7 +950,7 @@ export function DatePickerContentBase({
   children,
   ...props
 }: DatePickerContentBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePickerShellContent
@@ -879,7 +977,7 @@ export function DatePickerHeaderBase({
   className,
   ...props
 }: DatePickerHeaderBaseProps) {
-  useDatePickerBase()
+  useDatePickerBaseMeta()
 
   return (
     <ResponsivePickerShellHeader
@@ -945,8 +1043,8 @@ export function DatePickerCloseBase({
 }
 
 export interface DatePickerPresetsBaseProps extends ComponentProps<"div"> {
-  readonly layout?: DatePickerPresetsLayout | undefined
-  readonly popoverPlacement?: DatePickerPresetsPopoverPlacement | undefined
+  readonly layout?: PickerPresetsLayout | undefined
+  readonly popoverPlacement?: PickerPresetsPopoverPlacement | undefined
 }
 
 export function DatePickerPresetsBase({
@@ -959,7 +1057,7 @@ export function DatePickerPresetsBase({
   children,
   ...props
 }: DatePickerPresetsBaseProps) {
-  useDatePickerBase()
+  useDatePickerBaseMeta()
 
   return (
     <PickerPresets
@@ -1002,7 +1100,6 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
   value,
   variant,
   size,
-  type = "button",
   onClick,
   className,
   ...props
@@ -1024,7 +1121,6 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
       onSelectPreset={() => {
         actions.applyPreset(value)
       }}
-      type={type}
       variant={variant}
       size={size}
       onClick={onClick}
@@ -1073,6 +1169,9 @@ export function DatePickerCalendarAdapter({
 
   useIsomorphicLayoutEffect(() => {
     syncNumberOfMonths(resolvedMonths)
+    return () => {
+      syncNumberOfMonths(undefined)
+    }
   }, [resolvedMonths, syncNumberOfMonths])
 
   const handleMonthChange = useCallback(
@@ -1083,10 +1182,49 @@ export function DatePickerCalendarAdapter({
     [onMonthChangeProp, setMonth],
   )
 
-  const effectiveResolvedToday =
-    todayProp !== undefined || timeZoneProp !== undefined
-      ? getTodayInTimeZone(resolvedTimeZone, todayProp ?? state.today)
-      : state.resolvedToday
+  const effectiveTodayInput = todayProp ?? state.today
+  const effectiveTodayInputEpochMs = isValidDate(effectiveTodayInput)
+    ? effectiveTodayInput.getTime()
+    : undefined
+  const stableToday = useMemo(
+    () =>
+      effectiveTodayInputEpochMs !== undefined
+        ? new Date(effectiveTodayInputEpochMs)
+        : undefined,
+    [effectiveTodayInputEpochMs],
+  )
+
+  const hasTodayOverride = todayProp !== undefined || timeZoneProp !== undefined
+  const overrideTodayAnchor = hasTodayOverride
+    ? getTodayInTimeZone(resolvedTimeZone, stableToday)
+    : undefined
+  const overrideTodayEpochMs = overrideTodayAnchor?.getTime()
+  const effectiveResolvedToday = useMemo(() => {
+    if (!hasTodayOverride || overrideTodayEpochMs === undefined) {
+      return state.resolvedToday
+    }
+    return resolvedTimeZone !== undefined
+      ? new TZDate(overrideTodayEpochMs, resolvedTimeZone)
+      : new Date(overrideTodayEpochMs)
+  }, [
+    hasTodayOverride,
+    overrideTodayEpochMs,
+    resolvedTimeZone,
+    state.resolvedToday,
+  ])
+
+  const monthPropEpochMs = isValidDate(monthProp)
+    ? monthProp.getTime()
+    : undefined
+  const effectiveMonth = useMemo(() => {
+    if (monthPropEpochMs === undefined) {
+      return state.month
+    }
+    return (
+      startOfMonthInTimeZone(new Date(monthPropEpochMs), resolvedTimeZone) ??
+      state.month
+    )
+  }, [monthPropEpochMs, resolvedTimeZone, state.month])
 
   return (
     <ResponsivePickerScrollBody
@@ -1100,16 +1238,11 @@ export function DatePickerCalendarAdapter({
         selection={selection}
         adapted={isAdapted}
         numberOfMonths={resolvedMonths}
-        month={
-          monthProp !== undefined
-            ? (startOfMonthInTimeZone(monthProp, resolvedTimeZone) ??
-              state.month)
-            : state.month
-        }
+        month={effectiveMonth}
         onMonthChange={handleMonthChange}
         locale={resolvedLocale}
         timeZone={resolvedTimeZone}
-        today={todayProp ?? state.today}
+        today={stableToday}
         resolvedToday={effectiveResolvedToday}
       />
     </ResponsivePickerScrollBody>
@@ -1202,7 +1335,7 @@ export function DatePickerCancelBase({
 
 const DEFAULT_DATE_PICKER_FOOTER_ACTIONS = (
   <>
-    <DatePickerClearBase className="mr-auto" />
+    <DatePickerClearBase className="me-auto" />
     <DatePickerApplyBase />
   </>
 )
