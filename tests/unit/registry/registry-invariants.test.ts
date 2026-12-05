@@ -17,7 +17,8 @@ import {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
-  validateNoMergePropsUndefinedStyle,
+  validateNoMergePropsUndefinedKeys,
+  validateNonModalSheetClassSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -1160,6 +1161,54 @@ describe(
       )
       expect(driftErrors).toHaveLength(1)
       expect(driftErrors[0]).toContain("[action-sheet-row-class-sync]")
+
+      const realStockSheetSource = fs.readFileSync(
+        path.join(ROOT_DIR, "src/components/ui/sheet.tsx"),
+        "utf8",
+      )
+      expect(
+        validateNonModalSheetClassSync(realStockSheetSource, realOverlaySource),
+      ).toEqual([])
+
+      const reorderedMotionReduce = realOverlaySource
+        .replace(
+          " motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          "",
+        )
+        .replace(
+          "data-[side=right]:sm:max-w-sm",
+          "data-[side=right]:sm:max-w-sm motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+        )
+      expect(
+        validateNonModalSheetClassSync(
+          realStockSheetSource,
+          reorderedMotionReduce,
+        ),
+      ).toEqual([])
+
+      const driftedTokenErrors = validateNonModalSheetClassSync(
+        realStockSheetSource.replace("shadow-lg", "shadow-xl"),
+        realOverlaySource,
+      )
+      expect(driftedTokenErrors).toHaveLength(1)
+      expect(driftedTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
+
+      const droppedTokenErrors = validateNonModalSheetClassSync(
+        realStockSheetSource,
+        realOverlaySource.replace(" bg-clip-padding", ""),
+      )
+      expect(droppedTokenErrors).toHaveLength(1)
+      expect(droppedTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
+
+      const extraTokenErrors = validateNonModalSheetClassSync(
+        realStockSheetSource,
+        realOverlaySource.replace(
+          "data-[side=right]:sm:max-w-sm",
+          "data-[side=right]:sm:max-w-sm rounded-lg",
+        ),
+      )
+      expect(extraTokenErrors).toHaveLength(1)
+      expect(extraTokenErrors[0]).toContain("[non-modal-sheet-class-sync]")
     })
 
     it("enforces hardened manifest coverage, metadata shape, layer direction, non-entry UI bans, unknown host deps, and dependency cycles", () => {
@@ -1416,80 +1465,123 @@ describe(
       ).toContain("internal split module")
     })
 
-    it("rejects unconditional style keys in mergeProps arguments (including same-file const bindings) while allowing conditional spreads and static style literals", () => {
+    it("rejects unconditional potentially-undefined style, aria-*, and href keys in mergeProps/mergePropsN while allowing guarded spreads and statically defined values", () => {
       const badDirect = `
         import { mergeProps } from "@base-ui/react/merge-props"
-        export const out = mergeProps<"h2">({ id: "x", style: resolvedStyle }, props)
+        export const out = mergeProps<"div">({
+          id: "x",
+          style: resolvedStyle,
+          "aria-disabled": isDisabled || undefined,
+          href: maybeHref,
+        }, props)
       `
-      const badShorthand = `
+      const badShorthands = `
         import { mergeProps } from "@base-ui/react/merge-props"
-        export const out = mergeProps<"div">({ style }, props)
+        export const a = mergeProps<"div">({ style }, props)
+        export const b = mergeProps<"a">({ href }, props)
       `
-      const badHoistedConst = `
+      const badHoistedAndJsx = `
         import { mergeProps } from "@base-ui/react/merge-props"
-        const baseProps = { className: "a", style }
+        const baseProps = { className: "a", style, "aria-controls": maybeControls }
+        const hoistedLink = <a {...mergeProps<"a">({ href }, rest)} />
         export const out = mergeProps<"div">(baseProps, rest)
+        export const view = hoistedLink
       `
       const goodGuardedAndStatic = `
         import { mergeProps } from "@base-ui/react/merge-props"
-        export const a = mergeProps<"h2">({ id: "x", ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}) }, props)
+        const isSelected = listbox?.isSelected(value) ?? false
+        export const a = mergeProps<"a">({
+          id: "x",
+          "aria-selected": isSelected,
+          "aria-expanded": Boolean(isOpen),
+          "aria-hidden": "true",
+          href: "/docs",
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+          ...(isDisabled ? { "aria-disabled": true } : {}),
+          ...(maybeHref !== undefined ? { href: maybeHref } : {}),
+        }, props)
         export const b = mergeProps<"div">({ style: { color: "red" } }, props)
       `
       const goodScopedNonCollision = `
         import { mergeProps } from "@base-ui/react/merge-props"
-        const props = { style }
+        const props = { style, href, "aria-disabled": maybeDisabled }
         export function ComponentA() {
-          const baseProps = { style }
+          const baseProps = { style, "aria-labelledby": maybeId }
           return <div {...baseProps} />
         }
         export function ComponentB(props: Record<string, unknown>) {
-          const baseProps = { id: "safe" }
+          const baseProps = { id: "safe", "aria-selected": true }
           return mergeProps<"div">(baseProps, props)
         }
       `
-      const badCastAndComputedAndMergePropsN = `
+      const badCastComputedAndMergePropsN = `
         import { mergeProps, mergePropsN } from "@base-ui/react/merge-props"
+        const ARIA_KEY = "aria-labelledby"
+        const bag = [{ ["href"]: maybeHref } satisfies Record<string, unknown>]
         export const c = mergeProps<"div">({ style } as Record<string, unknown>, rest)
-        export const d = mergeProps<"div">({ ["style"]: resolvedStyle }, rest)
+        export const d = mergeProps<"div">({ ["aria-disabled" as const]: maybeDisabled, [ARIA_KEY]: maybeLabel }, rest)
         export const e = mergePropsN([{ style }, rest])
+        export const f = mergePropsN(bag)
       `
 
       expect(
-        validateNoMergePropsUndefinedStyle(
+        validateNoMergePropsUndefinedKeys(
           badDirect,
           "registry/base/ui/pickers/example.tsx",
         ),
-      ).toHaveLength(1)
+      ).toHaveLength(3)
       expect(
-        validateNoMergePropsUndefinedStyle(
-          badShorthand,
+        validateNoMergePropsUndefinedKeys(
+          badShorthands,
           "registry/base/ui/pickers/example.tsx",
         ),
-      ).toHaveLength(1)
+      ).toHaveLength(2)
       expect(
-        validateNoMergePropsUndefinedStyle(
-          badHoistedConst,
+        validateNoMergePropsUndefinedKeys(
+          badHoistedAndJsx,
           "registry/base/ui/navigation/example.tsx",
         ),
-      ).toHaveLength(1)
+      ).toHaveLength(3)
       expect(
-        validateNoMergePropsUndefinedStyle(
+        validateNoMergePropsUndefinedKeys(
           goodGuardedAndStatic,
           "registry/base/ui/pickers/example.tsx",
         ),
       ).toEqual([])
       expect(
-        validateNoMergePropsUndefinedStyle(
+        validateNoMergePropsUndefinedKeys(
           goodScopedNonCollision,
           "registry/base/ui/navigation/example.tsx",
         ),
       ).toEqual([])
       expect(
-        validateNoMergePropsUndefinedStyle(
-          badCastAndComputedAndMergePropsN,
+        validateNoMergePropsUndefinedKeys(
+          badCastComputedAndMergePropsN,
           "registry/base/ui/pickers/example.tsx",
         ),
-      ).toHaveLength(3)
+      ).toHaveLength(5)
+
+      const devHelperFiles = [
+        "registry/base/lib/responsive-engine.ts",
+        "registry/base/lib/pickers/datetime-helpers.ts",
+        "registry/base/ui/overlays/hybrid-tooltip.tsx",
+        "registry/base/hooks/use-async-facet-items.ts",
+        "registry/base/hooks/use-virtual-facet-list.ts",
+        "registry/base/lib/faceted-filter-helpers.ts",
+      ] as const
+      for (const relPath of devHelperFiles) {
+        const source = fs.readFileSync(path.join(ROOT_DIR, relPath), "utf8")
+        expect(source).toContain(
+          "declare const process: { readonly env: { readonly NODE_ENV?: string } }",
+        )
+        expect(source).toContain(
+          "Must read `process.env.NODE_ENV` directly (not behind `typeof process`)",
+        )
+        expect(source).toMatch(
+          /function isDevEnvironment\(\): boolean \{\s*try \{\s*return process\.env\.NODE_ENV !== "production"\s*\} catch \{\s*return false\s*\}\s*\}/,
+        )
+        expect(source).not.toContain('typeof process !== "undefined"')
+      }
     })
 
     it("forbids safe-area/keyboard pb-[...] inset rules in picker zone constants, picker zones, and footers (including const bindings, as/satisfies, computed keys, hoisted JSX, shadowing, and duplicates)", () => {

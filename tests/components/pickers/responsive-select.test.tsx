@@ -1749,4 +1749,50 @@ describe("ResponsiveSelect in real Chromium", () => {
 
     await view.unmount()
   })
+
+  it("preserves custom render aria-disabled on non-disabled AdaptedSelectItem without emitting undefined", async () => {
+    await page.viewport(390, 844)
+
+    const view = await render(
+      <main className="p-4">
+        <ResponsiveSelect responsive={THREE_WAY_MAP} defaultOpen>
+          <ResponsiveSelectTrigger aria-label="Region">
+            <ResponsiveSelectValue placeholder="Choose region" />
+          </ResponsiveSelectTrigger>
+          <ResponsiveSelectContent>
+            <ResponsiveSelectHeader>
+              <ResponsiveSelectTitle>Choose region</ResponsiveSelectTitle>
+            </ResponsiveSelectHeader>
+            <ResponsiveSelectGroup>
+              <ResponsiveSelectItem
+                value="soft-locked"
+                render={(props) => (
+                  <div
+                    aria-disabled="true"
+                    data-custom-item="soft"
+                    {...props}
+                  />
+                )}
+              >
+                Soft Locked
+              </ResponsiveSelectItem>
+              <ResponsiveSelectItem value="hard-disabled" disabled>
+                Hard Disabled
+              </ResponsiveSelectItem>
+            </ResponsiveSelectGroup>
+          </ResponsiveSelectContent>
+        </ResponsiveSelect>
+      </main>,
+    )
+
+    const softOption = page.getByRole("option", { name: "Soft Locked" })
+    await expect.element(softOption).toBeVisible()
+    expect(softOption.element().getAttribute("aria-disabled")).toBe("true")
+    expect(softOption.element().getAttribute("data-custom-item")).toBe("soft")
+
+    const hardOption = page.getByRole("option", { name: "Hard Disabled" })
+    expect(hardOption.element().getAttribute("aria-disabled")).toBe("true")
+
+    await view.unmount()
+  })
 })

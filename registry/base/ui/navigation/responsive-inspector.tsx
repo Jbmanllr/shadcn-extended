@@ -225,7 +225,7 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   const buttonProps = mergeProps<"button">(
     {
       id,
-      "aria-expanded": isOpen,
+      "aria-expanded": Boolean(isOpen),
       ...(ariaControls !== undefined ? { "aria-controls": ariaControls } : {}),
       className: resolvedClassName,
       ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),

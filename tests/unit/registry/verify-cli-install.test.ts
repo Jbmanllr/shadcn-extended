@@ -795,4 +795,65 @@ describe("verify-cli-install helpers", () => {
       expect(transpiled.diagnostics ?? []).toEqual([])
     }
   })
+
+  it("plans isolated CLI capability fixtures for responsive-combobox and responsive-hover-card", () => {
+    const targets = {
+      overlays: ["responsive-combobox", "responsive-hover-card"],
+      hooks: [],
+      demos: [],
+      allTargetNames: ["responsive-combobox", "responsive-hover-card"],
+    }
+    const fixtures = buildIsolatedCapabilityFixtures({
+      targets,
+      mode: "t2",
+      authoredBasenames: [
+        "responsive-hover-card.tsx",
+        "responsive-overlay.tsx",
+      ],
+    })
+
+    const comboboxFixture = fixtures.find(
+      (f) => f.name === "responsive-combobox",
+    )
+    expect(comboboxFixture).toBeDefined()
+    expect(comboboxFixture?.requiredBasenames).toEqual(
+      expect.arrayContaining([
+        "responsive-combobox.tsx",
+        "responsive-combobox-core.tsx",
+      ]),
+    )
+    expect(comboboxFixture?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "combobox.tsx",
+        "responsive-action-sheet.tsx",
+        "responsive-command.tsx",
+        "use-async-facet-items.ts",
+        "use-virtual-facet-list.ts",
+        "dropdown-menu.tsx",
+      ]),
+    )
+
+    const hoverCardFixture = fixtures.find(
+      (f) => f.name === "responsive-hover-card",
+    )
+    expect(hoverCardFixture).toBeDefined()
+    expect(hoverCardFixture?.requiredBasenames).toEqual(
+      expect.arrayContaining([
+        "responsive-hover-card.tsx",
+        "responsive-overlay.tsx",
+      ]),
+    )
+    expect(hoverCardFixture?.forbiddenBasenames).toEqual(
+      expect.arrayContaining([
+        "responsive-action-sheet.tsx",
+        "responsive-command.tsx",
+        "tooltip.tsx",
+        "dropdown-menu.tsx",
+      ]),
+    )
+    expect(hoverCardFixture?.forbidPackageJsonDeps).toEqual(
+      expect.arrayContaining(["lucide-react", "vaul"]),
+    )
+    expect(hoverCardFixture?.installHostIconLibraryForTypecheck).toBe(true)
+  })
 })

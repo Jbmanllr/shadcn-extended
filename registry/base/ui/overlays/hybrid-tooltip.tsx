@@ -75,6 +75,9 @@ const DEFAULT_POPOVER_CLOSE_DELAY = 0
 
 declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
+// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
 function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"

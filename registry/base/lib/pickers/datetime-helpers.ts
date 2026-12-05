@@ -4,12 +4,6 @@
  * TC39 Temporal-aligned DST Disambiguation, and spring-forward gap detection.
  */
 
-declare const process: {
-  readonly env: {
-    readonly NODE_ENV?: string
-  }
-}
-
 export const MAX_TIME_CLIP_MS = 8.64e15
 export const MAX_FORMATTER_CACHE_SIZE = 64
 export const MAX_DST_GAP_CACHE_SIZE = 128
@@ -122,8 +116,11 @@ const warnedInvalidTimeZones = new Set<string>()
 const wallPartsFormatterCache = new Map<string, Intl.DateTimeFormat | null>()
 let cachedHostWallPartsFormatter: Intl.DateTimeFormat | undefined
 
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
 // Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers statically fold it to `false` without a `process` polyfill.
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
 function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"

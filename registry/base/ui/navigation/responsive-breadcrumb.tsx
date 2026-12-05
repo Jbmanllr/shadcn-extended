@@ -378,16 +378,36 @@ function renderVisibleSegment(
   )
 }
 
+function omitUndefinedHref(props: ComponentProps<"a">): ComponentProps<"a"> {
+  if (!("href" in props) || props.href !== undefined) {
+    return props
+  }
+  const { href: _omitted, ...rest } = props
+  return rest
+}
+
 function mergeSegmentRenderHref(
   render: ResponsiveBreadcrumbSegmentRender,
   href: string,
 ): ResponsiveBreadcrumbMenuItemProps["render"] {
   if (typeof render === "function") {
-    return (props) => render(mergeProps<"a">({ href }, props))
+    return (props) =>
+      render(
+        mergeProps<"a">(
+          { ...(href !== undefined ? { href } : {}) },
+          omitUndefinedHref(props),
+        ),
+      )
   }
 
   if (isValidElement<ComponentProps<"a">>(render)) {
-    return cloneElement(render, mergeProps<"a">({ href }, render.props))
+    return cloneElement(
+      render,
+      mergeProps<"a">(
+        { ...(href !== undefined ? { href } : {}) },
+        omitUndefinedHref(render.props),
+      ),
+    )
   }
 
   return render

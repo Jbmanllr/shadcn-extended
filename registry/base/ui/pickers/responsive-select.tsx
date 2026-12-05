@@ -865,7 +865,7 @@ function AdaptedSelectItem<Value = unknown>({
         id: optionId,
         role: "option",
         "aria-selected": isSelected,
-        "aria-disabled": isItemDisabled || undefined,
+        ...(isItemDisabled ? { "aria-disabled": true } : {}),
         tabIndex: isActive && !isItemDisabled ? 0 : -1,
         onClick: handleClick,
         onFocus: handleFocus,

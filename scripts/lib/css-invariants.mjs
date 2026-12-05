@@ -996,7 +996,7 @@ function extractConstStringInitializer(sourceFile, varName) {
   return value
 }
 
-function extractDrawerTriggerStaticClass(subTriggerNode, sourceFile) {
+function extractJsxElementStaticClass(rootNode, tagName, sourceFile) {
   let literal = null
   function visit(node) {
     if (literal !== null) {
@@ -1004,7 +1004,7 @@ function extractDrawerTriggerStaticClass(subTriggerNode, sourceFile) {
     }
     if (
       (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      node.tagName.getText(sourceFile) === "DrawerTrigger"
+      node.tagName.getText(sourceFile) === tagName
     ) {
       for (const attr of node.attributes.properties) {
         if (
@@ -1051,7 +1051,7 @@ function extractDrawerTriggerStaticClass(subTriggerNode, sourceFile) {
     }
     ts.forEachChild(node, visit)
   }
-  visit(subTriggerNode)
+  visit(rootNode)
   return literal
 }
 
@@ -1086,8 +1086,9 @@ export function validateActionSheetRowClassSync(
     ]
   }
 
-  const triggerClass = extractDrawerTriggerStaticClass(
+  const triggerClass = extractJsxElementStaticClass(
     subTriggerNode,
+    "DrawerTrigger",
     sheetFile,
   )
   if (triggerClass === null) {
@@ -1105,11 +1106,120 @@ export function validateActionSheetRowClassSync(
   return []
 }
 
-function isStaticStylePropertyName(nameNode) {
-  return getStaticPropertyName(nameNode) === "style"
+const NON_MODAL_SHEET_ALLOWED_EXTRA_TOKENS = new Set([
+  "motion-reduce:transition-none",
+  "motion-reduce:duration-0",
+  "motion-reduce:animate-none",
+])
+
+export function validateNonModalSheetClassSync(
+  stockSheetSource,
+  overlaySource,
+  {
+    stockSheetPath = "src/components/ui/sheet.tsx",
+    overlayPath = "registry/base/ui/foundation/responsive-overlay.tsx",
+  } = {},
+) {
+  const stockSheetFile = parseWithParents(
+    stockSheetSource,
+    toPosixPath(stockSheetPath),
+  )
+  const overlayFile = parseWithParents(overlaySource, toPosixPath(overlayPath))
+
+  const stockSheetNode = findNamedFunctionNode(stockSheetFile, "SheetContent")
+  if (stockSheetNode === null) {
+    return [
+      `[non-modal-sheet-class-sync] Could not find SheetContent in ${stockSheetPath}.`,
+    ]
+  }
+
+  const stockClass = extractJsxElementStaticClass(
+    stockSheetNode,
+    "SheetPrimitive.Popup",
+    stockSheetFile,
+  )
+  if (stockClass === null) {
+    return [
+      `[non-modal-sheet-class-sync] Could not extract static base className literal on <SheetPrimitive.Popup> in SheetContent (${stockSheetPath}).`,
+    ]
+  }
+
+  const nonModalSheetNode = findNamedFunctionNode(
+    overlayFile,
+    "ResponsiveNonModalSheetContent",
+  )
+  if (nonModalSheetNode === null) {
+    return [
+      `[non-modal-sheet-class-sync] Could not find ResponsiveNonModalSheetContent in ${overlayPath}.`,
+    ]
+  }
+
+  const nonModalClass = extractJsxElementStaticClass(
+    nonModalSheetNode,
+    "DialogPrimitive.Popup",
+    overlayFile,
+  )
+  if (nonModalClass === null) {
+    return [
+      `[non-modal-sheet-class-sync] Could not extract static base className literal on <DialogPrimitive.Popup> in ResponsiveNonModalSheetContent (${overlayPath}).`,
+    ]
+  }
+
+  const stockTokens = stockClass.trim().split(/\s+/).filter(Boolean)
+  const nonModalTokens = nonModalClass.trim().split(/\s+/).filter(Boolean)
+  const stockTokenSet = new Set(stockTokens)
+
+  const filteredNonModalTokens = nonModalTokens.filter(
+    (token) =>
+      !NON_MODAL_SHEET_ALLOWED_EXTRA_TOKENS.has(token) ||
+      stockTokenSet.has(token),
+  )
+
+  const filteredSet = new Set(filteredNonModalTokens)
+  const missingTokens = stockTokens.filter((token) => !filteredSet.has(token))
+  const extraTokens = filteredNonModalTokens.filter(
+    (token) => !stockTokenSet.has(token),
+  )
+
+  if (
+    missingTokens.length > 0 ||
+    extraTokens.length > 0 ||
+    filteredNonModalTokens.length !== stockTokens.length ||
+    filteredNonModalTokens.some((token, index) => token !== stockTokens[index])
+  ) {
+    const details = []
+    if (missingTokens.length > 0) {
+      details.push(`missing stock tokens: ${missingTokens.join(", ")}`)
+    }
+    if (extraTokens.length > 0) {
+      details.push(`unexpected extra tokens: ${extraTokens.join(", ")}`)
+    }
+    if (details.length === 0) {
+      details.push("base token sequence drifted from stock SheetContent")
+    }
+    return [
+      `[non-modal-sheet-class-sync] <DialogPrimitive.Popup> base className in ResponsiveNonModalSheetContent (${overlayPath}) drifted from stock SheetContent (${stockSheetPath}) — ${details.join("; ")}. Keep stock base tokens identical (only documented motion-reduce:* utilities may be appended).`,
+    ]
+  }
+
+  return []
 }
 
-function resolveLexicalInitializersInScope(identifierName, fromNode) {
+const GUARDED_MERGE_PROPS_ARIA_RE = /^aria-[a-z][a-z0-9-]*$/
+
+function isGuardedMergePropsKey(name) {
+  return (
+    name === "style" ||
+    name === "href" ||
+    GUARDED_MERGE_PROPS_ARIA_RE.test(name)
+  )
+}
+
+function resolveLexicalInitializersInScope(
+  identifierName,
+  fromNode,
+  { constOnly = false } = {},
+) {
   const results = []
   let scope = fromNode?.parent
   while (scope) {
@@ -1130,9 +1240,15 @@ function resolveLexicalInitializersInScope(identifierName, fromNode) {
     ) {
       for (const stmt of scope.statements) {
         if (ts.isVariableStatement(stmt)) {
+          const isConst =
+            (stmt.declarationList.flags & ts.NodeFlags.Const) !== 0
           for (const decl of stmt.declarationList.declarations) {
             if (bindingPatternContainsIdentifier(decl.name, identifierName)) {
-              if (ts.isIdentifier(decl.name) && decl.initializer) {
+              if (
+                ts.isIdentifier(decl.name) &&
+                decl.initializer &&
+                (!constOnly || isConst)
+              ) {
                 results.push(decl.initializer)
               } else {
                 return results
@@ -1150,7 +1266,161 @@ function resolveLexicalInitializersInScope(identifierName, fromNode) {
   return results
 }
 
-function checkMergePropsObjectForStyleKey(
+function resolveMergePropsPropertyName(nameNode) {
+  const direct = getStaticPropertyName(nameNode)
+  if (direct !== null) {
+    return direct
+  }
+  if (ts.isComputedPropertyName(nameNode)) {
+    const inner = unwrapTypeExpressions(nameNode.expression)
+    if (ts.isIdentifier(inner)) {
+      const inits = resolveLexicalInitializersInScope(inner.text, inner, {
+        constOnly: true,
+      })
+      if (inits.length === 1) {
+        const unwrapped = unwrapTypeExpressions(inits[0])
+        if (
+          ts.isStringLiteral(unwrapped) ||
+          ts.isNoSubstitutionTemplateLiteral(unwrapped)
+        ) {
+          return unwrapped.text
+        }
+      }
+    }
+  }
+  return null
+}
+
+function isDefinitelyDefinedStyleExpr(rawExpr, seenIdentifiers = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr) {
+    return false
+  }
+  if (ts.isObjectLiteralExpression(expr)) {
+    return true
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return (
+      isDefinitelyDefinedStyleExpr(expr.whenTrue, seenIdentifiers) &&
+      isDefinitelyDefinedStyleExpr(expr.whenFalse, seenIdentifiers)
+    )
+  }
+  if (
+    ts.isBinaryExpression(expr) &&
+    expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken
+  ) {
+    return isDefinitelyDefinedStyleExpr(expr.right, seenIdentifiers)
+  }
+  if (
+    ts.isIdentifier(expr) &&
+    expr.text !== "undefined" &&
+    !seenIdentifiers.has(expr)
+  ) {
+    const inits = resolveLexicalInitializersInScope(expr.text, expr, {
+      constOnly: true,
+    })
+    if (inits.length === 0) {
+      return false
+    }
+    const nextSeen = new Set(seenIdentifiers)
+    nextSeen.add(expr)
+    return inits.every((init) => isDefinitelyDefinedStyleExpr(init, nextSeen))
+  }
+  return false
+}
+
+const ALWAYS_DEFINED_BINARY_OPERATORS = new Set([
+  ts.SyntaxKind.EqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsToken,
+  ts.SyntaxKind.EqualsEqualsEqualsToken,
+  ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ts.SyntaxKind.LessThanToken,
+  ts.SyntaxKind.LessThanEqualsToken,
+  ts.SyntaxKind.GreaterThanToken,
+  ts.SyntaxKind.GreaterThanEqualsToken,
+  ts.SyntaxKind.InKeyword,
+  ts.SyntaxKind.InstanceOfKeyword,
+  ts.SyntaxKind.PlusToken,
+  ts.SyntaxKind.MinusToken,
+  ts.SyntaxKind.AsteriskToken,
+  ts.SyntaxKind.SlashToken,
+  ts.SyntaxKind.PercentToken,
+])
+
+function isDefinitelyDefinedScalarExpr(rawExpr, seenIdentifiers = new Set()) {
+  const expr = unwrapTypeExpressions(rawExpr)
+  if (!expr) {
+    return false
+  }
+  if (
+    ts.isStringLiteral(expr) ||
+    ts.isNoSubstitutionTemplateLiteral(expr) ||
+    ts.isTemplateExpression(expr) ||
+    ts.isNumericLiteral(expr) ||
+    expr.kind === ts.SyntaxKind.TrueKeyword ||
+    expr.kind === ts.SyntaxKind.FalseKeyword
+  ) {
+    return true
+  }
+  if (
+    ts.isPrefixUnaryExpression(expr) &&
+    (expr.operator === ts.SyntaxKind.ExclamationToken ||
+      expr.operator === ts.SyntaxKind.PlusToken ||
+      expr.operator === ts.SyntaxKind.MinusToken)
+  ) {
+    return true
+  }
+  if (ts.isBinaryExpression(expr)) {
+    const op = expr.operatorToken.kind
+    if (ALWAYS_DEFINED_BINARY_OPERATORS.has(op)) {
+      return true
+    }
+    if (
+      op === ts.SyntaxKind.QuestionQuestionToken ||
+      op === ts.SyntaxKind.BarBarToken
+    ) {
+      return isDefinitelyDefinedScalarExpr(expr.right, seenIdentifiers)
+    }
+    if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return (
+        isDefinitelyDefinedScalarExpr(expr.left, seenIdentifiers) &&
+        isDefinitelyDefinedScalarExpr(expr.right, seenIdentifiers)
+      )
+    }
+    return false
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return (
+      isDefinitelyDefinedScalarExpr(expr.whenTrue, seenIdentifiers) &&
+      isDefinitelyDefinedScalarExpr(expr.whenFalse, seenIdentifiers)
+    )
+  }
+  if (
+    ts.isCallExpression(expr) &&
+    ts.isIdentifier(expr.expression) &&
+    (expr.expression.text === "Boolean" || expr.expression.text === "String")
+  ) {
+    return true
+  }
+  if (
+    ts.isIdentifier(expr) &&
+    expr.text !== "undefined" &&
+    !seenIdentifiers.has(expr)
+  ) {
+    const inits = resolveLexicalInitializersInScope(expr.text, expr, {
+      constOnly: true,
+    })
+    if (inits.length === 0) {
+      return false
+    }
+    const nextSeen = new Set(seenIdentifiers)
+    nextSeen.add(expr)
+    return inits.every((init) => isDefinitelyDefinedScalarExpr(init, nextSeen))
+  }
+  return false
+}
+
+function checkMergePropsObjectForGuardedKeys(
   objLiteral,
   sourceFile,
   relPosix,
@@ -1162,26 +1432,43 @@ function checkMergePropsObjectForStyleKey(
   }
   visitedObjects.add(objLiteral)
   for (const prop of objLiteral.properties) {
-    if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "style") {
-      const line = getLineNumber(sourceFile, prop)
-      errors.push(
-        `[no-merge-props-undefined-style] Bare shorthand "style" in mergeProps(...) argument at ${relPosix}:${line} emits { style: undefined } and strips inner render styles — guard with ...(style !== undefined ? { style } : {}).`,
-      )
-      continue
-    }
-    if (ts.isPropertyAssignment(prop) && isStaticStylePropertyName(prop.name)) {
-      const init = unwrapTypeExpressions(prop.initializer)
-      if (!ts.isObjectLiteralExpression(init)) {
+    if (ts.isShorthandPropertyAssignment(prop)) {
+      const keyName = prop.name.text
+      if (!isGuardedMergePropsKey(keyName)) {
+        continue
+      }
+      const isSafe =
+        keyName === "style"
+          ? isDefinitelyDefinedStyleExpr(prop.name)
+          : isDefinitelyDefinedScalarExpr(prop.name)
+      if (!isSafe) {
         const line = getLineNumber(sourceFile, prop)
         errors.push(
-          `[no-merge-props-undefined-style] Unconditional "style" key in mergeProps(...) argument at ${relPosix}:${line} may emit { style: undefined } and wipe inner render styles — guard with ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}).`,
+          `[no-merge-props-undefined-keys] Bare shorthand "${keyName}" in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and clobber inner render props — guard with ...(${keyName} !== undefined ? { ${keyName} } : {}).`,
+        )
+      }
+      continue
+    }
+    if (ts.isPropertyAssignment(prop)) {
+      const keyName = resolveMergePropsPropertyName(prop.name)
+      if (keyName === null || !isGuardedMergePropsKey(keyName)) {
+        continue
+      }
+      const isSafe =
+        keyName === "style"
+          ? isDefinitelyDefinedStyleExpr(prop.initializer)
+          : isDefinitelyDefinedScalarExpr(prop.initializer)
+      if (!isSafe) {
+        const line = getLineNumber(sourceFile, prop)
+        errors.push(
+          `[no-merge-props-undefined-keys] Unconditional "${keyName}" key in mergeProps(...) argument at ${relPosix}:${line} may emit { "${keyName}": undefined } and wipe inner render props — guard with ...(value !== undefined ? { "${keyName}": value } : {}).`,
         )
       }
     }
   }
 }
 
-export function validateNoMergePropsUndefinedStyle(
+export function validateNoMergePropsUndefinedKeys(
   source,
   relPath,
   parsedSourceFile,
@@ -1201,7 +1488,7 @@ export function validateNoMergePropsUndefinedStyle(
       return
     }
     if (ts.isObjectLiteralExpression(expr)) {
-      checkMergePropsObjectForStyleKey(
+      checkMergePropsObjectForGuardedKeys(
         expr,
         sourceFile,
         relPosix,
