@@ -1,4 +1,4 @@
-import { Profiler, useRef, useState } from "react"
+import { Profiler, StrictMode, useRef, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -6,6 +6,7 @@ import { page, userEvent } from "vitest/browser"
 import { Button } from "@/components/ui/button"
 import {
   Navbar,
+  NavbarAccessory,
   NavbarActions,
   NavbarBrand,
   NavbarContent,
@@ -896,5 +897,221 @@ describe("Navbar Scroll Behaviors", () => {
 
     const bannerResults = await runAxe(document.body)
     expect(bannerResults.violations).toEqual([])
+  })
+
+  it("insulates NavbarNav and in-content NavbarAccessory from unrelated scroll, direction, threshold, landmark, chrome, fill, and density transitions", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    let navRenders = 0
+    let inContentAccessoryRenders = 0
+
+    function ScrollIsolationHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      const landmarkRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <div
+          ref={containerRef}
+          data-testid="iso-scroll"
+          style={{ height: 360, overflowY: "auto", position: "relative" }}
+        >
+          <NavbarProvider
+            edge="top"
+            preset="morph-pill"
+            flow="overlay"
+            container={containerRef}
+            trackDirection
+            thresholds={{ mid: 140 }}
+            landmarks={{ hero: landmarkRef }}
+            density={{ atTop: "md", scrolled: "sm" }}
+            chrome={{ atTop: "full", scrolled: "pill" }}
+            fill={{ atTop: "transparent", scrolled: "glass" }}
+            safeArea={false}
+          >
+            <NavbarLayout>
+              <Navbar data-testid="iso-navbar" aria-label="Isolated nav">
+                <NavbarContent data-testid="iso-content">
+                  <NavbarBrand>Acme</NavbarBrand>
+                  <Profiler
+                    id="iso-in-content-accessory"
+                    onRender={() => {
+                      inContentAccessoryRenders += 1
+                    }}
+                  >
+                    <NavbarAccessory data-testid="iso-accessory">
+                      <span>Quick</span>
+                    </NavbarAccessory>
+                  </Profiler>
+                  <Profiler
+                    id="iso-navbar-nav"
+                    onRender={() => {
+                      navRenders += 1
+                    }}
+                  >
+                    <NavbarNav data-testid="iso-nav">
+                      <NavbarList>
+                        <NavbarItem>
+                          <NavbarLink href="#overview" active>
+                            <NavbarLabel>Overview</NavbarLabel>
+                          </NavbarLink>
+                        </NavbarItem>
+                        <NavbarItem>
+                          <NavbarLink href="#docs">
+                            <NavbarLabel>Docs</NavbarLabel>
+                          </NavbarLink>
+                        </NavbarItem>
+                      </NavbarList>
+                    </NavbarNav>
+                  </Profiler>
+                </NavbarContent>
+              </Navbar>
+              <NavbarInset>
+                <main>
+                  <div ref={landmarkRef} style={{ height: 180 }}>
+                    <h1>Hero</h1>
+                  </div>
+                  <div style={{ height: 1200 }} />
+                </main>
+              </NavbarInset>
+            </NavbarLayout>
+          </NavbarProvider>
+        </div>
+      )
+    }
+
+    await render(<ScrollIsolationHarness />)
+    await nextFrames(3)
+
+    const container = page.getByTestId("iso-scroll").element() as HTMLElement
+    const navRendersBefore = navRenders
+    const accessoryRendersBefore = inContentAccessoryRenders
+
+    // Trigger scrolled, direction=down, threshold=mid, landmark=passed, chrome/fill/density changes, then direction=up, then back to top
+    await scrollElementTo(container, 80, 3)
+    await scrollElementTo(container, 260, 4)
+    await expect
+      .element(page.getByTestId("iso-navbar"))
+      .toHaveAttribute("data-scrolled", "")
+    await expect
+      .element(page.getByTestId("iso-navbar"))
+      .toHaveAttribute("data-chrome", "pill")
+    await expect
+      .element(page.getByTestId("iso-navbar"))
+      .toHaveAttribute("data-density", "sm")
+
+    await scrollElementTo(container, 180, 3)
+    await scrollElementTo(container, 0, 3)
+    await expect
+      .element(page.getByTestId("iso-navbar"))
+      .not.toHaveAttribute("data-scrolled")
+
+    const navDelta = navRenders - navRendersBefore
+    const accessoryDelta = inContentAccessoryRenders - accessoryRendersBefore
+    expect(
+      { navDelta, accessoryDelta },
+      `Measured unrelated-scroll commits: NavbarNav=${navDelta}, in-content NavbarAccessory=${accessoryDelta}`,
+    ).toEqual({
+      navDelta: 0,
+      accessoryDelta: 0,
+    })
+  })
+
+  it("fires all four effect-guarded dev warnings once on client mount (StrictMode-safe)", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+    // 1. Missing accessible name on landmark="navigation"
+    const { unmount: u1 } = await render(
+      <StrictMode>
+        <Navbar landmark="navigation">
+          <NavbarContent>Unnamed</NavbarContent>
+        </Navbar>
+      </StrictMode>,
+    )
+    await nextFrames(1)
+    expect(
+      warnSpy.mock.calls.filter((call) =>
+        String(call[0]).includes('landmark="navigation"'),
+      ),
+    ).toHaveLength(1)
+    await u1()
+
+    // 2. Redundant "navigation" word in Navbar aria-label
+    const { unmount: u2 } = await render(
+      <StrictMode>
+        <Navbar landmark="navigation" aria-label="Primary Navigation">
+          <NavbarContent>Redundant</NavbarContent>
+        </Navbar>
+      </StrictMode>,
+    )
+    await nextFrames(1)
+    expect(
+      warnSpy.mock.calls.filter(
+        (call) =>
+          String(call[0]).includes("<Navbar>") &&
+          String(call[0]).includes('redundant word "navigation"'),
+      ),
+    ).toHaveLength(1)
+    await u2()
+
+    // 3. Redundant "navigation" word on <nav>-rendering NavbarNav
+    const { unmount: u3 } = await render(
+      <StrictMode>
+        <Navbar landmark="banner">
+          <NavbarContent>
+            <NavbarNav aria-label="Main navigation">
+              <NavbarList />
+            </NavbarNav>
+          </NavbarContent>
+        </Navbar>
+      </StrictMode>,
+    )
+    await nextFrames(1)
+    expect(
+      warnSpy.mock.calls.filter(
+        (call) =>
+          String(call[0]).includes("<NavbarNav>") &&
+          String(call[0]).includes('redundant word "navigation"'),
+      ),
+    ).toHaveLength(1)
+    await u3()
+
+    // 4. Nested Navbar ignored config props inside NavbarProvider
+    const { unmount: u4 } = await render(
+      <StrictMode>
+        <NavbarProvider edge="left" preset="rail">
+          <Navbar aria-label="Rail" preset="glass">
+            <NavbarContent>Nested</NavbarContent>
+          </Navbar>
+        </NavbarProvider>
+      </StrictMode>,
+    )
+    await nextFrames(1)
+    expect(
+      warnSpy.mock.calls.filter((call) =>
+        String(call[0]).includes("ignored config prop(s) (preset)"),
+      ),
+    ).toHaveLength(1)
+    await u4()
+
+    // 5. Simultaneous open and defaultOpen on toggleable Navbar
+    const { unmount: u5 } = await render(
+      <StrictMode>
+        <Navbar
+          edge="top"
+          behavior="toggleable"
+          open={false}
+          defaultOpen={true}
+          aria-label="Dual open"
+        >
+          <NavbarContent>Dual</NavbarContent>
+        </Navbar>
+      </StrictMode>,
+    )
+    await nextFrames(1)
+    expect(
+      warnSpy.mock.calls.filter((call) =>
+        String(call[0]).includes("received both `open` and `defaultOpen`"),
+      ),
+    ).toHaveLength(1)
+    await u5()
   })
 })

@@ -18,6 +18,7 @@ import {
   MINIMIZED_SLOT_HIDE_CLASSES,
   NAVBAR_CONTENT_STATE_MAPPING,
   NavbarContentScopeContext,
+  NavbarMinimizedContext,
   useNavbarActions,
   useNavbarLayout,
   useNavbarRuntime,
@@ -512,7 +513,7 @@ function getSiblingAccessoryPlacementClass(
  * placement (`inContent === true`, rendering without a double backdrop and
  * exposing `data-rail-mode` and `state.railMode`).
  */
-export function NavbarAccessory({
+function NavbarInContentAccessory({
   placement = "trailing",
   minimizeBehavior = "auto",
   className,
@@ -522,7 +523,64 @@ export function NavbarAccessory({
   children,
   ...props
 }: NavbarAccessoryProps) {
-  const inContent = use(NavbarContentScopeContext)
+  const layout = useNavbarLayout()
+  const minimized = use(NavbarMinimizedContext)
+
+  const state = useMemo<NavbarAccessoryState>(
+    () => ({
+      edge: layout.edge,
+      orientation: layout.orientation,
+      placement,
+      minimizeBehavior,
+      inContent: true,
+      railMode: layout.railMode,
+      minimized,
+      hidden: false,
+    }),
+    [
+      layout.edge,
+      layout.orientation,
+      layout.railMode,
+      minimizeBehavior,
+      minimized,
+      placement,
+    ],
+  )
+
+  const accessoryClassName = cn(
+    "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+    "data-[orientation=vertical]:min-w-0 data-[orientation=vertical]:max-w-full data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
+    "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
+    minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
+    className,
+  )
+
+  return useRender<NavbarAccessoryState, HTMLDivElement>({
+    defaultTagName: "div",
+    render,
+    ref,
+    state,
+    stateAttributesMapping: NAVBAR_ACCESSORY_STATE_MAPPING,
+    props: {
+      "data-slot": "navbar-accessory",
+      className: accessoryClassName,
+      style,
+      ...props,
+      children,
+    },
+  })
+}
+
+function NavbarSiblingAccessory({
+  placement = "trailing",
+  minimizeBehavior = "auto",
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: NavbarAccessoryProps) {
   const layout = useNavbarLayout()
   const scroll = useNavbarScroll()
   const runtime = useNavbarRuntime()
@@ -532,7 +590,7 @@ export function NavbarAccessory({
   const setAccessoryElement = useCallback(
     (el: HTMLDivElement | null) => {
       accessoryRef.current = el
-      if (el === null || inContent) {
+      if (el === null) {
         return
       }
       const unregister = registerAccessoryElement(el)
@@ -543,10 +601,10 @@ export function NavbarAccessory({
         }
       }
     },
-    [inContent, registerAccessoryElement],
+    [registerAccessoryElement],
   )
 
-  const siblingHidden = !inContent && scroll.hidden
+  const siblingHidden = scroll.hidden
   const hiding = useBarHidingLifecycle({
     hidden: siblingHidden,
     elementRef: accessoryRef,
@@ -558,13 +616,12 @@ export function NavbarAccessory({
       orientation: layout.orientation,
       placement,
       minimizeBehavior,
-      inContent,
+      inContent: false,
       railMode: layout.railMode,
       minimized: scroll.minimized,
       hidden: siblingHidden,
     }),
     [
-      inContent,
       layout.edge,
       layout.orientation,
       layout.railMode,
@@ -578,121 +635,105 @@ export function NavbarAccessory({
   const refs =
     ref !== undefined ? [setAccessoryElement, ref] : setAccessoryElement
 
-  const mergedStyle = useMemo<CSSProperties | undefined>(() => {
-    if (inContent) {
-      return style
-    }
+  const mergedStyle = useMemo<CSSProperties>(() => {
     const tokenStyle: NavbarTokenStyle = {
       "--navbar-edge-offset": getBarEdgeOffsetValue(scroll.edgeOffset),
       ...style,
     }
     return tokenStyle
-  }, [inContent, scroll.edgeOffset, style])
+  }, [scroll.edgeOffset, style])
 
-  let accessoryClassName: string
-  let renderedChildren: ReactNode = children
+  const isInlineVerticalRail =
+    layout.orientation === "vertical" && layout.flow === "inline"
+  const isFullHorizontalBand =
+    layout.orientation === "horizontal" &&
+    scroll.chrome === "full" &&
+    !scroll.minimized &&
+    (placement === "above" || placement === "below")
 
-  if (inContent) {
-    accessoryClassName = cn(
-      "flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-      "data-[orientation=vertical]:min-w-0 data-[orientation=vertical]:max-w-full data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
-      "data-[rail-mode=expanded]:w-full data-[rail-mode=expanded]:justify-stretch",
-      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
-      className,
-    )
-  } else {
-    const isInlineVerticalRail =
-      layout.orientation === "vertical" && layout.flow === "inline"
-    const isFullHorizontalBand =
-      layout.orientation === "horizontal" &&
-      scroll.chrome === "full" &&
-      !scroll.minimized &&
-      (placement === "above" || placement === "below")
+  const effectiveChrome: BarChrome =
+    (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
+      ? "full"
+      : "pill"
 
-    const effectiveChrome: BarChrome =
-      (isInlineVerticalRail && scroll.chrome === "full") || isFullHorizontalBand
-        ? "full"
-        : "pill"
+  const radiusClass =
+    effectiveChrome === "pill"
+      ? "rounded-(--navbar-pill-radius)"
+      : "rounded-none"
 
-    const radiusClass =
-      effectiveChrome === "pill"
-        ? "rounded-(--navbar-pill-radius)"
-        : "rounded-none"
+  const isOffscreen =
+    siblingHidden || hiding.startingStyle || hiding.endingStyle
+  const stackedCompanion =
+    (layout.edge === "bottom" && placement === "above") ||
+    (layout.edge === "top" && placement === "below")
 
-    const isOffscreen =
-      siblingHidden || hiding.startingStyle || hiding.endingStyle
-    const stackedCompanion =
-      (layout.edge === "bottom" && placement === "above") ||
-      (layout.edge === "top" && placement === "below")
+  const transformClass = getNavbarSurfaceTransformClass(
+    layout.edge,
+    layout.flow,
+    effectiveChrome,
+    layout.safeArea,
+    isOffscreen,
+    stackedCompanion,
+  )
 
-    const transformClass = getNavbarSurfaceTransformClass(
-      layout.edge,
-      layout.flow,
-      effectiveChrome,
-      layout.safeArea,
-      isOffscreen,
-      stackedCompanion,
-    )
+  const transitionClass =
+    layout.orientation === "horizontal"
+      ? HORIZONTAL_ACCESSORY_TRANSITION_CLASS
+      : VERTICAL_SURFACE_TRANSITION_CLASS
 
-    const transitionClass =
-      layout.orientation === "horizontal"
-        ? HORIZONTAL_ACCESSORY_TRANSITION_CLASS
-        : VERTICAL_SURFACE_TRANSITION_CLASS
+  const horizontalPillBandMaxWidth =
+    layout.orientation === "horizontal" &&
+    effectiveChrome === "pill" &&
+    !scroll.minimized &&
+    (placement === "above" || placement === "below")
+      ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
+      : ""
 
-    const horizontalPillBandMaxWidth =
-      layout.orientation === "horizontal" &&
-      effectiveChrome === "pill" &&
-      !scroll.minimized &&
-      (placement === "above" || placement === "below")
-        ? "mx-auto max-w-[min(calc(100%-2*var(--navbar-pill-content-gutter,var(--navbar-pill-gutter))),var(--navbar-pill-max-width))]"
+  const sizingClass = isInlineVerticalRail
+    ? layout.edge === "left" && layout.safeArea.left
+      ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
+      : layout.edge === "right" && layout.safeArea.right
+        ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
         : ""
+    : isFullHorizontalBand
+      ? "w-full min-w-0 min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
+      : placement === "above" && layout.edge === "bottom" && !scroll.minimized
+        ? `w-full min-w-0 min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
+        : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
 
-    const sizingClass = isInlineVerticalRail
-      ? layout.edge === "left" && layout.safeArea.left
-        ? "pl-[calc(var(--spacing)*2+var(--navbar-safe-area-left,0px))] pr-2"
-        : layout.edge === "right" && layout.safeArea.right
-          ? "pr-[calc(var(--spacing)*2+var(--navbar-safe-area-right,0px))] pl-2"
-          : ""
-      : isFullHorizontalBand
-        ? "w-full min-w-0 min-h-11 px-(--navbar-px,calc(var(--spacing)*4))"
-        : placement === "above" && layout.edge === "bottom" && !scroll.minimized
-          ? `w-full min-w-0 min-h-12 px-3 ${horizontalPillBandMaxWidth}`.trim()
-          : `${horizontalPillBandMaxWidth} min-h-(--navbar-bar-height) min-w-(--navbar-bar-height) px-2.5`.trim()
+  const accessoryClassName = cn(
+    "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
+    "data-[orientation=vertical]:min-w-0 data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
+    siblingHidden ? "pointer-events-none" : "pointer-events-auto",
+    getSiblingAccessoryPlacementClass(
+      layout.edge,
+      layout.orientation,
+      layout.flow,
+      placement,
+      minimizeBehavior,
+    ),
+    sizingClass,
+    radiusClass,
+    transformClass,
+    transitionClass,
+    minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
+    className,
+  )
 
-    accessoryClassName = cn(
-      "relative isolate flex shrink-0 items-center justify-center gap-(--navbar-gap,calc(var(--spacing)*2)) [&_input]:text-base [&_select]:text-base [&_textarea]:text-base",
-      "data-[orientation=vertical]:min-w-0 data-[rail-mode=collapsed]:[&_[data-slot=navbar-label]]:sr-only",
-      siblingHidden ? "pointer-events-none" : "pointer-events-auto",
-      getSiblingAccessoryPlacementClass(
-        layout.edge,
-        layout.orientation,
-        layout.flow,
-        placement,
-        minimizeBehavior,
-      ),
-      sizingClass,
-      radiusClass,
-      transformClass,
-      transitionClass,
-      minimizeBehavior === "hide" && MINIMIZED_SLOT_HIDE_CLASSES,
-      className,
-    )
-
-    renderedChildren = (
-      <>
-        <NavbarBackdropLayers
-          edge={layout.edge}
-          chrome={effectiveChrome}
-          fill={scroll.fill}
-          border={scroll.border}
-          shadow={scroll.shadow}
-          tierUsesGlass={runtime.tierUsesGlass}
-          radiusClass={radiusClass}
-        />
-        {children}
-      </>
-    )
-  }
+  const renderedChildren: ReactNode = (
+    <>
+      <NavbarBackdropLayers
+        edge={layout.edge}
+        chrome={effectiveChrome}
+        fill={scroll.fill}
+        border={scroll.border}
+        shadow={scroll.shadow}
+        tierUsesGlass={runtime.tierUsesGlass}
+        radiusClass={radiusClass}
+      />
+      {children}
+    </>
+  )
 
   return useRender<NavbarAccessoryState, HTMLDivElement>({
     defaultTagName: "div",
@@ -702,16 +743,20 @@ export function NavbarAccessory({
     stateAttributesMapping: NAVBAR_ACCESSORY_STATE_MAPPING,
     props: {
       "data-slot": "navbar-accessory",
-      ...(!inContent
-        ? {
-            inert: siblingHidden ? true : undefined,
-            ...getHidingAttributes(hiding),
-          }
-        : {}),
+      inert: siblingHidden ? true : undefined,
+      ...getHidingAttributes(hiding),
       className: accessoryClassName,
       style: mergedStyle,
       ...props,
       children: renderedChildren,
     },
   })
+}
+
+export function NavbarAccessory(props: NavbarAccessoryProps) {
+  const inContent = use(NavbarContentScopeContext)
+  if (inContent) {
+    return <NavbarInContentAccessory {...props} />
+  }
+  return <NavbarSiblingAccessory {...props} />
 }

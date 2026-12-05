@@ -1,7 +1,7 @@
 import { Profiler, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page, userEvent } from "vitest/browser"
+import { page, server, userEvent } from "vitest/browser"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -33,10 +33,12 @@ import { useBarRetractionLock } from "@/lib/bar-retraction-lock-context"
 import { runAxe } from "../../../setup/axe"
 import {
   dispatchTouchTap,
+  dispatchTouchTapAt,
   emulateCoarseTouch,
   emulateFineDesktop,
   emulateReducedMotion,
   nextFrames,
+  parsePx,
   resetEmulation,
   scrollWindowTo,
   supportsCdp,
@@ -1302,6 +1304,213 @@ describe("Navbar Toggleable & Handle Behaviors", () => {
     await userEvent.keyboard(" ")
     await expect
       .element(page.getByTestId("intrinsic-div-trigger"))
+      .toHaveAttribute("aria-expanded", "false")
+
+    await unmount()
+  })
+
+  it("avoids redundant synchronous layout-effect commit when opening a toggleable Navbar", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    let providerCommits = 0
+    let navbarCommits = 0
+    let nestedUpdateCommits = 0
+    const providerPhases: string[] = []
+    const completions: boolean[] = []
+    let recording = false
+    const handle = createNavbarHandle()
+
+    const { unmount } = await render(
+      <Profiler
+        id="toggleable-provider"
+        onRender={(_id, phase) => {
+          if (recording) {
+            providerCommits += 1
+            providerPhases.push(phase)
+            if (phase === "nested-update") {
+              nestedUpdateCommits += 1
+            }
+          }
+        }}
+      >
+        <NavbarProvider
+          edge="bottom"
+          preset="floating-pill"
+          behavior="toggleable"
+          defaultOpen={false}
+          handle={handle}
+          onOpenChangeComplete={(settledOpen) => {
+            completions.push(settledOpen)
+          }}
+        >
+          <NavbarLayout>
+            <Profiler
+              id="toggleable-navbar"
+              onRender={() => {
+                if (recording) {
+                  navbarCommits += 1
+                }
+              }}
+            >
+              <Navbar data-testid="commit-nav" aria-label="Commit test nav">
+                <NavbarContent data-testid="commit-content">
+                  <NavbarNav>
+                    <NavbarList>
+                      <NavbarItem>
+                        <NavbarLink href="#home" active>
+                          <NavbarLabel>Home</NavbarLabel>
+                        </NavbarLink>
+                      </NavbarItem>
+                    </NavbarList>
+                  </NavbarNav>
+                  <NavbarActions>
+                    <NavbarClose data-testid="commit-close">Close</NavbarClose>
+                  </NavbarActions>
+                </NavbarContent>
+              </Navbar>
+            </Profiler>
+            <NavbarInset>
+              <main>
+                <NavbarTrigger data-testid="commit-trigger">
+                  Open dock
+                </NavbarTrigger>
+              </main>
+            </NavbarInset>
+          </NavbarLayout>
+        </NavbarProvider>
+      </Profiler>,
+    )
+
+    await nextFrames(3)
+    recording = true
+
+    await userEvent.click(page.getByTestId("commit-trigger"))
+    await expect.poll(() => completions).toEqual([true])
+    await nextFrames(2)
+
+    // Baseline before #201 (full open -> settled): 4 commits (update + redundant synchronous nested-update + rAF startingStyle clear + entering settle), 1 nested-update.
+    // After #201 (full open -> settled): 3 commits (update + rAF startingStyle clear + entering settle), 0 nested-update commits across Chromium & WebKit.
+    expect(nestedUpdateCommits).toBe(0)
+    expect(providerCommits).toBe(3)
+    expect(providerPhases).toEqual(["update", "update", "update"])
+
+    const providerAfterSettle = providerCommits
+    const navbarAfterSettle = navbarCommits
+    handle.reveal()
+    await nextFrames(2)
+    expect(providerCommits).toBe(providerAfterSettle)
+    expect(navbarCommits).toBe(navbarAfterSettle)
+
+    handle.minimize()
+    await nextFrames(2)
+    const navbarAfterMinimize = navbarCommits
+    handle.minimize()
+    await nextFrames(2)
+    // Repeated retract/minimize at the same scroll signature bails out without re-rendering descendants
+    expect(navbarCommits).toBe(navbarAfterMinimize)
+    const providerAfterSecondMinimize = providerCommits
+    handle.minimize()
+    await nextFrames(2)
+    expect(providerCommits).toBe(providerAfterSecondMinimize)
+
+    await unmount()
+  })
+
+  it("provides >= 44x44px coarse-pointer hit areas on default NavbarTrigger and icon-only NavbarClose without increasing fine-pointer height (32px)", async (context) => {
+    await emulateFineDesktop(1280, 800)
+
+    const completions: boolean[] = []
+
+    const { unmount } = await render(
+      <NavbarProvider
+        edge="bottom"
+        preset="floating-pill"
+        behavior="toggleable"
+        defaultOpen={false}
+        onOpenChangeComplete={(settledOpen) => {
+          completions.push(settledOpen)
+        }}
+      >
+        <NavbarLayout>
+          <Navbar data-testid="hit-nav" aria-label="Touch target nav">
+            <NavbarContent data-testid="hit-content">
+              <NavbarActions>
+                <NavbarClose
+                  data-testid="default-hit-close"
+                  aria-label="Close dock"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 16 16" />
+                </NavbarClose>
+              </NavbarActions>
+            </NavbarContent>
+          </Navbar>
+          <NavbarInset>
+            <main style={{ padding: 48 }}>
+              <NavbarTrigger data-testid="default-hit-trigger">
+                Menu
+              </NavbarTrigger>
+            </main>
+          </NavbarInset>
+        </NavbarLayout>
+      </NavbarProvider>,
+    )
+
+    await nextFrames(2)
+
+    const triggerEl = page
+      .getByTestId("default-hit-trigger")
+      .element() as HTMLElement
+    // Fine pointer preserves compact 32px height (`h-8`)
+    expect(Math.round(triggerEl.getBoundingClientRect().height)).toBe(32)
+
+    if (server.browser === "chromium") {
+      expect(supportsCdp()).toBe(true)
+    }
+    if (!supportsCdp()) {
+      await unmount()
+      context.skip()
+      return
+    }
+
+    await emulateCoarseTouch(390, 844)
+    expect(window.matchMedia("(pointer: coarse)").matches).toBe(true)
+    await nextFrames(2)
+
+    // Visual height remains 32px, while ::after coarse hit target expands to >= 44x44px
+    expect(Math.round(triggerEl.getBoundingClientRect().height)).toBe(32)
+    const triggerAfter = getComputedStyle(triggerEl, "::after")
+    expect(parsePx(triggerAfter.width)).toBeGreaterThanOrEqual(44)
+    expect(parsePx(triggerAfter.height)).toBeGreaterThanOrEqual(44)
+
+    // Tapping inside the expanded coarse ::after band (below the 32px button edge) opens the bar
+    const triggerRect = triggerEl.getBoundingClientRect()
+    const frameRect = window.frameElement?.getBoundingClientRect()
+    await dispatchTouchTapAt(
+      (frameRect?.left ?? 0) + triggerRect.left + triggerRect.width / 2,
+      (frameRect?.top ?? 0) + triggerRect.top + triggerRect.height / 2 + 19,
+    )
+    await expect
+      .element(page.getByTestId("default-hit-trigger"))
+      .toHaveAttribute("aria-expanded", "true")
+    await expect.poll(() => completions).toEqual([true])
+    await nextFrames(2)
+
+    const closeEl = page
+      .getByTestId("default-hit-close")
+      .element() as HTMLElement
+    expect(Math.round(closeEl.getBoundingClientRect().height)).toBe(32)
+    const closeAfter = getComputedStyle(closeEl, "::after")
+    expect(parsePx(closeAfter.width)).toBeGreaterThanOrEqual(44)
+    expect(parsePx(closeAfter.height)).toBeGreaterThanOrEqual(44)
+
+    // Tapping inside the expanded coarse ::after band of icon-only NavbarClose dismisses the bar
+    const closeRect = closeEl.getBoundingClientRect()
+    await dispatchTouchTapAt(
+      (frameRect?.left ?? 0) + closeRect.left + closeRect.width / 2,
+      (frameRect?.top ?? 0) + closeRect.top + closeRect.height / 2 - 19,
+    )
+    await expect
+      .element(page.getByTestId("default-hit-trigger"))
       .toHaveAttribute("aria-expanded", "false")
 
     await unmount()

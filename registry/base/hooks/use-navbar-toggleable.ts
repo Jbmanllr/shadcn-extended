@@ -17,7 +17,9 @@ import {
   type CommandShortcutOptions,
 } from "@/lib/keyboard-shortcut-store"
 import {
+  attachNavbarHandleRoot,
   createNavbarOpenChangeEventDetails,
+  syncNavbarHandleBridgeState,
   type BarOpenInteractionModality,
   type NavbarCloseOptions,
   type NavbarHandle,
@@ -50,6 +52,7 @@ interface UseNavbarToggleableControllerOptions {
   readonly navbarElementRef: BarFocusGuardElementRef
   readonly accessoryElementsRef: { readonly current: ReadonlySet<HTMLElement> }
   readonly revealAction: () => void
+  readonly revealScrollAction: () => void
   readonly retractAction: () => void
 }
 
@@ -106,20 +109,21 @@ export function useNavbarToggleableController({
   navbarElementRef,
   accessoryElementsRef,
   revealAction,
+  revealScrollAction,
   retractAction,
 }: UseNavbarToggleableControllerOptions): UseNavbarToggleableControllerReturn {
-  if (
-    isDevEnvironment() &&
-    openProp !== undefined &&
-    defaultOpen !== undefined
-  ) {
+  const hasDualOpenProps = openProp !== undefined && defaultOpen !== undefined
+  useEffect(() => {
+    if (!isDevEnvironment() || !hasDualOpenProps) {
+      return
+    }
     warnDevOnce(
       warnedDualOpenProps,
       "navbar:open+defaultOpen",
       "[shadcn-extended] <Navbar> received both `open` and `defaultOpen`. Pass `open` for controlled state or `defaultOpen` for uncontrolled state, not both.",
       MAX_WARNED_TOGGLEABLE_ENTRIES,
     )
-  }
+  }, [hasDualOpenProps])
 
   const isControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
@@ -405,14 +409,14 @@ export function useNavbarToggleableController({
     if (handle === undefined) {
       return
     }
-    return handle.attachRoot(bridge)
+    return attachNavbarHandleRoot(handle, bridge)
   }, [bridge, handle])
 
   useIsomorphicLayoutEffect(() => {
     if (handle === undefined) {
       return
     }
-    handle.syncBridgeState(bridge, {
+    syncNavbarHandleBridgeState(handle, bridge, {
       open: effectiveOpen,
       toggleable,
       barId,
@@ -494,7 +498,7 @@ export function useNavbarToggleableController({
     pendingOpenCompleteRef.current = effectiveOpen
 
     if (!wasOpen && effectiveOpen) {
-      revealAction()
+      revealScrollAction()
       const openIntent = pendingOpenFocusRef.current
       pendingOpenFocusRef.current = null
       pendingCloseRestoreRef.current = false
@@ -529,7 +533,7 @@ export function useNavbarToggleableController({
     effectiveOpen,
     focusGuardHandlers,
     navbarElementRef,
-    revealAction,
+    revealScrollAction,
     toggleable,
   ])
 

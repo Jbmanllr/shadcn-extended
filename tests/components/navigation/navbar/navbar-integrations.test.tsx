@@ -80,6 +80,7 @@ import {
   nextFrames,
   parsePx,
   resetEmulation,
+  scrollElementTo,
   scrollWindowTo,
   waitForNoEndingOverlays,
 } from "../../../setup/browser-helpers"
@@ -1232,5 +1233,37 @@ describe("Navbar 4-Edge Integrations across Chromium and WebKit", () => {
 
     const mobileAxeResults = await runAxe(document.body)
     expect(mobileAxeResults.violations).toEqual([])
+  })
+
+  it("retracts NavbarDemo Scenario 7 lateral overlay pill on scroll and reveals it at the projects Scroll Landmark", async () => {
+    await emulateFineDesktop(1280, 800)
+
+    await render(
+      <main className="p-6">
+        <h1>Navbar Scenario 7</h1>
+        <NavbarDemo defaultScenario={7} />
+      </main>,
+    )
+    await nextFrames(3)
+
+    const scrollRegion = page
+      .getByRole("region", { name: "Navbar scroll preview" })
+      .element() as HTMLElement
+    const navEl = document.querySelector<HTMLElement>('[data-slot="navbar"]')!
+    expect(navEl.getAttribute("data-edge")).toBe("right")
+    expect(navEl.hasAttribute("data-retracted")).toBe(false)
+
+    // 1. Scroll down past retractable threshold (~140px) before passing `projects` landmark -> retracts!
+    await scrollElementTo(scrollRegion, 80, 3)
+    await scrollElementTo(scrollRegion, 160, 4)
+    await expect.poll(() => navEl.hasAttribute("data-retracted")).toBe(true)
+
+    // 2. Scroll further past the `projects` Scroll Landmark -> visibility landmark mapping reveals the pill!
+    await scrollElementTo(scrollRegion, scrollRegion.scrollHeight, 6)
+    await expect
+      .poll(() => navEl.getAttribute("data-visibility"))
+      .toBe("visible")
+    expect(navEl.hasAttribute("data-retracted")).toBe(false)
+    expect(navEl.hasAttribute("inert")).toBe(false)
   })
 })

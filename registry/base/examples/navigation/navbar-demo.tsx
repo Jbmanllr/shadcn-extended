@@ -214,6 +214,12 @@ const BOTTOM_TO_TOP_EDGE = { base: "bottom", md: "top" } as const
 const BOTTOM_TO_TOP_CHROME = { base: "pill", md: "full" } as const
 const BOTTOM_TO_TOP_FLOW = { base: "overlay", md: "inline" } as const
 
+const LATERAL_LANDMARK_VISIBILITY = {
+  landmarks: {
+    projects: "visible",
+  },
+} as const
+
 interface PreviewSection {
   readonly id: string
   readonly badge: string
@@ -509,7 +515,7 @@ function DemoScrollableFeed({
           {headerSlot}
         </div>
       ) : null}
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4 p-5 pb-80">
         {PREVIEW_SECTIONS.map((section, index) => (
           <div
             key={section.id}
@@ -985,6 +991,7 @@ export function NavbarDemo({
             edgeOffset="sm"
             behavior="retractable"
             landmarks={landmarksMap}
+            visibility={LATERAL_LANDMARK_VISIBILITY}
             landmark="navigation"
           >
             <DemoScenarioShell
