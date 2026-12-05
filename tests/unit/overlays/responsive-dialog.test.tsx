@@ -172,4 +172,23 @@ describe("ResponsiveDialog SSR", () => {
     expect(drawerHtml).toContain('data-surface="drawer"')
     expect(drawerHtml).toContain('data-edge="top"')
   })
+
+  it("emits flex-1 and shrink-0 layout classes on dialog Native Surface Header, Body, and Footer during SSR", () => {
+    const html = renderToString(
+      <ResponsiveDialog responsive="base">
+        <ResponsiveDialogHeader>
+          <ResponsiveDialogTitle>Scroll contract</ResponsiveDialogTitle>
+        </ResponsiveDialogHeader>
+        <ResponsiveDialogBody>Scrollable copy</ResponsiveDialogBody>
+        <ResponsiveDialogFooter>Footer actions</ResponsiveDialogFooter>
+      </ResponsiveDialog>,
+    )
+
+    expect(html).toContain('data-slot="dialog-header"')
+    expect(html).toContain('data-slot="responsive-dialog-body"')
+    expect(html).toContain('data-slot="dialog-footer"')
+    expect(html).toContain("shrink-0")
+    expect(html).toContain("flex-1")
+    expect(html).toContain("overflow-y-auto")
+  })
 })

@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1706,6 +1706,196 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
       )
       expect((await runAxe(document.body)).violations).toEqual([])
       await page.getByRole("button", { name: "Close" }).click()
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("blocks hover-card opening and navigation on disabled custom link triggers across click, Enter, and auxclick with valid ARIA", async () => {
+    await page.viewport(1200, 800)
+    const onElClick = vi.fn()
+    const onFnClick = vi.fn()
+    const onBtnClick = vi.fn()
+
+    const view = await render(
+      <main className="flex flex-wrap gap-6 p-12">
+        <ResponsiveLinkHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onElClick}
+            render={<a href="#blocked-el-link" tabIndex={0} />}
+          >
+            Blocked element link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown element link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+
+        <ResponsiveLinkHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onFnClick}
+            render={(props) => (
+              <a {...props} href="#blocked-fn-link" tabIndex={0} />
+            )}
+          >
+            Blocked function link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown function link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+
+        <ResponsiveHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onBtnClick}
+            render={<Button variant="outline" />}
+          >
+            Blocked entity button
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown entity card
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+
+        <ResponsiveLinkHoverCard
+          responsive={{ base: "drawer" }}
+          coarseSurface="popover"
+        >
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            render={<a href="#blocked-drawer-link" tabIndex={0} />}
+          >
+            Blocked drawer link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown drawer link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+      </main>,
+    )
+
+    try {
+      const elLink = page.getByRole("link", { name: "Blocked element link" })
+      const fnLink = page.getByRole("link", { name: "Blocked function link" })
+      const drawerLink = page.getByRole("link", { name: "Blocked drawer link" })
+      const entityBtn = page.getByRole("button", {
+        name: "Blocked entity button",
+      })
+
+      for (const link of [elLink, fnLink, drawerLink]) {
+        const el = link.element()
+        expect(el.hasAttribute("href")).toBe(false)
+        expect(el.hasAttribute("disabled")).toBe(false)
+        expect(el.getAttribute("aria-disabled")).toBe("true")
+        expect(el.getAttribute("data-disabled")).toBe("")
+        expect(el.getAttribute("data-trigger-disabled")).toBe("")
+
+        await link.hover()
+        await link.click({ force: true })
+        el.focus()
+        await userEvent.keyboard("{Enter}")
+        const auxEvent = new MouseEvent("auxclick", {
+          bubbles: true,
+          cancelable: true,
+          button: 1,
+        })
+        el.dispatchEvent(auxEvent)
+        expect(auxEvent.defaultPrevented).toBe(true)
+      }
+
+      expect((entityBtn.element() as HTMLButtonElement).disabled).toBe(true)
+      expect(entityBtn.element().getAttribute("data-disabled")).toBe("")
+      expect(entityBtn.element().getAttribute("data-trigger-disabled")).toBe("")
+
+      await nextFrames(3)
+      expect(window.location.hash).toBe("")
+      expect(onElClick).not.toHaveBeenCalled()
+      expect(onFnClick).not.toHaveBeenCalled()
+      expect(onBtnClick).not.toHaveBeenCalled()
+      expect(
+        document.querySelector('[data-slot="hover-card-content"]'),
+      ).toBeNull()
+      expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("clears finalFocus via ownership-guarded cleanup when ResponsiveHoverCardContent unmounts", async () => {
+    await page.viewport(1200, 800)
+
+    function FinalFocusCleanupHarness() {
+      const [showCustomContent, setShowCustomContent] = useState(true)
+      const [open, setOpen] = useState(false)
+      const staleTargetRef = useRef<HTMLButtonElement | null>(null)
+      const triggerRef = useRef<HTMLButtonElement | null>(null)
+
+      return (
+        <main className="flex gap-4 p-12">
+          <Button
+            ref={staleTargetRef}
+            type="button"
+            variant="outline"
+            data-testid="stale-final-focus"
+          >
+            Stale target
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowCustomContent((prev) => !prev)}
+          >
+            Toggle content
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setOpen((prev) => !prev)}
+          >
+            Toggle open
+          </Button>
+          <ResponsiveHoverCard
+            responsive="base"
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <ResponsiveHoverCardTrigger ref={triggerRef} delay={0}>
+              Hover target
+            </ResponsiveHoverCardTrigger>
+            {showCustomContent ? (
+              <ResponsiveHoverCardContent finalFocus={staleTargetRef}>
+                Content with finalFocus
+              </ResponsiveHoverCardContent>
+            ) : (
+              <ResponsiveHoverCardContent>
+                Default content
+              </ResponsiveHoverCardContent>
+            )}
+          </ResponsiveHoverCard>
+        </main>
+      )
+    }
+
+    const view = await render(<FinalFocusCleanupHarness />)
+    try {
+      // Unmount Content with finalFocus -> mounts default Content with undefined finalFocus
+      await page.getByRole("button", { name: "Toggle content" }).click()
+      await page.getByRole("button", { name: "Toggle open" }).click()
+      await expect.element(page.getByText("Default content")).toBeVisible()
+
+      await userEvent.keyboard("{Escape}")
+      await nextFrames(3)
+      expect(document.activeElement).not.toBe(
+        page.getByTestId("stale-final-focus").element(),
+      )
     } finally {
       await view.unmount()
     }

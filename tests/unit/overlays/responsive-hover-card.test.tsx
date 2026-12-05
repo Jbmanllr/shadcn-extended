@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
+import { Button } from "@/components/ui/button"
 import {
   ResponsiveHoverCard,
   ResponsiveHoverCardBody,
@@ -657,5 +658,73 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
     expect(html).toContain('href="https://example.com/explicit"')
     expect(html).toContain('target="_blank"')
     expect(html).toContain('rel="noopener"')
+  })
+
+  it("suppresses href, stamps disabled/aria-disabled semantics, and forwards disabled to native button entity custom renders across render forms", () => {
+    const elLinkHtml = renderToString(
+      <ResponsiveLinkHoverCard>
+        <ResponsiveHoverCardTrigger
+          disabled
+          render={<a href="https://example.com/el-blocked" />}
+        >
+          Disabled element link
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveLinkHoverCard>,
+    )
+    expect(elLinkHtml).not.toContain("href=")
+    expect(elLinkHtml).toContain('role="link"')
+    expect(elLinkHtml).toContain('aria-disabled="true"')
+    expect(elLinkHtml).toContain('data-disabled=""')
+    expect(elLinkHtml).toContain('data-trigger-disabled=""')
+    expect(elLinkHtml).not.toMatch(/<a[^>]*\sdisabled(?:=|\s|>)/)
+
+    const fnLinkHtml = renderToString(
+      <ResponsiveLinkHoverCard>
+        <ResponsiveHoverCardTrigger
+          disabled
+          render={(props) => (
+            <a {...props} href="https://example.com/fn-blocked" />
+          )}
+        >
+          Disabled function link
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveLinkHoverCard>,
+    )
+    expect(fnLinkHtml).not.toContain("href=")
+    expect(fnLinkHtml).toContain('role="link"')
+    expect(fnLinkHtml).toContain('aria-disabled="true"')
+    expect(fnLinkHtml).toContain('data-disabled=""')
+    expect(fnLinkHtml).toContain('data-trigger-disabled=""')
+    expect(fnLinkHtml).not.toMatch(/<a[^>]*\sdisabled(?:=|\s|>)/)
+
+    const entityBtnHtml = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardTrigger
+          disabled
+          render={<Button variant="outline" />}
+        >
+          Disabled entity button
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveHoverCard>,
+    )
+    expect(entityBtnHtml).toMatch(/<button[^>]*\sdisabled(?:=|\s|>)/)
+    expect(entityBtnHtml).toContain('data-disabled=""')
+    expect(entityBtnHtml).toContain('data-trigger-disabled=""')
+
+    const entityNonButtonHtml = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardTrigger
+          disabled
+          nativeButton={false}
+          render={<span tabIndex={0} />}
+        >
+          Disabled span entity
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveHoverCard>,
+    )
+    expect(entityNonButtonHtml).toContain('aria-disabled="true"')
+    expect(entityNonButtonHtml).toContain('data-disabled=""')
+    expect(entityNonButtonHtml).toContain('data-trigger-disabled=""')
+    expect(entityNonButtonHtml).not.toMatch(/<span[^>]*\sdisabled(?:=|\s|>)/)
   })
 })

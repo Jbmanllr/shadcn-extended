@@ -371,7 +371,10 @@ function ResponsiveDialogContent({
           "dialog",
         )}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
-        className={className}
+        className={cn(
+          "flex max-h-[calc(100dvh-2rem)] flex-col motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          className,
+        )}
         {...props}
       >
         {children}
@@ -416,16 +419,26 @@ function ResponsiveDialogContent({
   )
 }
 
-function ResponsiveDialogHeader(props: ResponsiveDialogHeaderProps) {
+function ResponsiveDialogHeader({
+  className,
+  ...props
+}: ResponsiveDialogHeaderProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
 
   if (resolved.surface === "dialog") {
-    return <DialogHeader data-surface="dialog" {...props} />
+    return (
+      <DialogHeader
+        data-surface="dialog"
+        className={cn("shrink-0", className)}
+        {...props}
+      />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayHeader
       surface={resolved.surface}
       edge={resolved.edge}
+      className={className}
       {...props}
     />
   )
@@ -443,7 +456,7 @@ function ResponsiveDialogBody({
         data-slot="responsive-dialog-body"
         data-surface="dialog"
         className={cn(
-          "-mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1",
+          "-mx-4 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1",
           className,
         )}
         {...props}
@@ -469,6 +482,7 @@ function ResponsiveDialogBody({
 
 function ResponsiveDialogFooter({
   showCloseButton = false,
+  className,
   children,
   ...props
 }: ResponsiveDialogFooterProps) {
@@ -479,6 +493,7 @@ function ResponsiveDialogFooter({
       <DialogFooter
         data-surface="dialog"
         showCloseButton={showCloseButton}
+        className={cn("shrink-0", className)}
         {...props}
       >
         {children}
@@ -491,6 +506,7 @@ function ResponsiveDialogFooter({
       surface={resolved.surface}
       edge={resolved.edge}
       showCloseButton={showCloseButton}
+      className={className}
       {...props}
     >
       {children}
