@@ -22,6 +22,7 @@ import {
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
+  FacetedFilterLoadMore,
   FacetedFilterLoading,
   FacetedFilterReset,
   FacetedFilterRetry,
@@ -32,6 +33,7 @@ import {
   FacetedFilterTriggerBadges,
   FacetedFilterTriggerClear,
   FacetedFilterTriggerGroup,
+  FacetedFilterViewport,
   createFacetItems,
   useFacetedFilter,
   type FacetGroup,
@@ -1759,5 +1761,216 @@ describe("FacetedFilter & FacetedFilterInline", () => {
     expect(viewport.scrollTop).toBeGreaterThan(0)
     expect(window.scrollY).toBe(scrollYBeforeNav)
     await boundedView.unmount()
+  })
+
+  it("guards IME Escape, preserves search on ignored controlled close, resets once on close, and enforces 44px coarse targets", async () => {
+    const controlledReasons: FacetInputChangeDetails["reason"][] = []
+
+    function ControlledIgnoreThenExternalHarness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="outside-btn"
+            onClick={() => setOpen(false)}
+          >
+            Force Close
+          </button>
+          <button
+            type="button"
+            data-testid="reopen-btn"
+            onClick={() => setOpen(true)}
+          >
+            Reopen
+          </button>
+          <FacetedFilter
+            title="Controlled"
+            items={STATUS_ITEMS}
+            open={open}
+            onOpenChange={() => {
+              // Deliberately ignore close requests while keeping open={true}
+            }}
+            onInputValueChange={(_val, details) => {
+              controlledReasons.push(details.reason)
+            }}
+          >
+            <FacetedFilterTrigger />
+            <FacetedFilterContent>
+              <FacetedFilterInput placeholder="Search controlled..." />
+              <FacetedFilterList>
+                {(item: FacetOption) => (
+                  <FacetedFilterItem key={item.value} value={item.value}>
+                    {item.label}
+                  </FacetedFilterItem>
+                )}
+              </FacetedFilterList>
+            </FacetedFilterContent>
+          </FacetedFilter>
+        </main>
+      )
+    }
+
+    const controlledView = await render(<ControlledIgnoreThenExternalHarness />)
+    await nextFrames(3)
+    const controlledInput = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    await userEvent.type(controlledInput, "done")
+    expect(controlledInput.value).toBe("done")
+
+    // 1. IME Escape (isComposing=true and keyCode=229) MUST NOT clear query
+    const composingEsc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    })
+    Object.defineProperty(composingEsc, "isComposing", { value: true })
+    controlledInput.dispatchEvent(composingEsc)
+    await nextFrames(2)
+    expect(controlledInput.value).toBe("done")
+
+    const keyCode229Esc = new KeyboardEvent("keydown", {
+      key: "Escape",
+      keyCode: 229,
+      bubbles: true,
+      cancelable: true,
+    })
+    controlledInput.dispatchEvent(keyCode229Esc)
+    await nextFrames(2)
+    expect(controlledInput.value).toBe("done")
+
+    // 2. Ignored controlled close (open stays true) MUST preserve search & NOT emit close-reset
+    controlledReasons.length = 0
+    document.body.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, cancelable: true }),
+    )
+    await nextFrames(3)
+    expect(controlledInput.value).toBe("done")
+    expect(controlledReasons).not.toContain("close-reset")
+
+    // 3. External controlled open: true -> false resets search ONCE cleanly
+    await userEvent.click(controlledView.getByTestId("outside-btn"))
+    await nextFrames(3)
+    expect(controlledReasons.filter((r) => r === "close-reset")).toHaveLength(1)
+
+    await userEvent.click(controlledView.getByTestId("reopen-btn"))
+    await nextFrames(3)
+    const reopenedInput = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    expect(reopenedInput.value).toBe("")
+    await controlledView.unmount()
+
+    // 4. Uncontrolled close batches input reset synchronously in close handler (no double close-reset)
+    const uncontrolledReasons: FacetInputChangeDetails["reason"][] = []
+    const uncontrolledView = await render(
+      <main className="p-4">
+        <FacetedFilter
+          title="Uncontrolled"
+          items={STATUS_ITEMS}
+          defaultOpen
+          onInputValueChange={(_val, details) => {
+            uncontrolledReasons.push(details.reason)
+          }}
+        >
+          <FacetedFilterTrigger />
+          <FacetedFilterContent>
+            <FacetedFilterInput placeholder="Search uncontrolled..." />
+            <FacetedFilterList>
+              {(item: FacetOption) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      </main>,
+    )
+    await nextFrames(3)
+    const uncInput = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    await userEvent.type(uncInput, "todo")
+    uncontrolledReasons.length = 0
+    await userEvent.click(document.body)
+    await nextFrames(3)
+    expect(uncontrolledReasons.filter((r) => r === "close-reset")).toHaveLength(
+      1,
+    )
+    await uncontrolledView.unmount()
+
+    // 5. Coarse-pointer 44x44px ergonomics geometry on Retry, LoadMore Retry, standalone Item & SelectAll
+    await emulateCoarseTouch(390, 844)
+    const coarseView = await render(
+      <main className="p-4">
+        <FacetedFilterInline
+          title="Coarse Ergonomics"
+          items={STATUS_ITEMS}
+          error={new Error("Primary failure")}
+          onRetry={() => {}}
+          hasMore
+          loadMoreError={new Error("Page 2 failure")}
+          onRetryLoadMore={() => {}}
+        >
+          <FacetedFilterError>
+            Failed
+            <FacetedFilterRetry />
+          </FacetedFilterError>
+          <FacetedFilterViewport className="max-h-64">
+            <FacetedFilterList>
+              {(item: FacetOption) => (
+                <FacetedFilterItem key={item.value} value={item.value}>
+                  {item.label}
+                </FacetedFilterItem>
+              )}
+            </FacetedFilterList>
+            <FacetedFilterLoadMore />
+          </FacetedFilterViewport>
+        </FacetedFilterInline>
+        <FacetedFilterInline title="Coarse Select All" items={STATUS_ITEMS}>
+          <FacetedFilterSelectAll />
+          <FacetedFilterList>
+            {(item: FacetOption) => (
+              <FacetedFilterItem key={item.value} value={item.value}>
+                {item.label}
+              </FacetedFilterItem>
+            )}
+          </FacetedFilterList>
+        </FacetedFilterInline>
+      </main>,
+    )
+    await nextFrames(3)
+
+    const retryRect = coarseView.container
+      .querySelector<HTMLElement>('[data-slot="faceted-filter-retry"]')!
+      .getBoundingClientRect()
+    expect(retryRect.height).toBeGreaterThanOrEqual(44)
+    expect(retryRect.width).toBeGreaterThanOrEqual(44)
+
+    const loadMoreRetryRect = coarseView.container
+      .querySelector<HTMLElement>(
+        '[data-slot="faceted-filter-load-more-retry"]',
+      )!
+      .getBoundingClientRect()
+    expect(loadMoreRetryRect.height).toBeGreaterThanOrEqual(44)
+    expect(loadMoreRetryRect.width).toBeGreaterThanOrEqual(44)
+
+    const itemRect = coarseView.container
+      .querySelector<HTMLElement>('[data-slot="faceted-filter-item"]')!
+      .getBoundingClientRect()
+    expect(itemRect.height).toBeGreaterThanOrEqual(44)
+
+    const selectAllEl = coarseView.container.querySelector<HTMLElement>(
+      '[data-slot="faceted-filter-select-all"]',
+    )!
+    expect(selectAllEl.getBoundingClientRect().height).toBeGreaterThanOrEqual(
+      44,
+    )
+    expect(selectAllEl.hasAttribute("data-unchecked")).toBe(true)
+    expect(selectAllEl.hasAttribute("data-state")).toBe(false)
+
+    await coarseView.unmount()
   })
 })

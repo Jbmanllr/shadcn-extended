@@ -313,15 +313,6 @@ function normalizeAsyncFacetQuery(rawQuery: string, trimQuery = true): string {
   return trimQuery ? rawQuery.trim() : rawQuery
 }
 
-function isAsyncFacetAbortError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    error.name === "AbortError"
-  )
-}
-
 function normalizeAsyncFacetPage<
   TItem extends FacetOption<string> = FacetOption<string>,
   TCursor = string | number,
@@ -1041,8 +1032,7 @@ export function useAsyncFacetItems<
         (error: unknown) => {
           if (
             controller.signal.aborted ||
-            requestIdRef.current !== currentRequestId ||
-            isAsyncFacetAbortError(error)
+            requestIdRef.current !== currentRequestId
           ) {
             return
           }
@@ -1223,8 +1213,7 @@ export function useAsyncFacetItems<
         if (
           controller.signal.aborted ||
           loadMoreRequestIdRef.current !== currentLoadMoreId ||
-          requestIdRef.current !== primaryRequestId ||
-          isAsyncFacetAbortError(error)
+          requestIdRef.current !== primaryRequestId
         ) {
           return
         }

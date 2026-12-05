@@ -29,8 +29,10 @@ import {
   useFacetedFilterActions,
   useFacetedFilterBridge,
   useFacetedFilterMeta,
+  useFacetedFilterQueryState,
   useFacetedFilterState,
   type FacetedFilterActions,
+  type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -435,6 +437,7 @@ export function FacetedFilter<
   const internalActionsRef = useRef<FacetedFilterActions | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const effectiveActionsRefHolder = useRef(effectiveActionsRef)
+  const coreActionsRef = useRef<FacetedFilterCoreActions | null>(null)
 
   useIsomorphicLayoutEffect(() => {
     effectiveActionsRefHolder.current = effectiveActionsRef
@@ -448,6 +451,9 @@ export function FacetedFilter<
       }
       if (!isOpenControlled) {
         setUncontrolledOpen(nextOpen)
+        if (!nextOpen) {
+          coreActionsRef.current?.resetInputOnClose()
+        }
       }
     },
     [isOpenControlled, onOpenChange],
@@ -461,6 +467,7 @@ export function FacetedFilter<
     }
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
+      coreActionsRef.current?.resetInputOnClose()
     }
   }, [isOpenControlled])
 
@@ -512,6 +519,7 @@ export function FacetedFilter<
       commitMode="immediate"
       onRequestClose={handleRequestClose}
       adapter={POPOVER_RENDER_ADAPTER}
+      coreActionsRef={coreActionsRef}
     >
       <Popover
         open={isOpen}
@@ -687,8 +695,8 @@ export function FacetedFilterTriggerGroup({
   className,
   ...props
 }: FacetedFilterTriggerGroupProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
   return (
@@ -908,7 +916,7 @@ export function FacetedFilterTrigger({
   }
 
   const count = state.committedValues.length
-  const resolvedDisabled = disabledProp ?? state.disabled
+  const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
   const defaultContent = (
     <>
@@ -1037,11 +1045,11 @@ export function FacetedFilterHeader({
   className,
   ...props
 }: FacetedFilterHeaderProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return (
       <div
         data-slot="faceted-filter-header"
@@ -1123,9 +1131,10 @@ export function FacetedFilterTitle({
   ref,
   ...props
 }: FacetedFilterTitleProps) {
-  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   const { registerTitle } = useFacetedFilterActions()
-  const { isHubAdapted, isInline } = state
+  const isHubAdapted = meta.adapter.isHubAdapted ?? false
+  const isInline = meta.adapter.surface === "inline"
   const generatedId = useId()
   const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
   const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
@@ -1240,11 +1249,11 @@ export function FacetedFilterDescription({
   render,
   ...props
 }: FacetedFilterDescriptionProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return (
       <FacetedFilterInlineDescription
         className={className}
@@ -1270,9 +1279,8 @@ export type FacetedFilterCloseProps = PopoverPrimitive.Close.Props
  * Returns `null` inside `<FacetedFilterInline>`.
  */
 export function FacetedFilterClose(props: FacetedFilterCloseProps) {
-  const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return null
   }
   if (meta.adapter.renderClosePrimitive !== undefined) {
@@ -1348,7 +1356,7 @@ export function useFacetedFilterVirtualSync<
     estimateItemHeight = DEFAULT_VIRTUAL_ITEM_HEIGHT,
   } = options
 
-  const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const { registerHighlightListener } = useFacetedFilterActions()
   const meta = useFacetedFilterMeta()
   const bridge = useFacetedFilterBridge()
@@ -1366,7 +1374,7 @@ export function useFacetedFilterVirtualSync<
   const scrollToOffsetRef = useRef(scrollToOffset)
   const leafItemsRef = useRef(leafItems)
   const leafCountRef = useRef(resolvedLeafCount)
-  const inputValueRef = useRef(state.inputValue)
+  const inputValueRef = useRef(queryState.inputValue)
   const pageSizeRef = useRef(pageSize)
   const estimateItemHeightRef = useRef(estimateItemHeight)
   const activeSyncCleanupRef = useRef<(() => void) | null>(null)
@@ -1376,17 +1384,17 @@ export function useFacetedFilterVirtualSync<
     scrollToOffsetRef.current = scrollToOffset
     leafItemsRef.current = leafItems
     leafCountRef.current = resolvedLeafCount
-    inputValueRef.current = state.inputValue
+    inputValueRef.current = queryState.inputValue
     pageSizeRef.current = pageSize
     estimateItemHeightRef.current = estimateItemHeight
   }, [
     estimateItemHeight,
     leafItems,
     pageSize,
+    queryState.inputValue,
     resolvedLeafCount,
     scrollToIndex,
     scrollToOffset,
-    state.inputValue,
   ])
 
   const jumpToLeafIndex = useCallback(
@@ -1454,18 +1462,18 @@ export function useFacetedFilterVirtualSync<
     }
   }, [registerHighlightListener])
 
-  const prevInputValueRef = useRef(state.inputValue)
+  const prevInputValueRef = useRef(queryState.inputValue)
   useEffect(() => {
-    if (prevInputValueRef.current === state.inputValue) {
+    if (prevInputValueRef.current === queryState.inputValue) {
       return
     }
-    prevInputValueRef.current = state.inputValue
+    prevInputValueRef.current = queryState.inputValue
     scrollToOffsetRef.current?.(0)
     const scrollEl = bridge.getScrollElement()
     if (scrollEl !== null && scrollEl.scrollTop !== 0) {
       scrollEl.scrollTop = 0
     }
-  }, [bridge, state.inputValue])
+  }, [bridge, queryState.inputValue])
 
   useEffect(() => {
     return bridge.registerVirtualKeyDown((event, source) => {

@@ -882,6 +882,7 @@ export interface FacetedFilterInternalBridge {
   readonly focusFallbackTarget: () => void
   readonly getScrollElement: () => HTMLDivElement | null
   readonly getActiveIndex: () => number
+  readonly isProgrammaticHighlightSync: () => boolean
   readonly syncActiveIndex: (
     targetIndex: number,
     options?: FacetedFilterSyncActiveIndexOptions,
@@ -1002,6 +1003,10 @@ export function useFacetedFilterBridgeController(
 
   const getScrollElement = useCallback(() => scrollContainerRef.current, [])
   const getActiveIndex = useCallback(() => activeIndexRef.current, [])
+  const isProgrammaticHighlightSync = useCallback(
+    () => programmaticHighlightRef.current !== null,
+    [],
+  )
 
   const syncActiveIndex = useCallback(
     (
@@ -1232,6 +1237,7 @@ export function useFacetedFilterBridgeController(
       focusFallbackTarget,
       getScrollElement,
       getActiveIndex,
+      isProgrammaticHighlightSync,
       syncActiveIndex,
       registerVirtualScroller,
       scrollToLeafIndex,
@@ -1254,6 +1260,7 @@ export function useFacetedFilterBridgeController(
       getLastVirtualWindow,
       getListElement,
       getScrollElement,
+      isProgrammaticHighlightSync,
       notifyVirtualWindow,
       registerSearchlessTypeahead,
       registerVirtualKeyDown,

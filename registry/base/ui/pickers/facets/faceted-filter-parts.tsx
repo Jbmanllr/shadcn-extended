@@ -32,6 +32,7 @@ import {
   useFacetedFilterBridge,
   useFacetedFilterFilteredCount,
   useFacetedFilterMeta,
+  useFacetedFilterQueryState,
   useFacetedFilterState,
   type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -78,11 +79,20 @@ type ButtonClickEvent = Parameters<
 type ComboboxItemClickCaptureEvent = Parameters<
   NonNullable<Combobox.Item.Props["onClickCapture"]>
 >[0]
+type ComboboxItemMouseMoveEvent = Parameters<
+  NonNullable<Combobox.Item.Props["onMouseMove"]>
+>[0]
+type ComboboxItemPointerLeaveEvent = Parameters<
+  NonNullable<Combobox.Item.Props["onPointerLeave"]>
+>[0]
 type ComboboxInputKeyDownEvent = Parameters<
   NonNullable<Combobox.Input.Props["onKeyDown"]>
 >[0]
 type ComboboxListKeyDownEvent = Parameters<
   NonNullable<Combobox.List.Props["onKeyDown"]>
+>[0]
+type ComboboxListPointerMoveEvent = Parameters<
+  NonNullable<Combobox.List.Props["onPointerMove"]>
 >[0]
 
 export interface FacetedFilterInputProps extends Omit<
@@ -111,6 +121,7 @@ export function FacetedFilterInput({
   ...props
 }: FacetedFilterInputProps) {
   const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const meta = useFacetedFilterMeta()
   const { registerInput } = actions
@@ -119,14 +130,17 @@ export function FacetedFilterInput({
 
   useIsomorphicLayoutEffect(() => registerInput(), [registerInput])
 
-  const resolvedDisabled = disabledProp ?? state.disabled
+  const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
   const handleKeyDown = (event: ComboboxInputKeyDownEvent) => {
     onKeyDown?.(event)
     if (event.defaultPrevented) {
       return
     }
-    if (event.key === "Escape" && state.inputValue.length > 0) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) {
+      return
+    }
+    if (event.key === "Escape" && queryState.inputValue.length > 0) {
       event.preventDefault()
       event.stopPropagation()
       actions.clearQuery("escape", event.nativeEvent)
@@ -154,7 +168,7 @@ export function FacetedFilterInput({
         }
         {...props}
       />
-      {state.inputValue.length > 0 ? (
+      {queryState.inputValue.length > 0 ? (
         <InputGroupAddon align="inline-end">
           <InputGroupButton
             size="icon-xs"
@@ -261,6 +275,7 @@ export function FacetedFilterList({
   ref,
   tabIndex,
   onKeyDown,
+  onPointerMove,
   children,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
@@ -378,6 +393,13 @@ export function FacetedFilterList({
     }
   }
 
+  const handlePointerMove = (event: ComboboxListPointerMoveEvent) => {
+    onPointerMove?.(event)
+    if (state.isCoarse) {
+      event.preventBaseUIHandler()
+    }
+  }
+
   const listElement = (
     <Combobox.List
       ref={mergedListRef}
@@ -389,6 +411,7 @@ export function FacetedFilterList({
         state.selectionMode === "multiple" ? "true" : undefined
       }
       onKeyDown={handleKeyDown}
+      onPointerMove={handlePointerMove}
       className={cn(
         "flex flex-col gap-0.5 outline-none data-empty:hidden",
         state.pickerSurface === "drawer" ? "p-2" : "p-1",
@@ -431,14 +454,18 @@ export function FacetedFilterItem({
   "aria-setsize": ariaSetSizeProp,
   "aria-posinset": ariaPosInSetProp,
   onClickCapture,
+  onMouseMove,
+  onPointerLeave,
   className,
   children,
   ref,
   ...props
 }: FacetedFilterItemProps) {
   const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
-  const { getScrollElement } = useFacetedFilterBridge()
+  const bridge = useFacetedFilterBridge()
+  const { getScrollElement } = bridge
   const filteredLeafCount = useFacetedFilterFilteredCount()
 
   const inlineScrollGuardRef = useCallback(
@@ -455,7 +482,7 @@ export function FacetedFilterItem({
     state.isInline ? inlineScrollGuardRef : undefined,
   )
 
-  const isSelected = state.draftValues.includes(value)
+  const isSelected = state.draftValueSet.has(value)
   const selectionLock = resolveFacetItemLock({
     selectionMode: state.selectionMode,
     minSelection: state.minSelection,
@@ -470,7 +497,7 @@ export function FacetedFilterItem({
   const resolvedDisabled = Boolean(disabledProp) || isBoundDisabled
 
   const shouldEmitSetPosition =
-    index !== undefined && (state.virtualized || state.hasMore)
+    index !== undefined && (state.virtualized || queryState.hasMore)
   const resolvedAriaPosInSet =
     ariaPosInSetProp ?? (shouldEmitSetPosition ? index + 1 : undefined)
   const resolvedAriaSetSize =
@@ -478,10 +505,10 @@ export function FacetedFilterItem({
     (shouldEmitSetPosition
       ? computeFacetAriaSetSize({
           virtualized: state.virtualized,
-          hasMore: state.hasMore,
-          leafCount: filteredLeafCount ?? state.displayedLeafCount,
-          totalCount: state.totalCount,
-          pinnedOutOfWindowCount: state.pinnedOutOfWindowCount,
+          hasMore: queryState.hasMore,
+          leafCount: filteredLeafCount ?? queryState.displayedLeafCount,
+          totalCount: queryState.totalCount,
+          pinnedOutOfWindowCount: queryState.pinnedOutOfWindowCount,
         })
       : undefined)
 
@@ -497,6 +524,20 @@ export function FacetedFilterItem({
         selectionLock === "max" ? "max-blocked" : "min-blocked",
         value,
       )
+    }
+  }
+
+  const handleMouseMove = (event: ComboboxItemMouseMoveEvent) => {
+    onMouseMove?.(event)
+    if (state.isCoarse && !bridge.isProgrammaticHighlightSync()) {
+      event.preventBaseUIHandler()
+    }
+  }
+
+  const handlePointerLeave = (event: ComboboxItemPointerLeaveEvent) => {
+    onPointerLeave?.(event)
+    if (state.isCoarse && !bridge.isProgrammaticHighlightSync()) {
+      event.preventBaseUIHandler()
     }
   }
 
@@ -519,13 +560,15 @@ export function FacetedFilterItem({
       data-faceted-filter-index={index}
       data-label={typeof children === "string" ? children : undefined}
       onClickCapture={handleClickCapture}
+      onMouseMove={handleMouseMove}
+      onPointerLeave={handlePointerLeave}
       className={cn(
         "group/facet-item relative flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none select-none transition-colors",
         "data-highlighted:bg-accent data-highlighted:text-accent-foreground",
         selectionLock === undefined && "data-disabled:pointer-events-none",
         selectionLock !== undefined && "cursor-not-allowed",
         "data-disabled:opacity-50 data-disabled:data-highlighted:opacity-80",
-        "data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-3 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-3",
+        "any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=drawer]:px-3 data-[surface=sheet]:min-h-11 data-[surface=sheet]:px-3",
         !state.virtualized &&
           "[content-visibility:auto] [contain-intrinsic-size:auto_2.75rem]",
         className,
@@ -752,14 +795,14 @@ export function FacetedFilterEmpty({
   children,
   ...props
 }: FacetedFilterEmptyProps) {
-  const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
 
-  const shouldRenderContent = !state.isLoading && !state.hasError
+  const shouldRenderContent = !queryState.isLoading && !queryState.hasError
   const resolvedChildren = shouldRenderContent
     ? typeof children === "function"
       ? children({
-          inputValue: state.inputValue,
-          isEmptyQuery: state.inputValue.trim().length === 0,
+          inputValue: queryState.inputValue,
+          isEmptyQuery: queryState.inputValue.trim().length === 0,
         })
       : children
     : null
@@ -794,8 +837,10 @@ export function FacetedFilterLoading({
   children = "Loading...",
   ...props
 }: FacetedFilterLoadingProps) {
-  const state = useFacetedFilterState()
-  const shouldShow = state.isLoadingControlled ? state.isLoading : true
+  const queryState = useFacetedFilterQueryState()
+  const shouldShow = queryState.isLoadingControlled
+    ? queryState.isLoading
+    : true
 
   return (
     <Combobox.Status
@@ -851,11 +896,11 @@ export function FacetedFilterError({
   children,
   ...props
 }: FacetedFilterErrorProps) {
-  const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
 
-  const content = state.hasError
+  const content = queryState.hasError
     ? typeof children === "function"
-      ? children(state.error)
+      ? children(queryState.error)
       : (children ?? "Unable to load options.")
     : null
 
@@ -897,11 +942,14 @@ export function FacetedFilterRetry({
   ...props
 }: FacetedFilterRetryProps) {
   const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
+  const resolvedDisabled =
+    Boolean(disabledProp) || state.disabled || queryState.isLoading
 
   const handleClick = (event: ButtonClickEvent) => {
     onClick?.(event)
-    if (event.defaultPrevented) {
+    if (event.defaultPrevented || resolvedDisabled) {
       return
     }
     actions.retry()
@@ -912,10 +960,14 @@ export function FacetedFilterRetry({
       type="button"
       variant={variant}
       size={size}
-      disabled={disabledProp ?? (state.disabled || state.isLoading)}
+      disabled={resolvedDisabled}
       data-slot="faceted-filter-retry"
       onClick={handleClick}
-      className={className}
+      className={cn(
+        "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
+        state.pickerSurface !== "native" && "min-h-11 min-w-11 px-3",
+        className,
+      )}
       {...props}
     >
       {children ?? (
@@ -956,12 +1008,13 @@ export function FacetedFilterSelectAll({
   ...props
 }: FacetedFilterSelectAllProps) {
   const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const rawFiltered = Combobox.useFilteredItems<
     FacetOption<string> | FacetGroup<FacetOption<string>>
   >()
 
-  if (state.selectionMode === "single" || state.isIncomplete) {
+  if (state.selectionMode === "single" || queryState.isIncomplete) {
     return null
   }
 
@@ -974,10 +1027,9 @@ export function FacetedFilterSelectAll({
   }
 
   const selectableSet = new Set(selectableValues)
-  const selectedSet = new Set(state.draftValues)
   let selectedInFilterCount = 0
   for (const val of selectableValues) {
-    if (selectedSet.has(val)) {
+    if (state.draftValueSet.has(val)) {
       selectedInFilterCount += 1
     }
   }
@@ -1037,10 +1089,12 @@ export function FacetedFilterSelectAll({
         aria-checked={ariaChecked}
         disabled={resolvedDisabled}
         data-slot="faceted-filter-select-all"
-        data-state={ariaChecked}
+        data-checked={allSelected ? "" : undefined}
+        data-indeterminate={someSelected ? "" : undefined}
+        data-unchecked={!allSelected && !someSelected ? "" : undefined}
         onClick={handleClick}
         className={cn(
-          "w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium",
+          "w-full justify-start gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium any-pointer-coarse:min-h-11",
           state.pickerSurface !== "native" && "min-h-11 px-3",
           className,
         )}
@@ -1093,7 +1147,7 @@ function FacetedFilterFooterActionButton({
 }: FacetedFilterFooterActionButtonProps) {
   const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
-  const resolvedDisabled = disabledProp ?? (state.disabled || !canAct)
+  const resolvedDisabled = Boolean(disabledProp) || state.disabled || !canAct
 
   const handleClick = (event: ButtonClickEvent) => {
     onClick?.(event)
@@ -1190,6 +1244,51 @@ export interface FacetedFilterFooterProps extends ComponentProps<"div"> {
   readonly className?: string | undefined
 }
 
+function FacetedFilterFooterShell({
+  className,
+  children,
+  ...props
+}: FacetedFilterFooterProps) {
+  const meta = useFacetedFilterMeta()
+  const footerClassName = cn(
+    "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
+    className,
+  )
+
+  if (meta.adapter.renderFooterWrapper !== undefined) {
+    return meta.adapter.renderFooterWrapper({
+      ...props,
+      className: footerClassName,
+      children,
+    })
+  }
+
+  return (
+    <div
+      data-slot="faceted-filter-footer"
+      className={footerClassName}
+      {...props}
+    >
+      {children}
+    </div>
+  )
+}
+
+function FacetedFilterDefaultFooter({
+  className,
+  ...props
+}: Omit<FacetedFilterFooterProps, "children">) {
+  const state = useFacetedFilterState()
+  if (state.minSelection > 0 && !state.isResetTargetValid) {
+    return null
+  }
+  return (
+    <FacetedFilterFooterShell className={className} {...props}>
+      {state.minSelection > 0 ? <FacetedFilterReset /> : <FacetedFilterClear />}
+    </FacetedFilterFooterShell>
+  )
+}
+
 /**
  * Sober default footer rendered OUTSIDE `role="listbox"`. When `children` are
  * omitted, renders `<FacetedFilterReset />` when `minSelection > 0` (and the
@@ -1200,43 +1299,13 @@ export function FacetedFilterFooter({
   children,
   ...props
 }: FacetedFilterFooterProps) {
-  const state = useFacetedFilterState()
-  const meta = useFacetedFilterMeta()
-
-  let defaultFooterContent: ReactNode = null
   if (children === undefined) {
-    if (state.minSelection > 0) {
-      if (!state.isResetTargetValid) {
-        return null
-      }
-      defaultFooterContent = <FacetedFilterReset />
-    } else {
-      defaultFooterContent = <FacetedFilterClear />
-    }
+    return <FacetedFilterDefaultFooter className={className} {...props} />
   }
-
-  const footerClassName = cn(
-    "flex shrink-0 items-center justify-end gap-1 border-t border-border p-1",
-    className,
-  )
-  const footerChildren = children ?? defaultFooterContent
-
-  if (meta.adapter.renderFooterWrapper !== undefined) {
-    return meta.adapter.renderFooterWrapper({
-      ...props,
-      className: footerClassName,
-      children: footerChildren,
-    })
-  }
-
   return (
-    <div
-      data-slot="faceted-filter-footer"
-      className={footerClassName}
-      {...props}
-    >
-      {footerChildren}
-    </div>
+    <FacetedFilterFooterShell className={className} {...props}>
+      {children}
+    </FacetedFilterFooterShell>
   )
 }
 
@@ -1335,12 +1404,13 @@ export function FacetedFilterLoadMore({
   ...props
 }: FacetedFilterLoadMoreProps) {
   const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const actions = useFacetedFilterActions()
   const bridge = useFacetedFilterBridge()
   const { loadMore, registerHighlightListener } = actions
   const isInsideViewport = use(FacetedFilterViewportContext)
   const filteredLeafCount = useFacetedFilterFilteredCount()
-  const currentLeafCount = filteredLeafCount ?? state.displayedLeafCount
+  const currentLeafCount = filteredLeafCount ?? queryState.displayedLeafCount
 
   const resolvedThreshold =
     Number.isFinite(threshold) && threshold > 0
@@ -1382,32 +1452,32 @@ export function FacetedFilterLoadMore({
   const activeSyncCleanupRef = useRef<(() => void) | null>(null)
 
   const liveStateRef = useRef({
-    hasMore: state.hasMore,
-    isLoading: state.isLoading,
-    isLoadingMore: state.isLoadingMore,
-    hasLoadMoreError: state.hasLoadMoreError,
+    hasMore: queryState.hasMore,
+    isLoading: queryState.isLoading,
+    isLoadingMore: queryState.isLoadingMore,
+    hasLoadMoreError: queryState.hasLoadMoreError,
     disabled: state.disabled,
-    inputValue: state.inputValue,
+    inputValue: queryState.inputValue,
     leafCount: currentLeafCount,
   })
   useIsomorphicLayoutEffect(() => {
     liveStateRef.current = {
-      hasMore: state.hasMore,
-      isLoading: state.isLoading,
-      isLoadingMore: state.isLoadingMore,
-      hasLoadMoreError: state.hasLoadMoreError,
+      hasMore: queryState.hasMore,
+      isLoading: queryState.isLoading,
+      isLoadingMore: queryState.isLoadingMore,
+      hasLoadMoreError: queryState.hasLoadMoreError,
       disabled: state.disabled,
-      inputValue: state.inputValue,
+      inputValue: queryState.inputValue,
       leafCount: currentLeafCount,
     }
   }, [
     currentLeafCount,
+    queryState.hasLoadMoreError,
+    queryState.hasMore,
+    queryState.inputValue,
+    queryState.isLoading,
+    queryState.isLoadingMore,
     state.disabled,
-    state.hasLoadMoreError,
-    state.hasMore,
-    state.inputValue,
-    state.isLoading,
-    state.isLoadingMore,
   ])
 
   useEffect(() => {
@@ -1423,15 +1493,15 @@ export function FacetedFilterLoadMore({
   })
   useEffect(() => {
     if (
-      state.hasLoadMoreError &&
-      state.loadMoreError !== prevLoadMoreErrorRef.current
+      queryState.hasLoadMoreError &&
+      queryState.loadMoreError !== prevLoadMoreErrorRef.current
     ) {
-      announceLoadMoreError(state.loadMoreError)
+      announceLoadMoreError(queryState.loadMoreError)
     }
-    prevLoadMoreErrorRef.current = state.hasLoadMoreError
-      ? state.loadMoreError
+    prevLoadMoreErrorRef.current = queryState.hasLoadMoreError
+      ? queryState.loadMoreError
       : undefined
-  }, [state.hasLoadMoreError, state.loadMoreError])
+  }, [queryState.hasLoadMoreError, queryState.loadMoreError])
 
   useEffect(() => {
     const pending = pendingKeyboardTransferRef.current
@@ -1439,17 +1509,17 @@ export function FacetedFilterLoadMore({
       return
     }
 
-    if (state.inputValue !== pending.prevInputValue) {
+    if (queryState.inputValue !== pending.prevInputValue) {
       pendingKeyboardTransferRef.current = null
       return
     }
 
-    if (state.isLoadingMore) {
+    if (queryState.isLoadingMore) {
       pending.sawLoading = true
       return
     }
 
-    if (state.hasLoadMoreError) {
+    if (queryState.hasLoadMoreError) {
       pendingKeyboardTransferRef.current = null
       const retryBtn = retryButtonRef.current
       if (retryBtn !== null && retryBtn.isConnected) {
@@ -1473,18 +1543,20 @@ export function FacetedFilterLoadMore({
 
       bridge.scrollToLeafIndex(firstNewIndex, "start")
       activeSyncCleanupRef.current?.()
-      activeSyncCleanupRef.current = scheduleFacetSyncFrames(
-        () =>
-          bridge.syncActiveIndex(firstNewIndex, {
-            reason: "keyboard",
-            suppressAutoScroll: true,
-          }),
-        true,
-      )
+      activeSyncCleanupRef.current = scheduleFacetSyncFrames(() => {
+        const synced = bridge.syncActiveIndex(firstNewIndex, {
+          reason: "keyboard",
+          suppressAutoScroll: true,
+        })
+        if (!synced) {
+          bridge.scrollToLeafIndex(firstNewIndex, "start")
+        }
+        return synced
+      }, true)
       return
     }
 
-    if (pending.sawLoading || !state.hasMore) {
+    if (pending.sawLoading || !queryState.hasMore) {
       pendingKeyboardTransferRef.current = null
       const listEl = bridge.getListElement()
       const inputEl = bridge.getInputElement()
@@ -1501,11 +1573,11 @@ export function FacetedFilterLoadMore({
   }, [
     bridge,
     currentLeafCount,
+    queryState.hasLoadMoreError,
+    queryState.hasMore,
+    queryState.inputValue,
+    queryState.isLoadingMore,
     state.hasInput,
-    state.hasLoadMoreError,
-    state.hasMore,
-    state.inputValue,
-    state.isLoadingMore,
   ])
 
   const triggerAutoLoad = useCallback(
@@ -1541,13 +1613,13 @@ export function FacetedFilterLoadMore({
     if (
       effectiveMode !== "infinite" ||
       state.virtualized ||
-      !state.hasMore ||
-      state.hasLoadMoreError ||
+      !queryState.hasMore ||
+      queryState.hasLoadMoreError ||
       state.disabled
     ) {
       return
     }
-    const rootElement = state.scrollContainerElement
+    const rootElement = queryState.scrollContainerElement
     const sentinel = sentinelRef.current
     if (
       rootElement === null ||
@@ -1575,11 +1647,11 @@ export function FacetedFilterLoadMore({
     }
   }, [
     effectiveMode,
+    queryState.hasLoadMoreError,
+    queryState.hasMore,
+    queryState.scrollContainerElement,
     rootMargin,
     state.disabled,
-    state.hasLoadMoreError,
-    state.hasMore,
-    state.scrollContainerElement,
     state.virtualized,
     triggerAutoLoad,
   ])
@@ -1588,8 +1660,8 @@ export function FacetedFilterLoadMore({
     if (
       effectiveMode !== "infinite" ||
       !state.virtualized ||
-      !state.hasMore ||
-      state.hasLoadMoreError ||
+      !queryState.hasMore ||
+      queryState.hasLoadMoreError ||
       state.disabled
     ) {
       return
@@ -1623,11 +1695,11 @@ export function FacetedFilterLoadMore({
     bridge,
     currentLeafCount,
     effectiveMode,
+    queryState.hasLoadMoreError,
+    queryState.hasMore,
+    queryState.isLoadingMore,
     resolvedThreshold,
     state.disabled,
-    state.hasLoadMoreError,
-    state.hasMore,
-    state.isLoadingMore,
     state.virtualized,
     triggerAutoLoad,
   ])
@@ -1636,8 +1708,8 @@ export function FacetedFilterLoadMore({
     if (
       effectiveMode !== "infinite" ||
       !loadOnKeyboardNearEnd ||
-      !state.hasMore ||
-      state.hasLoadMoreError ||
+      !queryState.hasMore ||
+      queryState.hasLoadMoreError ||
       state.disabled
     ) {
       return
@@ -1658,16 +1730,18 @@ export function FacetedFilterLoadMore({
   }, [
     effectiveMode,
     loadOnKeyboardNearEnd,
+    queryState.hasLoadMoreError,
+    queryState.hasMore,
     registerHighlightListener,
     resolvedThreshold,
     state.disabled,
-    state.hasLoadMoreError,
-    state.hasMore,
     triggerAutoLoad,
   ])
 
   const shouldRender =
-    state.hasMore || state.isLoadingMore || state.hasLoadMoreError
+    queryState.hasMore ||
+    queryState.isLoadingMore ||
+    queryState.hasLoadMoreError
   if (!shouldRender) {
     return null
   }
@@ -1688,7 +1762,7 @@ export function FacetedFilterLoadMore({
     event: ButtonClickEvent,
     invoke: () => void,
   ) => {
-    if (state.disabled || state.isLoadingMore) {
+    if (state.disabled || queryState.isLoadingMore) {
       return
     }
     const modality = activationModalityRef.current
@@ -1698,13 +1772,13 @@ export function FacetedFilterLoadMore({
 
     autoLoadLockRef.current = {
       count: currentLeafCount,
-      query: state.inputValue,
+      query: queryState.inputValue,
     }
     if (isKeyboardActivation) {
       pendingKeyboardTransferRef.current = {
         prevLeafCount: currentLeafCount,
-        prevInputValue: state.inputValue,
-        sawLoading: state.isLoadingMore,
+        prevInputValue: queryState.inputValue,
+        sawLoading: queryState.isLoadingMore,
       }
     } else {
       pendingKeyboardTransferRef.current = null
@@ -1720,17 +1794,18 @@ export function FacetedFilterLoadMore({
     triggerLoadMoreAction(event, actions.retryLoadMore)
   }
 
-  if (state.hasLoadMoreError) {
+  if (queryState.hasLoadMoreError) {
     const resolvedErrorContent =
       typeof errorLabel === "function"
-        ? errorLabel(state.loadMoreError)
+        ? errorLabel(queryState.loadMoreError)
         : errorLabel
 
     return (
       <div
         data-slot="faceted-filter-load-more"
         data-mode={effectiveMode}
-        data-state="error"
+        data-status="error"
+        data-error=""
         className={cn(
           "flex shrink-0 flex-col items-center gap-2 border-t border-border px-3 py-2 text-center",
           className,
@@ -1748,12 +1823,16 @@ export function FacetedFilterLoadMore({
           type="button"
           variant="outline"
           size="xs"
-          disabled={state.disabled || state.isLoadingMore}
-          aria-busy={state.isLoadingMore ? "true" : undefined}
+          disabled={state.disabled || queryState.isLoadingMore}
+          aria-busy={queryState.isLoadingMore ? "true" : undefined}
           data-slot="faceted-filter-load-more-retry"
           onPointerDown={handleLoadMorePointerDown}
           onKeyDown={handleLoadMoreKeyDown}
           onClick={handleRetryClick}
+          className={cn(
+            "any-pointer-coarse:min-h-11 any-pointer-coarse:min-w-11 any-pointer-coarse:px-3",
+            state.pickerSurface !== "native" && "min-h-11 min-w-11 px-3",
+          )}
         >
           {RETRY_ICON}
           <span>{retryLabel}</span>
@@ -1766,7 +1845,8 @@ export function FacetedFilterLoadMore({
     <div
       data-slot="faceted-filter-load-more"
       data-mode={effectiveMode}
-      data-state={state.isLoadingMore ? "loading" : "idle"}
+      data-status={queryState.isLoadingMore ? "loading" : "idle"}
+      data-loading={queryState.isLoadingMore ? "" : undefined}
       className={cn("shrink-0 border-t border-border p-1", className)}
       {...props}
     >
@@ -1782,15 +1862,15 @@ export function FacetedFilterLoadMore({
         type="button"
         variant="ghost"
         size="sm"
-        disabled={state.disabled || state.isLoadingMore}
-        aria-busy={state.isLoadingMore ? "true" : undefined}
+        disabled={state.disabled || queryState.isLoadingMore}
+        aria-busy={queryState.isLoadingMore ? "true" : undefined}
         data-slot="faceted-filter-load-more-button"
         onPointerDown={handleLoadMorePointerDown}
         onKeyDown={handleLoadMoreKeyDown}
         onClick={handleLoadMoreClick}
         className="min-h-11 w-full justify-center"
       >
-        {state.isLoadingMore ? (
+        {queryState.isLoadingMore ? (
           <>
             {LOADING_MORE_ICON}
             <span>{loadingLabel}</span>
