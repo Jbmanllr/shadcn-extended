@@ -55,7 +55,7 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -167,6 +167,7 @@ export function ResponsivePopover<
     defaultModal: RESPONSIVE_POPOVER_DEFAULT_MODAL,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsivePopover",
     actionsRef,
@@ -240,7 +241,7 @@ export function ResponsivePopoverTrigger<Payload = unknown>({
 }: ResponsivePopoverTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
+  const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
   const {
     triggerId: effectiveId,
     triggerRef: mergedRef,

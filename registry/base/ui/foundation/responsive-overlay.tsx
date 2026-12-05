@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactElement,
   type ReactNode,
@@ -60,7 +61,7 @@ import {
   type ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleState,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayHandleRootBridge,
   type ResponsiveOverlayPayloadRenderFn,
@@ -393,6 +394,7 @@ export interface UseResponsiveOverlayControllerOptions<
     OverlayModalMode | Readonly<Record<TResolvedSurface, OverlayModalMode>>
   readonly handle?: ResponsiveOverlayHandle<Payload> | undefined
   readonly triggerId?: string | null | undefined
+  readonly defaultTriggerId?: string | null | undefined
   readonly drawerSnapPoints?: DrawerSnapPointsConfig | undefined
   readonly componentName?: string | undefined
   readonly actionsRef?:
@@ -472,6 +474,7 @@ export function useResponsiveOverlayController({
   defaultModal,
   handle,
   triggerId: triggerIdProp,
+  defaultTriggerId,
   drawerSnapPoints,
   componentName = "ResponsiveOverlay",
   actionsRef: actionsRefProp,
@@ -517,31 +520,47 @@ export function useResponsiveOverlayController({
     extraSnapSurfaces,
   )
 
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleState = useResponsiveOverlayHandleState(handle)
   const isControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
     () => defaultOpen ?? false,
   )
 
+  const normalizedDefaultTriggerId =
+    defaultTriggerId !== undefined &&
+    defaultTriggerId !== null &&
+    defaultTriggerId.length > 0
+      ? defaultTriggerId
+      : null
+
   let effectiveOpen: boolean
   if (isControlled) {
     effectiveOpen = openProp
   } else if (handle !== undefined) {
-    effectiveOpen = handleSnapshot.open
+    effectiveOpen = handleState.open
   } else {
     effectiveOpen = uncontrolledOpen
   }
 
   const effectivePayload =
-    handle !== undefined ? handleSnapshot.payload : undefined
+    handle !== undefined ? handleState.payload : undefined
 
   let effectiveTriggerId: string | null | undefined
   if (triggerIdProp !== undefined) {
     effectiveTriggerId = triggerIdProp
   } else if (handle !== undefined) {
-    effectiveTriggerId = handleSnapshot.openedWithoutTrigger
-      ? null
-      : handleSnapshot.activeTriggerId
+    if (handleState.openedWithoutTrigger) {
+      effectiveTriggerId = null
+    } else if (handleState.activeTriggerId !== null) {
+      effectiveTriggerId = handleState.activeTriggerId
+    } else if (normalizedDefaultTriggerId !== null) {
+      effectiveTriggerId =
+        !isControlled && defaultOpen === true
+          ? normalizedDefaultTriggerId
+          : undefined
+    } else {
+      effectiveTriggerId = null
+    }
   }
 
   const triggerRef = useRef<HTMLElement | null>(null)
@@ -617,9 +636,19 @@ export function useResponsiveOverlayController({
     }
     initializedHandleRef.current = handle
     if (!isControlled && defaultOpen === true && !handle.isOpen) {
-      handle.syncState({ open: true })
+      if (normalizedDefaultTriggerId !== null) {
+        const registered = handle.getTrigger(normalizedDefaultTriggerId)
+        handle.syncState({
+          open: true,
+          activeTriggerId: normalizedDefaultTriggerId,
+          openedWithoutTrigger: false,
+          payload: registered?.payload,
+        })
+      } else {
+        handle.syncState({ open: true })
+      }
     }
-  }, [defaultOpen, handle, isControlled])
+  }, [defaultOpen, handle, isControlled, normalizedDefaultTriggerId])
 
   useIsomorphicLayoutEffect(() => {
     if (handle === undefined) {
@@ -956,9 +985,9 @@ export function useResponsiveOverlayController({
         modal: resolvedModal,
         payload: effectivePayload,
         activeTriggerId:
-          handle !== undefined ? handleSnapshot.activeTriggerId : null,
+          handle !== undefined ? handleState.activeTriggerId : null,
         openedWithoutTrigger:
-          handle !== undefined ? handleSnapshot.openedWithoutTrigger : false,
+          handle !== undefined ? handleState.openedWithoutTrigger : false,
       },
       actions: overlayActions,
       meta: overlayMeta,
@@ -967,8 +996,8 @@ export function useResponsiveOverlayController({
       effectiveOpen,
       effectivePayload,
       handle,
-      handleSnapshot.activeTriggerId,
-      handleSnapshot.openedWithoutTrigger,
+      handleState.activeTriggerId,
+      handleState.openedWithoutTrigger,
       overlayActions,
       overlayMeta,
       resolved,
@@ -1007,10 +1036,10 @@ export const RESPONSIVE_OVERLAY_INNER_CLASS =
   "flex min-h-0 flex-1 flex-col [&:not(:has([data-responsive-overlay-body]))]:overflow-y-auto [&:not(:has([data-responsive-overlay-body]))]:overscroll-contain"
 
 const RESPONSIVE_OVERLAY_UNSTRUCTURED_DRAWER_INNER_CLASS =
-  "[--responsive-overlay-unstructured-pb:calc(1rem+var(--responsive-overlay-default-bottom-inset,0px))] [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame]))]:gap-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:px-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=drawer-header])):not(:has([data-slot=drawer-footer]))]:pt-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):has([data-slot=drawer-header],[data-slot=drawer-footer])>*:not([data-slot=drawer-header]):not([data-slot=drawer-footer])]:px-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):has([data-slot=drawer-header],[data-slot=drawer-footer])>*:first-child:not([data-slot=drawer-header]):not([data-slot=drawer-footer])]:pt-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=drawer-footer]))]:pb-(--responsive-overlay-unstructured-pb)"
+  "[:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])))]:gap-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=drawer-header],[data-slot=drawer-footer])))]:px-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=drawer-header],[data-slot=drawer-footer])))]:pt-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])):has([data-slot=drawer-header],[data-slot=drawer-footer])>*:not([data-slot=drawer-header],[data-slot=drawer-footer]))]:px-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])):has([data-slot=drawer-header],[data-slot=drawer-footer])>*:first-child:not([data-slot=drawer-header],[data-slot=drawer-footer]))]:pt-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=drawer-footer])))]:[--responsive-overlay-unstructured-pb:calc(1rem+var(--responsive-overlay-resolved-bottom-inset,0px))]"
 
 const RESPONSIVE_OVERLAY_UNSTRUCTURED_SHEET_INNER_CLASS =
-  "[--responsive-overlay-unstructured-pb:calc(1rem+var(--responsive-overlay-default-bottom-inset,0px))] [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame]))]:gap-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:px-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=sheet-header])):not(:has([data-slot=sheet-footer]))]:pt-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):has([data-slot=sheet-header],[data-slot=sheet-footer])>*:not([data-slot=sheet-header]):not([data-slot=sheet-footer])]:px-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):has([data-slot=sheet-header],[data-slot=sheet-footer])>*:first-child:not([data-slot=sheet-header]):not([data-slot=sheet-footer])]:pt-4 [&:not(:has([data-responsive-overlay-body])):not(:has([data-responsive-picker-frame])):not(:has([data-slot=sheet-footer]))]:pb-(--responsive-overlay-unstructured-pb)"
+  "[:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])))]:gap-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=sheet-header],[data-slot=sheet-footer])))]:px-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=sheet-header],[data-slot=sheet-footer])))]:pt-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])):has([data-slot=sheet-header],[data-slot=sheet-footer])>*:not([data-slot=sheet-header],[data-slot=sheet-footer]))]:px-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame])):has([data-slot=sheet-header],[data-slot=sheet-footer])>*:first-child:not([data-slot=sheet-header],[data-slot=sheet-footer]))]:pt-4 [:where(&:not(:has([data-responsive-overlay-body],[data-responsive-picker-frame],[data-slot=sheet-footer])))]:[--responsive-overlay-unstructured-pb:calc(1rem+var(--responsive-overlay-resolved-bottom-inset,0px))]"
 
 export interface ResponsiveOverlayBodyProps extends ComponentProps<"div"> {
   readonly dataSlot?: string | undefined
@@ -1110,7 +1139,7 @@ export function ResponsiveDrawerContentShell({
           data-edge={edge}
           className={cn(
             RESPONSIVE_OVERLAY_INNER_CLASS,
-            "[--responsive-overlay-default-bottom-inset:0px] data-[edge=bottom]:[--responsive-overlay-default-bottom-inset:max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] data-[edge=left]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=right]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] [--responsive-overlay-resolved-bottom-inset:var(--responsive-overlay-bottom-inset,var(--responsive-overlay-default-bottom-inset,0px))] pb-(--responsive-overlay-resolved-bottom-inset)",
+            "[--responsive-overlay-default-bottom-inset:0px] data-[edge=bottom]:[--responsive-overlay-default-bottom-inset:max(env(safe-area-inset-bottom,0px),var(--drawer-keyboard-inset,0px))] data-[edge=left]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=right]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] [--responsive-overlay-resolved-bottom-inset:var(--responsive-overlay-bottom-inset,var(--responsive-overlay-default-bottom-inset,0px))] [:where(&)]:pb-(--responsive-overlay-unstructured-pb,var(--responsive-overlay-resolved-bottom-inset))",
             "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]",
             padUnstructured &&
               RESPONSIVE_OVERLAY_UNSTRUCTURED_DRAWER_INNER_CLASS,
@@ -1321,7 +1350,7 @@ export function ResponsiveSheetContentShell({
         data-edge={edge}
         className={cn(
           RESPONSIVE_OVERLAY_INNER_CLASS,
-          "[--responsive-overlay-default-bottom-inset:0px] data-[edge=bottom]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=left]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=right]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] [--responsive-overlay-resolved-bottom-inset:var(--responsive-overlay-bottom-inset,var(--responsive-overlay-default-bottom-inset,0px))] pb-(--responsive-overlay-resolved-bottom-inset)",
+          "[--responsive-overlay-default-bottom-inset:0px] data-[edge=bottom]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=left]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] data-[edge=right]:[--responsive-overlay-default-bottom-inset:env(safe-area-inset-bottom,0px)] [--responsive-overlay-resolved-bottom-inset:var(--responsive-overlay-bottom-inset,var(--responsive-overlay-default-bottom-inset,0px))] [:where(&)]:pb-(--responsive-overlay-unstructured-pb,var(--responsive-overlay-resolved-bottom-inset))",
           "[&:has([data-responsive-picker-frame])]:[--responsive-overlay-bottom-inset:0px]",
           padUnstructured && RESPONSIVE_OVERLAY_UNSTRUCTURED_SHEET_INNER_CLASS,
           innerClassName,
@@ -1541,6 +1570,14 @@ export interface AnchoredOverlayControllerResult<
   readonly anchoredTriggerId: string | null | undefined
 }
 
+function noopSubscribe(): () => void {
+  return () => {}
+}
+
+function getZeroTriggerCount(): number {
+  return 0
+}
+
 /**
  * Shared anchored-overlay runtime unifying `ResponsivePopover`,
  * `ResponsiveDropdownMenu`, and `ResponsiveHoverCard` detached handle
@@ -1578,7 +1615,6 @@ export function useAnchoredOverlayController<
   TNativeHandle
 > {
   const { inlineTriggerIds, registerInlineTrigger } = useInlineTriggerRegistry()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
   const primitiveHandleBridge = useOverlayPrimitiveHandleBridge<Payload>(handle)
 
   const controller = useResponsiveOverlayController<
@@ -1602,6 +1638,17 @@ export function useAnchoredOverlayController<
     isAnchoredSurfaceProp !== undefined
       ? isAnchoredSurfaceProp(surface)
       : String(surface) === String(nativeSurface)
+
+  const watchHandleTriggers =
+    handle !== undefined && isAnchoredSurface && controller.open
+  const triggerCount = useSyncExternalStore(
+    watchHandleTriggers ? handle.subscribe : noopSubscribe,
+    watchHandleTriggers
+      ? () => handle.getSnapshot().triggerCount
+      : getZeroTriggerCount,
+    getZeroTriggerCount,
+  )
+
   const nativeHandle =
     handle !== undefined && isAnchoredSurface
       ? getNativeHandle(handle, surface)
@@ -1628,7 +1675,7 @@ export function useAnchoredOverlayController<
 
   const { resolvedAnchorTriggerId, canAnchor } = useAnchoredNativeTriggerGuard({
     handle,
-    triggerCount: handleSnapshot.triggerCount,
+    triggerCount,
     isAnchoredSurface,
     open: controller.open,
     triggerId: controller.triggerId,
@@ -1656,6 +1703,7 @@ export function useAnchoredOverlayController<
 export function ResponsiveAdaptedOverlayHeader({
   surface,
   edge,
+  className,
   ...props
 }: ComponentProps<"div"> & {
   readonly surface: "drawer" | "sheet"
@@ -1664,9 +1712,19 @@ export function ResponsiveAdaptedOverlayHeader({
   const { defaultEdge } = useResponsiveConfig()
   const resolvedEdge = resolveSurfaceEdge(surface, edge, defaultEdge)
   return surface === "drawer" ? (
-    <DrawerHeader data-surface="drawer" data-edge={resolvedEdge} {...props} />
+    <DrawerHeader
+      data-surface="drawer"
+      data-edge={resolvedEdge}
+      className={className}
+      {...props}
+    />
   ) : (
-    <SheetHeader data-surface="sheet" data-edge={resolvedEdge} {...props} />
+    <SheetHeader
+      data-surface="sheet"
+      data-edge={resolvedEdge}
+      className={cn("shrink-0", className)}
+      {...props}
+    />
   )
 }
 
@@ -1778,6 +1836,7 @@ export function ResponsiveAdaptedOverlayFooter({
   surface,
   edge,
   showCloseButton = false,
+  className,
   children,
   ...props
 }: ComponentProps<"div"> & {
@@ -1788,14 +1847,24 @@ export function ResponsiveAdaptedOverlayFooter({
   const { defaultEdge } = useResponsiveConfig()
   const resolvedEdge = resolveSurfaceEdge(surface, edge, defaultEdge)
   return surface === "drawer" ? (
-    <DrawerFooter data-surface="drawer" data-edge={resolvedEdge} {...props}>
+    <DrawerFooter
+      data-surface="drawer"
+      data-edge={resolvedEdge}
+      className={className}
+      {...props}
+    >
       {children}
       {showCloseButton ? (
         <DrawerClose render={<Button variant="outline" />}>Close</DrawerClose>
       ) : null}
     </DrawerFooter>
   ) : (
-    <SheetFooter data-surface="sheet" data-edge={resolvedEdge} {...props}>
+    <SheetFooter
+      data-surface="sheet"
+      data-edge={resolvedEdge}
+      className={cn("shrink-0", className)}
+      {...props}
+    >
       {children}
       {showCloseButton ? (
         <SheetClose render={<Button variant="outline" />}>Close</SheetClose>

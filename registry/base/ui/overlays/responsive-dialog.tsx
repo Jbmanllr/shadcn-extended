@@ -56,7 +56,7 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -202,6 +202,7 @@ function ResponsiveDialog<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDialog",
     actionsRef,
@@ -282,7 +283,7 @@ function ResponsiveDialogTrigger<Payload = unknown>({
 }: ResponsiveDialogTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,

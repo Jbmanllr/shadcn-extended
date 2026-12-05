@@ -630,6 +630,7 @@ export function ResponsiveInspector<
     defaultModal: DEFAULT_INSPECTOR_MODAL,
     handle,
     triggerId,
+    defaultTriggerId,
     componentName: "ResponsiveInspector",
     actionsRef: actionsRefProp,
     primitiveHandleAdapter: handleBridge.adapter,

@@ -89,7 +89,7 @@ import {
   type SurfaceEntry,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -356,6 +356,7 @@ function ResponsiveHoverCardRoot<
     defaultModal: RESPONSIVE_HOVER_CARD_DEFAULT_MODAL,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName,
     actionsRef,
@@ -936,7 +937,7 @@ export function ResponsiveHoverCardTrigger<Payload = unknown>({
   const hoverCardContext = use(ResponsiveHoverCardContext)
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const detachedSnapshot = useResponsiveOverlayHandleSurface(handle)
   const warnedEntityLinkRef = useRef(false)
 
   if (hoverCardContext === null && handle === undefined) {

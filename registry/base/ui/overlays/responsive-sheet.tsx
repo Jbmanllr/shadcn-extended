@@ -42,7 +42,7 @@ import type {
   ResponsiveModalProp,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -160,6 +160,7 @@ export function ResponsiveSheet<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveSheet",
     actionsRef,
@@ -216,7 +217,7 @@ export function ResponsiveSheetTrigger<Payload = unknown>({
 }: ResponsiveSheetTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: setTriggerRef,
@@ -323,9 +324,7 @@ export function ResponsiveSheetHeader({
     <ResponsiveAdaptedOverlayHeader
       surface={resolved.surface}
       edge={resolved.edge}
-      className={
-        resolved.surface === "sheet" ? cn("shrink-0", className) : className
-      }
+      className={className}
       {...props}
     />
   )
@@ -389,9 +388,7 @@ export function ResponsiveSheetFooter({
     <ResponsiveAdaptedOverlayFooter
       surface={resolved.surface}
       edge={resolved.edge}
-      className={
-        resolved.surface === "sheet" ? cn("shrink-0", className) : className
-      }
+      className={className}
       {...props}
     />
   )

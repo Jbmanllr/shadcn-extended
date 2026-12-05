@@ -6,6 +6,7 @@ import {
   useCallback,
   useId,
   useRef,
+  useSyncExternalStore,
   type ComponentProps,
   type CSSProperties,
   type FocusEvent,
@@ -48,7 +49,7 @@ import {
 import { SheetFooter, SheetHeader } from "@/components/ui/sheet"
 import { resolveSurfaceEdge } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
 } from "@/lib/responsive-overlay-handle"
 import {
@@ -246,6 +247,14 @@ function ResponsiveInspectorPanelTrigger<Payload = unknown>({
   )
 }
 
+function noopSubscribe(): () => void {
+  return () => {}
+}
+
+function getFalseSnapshot(): boolean {
+  return false
+}
+
 function ResponsiveInspectorTrigger<Payload = unknown>({
   handle,
   id,
@@ -256,7 +265,7 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
   const overlayContext = useOptionalResponsiveOverlay()
   const internalActions = use(ResponsiveInspectorInternalActionsContext)
   const panelMeta = use(ResponsiveInspectorPanelMetaContext)
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,
@@ -283,6 +292,23 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
     fallbackSurface: "panel",
   })
 
+  const watchDetachedPanelExpanded =
+    isDetached &&
+    surface === "panel" &&
+    handle !== undefined &&
+    resolvedId !== undefined
+
+  const detachedPanelExpanded = useSyncExternalStore(
+    watchDetachedPanelExpanded ? handle.subscribeState : noopSubscribe,
+    watchDetachedPanelExpanded
+      ? () => {
+          const state = handle.getStateSnapshot()
+          return state.open && state.activeTriggerId === resolvedId
+        }
+      : getFalseSnapshot,
+    getFalseSnapshot,
+  )
+
   const inlineOpen = overlayContext?.state.open ?? false
   const overlaySetOpen = overlayContext?.actions.setOpen
   const overlaySetTriggerElement = overlayContext?.actions.setTriggerElement
@@ -303,11 +329,7 @@ function ResponsiveInspectorTrigger<Payload = unknown>({
   )
 
   if (surface === "panel") {
-    const isExpanded = isDetached
-      ? handleSnapshot.open &&
-        resolvedId !== undefined &&
-        handleSnapshot.activeTriggerId === resolvedId
-      : inlineOpen
+    const isExpanded = isDetached ? detachedPanelExpanded : inlineOpen
 
     const ariaControls =
       panelMeta !== null && (isExpanded || panelMeta.isPanelMounted)

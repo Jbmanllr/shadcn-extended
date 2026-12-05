@@ -185,6 +185,7 @@ describe("ResponsiveDropdownMenu SSR", () => {
     const clientSnapshotHandle = {
       ...handle,
       getServerSnapshot: () => handle.getSnapshot(),
+      getServerSurfaceSnapshot: () => handle.getSurfaceSnapshot(),
     }
 
     const parentSheetContext: ResponsiveOverlayContextValue<"sheet"> = {

@@ -57,7 +57,7 @@ import {
 } from "@/components/ui/responsive-overlay"
 import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -216,6 +216,7 @@ function ResponsiveAlertDialog<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     componentName: "ResponsiveAlertDialog",
     actionsRef,
     primitiveHandleAdapter: primitiveHandleBridge.adapter,
@@ -304,7 +305,7 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
 }: ResponsiveAlertDialogTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,

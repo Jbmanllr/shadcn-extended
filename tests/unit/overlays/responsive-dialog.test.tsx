@@ -155,6 +155,7 @@ describe("ResponsiveDialog SSR", () => {
     const clientSnapshotHandle = {
       ...handle,
       getServerSnapshot: () => handle.getSnapshot(),
+      getServerSurfaceSnapshot: () => handle.getSurfaceSnapshot(),
     }
     const drawerHtml = renderToString(
       <ResponsiveOverlayProvider value={parentSheetContext}>

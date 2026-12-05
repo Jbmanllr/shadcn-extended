@@ -29,7 +29,7 @@ import {
 import type {
   ResponsiveOverlayHandle,
   ResponsiveOverlayHandleRootBridge,
-  ResponsiveOverlayHandleSnapshot,
+  ResponsiveOverlayHandleSurfaceSnapshot,
 } from "@/lib/responsive-overlay-handle"
 
 export interface UseAnchoredNativeTriggerGuardOptions {
@@ -815,7 +815,7 @@ export interface ResolveOverlayTriggerSurfaceOptions<S extends string> {
   readonly isDetached: boolean
   readonly overlayContext?: OverlayTriggerContextLike | null | undefined
   readonly overlaySurface?: OverlayTriggerSurfaceLike | null | undefined
-  readonly handleSnapshot: ResponsiveOverlayHandleSnapshot<unknown>
+  readonly handleSnapshot: ResponsiveOverlayHandleSurfaceSnapshot
   readonly isSurface: (value: string | null | undefined) => value is S
   readonly fallbackSurface: S
 }

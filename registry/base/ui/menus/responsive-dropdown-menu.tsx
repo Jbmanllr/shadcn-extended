@@ -75,7 +75,7 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -202,6 +202,7 @@ export function ResponsiveDropdownMenu<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDropdownMenu",
     actionsRef,
@@ -344,7 +345,7 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
   const parentDisabled = use(ResponsiveDropdownMenuDisabledContext)
-  const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
+  const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
   const {
     triggerId: effectiveId,
     triggerRef: mergedRef,
