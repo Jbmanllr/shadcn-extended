@@ -73,7 +73,7 @@ export function TimePickerDemo() {
               </TimePickerPresets>
               <TimePickerColumns />
               <TimePickerFooter visibility="always">
-                <TimePickerNow className="mr-auto" />
+                <TimePickerNow className="me-auto" />
               </TimePickerFooter>
             </TimePickerContent>
           </TimePicker>
@@ -172,7 +172,7 @@ export function TimePickerDemo() {
               className="grid-cols-3"
             />
             <TimePickerFooter visibility="always">
-              <TimePickerNow className="mr-auto" />
+              <TimePickerNow className="me-auto" />
               <span className="text-xs text-muted-foreground tabular-nums">
                 Selected: {slotTime ?? "empty"}
               </span>

@@ -1370,4 +1370,80 @@ describe("TimePicker List View", () => {
     expect(defaultList.getBoundingClientRect().height).toBeCloseTo(160, 0)
     await view4.unmount()
   })
+
+  it("supports onResolveTypedWallTime seam and scrolls Slots to selected slot", async () => {
+    const onValueChange = vi.fn()
+    const onInvalidInput = vi.fn()
+    const view = await render(
+      <main>
+        <TimePickerRootBase
+          defaultValue="09:00"
+          minuteStep={15}
+          onValueChange={onValueChange}
+          onInvalidInput={onInvalidInput}
+          onResolveTypedWallTime={(parts) => {
+            if (parts.hour === 2 && parts.minute === 30) return "reject"
+            if (parts.hour === 2 && parts.minute === 15) {
+              return { hour: 1, minute: 15, second: 0 }
+            }
+            return null
+          }}
+        >
+          <TimePickerTrigger>Open seam</TimePickerTrigger>
+          <TimePickerContent>
+            <TimePickerInput aria-label="DST seam time input" />
+          </TimePickerContent>
+        </TimePickerRootBase>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "Open seam" }).click()
+    await nextFrames(2)
+    const input = document.querySelector<HTMLInputElement>(
+      '[aria-label="DST seam time input"]',
+    )!
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "02:30{Enter}")
+    await nextFrames(2)
+    expect(input.getAttribute("aria-invalid")).toBe("true")
+    expect(onInvalidInput).toHaveBeenCalledWith("02:30")
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-time-picker-part="content"]'),
+    ).not.toBeNull()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, "02:15{Enter}")
+    await nextFrames(2)
+    expect(onValueChange).toHaveBeenLastCalledWith("01:15")
+    await view.unmount()
+
+    // Slots Popover auto-scrolls selected 16:00 into view and stamps overflow attributes
+    const slotsView = await render(
+      <main>
+        <TimePicker defaultValue="16:00" minuteStep={30}>
+          <TimePickerTrigger>Open slots</TimePickerTrigger>
+          <TimePickerContent>
+            <TimePickerSlots className="grid-cols-3" />
+          </TimePickerContent>
+        </TimePicker>
+      </main>,
+    )
+    await page.getByRole("button", { name: "Open slots" }).click()
+    await nextFrames(3)
+    const slotsEl = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-slots"]',
+    )!
+    expect(slotsEl.scrollTop).toBeGreaterThan(0)
+    expect(slotsEl.hasAttribute("data-overflow-start")).toBe(true)
+    const selectedSlot = slotsEl.querySelector<HTMLElement>(
+      '[data-slot-value="16:00"]',
+    )!
+    const scrollerRect = slotsEl.getBoundingClientRect()
+    const slotRect = selectedSlot.getBoundingClientRect()
+    expect(slotRect.top).toBeGreaterThanOrEqual(scrollerRect.top - 2)
+    expect(slotRect.bottom).toBeLessThanOrEqual(scrollerRect.bottom + 2)
+    await slotsView.unmount()
+  })
 })

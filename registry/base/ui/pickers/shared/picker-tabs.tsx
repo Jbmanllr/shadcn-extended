@@ -36,7 +36,11 @@ export function queryActivePickerTabPanel(
   if (container === null || container === undefined) {
     return null
   }
-  return container.querySelector<HTMLElement>(PICKER_ACTIVE_TABPANEL_SELECTOR)
+  return (
+    container.querySelector<HTMLElement>(
+      '[role="tabpanel"]:not([hidden]):not([data-hidden]):not([inert])',
+    ) ?? container.querySelector<HTMLElement>(PICKER_ACTIVE_TABPANEL_SELECTOR)
+  )
 }
 
 /**
@@ -88,12 +92,17 @@ export interface PickerTabsProps extends Omit<
 
 export function PickerTabs({ surface, className, ...props }: PickerTabsProps) {
   const resolvedSurface = normalizePickerTabsSurface(surface)
+  const isAdapted = resolvedSurface !== "native"
 
   return (
     <PickerTabsSurfaceContext value={resolvedSurface}>
       <Tabs
         data-surface={resolvedSurface}
-        className={cn("w-full", className)}
+        className={cn(
+          "w-full",
+          isAdapted && "flex min-h-0 flex-1 flex-col",
+          className,
+        )}
         {...props}
       />
     </PickerTabsSurfaceContext>
@@ -164,12 +173,13 @@ export function PickerTabsPanel({
   ...props
 }: PickerTabsPanelProps) {
   const surface = use(PickerTabsSurfaceContext)
+  const isAdapted = surface !== "native"
 
   return (
     <TabsContent
       data-surface={surface}
       keepMounted={keepMounted}
-      className={className}
+      className={cn(isAdapted && "flex min-h-0 flex-1 flex-col", className)}
       {...props}
     />
   )

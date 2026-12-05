@@ -105,7 +105,10 @@ export function TimeRangePickerDemo() {
                 <ClockIcon data-icon="inline-start" aria-hidden="true" />
                 <TimeRangePickerValue placeholder="Pick a time range" />
               </TimeRangePickerTrigger>
-              <TimeRangePickerPresets aria-label="TimeRangePicker quick duration presets">
+              <TimeRangePickerPresets
+                layout="wrap"
+                aria-label="TimeRangePicker quick duration presets"
+              >
                 <TimeRangePickerDurationPreset durationSeconds={1800}>
                   30m
                 </TimeRangePickerDurationPreset>
@@ -139,7 +142,7 @@ export function TimeRangePickerDemo() {
                 </TimeRangePickerTabPanel>
               </TimeRangePickerTabs>
               <TimeRangePickerFooter visibility="always">
-                <TimeRangePickerNow className="mr-auto" />
+                <TimeRangePickerNow className="me-auto" />
                 <TimeRangePickerDuration />
               </TimeRangePickerFooter>
             </TimeRangePickerContent>
@@ -195,7 +198,7 @@ export function TimeRangePickerDemo() {
               className="grid-cols-4"
             />
             <TimeRangePickerFooter visibility="always">
-              <TimeRangePickerNow bound="from" className="mr-auto" />
+              <TimeRangePickerNow bound="from" className="me-auto" />
               <span className="text-xs text-muted-foreground tabular-nums">
                 {slotRange !== null
                   ? `${slotRange.from} – ${slotRange.to}`

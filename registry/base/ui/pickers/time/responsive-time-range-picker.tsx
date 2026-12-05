@@ -19,6 +19,7 @@ import {
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
+  useStabilizedResponsiveInput,
   type ResponsivePickerShellCloseProps,
   type ResponsivePickerShellContentProps,
   type ResponsivePickerShellDescriptionProps,
@@ -255,7 +256,7 @@ export function ResponsiveTimeRangePicker<
 >(props: ResponsiveTimeRangePickerProps<TBreakpoint>) {
   const isControlled = Object.hasOwn(props, "value")
   const {
-    responsive,
+    responsive: responsiveProp,
     modal,
     drawerProps,
     sheetProps,
@@ -263,6 +264,7 @@ export function ResponsiveTimeRangePicker<
     closeOnSelect = true,
     ...rest
   } = props
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
 
   const shellConfig = useMemo<ResponsiveTimeRangePickerShellConfig>(
     () => ({

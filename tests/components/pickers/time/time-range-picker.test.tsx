@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { Profiler, memo, useState, type FormEvent } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -919,5 +919,172 @@ describe("TimeRangePicker browser behavior", () => {
         ?.textContent,
     ).toBe("09:00-16:30")
     await view2.unmount()
+  })
+
+  it("maintains O(1) activeId updates and stable contexts on edits", async () => {
+    await emulateFineDesktop(1280, 800)
+    const renders = {
+      trigger: 0,
+      value: 0,
+      cancel: 0,
+      slots: new Map<string, number>(),
+    }
+
+    const MemoTrigger = memo(function MemoTrigger() {
+      return (
+        <Profiler
+          id="trigger"
+          onRender={() => {
+            renders.trigger += 1
+          }}
+        >
+          <TimeRangePickerTrigger>
+            <Profiler
+              id="value"
+              onRender={() => {
+                renders.value += 1
+              }}
+            >
+              <TimeRangePickerValue placeholder="Pick range" />
+            </Profiler>
+          </TimeRangePickerTrigger>
+        </Profiler>
+      )
+    })
+
+    const MemoCancel = memo(function MemoCancel() {
+      return (
+        <Profiler
+          id="cancel"
+          onRender={() => {
+            renders.cancel += 1
+          }}
+        >
+          <TimeRangePickerCancel />
+        </Profiler>
+      )
+    })
+
+    const SLOT_VALUES = ["09:00", "09:30", "10:00", "10:30", "11:00", "11:30"]
+    const MemoSlot = memo(function MemoSlot({
+      value,
+    }: {
+      readonly value: string
+    }) {
+      return (
+        <Profiler
+          id={`slot-${value}`}
+          onRender={() => {
+            renders.slots.set(value, (renders.slots.get(value) ?? 0) + 1)
+          }}
+        >
+          <TimeRangePickerSlot value={value} />
+        </Profiler>
+      )
+    })
+
+    const MemoSlots = memo(function MemoSlots() {
+      return (
+        <TimeRangePickerSlots aria-label="Perf slots" className="grid-cols-3">
+          {SLOT_VALUES.map((v) => (
+            <MemoSlot key={v} value={v} />
+          ))}
+        </TimeRangePickerSlots>
+      )
+    })
+
+    const MemoBody = memo(function MemoBody() {
+      return (
+        <TimeRangePickerContent>
+          <TimeRangePickerTabs>
+            <TimeRangePickerTabsList>
+              <TimeRangePickerTab bound="from" />
+              <TimeRangePickerTab bound="to" />
+            </TimeRangePickerTabsList>
+            <TimeRangePickerTabPanel bound="from">
+              <TimeRangePickerColumns />
+            </TimeRangePickerTabPanel>
+            <TimeRangePickerTabPanel bound="to">
+              <TimeRangePickerColumns />
+            </TimeRangePickerTabPanel>
+          </TimeRangePickerTabs>
+          <TimeRangePickerFooter>
+            <MemoCancel />
+            <TimeRangePickerApply />
+          </TimeRangePickerFooter>
+        </TimeRangePickerContent>
+      )
+    })
+
+    const DEFAULT_VAL = { from: "09:00", to: "10:30" } as const
+    let bumpParent!: () => void
+    function Harness() {
+      const [tick, setTick] = useState(0)
+      bumpParent = () => setTick((t) => t + 1)
+      return (
+        <main data-tick={tick}>
+          <TimeRangePicker
+            defaultValue={DEFAULT_VAL}
+            commitMode="staged"
+            minuteStep={15}
+            onInvalidInput={() => {}}
+            getNow={() => "09:00"}
+            getSelectionAnnouncement={() => "Updated"}
+          >
+            <MemoTrigger />
+            <MemoBody />
+            <TimeRangePickerPanel aria-label="Perf slots panel">
+              <MemoSlots />
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </main>
+      )
+    }
+
+    const view = await render(<Harness />)
+    await nextFrames(2)
+
+    // Open Popover first
+    await page.getByRole("button", { name: /09:00.*10:30/i }).click()
+    await nextFrames(2)
+
+    // QA-R3 / QA-R8: 2 unrelated parent renders with fresh inline callbacks -> 0 Trigger/Value/Cancel/Slot renders
+    renders.trigger = 0
+    renders.value = 0
+    renders.cancel = 0
+    renders.slots.clear()
+    bumpParent()
+    await nextFrames(2)
+    bumpParent()
+    await nextFrames(2)
+    expect(renders.trigger).toBe(0)
+    expect(renders.value).toBe(0)
+    expect(renders.cancel).toBe(0)
+    expect(renders.slots.size).toBe(0)
+
+    // QA-R5: staged minute click in from-Columns -> 0 re-renders on Trigger, Value, Cancel
+    const min30 = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"][data-bound="from"] [data-column="minute"] [data-option-key="30"]',
+    )!
+    await userEvent.click(min30)
+    await nextFrames(2)
+    expect(renders.trigger).toBe(0)
+    expect(renders.value).toBe(0)
+    expect(renders.cancel).toBe(0)
+
+    // QA-R1: ArrowRight across manual slots re-renders only the 2 transitioning slots (O(1))
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    const firstSlot = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-slot"][data-slot-value="09:00"]',
+    )!
+    firstSlot.focus()
+    await nextFrames(1)
+    renders.slots.clear()
+    await userEvent.keyboard("{ArrowRight}")
+    await nextFrames(2)
+    expect(renders.slots.size).toBe(2)
+
+    await view.unmount()
   })
 })

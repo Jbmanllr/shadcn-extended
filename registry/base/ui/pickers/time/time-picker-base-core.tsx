@@ -14,6 +14,7 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
+  type UIEvent,
 } from "react"
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 
@@ -72,6 +73,7 @@ const NOOP = () => {}
 
 export interface TimePickerScrollBodyProps {
   readonly className?: string | undefined
+  readonly onScroll?: ((event: UIEvent<HTMLDivElement>) => void) | undefined
   readonly children?: ReactNode | undefined
 }
 
@@ -80,7 +82,9 @@ export type TimePickerScrollBodyAdapter =
 
 export type TimePickerTriggerAdapter = ComponentType<PickerShellTriggerProps>
 
-function DefaultScrollBodyAdapter({ children }: TimePickerScrollBodyProps) {
+export function DefaultScrollBodyAdapter({
+  children,
+}: TimePickerScrollBodyProps) {
   return <>{children}</>
 }
 
@@ -153,6 +157,11 @@ export interface TimePickerSegmentFormatFn {
   (segment: "hour" | "minute" | "second", value: number): string
 }
 
+export type TimePickerResolveTypedWallTimeFn = (
+  parts: TimeParts,
+  rawText: string,
+) => TimeParts | null | "reject"
+
 export interface TimePickerConfigContextValue {
   readonly id: string | undefined
   readonly granularity: TimeGranularity
@@ -175,6 +184,7 @@ export interface TimePickerConfigContextValue {
   readonly formatSegment: TimePickerSegmentFormatFn
   readonly getNow: (() => TimeParts | TimeValue) | undefined
   readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly onResolveTypedWallTime?: TimePickerResolveTypedWallTimeFn | undefined
   readonly scrollBodyAdapter: TimePickerScrollBodyAdapter
   readonly triggerAdapter: TimePickerTriggerAdapter | undefined
   readonly componentName: string
@@ -232,6 +242,9 @@ export interface TimePickerActionsContextValue {
     ((event: FocusEvent<HTMLInputElement>) => void) | undefined
   readonly registerInputElement?:
     ((element: HTMLInputElement | null) => () => void) | undefined
+  readonly getOverlayDraftText?: ((key: string) => string | null) | undefined
+  readonly setOverlayDraftText?:
+    ((key: string, text: string | null) => void) | undefined
 }
 
 export interface TimePickerCommittedContextValue {
@@ -266,183 +279,45 @@ export const TimePickerDisplayContext =
 export const TimePickerContainerContext =
   createContext<PickerContainerKind>("external")
 
+function useRequiredTimeContext<T>(ctx: React.Context<T | null>): T {
+  const value = use(ctx)
+  if (value === null) {
+    throw new Error("TimePicker parts must be used within a TimePicker root.")
+  }
+  return value
+}
+
 export function useTimePickerConfig(): TimePickerConfigContextValue {
-  const ctx = use(TimePickerConfigContext)
-  if (ctx === null) {
-    throw new Error("TimePicker parts must be used within a TimePicker root.")
-  }
-  return ctx
+  return useRequiredTimeContext(TimePickerConfigContext)
 }
-
 export function useTimePickerActions(): TimePickerActionsContextValue {
-  const ctx = use(TimePickerActionsContext)
-  if (ctx === null) {
-    throw new Error("TimePicker parts must be used within a TimePicker root.")
-  }
-  return ctx
+  return useRequiredTimeContext(TimePickerActionsContext)
 }
-
 export function useTimePickerCommitted(): TimePickerCommittedContextValue {
-  const ctx = use(TimePickerCommittedContext)
-  if (ctx === null) {
-    throw new Error("TimePicker parts must be used within a TimePicker root.")
-  }
-  return ctx
+  return useRequiredTimeContext(TimePickerCommittedContext)
+}
+export function useTimePickerDisplay(): TimePickerDisplayContextValue {
+  return useRequiredTimeContext(TimePickerDisplayContext)
 }
 
-export function useTimePickerDisplay(): TimePickerDisplayContextValue {
-  const ctx = use(TimePickerDisplayContext)
-  if (ctx === null) {
-    throw new Error("TimePicker parts must be used within a TimePicker root.")
-  }
-  return ctx
+export function useLatestCallback<TArgs extends readonly unknown[], TResult>(
+  fn: ((...args: TArgs) => TResult) | undefined,
+): ((...args: TArgs) => TResult) | undefined {
+  const ref = useRef(fn)
+  useIsomorphicLayoutEffect(() => {
+    ref.current = fn
+  }, [fn])
+  const hasFn = fn !== undefined
+  return useMemo(
+    () => (hasFn ? (...args: TArgs) => ref.current!(...args) : undefined),
+    [hasFn],
+  )
 }
 
 export function useTimePickerContainer(): PickerContainerKind {
   const container = use(TimePickerContainerContext)
   const scope = usePickerContainerScope()
   return container !== "external" ? container : scope.container
-}
-
-export interface TimePickerHookState {
-  readonly value: TimeValue
-  readonly committedValue: TimeValue
-  readonly parts: TimeParts | null
-  readonly committedParts: TimeParts | null
-  readonly open: boolean
-  readonly surface: string
-  readonly edge: EdgeDirection | undefined
-  readonly mode: SelectionCommitMode
-  readonly isDirty: boolean
-  readonly isEmpty: boolean
-  readonly canCommit: boolean
-  readonly canClear: boolean
-  readonly canReset: boolean
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly invalid: boolean
-}
-
-export interface TimePickerHookActions {
-  readonly select: (
-    next: TimeValue,
-    options?: SelectionCommitSelectOptions,
-  ) => void
-  readonly setValue: (next: TimeValue) => void
-  readonly now: () => void
-  readonly clear: () => void
-  readonly reset: () => void
-  readonly commit: () => boolean
-  readonly discard: () => void
-  readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
-}
-
-export interface TimePickerHookMeta {
-  readonly id: string | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly format: TimePickerFormatFn
-}
-
-export interface UseTimePickerResult {
-  readonly state: TimePickerHookState
-  readonly actions: TimePickerHookActions
-  readonly meta: TimePickerHookMeta
-}
-
-export function useTimePicker(): UseTimePickerResult {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const committed = useTimePickerCommitted()
-  const display = useTimePickerDisplay()
-
-  const state = useMemo<TimePickerHookState>(
-    () => ({
-      value: display.displayValue,
-      committedValue: committed.committedValue,
-      parts: display.displayParts,
-      committedParts: committed.committedParts,
-      open: committed.open,
-      surface: config.surface,
-      edge: config.edge,
-      mode: display.mode,
-      isDirty: display.isDirty,
-      isEmpty: display.isEmpty,
-      canCommit: display.canCommit,
-      canClear: display.canClear,
-      canReset: display.canReset,
-      disabled: config.disabled,
-      readOnly: config.readOnly,
-      required: config.required,
-      invalid: config.ariaInvalid,
-    }),
-    [
-      committed.committedParts,
-      committed.committedValue,
-      committed.open,
-      config.ariaInvalid,
-      config.disabled,
-      config.edge,
-      config.readOnly,
-      config.required,
-      config.surface,
-      display.canClear,
-      display.canCommit,
-      display.canReset,
-      display.displayParts,
-      display.displayValue,
-      display.isDirty,
-      display.isEmpty,
-      display.mode,
-    ],
-  )
-
-  const publicSelect = useCallback(
-    (next: TimeValue, options?: SelectionCommitSelectOptions) => {
-      actions.select(next, { close: options?.close ?? false })
-    },
-    [actions],
-  )
-
-  const hookActions = useMemo<TimePickerHookActions>(
-    () => ({
-      select: publicSelect,
-      setValue: actions.setValue,
-      now: actions.now,
-      clear: actions.clear,
-      reset: actions.reset,
-      commit: actions.commit,
-      discard: actions.discard,
-      cancel: actions.cancel,
-      setOpen: actions.setOpen,
-    }),
-    [actions, publicSelect],
-  )
-
-  const meta = useMemo<TimePickerHookMeta>(
-    () => ({
-      id: config.id,
-      granularity: config.granularity,
-      hourCycle: config.hourCycle,
-      periodPosition: config.periodPosition,
-      format: config.format,
-    }),
-    [
-      config.format,
-      config.granularity,
-      config.hourCycle,
-      config.id,
-      config.periodPosition,
-    ],
-  )
-
-  return useMemo<UseTimePickerResult>(
-    () => ({ state, actions: hookActions, meta }),
-    [hookActions, meta, state],
-  )
 }
 
 export type TimePickerActionsHandle = PickerShellActionsHandle
@@ -498,6 +373,7 @@ export interface TimePickerRootBaseProps<
   readonly onDirtyDismissAttempt?:
     ((details: SelectionCommitOpenChangeDetails) => void) | undefined
   readonly onInvalidInput?: ((rawText: string) => void) | undefined
+  readonly onResolveTypedWallTime?: TimePickerResolveTypedWallTimeFn | undefined
   readonly getNow?: (() => TimeParts | TimeValue) | undefined
   readonly getSelectionAnnouncement?: ((value: TimeValue) => string) | undefined
   readonly enableLiveRegion?: boolean | undefined
@@ -739,15 +615,26 @@ export function useTimeLocaleFormatting({
     [locale, resolved.hourCycle],
   ) as TimePickerSegmentFormatFn
 
-  return {
-    locale,
-    localeCode,
-    hourCycle: resolved.hourCycle,
-    intlHourCycle: resolved.intlHourCycle,
-    periodPosition: resolved.periodPosition,
-    format,
-    formatSegment,
-  }
+  return useMemo(
+    () => ({
+      locale,
+      localeCode,
+      hourCycle: resolved.hourCycle,
+      intlHourCycle: resolved.intlHourCycle,
+      periodPosition: resolved.periodPosition,
+      format,
+      formatSegment,
+    }),
+    [
+      format,
+      formatSegment,
+      locale,
+      localeCode,
+      resolved.hourCycle,
+      resolved.intlHourCycle,
+      resolved.periodPosition,
+    ],
+  )
 }
 
 interface TimePickerBaseInnerProps<
@@ -775,6 +662,7 @@ interface TimePickerBaseInnerProps<
   readonly formatSegment: TimePickerSegmentFormatFn
   readonly getNow: (() => TimeParts | TimeValue) | undefined
   readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly onResolveTypedWallTime: TimePickerResolveTypedWallTimeFn | undefined
   readonly scrollBodyAdapter: TimePickerScrollBodyAdapter
   readonly triggerAdapter: TimePickerTriggerAdapter | undefined
   readonly componentName: string
@@ -784,6 +672,7 @@ interface TimePickerBaseInnerProps<
   readonly setOpenImperative: (nextOpen: boolean) => void
   readonly bindFlushOnOpen: (fn: () => boolean) => void
   readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly overlayDraftsRef: RefObject<Map<string, string>>
   readonly children: ReactNode | undefined
   readonly _detailsBrand?: TDetails | undefined
 }
@@ -813,6 +702,7 @@ function TimePickerBaseInner<
   formatSegment,
   getNow,
   onInvalidInput,
+  onResolveTypedWallTime,
   scrollBodyAdapter,
   triggerAdapter,
   componentName,
@@ -822,6 +712,7 @@ function TimePickerBaseInner<
   setOpenImperative,
   bindFlushOnOpen,
   bindResetColumnGoal,
+  overlayDraftsRef,
   children,
 }: TimePickerBaseInnerProps<TDetails>) {
   const shell = usePickerShell<TimeValue>()
@@ -866,9 +757,21 @@ function TimePickerBaseInner<
     [syncResolvedFocusTarget],
   )
 
+  const getOverlayDraftText = useCallback(
+    (key: string) => overlayDraftsRef.current.get(key) ?? null,
+    [overlayDraftsRef],
+  )
+  const setOverlayDraftText = useCallback(
+    (key: string, text: string | null) => {
+      if (text === null) overlayDraftsRef.current.delete(key)
+      else overlayDraftsRef.current.set(key, text)
+    },
+    [overlayDraftsRef],
+  )
   const resetColumnGoal = useCallback(() => {
     columnGoalRef.current = null
-  }, [])
+    overlayDraftsRef.current.clear()
+  }, [overlayDraftsRef])
 
   const getColumnGoal = useCallback(() => columnGoalRef.current, [])
 
@@ -903,25 +806,30 @@ function TimePickerBaseInner<
   })
 
   useIsomorphicLayoutEffect(() => {
-    const latest = latestRef.current
-    latest.disabled = disabled
-    latest.readOnly = readOnly
-    latest.required = required
-    latest.grid = grid
-    latest.getNow = getNow
-    latest.onValueChange = onValueChange
-    latest.isControlled = isControlled
-    latest.committedValue = commit.state.committedValue
-    latest.displayValue = commit.state.value
-    latest.resetValue = commit.state.resetValue
-    latest.canClear = commit.state.canClear
-    latest.canReset = commit.state.canReset
-    latest.canCommit = commit.state.canCommit
-    latest.isDirty = commit.state.isDirty
-    latest.mode = commit.state.mode
-    latest.closeOnSelect = closeOnSelect
-    latest.setOpenImperative = setOpenImperative
+    Object.assign(latestRef.current, {
+      disabled,
+      readOnly,
+      required,
+      grid,
+      getNow,
+      onValueChange,
+      isControlled,
+      committedValue: commit.state.committedValue,
+      displayValue: commit.state.value,
+      resetValue: commit.state.resetValue,
+      canClear: commit.state.canClear,
+      canReset: commit.state.canReset,
+      canCommit: commit.state.canCommit,
+      isDirty: commit.state.isDirty,
+      mode: commit.state.mode,
+      closeOnSelect,
+      setOpenImperative,
+    })
   })
+
+  const stableGetNow = useLatestCallback(getNow)
+  const stableOnInvalidInput = useLatestCallback(onInvalidInput)
+  const stableOnResolveTypedWallTime = useLatestCallback(onResolveTypedWallTime)
 
   useIsomorphicLayoutEffect(() => {
     bindFlushOnOpen(shell.actions.flushPendingInputs)
@@ -943,6 +851,7 @@ function TimePickerBaseInner<
         columnGoalRef.current = null
       }
       shell.actions.discardPendingInputs()
+      overlayDraftsRef.current.clear()
       const changed = !Object.is(next, latest.displayValue)
       commit.actions.select(next, {
         close: options?.close ?? false,
@@ -951,7 +860,7 @@ function TimePickerBaseInner<
         shell.actions.announceValue(next)
       }
     },
-    [commit.actions, shell.actions],
+    [commit.actions, overlayDraftsRef, shell.actions],
   )
 
   const commitExternalValue = useCallback(
@@ -1005,12 +914,13 @@ function TimePickerBaseInner<
       return
     }
     columnGoalRef.current = null
+    overlayDraftsRef.current.clear()
     const willClear = latest.canClear
     commit.actions.clear()
     if (willClear) {
       shell.actions.announceValue(null)
     }
-  }, [commit.actions, shell.actions])
+  }, [commit.actions, overlayDraftsRef, shell.actions])
 
   const reset = useCallback(() => {
     const latest = latestRef.current
@@ -1018,13 +928,14 @@ function TimePickerBaseInner<
       return
     }
     columnGoalRef.current = null
+    overlayDraftsRef.current.clear()
     const willReset = latest.canReset
     const target = latest.resetValue
     commit.actions.reset()
     if (willReset) {
       shell.actions.announceValue(target)
     }
-  }, [commit.actions, shell.actions])
+  }, [commit.actions, overlayDraftsRef, shell.actions])
 
   const commitAction = useCallback((): boolean => {
     const latest = latestRef.current
@@ -1033,19 +944,22 @@ function TimePickerBaseInner<
     }
     return commit.actions.commit((committedValue) => {
       columnGoalRef.current = null
+      overlayDraftsRef.current.clear()
       shell.actions.announceValue(committedValue)
     })
-  }, [commit.actions, shell.actions])
+  }, [commit.actions, overlayDraftsRef, shell.actions])
 
   const discard = useCallback(() => {
     columnGoalRef.current = null
+    overlayDraftsRef.current.clear()
     commit.actions.discard()
-  }, [commit.actions])
+  }, [commit.actions, overlayDraftsRef])
 
   const cancel = useCallback(() => {
     columnGoalRef.current = null
+    overlayDraftsRef.current.clear()
     commit.actions.cancel()
-  }, [commit.actions])
+  }, [commit.actions, overlayDraftsRef])
 
   const setOpen = useCallback((nextOpen: boolean) => {
     latestRef.current.setOpenImperative(nextOpen)
@@ -1094,8 +1008,9 @@ function TimePickerBaseInner<
       closeOnSelect,
       format,
       formatSegment,
-      getNow,
-      onInvalidInput,
+      getNow: stableGetNow,
+      onInvalidInput: stableOnInvalidInput,
+      onResolveTypedWallTime: stableOnResolveTypedWallTime,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -1109,7 +1024,6 @@ function TimePickerBaseInner<
       firstEnabled,
       format,
       formatSegment,
-      getNow,
       granularity,
       grid,
       hourCycle,
@@ -1118,7 +1032,6 @@ function TimePickerBaseInner<
       labels,
       locale,
       localeCode,
-      onInvalidInput,
       periodPosition,
       readOnly,
       required,
@@ -1126,6 +1039,9 @@ function TimePickerBaseInner<
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
+      stableGetNow,
+      stableOnInvalidInput,
+      stableOnResolveTypedWallTime,
       triggerAdapter,
     ],
   )
@@ -1153,6 +1069,8 @@ function TimePickerBaseInner<
       discardPendingInputs: shell.actions.discardPendingInputs,
       registerFocusTarget,
       syncProxyDomValue,
+      getOverlayDraftText,
+      setOverlayDraftText,
     }),
     [
       cancel,
@@ -1161,6 +1079,7 @@ function TimePickerBaseInner<
       commitExternalValue,
       discard,
       getColumnGoal,
+      getOverlayDraftText,
       now,
       registerFocusTarget,
       reset,
@@ -1168,6 +1087,7 @@ function TimePickerBaseInner<
       select,
       setColumnGoal,
       setOpen,
+      setOverlayDraftText,
       setValue,
       shell.actions.announceText,
       shell.actions.announceValue,
@@ -1286,6 +1206,7 @@ export function TimePickerRootBase<
     onCancel,
     onDirtyDismissAttempt,
     onInvalidInput,
+    onResolveTypedWallTime,
     getNow,
     getSelectionAnnouncement,
     enableLiveRegion = false,
@@ -1309,6 +1230,7 @@ export function TimePickerRootBase<
   const ariaInvalid = normalizeAriaInvalid(ariaInvalidProp)
   const flushOnOpenRef = useRef<(() => boolean) | null>(null)
   const resetColumnGoalRef = useRef<(() => void) | null>(null)
+  const overlayDraftsRef = useRef<Map<string, string>>(new Map())
 
   const bindFlushOnOpen = useCallback((fn: () => boolean) => {
     flushOnOpenRef.current = fn
@@ -1415,6 +1337,7 @@ export function TimePickerRootBase<
       formatSegment={fmt.formatSegment}
       getNow={getNow}
       onInvalidInput={onInvalidInput}
+      onResolveTypedWallTime={onResolveTypedWallTime}
       scrollBodyAdapter={scrollBodyAdapter}
       triggerAdapter={triggerAdapter}
       componentName={componentName}
@@ -1424,6 +1347,7 @@ export function TimePickerRootBase<
       setOpenImperative={openState.setOpenImperative}
       bindFlushOnOpen={bindFlushOnOpen}
       bindResetColumnGoal={bindResetColumnGoal}
+      overlayDraftsRef={overlayDraftsRef}
     >
       {children}
     </TimePickerBaseInner>

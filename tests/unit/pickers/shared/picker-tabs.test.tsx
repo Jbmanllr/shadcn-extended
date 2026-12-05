@@ -58,6 +58,8 @@ describe("PickerTabs", () => {
     )
     expect(sheetHtml).toContain('data-surface="sheet"')
     expect(sheetHtml).toContain("min-h-11")
+    expect(sheetHtml).toContain("min-h-0")
+    expect(drawerHtml).toContain("min-h-0")
   })
 
   it("bounds initialFocus strictly to [role=tabpanel]:not([hidden])", () => {

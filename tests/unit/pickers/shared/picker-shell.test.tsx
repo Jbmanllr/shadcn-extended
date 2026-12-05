@@ -67,6 +67,33 @@ describe("PickerShell & PickerFormField", () => {
     expect(
       resolvePickerPresetsLayout("wrap", "side", "popover", undefined),
     ).toBe("wrap")
+    expect(
+      resolvePickerPresetsLayout(
+        "auto",
+        "side",
+        "popover",
+        undefined,
+        "external",
+      ),
+    ).toBe("wrap")
+    expect(
+      resolvePickerPresetsLayout(
+        "auto",
+        "side",
+        "popover",
+        undefined,
+        "overlay",
+      ),
+    ).toBe("side")
+    expect(
+      resolvePickerPresetsLayout(
+        "auto",
+        "side",
+        "drawer",
+        "bottom",
+        "external",
+      ),
+    ).toBe("rail")
   })
 
   it("renders containerless root, opt-in live region, PickerValue placeholder ?? null, PickerPresets, and PickerFooter with zero auto-mounted form proxies", () => {
@@ -443,5 +470,40 @@ describe("PickerShell & PickerFormField", () => {
     for (const btn of nativeButtons) {
       expect(btn).toContain('type="button"')
     }
+  })
+
+  it("uses RTL logical utilities on PickerPresets side border and default PickerFooter clear spacing (QA-J7, QA-T7)", () => {
+    const html = renderToString(
+      <PickerShell<string | null>
+        surface="popover"
+        emptyValue={null}
+        defaultValue="09:00"
+        commitMode="staged"
+      >
+        <PickerShellPanel>
+          <PickerPresets aria-label="Inline presets">
+            <PickerPreset value="09:00">09:00</PickerPreset>
+          </PickerPresets>
+          <PickerFooter />
+        </PickerShellPanel>
+      </PickerShell>,
+    )
+    expect(html).toContain("border-e")
+    expect(html).not.toMatch(/(?<![:\w-])border-r(?![:\w-])/)
+    expect(html).toContain("me-auto")
+    expect(html).not.toMatch(/(?<![:\w-])mr-auto(?![:\w-])/)
+
+    const externalPresetsHtml = renderToString(
+      <PickerShell<string | null>
+        surface="popover"
+        emptyValue={null}
+        defaultValue="09:00"
+      >
+        <PickerPresets aria-label="External presets">
+          <PickerPreset value="09:00">09:00</PickerPreset>
+        </PickerPresets>
+      </PickerShell>,
+    )
+    expect(externalPresetsHtml).toContain('data-presets-layout="wrap"')
   })
 })
