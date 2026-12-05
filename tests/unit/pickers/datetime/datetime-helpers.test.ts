@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
+  getDstFoldsForDay,
   getDstGapsForDay,
   getWallDateTimeParts,
   isValidDate,
@@ -89,8 +90,8 @@ describe("normalizeTimeZone", () => {
       "",
       "   ",
       " Europe/Paris ",
-      "UTC+2",
-      "GMT+2",
+      "UTC+3",
+      "GMT+3",
       "Invalid/Zone",
       "-00:00",
       "-00:30",
@@ -725,5 +726,117 @@ describe("getDstGapsForDay", () => {
     expect(recomputed).toEqual(first)
     expect(recomputed).not.toBe(first)
     expect(formatToPartsSpy).toHaveBeenCalled()
+  })
+})
+
+describe("getDstFoldsForDay", () => {
+  it("detects standard 1-hour, +30m partial-hour, 00:00, and 23:00 fall-back folds with exact transition and offsets", () => {
+    // America/New_York 2026-11-01: 01:00..02:00 repeated (EDT -04:00 -> EST -05:00 at 06:00Z)
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 11, day: 1 }, "America/New_York"),
+    ).toEqual([
+      {
+        startSecond: 3_600,
+        endSecond: 7_200,
+        transitionMs: Date.parse("2026-11-01T06:00:00.000Z"),
+        beforeOffsetMs: -4 * 3_600_000,
+        afterOffsetMs: -5 * 3_600_000,
+      },
+    ])
+
+    // Australia/Lord_Howe 2026-04-05: 01:30..02:00 repeated (+11:00 -> +10:30 at 2026-04-04T15:00Z)
+    expect(
+      getDstFoldsForDay(
+        { year: 2026, month: 4, day: 5 },
+        "Australia/Lord_Howe",
+      ),
+    ).toEqual([
+      {
+        startSecond: 5_400,
+        endSecond: 7_200,
+        transitionMs: Date.parse("2026-04-04T15:00:00.000Z"),
+        beforeOffsetMs: 11 * 3_600_000,
+        afterOffsetMs: 10.5 * 3_600_000,
+      },
+    ])
+
+    // America/Havana 2026-11-01: 00:00..01:00 repeated (-04:00 -> -05:00 at 05:00Z)
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 11, day: 1 }, "America/Havana"),
+    ).toEqual([
+      {
+        startSecond: 0,
+        endSecond: 3_600,
+        transitionMs: Date.parse("2026-11-01T05:00:00.000Z"),
+        beforeOffsetMs: -4 * 3_600_000,
+        afterOffsetMs: -5 * 3_600_000,
+      },
+    ])
+
+    // America/Santiago 2026-04-04: 23:00..24:00 repeated (-03:00 -> -04:00 at 2026-04-05T03:00Z)
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 4, day: 4 }, "America/Santiago"),
+    ).toEqual([
+      {
+        startSecond: 82_800,
+        endSecond: 86_400,
+        transitionMs: Date.parse("2026-04-05T03:00:00.000Z"),
+        beforeOffsetMs: -3 * 3_600_000,
+        afterOffsetMs: -4 * 3_600_000,
+      },
+    ])
+    // Adjacent day in America/Santiago has zero folds
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 4, day: 5 }, "America/Santiago"),
+    ).toEqual([])
+  })
+
+  it("returns empty folds for spring-forward days, DST-free zones, normal days, and invalid dates", () => {
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 3, day: 8 }, "America/New_York"),
+    ).toEqual([])
+    expect(
+      getDstFoldsForDay(
+        { year: 2026, month: 10, day: 4 },
+        "Australia/Lord_Howe",
+      ),
+    ).toEqual([])
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 11, day: 1 }, "America/Phoenix"),
+    ).toEqual([])
+    expect(getDstFoldsForDay({ year: 2026, month: 7, day: 15 }, "UTC")).toEqual(
+      [],
+    )
+    expect(
+      getDstFoldsForDay({ year: 2026, month: 2, day: 29 }, "America/New_York"),
+    ).toEqual([])
+  })
+
+  it("shares the 128-entry LRU cache with getDstGapsForDay with zero extra Intl calls", () => {
+    const foldDay = { year: 2029, month: 11, day: 4 } // America/New_York fall-back
+    const formatToPartsSpy = vi.spyOn(
+      Intl.DateTimeFormat.prototype,
+      "formatToParts",
+    )
+
+    // Cold call via getDstGapsForDay computes both gaps and folds in a single envelope pass
+    expect(getDstGapsForDay(foldDay, "America/New_York")).toEqual([])
+    expect(formatToPartsSpy).toHaveBeenCalled()
+
+    formatToPartsSpy.mockClear()
+    const folds = getDstFoldsForDay(foldDay, "America/New_York")
+    expect(folds).toHaveLength(1)
+    expect(folds[0]?.startSecond).toBe(3_600)
+    expect(folds[0]?.endSecond).toBe(7_200)
+    // Zero extra Intl calls when reading folds after gaps (and vice-versa)
+    expect(formatToPartsSpy).not.toHaveBeenCalled()
+
+    const gapDay = { year: 2029, month: 3, day: 11 }
+    expect(getDstFoldsForDay(gapDay, "America/New_York")).toEqual([])
+    formatToPartsSpy.mockClear()
+    expect(getDstGapsForDay(gapDay, "America/New_York")).toEqual([
+      { startSecond: 7_200, endSecond: 10_800 },
+    ])
+    expect(formatToPartsSpy).not.toHaveBeenCalled()
   })
 })

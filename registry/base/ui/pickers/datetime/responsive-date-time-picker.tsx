@@ -14,6 +14,8 @@ import {
   type Ref,
   type RefObject,
 } from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 
 import {
@@ -364,6 +366,7 @@ export interface ResponsiveDateTimePickerProps<
   | "enableLiveRegion"
   | "defaultCommitMode"
   | "onApplyCountChange"
+  | "onDaySelect"
 > {
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
@@ -390,7 +393,6 @@ export function ResponsiveDateTimePicker<
     activeTab: activeTabProp,
     defaultActiveTab,
     onActiveTabChange,
-    onDaySelect,
     dismissPolicy = "discard",
     closeOnSelect = true,
     ...rest
@@ -410,14 +412,12 @@ export function ResponsiveDateTimePicker<
   const hasExplicitActiveTab = isActiveTabControlled || tabState.explicit
 
   const onActiveTabChangeRef = useRef(onActiveTabChange)
-  const onDaySelectRef = useRef(onDaySelect)
   const applyCountRef = useRef(0)
   const daySelectAutoAdvanceRef = useRef<(() => void) | null>(null)
 
   useIsomorphicLayoutEffect(() => {
     onActiveTabChangeRef.current = onActiveTabChange
-    onDaySelectRef.current = onDaySelect
-  }, [onActiveTabChange, onDaySelect])
+  }, [onActiveTabChange])
 
   const setActiveTab = useCallback(
     (next: ResponsiveDateTimePickerTabValue) => {
@@ -438,8 +438,7 @@ export function ResponsiveDateTimePicker<
     }
   }, [])
 
-  const handleDaySelect = useCallback((ymd: WallDateParts) => {
-    onDaySelectRef.current?.(ymd)
+  const handleDaySelect = useCallback(() => {
     daySelectAutoAdvanceRef.current?.()
   }, [])
 
@@ -686,7 +685,15 @@ export function ResponsiveDateTimePickerTabs({
   const mergedRef = useMergedRefs(tabsRef, ref)
   const lastInteractionTypeRef = useRef<PickerInteractionType>("")
   const pendingAutoAdvanceRef = useRef<PickerInteractionType | null>(null)
+  const pendingAutoAdvanceTokenRef = useRef(0)
   const onValueChangeRef = useRef(onValueChange)
+
+  const clearPendingAutoAdvance = useCallback(() => {
+    pendingAutoAdvanceTokenRef.current += 1
+    pendingAutoAdvanceRef.current = null
+  }, [])
+
+  useEffect(() => clearPendingAutoAdvance, [clearPendingAutoAdvance])
 
   useIsomorphicLayoutEffect(() => {
     onValueChangeRef.current = onValueChange
@@ -724,6 +731,14 @@ export function ResponsiveDateTimePickerTabs({
     [setActiveTab, valueProp],
   )
 
+  const handleManualTabChange = useCallback(
+    (next: unknown) => {
+      clearPendingAutoAdvance()
+      handleTabChange(next)
+    },
+    [clearPendingAutoAdvance, handleTabChange],
+  )
+
   const resolveTimePanelFocusTarget = useCallback((): HTMLElement | null => {
     const tabsEl = tabsRef.current
     if (tabsEl === null) {
@@ -748,12 +763,14 @@ export function ResponsiveDateTimePickerTabs({
   // then honors `useTouchSafeInitialFocus` into the Time panel once un-inerted.
   useIsomorphicLayoutEffect(() => {
     if (resolvedLayout !== "tabs" || !autoAdvanceToTime) {
+      clearPendingAutoAdvance()
       return undefined
     }
-    return registerDaySelectAutoAdvance(() => {
+    const unregister = registerDaySelectAutoAdvance(() => {
       if (effectiveActiveTabRef.current !== "date") {
         return
       }
+      clearPendingAutoAdvance()
       const tabsEl = tabsRef.current
       const interaction: PickerInteractionType = isCoarseOverride
         ? "touch"
@@ -778,11 +795,24 @@ export function ResponsiveDateTimePickerTabs({
           ;(timeTab ?? popupRef.current)?.focus({ preventScroll: true })
         }
       }
+      const token = pendingAutoAdvanceTokenRef.current + 1
+      pendingAutoAdvanceTokenRef.current = token
       pendingAutoAdvanceRef.current = interaction
       handleTabChange("time")
+      // Clear immediately if a controlled activeTab owner declined the switch.
+      queueMicrotask(() => {
+        if (pendingAutoAdvanceTokenRef.current === token) {
+          pendingAutoAdvanceRef.current = null
+        }
+      })
     })
+    return () => {
+      unregister()
+      clearPendingAutoAdvance()
+    }
   }, [
     autoAdvanceToTime,
+    clearPendingAutoAdvance,
     handleTabChange,
     isCoarseOverride,
     popupRef,
@@ -798,12 +828,17 @@ export function ResponsiveDateTimePickerTabs({
     if (interaction === null) {
       return
     }
-    pendingAutoAdvanceRef.current = null
+    clearPendingAutoAdvance()
     const target = resolveAutoAdvanceFocus(interaction)
     if (target instanceof HTMLElement) {
       target.focus({ preventScroll: true })
     }
-  }, [effectiveActiveTab, resolveAutoAdvanceFocus, resolvedLayout])
+  }, [
+    clearPendingAutoAdvance,
+    effectiveActiveTab,
+    resolveAutoAdvanceFocus,
+    resolvedLayout,
+  ])
 
   const handlePointerDownCapture = useCallback(
     (event: PointerEvent<HTMLDivElement>) => {
@@ -872,7 +907,7 @@ export function ResponsiveDateTimePickerTabs({
         ref={mergedRef}
         surface={config.surface}
         value={effectiveActiveTab}
-        onValueChange={handleTabChange}
+        onValueChange={handleManualTabChange}
         data-slot="date-time-picker-tabs"
         data-layout="tabs"
         data-responsive-overlay-body=""
@@ -957,6 +992,63 @@ export interface ResponsiveDateTimePickerTabPanelProps extends Omit<
   readonly value: ResponsiveDateTimePickerTabValue
 }
 
+const SIDE_BY_SIDE_TAB_PANEL_STATE = Object.freeze({
+  hidden: false,
+  orientation: "horizontal" as const,
+  tabActivationDirection: "none" as const,
+  transitionStatus: undefined,
+})
+
+const SIDE_BY_SIDE_STATE_ATTRIBUTES_MAPPING = Object.freeze({
+  hidden: () => null,
+  orientation: () => null,
+  tabActivationDirection: () => null,
+  transitionStatus: () => null,
+})
+
+function ResponsiveDateTimePickerSideBySideTabPanel({
+  value,
+  surface,
+  className,
+  style,
+  render,
+  ref,
+  children,
+  ...props
+}: ResponsiveDateTimePickerTabPanelProps & {
+  readonly surface: string
+}) {
+  const isAdapted = normalizeSurfaceKind(surface) !== "native"
+  const resolvedStyle =
+    typeof style === "function" ? style(SIDE_BY_SIDE_TAB_PANEL_STATE) : style
+
+  return useRender({
+    defaultTagName: "div",
+    render,
+    ref,
+    state: SIDE_BY_SIDE_TAB_PANEL_STATE,
+    stateAttributesMapping: SIDE_BY_SIDE_STATE_ATTRIBUTES_MAPPING,
+    props: {
+      "data-slot": "date-time-picker-tab-panel",
+      "data-tab-value": value,
+      "data-layout": "side-by-side",
+      "data-surface": surface,
+      ...mergeProps<"div">(
+        {
+          className: cn(
+            isAdapted || value === "date" ? "shrink-0" : "min-w-0",
+            value === "time" && "flex min-h-0 flex-col",
+            className,
+          ),
+          ...(resolvedStyle !== undefined ? { style: resolvedStyle } : {}),
+          children,
+        },
+        props as ComponentProps<"div">,
+      ),
+    },
+  })
+}
+
 export function ResponsiveDateTimePickerTabPanel({
   value,
   className,
@@ -966,23 +1058,15 @@ export function ResponsiveDateTimePickerTabPanel({
   const { layout, surface } = use(ResponsiveDateTimePickerTabsContext)
 
   if (layout === "side-by-side") {
-    const { render: _render, ...divProps } = props
-    const isAdapted = normalizeSurfaceKind(surface) !== "native"
     return (
-      <div
-        data-slot="date-time-picker-tab-panel"
-        data-tab-value={value}
-        data-layout="side-by-side"
-        data-surface={surface}
-        className={cn(
-          isAdapted || value === "date" ? "shrink-0" : "min-w-0",
-          value === "time" && "flex min-h-0 flex-col",
-          className,
-        )}
-        {...(divProps as ComponentProps<"div">)}
+      <ResponsiveDateTimePickerSideBySideTabPanel
+        value={value}
+        surface={surface}
+        className={className}
+        {...props}
       >
         {children}
-      </div>
+      </ResponsiveDateTimePickerSideBySideTabPanel>
     )
   }
 

@@ -11,17 +11,20 @@ import {
   computeDateTimeDstState,
   createDateTimeDraftFromDate,
   createEmittedDate,
+  deserializeMatcherSignature,
   formatDateTimeFormValue,
   isDateDisabledByMatcher,
   isDateTimeAllowedForConfig,
   isDateTimeDraftEmpty,
   isDateTimeDraftPartial,
   isDateTimeWithinBounds,
+  resolveBoundedWallDateTime,
   resolveDateTimePickerLabels,
+  serializeMatcherSignature,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base"
 import { getWallDateTimeParts } from "@/lib/datetime-helpers"
-import { resolveColumnPick } from "@/lib/time-grid"
+import { isTimeEnabled, resolveColumnPick } from "@/lib/time-grid"
 
 function toUtcIso(date: Date | undefined): string | undefined {
   return date !== undefined ? Date.prototype.toISOString.call(date) : undefined
@@ -572,5 +575,396 @@ describe("DateTimePickerBase draft invariants and DST state machine", () => {
       },
     )
     expect(jan1TooEarly).toBe(false)
+  })
+
+  it("enforces full W3 DST fall-back repeated-hour windows across buildDateTimeDayGrid, resolveBoundedWallDateTime, and transitions", () => {
+    const nov1Ny = { year: 2026, month: 11, day: 1 }
+
+    // 1. America/New_York 2026-11-01 [05:45Z, 06:15Z] with minuteStep=15:
+    //    01:00 (06:00Z), 01:15 (06:15Z), 01:45 (05:45Z) enabled; 00:45, 01:30, 02:00 disabled
+    const minTight = new Date("2026-11-01T05:45:00.000Z")
+    const maxTight = new Date("2026-11-01T06:15:00.000Z")
+    const tight = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: minTight,
+      maxDateTime: maxTight,
+    })
+    expect(tight.dayFullyDisabled).toBe(false)
+    expect(isTimeEnabled(tight.grid, { hour: 0, minute: 45, second: 0 })).toBe(
+      false,
+    )
+    expect(isTimeEnabled(tight.grid, { hour: 1, minute: 0, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(tight.grid, { hour: 1, minute: 15, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(tight.grid, { hour: 1, minute: 30, second: 0 })).toBe(
+      false,
+    )
+    expect(isTimeEnabled(tight.grid, { hour: 1, minute: 45, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(tight.grid, { hour: 2, minute: 0, second: 0 })).toBe(
+      false,
+    )
+
+    // resolveBoundedWallDateTime auto-selects sole legal occurrence, rejects when neither in bounds
+    const res0115 = resolveBoundedWallDateTime(
+      { ...nov1Ny, hour: 1, minute: 15, second: 0, millisecond: 0 },
+      {
+        timeZone: "America/New_York",
+        disambiguation: "compatible",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(res0115.epochMs).toBe(Date.parse("2026-11-01T06:15:00.000Z"))
+    expect(res0115.occurrencePreference).toBe("later")
+    expect(res0115.outOfBounds).toBe(false)
+
+    const res0145 = resolveBoundedWallDateTime(
+      { ...nov1Ny, hour: 1, minute: 45, second: 0, millisecond: 0 },
+      {
+        timeZone: "America/New_York",
+        disambiguation: "later",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(res0145.epochMs).toBe(Date.parse("2026-11-01T05:45:00.000Z"))
+    expect(res0145.occurrencePreference).toBe("earlier")
+
+    const res0130 = resolveBoundedWallDateTime(
+      { ...nov1Ny, hour: 1, minute: 30, second: 0, millisecond: 0 },
+      {
+        timeZone: "America/New_York",
+        disambiguation: "compatible",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(res0130.epochMs).toBeUndefined()
+    expect(res0130.outOfBounds).toBe(true)
+
+    // applyDateTimeTimeEdit honors sole in-bounds occurrence and rejects out-of-bounds 01:30
+    const nov1Partial = applyDateTimeDaySelect(
+      EMPTY_DATETIME_DRAFT,
+      new Date("2026-11-01T12:00:00.000Z"),
+      { timeZone: "America/New_York", granularity: "minute" },
+    ).draft
+    const edited0115 = applyDateTimeTimeEdit(nov1Partial, "01:15", {
+      timeZone: "America/New_York",
+      granularity: "minute",
+      disambiguation: "compatible",
+      minDateTime: minTight,
+      maxDateTime: maxTight,
+    })
+    expect(toUtcIso(edited0115.resolvedDate)).toBe("2026-11-01T06:15:00.000Z")
+    expect(edited0115.occurrencePreference).toBe("later")
+
+    const edited0130 = applyDateTimeTimeEdit(edited0115, "01:30", {
+      timeZone: "America/New_York",
+      granularity: "minute",
+      disambiguation: "compatible",
+      minDateTime: minTight,
+      maxDateTime: maxTight,
+    })
+    expect(edited0130).toBe(edited0115)
+
+    // applyDateTimeAmbiguousOccurrence rejects out-of-bounds occurrence switch
+    expect(
+      applyDateTimeAmbiguousOccurrence(edited0115, "earlier", {
+        timeZone: "America/New_York",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      }),
+    ).toBeNull()
+
+    // applyDateTimeDaySelect post-snap onto tight fall-back day selects an in-bounds occurrence
+    const prevDay = createDateTimeDraftFromDate(
+      new Date("2026-10-31T16:00:00.000Z"),
+      "America/New_York",
+    )
+    const snappedDay = applyDateTimeDaySelect(
+      prevDay,
+      new Date("2026-11-01T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        minuteStep: 15,
+        disambiguation: "compatible",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(snappedDay.changed).toBe(true)
+    expect(snappedDay.draft.resolvedDate).toBeDefined()
+    expect(
+      isDateTimeWithinBounds(snappedDay.draft.resolvedDate, {
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      }),
+    ).toBe(true)
+
+    // 2. Millisecond bounds on repeated hour
+    const msBounded = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "second",
+      minDateTime: new Date("2026-11-01T05:45:00.001Z"),
+      maxDateTime: new Date("2026-11-01T06:14:59.999Z"),
+    })
+    expect(
+      isTimeEnabled(msBounded.grid, { hour: 1, minute: 45, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(msBounded.grid, { hour: 1, minute: 45, second: 1 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(msBounded.grid, { hour: 1, minute: 14, second: 59 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(msBounded.grid, { hour: 1, minute: 15, second: 0 }),
+    ).toBe(false)
+
+    // 3. Single-sided 1st-occurrence bound (minDateTime = 05:30Z): 01:15 enabled via 2nd occurrence
+    const singleMin = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: new Date("2026-11-01T05:30:00.000Z"),
+    })
+    expect(
+      isTimeEnabled(singleMin.grid, { hour: 0, minute: 45, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(singleMin.grid, { hour: 1, minute: 15, second: 0 }),
+    ).toBe(true)
+
+    // 4. Single-sided 2nd-occurrence bound (maxDateTime = 06:30Z): 01:45 enabled via 1st occurrence
+    const singleMax = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minuteStep: 15,
+      maxDateTime: new Date("2026-11-01T06:30:00.000Z"),
+    })
+    expect(
+      isTimeEnabled(singleMax.grid, { hour: 1, minute: 45, second: 0 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(singleMax.grid, { hour: 2, minute: 0, second: 0 }),
+    ).toBe(false)
+
+    // 5. Overlapping bounds [05:15Z, 06:45Z]: 01:30 has both occurrences -> follows disambiguation
+    const minOverlap = new Date("2026-11-01T05:15:00.000Z")
+    const maxOverlap = new Date("2026-11-01T06:45:00.000Z")
+    expect(
+      resolveBoundedWallDateTime(
+        { ...nov1Ny, hour: 1, minute: 30, second: 0, millisecond: 0 },
+        {
+          timeZone: "America/New_York",
+          disambiguation: "earlier",
+          minDateTime: minOverlap,
+          maxDateTime: maxOverlap,
+        },
+      ).epochMs,
+    ).toBe(Date.parse("2026-11-01T05:30:00.000Z"))
+    expect(
+      resolveBoundedWallDateTime(
+        { ...nov1Ny, hour: 1, minute: 30, second: 0, millisecond: 0 },
+        {
+          timeZone: "America/New_York",
+          disambiguation: "later",
+          minDateTime: minOverlap,
+          maxDateTime: maxOverlap,
+        },
+      ).epochMs,
+    ).toBe(Date.parse("2026-11-01T06:30:00.000Z"))
+    expect(
+      resolveBoundedWallDateTime(
+        { ...nov1Ny, hour: 1, minute: 30, second: 0, millisecond: 0 },
+        {
+          timeZone: "America/New_York",
+          disambiguation: "reject",
+          minDateTime: minOverlap,
+          maxDateTime: maxOverlap,
+        },
+      ).epochMs,
+    ).toBeUndefined()
+
+    // 6. minTime/maxTime intersection on fall-back day
+    const intersected = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: minTight,
+      maxDateTime: maxTight,
+      minTime: "01:10",
+      maxTime: "01:50",
+    })
+    expect(
+      isTimeEnabled(intersected.grid, { hour: 1, minute: 0, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(intersected.grid, { hour: 1, minute: 15, second: 0 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(intersected.grid, { hour: 1, minute: 30, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(intersected.grid, { hour: 1, minute: 45, second: 0 }),
+    ).toBe(true)
+
+    // 7. Inverted minDateTime > maxDateTime bounds
+    const inverted = buildDateTimeDayGrid({
+      ymd: nov1Ny,
+      timeZone: "America/New_York",
+      granularity: "minute",
+      minDateTime: new Date("2026-11-01T07:00:00.000Z"),
+      maxDateTime: new Date("2026-11-01T05:00:00.000Z"),
+    })
+    expect(inverted.dayFullyDisabled).toBe(true)
+    expect(
+      resolveBoundedWallDateTime(
+        { ...nov1Ny, hour: 1, minute: 30, second: 0, millisecond: 0 },
+        {
+          timeZone: "America/New_York",
+          minDateTime: new Date("2026-11-01T07:00:00.000Z"),
+          maxDateTime: new Date("2026-11-01T05:00:00.000Z"),
+        },
+      ).outOfBounds,
+    ).toBe(true)
+
+    // 8. Australia/Lord_Howe +30m partial-hour fold (2026-04-05, 01:30..02:00 repeated around 15:00Z)
+    const lhFold = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 4, day: 5 },
+      timeZone: "Australia/Lord_Howe",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: new Date("2026-04-04T14:45:00.000Z"), // 01:45 +11:00
+      maxDateTime: new Date("2026-04-04T15:00:00.000Z"), // 01:30 +10:30
+    })
+    expect(lhFold.dayFullyDisabled).toBe(false)
+    expect(isTimeEnabled(lhFold.grid, { hour: 1, minute: 15, second: 0 })).toBe(
+      false,
+    )
+    expect(isTimeEnabled(lhFold.grid, { hour: 1, minute: 30, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(lhFold.grid, { hour: 1, minute: 45, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(lhFold.grid, { hour: 2, minute: 0, second: 0 })).toBe(
+      false,
+    )
+
+    // 9. America/Havana 00:00 fold (2026-11-01, 00:00..01:00 repeated around 05:00Z)
+    const havanaFold = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 11, day: 1 },
+      timeZone: "America/Havana",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: new Date("2026-11-01T04:45:00.000Z"), // 00:45 -04:00
+      maxDateTime: new Date("2026-11-01T05:15:00.000Z"), // 00:15 -05:00
+    })
+    expect(havanaFold.dayFullyDisabled).toBe(false)
+    expect(
+      isTimeEnabled(havanaFold.grid, { hour: 0, minute: 0, second: 0 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(havanaFold.grid, { hour: 0, minute: 15, second: 0 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(havanaFold.grid, { hour: 0, minute: 30, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(havanaFold.grid, { hour: 0, minute: 45, second: 0 }),
+    ).toBe(true)
+
+    // 10. America/Santiago 23:00 fold with cross-midnight bounds (2026-04-04 -> 2026-04-05)
+    const santiagoFold = buildDateTimeDayGrid({
+      ymd: { year: 2026, month: 4, day: 4 },
+      timeZone: "America/Santiago",
+      granularity: "minute",
+      minuteStep: 15,
+      minDateTime: new Date("2026-04-05T03:15:00.000Z"), // 2026-04-04 23:15 -04:00 (2nd)
+      maxDateTime: new Date("2026-04-05T04:30:00.000Z"), // 2026-04-05 00:30 -04:00
+    })
+    expect(santiagoFold.dayFullyDisabled).toBe(false)
+    expect(
+      isTimeEnabled(santiagoFold.grid, { hour: 23, minute: 0, second: 0 }),
+    ).toBe(false)
+    expect(
+      isTimeEnabled(santiagoFold.grid, { hour: 23, minute: 15, second: 0 }),
+    ).toBe(true)
+    expect(
+      isTimeEnabled(santiagoFold.grid, { hour: 23, minute: 45, second: 0 }),
+    ).toBe(true)
+  })
+
+  it("handles open-bound disabledDates ({ from: undefined, to: day } and { from: day, to: undefined }) identically to react-day-picker across matcher, serialization, and presets", () => {
+    const targetDay = new Date("2026-06-15T12:00:00.000Z")
+    const prevDay = new Date("2026-06-14T12:00:00.000Z")
+    const nextDay = new Date("2026-06-16T12:00:00.000Z")
+
+    const toOnlyMatcher = { from: undefined, to: targetDay }
+    const fromOnlyMatcher = { from: targetDay, to: undefined }
+
+    expect(isDateDisabledByMatcher(targetDay, toOnlyMatcher, "UTC")).toBe(true)
+    expect(isDateDisabledByMatcher(prevDay, toOnlyMatcher, "UTC")).toBe(false)
+    expect(isDateDisabledByMatcher(nextDay, toOnlyMatcher, "UTC")).toBe(false)
+
+    expect(isDateDisabledByMatcher(targetDay, fromOnlyMatcher, "UTC")).toBe(
+      true,
+    )
+    expect(isDateDisabledByMatcher(prevDay, fromOnlyMatcher, "UTC")).toBe(false)
+    expect(isDateDisabledByMatcher(nextDay, fromOnlyMatcher, "UTC")).toBe(false)
+
+    // Matcher signature serialization must preserve `"from" in matcher` for `{ from: undefined, to: day }`
+    const encoded = serializeMatcherSignature(toOnlyMatcher)
+    expect(encoded).not.toBeNull()
+    const decoded = deserializeMatcherSignature(encoded!) as Record<
+      string,
+      unknown
+    >
+    expect("from" in decoded).toBe(true)
+    expect(decoded.from).toBeUndefined()
+    expect(decoded.to).toBeInstanceOf(Date)
+    expect(isDateDisabledByMatcher(targetDay, decoded as never, "UTC")).toBe(
+      true,
+    )
+
+    // Preset validation respects both open-bound matchers identically
+    expect(
+      isDateTimeAllowedForConfig(targetDay, {
+        timeZone: "UTC",
+        disabledDates: toOnlyMatcher,
+      }),
+    ).toBe(false)
+    expect(
+      isDateTimeAllowedForConfig(prevDay, {
+        timeZone: "UTC",
+        disabledDates: toOnlyMatcher,
+      }),
+    ).toBe(true)
+    expect(
+      isDateTimeAllowedForConfig(targetDay, {
+        timeZone: "UTC",
+        disabledDates: fromOnlyMatcher,
+      }),
+    ).toBe(false)
+    expect(
+      isDateTimeAllowedForConfig(nextDay, {
+        timeZone: "UTC",
+        disabledDates: fromOnlyMatcher,
+      }),
+    ).toBe(true)
   })
 })

@@ -32,6 +32,7 @@ import {
   type DateTimePickerProps,
 } from "@/components/ui/date-time-picker"
 import { resolveWallDateTime } from "@/lib/datetime-helpers"
+import dateTimePickerBaseManifest from "../../../../registry/base/ui/pickers/datetime/date-time-picker-base.manifest.json"
 import { DateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/date-time-picker-demo"
 
 afterEach(() => {
@@ -71,13 +72,24 @@ describe("DateTimePicker Node SSR & public contract", () => {
     expect("DateTimePickerTab" in DateTimePickerModule).toBe(false)
     expect("DateTimePickerTabPanel" in DateTimePickerModule).toBe(false)
 
-    // Compile-time guard: zero boolean `invalid` prop on public DateTimePickerProps
+    // Compile-time guard: zero boolean `invalid` prop and narrowed scalar `commitMode` on DateTimePickerProps
     const _validProps: DateTimePickerProps = {
       "aria-invalid": true,
+      commitMode: "staged",
       // @ts-expect-error boolean `invalid` prop is forbidden; use `aria-invalid`
       invalid: true,
     }
+    const _invalidCommitModeProps: DateTimePickerProps = {
+      // @ts-expect-error constant-Surface DateTimePicker narrows commitMode to SelectionCommitMode
+      commitMode: { native: "immediate", drawer: "staged" },
+    }
     expect(_validProps).toBeDefined()
+    expect(_invalidCommitModeProps).toBeDefined()
+
+    // DateTimePickerBase manifest pins react-day-picker@^10.0.0
+    expect(dateTimePickerBaseManifest.dependencies).toContain(
+      "react-day-picker@^10.0.0",
+    )
   })
 
   it("renders deterministic SSR output with explicit timeZone, Popover Trigger/Value, and formValueFormat modes", () => {
@@ -250,6 +262,12 @@ describe("DateTimePicker Node SSR & public contract", () => {
     expect(html).toContain('data-slot="date-time-picker-time-input"')
     expect(html).toContain('aria-current="true"')
     expect(html).toContain('data-slot="date-time-picker-now"')
+    expect(html).toMatch(
+      /data-slot="date-time-picker-now"[^>]*data-time-picker-discard-input=""|data-time-picker-discard-input=""[^>]*data-slot="date-time-picker-now"/,
+    )
+    expect(html).toMatch(
+      /data-slot="date-time-picker-preset"[^>]*data-time-picker-discard-input=""|data-time-picker-discard-input=""[^>]*data-slot="date-time-picker-preset"/,
+    )
   })
 
   it("renders DateTimePickerDemo deterministically in Node SSR with explicit timeZone and iso-utc form value", () => {

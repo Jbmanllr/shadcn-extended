@@ -57,7 +57,10 @@ import {
   type DateTimeSelectionDraft,
   type UseDateTimePickerResult,
 } from "@/components/ui/date-time-picker-base"
-import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
+import {
+  IMMEDIATE_COMMIT_DEFAULTS,
+  type SelectionCommitMode,
+} from "@/components/ui/selection-commit"
 
 export { useDateTimePicker }
 export type {
@@ -72,7 +75,7 @@ export type {
   UseDateTimePickerResult,
 }
 
-export type DateTimePickerProps = Omit<
+export interface DateTimePickerProps extends Omit<
   DateTimePickerRootBaseProps,
   | "isControlled"
   | "surface"
@@ -86,7 +89,10 @@ export type DateTimePickerProps = Omit<
   | "defaultCommitMode"
   | "onApplyCountChange"
   | "onDaySelect"
->
+  | "commitMode"
+> {
+  readonly commitMode?: SelectionCommitMode | undefined
+}
 
 export function DateTimePicker(props: DateTimePickerProps) {
   const isControlled = Object.hasOwn(props, "value")

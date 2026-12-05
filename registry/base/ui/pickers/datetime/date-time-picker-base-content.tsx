@@ -42,7 +42,6 @@ import type {
   ColumnGoal,
   TimeDisabledPredicate,
   TimeGranularity,
-  TimeGrid,
   TimeHourCycle,
   TimeIntlHourCycle,
   TimeParts,
@@ -92,8 +91,6 @@ export interface DateTimePickerConfigContextValue {
   readonly hourStep: number | undefined
   readonly minuteStep: number | undefined
   readonly secondStep: number | undefined
-  readonly dayGrid: TimeGrid
-  readonly isTimeNonexistent: ((parts: TimeParts) => boolean) | undefined
   readonly surface: string
   readonly edge: EdgeDirection | undefined
   readonly disabled: boolean

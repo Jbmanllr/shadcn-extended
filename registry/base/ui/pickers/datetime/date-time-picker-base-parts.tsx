@@ -52,6 +52,7 @@ import {
   PickerShellTitle,
   PickerShellTrigger,
   PickerValue,
+  usePickerShellChrome,
   type PickerActionProps,
   type PickerFooterProps,
   type PickerPresetProps,
@@ -779,6 +780,9 @@ export type DateTimePickerNowBaseProps = Omit<
 type NowButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
 >[0]
+type NowButtonMouseDownEvent = Parameters<
+  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
+>[0]
 
 export function DateTimePickerNowBase({
   variant = "ghost",
@@ -787,12 +791,14 @@ export function DateTimePickerNowBase({
   render,
   disabled: disabledProp,
   onClick,
+  onMouseDown,
   className,
   children,
   ...props
 }: DateTimePickerNowBaseProps) {
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()
+  const shell = usePickerShellChrome()
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
   const resolvedSize = size ?? (isAdapted ? "default" : "sm")
   const isDisabled = disabledProp ?? (config.disabled || config.readOnly)
@@ -806,6 +812,17 @@ export function DateTimePickerNowBase({
           (isValidElement(render) && render.type === "button")
         ? "button"
         : undefined
+
+  const handleMouseDown = (event: NowButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    if (
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      shell.actions.hasRegisteredPendingInputs()
+    ) {
+      event.preventDefault()
+    }
+  }
 
   const handleClick = (event: NowButtonClickEvent) => {
     onClick?.(event)
@@ -823,6 +840,7 @@ export function DateTimePickerNowBase({
       variant={variant}
       size={resolvedSize}
       disabled={isDisabled}
+      onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(
         "any-pointer-coarse:min-h-11",
@@ -830,6 +848,7 @@ export function DateTimePickerNowBase({
         className,
       )}
       {...props}
+      data-time-picker-discard-input=""
     >
       {children ?? config.labels.now}
     </Button>

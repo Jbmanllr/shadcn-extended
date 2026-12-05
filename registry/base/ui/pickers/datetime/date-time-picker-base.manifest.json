@@ -3,7 +3,7 @@
   "type": "registry:ui",
   "title": "Date Time Picker Base",
   "description": "Internal shared DateTimePickerBase foundation encapsulating wall-intent DST Disambiguation drafts, CalendarAdapter integration, all four Time* views, pure Presets, Now, bounds intersection, atomic Clear/Reset, and single-proxy native HTML form integration without responsive overlay or tab dependencies.",
-  "dependencies": ["@base-ui/react", "cn", "react-day-picker"],
+  "dependencies": ["@base-ui/react", "cn", "react-day-picker@^10.0.0"],
   "registryDependencies": [
     "button",
     "Jbmanllr/shadcn-extended/calendar-adapter",
