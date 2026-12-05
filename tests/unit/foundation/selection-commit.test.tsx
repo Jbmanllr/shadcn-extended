@@ -187,12 +187,32 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
 
     const alwaysHtml = renderToString(
       <SelectionCommitProvider value={createContext("immediate")}>
-        <SelectionCommitFooter visibility="always" />
+        <SelectionCommitFooter visibility="always">
+          <SelectionCommitClear className="me-auto" />
+          <SelectionCommitReset />
+          <SelectionCommitCancel />
+          <SelectionCommitApply />
+        </SelectionCommitFooter>
       </SelectionCommitProvider>,
     )
     expect(alwaysHtml).toContain('data-slot="selection-commit-footer"')
+    expect(alwaysHtml).toContain("flex-wrap")
     expect(alwaysHtml).toContain("Clear")
-    expect(alwaysHtml).toContain("Apply")
+    expect(alwaysHtml).toContain("Reset")
+    expect(alwaysHtml).not.toContain('data-slot="selection-commit-apply"')
+    expect(alwaysHtml).not.toContain('data-slot="selection-commit-cancel"')
+
+    const defaultAlwaysHtml = renderToString(
+      <SelectionCommitProvider value={createContext("immediate")}>
+        <SelectionCommitFooter visibility="always" />
+      </SelectionCommitProvider>,
+    )
+    expect(defaultAlwaysHtml).toContain("me-auto")
+    expect(defaultAlwaysHtml).not.toContain("mr-auto")
+    expect(defaultAlwaysHtml).toContain("Clear")
+    expect(defaultAlwaysHtml).not.toContain(
+      'data-slot="selection-commit-apply"',
+    )
 
     const stagedHtml = renderToString(
       <SelectionCommitProvider value={createContext("staged")}>

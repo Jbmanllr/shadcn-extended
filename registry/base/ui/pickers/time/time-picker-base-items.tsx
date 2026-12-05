@@ -19,7 +19,6 @@ import {
   type UIEvent,
 } from "react"
 import { cn } from "cn"
-import { CheckIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -34,12 +33,9 @@ import {
   useTimePickerDisplay,
 } from "@/components/ui/time-picker-base-core"
 import {
-  DEFAULT_OPTION_SELECTOR,
   computeCenterScrollTop,
   createActiveOptionStore,
-  createCenteredOffsetTopFocusStrategy,
   createPlainFocusStrategy,
-  createTypeaheadMatcher,
   ensureValidActiveOption,
   getRovingItems,
   handleRovingKeyDown,
@@ -69,22 +65,83 @@ const TIME_VIEW_LARGE_ITEM_WARNING_THRESHOLD = 288
 
 const warnedTimeViewLimits = new Set<string>()
 
-const OVERFLOW_FADE_MASK_CLASS =
+export const OVERFLOW_FADE_MASK_CLASS =
   "[--tp-top-fade:0px] [--tp-bottom-fade:0px] data-[overflow-start]:[--tp-top-fade:var(--time-picker-fade-size)] data-[overflow-end]:[--tp-bottom-fade:var(--time-picker-fade-size)] data-[overflow-start]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)] data-[overflow-end]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)]"
 
 const NOOP_UNSUB = () => {}
 const EMPTY_STORE_SUB = () => NOOP_UNSUB
-const NULL_ACTIVE_ID = () => null
 
-function useStoreActiveId(store: ActiveOptionStore | undefined): string | null {
+export function useIsActiveOption(
+  store: ActiveOptionStore | undefined,
+  id: string,
+): boolean {
+  const getSnapshot = useCallback(
+    () => (store?.getActiveId() ?? null) === id,
+    [id, store],
+  )
   return useSyncExternalStore(
     store?.subscribe ?? EMPTY_STORE_SUB,
-    store?.getActiveId ?? NULL_ACTIVE_ID,
-    store?.getActiveId ?? NULL_ACTIVE_ID,
+    getSnapshot,
+    getSnapshot,
   )
 }
 
-function useInlinePanelRootId(container: string): string | undefined {
+export function useSyncScrollOverflowOnResize(
+  getScroller: () => HTMLDivElement | null,
+  count: number,
+) {
+  useEffect(() => {
+    const scroller = getScroller()
+    if (scroller === null) return
+    syncScrollOverflowAttributes(scroller)
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => {
+      syncScrollOverflowAttributes(scroller)
+    })
+    observer.observe(scroller)
+    return () => {
+      observer.disconnect()
+    }
+  }, [count, getScroller])
+}
+
+export interface CommonDecoratedItemProps {
+  readonly value: string
+  readonly label: string
+  readonly disabled: boolean
+  readonly selected: boolean
+  readonly isNextDay: boolean
+  readonly isNonexistent: boolean
+  readonly isRangeStart: boolean
+  readonly isRangeMiddle: boolean
+  readonly isRangeEnd: boolean
+  readonly nextDayLabel: string | undefined
+  readonly nextDayAnnouncement: string | undefined
+}
+
+export function getCommonDecoratedProps(
+  item: DecoratedGeneratedEntry,
+): CommonDecoratedItemProps {
+  const { entry, decoration } = item
+  return {
+    value: entry.value,
+    label: entry.label,
+    disabled: item.disabled,
+    selected: item.selected,
+    isNextDay: item.isNextDay,
+    isNonexistent: entry.isNonexistent,
+    isRangeStart: decoration?.isRangeStart === true,
+    isRangeMiddle: decoration?.isRangeMiddle === true,
+    isRangeEnd: decoration?.isRangeEnd === true,
+    nextDayLabel: decoration?.nextDayLabel,
+    nextDayAnnouncement: decoration?.nextDayAnnouncement,
+  }
+}
+
+const RANGE_MIDDLE_SLOT_CLASS =
+  "border border-primary/30 bg-primary/15 text-foreground hover:bg-primary/20 dark:bg-primary/25 dark:hover:bg-primary/30"
+
+export function useInlinePanelRootId(container: string): string | undefined {
   const claimed = usePickerRootIdOwner(
     "panel-option",
     container === "inline" ? undefined : "",
@@ -94,7 +151,7 @@ function useInlinePanelRootId(container: string): string | undefined {
     : undefined
 }
 
-function toSlotDescriptor({
+export function toSlotDescriptor({
   entry,
   disabled,
   selected,
@@ -110,7 +167,7 @@ function toSlotDescriptor({
   }
 }
 
-function usePickTimeItem(
+export function usePickTimeItem(
   store: ActiveOptionStore,
   disabled: boolean,
   readOnly: boolean,
@@ -140,10 +197,6 @@ function getSlotSelector(
 }
 
 const PLAIN_SLOT_FOCUS = createPlainFocusStrategy<HTMLElement>()
-const CENTERED_LIST_FOCUS = createCenteredOffsetTopFocusStrategy<HTMLElement>({
-  behavior: "auto",
-  syncOverflow: true,
-})
 
 export interface TimeSlotDescriptor {
   readonly value: string
@@ -193,7 +246,7 @@ interface DecoratedGeneratedEntry {
   readonly isNextDay: boolean
 }
 
-function decorateGeneratedEntries(
+export function decorateGeneratedEntries(
   items: GeneratedTimeEntries["items"],
   configDisabled: boolean,
   displayValue: string | null,
@@ -233,7 +286,7 @@ function resolveEffectiveMaxItems(maxItems: number | undefined): number {
   return Math.max(0, Math.floor(maxItems))
 }
 
-function useGeneratedTimeEntries({
+export function useGeneratedTimeEntries({
   enabled,
   grid,
   format,
@@ -332,7 +385,7 @@ function distanceToTargetSeconds(
   return Math.min(linear, SECONDS_PER_DAY - linear)
 }
 
-function findNearestValueInCandidates(
+export function findNearestValueInCandidates(
   grid: TimeGrid,
   targetParts: TimeParts,
   candidates: readonly { readonly value: string; readonly parts: TimeParts }[],
@@ -383,7 +436,7 @@ interface TimePickerSlotsContextValue {
 const TimePickerSlotsContext =
   createContext<TimePickerSlotsContextValue | null>(null)
 
-function SlotNextDayBadge({
+export function SlotNextDayBadge({
   isNextDay,
   nextDayLabel,
   nextDayAnnouncement,
@@ -426,11 +479,12 @@ function blockFocusableDisabledKeyUp(
   }
 }
 
-interface GeneratedTimeSlotButtonProps {
+interface GeneratedTimeSlotButtonProps extends CommonDecoratedItemProps {
   readonly id: string
   readonly slotPrefix: string
   readonly bound: "from" | "to" | undefined
-  readonly item: DecoratedGeneratedEntry
+  readonly ariaPressed: boolean
+  readonly srOnlySuffix: string | undefined
   readonly surface: string
   readonly disabledBehavior: TimeSlotDisabledBehavior
   readonly store: ActiveOptionStore
@@ -442,23 +496,29 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   id,
   slotPrefix,
   bound,
-  item,
+  value,
+  label,
+  disabled,
+  selected,
+  ariaPressed,
+  isNextDay,
+  isNonexistent,
+  isRangeStart,
+  isRangeMiddle,
+  isRangeEnd,
+  srOnlySuffix,
+  nextDayLabel,
+  nextDayAnnouncement,
   surface,
   disabledBehavior,
   store,
   onPick,
   onFocusSlot,
 }: GeneratedTimeSlotButtonProps) {
-  const { entry, decoration, disabled, selected, ariaPressed, isNextDay } = item
-  const { value, label, isNonexistent } = entry
-  const activeId = useStoreActiveId(store)
-  const isActive = activeId === id
+  const isActive = useIsActiveOption(store, id)
   const isFocusableDisabled = disabled && disabledBehavior === "focusable"
   const isNativeDisabled = disabled && !isFocusableDisabled
   const canTab = isActive && (!disabled || isFocusableDisabled)
-  const isRangeStart = decoration?.isRangeStart === true
-  const isRangeMiddle = decoration?.isRangeMiddle === true
-  const isRangeEnd = decoration?.isRangeEnd === true
   const slotVariant =
     selected || isRangeStart || isRangeEnd
       ? "default"
@@ -488,9 +548,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
       data-range-end={isRangeEnd ? "" : undefined}
       data-next-day={isNextDay ? "" : undefined}
       onFocus={() => {
-        if (!disabled || isFocusableDisabled) {
-          onFocusSlot(id)
-        }
+        if (!disabled || isFocusableDisabled) onFocusSlot(id)
       }}
       onKeyDown={(event) =>
         blockFocusableDisabledKeyDown(isFocusableDisabled, event)
@@ -505,16 +563,19 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
         }
         onPick(value, id)
       }}
-      className="min-h-9 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11"
+      className={cn(
+        "min-h-9 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
+        isRangeMiddle && RANGE_MIDDLE_SLOT_CLASS,
+      )}
     >
       {label}
       <SlotNextDayBadge
         isNextDay={isNextDay}
-        nextDayLabel={decoration?.nextDayLabel}
-        nextDayAnnouncement={decoration?.nextDayAnnouncement}
+        nextDayLabel={nextDayLabel}
+        nextDayAnnouncement={nextDayAnnouncement}
       />
-      {decoration?.srOnlySuffix !== undefined ? (
-        <span className="sr-only"> ({decoration.srOnlySuffix})</span>
+      {srOnlySuffix !== undefined ? (
+        <span className="sr-only"> ({srOnlySuffix})</span>
       ) : null}
     </Button>
   )
@@ -627,45 +688,59 @@ export function TimePickerSlotBase({
         : localId)
 
   const store = slotsCtx?.store
-  const activeId = useStoreActiveId(store)
-  const isActive = store !== undefined && activeId === resolvedId
+  const slotsContainerRef = slotsCtx?.containerRef
+  const slotsItemSelector = slotsCtx?.itemSelector
+  const slotsDisabledBehavior = slotsCtx?.disabledBehavior
+  const isActive = useIsActiveOption(store, resolvedId)
 
   useEffect(() => {
-    if (store === undefined || slotsCtx === null) {
+    if (
+      store === undefined ||
+      slotsContainerRef === undefined ||
+      slotsItemSelector === undefined
+    ) {
       return
     }
     if (isDisabled && !isFocusableDisabled) {
-      ensureValidActiveOption(
-        store,
-        slotsCtx.containerRef.current,
-        resolvedId,
-        {
-          itemSelector: slotsCtx.itemSelector,
-          disabledBehavior: "skip",
-          reason: "disabled",
-        },
-      )
+      ensureValidActiveOption(store, slotsContainerRef.current, resolvedId, {
+        itemSelector: slotsItemSelector,
+        disabledBehavior: "skip",
+        reason: "disabled",
+      })
     }
-  }, [isDisabled, isFocusableDisabled, resolvedId, slotsCtx, store])
+  }, [
+    isDisabled,
+    isFocusableDisabled,
+    resolvedId,
+    slotsContainerRef,
+    slotsItemSelector,
+    store,
+  ])
 
   useEffect(() => {
-    if (store === undefined || slotsCtx === null) {
+    if (
+      store === undefined ||
+      slotsContainerRef === undefined ||
+      slotsItemSelector === undefined
+    ) {
       return
     }
+    const containerEl = slotsContainerRef.current
     return () => {
-      ensureValidActiveOption(
-        store,
-        slotsCtx.containerRef.current,
-        resolvedId,
-        {
-          itemSelector: slotsCtx.itemSelector,
-          disabledBehavior:
-            slotsCtx.disabledBehavior === "focusable" ? "focusable" : "skip",
-          reason: "unmount",
-        },
-      )
+      ensureValidActiveOption(store, containerEl, resolvedId, {
+        itemSelector: slotsItemSelector,
+        disabledBehavior:
+          slotsDisabledBehavior === "focusable" ? "focusable" : "skip",
+        reason: "unmount",
+      })
     }
-  }, [resolvedId, slotsCtx, store])
+  }, [
+    resolvedId,
+    slotsContainerRef,
+    slotsDisabledBehavior,
+    slotsItemSelector,
+    store,
+  ])
 
   if (isHidden) {
     return null
@@ -755,6 +830,7 @@ export function TimePickerSlotBase({
       onClick={handleClick}
       className={cn(
         "min-h-9 tabular-nums aria-disabled:cursor-not-allowed aria-disabled:opacity-50 any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
+        isRangeMiddle && RANGE_MIDDLE_SLOT_CLASS,
         className,
       )}
       {...props}
@@ -1041,6 +1117,41 @@ export function TimePickerSlotsBase({
     ],
   )
 
+  const getSlotsScroller = useCallback(() => {
+    const groupEl = groupRef.current
+    if (groupEl === null) return null
+    return isAdapted && groupEl.parentElement !== null
+      ? (groupEl.parentElement as HTMLDivElement)
+      : groupEl
+  }, [isAdapted])
+
+  const scrollSelectedSlotIntoView = useCallback(() => {
+    const groupEl = groupRef.current
+    const scroller = getSlotsScroller()
+    if (groupEl === null || scroller === null) return
+    const targetEl =
+      groupEl.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+      (targetActiveValue !== null
+        ? groupEl.querySelector<HTMLElement>(
+            `[data-slot-value="${targetActiveValue}"]`,
+          )
+        : null)
+    if (targetEl !== null && scroller.scrollHeight > scroller.clientHeight) {
+      scroller.scrollTo({
+        top: computeCenterScrollTop(scroller, targetEl),
+        behavior: "auto",
+      })
+    }
+    syncScrollOverflowAttributes(scroller)
+  }, [getSlotsScroller, targetActiveValue])
+
+  usePickerContainerActivation(scrollSelectedSlotIntoView, groupRef)
+  useSyncScrollOverflowOnResize(getSlotsScroller, decoratedItems.length)
+
+  const handleSlotsScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    syncScrollOverflowAttributes(event.currentTarget)
+  }, [])
+
   const resolvedAriaLabel =
     ariaLabelProp ??
     (ariaLabelledByProp === undefined ? config.labels.slots : undefined)
@@ -1060,12 +1171,14 @@ export function TimePickerSlotsBase({
               id={resolveSlotId(item.entry.value)}
               slotPrefix={slotPrefix}
               bound={config.bound}
-              item={item}
+              ariaPressed={item.ariaPressed}
+              srOnlySuffix={item.decoration?.srOnlySuffix}
               surface={config.surface}
               disabledBehavior={disabledBehavior}
               store={store}
               onPick={handleGeneratedPick}
               onFocusSlot={store.setActiveId}
+              {...getCommonDecoratedProps(item)}
             />
           ))
 
@@ -1082,12 +1195,15 @@ export function TimePickerSlotsBase({
         data-disabled={config.disabled ? "" : undefined}
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
+        onScroll={!isAdapted ? handleSlotsScroll : undefined}
         onKeyDown={handleKeyDown}
         className={cn(
           "grid grid-cols-1 gap-1.5 px-3 py-2 tabular-nums",
           !isAdapted &&
-            container === "overlay" &&
-            "max-h-60 overflow-y-auto overscroll-contain px-3",
+            container === "overlay" && [
+              "max-h-60 overflow-y-auto overscroll-contain px-3 [--time-picker-fade-size:1.75rem]",
+              OVERFLOW_FADE_MASK_CLASS,
+            ],
           className,
         )}
         {...props}
@@ -1099,388 +1215,18 @@ export function TimePickerSlotsBase({
 
   if (isAdapted) {
     const ScrollBody = config.scrollBodyAdapter
-    return <ScrollBody>{slotsGrid}</ScrollBody>
-  }
-
-  return slotsGrid
-}
-
-// ---------------------------------------------------------------------------
-// List View (`TimePickerListBase`)
-// ---------------------------------------------------------------------------
-
-interface TimeListOptionProps {
-  readonly id: string
-  readonly slotPrefix: string
-  readonly bound: "from" | "to" | undefined
-  readonly item: DecoratedGeneratedEntry
-  readonly customContent: ReactNode | undefined
-  readonly store: ActiveOptionStore
-  readonly onPick: (value: string, id: string) => void
-  readonly onFocusOption: (id: string) => void
-}
-
-const TimeListOption = memo(function TimeListOption({
-  id,
-  slotPrefix,
-  bound,
-  item,
-  customContent,
-  store,
-  onPick,
-  onFocusOption,
-}: TimeListOptionProps) {
-  const { entry, decoration, disabled, selected, isNextDay } = item
-  const { value, label, isNonexistent } = entry
-  const activeId = useStoreActiveId(store)
-  const isActive = activeId === id
-
-  return (
-    <div
-      id={id}
-      role="option"
-      data-slot={`${slotPrefix}-list-item`}
-      data-list-value={value}
-      data-select-label={label}
-      data-bound={bound}
-      aria-selected={selected}
-      aria-disabled={disabled || undefined}
-      data-selected={selected ? "" : undefined}
-      data-highlighted={isActive ? "" : undefined}
-      data-disabled={disabled ? "" : undefined}
-      data-dst-nonexistent={isNonexistent ? "" : undefined}
-      data-range-start={decoration?.isRangeStart ? "" : undefined}
-      data-range-middle={decoration?.isRangeMiddle ? "" : undefined}
-      data-range-end={decoration?.isRangeEnd ? "" : undefined}
-      data-next-day={isNextDay ? "" : undefined}
-      tabIndex={isActive && !disabled ? 0 : -1}
-      onFocus={() => {
-        if (!disabled) {
-          onFocusOption(id)
-        }
-      }}
-      onClick={
-        disabled
-          ? undefined
-          : () => {
-              onFocusOption(id)
-              onPick(value, id)
-            }
-      }
-      className="relative flex min-h-[var(--time-picker-list-row-height,var(--_tp-row-h))] w-full shrink-0 cursor-default items-center gap-2 rounded-md py-0 pr-9 pl-3 text-sm whitespace-nowrap tabular-nums outline-none select-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-popover aria-disabled:pointer-events-none aria-disabled:opacity-40 aria-selected:bg-accent aria-selected:font-medium aria-selected:text-accent-foreground"
-    >
-      {customContent !== undefined ? (
-        <span className="flex min-w-0 flex-1 items-center gap-2 whitespace-nowrap [&>*:not(:first-child)]:min-w-0 [&>*:not(:first-child)]:truncate">
-          {customContent}
-        </span>
-      ) : (
-        <span className="flex min-w-0 flex-1 items-center gap-1.5 whitespace-nowrap">
-          <span className="shrink-0">{label}</span>
-          {decoration?.secondaryLabel !== undefined ? (
-            <span className="min-w-0 truncate text-muted-foreground">
-              {decoration.secondaryLabel}
-            </span>
-          ) : null}
-          <SlotNextDayBadge
-            isNextDay={isNextDay}
-            nextDayLabel={decoration?.nextDayLabel}
-            nextDayAnnouncement={decoration?.nextDayAnnouncement}
-          />
-        </span>
-      )}
-      {selected ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute right-3 flex size-4 items-center justify-center"
-        >
-          <CheckIcon aria-hidden="true" className="size-4" />
-        </span>
-      ) : null}
-    </div>
-  )
-})
-
-export interface TimePickerListBaseProps extends Omit<
-  ComponentProps<"div">,
-  "children"
-> {
-  readonly disabledBehavior?: TimeListDisabledBehavior | undefined
-  readonly maxItems?: number | undefined
-  readonly decorateEntry?:
-    ((entry: TimeSlotDescriptor) => TimeSlotRangeDecoration) | undefined
-  readonly onSelectOption?: ((value: string) => void) | undefined
-  readonly children?: ((slot: TimeSlotDescriptor) => ReactNode) | undefined
-}
-
-export function TimePickerListBase({
-  disabledBehavior = "disable",
-  maxItems,
-  decorateEntry,
-  onSelectOption,
-  "aria-label": ariaLabelProp,
-  "aria-labelledby": ariaLabelledByProp,
-  onScroll,
-  onKeyDown,
-  className,
-  children,
-  ref,
-  ...props
-}: TimePickerListBaseProps) {
-  const config = useTimePickerConfig()
-  const actions = useTimePickerActions()
-  const display = useTimePickerDisplay()
-  const container = useTimePickerContainer()
-
-  const baseId = useId()
-  const listRef = useRef<HTMLDivElement | null>(null)
-  const mergedRef = useMergedRefs(listRef, ref)
-  const normalizedSurface = normalizeSurfaceKind(config.surface)
-  const isAdapted = normalizedSurface !== "native"
-  const slotPrefix = config.dataSlotPrefix ?? "time-picker"
-  const panelRootId = useInlinePanelRootId(container)
-
-  const { items } = useGeneratedTimeEntries({
-    enabled: true,
-    grid: config.grid,
-    format: config.format,
-    isTimeNonexistent: config.isTimeNonexistent,
-    includeDisabled: disabledBehavior !== "hide",
-    maxItems,
-    componentName: config.componentName,
-    viewName: "list",
-  })
-
-  const decoratedListItems = useMemo(
-    () =>
-      decorateGeneratedEntries(
-        items,
-        config.disabled,
-        display.displayValue,
-        decorateEntry,
-      ),
-    [config.disabled, decorateEntry, display.displayValue, items],
-  )
-
-  const enabledItems = useMemo(
-    () =>
-      decoratedListItems
-        .filter((item) => !item.disabled)
-        .map((item) => item.entry),
-    [decoratedListItems],
-  )
-  const hasEnabledOptions = enabledItems.length > 0
-
-  const targetActiveValue = useMemo<string | null>(() => {
-    if (!hasEnabledOptions) {
-      return null
-    }
-    if (
-      display.displayValue !== null &&
-      enabledItems.some((item) => item.value === display.displayValue)
-    ) {
-      return display.displayValue
-    }
-    if (display.displayParts !== null) {
-      return findNearestValueInCandidates(
-        config.grid,
-        display.displayParts,
-        enabledItems,
-      )
-    }
-    return enabledItems[0]?.value ?? null
-  }, [
-    config.grid,
-    display.displayParts,
-    display.displayValue,
-    enabledItems,
-    hasEnabledOptions,
-  ])
-
-  const resolveOptionId = useCallback(
-    (optionValue: string): string => {
-      if (panelRootId !== undefined && optionValue === targetActiveValue) {
-        return panelRootId
-      }
-      return `${baseId}-opt-${optionValue}`
-    },
-    [baseId, panelRootId, targetActiveValue],
-  )
-
-  const targetActiveId =
-    targetActiveValue !== null ? resolveOptionId(targetActiveValue) : null
-
-  const [store] = useState<ActiveOptionStore>(() =>
-    createActiveOptionStore(targetActiveId),
-  )
-
-  const typeahead = useMemo(
-    () =>
-      createTypeaheadMatcher({
-        mode: "text",
-        locale: config.localeCode,
-        timeoutMs: 500,
-      }),
-    [config.localeCode],
-  )
-
-  useIsomorphicLayoutEffect(() => {
-    store.setActiveId(targetActiveId)
-  }, [store, targetActiveId])
-
-  const centerTargetOption = useCallback(() => {
-    const scroller = listRef.current
-    if (scroller === null) {
-      return
-    }
-    const valueToCenter =
-      display.displayValue !== null &&
-      items.some((item) => item.value === display.displayValue)
-        ? display.displayValue
-        : targetActiveValue
-    if (valueToCenter !== null) {
-      const targetEl = scroller.querySelector<HTMLElement>(
-        `[data-list-value="${valueToCenter}"]`,
-      )
-      if (targetEl !== null) {
-        const top = computeCenterScrollTop(scroller, targetEl)
-        scroller.scrollTo({ top, behavior: "auto" })
-      }
-    }
-    syncScrollOverflowAttributes(scroller)
-  }, [display.displayValue, items, targetActiveValue])
-
-  usePickerContainerActivation(centerTargetOption)
-
-  useEffect(() => {
-    const scroller = listRef.current
-    if (scroller === null) {
-      return
-    }
-    syncScrollOverflowAttributes(scroller)
-    if (typeof ResizeObserver === "undefined") {
-      return
-    }
-    const observer = new ResizeObserver(() => {
-      syncScrollOverflowAttributes(scroller)
-    })
-    observer.observe(scroller)
-    return () => {
-      observer.disconnect()
-    }
-  }, [items.length])
-
-  const selectOption = usePickTimeItem(
-    store,
-    config.disabled,
-    config.readOnly,
-    config.closeOnSelect,
-    actions.select,
-    onSelectOption,
-  )
-
-  const handleScroll = useCallback(
-    (event: UIEvent<HTMLDivElement>) => {
-      onScroll?.(event)
-      syncScrollOverflowAttributes(event.currentTarget)
-    },
-    [onScroll],
-  )
-
-  const handleKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      onKeyDown?.(event)
-      if (event.defaultPrevented || shouldIgnorePickerKeyEvent(event)) {
-        return
-      }
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault()
-        actions.requestClose()
-        return
-      }
-
-      handleRovingKeyDown<HTMLElement>(event, {
-        container: listRef.current,
-        store,
-        mode: "linear",
-        itemSelector: DEFAULT_OPTION_SELECTOR,
-        loop: false,
-        pageStep: 10,
-        horizontalKeys: "ignore",
-        typeahead,
-        fallbackToStoreActiveId: true,
-        focusItem: CENTERED_LIST_FOCUS,
-        activateOnEnter: true,
-        activateOnSpace: true,
-        onActivate: (item) => {
-          const pickedValue = item.getAttribute("data-list-value")
-          if (pickedValue !== null) {
-            selectOption(pickedValue, item.id)
-          }
-        },
-      })
-    },
-    [actions, onKeyDown, selectOption, store, typeahead],
-  )
-
-  const resolvedAriaLabel =
-    ariaLabelProp ??
-    (ariaLabelledByProp === undefined ? config.labels.list : undefined)
-
-  const listNode = (
-    <div
-      ref={mergedRef}
-      role="listbox"
-      aria-label={resolvedAriaLabel}
-      aria-labelledby={ariaLabelledByProp}
-      aria-readonly={config.readOnly ? "true" : undefined}
-      data-slot={`${slotPrefix}-list`}
-      data-surface={config.surface}
-      data-bound={config.bound}
-      data-readonly={config.readOnly ? "" : undefined}
-      data-disabled={config.disabled ? "" : undefined}
-      tabIndex={hasEnabledOptions ? -1 : 0}
-      onScroll={handleScroll}
-      onKeyDown={handleKeyDown}
-      className={cn(
-        "relative flex flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-1 outline-none",
-        isAdapted
-          ? "min-h-0 flex-1 [--_tp-row-h:3rem]"
-          : "max-h-60 [--_tp-row-h:2.25rem] any-pointer-coarse:[--_tp-row-h:2.75rem]",
-        normalizedSurface === "drawer" && "max-h-72",
-        "[--time-picker-fade-size:calc(var(--time-picker-list-row-height,var(--_tp-row-h))*0.75)]",
-        OVERFLOW_FADE_MASK_CLASS,
-        className,
-      )}
-      {...props}
-    >
-      {decoratedListItems.map((item) => (
-        <TimeListOption
-          key={item.entry.value}
-          id={resolveOptionId(item.entry.value)}
-          slotPrefix={slotPrefix}
-          bound={config.bound}
-          item={item}
-          customContent={
-            children !== undefined
-              ? children(toSlotDescriptor(item))
-              : undefined
-          }
-          store={store}
-          onPick={selectOption}
-          onFocusOption={store.setActiveId}
-        />
-      ))}
-    </div>
-  )
-
-  if (isAdapted) {
-    const ScrollBody = config.scrollBodyAdapter
     return (
-      <ScrollBody className="flex flex-col overflow-hidden">
-        {listNode}
+      <ScrollBody
+        onScroll={handleSlotsScroll}
+        className={cn(
+          "[--time-picker-fade-size:2rem]",
+          OVERFLOW_FADE_MASK_CLASS,
+        )}
+      >
+        {slotsGrid}
       </ScrollBody>
     )
   }
 
-  return listNode
+  return slotsGrid
 }

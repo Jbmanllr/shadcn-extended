@@ -89,18 +89,14 @@ export function resolvePickerRootIdOwner(
   claimants: readonly PickerRootIdClaimant[],
 ): symbol | null {
   let winner: PickerRootIdClaimant | null = null
-  for (const claimant of claimants) {
-    if (winner === null) {
-      winner = claimant
-      continue
-    }
-    const candidatePriority = ROOT_ID_ROLE_PRIORITY[claimant.role]
-    const winnerPriority = ROOT_ID_ROLE_PRIORITY[winner.role]
+  for (const c of claimants) {
     if (
-      candidatePriority < winnerPriority ||
-      (candidatePriority === winnerPriority && claimant.order < winner.order)
+      winner === null ||
+      ROOT_ID_ROLE_PRIORITY[c.role] < ROOT_ID_ROLE_PRIORITY[winner.role] ||
+      (ROOT_ID_ROLE_PRIORITY[c.role] === ROOT_ID_ROLE_PRIORITY[winner.role] &&
+        c.order < winner.order)
     ) {
-      winner = claimant
+      winner = c
     }
   }
   return winner?.token ?? null
@@ -117,12 +113,16 @@ export function resolvePickerPresetsLayout(
   popoverPlacement: PickerPresetsPopoverPlacement,
   surface: string,
   edge: EdgeDirection | undefined,
+  container?: PickerContainerKind | undefined,
 ): PickerResolvedPresetsLayout {
   if (layout !== "auto") {
     return layout
   }
   const normalizedSurface = normalizeSurfaceKind(surface)
   if (normalizedSurface === "native") {
+    if (container === "external") {
+      return "wrap"
+    }
     return popoverPlacement === "bottom" ? "bottom" : "side"
   }
   if (
@@ -203,7 +203,15 @@ export interface PickerShellContextValue<TValue = unknown> {
   readonly commit: UseSelectionCommitResult<TValue>
 }
 
+type PickerShellChromeContextValue<TValue = unknown> = Omit<
+  PickerShellContextValue<TValue>,
+  "commit"
+>
 const PickerShellContext = createContext<PickerShellContextValue | null>(null)
+const PickerShellChromeContext =
+  createContext<PickerShellChromeContextValue | null>(null)
+const useOptionalPickerShellChrome = <TValue = unknown,>() =>
+  use(PickerShellChromeContext) as PickerShellChromeContextValue<TValue> | null
 
 export function usePickerShell<
   TValue = unknown,
@@ -244,6 +252,25 @@ export function usePickerContainerScope(): PickerContainerScopeContextValue {
   return use(PickerContainerScopeContext)
 }
 
+function useIdStackRegistrar(
+  onChange: ((id: string | undefined) => void) | undefined,
+): (id: string) => () => void {
+  const idsRef = useRef<string[]>([])
+  const cbRef = useRef(onChange)
+  useIsomorphicLayoutEffect(() => {
+    cbRef.current = onChange
+  }, [onChange])
+  return useCallback((id: string) => {
+    idsRef.current.push(id)
+    cbRef.current?.(idsRef.current[idsRef.current.length - 1])
+    return () => {
+      const idx = idsRef.current.lastIndexOf(id)
+      if (idx !== -1) idsRef.current.splice(idx, 1)
+      cbRef.current?.(idsRef.current[idsRef.current.length - 1])
+    }
+  }, [])
+}
+
 /**
  * Provides a scoped `Content` or `Panel` container boundary so `Title` and
  * `Description` IDs wire strictly to their enclosing container and inline
@@ -263,47 +290,8 @@ export function PickerContainerScopeProvider({
     ((id: string | undefined) => void) | undefined
   readonly children: ReactNode
 }) {
-  const titleIdsRef = useRef<string[]>([])
-  const descriptionIdsRef = useRef<string[]>([])
-  const onTitleIdChangeRef = useRef(onTitleIdChange)
-  const onDescriptionIdChangeRef = useRef(onDescriptionIdChange)
-
-  useIsomorphicLayoutEffect(() => {
-    onTitleIdChangeRef.current = onTitleIdChange
-    onDescriptionIdChangeRef.current = onDescriptionIdChange
-  }, [onDescriptionIdChange, onTitleIdChange])
-
-  const registerTitle = useCallback((id: string) => {
-    titleIdsRef.current.push(id)
-    onTitleIdChangeRef.current?.(
-      titleIdsRef.current[titleIdsRef.current.length - 1],
-    )
-    return () => {
-      const idx = titleIdsRef.current.lastIndexOf(id)
-      if (idx !== -1) {
-        titleIdsRef.current.splice(idx, 1)
-      }
-      onTitleIdChangeRef.current?.(
-        titleIdsRef.current[titleIdsRef.current.length - 1],
-      )
-    }
-  }, [])
-
-  const registerDescription = useCallback((id: string) => {
-    descriptionIdsRef.current.push(id)
-    onDescriptionIdChangeRef.current?.(
-      descriptionIdsRef.current[descriptionIdsRef.current.length - 1],
-    )
-    return () => {
-      const idx = descriptionIdsRef.current.lastIndexOf(id)
-      if (idx !== -1) {
-        descriptionIdsRef.current.splice(idx, 1)
-      }
-      onDescriptionIdChangeRef.current?.(
-        descriptionIdsRef.current[descriptionIdsRef.current.length - 1],
-      )
-    }
-  }, [])
+  const registerTitle = useIdStackRegistrar(onTitleIdChange)
+  const registerDescription = useIdStackRegistrar(onDescriptionIdChange)
 
   const value = useMemo<PickerContainerScopeContextValue>(
     () => ({
@@ -322,16 +310,26 @@ export function PickerContainerScopeProvider({
   )
 }
 
+function isInsideHiddenTabPanel(el: HTMLElement | null): boolean {
+  const tabPanel = el?.closest<HTMLElement>('[role="tabpanel"]') ?? null
+  return (
+    tabPanel !== null &&
+    (tabPanel.hidden || tabPanel.hasAttribute("data-hidden") || tabPanel.inert)
+  )
+}
+
 /**
- * Fires `onActivate` on mount inside inline `Panel` (even when `open === false`)
- * and on `false -> true` transitions inside overlay `Content`. Uses
- * `useEffectEvent` so fresh inline callback identities never re-fire the effect.
+ * Fires `onActivate` on mount inside inline `Panel`, on `false -> true` overlay
+ * transitions, and (when `elementRef` is provided) whenever a `keepMounted`
+ * `[role="tabpanel"]` ancestor or `0px` box becomes visible (zero re-renders).
  */
-export function usePickerContainerActivation(onActivate: () => void): void {
+export function usePickerContainerActivation(
+  onActivate: () => void,
+  elementRef?: RefObject<HTMLElement | null> | undefined,
+): void {
   const { isContainerVisible } = usePickerContainerScope()
   const wasVisibleRef = useRef(false)
   const onActivateRef = useRef(onActivate)
-
   useIsomorphicLayoutEffect(() => {
     onActivateRef.current = onActivate
   }, [onActivate])
@@ -339,11 +337,51 @@ export function usePickerContainerActivation(onActivate: () => void): void {
   useIsomorphicLayoutEffect(() => {
     if (isContainerVisible && !wasVisibleRef.current) {
       wasVisibleRef.current = true
-      onActivateRef.current()
+      if (!isInsideHiddenTabPanel(elementRef?.current ?? null))
+        onActivateRef.current()
     } else if (!isContainerVisible) {
       wasVisibleRef.current = false
     }
-  }, [isContainerVisible])
+  }, [elementRef, isContainerVisible])
+
+  useEffect(() => {
+    const el = isContainerVisible ? (elementRef?.current ?? null) : null
+    if (el === null) return
+    const tabPanel = el.closest<HTMLElement>('[role="tabpanel"]')
+    let wasTabHidden = isInsideHiddenTabPanel(el)
+    let prevHeight = el.getBoundingClientRect().height
+
+    const fireIfRevealed = () => {
+      if (isInsideHiddenTabPanel(el)) {
+        wasTabHidden = true
+        prevHeight = 0
+        return
+      }
+      const nextHeight = el.getBoundingClientRect().height
+      const revealed = wasTabHidden || (prevHeight === 0 && nextHeight > 0)
+      wasTabHidden = false
+      prevHeight = nextHeight
+      if (revealed) onActivateRef.current()
+    }
+
+    const mo =
+      tabPanel !== null && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(fireIfRevealed)
+        : null
+    mo?.observe(tabPanel!, {
+      attributes: true,
+      attributeFilter: ["hidden", "data-hidden", "inert"],
+    })
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(fireIfRevealed)
+        : null
+    ro?.observe(el)
+    return () => {
+      mo?.disconnect()
+      ro?.disconnect()
+    }
+  }, [elementRef, isContainerVisible])
 }
 
 /**
@@ -354,7 +392,7 @@ export function usePickerRootIdOwner(
   role: PickerRootIdRole,
   explicitId?: string | undefined,
 ): string | undefined {
-  const shell = useOptionalPickerShell()
+  const shell = useOptionalPickerShellChrome()
   const rootId = shell?.state.id
   const registerRootIdClaimant = shell?.actions.registerRootIdClaimant
   const rootIdOwner = shell?.meta.rootIdOwner ?? null
@@ -395,7 +433,7 @@ export function usePickerRootIdOwner(
  * `*Input` triggers know whether an overlay surface exists.
  */
 export function useRegisterPickerOverlayContent(): void {
-  const shell = useOptionalPickerShell()
+  const shell = useOptionalPickerShellChrome()
   const registerOverlayContent = shell?.actions.registerOverlayContent
 
   useIsomorphicLayoutEffect(() => {
@@ -418,7 +456,7 @@ export function usePickerExternalInputTriggerGuard({
   readonly componentName: string
   readonly enabled?: boolean | undefined
 }): boolean {
-  const shell = useOptionalPickerShell()
+  const shell = useOptionalPickerShellChrome()
   const hasOverlayContent = shell?.state.hasOverlayContent ?? true
   const overlayContentCountRef = shell?.meta.overlayContentCountRef
 
@@ -571,9 +609,7 @@ export function PickerShell<
         0,
         overlayContentCountRef.current - 1,
       )
-      if (overlayContentCountRef.current === 0) {
-        setHasOverlayContent(false)
-      }
+      if (overlayContentCountRef.current === 0) setHasOverlayContent(false)
     }
   }, [])
 
@@ -593,26 +629,21 @@ export function PickerShell<
     }
   }, [])
 
+  const getSelectionAnnouncementRef = useRef(getSelectionAnnouncement)
+  useIsomorphicLayoutEffect(() => {
+    getSelectionAnnouncementRef.current = getSelectionAnnouncement
+  }, [getSelectionAnnouncement])
+
   const announceText = useCallback((nextText: string) => {
-    setAnnouncement((prev) => ({
-      text: nextText,
-      seq: prev.seq + 1,
-    }))
+    setAnnouncement((prev) => ({ text: nextText, seq: prev.seq + 1 }))
   }, [])
 
-  const announceValue = useCallback(
-    (nextValue: TValue) => {
-      if (getSelectionAnnouncement === undefined) {
-        return
-      }
-      const nextText = getSelectionAnnouncement(nextValue)
-      setAnnouncement((prev) => ({
-        text: nextText,
-        seq: prev.seq + 1,
-      }))
-    },
-    [getSelectionAnnouncement],
-  )
+  const announceValue = useCallback((nextValue: TValue) => {
+    const formatter = getSelectionAnnouncementRef.current
+    if (formatter === undefined) return
+    const nextText = formatter(nextValue)
+    setAnnouncement((prev) => ({ text: nextText, seq: prev.seq + 1 }))
+  }, [])
 
   // Guard #1: `requestClose` is a strict no-op when already closed (`open === false`),
   // preventing inline Panels from firing spurious overlay close transitions.
@@ -737,14 +768,20 @@ export function PickerShell<
     [closeOnSelect, emptyValue, hasLiveRegion, isEqual, rootIdOwner],
   )
 
+  const shellChromeValue = useMemo<PickerShellChromeContextValue<TValue>>(
+    () => ({ state: shellState, actions: shellActions, meta: shellMeta }),
+    [shellActions, shellMeta, shellState],
+  )
   const shellContextValue = useMemo<PickerShellContextValue<TValue>>(
-    () => ({
-      state: shellState,
-      actions: shellActions,
-      meta: shellMeta,
-      commit,
-    }),
-    [commit, shellActions, shellMeta, shellState],
+    () => ({ ...shellChromeValue, commit }),
+    [commit, shellChromeValue],
+  )
+
+  const handlePopoverOpenChange = useCallback(
+    (nextOpen: boolean, details: PopoverPrimitive.Root.ChangeEventDetails) => {
+      onOverlayOpenChange(nextOpen, details as unknown as TDetails)
+    },
+    [onOverlayOpenChange],
   )
 
   const overlayTree =
@@ -758,9 +795,7 @@ export function PickerShell<
     ) : (
       <Popover
         open={open}
-        onOpenChange={(nextOpen, details) => {
-          onOverlayOpenChange(nextOpen, details as unknown as TDetails)
-        }}
+        onOpenChange={handlePopoverOpenChange}
         onOpenChangeComplete={onOpenChangeComplete}
         actionsRef={effectiveActionsRef}
         modal={modal}
@@ -776,21 +811,27 @@ export function PickerShell<
       value={commit.contextValue}
       inputGuard={commit.inputGuard}
     >
-      <PickerShellContext value={shellContextValue as PickerShellContextValue}>
-        {overlayTree}
-        {hasLiveRegion ? (
-          <div
-            data-slot={liveRegionDataSlot}
-            data-announcement-seq={announcement.seq}
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-            className="sr-only"
-          >
-            <span key={announcement.seq}>{announcement.text}</span>
-          </div>
-        ) : null}
-      </PickerShellContext>
+      <PickerShellChromeContext
+        value={shellChromeValue as PickerShellChromeContextValue}
+      >
+        <PickerShellContext
+          value={shellContextValue as PickerShellContextValue}
+        >
+          {overlayTree}
+          {hasLiveRegion ? (
+            <div
+              data-slot={liveRegionDataSlot}
+              data-announcement-seq={announcement.seq}
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="sr-only"
+            >
+              <span key={announcement.seq}>{announcement.text}</span>
+            </div>
+          ) : null}
+        </PickerShellContext>
+      </PickerShellChromeContext>
     </SelectionCommitProvider>
   )
 }
@@ -820,17 +861,25 @@ export function PickerShellContent({
   children,
   ...props
 }: PickerShellContentProps) {
-  const { state } = usePickerShell()
+  const chrome = useOptionalPickerShellChrome()
+  if (chrome === null)
+    throw new Error("PickerShell parts must be used within a PickerShell root.")
   useRegisterPickerOverlayContent()
 
   return (
     <PopoverContent
       align={align}
       sideOffset={sideOffset}
-      className={cn("w-auto p-0", className)}
+      className={cn(
+        "w-auto p-0 motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+        className,
+      )}
       {...props}
     >
-      <PickerContainerScopeProvider container="overlay" isVisible={state.open}>
+      <PickerContainerScopeProvider
+        container="overlay"
+        isVisible={chrome.state.open}
+      >
         {children}
       </PickerContainerScopeProvider>
     </PopoverContent>
@@ -850,7 +899,7 @@ export function PickerShellPanel({
   children,
   ...props
 }: PickerShellPanelProps) {
-  const shell = useOptionalPickerShell()
+  const shell = useOptionalPickerShellChrome()
   const [titleId, setTitleId] = useState<string | undefined>(undefined)
   const [descriptionId, setDescriptionId] = useState<string | undefined>(
     undefined,
@@ -1246,7 +1295,8 @@ export function PickerPresets({
   children,
   ...props
 }: PickerPresetsProps) {
-  const shell = useOptionalPickerShell()
+  const shell = useOptionalPickerShellChrome()
+  const { container } = usePickerContainerScope()
   const activeSurface = surfaceProp ?? shell?.state.surface ?? "popover"
   const activeEdge = edgeProp ?? shell?.state.edge
   const resolvedLayout = resolvePickerPresetsLayout(
@@ -1254,6 +1304,7 @@ export function PickerPresets({
     popoverPlacement,
     activeSurface,
     activeEdge,
+    container,
   )
 
   return (
@@ -1269,13 +1320,18 @@ export function PickerPresets({
         className={cn(
           "shrink-0",
           resolvedLayout === "side" &&
-            "flex min-w-36 flex-col gap-1 border-r border-border p-2",
+            "flex min-w-36 flex-col gap-1 border-e border-border p-2",
+          resolvedLayout === "side" &&
+            container === "inline" &&
+            "max-sm:min-w-0 max-sm:flex-row max-sm:flex-wrap max-sm:border-e-0 max-sm:border-b",
           resolvedLayout === "bottom" &&
             "order-2 flex flex-wrap items-center gap-1.5 border-t border-border p-2",
           resolvedLayout === "rail" &&
             "flex flex-nowrap items-center gap-1.5 overflow-x-auto border-b border-border px-3 py-2",
           resolvedLayout === "wrap" &&
-            "flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2",
+            (container === "external"
+              ? "flex flex-wrap items-center gap-1.5"
+              : "flex flex-wrap items-center gap-1.5 border-b border-border px-3 py-2"),
           className,
         )}
         {...props}
@@ -1317,6 +1373,7 @@ export function PickerPreset<TValue>({
   ...props
 }: PickerPresetProps<TValue>) {
   const shell = useOptionalPickerShell<TValue>()
+  const { container } = usePickerContainerScope()
   const commit = useSelectionCommitContext<TValue>()
   const resolvedLayout = use(PickerPresetsLayoutContext)
 
@@ -1370,7 +1427,10 @@ export function PickerPreset<TValue>({
       aria-current={isActive ? "true" : undefined}
       onClick={handleClick}
       className={cn(
-        resolvedLayout === "side" && "w-full justify-start",
+        resolvedLayout === "side" &&
+          (container === "inline"
+            ? "sm:w-full sm:justify-start"
+            : "w-full justify-start"),
         resolvedLayout === "rail" && "shrink-0",
         "any-pointer-coarse:min-h-11",
         isAdapted && "min-h-11 px-3",
@@ -1403,7 +1463,7 @@ export function PickerCancel(props: PickerActionProps) {
 
 const DEFAULT_PICKER_FOOTER_ACTIONS = (
   <>
-    <PickerClear className="mr-auto" />
+    <PickerClear className="me-auto" />
     <PickerApply />
   </>
 )

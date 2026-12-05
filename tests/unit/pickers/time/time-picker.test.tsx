@@ -434,4 +434,28 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html).not.toContain("[--time-picker-rows:5]")
     expect(html).toContain("var(--time-picker-rows,5)")
   })
+
+  it("uses flex-safe Columns sizing, justify-start trigger alignment, and RTL logical List padding/check positioning (QA-T2, QA-D9, QA-T8, QA-J7)", () => {
+    const html = renderToString(
+      <TimePicker defaultValue="09:00" minuteStep={30}>
+        <TimePickerTrigger>
+          <TimePickerValue />
+        </TimePickerTrigger>
+        <TimePickerPanel>
+          <TimePickerColumns />
+          <TimePickerList />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    expect(html).toContain("justify-start")
+    expect(html).not.toContain("justify-between")
+    expect(html).toContain(
+      "max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))]",
+    )
+    expect(html).not.toContain("data-[surface=sheet]:flex-1")
+    expect(html).toContain("pe-9 ps-3")
+    expect(html).toContain("end-3")
+    expect(html).not.toContain("pr-9 pl-3")
+    expect(html).not.toContain("right-3")
+  })
 })

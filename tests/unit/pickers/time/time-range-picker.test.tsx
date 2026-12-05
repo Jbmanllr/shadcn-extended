@@ -571,4 +571,39 @@ describe("TimeGrid pure range engine", () => {
       }),
     ).toEqual({ kind: "sync", from: "09:00", to: "10:30" })
   })
+
+  it("applies 2-row CSS grid stacking, adapted flex containment, TabsList margins, and justify-start on TimeRangePicker (QA-T1, QA-J1, QA-J2, QA-T8, QA-J11)", () => {
+    const html = renderToString(
+      <TimeRangePickerRootBase
+        defaultValue={{ from: "09:00", to: "10:00" }}
+        minuteStep={30}
+        surface="sheet"
+        edge="right"
+      >
+        <TimeRangePickerTrigger>
+          <TimeRangePickerValue />
+        </TimeRangePickerTrigger>
+        <TimeRangePickerPanel>
+          <TimeRangePickerTabs>
+            <TimeRangePickerTabsList>
+              <TimeRangePickerTab bound="from" />
+              <TimeRangePickerTab bound="to" />
+            </TimeRangePickerTabsList>
+            <TimeRangePickerTabPanel bound="from">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+            <TimeRangePickerTabPanel bound="to">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+          </TimeRangePickerTabs>
+        </TimeRangePickerPanel>
+      </TimeRangePickerRootBase>,
+    )
+    expect(html).toContain("justify-start")
+    expect(html).not.toContain("justify-between")
+    expect(html).toContain('data-responsive-overlay-body=""')
+    expect(html).toContain("grid-rows-[auto_minmax(0,1fr)]")
+    expect(html).toContain("col-start-1 col-end-2 row-start-2 row-end-3")
+    expect(html).toContain("mx-3 my-1.5")
+  })
 })

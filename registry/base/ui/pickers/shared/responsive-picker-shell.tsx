@@ -93,11 +93,41 @@ export interface ResponsivePickerShellProps<
     ((popup: HTMLDivElement | null) => HTMLElement | null) | undefined
 }
 
+function canonicalizeResponsiveValue(value: unknown): unknown {
+  if (typeof value !== "object" || value === null) return value
+  const sorted: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(value as Record<string, unknown>).sort(
+    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0),
+  )) {
+    if (v !== undefined) sorted[k] = canonicalizeResponsiveValue(v)
+  }
+  return sorted
+}
+
+export function useStabilizedResponsiveInput<
+  S extends string,
+  TBreakpoint extends string = Breakpoint,
+>(
+  responsive: ResponsiveOverlayInput<S, TBreakpoint> | undefined,
+): ResponsiveOverlayInput<S, TBreakpoint> | undefined {
+  const sig =
+    responsive === undefined
+      ? ""
+      : JSON.stringify(canonicalizeResponsiveValue(responsive))
+  return useMemo(
+    () =>
+      sig.length === 0
+        ? undefined
+        : (JSON.parse(sig) as ResponsiveOverlayInput<S, TBreakpoint>),
+    [sig],
+  )
+}
+
 export function ResponsivePickerShell<
   TValue,
   TBreakpoint extends string = Breakpoint,
 >({
-  responsive,
+  responsive: responsiveProp,
   modal,
   actionsRef,
   triggerId,
@@ -108,6 +138,7 @@ export function ResponsivePickerShell<
   children,
   ...shellProps
 }: ResponsivePickerShellProps<TValue, TBreakpoint>) {
+  const responsive = useStabilizedResponsiveInput(responsiveProp)
   const resolved = useResponsiveSurface(responsive, "popover")
   const surface: ResponsivePopoverSurface = resolved.surface
   const edge: EdgeDirection | undefined =

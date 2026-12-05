@@ -77,7 +77,7 @@ export function ResponsiveTimePickerDemo() {
               </ResponsiveTimePickerPresets>
               <ResponsiveTimePickerColumns />
               <ResponsiveTimePickerFooter visibility="always">
-                <ResponsiveTimePickerNow className="mr-auto" />
+                <ResponsiveTimePickerNow className="me-auto" />
                 <ResponsiveTimePickerClear />
                 <ResponsiveTimePickerCancel />
                 <ResponsiveTimePickerApply />

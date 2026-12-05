@@ -13,7 +13,7 @@ import {
   type RefObject,
 } from "react"
 
-import { useMergedRefs } from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 
 const NOOP = () => {}
 
@@ -145,23 +145,48 @@ export function usePickerFormField<TValue>({
     defaultValue !== undefined ? defaultValue : emptyValue,
   )
   const proxyNodesRef = useRef<Set<HTMLInputElement>>(new Set())
+  const attachedFormRef = useRef<HTMLFormElement | null>(null)
+  const hasMountedFormEffectRef = useRef(false)
+  const formAttrRef = useRef(form)
+  const fallbackRefRef = useRef(fallbackElementRef)
+  useIsomorphicLayoutEffect(() => {
+    formAttrRef.current = form
+    fallbackRefRef.current = fallbackElementRef
+  }, [fallbackElementRef, form])
   const [proxyVersion, setProxyVersion] = useState(0)
 
-  const registerProxy = useCallback((node: HTMLInputElement | null) => {
-    if (node === null) {
-      return NOOP
+  const syncProxyFormTarget = useCallback(() => {
+    if (!hasMountedFormEffectRef.current) {
+      return
     }
-    const set = proxyNodesRef.current
-    if (!set.has(node)) {
-      set.add(node)
+    const nextForm = resolvePickerFormTarget({
+      formAttr: formAttrRef.current,
+      proxies: proxyNodesRef.current,
+      fallbackElement: fallbackRefRef.current?.current ?? null,
+    })
+    if (nextForm !== attachedFormRef.current) {
       setProxyVersion((prev) => prev + 1)
     }
-    return () => {
-      if (set.delete(node)) {
-        setProxyVersion((prev) => prev + 1)
-      }
-    }
   }, [])
+
+  const registerProxy = useCallback(
+    (node: HTMLInputElement | null) => {
+      if (node === null) {
+        return NOOP
+      }
+      const set = proxyNodesRef.current
+      if (!set.has(node)) {
+        set.add(node)
+        syncProxyFormTarget()
+      }
+      return () => {
+        if (set.delete(node)) {
+          syncProxyFormTarget()
+        }
+      }
+    },
+    [syncProxyFormTarget],
+  )
 
   const getProxyNodes = useCallback(() => Array.from(proxyNodesRef.current), [])
 
@@ -185,11 +210,13 @@ export function usePickerFormField<TValue>({
   })
 
   useEffect(() => {
+    hasMountedFormEffectRef.current = true
     const targetForm = resolvePickerFormTarget({
       formAttr: form,
       proxies: proxyNodesRef.current,
       fallbackElement: fallbackElementRef?.current ?? null,
     })
+    attachedFormRef.current = targetForm
     if (targetForm === null) {
       return
     }

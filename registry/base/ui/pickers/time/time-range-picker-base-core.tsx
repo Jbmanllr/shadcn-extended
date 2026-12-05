@@ -11,7 +11,6 @@ import {
   useState,
   type ComponentType,
   type FocusEvent,
-  type ReactNode,
   type Ref,
 } from "react"
 import type { Popover as PopoverPrimitive } from "@base-ui/react/popover"
@@ -32,20 +31,18 @@ import {
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
 import {
+  DefaultScrollBodyAdapter,
   TimePickerContainerContext,
   readCurrentWallTimeParts,
+  useLatestCallback,
   useStabilizedFlatLabels,
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
   type TimePickerActionsContextValue,
+  type TimePickerConfigContextValue,
   type TimePickerExternalEnterDetails,
-  type TimePickerFormatFn,
   type TimePickerRootBaseProps,
-  type TimePickerScrollBodyAdapter,
-  type TimePickerScrollBodyProps,
-  type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
-  type TimePickerTriggerAdapter,
   type TimeSlotDescriptor,
 } from "@/components/ui/time-picker-base"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
@@ -76,11 +73,6 @@ import {
   type CompleteTimeRange,
   type TimeGranularity,
   type TimeGrid,
-  type TimeHourCycle,
-  type TimeIntlHourCycle,
-  type TimeLocale,
-  type TimeParts,
-  type TimePeriodPosition,
   type TimeRangeBound,
   type TimeRangeDurationPolicy,
   type TimeRangeGridSet,
@@ -109,39 +101,57 @@ export interface TimeRangeSlotDescriptor extends TimeSlotDescriptor {
   readonly durationLabel: string | null
 }
 
-function DefaultScrollBodyAdapter({ children }: TimePickerScrollBodyProps) {
-  return <>{children}</>
+function maybeWarnStagedWithoutApply(
+  cfg: Pick<TimeRangeStaticConfig, "dismissPolicy" | "componentName">,
+  mode: SelectionCommitMode,
+  hasBody: boolean,
+  applyCount: number,
+) {
+  if (
+    mode === "staged" &&
+    cfg.dismissPolicy !== "commit" &&
+    hasBody &&
+    applyCount === 0
+  ) {
+    warnDevOnce(
+      warnedTimeRangeMisuse,
+      `${cfg.componentName}:staged-without-apply`,
+      `[shadcn-extended] ${cfg.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${cfg.componentName}Apply or switch dismissPolicy="commit".`,
+    )
+  }
 }
 
-export interface TimeRangePickerConfigContextValue extends TimeRangeGridSet {
-  readonly id: string | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly intlHourCycle: TimeIntlHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly locale: TimeLocale | undefined
-  readonly localeCode: string | undefined
+function formatBoundKey(raw: Parameters<typeof resolveTimeParts>[0]) {
+  const parts = resolveTimeParts(raw)
+  return parts !== null ? formatTimeValue(parts, "second") : undefined
+}
+
+function useNormalizedTimeRange(value: TimeRangeValue | undefined) {
+  return useMemo(() => normalizeTimeRangeValue(value), [value])
+}
+
+export interface TimeRangePickerConfigContextValue
+  extends
+    TimeRangeGridSet,
+    Omit<
+      TimePickerConfigContextValue,
+      | "labels"
+      | "grid"
+      | "firstEnabled"
+      | "onResolveTypedWallTime"
+      | "isTimeNonexistent"
+      | "dataSlotPrefix"
+      | "bound"
+      | "incomplete"
+      | "inputTriggerId"
+      | "inputValidityMessage"
+    > {
   readonly labels: Readonly<Required<TimeRangePickerLabels>>
   readonly durationPolicy: TimeRangeDurationPolicy
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly ariaInvalid: boolean
-  readonly closeOnSelect: boolean
   readonly dismissPolicy: StagedDismissPolicy
-  readonly format: TimePickerFormatFn
-  readonly formatSegment: TimePickerSegmentFormatFn
   readonly formatDuration: TimeRangeFormatDurationFn
-  readonly getNow: (() => TimeParts | TimeValue) | undefined
   readonly getSelectionAnnouncement:
     ((value: TimeRangeValue) => string) | undefined
-  readonly onInvalidInput: ((rawText: string) => void) | undefined
-  readonly scrollBodyAdapter: TimePickerScrollBodyAdapter
-  readonly triggerAdapter: TimePickerTriggerAdapter | undefined
-  readonly componentName: string
-  readonly surface: string
-  readonly edge: EdgeDirection | undefined
-  readonly hasLiveRegion: boolean
   readonly defaultFromTriggerId: string
   readonly defaultToTriggerId: string
 }
@@ -155,18 +165,25 @@ type TimeRangeStaticConfig = Omit<
   | "defaultToTriggerId"
 >
 
-export interface TimeRangePickerDisplayContextValue {
-  readonly value: TimeRangeValue
-  readonly parts: TimeRangeParts | null
+export interface TimeRangePickerCommittedContextValue {
   readonly committedValue: TimeRangeValue
   readonly committedParts: TimeRangeParts | null
+  readonly triggerValue: TimeRangeValue
   readonly open: boolean
+  readonly isPartial: boolean
+  readonly partialBlurError: boolean
+}
+
+export interface TimeRangePickerDisplayContextValue extends Omit<
+  TimeRangePickerCommittedContextValue,
+  "triggerValue"
+> {
+  readonly value: TimeRangeValue
+  readonly parts: TimeRangeParts | null
   readonly activeBound: TimeRangeBound
   readonly durationSeconds: number | null
   readonly isOvernight: boolean
   readonly isComplete: boolean
-  readonly isPartial: boolean
-  readonly partialBlurError: boolean
   readonly isDirty: boolean
   readonly isEmpty: boolean
   readonly mode: SelectionCommitMode
@@ -176,7 +193,19 @@ export interface TimeRangePickerDisplayContextValue {
   readonly derivedToGrid: TimeGrid
 }
 
-export interface TimeRangePickerActionsContextValue {
+export interface TimeRangePickerActionsContextValue extends Pick<
+  TimePickerActionsContextValue,
+  | "clear"
+  | "reset"
+  | "commit"
+  | "discard"
+  | "cancel"
+  | "setOpen"
+  | "requestClose"
+  | "registerPendingInput"
+  | "flushPendingInputs"
+  | "discardPendingInputs"
+> {
   readonly select: (
     next: TimeRangeValue,
     options?: SelectionCommitSelectOptions,
@@ -198,22 +227,12 @@ export interface TimeRangePickerActionsContextValue {
   ) => boolean
   readonly handleTwoClickSlot: (slotValue: string) => void
   readonly now: (bound?: TimeRangeBound) => void
-  readonly clear: () => void
-  readonly reset: () => void
-  readonly commit: () => boolean
-  readonly discard: () => void
-  readonly cancel: () => void
-  readonly setOpen: (nextOpen: boolean) => void
-  readonly requestClose: () => void
   readonly getColumnGoal: (bound: TimeRangeBound) => ColumnGoal | null
   readonly setColumnGoal: (
     bound: TimeRangeBound,
     goal: ColumnGoal | null,
   ) => void
   readonly resetColumnGoal: (bound?: TimeRangeBound) => void
-  readonly registerPendingInput: TimePickerActionsContextValue["registerPendingInput"]
-  readonly flushPendingInputs: () => boolean
-  readonly discardPendingInputs: () => void
   readonly registerFocusTarget: (
     role: "external-input" | "trigger" | "panel",
     element: HTMLElement | null,
@@ -242,10 +261,14 @@ export interface TimeRangePickerActionsContextValue {
   readonly registerTabsAdvanceHandler: (
     fn: ((bound: TimeRangeBound) => void) | null,
   ) => () => void
+  readonly getOverlayDraftText: (key: string) => string | null
+  readonly setOverlayDraftText: (key: string, text: string | null) => void
 }
 
 const TimeRangePickerConfigContext =
   createContext<TimeRangePickerConfigContextValue | null>(null)
+const TimeRangePickerCommittedContext =
+  createContext<TimeRangePickerCommittedContextValue | null>(null)
 const TimeRangePickerDisplayContext =
   createContext<TimeRangePickerDisplayContextValue | null>(null)
 const TimeRangePickerActionsContext =
@@ -284,15 +307,14 @@ function useRequiredRangeContext<T>(ctx: React.Context<T | null>): T {
   return val
 }
 
-export function useTimeRangeConfig(): TimeRangePickerConfigContextValue {
-  return useRequiredRangeContext(TimeRangePickerConfigContext)
-}
-export function useTimeRangeDisplay(): TimeRangePickerDisplayContextValue {
-  return useRequiredRangeContext(TimeRangePickerDisplayContext)
-}
-export function useTimeRangeActions(): TimeRangePickerActionsContextValue {
-  return useRequiredRangeContext(TimeRangePickerActionsContext)
-}
+export const useTimeRangeConfig = () =>
+  useRequiredRangeContext(TimeRangePickerConfigContext)
+export const useTimeRangeCommitted = () =>
+  useRequiredRangeContext(TimeRangePickerCommittedContext)
+export const useTimeRangeDisplay = () =>
+  useRequiredRangeContext(TimeRangePickerDisplayContext)
+export const useTimeRangeActions = () =>
+  useRequiredRangeContext(TimeRangePickerActionsContext)
 
 export interface TimeRangePickerHookState extends Omit<
   TimeRangePickerDisplayContextValue,
@@ -354,24 +376,19 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
-
   const state = useMemo<TimeRangePickerHookState>(() => {
-    const {
-      partialBlurError,
-      derivedToGrid: _derivedToGrid,
-      ...publicDisplay
-    } = display
+    const { partialBlurError, derivedToGrid: _, ...rest } = display
+    const { surface, edge, disabled, readOnly, required, ariaInvalid } = config
     return {
-      ...publicDisplay,
-      surface: config.surface,
-      edge: config.edge,
-      disabled: config.disabled,
-      readOnly: config.readOnly,
-      required: config.required,
-      invalid: config.ariaInvalid || partialBlurError,
+      ...rest,
+      surface,
+      edge,
+      disabled,
+      readOnly,
+      required,
+      invalid: ariaInvalid || partialBlurError,
     }
   }, [config, display])
-
   const hookActions = useMemo<TimeRangePickerHookActions>(
     () => ({
       select: (next, opts) =>
@@ -394,7 +411,6 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
     }),
     [actions],
   )
-
   const meta = useMemo<TimeRangePickerHookMeta>(
     () => ({
       id: config.id,
@@ -410,7 +426,6 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
     }),
     [config],
   )
-
   return useMemo(
     () => ({ state, actions: hookActions, meta }),
     [hookActions, meta, state],
@@ -468,47 +483,50 @@ export interface TimeRangePickerRootBaseProps<
     ComponentType<TimeRangePickerShellRenderProps<TDetails>> | undefined
 }
 
-interface TimeRangePickerBaseInnerProps {
+type TimeRangeLifecycleHooks = {
+  readonly onBeforeOpen: (triggerId?: string) => void
+  readonly onAfterClose: () => void
+}
+
+interface TimeRangePickerBaseInnerProps<
+  TDetails extends SelectionCommitOpenChangeDetails,
+> {
+  readonly rootProps: TimeRangePickerRootBaseProps<TDetails>
   readonly staticConfig: TimeRangeStaticConfig
   readonly isControlled: boolean
   readonly normalizedDefaultValue: TimeRangeValue
-  readonly onStrictValueChange:
-    ((value: CompleteTimeRange | null) => void) | undefined
   readonly activeBound: TimeRangeBound
   readonly defaultActiveBound: TimeRangeBound
   readonly setActiveBound: (bound: TimeRangeBound) => void
-  readonly startName: string | undefined
-  readonly endName: string | undefined
-  readonly form: string | undefined
-  readonly startInputRef: Ref<HTMLInputElement> | undefined
-  readonly endInputRef: Ref<HTMLInputElement> | undefined
-  readonly controlledTriggerId: string | null | undefined
   readonly setOpenImperative: (nextOpen: boolean) => void
-  readonly bindLifecycleHooks: (hooks: {
-    readonly onBeforeOpen: (triggerId?: string) => void
-    readonly onAfterClose: () => void
-  }) => void
-  readonly children: ReactNode | undefined
+  readonly lifecycleHooksRef: React.RefObject<TimeRangeLifecycleHooks | null>
+  readonly overlayDraftsRef: React.RefObject<Map<string, string>>
 }
 
-function TimeRangePickerBaseInner({
+function TimeRangePickerBaseInner<
+  TDetails extends SelectionCommitOpenChangeDetails,
+>({
+  rootProps,
   staticConfig,
   isControlled,
   normalizedDefaultValue,
-  onStrictValueChange,
   activeBound,
   defaultActiveBound,
   setActiveBound,
-  startName,
-  endName,
-  form,
-  startInputRef,
-  endInputRef,
-  controlledTriggerId,
   setOpenImperative,
-  bindLifecycleHooks,
-  children,
-}: TimeRangePickerBaseInnerProps) {
+  lifecycleHooksRef,
+  overlayDraftsRef,
+}: TimeRangePickerBaseInnerProps<TDetails>) {
+  const {
+    onValueChange: onStrictValueChange,
+    startName,
+    endName,
+    form,
+    startInputRef,
+    endInputRef,
+    triggerId: controlledTriggerId,
+    children,
+  } = rootProps
   const shell = usePickerShell<TimeRangeValue>()
   const { commit } = shell
   const rootUid = useId()
@@ -518,7 +536,6 @@ function TimeRangePickerBaseInner({
   const [externalPartial, setExternalPartial] = useState<TimeRangeValue>(null)
   const externalPartialRef = useRef<TimeRangeValue>(null)
   const [partialBlurError, setPartialBlurError] = useState(false)
-  const [overlayBodyMounted, setOverlayBodyMounted] = useState(false)
 
   const regsRef = useRef({
     stickyDurationSeconds: null as number | null,
@@ -551,8 +568,8 @@ function TimeRangePickerBaseInner({
   const endProxyRef = useRef<HTMLInputElement | null>(null)
   const focusTargetRef = useRef<HTMLElement | null>(null)
 
-  const committedRange = normalizeTimeRangeValue(commit.state.committedValue)
-  const draftOrCommitted = normalizeTimeRangeValue(commit.state.value)
+  const committedRange = useNormalizedTimeRange(commit.state.committedValue)
+  const draftOrCommitted = useNormalizedTimeRange(commit.state.value)
   const effectiveRange: TimeRangeValue = shell.state.open
     ? draftOrCommitted
     : commit.state.isDirty
@@ -589,9 +606,7 @@ function TimeRangePickerBaseInner({
   )
   const isPartial =
     isTimeRangeHalf(effectiveRange) ||
-    (externalPartial !== null &&
-      effectiveRange !== null &&
-      !isCompleteTimeRangeValid(staticConfig.rules, effectiveRange))
+    (externalPartial !== null && effectiveRange !== null && !isComplete)
   const derivedToGrid = useMemo(
     () => deriveTimeRangeToGrid(staticConfig.rules, displayParts?.from ?? null),
     [displayParts?.from, staticConfig.rules],
@@ -601,18 +616,13 @@ function TimeRangePickerBaseInner({
     const normalized = normalizeTimeRangeValue(next)
     externalPartialRef.current = normalized
     setExternalPartial(normalized)
-    if (normalized === null) {
-      setPartialBlurError(false)
-    }
+    if (normalized === null) setPartialBlurError(false)
   }, [])
 
   const resetColumnGoal = useCallback((bound?: TimeRangeBound) => {
-    if (bound !== undefined) {
-      regsRef.current.columnGoals[bound] = null
-      return
-    }
-    regsRef.current.columnGoals.from = null
-    regsRef.current.columnGoals.to = null
+    const goals = regsRef.current.columnGoals
+    if (bound !== undefined) goals[bound] = null
+    else goals.from = goals.to = null
   }, [])
 
   const latestSnapshot = {
@@ -635,52 +645,37 @@ function TimeRangePickerBaseInner({
   })
 
   useEffect(() => {
-    const hasStart = Boolean(startName)
-    const hasEnd = Boolean(endName)
-    if (hasStart !== hasEnd) {
+    if (Boolean(startName) !== Boolean(endName)) {
       warnDevOnce(
         warnedTimeRangeMisuse,
         `${staticConfig.componentName}:partial-form-names`,
         `[shadcn-extended] ${staticConfig.componentName} received only one of startName/endName. Supply both startName and endName for dual form submission.`,
       )
     }
-    if (
-      commit.state.mode === "staged" &&
-      staticConfig.dismissPolicy !== "commit" &&
-      (overlayBodyMounted || !shell.state.hasOverlayContent) &&
-      regsRef.current.applyButtonCount === 0
-    ) {
-      warnDevOnce(
-        warnedTimeRangeMisuse,
-        `${staticConfig.componentName}:staged-without-apply`,
-        `[shadcn-extended] ${staticConfig.componentName} is running in commitMode="staged" without a mounted Apply button (and dismissPolicy !== "commit"). Mount ${staticConfig.componentName}Apply or switch dismissPolicy="commit".`,
-      )
-    }
+    maybeWarnStagedWithoutApply(
+      staticConfig,
+      commit.state.mode,
+      regsRef.current.overlayBodyCount > 0 || !shell.state.hasOverlayContent,
+      regsRef.current.applyButtonCount,
+    )
   }, [
     commit.state.mode,
     endName,
-    overlayBodyMounted,
     shell.state.hasOverlayContent,
     startName,
-    staticConfig.componentName,
-    staticConfig.dismissPolicy,
+    staticConfig,
   ])
 
   useIsomorphicLayoutEffect(() => {
-    const hasStartInput = regsRef.current.externalInputs.from !== null
-    const hasEndInput = regsRef.current.externalInputs.to !== null
-    const missingFrom =
-      isPartial && (effectiveRange === null || effectiveRange.from === null)
-    const missingTo =
-      isPartial &&
-      (effectiveRange === null || effectiveRange.to === null || !isComplete)
+    const ext = regsRef.current.externalInputs
+    const missingFrom = isPartial && effectiveRange?.from == null
+    const missingTo = isPartial && (effectiveRange?.to == null || !isComplete)
+    const msg = staticConfig.labels.incompleteRangeError
     startProxyRef.current?.setCustomValidity(
-      missingFrom && !hasStartInput
-        ? staticConfig.labels.incompleteRangeError
-        : "",
+      missingFrom && ext.from === null ? msg : "",
     )
     endProxyRef.current?.setCustomValidity(
-      missingTo && !hasEndInput ? staticConfig.labels.incompleteRangeError : "",
+      missingTo && ext.to === null ? msg : "",
     )
   }, [
     effectiveRange,
@@ -690,13 +685,11 @@ function TimeRangePickerBaseInner({
   ])
 
   useIsomorphicLayoutEffect(() => {
-    bindLifecycleHooks({
+    lifecycleHooksRef.current = {
       onBeforeOpen: (triggerId) => {
         shell.actions.flushPendingInputs()
         resetColumnGoal()
-        if (triggerId !== undefined) {
-          regsRef.current.lastTriggerId = triggerId
-        }
+        if (triggerId !== undefined) regsRef.current.lastTriggerId = triggerId
         const matchedBound =
           triggerId === defaultFromTriggerId
             ? "from"
@@ -707,28 +700,27 @@ function TimeRangePickerBaseInner({
                 : undefined
         const currentPartial = externalPartialRef.current
         const current = currentPartial ?? latestRef.current.committedRange
-
-        if (matchedBound !== undefined) {
-          latestRef.current.setActiveBound(matchedBound)
-        } else if (current?.from != null && current.to === null) {
-          latestRef.current.setActiveBound("to")
-        } else {
-          latestRef.current.setActiveBound(latestRef.current.defaultActiveBound)
-        }
-        if (currentPartial !== null) {
+        latestRef.current.setActiveBound(
+          matchedBound ??
+            (current?.from != null && current.to === null
+              ? "to"
+              : latestRef.current.defaultActiveBound),
+        )
+        if (currentPartial !== null)
           commit.actions.select(currentPartial, { close: false })
-        }
       },
       onAfterClose: () => {
         resetColumnGoal()
         regsRef.current.stickyDurationSeconds = null
+        overlayDraftsRef.current.clear()
       },
-    })
+    }
   }, [
-    bindLifecycleHooks,
     commit.actions,
     defaultFromTriggerId,
     defaultToTriggerId,
+    lifecycleHooksRef,
+    overlayDraftsRef,
     resetColumnGoal,
     shell.actions,
   ])
@@ -739,9 +731,12 @@ function TimeRangePickerBaseInner({
   }, [])
 
   const actionsValue = useMemo<TimeRangePickerActionsContextValue>(() => {
+    const isLocked = () =>
+      latestRef.current.cfg.disabled || latestRef.current.cfg.readOnly
     const clearTransients = () => {
       resetColumnGoal()
       regsRef.current.stickyDurationSeconds = null
+      overlayDraftsRef.current.clear()
     }
     const syncFocusTarget = () => {
       const t = regsRef.current.focusTargets
@@ -830,9 +825,8 @@ function TimeRangePickerBaseInner({
       if (
         res.nextRange === null ||
         isCompleteTimeRangeValid(cfg.rules, res.nextRange)
-      ) {
+      )
         updateExternalPartial(null)
-      }
       const changed = !areTimeRangesEqual(res.nextRange, l.effectiveRange)
       commit.actions.select(res.nextRange, {
         close: bound === "from" ? false : (options?.close ?? false),
@@ -858,21 +852,19 @@ function TimeRangePickerBaseInner({
 
     return {
       select: (next, options) => {
+        if (isLocked()) return
         const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return
         const norm = normalizeTimeRangeValue(next)
         resetColumnGoal()
         shell.actions.discardPendingInputs()
-        if (norm === null || isCompleteTimeRangeValid(l.cfg.rules, norm)) {
+        if (norm === null || isCompleteTimeRangeValid(l.cfg.rules, norm))
           updateExternalPartial(null)
-        }
         const changed = !areTimeRangesEqual(norm, l.effectiveRange)
         commit.actions.select(norm, { close: options?.close ?? false })
         if (changed) shell.actions.announceValue(norm)
       },
       setValue: (next) => {
-        if (latestRef.current.cfg.disabled || latestRef.current.cfg.readOnly)
-          return
+        if (isLocked()) return
         resetColumnGoal()
         commitExternal(next, false)
       },
@@ -880,9 +872,9 @@ function TimeRangePickerBaseInner({
       setActiveBound: (bound) => latestRef.current.setActiveBound(bound),
       advanceToBound,
       applyDuration: (targetDur, options) => {
+        if (isLocked()) return false
         const l = latestRef.current
         const { cfg } = l
-        if (cfg.disabled || cfg.readOnly) return false
         const nextRange = computeAppliedDurationRange({
           currentRange: l.effectiveRange,
           durationSeconds: targetDur,
@@ -909,8 +901,8 @@ function TimeRangePickerBaseInner({
         return true
       },
       handleTwoClickSlot: (clickedValue) => {
+        if (isLocked()) return
         const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return
         const res = resolveTwoClickSlotTransition({
           currentRange: l.effectiveRange,
           clickedValue,
@@ -918,19 +910,16 @@ function TimeRangePickerBaseInner({
           isRangeDisabled: l.cfg.isRangeDisabled,
         })
         if (!res.handled) return
-        if (res.resetStickyDuration) {
+        if (res.resetStickyDuration)
           regsRef.current.stickyDurationSeconds = null
-        }
-        if (res.completed || res.nextRange === null) {
-          updateExternalPartial(null)
-        }
+        if (res.completed || res.nextRange === null) updateExternalPartial(null)
         commit.actions.select(res.nextRange, {
           close: res.completed ? l.cfg.closeOnSelect : false,
         })
       },
       now: (bound) => {
+        if (isLocked()) return
         const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return
         const targetBound = bound ?? l.activeBound
         const targetGrid =
           targetBound === "to" ? l.derivedToGrid : l.cfg.fromGrid
@@ -950,8 +939,8 @@ function TimeRangePickerBaseInner({
         }
       },
       clear: () => {
+        if (isLocked()) return
         const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return
         clearTransients()
         const hadPartial = externalPartialRef.current !== null
         updateExternalPartial(null)
@@ -960,8 +949,8 @@ function TimeRangePickerBaseInner({
           shell.actions.announceValue(null)
       },
       reset: () => {
+        if (isLocked()) return
         const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return
         clearTransients()
         updateExternalPartial(null)
         const { canReset, resetValue } = l.commitState
@@ -969,14 +958,14 @@ function TimeRangePickerBaseInner({
         if (canReset) shell.actions.announceValue(resetValue)
       },
       commit: () => {
-        const l = latestRef.current
-        if (l.cfg.disabled || l.cfg.readOnly) return false
+        if (isLocked()) return false
         let committedValue: TimeRangeValue | undefined
         const ok = commit.actions.commit((nextValue) => {
           committedValue = nextValue
         })
         if (ok) {
           resetColumnGoal()
+          overlayDraftsRef.current.clear()
           updateExternalPartial(null)
           if (committedValue !== undefined)
             shell.actions.announceValue(committedValue)
@@ -1041,9 +1030,8 @@ function TimeRangePickerBaseInner({
       registerExternalInputElement: (bound, el) => {
         regsRef.current.externalInputs[bound] = el
         return () => {
-          if (regsRef.current.externalInputs[bound] === el) {
+          if (regsRef.current.externalInputs[bound] === el)
             regsRef.current.externalInputs[bound] = null
-          }
         }
       },
       handleExternalEnter: (bound, details) => {
@@ -1080,9 +1068,8 @@ function TimeRangePickerBaseInner({
         if (
           current !== null &&
           !isCompleteTimeRangeValid(latestRef.current.cfg.rules, current)
-        ) {
+        )
           setPartialBlurError(true)
-        }
       },
       registerApplyButton: () => {
         const r = regsRef.current
@@ -1094,10 +1081,19 @@ function TimeRangePickerBaseInner({
       registerOverlayBody: () => {
         const r = regsRef.current
         r.overlayBodyCount += 1
-        setOverlayBodyMounted(true)
+        if (process.env.NODE_ENV !== "production") {
+          queueMicrotask(() => {
+            const l = latestRef.current
+            maybeWarnStagedWithoutApply(
+              l.cfg,
+              l.commitState.mode,
+              r.overlayBodyCount > 0,
+              r.applyButtonCount,
+            )
+          })
+        }
         return () => {
           r.overlayBodyCount = Math.max(0, r.overlayBodyCount - 1)
-          if (r.overlayBodyCount === 0) setOverlayBodyMounted(false)
         }
       },
       registerTabsAdvanceHandler: (fn) => {
@@ -1107,9 +1103,15 @@ function TimeRangePickerBaseInner({
           if (r.tabsAdvanceHandler === fn) r.tabsAdvanceHandler = null
         }
       },
+      getOverlayDraftText: (key) => overlayDraftsRef.current.get(key) ?? null,
+      setOverlayDraftText: (key, text) => {
+        if (text === null) overlayDraftsRef.current.delete(key)
+        else overlayDraftsRef.current.set(key, text)
+      },
     }
   }, [
     commit.actions,
+    overlayDraftsRef,
     resetColumnGoal,
     shell.actions,
     syncProxies,
@@ -1127,18 +1129,14 @@ function TimeRangePickerBaseInner({
     onFormReset: ({ isControlled: controlled, initialDefaultValue }) => {
       resetColumnGoal()
       regsRef.current.stickyDurationSeconds = null
+      overlayDraftsRef.current.clear()
       updateExternalPartial(null)
       if (controlled) commit.actions.discard()
       const target = controlled
         ? latestRef.current.committedRange
         : initialDefaultValue
-      const complete = isCompleteTimeRangeValid(
-        latestRef.current.cfg.rules,
-        target,
-      )
-        ? target
-        : null
-      syncProxies(complete?.from ?? "", complete?.to ?? "")
+      const ok = isCompleteTimeRangeValid(latestRef.current.cfg.rules, target)
+      syncProxies(ok ? (target?.from ?? "") : "", ok ? (target?.to ?? "") : "")
     },
   })
 
@@ -1166,6 +1164,26 @@ function TimeRangePickerBaseInner({
       shell.state.edge,
       shell.state.surface,
       staticConfig,
+    ],
+  )
+
+  const triggerRange = shell.state.open ? committedRange : effectiveRange
+  const committedContextValue = useMemo<TimeRangePickerCommittedContextValue>(
+    () => ({
+      committedValue: committedRange,
+      committedParts,
+      triggerValue: triggerRange,
+      open: shell.state.open,
+      isPartial,
+      partialBlurError,
+    }),
+    [
+      committedParts,
+      committedRange,
+      isPartial,
+      partialBlurError,
+      shell.state.open,
+      triggerRange,
     ],
   )
 
@@ -1215,38 +1233,39 @@ function TimeRangePickerBaseInner({
     ],
   )
 
+  const sharedFieldProps = {
+    controller: formController,
+    form,
+    disabled: staticConfig.disabled,
+    readOnly: staticConfig.readOnly,
+    required: staticConfig.required,
+    focusTargetRef,
+  }
+
   return (
     <TimeRangePickerConfigContext value={configValue}>
       <TimeRangePickerActionsContext value={actionsValue}>
-        <TimeRangePickerDisplayContext value={displayValue}>
-          <TimePickerContainerContext value="external">
-            {children}
-            <PickerFormField
-              controller={formController}
-              name={startName}
-              form={form}
-              value={submittedComplete?.from ?? ""}
-              disabled={staticConfig.disabled}
-              readOnly={staticConfig.readOnly}
-              required={staticConfig.required}
-              inputRef={mergedStartProxyRef}
-              focusTargetRef={focusTargetRef}
-              dataSlot="time-range-picker-field-from"
-            />
-            <PickerFormField
-              controller={formController}
-              name={endName}
-              form={form}
-              value={submittedComplete?.to ?? ""}
-              disabled={staticConfig.disabled}
-              readOnly={staticConfig.readOnly}
-              required={staticConfig.required}
-              inputRef={mergedEndProxyRef}
-              focusTargetRef={focusTargetRef}
-              dataSlot="time-range-picker-field-to"
-            />
-          </TimePickerContainerContext>
-        </TimeRangePickerDisplayContext>
+        <TimeRangePickerCommittedContext value={committedContextValue}>
+          <TimeRangePickerDisplayContext value={displayValue}>
+            <TimePickerContainerContext value="external">
+              {children}
+              <PickerFormField
+                {...sharedFieldProps}
+                name={startName}
+                value={submittedComplete?.from ?? ""}
+                inputRef={mergedStartProxyRef}
+                dataSlot="time-range-picker-field-from"
+              />
+              <PickerFormField
+                {...sharedFieldProps}
+                name={endName}
+                value={submittedComplete?.to ?? ""}
+                inputRef={mergedEndProxyRef}
+                dataSlot="time-range-picker-field-to"
+              />
+            </TimePickerContainerContext>
+          </TimeRangePickerDisplayContext>
+        </TimeRangePickerCommittedContext>
       </TimeRangePickerActionsContext>
     </TimeRangePickerConfigContext>
   )
@@ -1257,49 +1276,37 @@ export function TimeRangePickerRootBase<
     PopoverPrimitive.Root.ChangeEventDetails,
 >(props: TimeRangePickerRootBaseProps<TDetails>) {
   const isControlled = props.isControlled ?? Object.hasOwn(props, "value")
-  const granularity = props.granularity ?? "minute"
-  const disabled = props.disabled ?? false
-  const readOnly = props.readOnly ?? false
-  const required = props.required ?? false
+  const {
+    granularity = "minute",
+    disabled = false,
+    readOnly = false,
+    required = false,
+    durationPolicy = "free",
+    dismissPolicy = "discard",
+    closeOnSelect = true,
+    defaultActiveBound = "from",
+    formatDuration: formatDurationProp = formatDuration,
+    scrollBodyAdapter = DefaultScrollBodyAdapter,
+    componentName = "TimeRangePicker",
+    onValueChange: onStrictValueChange,
+  } = props
   const ariaInvalid =
     props["aria-invalid"] === true || props["aria-invalid"] === "true"
-  const durationPolicy = props.durationPolicy ?? "free"
-  const dismissPolicy = props.dismissPolicy ?? "discard"
-  const closeOnSelect = props.closeOnSelect ?? true
-  const defaultActiveBound = props.defaultActiveBound ?? "from"
-  const formatDurationProp = props.formatDuration ?? formatDuration
-  const scrollBodyAdapter = props.scrollBodyAdapter ?? DefaultScrollBodyAdapter
-  const componentName = props.componentName ?? "TimeRangePicker"
 
   const isBoundControlled = props.activeBound !== undefined
   const [internalBound, setInternalBound] =
     useState<TimeRangeBound>(defaultActiveBound)
   const activeBound = isBoundControlled ? props.activeBound! : internalBound
-  const onActiveBoundChangeRef = useRef(props.onActiveBoundChange)
-  const lifecycleHooksRef = useRef<{
-    readonly onBeforeOpen: (triggerId?: string) => void
-    readonly onAfterClose: () => void
-  } | null>(null)
-
-  useIsomorphicLayoutEffect(() => {
-    onActiveBoundChangeRef.current = props.onActiveBoundChange
-  }, [props.onActiveBoundChange])
+  const stableOnActiveBoundChange = useLatestCallback(props.onActiveBoundChange)
+  const lifecycleHooksRef = useRef<TimeRangeLifecycleHooks | null>(null)
+  const overlayDraftsRef = useRef<Map<string, string>>(new Map())
 
   const setActiveBound = useCallback(
     (nextBound: TimeRangeBound) => {
       if (!isBoundControlled) setInternalBound(nextBound)
-      onActiveBoundChangeRef.current?.(nextBound)
+      stableOnActiveBoundChange?.(nextBound)
     },
-    [isBoundControlled],
-  )
-  const bindLifecycleHooks = useCallback(
-    (hooks: {
-      readonly onBeforeOpen: (triggerId?: string) => void
-      readonly onAfterClose: () => void
-    }) => {
-      lifecycleHooksRef.current = hooks
-    },
-    [],
+    [isBoundControlled, stableOnActiveBoundChange],
   )
 
   const openState = useTimeOverlayOpenState<TDetails>({
@@ -1309,29 +1316,21 @@ export function TimeRangePickerRootBase<
     actionsRef: props.actionsRef,
     disabled,
     readOnly,
-    onBeforeOpen: (triggerId) =>
-      lifecycleHooksRef.current?.onBeforeOpen(triggerId),
+    onBeforeOpen: (tid) => lifecycleHooksRef.current?.onBeforeOpen(tid),
     onAfterClose: () => lifecycleHooksRef.current?.onAfterClose(),
   })
-
   const fmt = useTimeLocaleFormatting({
     locale: props.locale,
     hourCycle: props.hourCycle,
     granularity,
     format: props.format,
   })
-
   const stabilizedLabels = useStabilizedFlatLabels(
     props.labels,
     resolveTimeRangePickerLabels,
   )
-
-  const resolvedMin = resolveTimeParts(props.min)
-  const resolvedMax = resolveTimeParts(props.max)
-  const minKey =
-    resolvedMin !== null ? formatTimeValue(resolvedMin, "second") : undefined
-  const maxKey =
-    resolvedMax !== null ? formatTimeValue(resolvedMax, "second") : undefined
+  const minKey = formatBoundKey(props.min)
+  const maxKey = formatBoundKey(props.max)
 
   const gridSet = useMemo(
     () =>
@@ -1362,6 +1361,12 @@ export function TimeRangePickerRootBase<
   )
   const { rules } = gridSet
 
+  const stableGetNow = useLatestCallback(props.getNow)
+  const stableGetSelectionAnnouncement = useLatestCallback(
+    props.getSelectionAnnouncement,
+  )
+  const stableOnInvalidInput = useLatestCallback(props.onInvalidInput)
+
   const staticConfig = useMemo<TimeRangeStaticConfig>(
     () => ({
       id: props.id,
@@ -1377,9 +1382,9 @@ export function TimeRangePickerRootBase<
       closeOnSelect,
       dismissPolicy,
       formatDuration: formatDurationProp,
-      getNow: props.getNow,
-      getSelectionAnnouncement: props.getSelectionAnnouncement,
-      onInvalidInput: props.onInvalidInput,
+      getNow: stableGetNow,
+      getSelectionAnnouncement: stableGetSelectionAnnouncement,
+      onInvalidInput: stableOnInvalidInput,
       scrollBodyAdapter,
       triggerAdapter: props.triggerAdapter,
       componentName,
@@ -1395,29 +1400,25 @@ export function TimeRangePickerRootBase<
       formatDurationProp,
       granularity,
       gridSet,
-      props.getNow,
-      props.getSelectionAnnouncement,
       props.id,
-      props.onInvalidInput,
       props.triggerAdapter,
       readOnly,
       required,
       scrollBodyAdapter,
       stabilizedLabels,
+      stableGetNow,
+      stableGetSelectionAnnouncement,
+      stableOnInvalidInput,
     ],
   )
 
-  const normalizedValue = useMemo(
-    () => normalizeTimeRangeValue(props.value),
-    [props.value],
-  )
-  const normalizedDefaultValue = normalizeTimeRangeValue(
+  const normalizedValue = useNormalizedTimeRange(props.value)
+  const normalizedDefaultValue = useNormalizedTimeRange(
     props.defaultValue ?? null,
   )
-  const normalizedResetValue =
-    props.resetValue !== undefined
-      ? normalizeTimeRangeValue(props.resetValue)
-      : undefined
+  const normalizedResetValue = useNormalizedTimeRange(props.resetValue ?? null)
+  const effectiveResetValue =
+    props.resetValue !== undefined ? normalizedResetValue : undefined
   const isDraftValid = useCallback(
     (draft: TimeRangeValue): boolean => {
       const norm = normalizeTimeRangeValue(draft)
@@ -1425,84 +1426,71 @@ export function TimeRangePickerRootBase<
     },
     [required, rules],
   )
-  const onStrictValueChange = props.onValueChange
   const handleShellValueChange = useCallback(
     (next: TimeRangeValue) => {
       const norm = normalizeTimeRangeValue(next)
       if (norm === null) {
         if (!required) onStrictValueChange?.(null)
-        return
-      }
-      if (isCompleteTimeRangeValid(rules, norm)) {
+      } else if (isCompleteTimeRangeValid(rules, norm)) {
         onStrictValueChange?.({ from: norm.from, to: norm.to })
       }
     },
     [onStrictValueChange, required, rules],
   )
 
-  const shellProps: TimeRangePickerShellRenderProps<TDetails> = {
-    id: props.id,
-    surface: props.surface ?? "popover",
-    edge: props.edge,
-    value: normalizedValue,
-    defaultValue: normalizedDefaultValue,
-    resetValue: normalizedResetValue,
-    isControlled,
-    emptyValue: null,
-    onValueChange: handleShellValueChange,
-    open: openState.open,
-    onOpenChange: openState.handleOpenChange,
-    onOpenChangeComplete: props.onOpenChangeComplete,
-    preventOpen: disabled || readOnly,
-    onAfterOpenChange: openState.handleAfterOpenChange,
-    actionsRef: openState.effectiveActionsRef,
-    modal: props.modal,
-    triggerId: props.triggerId,
-    defaultTriggerId: props.defaultTriggerId,
-    commitMode: props.commitMode,
-    defaultCommitMode:
-      props.defaultCommitMode ?? STAGED_ADAPTED_COMMIT_DEFAULTS,
-    dismissPolicy,
-    isEqual: areTimeRangesEqual,
-    isEmpty: isTimeRangeEmpty,
-    isDraftValid,
-    canClear: !required && !disabled && !readOnly,
-    closeOnCommit: props.closeOnCommit ?? true,
-    closeOnSelect,
-    onCancel: props.onCancel,
-    onDirtyDismissAttempt: props.onDirtyDismissAttempt,
-    getSelectionAnnouncement: props.getSelectionAnnouncement,
-    enableLiveRegion:
-      (props.enableLiveRegion ?? false) || durationPolicy === "preserve",
-    liveRegionDataSlot: "time-range-picker-live-region",
-    renderOverlay: props.renderOverlay,
-    children: (
+  const Shell = props.shellComponent ?? PickerShell
+  return (
+    <Shell
+      id={props.id}
+      surface={props.surface ?? "popover"}
+      edge={props.edge}
+      value={normalizedValue}
+      defaultValue={normalizedDefaultValue}
+      resetValue={effectiveResetValue}
+      isControlled={isControlled}
+      emptyValue={null}
+      onValueChange={handleShellValueChange}
+      open={openState.open}
+      onOpenChange={openState.handleOpenChange}
+      onOpenChangeComplete={props.onOpenChangeComplete}
+      preventOpen={disabled || readOnly}
+      onAfterOpenChange={openState.handleAfterOpenChange}
+      actionsRef={openState.effectiveActionsRef}
+      modal={props.modal}
+      triggerId={props.triggerId}
+      defaultTriggerId={props.defaultTriggerId}
+      commitMode={props.commitMode}
+      defaultCommitMode={
+        props.defaultCommitMode ?? STAGED_ADAPTED_COMMIT_DEFAULTS
+      }
+      dismissPolicy={dismissPolicy}
+      isEqual={areTimeRangesEqual}
+      isEmpty={isTimeRangeEmpty}
+      isDraftValid={isDraftValid}
+      canClear={!required && !disabled && !readOnly}
+      closeOnCommit={props.closeOnCommit ?? true}
+      closeOnSelect={closeOnSelect}
+      onCancel={props.onCancel}
+      onDirtyDismissAttempt={props.onDirtyDismissAttempt}
+      getSelectionAnnouncement={props.getSelectionAnnouncement}
+      enableLiveRegion={
+        (props.enableLiveRegion ?? false) || durationPolicy === "preserve"
+      }
+      liveRegionDataSlot="time-range-picker-live-region"
+      renderOverlay={props.renderOverlay}
+    >
       <TimeRangePickerBaseInner
+        rootProps={props}
         staticConfig={staticConfig}
         isControlled={isControlled}
         normalizedDefaultValue={normalizedDefaultValue}
-        onStrictValueChange={props.onValueChange}
         activeBound={activeBound}
         defaultActiveBound={defaultActiveBound}
         setActiveBound={setActiveBound}
-        startName={props.startName}
-        endName={props.endName}
-        form={props.form}
-        startInputRef={props.startInputRef}
-        endInputRef={props.endInputRef}
-        controlledTriggerId={props.triggerId}
         setOpenImperative={openState.setOpenImperative}
-        bindLifecycleHooks={bindLifecycleHooks}
-      >
-        {props.children}
-      </TimeRangePickerBaseInner>
-    ),
-  }
-
-  if (props.shellComponent !== undefined) {
-    const ShellComponent = props.shellComponent
-    return <ShellComponent {...shellProps} />
-  }
-
-  return <PickerShell<TimeRangeValue, TDetails> {...shellProps} />
+        lifecycleHooksRef={lifecycleHooksRef}
+        overlayDraftsRef={overlayDraftsRef}
+      />
+    </Shell>
+  )
 }

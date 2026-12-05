@@ -59,9 +59,11 @@ import {
   hasEnabledTime,
   isTimeInWindow,
   nearestEnabledTime,
+  parseTimeInput,
   resolveColumnPick,
   resolveTypedTime,
   stepEnabledTime,
+  truncateTimeParts,
   updateColumnGoal,
   type ColumnPick,
   type TimeColumnKind,
@@ -168,12 +170,12 @@ const TimeColumnOption = memo(function TimeColumnOption({
   onPick,
   onFocusOption,
 }: TimeColumnOptionProps) {
-  const activeId = useSyncExternalStore(
+  const getIsActive = useCallback(() => store.getActiveId() === id, [id, store])
+  const isActive = useSyncExternalStore(
     store.subscribe,
-    store.getActiveId,
-    store.getActiveId,
+    getIsActive,
+    getIsActive,
   )
-  const isActive = activeId === id
 
   return (
     <div
@@ -251,13 +253,33 @@ export function TimePickerColumnBase({
       : undefined
 
   const displayParts = display.displayParts
+  const displayPartsRef = useRef(displayParts)
+  useIsomorphicLayoutEffect(() => {
+    displayPartsRef.current = displayParts
+  }, [displayParts])
+
+  const displayHour = displayParts?.hour ?? null
+  const displayMinute = displayParts?.minute ?? null
+  const optionFilterHour =
+    type === "minute" || type === "second" ? displayHour : null
+  const optionFilterMinute = type === "second" ? displayMinute : null
+  const optionFilterPeriod: "am" | "pm" | null =
+    type === "hour" && config.hourCycle === 12
+      ? displayHour !== null
+        ? displayHour >= 12
+          ? "pm"
+          : "am"
+        : config.firstEnabled !== null && config.firstEnabled.hour >= 12
+          ? "pm"
+          : "am"
+      : null
+
+  const { grid, hourCycle, formatSegment, isTimeNonexistent } = config
 
   const options = useMemo<readonly ColumnOptionItem[]>(() => {
     if (!isVisibleColumn) {
       return []
     }
-    const { grid, hourCycle, firstEnabled, formatSegment, isTimeNonexistent } =
-      config
 
     if (type === "hour") {
       if (hourCycle === 24) {
@@ -274,14 +296,7 @@ export function TimePickerColumnBase({
           }
         })
       }
-      const activePeriod =
-        displayParts !== null
-          ? displayParts.hour >= 12
-            ? "pm"
-            : "am"
-          : firstEnabled !== null && firstEnabled.hour >= 12
-            ? "pm"
-            : "am"
+      const activePeriod = optionFilterPeriod ?? "am"
       return grid.hours
         .filter((hour) => (activePeriod === "pm" ? hour >= 12 : hour < 12))
         .map((hour) => {
@@ -300,12 +315,12 @@ export function TimePickerColumnBase({
 
     if (type === "minute") {
       const useHourFilter =
-        displayParts !== null &&
-        hasEnabledTime(grid, { hour: displayParts.hour })
+        optionFilterHour !== null &&
+        hasEnabledTime(grid, { hour: optionFilterHour })
       return grid.minutes.map((minute) => {
         const filter =
-          useHourFilter && displayParts !== null
-            ? { hour: displayParts.hour, minute }
+          useHourFilter && optionFilterHour !== null
+            ? { hour: optionFilterHour, minute }
             : { minute }
         const disabled = !hasEnabledTime(grid, filter)
         return {
@@ -322,25 +337,28 @@ export function TimePickerColumnBase({
 
     if (type === "second") {
       const useHourMinuteFilter =
-        displayParts !== null &&
+        optionFilterHour !== null &&
+        optionFilterMinute !== null &&
         hasEnabledTime(grid, {
-          hour: displayParts.hour,
-          minute: displayParts.minute,
+          hour: optionFilterHour,
+          minute: optionFilterMinute,
         })
       const useHourFilter =
         !useHourMinuteFilter &&
-        displayParts !== null &&
-        hasEnabledTime(grid, { hour: displayParts.hour })
+        optionFilterHour !== null &&
+        hasEnabledTime(grid, { hour: optionFilterHour })
       return grid.seconds.map((second) => {
         const filter =
-          useHourMinuteFilter && displayParts !== null
+          useHourMinuteFilter &&
+          optionFilterHour !== null &&
+          optionFilterMinute !== null
             ? {
-                hour: displayParts.hour,
-                minute: displayParts.minute,
+                hour: optionFilterHour,
+                minute: optionFilterMinute,
                 second,
               }
-            : useHourFilter && displayParts !== null
-              ? { hour: displayParts.hour, second }
+            : useHourFilter && optionFilterHour !== null
+              ? { hour: optionFilterHour, second }
               : { second }
         const disabled = !hasEnabledTime(grid, filter)
         return {
@@ -367,7 +385,17 @@ export function TimePickerColumnBase({
           isColumnOptionNonexistent(grid, isTimeNonexistent, { period }),
       }
     })
-  }, [config, displayParts, isVisibleColumn, type])
+  }, [
+    formatSegment,
+    grid,
+    hourCycle,
+    isTimeNonexistent,
+    isVisibleColumn,
+    optionFilterHour,
+    optionFilterMinute,
+    optionFilterPeriod,
+    type,
+  ])
 
   const selectedKey = useMemo<string | null>(() => {
     if (displayParts === null || !isVisibleColumn) {
@@ -479,7 +507,7 @@ export function TimePickerColumnBase({
     syncScrollOverflowAttributes(scroller)
   }, [selectedKey, targetActiveKey])
 
-  usePickerContainerActivation(centerTargetOption)
+  usePickerContainerActivation(centerTargetOption, listRef)
 
   useEffect(() => {
     const scroller = listRef.current
@@ -518,7 +546,7 @@ export function TimePickerColumnBase({
       const currentGoal = actions.getColumnGoal()
       const resolved = resolveColumnPick(
         config.grid,
-        displayParts,
+        displayPartsRef.current,
         item.pick,
         currentGoal,
       )
@@ -533,7 +561,7 @@ export function TimePickerColumnBase({
         suppressAnnouncement: pickOptions?.suppressAnnouncement,
       })
     },
-    [actions, config.disabled, config.grid, config.readOnly, displayParts],
+    [actions, config.disabled, config.grid, config.readOnly],
   )
 
   const handleOptionClick = useCallback(
@@ -672,7 +700,7 @@ export function TimePickerColumnBase({
         onScroll={handleScroll}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative flex h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] max-h-full min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
+          "relative flex min-h-0 flex-1 max-h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
           "[scroll-snap-type:var(--time-picker-scroll-snap,none)] motion-reduce:[--time-picker-scroll-snap:none] motion-reduce:snap-none",
           OVERFLOW_FADE_MASK_CLASS,
           listClassName,
@@ -799,10 +827,10 @@ export function TimePickerColumnsBase({
         aria-label={resolvedAriaLabel}
         aria-labelledby={ariaLabelledByProp}
         className={cn(
-          "flex items-start justify-center gap-2 px-3 py-2",
+          "flex items-start justify-center gap-2 overflow-hidden px-3 py-2",
           "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.65)]",
           "any-pointer-coarse:[--time-picker-option-height:2.75rem]",
-          "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:flex-1 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
+          "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
           className,
         )}
         {...props}
@@ -875,10 +903,16 @@ export function TimePickerInputBase({
     enabled: isExternal && trigger !== null,
   })
 
+  const overlayDraftKey =
+    container === "overlay" ? (config.bound ?? "default") : null
   const inputElRef = useRef<HTMLInputElement | null>(null)
-  const [editText, setEditText] = useState<string | null>(null)
+  const [editText, setEditText] = useState<string | null>(() =>
+    overlayDraftKey !== null
+      ? (actions.getOverlayDraftText?.(overlayDraftKey) ?? null)
+      : null,
+  )
   const [localInvalid, setLocalInvalid] = useState(false)
-  const editTextRef = useRef<string | null>(null)
+  const editTextRef = useRef<string | null>(editText)
   const localInvalidRef = useRef(false)
   const lastFlushedInvalidRef = useRef<string | null>(null)
 
@@ -902,6 +936,7 @@ export function TimePickerInputBase({
 
   const latestRef = useRef({
     isExternal,
+    overlayDraftKey,
     isDisabled,
     isReadOnly,
     isRequired,
@@ -916,6 +951,7 @@ export function TimePickerInputBase({
   useIsomorphicLayoutEffect(() => {
     const latest = latestRef.current
     latest.isExternal = isExternal
+    latest.overlayDraftKey = overlayDraftKey
     latest.isDisabled = isDisabled
     latest.isReadOnly = isReadOnly
     latest.isRequired = isRequired
@@ -931,6 +967,12 @@ export function TimePickerInputBase({
     editTextRef.current = null
     localInvalidRef.current = false
     lastFlushedInvalidRef.current = null
+    if (latestRef.current.overlayDraftKey !== null) {
+      latestRef.current.actions.setOverlayDraftText?.(
+        latestRef.current.overlayDraftKey,
+        null,
+      )
+    }
     setEditText(null)
     setLocalInvalid(false)
     inputElRef.current?.setCustomValidity(
@@ -986,12 +1028,69 @@ export function TimePickerInputBase({
       return { valid: true, nextCanonical: null, mutated: true }
     }
 
-    const resolved = resolveTypedTime(trimmed, {
-      grid: latest.config.grid,
-      hourCycle: latest.config.hourCycle,
-      locale: latest.config.locale,
-      referenceTime: latest.activeParts,
-    })
+    let resolved: TimeParts | null = null
+    if (latest.config.onResolveTypedWallTime !== undefined) {
+      const parsedRaw = parseTimeInput(trimmed, {
+        locale: latest.config.locale,
+        hourCycle: latest.config.hourCycle,
+      })
+      if (parsedRaw !== null) {
+        const truncated = truncateTimeParts(
+          parsedRaw.parts,
+          latest.config.grid.granularity,
+        )
+        let candidate = truncated
+        if (
+          parsedRaw.explicitPeriod === null &&
+          latest.config.hourCycle === 12 &&
+          truncated.hour >= 1 &&
+          truncated.hour <= 12
+        ) {
+          const amCandidate: TimeParts = {
+            hour: truncated.hour === 12 ? 0 : truncated.hour,
+            minute: truncated.minute,
+            second: truncated.second,
+          }
+          const pmCandidate: TimeParts = {
+            hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
+            minute: truncated.minute,
+            second: truncated.second,
+          }
+          const refParts = latest.activeParts
+          candidate =
+            refParts !== null
+              ? refParts.hour >= 12
+                ? pmCandidate
+                : amCandidate
+              : truncated.hour === 12
+                ? pmCandidate
+                : amCandidate
+        }
+        const customResult = latest.config.onResolveTypedWallTime(
+          candidate,
+          currentEdit,
+        )
+        if (customResult === "reject") {
+          markInvalid(currentEdit, latest.config.labels.invalidTimeError)
+          return {
+            valid: false,
+            nextCanonical: latest.activeValue,
+            mutated: false,
+          }
+        }
+        if (customResult !== null) {
+          resolved = customResult
+        }
+      }
+    }
+    if (resolved === null) {
+      resolved = resolveTypedTime(trimmed, {
+        grid: latest.config.grid,
+        hourCycle: latest.config.hourCycle,
+        locale: latest.config.locale,
+        referenceTime: latest.activeParts,
+      })
+    }
     if (resolved === null) {
       markInvalid(currentEdit, latest.config.labels.invalidTimeError)
       return {
@@ -1076,6 +1175,9 @@ export function TimePickerInputBase({
     }
     const nextText = event.target.value
     editTextRef.current = nextText
+    if (overlayDraftKey !== null) {
+      actions.setOverlayDraftText?.(overlayDraftKey, nextText)
+    }
     setEditText(nextText)
     if (localInvalidRef.current || lastFlushedInvalidRef.current !== null) {
       localInvalidRef.current = false

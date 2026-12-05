@@ -71,7 +71,13 @@ async function waitForPopupSettled(
       if (style.opacity !== "1") return false
       if (style.transform !== "none") {
         const m = new DOMMatrixReadOnly(style.transform)
-        if (Math.abs(m.a - 1) > 0.005 || Math.abs(m.d - 1) > 0.005) return false
+        if (
+          Math.abs(m.a - 1) > 0.005 ||
+          Math.abs(m.d - 1) > 0.005 ||
+          Math.abs(m.e) > 0.5 ||
+          Math.abs(m.f) > 0.5
+        )
+          return false
       }
       return popup.getBoundingClientRect().height > 0
     })
@@ -944,6 +950,82 @@ describe("ResponsiveTimePicker isolation, render parity, CSS helpers & demo", ()
     await emulateCoarseTouch(390, 844)
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     expect((await runAxe(document.body)).violations).toEqual([])
+
+    await view.unmount()
+  })
+
+  it("preserves overlay Input text on surface swap, bounds 375x548 Columns, and hides immediate Apply/Cancel", async () => {
+    await emulateCoarseTouch(375, 548)
+    const view = await render(
+      <main className="p-2">
+        <ResponsiveTimePicker
+          responsive={{ base: "drawer", lg: "popover" }}
+          commitMode={{ drawer: "staged", native: "immediate" }}
+          defaultValue="09:30"
+          minuteStep={5}
+        >
+          <ResponsiveTimePickerTrigger>
+            Open responsive
+          </ResponsiveTimePickerTrigger>
+          <ResponsiveTimePickerContent>
+            <ResponsiveTimePickerHeader>
+              <ResponsiveTimePickerTitle>Pick time</ResponsiveTimePickerTitle>
+            </ResponsiveTimePickerHeader>
+            <ResponsiveTimePickerInput aria-label="Surface swap overlay input" />
+            <ResponsiveTimePickerColumns />
+            <ResponsiveTimePickerFooter visibility="always">
+              <ResponsiveTimePickerNow className="me-auto" />
+              <ResponsiveTimePickerClear />
+              <ResponsiveTimePickerCancel />
+              <ResponsiveTimePickerApply />
+            </ResponsiveTimePickerFooter>
+          </ResponsiveTimePickerContent>
+        </ResponsiveTimePicker>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "Open responsive" }).click()
+    await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    // QA-T2: column-list never overlaps Footer on 375x548 Drawer
+    const footer = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    const colList = document.querySelector<HTMLElement>(
+      '[data-slot="time-picker-column-list"]',
+    )!
+    const footerRect = footer.getBoundingClientRect()
+    const colRect = colList.getBoundingClientRect()
+    expect(footerRect.bottom).toBeLessThanOrEqual(548 + 1)
+    expect(colRect.bottom).toBeLessThanOrEqual(footerRect.top + 1)
+
+    // QA-J4: type unsubmitted "13:45" in Drawer, then resize to Desktop Popover -> text survives
+    const drawerInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Surface swap overlay input"]',
+    )!
+    await userEvent.click(drawerInput)
+    await userEvent.clear(drawerInput)
+    await userEvent.type(drawerInput, "13:45")
+    expect(drawerInput.value).toBe("13:45")
+
+    await emulateFineDesktop(1280, 800)
+    await waitForPopupSettled('[data-slot="popover-content"]')
+
+    const popoverInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Surface swap overlay input"]',
+    )!
+    expect(popoverInput.value).toBe("13:45")
+
+    // QA-T3: immediate-mode Popover hides Apply & Cancel even with Footer visibility="always"
+    expect(
+      document.querySelector('[data-slot="selection-commit-apply"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-cancel"]'),
+    ).toBeNull()
+    expect(
+      document.querySelector('[data-slot="selection-commit-clear"]'),
+    ).not.toBeNull()
 
     await view.unmount()
   })

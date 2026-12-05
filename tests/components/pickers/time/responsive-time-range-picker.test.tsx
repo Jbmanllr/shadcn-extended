@@ -68,7 +68,13 @@ async function waitForPopupSettled(
       if (style.opacity !== "1") return false
       if (style.transform !== "none") {
         const m = new DOMMatrixReadOnly(style.transform)
-        if (Math.abs(m.a - 1) > 0.005 || Math.abs(m.d - 1) > 0.005) return false
+        if (
+          Math.abs(m.a - 1) > 0.005 ||
+          Math.abs(m.d - 1) > 0.005 ||
+          Math.abs(m.e) > 0.5 ||
+          Math.abs(m.f) > 0.5
+        )
+          return false
       }
       return popup.getBoundingClientRect().height > 0
     })
@@ -924,5 +930,78 @@ describe("ResponsiveTimeRangePicker touch focus, CSS helpers & demo", () => {
     expect((await runAxe(document.body)).violations).toEqual([])
 
     await view.unmount()
+  })
+
+  it("bounds Sheet/Drawer List, switches tabs with 0px jump, and re-centers End tab", async () => {
+    // 1. Tablet Sheet (768x900)
+    await emulateFineDesktop(768, 900)
+    const sheetView = await render(
+      <main className="p-4">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+
+    await page.getByRole("button", { name: /22:00/i }).click()
+    await waitForPopupSettled('[data-slot="sheet-content"]')
+
+    const sheetHeader = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-header"]',
+    )!
+    const sheetTabs = document.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tabs-list"]',
+    )!
+    const sheetFooter = document.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    expect(sheetHeader.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+    expect(sheetTabs.getBoundingClientRect().top).toBeGreaterThanOrEqual(0)
+    expect(sheetFooter.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      900 + 1,
+    )
+
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await sheetView.unmount()
+
+    // 2. Mobile 375x548 Drawer: Footer visible, 0px height jump on Start <-> End switch, End list centered on reveal
+    await emulateCoarseTouch(375, 548)
+    const drawerView = await render(
+      <main className="p-2">
+        <ResponsiveTimeRangePickerDemo />
+      </main>,
+    )
+
+    await page.getByRole("button", { name: /09:00.*10:30/i }).click()
+    const drawerPopup = await waitForPopupSettled('[data-slot="drawer-popup"]')
+
+    const drawerFooter = drawerPopup.querySelector<HTMLElement>(
+      '[data-slot="selection-commit-footer"]',
+    )!
+    expect(drawerFooter.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      548 + 1,
+    )
+
+    const beforeHeight = Math.round(drawerPopup.getBoundingClientRect().height)
+    const endTab = drawerPopup.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab"][data-bound="to"]',
+    )!
+    await userEvent.click(endTab)
+    await nextFrames(3)
+
+    const afterHeight = Math.round(drawerPopup.getBoundingClientRect().height)
+    expect(Math.abs(afterHeight - beforeHeight)).toBeLessThanOrEqual(1)
+
+    const toList = drawerPopup.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"][data-bound="to"] [data-slot="time-range-picker-list"]',
+    )!
+    const selectedEnd = toList.querySelector<HTMLElement>(
+      '[data-list-value="10:30"]',
+    )!
+    const listRect = toList.getBoundingClientRect()
+    const itemRect = selectedEnd.getBoundingClientRect()
+    expect(itemRect.top).toBeGreaterThanOrEqual(listRect.top - 2)
+    expect(itemRect.bottom).toBeLessThanOrEqual(listRect.bottom + 2)
+
+    await drawerView.unmount()
   })
 })

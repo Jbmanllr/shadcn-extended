@@ -800,21 +800,38 @@ export function useSelectionCommit<T>({
     [hasPendingInputRegistrations, hasRegisteredPendingInputs],
   )
 
-  return {
-    state,
-    actions,
-    meta,
-    contextValue,
-    handleOpenChange,
-    setCommittedValue,
-    registerPendingInput,
-    flushPendingInputs,
-    discardPendingInputs,
-    hasDirtyPendingInputs,
-    hasRegisteredPendingInputs,
-    hasPendingInputRegistrations,
-    inputGuard,
-  }
+  return useMemo(
+    () => ({
+      state,
+      actions,
+      meta,
+      contextValue,
+      handleOpenChange,
+      setCommittedValue,
+      registerPendingInput,
+      flushPendingInputs,
+      discardPendingInputs,
+      hasDirtyPendingInputs,
+      hasRegisteredPendingInputs,
+      hasPendingInputRegistrations,
+      inputGuard,
+    }),
+    [
+      actions,
+      contextValue,
+      discardPendingInputs,
+      flushPendingInputs,
+      handleOpenChange,
+      hasDirtyPendingInputs,
+      hasPendingInputRegistrations,
+      hasRegisteredPendingInputs,
+      inputGuard,
+      meta,
+      registerPendingInput,
+      setCommittedValue,
+      state,
+    ],
+  )
 }
 
 export const SelectionCommitContext =
@@ -955,14 +972,14 @@ export function SelectionCommitFooter({
       data-edge={meta.edge}
       data-mode={mode}
       className={cn(
-        "flex shrink-0 items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
+        "flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border bg-popover px-3 py-2.5",
         className,
       )}
       {...props}
     >
       {children ?? (
         <>
-          <SelectionCommitClear className="mr-auto" />
+          <SelectionCommitClear className="me-auto" />
           <SelectionCommitApply />
         </>
       )}
@@ -1051,6 +1068,10 @@ export function SelectionCommitApply({
 }: SelectionCommitActionButtonProps) {
   const { state, actions, meta } = useSelectionCommitContext()
 
+  if (state.mode === "immediate") {
+    return null
+  }
+
   return (
     <SelectionCommitActionButton
       slot="selection-commit-apply"
@@ -1117,8 +1138,13 @@ export function SelectionCommitCancel({
   children = "Cancel",
   ...props
 }: SelectionCommitActionButtonProps) {
+  const mode = useSelectionCommitMode()
   const actions = useSelectionCommitActions()
   const meta = useSelectionCommitMeta()
+
+  if (mode === "immediate") {
+    return null
+  }
 
   return (
     <SelectionCommitActionButton

@@ -103,7 +103,7 @@ export function ResponsiveTimeRangePickerDemo() {
                 </ResponsiveTimeRangePickerTabPanel>
               </ResponsiveTimeRangePickerTabs>
               <ResponsiveTimeRangePickerFooter>
-                <ResponsiveTimeRangePickerNow className="mr-auto" />
+                <ResponsiveTimeRangePickerNow className="me-auto" />
                 <ResponsiveTimeRangePickerClear />
                 <ResponsiveTimeRangePickerCancel />
                 <ResponsiveTimeRangePickerApply />
@@ -188,7 +188,7 @@ export function ResponsiveTimeRangePickerDemo() {
                 </ResponsiveTimeRangePickerTabPanel>
               </ResponsiveTimeRangePickerTabs>
               <ResponsiveTimeRangePickerFooter>
-                <ResponsiveTimeRangePickerClear className="mr-auto" />
+                <ResponsiveTimeRangePickerClear className="me-auto" />
                 <ResponsiveTimeRangePickerCancel />
                 <ResponsiveTimeRangePickerApply />
               </ResponsiveTimeRangePickerFooter>

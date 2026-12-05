@@ -319,9 +319,9 @@ export function TimeWorkbenchSection({
         )
       }
       return (
-        <div className="flex flex-col gap-3 px-3 py-2">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-2">
           <ResponsiveTimePickerInput aria-label="Time Pickers Playground overlay time input" />
-          <ResponsiveTimePickerColumns />
+          <ResponsiveTimePickerColumns className="flex-none" />
         </div>
       )
     }
@@ -575,7 +575,7 @@ export function TimeWorkbenchSection({
                   <div className="flex flex-wrap items-center gap-3">
                     {view === "input" ? (
                       <ResponsiveTimePickerInput
-                        className="w-56"
+                        containerClassName="w-56"
                         aria-label="Time Pickers Playground external ResponsiveTimePicker input"
                       />
                     ) : (
@@ -612,7 +612,7 @@ export function TimeWorkbenchSection({
                     </ResponsiveTimePickerPresets>
                     {renderSingleView(true)}
                     <ResponsiveTimePickerFooter visibility="always">
-                      <ResponsiveTimePickerNow className="mr-auto" />
+                      <ResponsiveTimePickerNow className="me-auto" />
                       <ResponsiveTimePickerClear />
                       <ResponsiveTimePickerReset />
                       <ResponsiveTimePickerCancel />
@@ -639,7 +639,7 @@ export function TimeWorkbenchSection({
                       <div className="flex flex-wrap items-center gap-3">
                         {view === "input" ? (
                           <TimePickerInput
-                            className="w-56"
+                            containerClassName="w-56"
                             aria-label="Time Pickers Playground external TimePicker input"
                           />
                         ) : (
@@ -669,7 +669,7 @@ export function TimeWorkbenchSection({
                       </TimePickerPresets>
                       {renderSingleView(false)}
                       <TimePickerFooter visibility="always">
-                        <TimePickerNow className="mr-auto" />
+                        <TimePickerNow className="me-auto" />
                         <TimePickerClear />
                         <TimePickerReset />
                         <TimePickerCancel />
@@ -770,7 +770,7 @@ export function TimeWorkbenchSection({
                       </ResponsiveTimeRangePickerTabPanel>
                     </ResponsiveTimeRangePickerTabs>
                     <ResponsiveTimeRangePickerFooter visibility="always">
-                      <ResponsiveTimeRangePickerNow className="mr-auto" />
+                      <ResponsiveTimeRangePickerNow className="me-auto" />
                       <ResponsiveTimeRangePickerClear />
                       <ResponsiveTimeRangePickerReset />
                       <ResponsiveTimeRangePickerCancel />
@@ -862,7 +862,7 @@ export function TimeWorkbenchSection({
                         </TimeRangePickerTabPanel>
                       </TimeRangePickerTabs>
                       <TimeRangePickerFooter visibility="always">
-                        <TimeRangePickerNow className="mr-auto" />
+                        <TimeRangePickerNow className="me-auto" />
                         <TimeRangePickerClear />
                         <TimeRangePickerReset />
                         <TimeRangePickerCancel />
