@@ -36,6 +36,7 @@ import {
   ResponsiveAdaptedOverlayRoot,
   ResponsiveDrawerContentShell,
   ResponsiveOverlayProvider,
+  resolveForcedNativeNonModal,
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlayController,
@@ -123,11 +124,12 @@ const HUB_FACET_HEADER_ACTION_CLASS =
   "relative shrink-0 px-2.5 after:absolute after:top-1/2 after:left-1/2 after:size-full after:min-h-11 after:min-w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']"
 
 export interface ResponsiveFiltersInternalContextValue {
-  readonly countMode: CountActiveFiltersOptions["mode"]
   readonly backLabel: string
   readonly doneLabel: string
   readonly clearFacetLabel: string
   readonly showSwipeHandle: boolean | undefined
+  readonly drawerModal: OverlayModalMode
+  readonly drawerDisablePointerDismissal: boolean | undefined
   readonly drilldownController: ActionSheetDrilldownController
   readonly handleSheetRootSectionChange: (sectionId: string | null) => void
   readonly registerTitle: (id?: string) => () => void
@@ -488,13 +490,12 @@ function DrawerHubFacetShell({
     [closeFacet, name, openFacet],
   )
 
-  const accessibleFacetLabel =
-    typeof title === "string" && title.length > 0 ? title : name || "Filter"
-
   return (
     <Drawer
       open={isOpen}
       onOpenChange={handleNestedOpenChange}
+      modal={internal.drawerModal}
+      disablePointerDismissal={internal.drawerDisablePointerDismissal}
       swipeDirection={toDrawerSwipeDirection(edge)}
       showSwipeHandle={internal.showSwipeHandle}
     >
@@ -518,7 +519,6 @@ function DrawerHubFacetShell({
         innerDataSlot="responsive-filters-facet-inner"
         data-filters-part="facet-content"
         data-facet={name}
-        aria-label={accessibleFacetLabel}
         className="gap-0 overflow-hidden p-0"
       >
         <ActionSheetSubHeader
@@ -782,50 +782,68 @@ interface ActiveFacetEntry {
 
 function useActiveFacetState(
   surface: ResponsiveFiltersSurface,
+  open: boolean,
   onActiveFacetChange: ((facetId: string | null) => void) | undefined,
 ) {
-  // Track `{ surface, facetId }` so live Surface swaps reset open sub-panels
-  // synchronously during render while keeping root open state and Staged Draft
-  // intact, and notify `onActiveFacetChange?.(null)` cleanly post-commit.
+  // Track `{ surface, facetId }` and previous `open` so live Surface swaps and
+  // external `open: true -> false` transitions reset open sub-panels
+  // synchronously during render (while preserving `openFacet(name)` on a closed
+  // controlled hub transitioning `false -> true`), notifying
+  // `onActiveFacetChange?.(null)` cleanly once post-commit.
   const [activeFacetEntry, setActiveFacetEntry] =
     useState<ActiveFacetEntry | null>(null)
+  const [prevOpen, setPrevOpen] = useState<boolean>(open)
 
-  if (activeFacetEntry !== null && activeFacetEntry.surface !== surface) {
+  const closedExternally = prevOpen && !open
+  if (prevOpen !== open) {
+    setPrevOpen(open)
+  }
+
+  if (
+    activeFacetEntry !== null &&
+    (activeFacetEntry.surface !== surface || closedExternally)
+  ) {
     setActiveFacetEntry(null)
   }
 
   const activeFacet: string | null =
-    activeFacetEntry !== null && activeFacetEntry.surface === surface
+    activeFacetEntry !== null &&
+    activeFacetEntry.surface === surface &&
+    !closedExternally
       ? activeFacetEntry.facetId
       : null
 
   const activeFacetRef = useRef<string | null>(activeFacet)
+  const lastNotifiedFacetRef = useRef<string | null>(activeFacet)
   const onActiveFacetChangeRef = useRef(onActiveFacetChange)
   useIsomorphicLayoutEffect(() => {
     activeFacetRef.current = activeFacet
     onActiveFacetChangeRef.current = onActiveFacetChange
   }, [activeFacet, onActiveFacetChange])
 
-  const notifySurfaceSwapFacetReset = useEffectEvent(() => {
-    onActiveFacetChangeRef.current?.(null)
+  const notifyFacetReset = useEffectEvent(() => {
+    onActiveFacetChange?.(null)
   })
 
-  const prevSurfaceFacetRef = useRef<{
+  const prevStateRef = useRef<{
     readonly surface: ResponsiveFiltersSurface
+    readonly open: boolean
     readonly facet: string | null
-  }>({ surface, facet: activeFacet })
+  }>({ surface, open, facet: activeFacet })
 
   useEffect(() => {
-    const prev = prevSurfaceFacetRef.current
-    prevSurfaceFacetRef.current = { surface, facet: activeFacet }
+    const prev = prevStateRef.current
+    prevStateRef.current = { surface, open, facet: activeFacet }
     if (
-      prev.surface !== surface &&
       prev.facet !== null &&
-      activeFacet === null
+      activeFacet === null &&
+      lastNotifiedFacetRef.current !== null &&
+      (prev.surface !== surface || (prev.open && !open))
     ) {
-      notifySurfaceSwapFacetReset()
+      lastNotifiedFacetRef.current = null
+      notifyFacetReset()
     }
-  }, [activeFacet, surface])
+  }, [activeFacet, open, surface])
 
   const setActiveFacet = useCallback((nextEntry: ActiveFacetEntry | null) => {
     const nextFacetId = nextEntry?.facetId ?? null
@@ -833,6 +851,7 @@ function useActiveFacetState(
     activeFacetRef.current = nextFacetId
     setActiveFacetEntry(nextEntry)
     if (changed) {
+      lastNotifiedFacetRef.current = nextFacetId
       onActiveFacetChangeRef.current?.(nextFacetId)
     }
   }, [])
@@ -890,7 +909,7 @@ export interface ResponsiveFiltersProps<
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?: RefObject<ResponsiveFiltersActions | null> | undefined
-  readonly modal?: ResponsiveModalProp<ResponsiveFiltersSurface> | undefined
+  readonly modal?: ResponsiveModalProp<"drawer" | "sheet"> | undefined
   readonly drawerProps?: ResponsiveFiltersDrawerProps | undefined
   readonly sheetProps?: ResponsiveFiltersSheetProps | undefined
   readonly onActiveFacetChange?: ((facetId: string | null) => void) | undefined
@@ -953,6 +972,12 @@ export function ResponsiveFilters<
       onOpenChange,
     })
 
+  const effectiveModal = useMemo(
+    () => resolveForcedNativeNonModal(modal, "bar"),
+    [modal],
+  )
+  const isOpenControlled = open !== undefined
+
   const controller = useResponsiveOverlayController<
     ResponsiveFiltersSurface,
     ResponsiveFiltersChangeEventDetails,
@@ -964,7 +989,7 @@ export function ResponsiveFilters<
     open,
     defaultOpen,
     onOpenChange: onOverlayOpenChange,
-    modal,
+    modal: effectiveModal,
     defaultModal: DEFAULT_FILTERS_MODAL,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveFilters",
@@ -984,6 +1009,7 @@ export function ResponsiveFilters<
 
   const { activeFacet, setActiveFacet: applyActiveFacet } = useActiveFacetState(
     surface,
+    controllerOpen,
     onActiveFacetChange,
   )
 
@@ -1033,11 +1059,11 @@ export function ResponsiveFilters<
   )
 
   const requestClose = useCallback(() => {
-    if (closeOverlay() !== false) {
+    if (closeOverlay() !== false && !isOpenControlled) {
       applyActiveFacet(null)
       drilldownController.reset()
     }
-  }, [applyActiveFacet, closeOverlay, drilldownController])
+  }, [applyActiveFacet, closeOverlay, drilldownController, isOpenControlled])
 
   const [sliceConstraints, setSliceConstraints] = useState<
     ReadonlyMap<string, FilterSliceConstraint>
@@ -1105,6 +1131,8 @@ export function ResponsiveFilters<
     defaultValue: defaultValueProp,
     resetValue: resetValueProp,
     isControlled: valueProp !== undefined,
+    open: controllerOpen,
+    isOpenControlled,
     emptyValue: resolvedEmptyValue,
     onValueChange,
     surface,
@@ -1132,11 +1160,11 @@ export function ResponsiveFilters<
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsiveFiltersChangeEventDetails) => {
       handleControllerOpenChange(nextOpen, details)
-      if (!details.isCanceled && !nextOpen) {
+      if (!isOpenControlled && !details.isCanceled && !nextOpen) {
         applyActiveFacet(null)
       }
     },
-    [applyActiveFacet, handleControllerOpenChange],
+    [applyActiveFacet, handleControllerOpenChange, isOpenControlled],
   )
 
   const handleSheetOpenChange = useCallback(
@@ -1420,11 +1448,12 @@ export function ResponsiveFilters<
 
   const internalContextValue = useMemo<ResponsiveFiltersInternalContextValue>(
     () => ({
-      countMode,
       backLabel,
       doneLabel,
       clearFacetLabel,
       showSwipeHandle: drawerProps?.showSwipeHandle,
+      drawerModal: controller.modal,
+      drawerDisablePointerDismissal: drawerProps?.disablePointerDismissal,
       drilldownController,
       handleSheetRootSectionChange: onSheetRootSectionChange,
       registerTitle,
@@ -1432,8 +1461,9 @@ export function ResponsiveFilters<
     [
       backLabel,
       clearFacetLabel,
-      countMode,
+      controller.modal,
       doneLabel,
+      drawerProps?.disablePointerDismissal,
       drawerProps?.showSwipeHandle,
       drilldownController,
       onSheetRootSectionChange,

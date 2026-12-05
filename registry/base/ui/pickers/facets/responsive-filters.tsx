@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
+import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { cn } from "cn"
 import { ListFilterIcon } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -165,10 +166,12 @@ export function ResponsiveFiltersCount({
 
 export interface ResponsiveFiltersTriggerProps extends Omit<
   ComponentProps<typeof Button>,
-  "className"
+  "className" | "render" | "nativeButton"
 > {
   /** Default button label when `children` is omitted. Defaults to `"Filters"`. */
   readonly label?: ReactNode | undefined
+  readonly render?: DrawerPrimitive.Trigger.Props["render"]
+  readonly nativeButton?: boolean | undefined
   readonly className?: string | undefined
   readonly ref?: Ref<HTMLButtonElement> | undefined
 }
@@ -202,6 +205,9 @@ export function ResponsiveFiltersTrigger({
   variant = "outline",
   size = "lg",
   label = "Filters",
+  render,
+  nativeButton,
+  disabled,
   className,
   children,
   ref,
@@ -231,14 +237,38 @@ export function ResponsiveFiltersTrigger({
     </>
   )
 
+  const sharedDataAttrs = {
+    "data-filters-part": "trigger",
+    "data-active": committedActiveCount > 0 ? "" : undefined,
+  } as const
+
+  if (render !== undefined) {
+    return (
+      <ResponsiveAdaptedOverlayTrigger
+        ref={mergedTriggerRef}
+        surface={surface}
+        edge={edge}
+        render={render}
+        nativeButton={nativeButton}
+        disabled={disabled}
+        {...sharedDataAttrs}
+        className={className}
+        {...props}
+      >
+        {content}
+      </ResponsiveAdaptedOverlayTrigger>
+    )
+  }
+
   const buttonElement = (
     <Button
       type="button"
       variant={variant}
       size={size}
+      disabled={disabled}
       data-slot="responsive-filters-trigger"
       data-surface={surface}
-      data-active={committedActiveCount > 0 ? "" : undefined}
+      {...sharedDataAttrs}
       className={cn(
         "relative any-pointer-coarse:after:absolute any-pointer-coarse:after:-inset-y-1 any-pointer-coarse:after:inset-x-0",
         className,
@@ -252,6 +282,8 @@ export function ResponsiveFiltersTrigger({
       ref={mergedTriggerRef}
       surface={surface}
       edge={edge}
+      disabled={disabled}
+      nativeButton={nativeButton}
       render={buttonElement}
     >
       {content}

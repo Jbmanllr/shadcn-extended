@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, expectTypeOf, it } from "vitest"
 
 import {
   ResponsiveFacetedFilter,
@@ -28,7 +28,10 @@ import {
   useResponsiveFilterSlice,
   useResponsiveFilters,
   type ResponsiveFiltersContextValue,
+  type ResponsiveFiltersProps,
 } from "@/components/ui/responsive-filters"
+import { resolveForcedNativeNonModal } from "@/components/ui/responsive-overlay"
+import type { ResponsiveModalProp } from "@/lib/responsive-engine"
 import {
   deriveEmptyFilters,
   resolveSliceEmptyValue,
@@ -340,5 +343,61 @@ describe("ResponsiveFilters SSR", () => {
     expect(typeof captured.hub!.actions.registerSliceConstraint).toBe(
       "function",
     )
+  })
+
+  it("narrows modal prop to drawer | sheet and forces bar non-modal (#211)", () => {
+    expectTypeOf<ResponsiveFiltersProps["modal"]>().toEqualTypeOf<
+      ResponsiveModalProp<"drawer" | "sheet"> | undefined
+    >()
+
+    expect(resolveForcedNativeNonModal(true, "bar")).toEqual({
+      bar: false,
+      drawer: true,
+      sheet: true,
+    })
+    expect(resolveForcedNativeNonModal("trap-focus", "bar")).toEqual({
+      bar: false,
+      drawer: "trap-focus",
+      sheet: "trap-focus",
+    })
+    expect(
+      resolveForcedNativeNonModal(
+        { drawer: false, sheet: "trap-focus" },
+        "bar",
+      ),
+    ).toEqual({
+      bar: false,
+      drawer: false,
+      sheet: "trap-focus",
+    })
+  })
+
+  it("renders ResponsiveFiltersTrigger custom render, nativeButton=false, disabled, and data-filters-part=trigger (#211)", () => {
+    const defaultHtml = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger />
+      </ResponsiveFilters>,
+    )
+    expect(defaultHtml).toContain('data-filters-part="trigger"')
+
+    const customHtml = renderToString(
+      <ResponsiveFilters<DemoFilters>
+        defaultValue={{ status: ["todo"], priority: null, minScore: null }}
+        responsive={{ base: "drawer" }}
+      >
+        <ResponsiveFiltersTrigger
+          render={<span role="button" tabIndex={0} data-custom-trigger="yes" />}
+          nativeButton={false}
+          disabled
+        />
+      </ResponsiveFilters>,
+    )
+    expect(customHtml).toContain('data-custom-trigger="yes"')
+    expect(customHtml).toContain('data-filters-part="trigger"')
+    expect(customHtml).toContain('aria-disabled="true"')
+    expect(customHtml).not.toContain('type="button"')
   })
 })
