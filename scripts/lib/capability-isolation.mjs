@@ -129,6 +129,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "datetime-helpers": {
     forbidAllRegistryDeps: true,
     forbidAllNonReactPackages: true,
+    forbiddenTransitivePackages: [...ALLOWED_REACT_PACKAGES],
   },
   "calendar-date-helpers": {
     allowedTransitiveRegistryDeps: ["datetime-helpers"],

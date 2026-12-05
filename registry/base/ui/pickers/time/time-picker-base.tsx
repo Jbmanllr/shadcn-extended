@@ -10,6 +10,9 @@ export {
   isEditableEventTarget,
   readCurrentWallTimeParts,
   shouldIgnorePickerKeyEvent,
+  useStabilizedFlatLabels,
+  useTimeLocaleFormatting,
+  useTimeOverlayOpenState,
   useTimePicker,
   useTimePickerActions,
   useTimePickerCommitted,
@@ -62,11 +65,8 @@ export {
 import {
   useCallback,
   useMemo,
-  useRef,
-  useState,
   type ComponentProps,
   type ReactNode,
-  type RefObject,
 } from "react"
 import { cn } from "cn"
 
@@ -107,229 +107,17 @@ import {
   useTimePickerCommitted,
   useTimePickerConfig,
   useTimePickerDisplay,
-  type TimePickerActionsHandle,
-  type TimePickerFormatFn,
-  type TimePickerSegmentFormatFn,
 } from "@/components/ui/time-picker-base-core"
-import type { SelectionCommitOpenChangeDetails } from "@/components/ui/selection-commit"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import { useMergedRefs } from "@/lib/react-utils"
 import { normalizeSurfaceKind } from "@/lib/responsive-engine"
 import {
-  formatDisplayTime,
-  formatTimeSegment,
   formatTimeValue,
   isTimeEnabled,
-  normalizeTimeLocaleCode,
   parseTimeValue,
-  resolveLocaleTimeFormat,
-  resolveTimeParts,
-  type TimeGranularity,
   type TimeGrid,
-  type TimeHourCycle,
-  type TimeIntlHourCycle,
-  type TimeLocale,
   type TimeParts,
-  type TimePeriod,
-  type TimePeriodPosition,
   type TimeValue,
 } from "@/lib/time-grid"
-
-export function useTimeOverlayOpenState<
-  TDetails extends SelectionCommitOpenChangeDetails,
->({
-  open: openProp,
-  defaultOpen = false,
-  onOpenChange,
-  actionsRef,
-  disabled,
-  readOnly,
-  onBeforeOpen,
-  onAfterClose,
-}: {
-  readonly open: boolean | undefined
-  readonly defaultOpen?: boolean | undefined
-  readonly onOpenChange?:
-    ((open: boolean, details: TDetails) => void) | undefined
-  readonly actionsRef?: RefObject<TimePickerActionsHandle | null> | undefined
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly onBeforeOpen?: ((triggerId?: string) => void) | undefined
-  readonly onAfterClose?: (() => void) | undefined
-}) {
-  const isOpenControlled = openProp !== undefined
-  const [internalOpen, setInternalOpen] = useState(defaultOpen)
-  const open = isOpenControlled ? openProp : internalOpen
-  const openRef = useRef(open)
-  const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
-  const effectiveActionsRef = actionsRef ?? internalActionsRef
-  const latestRef = useRef({
-    onOpenChange,
-    disabledOrReadOnly: disabled || readOnly,
-    onBeforeOpen,
-    onAfterClose,
-  })
-  useIsomorphicLayoutEffect(() => {
-    openRef.current = open
-    latestRef.current = {
-      onOpenChange,
-      disabledOrReadOnly: disabled || readOnly,
-      onBeforeOpen,
-      onAfterClose,
-    }
-  })
-
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: TDetails) => {
-      latestRef.current.onOpenChange?.(nextOpen, details)
-      if (nextOpen && !details.isCanceled) {
-        const trigger = (
-          details as unknown as { readonly trigger?: { readonly id?: string } }
-        ).trigger
-        latestRef.current.onBeforeOpen?.(
-          typeof trigger?.id === "string" && trigger.id.length > 0
-            ? trigger.id
-            : undefined,
-        )
-      }
-    },
-    [],
-  )
-
-  const handleAfterOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      openRef.current = nextOpen
-      if (!isOpenControlled) {
-        setInternalOpen(nextOpen)
-      }
-      if (!nextOpen) {
-        latestRef.current.onAfterClose?.()
-      }
-    },
-    [isOpenControlled],
-  )
-
-  const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
-      const makeDetails = () => {
-        const d = {
-          reason: "none",
-          isCanceled: false,
-          cancel() {
-            d.isCanceled = true
-          },
-        }
-        return d as unknown as TDetails
-      }
-      if (nextOpen) {
-        if (latestRef.current.disabledOrReadOnly || openRef.current) {
-          return
-        }
-        const details = makeDetails()
-        handleOpenChange(true, details)
-        if (!details.isCanceled && !isOpenControlled) {
-          openRef.current = true
-          setInternalOpen(true)
-        }
-        return
-      }
-      if (!openRef.current) {
-        return
-      }
-      if (effectiveActionsRef.current !== null) {
-        effectiveActionsRef.current.close()
-        return
-      }
-      const details = makeDetails()
-      handleOpenChange(false, details)
-      if (!details.isCanceled && !isOpenControlled) {
-        openRef.current = false
-        setInternalOpen(false)
-        latestRef.current.onAfterClose?.()
-      }
-    },
-    [effectiveActionsRef, handleOpenChange, isOpenControlled],
-  )
-
-  return {
-    open,
-    effectiveActionsRef,
-    handleOpenChange,
-    handleAfterOpenChange,
-    setOpenImperative,
-  }
-}
-
-export function useTimeLocaleFormatting({
-  locale: localeProp,
-  hourCycle: hourCycleProp,
-  granularity,
-  format: formatProp,
-}: {
-  readonly locale: TimeLocale | undefined
-  readonly hourCycle: TimeHourCycle | undefined
-  readonly granularity: TimeGranularity
-  readonly format: ((value: string, parts: TimeParts) => string) | undefined
-}): {
-  readonly locale: TimeLocale | undefined
-  readonly localeCode: string | undefined
-  readonly hourCycle: TimeHourCycle
-  readonly intlHourCycle: TimeIntlHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly format: TimePickerFormatFn
-  readonly formatSegment: TimePickerSegmentFormatFn
-} {
-  const localeCode = normalizeTimeLocaleCode(localeProp)
-  const locale = useMemo<TimeLocale | undefined>(
-    () => (localeCode !== undefined ? localeCode : undefined),
-    [localeCode],
-  )
-  const resolved = useMemo(
-    () => resolveLocaleTimeFormat(locale, hourCycleProp),
-    [hourCycleProp, locale],
-  )
-  const format = useCallback<TimePickerFormatFn>(
-    (input) => {
-      const parts = resolveTimeParts(input)
-      if (parts === null) {
-        return ""
-      }
-      return formatProp !== undefined
-        ? formatProp(formatTimeValue(parts, granularity), parts)
-        : formatDisplayTime(parts, {
-            granularity,
-            hourCycle: resolved.hourCycle,
-            locale,
-          })
-    },
-    [formatProp, granularity, locale, resolved.hourCycle],
-  )
-  const formatSegment = useCallback(
-    (
-      segment: "hour" | "minute" | "second" | "period",
-      val: number | TimePeriod,
-    ) =>
-      segment === "period"
-        ? formatTimeSegment("period", val as TimePeriod, {
-            hourCycle: resolved.hourCycle,
-            locale,
-          })
-        : formatTimeSegment(segment, val as number, {
-            hourCycle: resolved.hourCycle,
-            locale,
-          }),
-    [locale, resolved.hourCycle],
-  ) as TimePickerSegmentFormatFn
-
-  return {
-    locale,
-    localeCode,
-    hourCycle: resolved.hourCycle,
-    intlHourCycle: resolved.intlHourCycle,
-    periodPosition: resolved.periodPosition,
-    format,
-    formatSegment,
-  }
-}
 
 const DEFAULT_TRIGGER_RENDER = <Button variant="outline" />
 
@@ -673,7 +461,6 @@ type NowButtonClickEvent = Parameters<
 export function TimePickerNowBase({
   variant = "ghost",
   size,
-  type = "button",
   disabled: disabledProp,
   onClick,
   className,
@@ -699,7 +486,6 @@ export function TimePickerNowBase({
     <Button
       data-slot="time-picker-now"
       data-surface={config.surface}
-      type={type}
       variant={variant}
       size={resolvedSize}
       disabled={isDisabled}

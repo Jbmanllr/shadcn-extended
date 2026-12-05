@@ -799,4 +799,125 @@ describe("TimeRangePicker browser behavior", () => {
     const axeResult = await runAxe(document.body)
     expect(axeResult.violations).toEqual([])
   })
+
+  it("maintains controlled form reset symmetry (S2) and announces post-flush committed range on direct Apply (S4)", async () => {
+    // S2: controlled TimeRangePicker <form> reset preserves updated controlled proxies and discards staged draft
+    let latestIsDirty = false
+    const stageRangeBox: { current: ((next: TimeRangeValue) => void) | null } =
+      { current: null }
+    function ControlledRangeHarness() {
+      const [val, setVal] = useState<TimeRangeValue>({
+        from: "09:00",
+        to: "10:00",
+      })
+      function Probe() {
+        const { state, actions } = useTimeRangePicker()
+        latestIsDirty = state.isDirty
+        stageRangeBox.current = actions.select
+        return null
+      }
+      return (
+        <main>
+          <button
+            type="button"
+            onClick={() => {
+              setVal({ from: "13:00", to: "15:00" })
+            }}
+          >
+            Update controlled range
+          </button>
+          <form id="trp-controlled-reset-form">
+            <TimeRangePicker
+              startName="ctrlStart"
+              endName="ctrlEnd"
+              value={val}
+              onValueChange={setVal}
+              commitMode="staged"
+            >
+              <Probe />
+              <TimeRangePickerPanel aria-label="Controlled range staged panel">
+                <TimeRangePickerColumns />
+                <TimeRangePickerFooter>
+                  <TimeRangePickerApply />
+                </TimeRangePickerFooter>
+              </TimeRangePickerPanel>
+            </TimeRangePicker>
+          </form>
+        </main>
+      )
+    }
+
+    const view1 = await render(<ControlledRangeHarness />)
+    await page.getByRole("button", { name: "Update controlled range" }).click()
+    await nextFrames(2)
+    stageRangeBox.current?.({ from: "14:00", to: "16:00" })
+    await nextFrames(2)
+    expect(latestIsDirty).toBe(true)
+
+    const formEl = document.getElementById(
+      "trp-controlled-reset-form",
+    ) as HTMLFormElement
+    formEl.reset()
+    await new Promise((r) => setTimeout(r, 30))
+    await nextFrames(2)
+
+    expect(
+      formEl.querySelector<HTMLInputElement>('input[name="ctrlStart"]')!.value,
+    ).toBe("13:00")
+    expect(
+      formEl.querySelector<HTMLInputElement>('input[name="ctrlEnd"]')!.value,
+    ).toBe("15:00")
+    expect(latestIsDirty).toBe(false)
+    await view1.unmount()
+
+    // S4: direct input typing without blur followed by Apply announces post-flush committed range
+    const announceSpy = vi.fn((r: TimeRangeValue) =>
+      r ? `${r.from ?? ""}-${r.to ?? ""}` : "empty",
+    )
+    const onRangeCommit = vi.fn()
+    const view2 = await render(
+      <main>
+        <TimeRangePicker
+          defaultValue={{ from: "09:00", to: "10:00" }}
+          commitMode="staged"
+          onValueChange={onRangeCommit}
+          getSelectionAnnouncement={announceSpy}
+        >
+          <TimeRangePickerPanel aria-label="Range staged announcement panel">
+            <TimeRangePickerInput bound="to" aria-label="Direct range end" />
+            <TimeRangePickerFooter>
+              <TimeRangePickerApply />
+            </TimeRangePickerFooter>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    const endInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Direct range end"]',
+    )!
+    await userEvent.click(endInput)
+    await userEvent.clear(endInput)
+    await userEvent.type(endInput, "16:30")
+    announceSpy.mockClear()
+
+    document
+      .querySelector<HTMLButtonElement>('[data-slot="selection-commit-apply"]')!
+      .click()
+    await nextFrames(2)
+
+    expect(onRangeCommit).toHaveBeenLastCalledWith({
+      from: "09:00",
+      to: "16:30",
+    })
+    expect(announceSpy).toHaveBeenLastCalledWith({
+      from: "09:00",
+      to: "16:30",
+    })
+    expect(
+      document.querySelector('[data-slot="time-range-picker-live-region"]')
+        ?.textContent,
+    ).toBe("09:00-16:30")
+    await view2.unmount()
+  })
 })

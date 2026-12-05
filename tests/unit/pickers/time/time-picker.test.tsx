@@ -392,5 +392,46 @@ describe("TimePicker Node SSR & contract", () => {
       .length
     expect(scrollBodies).toBe(2)
     expect(htmlAdapted).not.toContain("data-base-ui-swipe-ignore")
+
+    // S5: drawer max-h-72 uses standard utility so consumer className overrides cleanly
+    expect(htmlAdapted).toContain("max-h-72")
+    expect(htmlAdapted).not.toContain("data-[surface=drawer]:max-h-72")
+    const htmlListOverride = renderToString(
+      <TimePickerRootBase
+        defaultValue="09:00"
+        min="09:00"
+        max="10:00"
+        minuteStep={30}
+        surface="drawer"
+        edge="bottom"
+      >
+        <TimePickerPanel>
+          <TimePickerList className="max-h-96" />
+        </TimePickerPanel>
+      </TimePickerRootBase>,
+    )
+    expect(htmlListOverride).toContain("max-h-96")
+    expect(htmlListOverride).not.toContain("max-h-72")
+  })
+
+  it("omits type='button' on TimePickerNow when rendered non-natively and lets ancestor --time-picker-rows cascade (P4, P7)", () => {
+    const html = renderToString(
+      <TimePicker defaultValue="09:00">
+        <TimePickerPanel>
+          <TimePickerColumns />
+          <TimePickerNow render={<a href="#now" />} nativeButton={false}>
+            Now link
+          </TimePickerNow>
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+
+    const nowAnchor = html.match(/<a[^>]*href="#now"[^>]*>/)?.[0]
+    expect(nowAnchor).toBeDefined()
+    expect(nowAnchor).not.toContain('type="button"')
+
+    // P7: *-columns must not shadow ancestor --time-picker-rows; column-list uses var(--time-picker-rows,5)
+    expect(html).not.toContain("[--time-picker-rows:5]")
+    expect(html).toContain("var(--time-picker-rows,5)")
   })
 })

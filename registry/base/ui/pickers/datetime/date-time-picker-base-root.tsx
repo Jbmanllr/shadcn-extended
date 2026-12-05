@@ -51,9 +51,10 @@ import {
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
-import type {
-  TimePickerFormatFn,
-  TimePickerSegmentFormatFn,
+import {
+  useTimeOverlayOpenState,
+  type TimePickerFormatFn,
+  type TimePickerSegmentFormatFn,
 } from "@/components/ui/time-picker-base"
 import {
   formatDateValue,
@@ -175,17 +176,6 @@ export interface DateTimePickerRootBaseProps<
 
 function normalizeAriaInvalid(value: AriaAttributes["aria-invalid"]): boolean {
   return value === true || value === "true"
-}
-
-function createSyntheticOpenDetails(): SelectionCommitOpenChangeDetails {
-  const details = {
-    reason: "none",
-    isCanceled: false,
-    cancel() {
-      details.isCanceled = true
-    },
-  }
-  return details
 }
 
 export function DateTimePickerRootBase<
@@ -368,23 +358,8 @@ export function DateTimePickerRootBase<
     [isMonthControlled, resolvedTimeZone],
   )
 
-  const isOpenControlled = openProp !== undefined
-  const [internalOpen, setInternalOpen] = useState(defaultOpen)
-  const open = isOpenControlled ? openProp : internalOpen
-  const openRef = useRef(open)
-
-  const internalActionsRef = useRef<DateTimePickerActionsHandle | null>(null)
-  const effectiveActionsRef = actionsRef ?? internalActionsRef
   const flushOnOpenRef = useRef<(() => boolean) | null>(null)
   const resetColumnGoalRef = useRef<(() => void) | null>(null)
-  const onOpenChangeRef = useRef(onOpenChange)
-  const disabledOrReadOnlyRef = useRef(disabled || readOnly)
-
-  useIsomorphicLayoutEffect(() => {
-    openRef.current = open
-    onOpenChangeRef.current = onOpenChange
-    disabledOrReadOnlyRef.current = disabled || readOnly
-  }, [disabled, onOpenChange, open, readOnly])
 
   const bindFlushOnOpen = useCallback((fn: () => boolean) => {
     flushOnOpenRef.current = fn
@@ -394,65 +369,21 @@ export function DateTimePickerRootBase<
     resetColumnGoalRef.current = fn
   }, [])
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: TDetails) => {
-      if (nextOpen && !details.isCanceled) {
-        flushOnOpenRef.current?.()
-        resetColumnGoalRef.current?.()
-      }
-      onOpenChangeRef.current?.(nextOpen, details)
+  const openState = useTimeOverlayOpenState<TDetails>({
+    open: openProp,
+    defaultOpen,
+    onOpenChange,
+    actionsRef,
+    disabled,
+    readOnly,
+    onBeforeOpen: () => {
+      flushOnOpenRef.current?.()
+      resetColumnGoalRef.current?.()
     },
-    [],
-  )
-
-  const handleAfterOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      openRef.current = nextOpen
-      if (!isOpenControlled) {
-        setInternalOpen(nextOpen)
-      }
-      if (!nextOpen) {
-        resetColumnGoalRef.current?.()
-      }
+    onAfterClose: () => {
+      resetColumnGoalRef.current?.()
     },
-    [isOpenControlled],
-  )
-
-  const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
-      if (nextOpen) {
-        if (disabledOrReadOnlyRef.current) {
-          return
-        }
-        flushOnOpenRef.current?.()
-        if (openRef.current) {
-          return
-        }
-        resetColumnGoalRef.current?.()
-        const details = createSyntheticOpenDetails() as unknown as TDetails
-        onOpenChangeRef.current?.(true, details)
-        if (!details.isCanceled && !isOpenControlled) {
-          openRef.current = true
-          setInternalOpen(true)
-        }
-        return
-      }
-      if (!openRef.current) {
-        return
-      }
-      if (effectiveActionsRef.current !== null) {
-        effectiveActionsRef.current.close()
-        return
-      }
-      const details = createSyntheticOpenDetails() as unknown as TDetails
-      onOpenChangeRef.current?.(false, details)
-      if (!details.isCanceled && !isOpenControlled) {
-        openRef.current = false
-        setInternalOpen(false)
-      }
-    },
-    [effectiveActionsRef, isOpenControlled],
-  )
+  })
 
   const localeCode = normalizeTimeLocaleCode(
     localeProp as TimeLocale | undefined,
@@ -665,12 +596,12 @@ export function DateTimePickerRootBase<
       isControlled={isControlled}
       emptyValue={EMPTY_DATETIME_DRAFT}
       onValueChange={handleDraftValueChange}
-      open={open}
-      onOpenChange={handleOpenChange}
+      open={openState.open}
+      onOpenChange={openState.handleOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
       preventOpen={disabled || readOnly}
-      onAfterOpenChange={handleAfterOpenChange}
-      actionsRef={effectiveActionsRef}
+      onAfterOpenChange={openState.handleAfterOpenChange}
+      actionsRef={openState.effectiveActionsRef}
       modal={modal}
       triggerId={triggerId}
       defaultTriggerId={defaultTriggerId}
@@ -741,7 +672,7 @@ export function DateTimePickerRootBase<
         name={name}
         form={form}
         inputRef={inputRef}
-        setOpenImperative={setOpenImperative}
+        setOpenImperative={openState.setOpenImperative}
         setIntentMemory={setIntentMemory}
         bindFlushOnOpen={bindFlushOnOpen}
         bindResetColumnGoal={bindResetColumnGoal}

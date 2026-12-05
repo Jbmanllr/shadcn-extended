@@ -369,4 +369,79 @@ describe("PickerShell & PickerFormField", () => {
     expect(onReset).toHaveBeenCalledTimes(1)
     expect(fakeForm.removeEventListener).toHaveBeenCalledTimes(1)
   })
+
+  it("returns null when non-empty form attribute references a missing or non-form element (S3)", () => {
+    const outerForm = {
+      id: "outer",
+      tagName: "FORM",
+    } as unknown as HTMLFormElement
+    const nonFormDiv = {
+      id: "not-a-form",
+      tagName: "DIV",
+    } as unknown as Element
+
+    const missingResult = resolvePickerFormTarget({
+      formAttr: "missing-id",
+      proxies: [{ form: outerForm } as unknown as HTMLInputElement],
+      fallbackElement: {
+        closest: () => outerForm,
+      } as unknown as HTMLElement,
+      getElementById: () => null,
+    })
+    expect(missingResult).toBeNull()
+
+    const nonFormResult = resolvePickerFormTarget({
+      formAttr: "not-a-form",
+      proxies: [{ form: outerForm } as unknown as HTMLInputElement],
+      fallbackElement: {
+        closest: () => outerForm,
+      } as unknown as HTMLElement,
+      getElementById: (id) => (id === "not-a-form" ? nonFormDiv : null),
+    })
+    expect(nonFormResult).toBeNull()
+  })
+
+  it("omits type='button' on PickerPreset and PickerApply when rendered as non-native button via render + nativeButton={false} (P4)", () => {
+    const html = renderToString(
+      <PickerShell<string | null>
+        emptyValue={null}
+        defaultValue="09:00"
+        commitMode="staged"
+      >
+        <PickerShellPanel>
+          <PickerPresets>
+            <PickerPreset
+              value="10:00"
+              render={<a href="#preset" />}
+              nativeButton={false}
+            >
+              10:00
+            </PickerPreset>
+            <PickerPreset value="11:00">11:00</PickerPreset>
+          </PickerPresets>
+          <PickerFooter visibility="always">
+            <PickerApply render={<a href="#apply" />} nativeButton={false}>
+              Apply link
+            </PickerApply>
+            <PickerClear>Clear native</PickerClear>
+          </PickerFooter>
+        </PickerShellPanel>
+      </PickerShell>,
+    )
+
+    const presetAnchor = html.match(/<a[^>]*href="#preset"[^>]*>/)?.[0]
+    expect(presetAnchor).toBeDefined()
+    expect(presetAnchor).not.toContain('type="button"')
+
+    const applyAnchor = html.match(/<a[^>]*href="#apply"[^>]*>/)?.[0]
+    expect(applyAnchor).toBeDefined()
+    expect(applyAnchor).not.toContain('type="button"')
+
+    // Native button parts still receive type="button" from Base UI useButton
+    const nativeButtons = html.match(/<button[^>]*>/g) ?? []
+    expect(nativeButtons.length).toBeGreaterThanOrEqual(2)
+    for (const btn of nativeButtons) {
+      expect(btn).toContain('type="button"')
+    }
+  })
 })

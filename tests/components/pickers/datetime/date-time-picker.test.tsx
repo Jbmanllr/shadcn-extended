@@ -1265,4 +1265,119 @@ describe("DateTimePicker computed CSS invariants, Demo & axe", () => {
 
     await view2.unmount()
   })
+
+  it("respects vetoed onOpenChange without flushing dirty input (S1) and announces post-flush committed value on direct Apply (S4)", async () => {
+    const initial = new Date("2026-06-15T14:00:00.000Z")
+    const vetoedOnChange = vi.fn()
+    const openImperativelyBox: { current: ((next: boolean) => void) | null } = {
+      current: null,
+    }
+    function VetoProbe() {
+      const { actions } = useDateTimePicker()
+      openImperativelyBox.current = actions.setOpen
+      return null
+    }
+    const view1 = await render(
+      <main>
+        <DateTimePicker
+          defaultValue={initial}
+          timeZone="UTC"
+          locale="en-US"
+          hourCycle={24}
+          onValueChange={vetoedOnChange}
+          onOpenChange={(nextOpen, details) => {
+            if (nextOpen) {
+              details.cancel()
+            }
+          }}
+        >
+          <VetoProbe />
+          <DateTimePickerPanel aria-label="Veto datetime panel">
+            <DateTimePickerTimeInput aria-label="Veto datetime input" />
+          </DateTimePickerPanel>
+          <DateTimePickerTrigger aria-label="Veto datetime trigger">
+            <DateTimePickerValue />
+          </DateTimePickerTrigger>
+          <DateTimePickerContent>
+            <DateTimePickerCalendar />
+          </DateTimePickerContent>
+        </DateTimePicker>
+      </main>,
+    )
+
+    const dtInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Veto datetime input"]',
+    )!
+    await userEvent.click(dtInput)
+    await userEvent.clear(dtInput)
+    await userEvent.type(dtInput, "18:15")
+    document
+      .querySelector<HTMLButtonElement>('[aria-label="Veto datetime trigger"]')!
+      .click()
+    openImperativelyBox.current?.(true)
+    await nextFrames(2)
+
+    expect(vetoedOnChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-date-time-picker-part="content"]'),
+    ).toBeNull()
+    expect(dtInput.value).toBe("18:15")
+    await view1.unmount()
+
+    // S4: direct input typing without prior blur then clicking Apply announces post-flush committed value
+    const announceSpy = vi.fn((d: Date | undefined) =>
+      d ? `Committed ${Date.prototype.toISOString.call(d)}` : "Cleared",
+    )
+    const onStagedCommit = vi.fn()
+    const view2 = await render(
+      <main>
+        <DateTimePicker
+          defaultValue={initial}
+          commitMode="staged"
+          timeZone="UTC"
+          locale="en-US"
+          hourCycle={24}
+          onValueChange={onStagedCommit}
+          getSelectionAnnouncement={announceSpy}
+        >
+          <DateTimePickerPanel aria-label="Staged datetime announce panel">
+            <DateTimePickerTimeInput aria-label="Direct datetime time input" />
+            <DateTimePickerFooter>
+              <DateTimePickerApply />
+            </DateTimePickerFooter>
+          </DateTimePickerPanel>
+        </DateTimePicker>
+      </main>,
+    )
+
+    const directDtInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Direct datetime time input"]',
+    )!
+    await userEvent.click(directDtInput)
+    await userEvent.clear(directDtInput)
+    await userEvent.type(directDtInput, "16:30")
+    announceSpy.mockClear()
+
+    document
+      .querySelector<HTMLButtonElement>('[data-slot="selection-commit-apply"]')!
+      .click()
+    await nextFrames(2)
+
+    expect(onStagedCommit).toHaveBeenCalledTimes(1)
+    expect(
+      Date.prototype.toISOString.call(
+        onStagedCommit.mock.calls[0]?.[0] as Date,
+      ),
+    ).toBe("2026-06-15T16:30:00.000Z")
+    expect(
+      Date.prototype.toISOString.call(
+        announceSpy.mock.calls.at(-1)?.[0] as Date,
+      ),
+    ).toBe("2026-06-15T16:30:00.000Z")
+    expect(
+      document.querySelector('[data-slot="date-time-picker-live-region"]')
+        ?.textContent,
+    ).toBe("Committed 2026-06-15T16:30:00.000Z")
+    await view2.unmount()
+  })
 })

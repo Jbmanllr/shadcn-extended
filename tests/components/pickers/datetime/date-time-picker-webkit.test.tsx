@@ -23,9 +23,12 @@ import {
   ResponsiveDateTimePickerTitle,
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
-  resolveWallDateTime,
 } from "@/components/ui/responsive-date-time-picker"
-import { getDstGapsForDay, getWallDateTimeParts } from "@/lib/datetime-helpers"
+import {
+  getDstGapsForDay,
+  getWallDateTimeParts,
+  resolveWallDateTime,
+} from "@/lib/datetime-helpers"
 import {
   emulateFineDesktop,
   nextFrames,
@@ -277,9 +280,14 @@ describe("DateTimePicker WebKit parity", () => {
     const columnsEl = popup.querySelector<HTMLElement>(
       '[data-slot="date-time-picker-time-columns"]',
     )!
+    const columnListEl = columnsEl.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-time-column-list"]',
+    )!
     expect(
       getComputedStyle(columnsEl).getPropertyValue("--time-picker-rows").trim(),
     ).toBe("3")
+    const compactHeight = columnListEl.getBoundingClientRect().height
+    expect(compactHeight).toBeGreaterThan(0)
     expect(hasNestedVerticalScrollers(popup)).toBe(false)
 
     // Landscape 667x375: still --time-picker-rows: 3 & zero double vertical scroll
@@ -290,12 +298,15 @@ describe("DateTimePicker WebKit parity", () => {
     ).toBe("3")
     expect(hasNestedVerticalScrollers(popup)).toBe(false)
 
-    // Safari iOS visible-toolbar viewport 390x664: 44 px adapted Calendar cells + --time-picker-rows returns to 5
+    // Safari iOS visible-toolbar viewport 390x664: 44 px adapted Calendar cells + --time-picker-rows unshadowed (defaults to 5 rows via var(--time-picker-rows,5))
     await page.viewport(390, 664)
     await nextFrames(4)
     expect(
       getComputedStyle(columnsEl).getPropertyValue("--time-picker-rows").trim(),
-    ).toBe("5")
+    ).toBe("")
+    expect(columnListEl.getBoundingClientRect().height).toBeGreaterThan(
+      compactHeight,
+    )
 
     await userEvent.click(dateTab)
     await nextFrames(3)

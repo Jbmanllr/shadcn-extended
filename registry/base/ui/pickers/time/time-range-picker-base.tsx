@@ -1352,7 +1352,6 @@ export function TimeRangePickerNowBase({
   bound,
   variant = "ghost",
   size,
-  type = "button",
   disabled: disabledProp,
   onClick,
   className,
@@ -1374,7 +1373,6 @@ export function TimeRangePickerNowBase({
       data-slot="time-range-picker-now"
       data-surface={config.surface}
       data-bound={resolvedBound}
-      type={type}
       variant={variant}
       size={size ?? (isAdapted ? "default" : "sm")}
       disabled={

@@ -72,6 +72,63 @@ const warnedTimeViewLimits = new Set<string>()
 const OVERFLOW_FADE_MASK_CLASS =
   "[--tp-top-fade:0px] [--tp-bottom-fade:0px] data-[overflow-start]:[--tp-top-fade:var(--time-picker-fade-size)] data-[overflow-end]:[--tp-bottom-fade:var(--time-picker-fade-size)] data-[overflow-start]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)] data-[overflow-end]:[mask-image:linear-gradient(to_bottom,transparent_0px,black_var(--tp-top-fade),black_calc(100%-var(--tp-bottom-fade)),transparent_100%)]"
 
+const NOOP_UNSUB = () => {}
+const EMPTY_STORE_SUB = () => NOOP_UNSUB
+const NULL_ACTIVE_ID = () => null
+
+function useStoreActiveId(store: ActiveOptionStore | undefined): string | null {
+  return useSyncExternalStore(
+    store?.subscribe ?? EMPTY_STORE_SUB,
+    store?.getActiveId ?? NULL_ACTIVE_ID,
+    store?.getActiveId ?? NULL_ACTIVE_ID,
+  )
+}
+
+function useInlinePanelRootId(container: string): string | undefined {
+  const claimed = usePickerRootIdOwner(
+    "panel-option",
+    container === "inline" ? undefined : "",
+  )
+  return container === "inline" && claimed !== undefined && claimed.length > 0
+    ? claimed
+    : undefined
+}
+
+function toSlotDescriptor({
+  entry,
+  disabled,
+  selected,
+  isNextDay,
+}: DecoratedGeneratedEntry): TimeSlotDescriptor {
+  return {
+    value: entry.value,
+    parts: entry.parts,
+    label: entry.label,
+    disabled,
+    selected,
+    isNextDay,
+  }
+}
+
+function usePickTimeItem(
+  store: ActiveOptionStore,
+  disabled: boolean,
+  readOnly: boolean,
+  closeOnSelect: boolean,
+  select: (value: string, opts: { readonly close: boolean }) => void,
+  onCustomSelect: ((value: string) => void) | undefined,
+) {
+  return useCallback(
+    (value: string, id: string) => {
+      if (disabled || readOnly) return
+      store.setActiveId(id)
+      if (onCustomSelect !== undefined) onCustomSelect(value)
+      else select(value, { close: closeOnSelect })
+    },
+    [closeOnSelect, disabled, onCustomSelect, readOnly, select, store],
+  )
+}
+
 function getSlotSelector(
   slotPrefix: string,
   disabledBehavior: TimeSlotDisabledBehavior,
@@ -170,19 +227,22 @@ function decorateGeneratedEntries(
 }
 
 function resolveEffectiveMaxItems(maxItems: number | undefined): number {
-  if (maxItems === undefined) {
+  if (maxItems === Number.POSITIVE_INFINITY) return Number.POSITIVE_INFINITY
+  if (maxItems === undefined || !Number.isFinite(maxItems))
     return DEFAULT_TIME_VIEW_MAX_ITEMS
-  }
-  if (maxItems === Number.POSITIVE_INFINITY) {
-    return Number.POSITIVE_INFINITY
-  }
-  if (!Number.isFinite(maxItems)) {
-    return DEFAULT_TIME_VIEW_MAX_ITEMS
-  }
   return Math.max(0, Math.floor(maxItems))
 }
 
-function useGeneratedTimeEntries(options: {
+function useGeneratedTimeEntries({
+  enabled,
+  grid,
+  format,
+  isTimeNonexistent,
+  includeDisabled,
+  maxItems,
+  componentName,
+  viewName,
+}: {
   readonly enabled: boolean
   readonly grid: TimeGrid
   readonly format: (parts: TimeParts) => string
@@ -192,17 +252,6 @@ function useGeneratedTimeEntries(options: {
   readonly componentName: string
   readonly viewName: "slots" | "list"
 }): GeneratedTimeEntries {
-  const {
-    enabled,
-    grid,
-    format,
-    isTimeNonexistent,
-    includeDisabled,
-    maxItems,
-    componentName,
-    viewName,
-  } = options
-
   const effectiveMaxItems = resolveEffectiveMaxItems(maxItems)
 
   const generated = useMemo<GeneratedTimeEntries>(() => {
@@ -359,6 +408,24 @@ function SlotNextDayBadge({
   )
 }
 
+function blockFocusableDisabledKeyDown(
+  isFocusableDisabled: boolean,
+  event: { readonly key: string; preventDefault: () => void },
+) {
+  if (isFocusableDisabled && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault()
+  }
+}
+
+function blockFocusableDisabledKeyUp(
+  isFocusableDisabled: boolean,
+  event: { readonly key: string; preventDefault: () => void },
+) {
+  if (isFocusableDisabled && event.key === " ") {
+    event.preventDefault()
+  }
+}
+
 interface GeneratedTimeSlotButtonProps {
   readonly id: string
   readonly slotPrefix: string
@@ -384,11 +451,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
 }: GeneratedTimeSlotButtonProps) {
   const { entry, decoration, disabled, selected, ariaPressed, isNextDay } = item
   const { value, label, isNonexistent } = entry
-  const activeId = useSyncExternalStore(
-    store.subscribe,
-    store.getActiveId,
-    store.getActiveId,
-  )
+  const activeId = useStoreActiveId(store)
   const isActive = activeId === id
   const isFocusableDisabled = disabled && disabledBehavior === "focusable"
   const isNativeDisabled = disabled && !isFocusableDisabled
@@ -396,7 +459,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
   const isRangeStart = decoration?.isRangeStart === true
   const isRangeMiddle = decoration?.isRangeMiddle === true
   const isRangeEnd = decoration?.isRangeEnd === true
-  const variant =
+  const slotVariant =
     selected || isRangeStart || isRangeEnd
       ? "default"
       : isRangeMiddle
@@ -407,7 +470,7 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
     <Button
       id={id}
       type="button"
-      variant={variant}
+      variant={slotVariant}
       disabled={isNativeDisabled}
       aria-disabled={isFocusableDisabled || isNonexistent ? true : undefined}
       tabIndex={canTab ? 0 : -1}
@@ -429,19 +492,12 @@ const GeneratedTimeSlotButton = memo(function GeneratedTimeSlotButton({
           onFocusSlot(id)
         }
       }}
-      onKeyDown={(event) => {
-        if (
-          isFocusableDisabled &&
-          (event.key === "Enter" || event.key === " ")
-        ) {
-          event.preventDefault()
-        }
-      }}
-      onKeyUp={(event) => {
-        if (isFocusableDisabled && event.key === " ") {
-          event.preventDefault()
-        }
-      }}
+      onKeyDown={(event) =>
+        blockFocusableDisabledKeyDown(isFocusableDisabled, event)
+      }
+      onKeyUp={(event) =>
+        blockFocusableDisabledKeyUp(isFocusableDisabled, event)
+      }
       onClick={(event) => {
         if (disabled) {
           event.preventDefault()
@@ -571,11 +627,7 @@ export function TimePickerSlotBase({
         : localId)
 
   const store = slotsCtx?.store
-  const activeId = useSyncExternalStore(
-    store?.subscribe ?? (() => () => {}),
-    store?.getActiveId ?? (() => null),
-    store?.getActiveId ?? (() => null),
-  )
+  const activeId = useStoreActiveId(store)
   const isActive = store !== undefined && activeId === resolvedId
 
   useEffect(() => {
@@ -639,16 +691,12 @@ export function TimePickerSlotBase({
 
   const handleKeyDown = (event: SlotButtonKeyDownEvent) => {
     onKeyDown?.(event)
-    if (isFocusableDisabled && (event.key === "Enter" || event.key === " ")) {
-      event.preventDefault()
-    }
+    blockFocusableDisabledKeyDown(isFocusableDisabled, event)
   }
 
   const handleKeyUp = (event: SlotButtonKeyUpEvent) => {
     onKeyUp?.(event)
-    if (isFocusableDisabled && event.key === " ") {
-      event.preventDefault()
-    }
+    blockFocusableDisabledKeyUp(isFocusableDisabled, event)
   }
 
   const handleClick = (event: SlotButtonClickEvent) => {
@@ -768,17 +816,7 @@ export function TimePickerSlotsBase({
   const isGeneratedMode =
     children === undefined || typeof children === "function"
   const itemSelector = getSlotSelector(slotPrefix, disabledBehavior)
-
-  const claimedRootId = usePickerRootIdOwner(
-    "panel-option",
-    container === "inline" ? undefined : "",
-  )
-  const panelRootId =
-    container === "inline" &&
-    claimedRootId !== undefined &&
-    claimedRootId.length > 0
-      ? claimedRootId
-      : undefined
+  const panelRootId = useInlinePanelRootId(container)
 
   const { items: generatedItems } = useGeneratedTimeEntries({
     enabled: isGeneratedMode,
@@ -932,33 +970,13 @@ export function TimePickerSlotsBase({
     targetActiveId,
   ])
 
-  const handleGeneratedPick = useCallback(
-    (slotValue: string, slotId: string) => {
-      if (config.disabled || config.readOnly) {
-        return
-      }
-      store.setActiveId(slotId)
-      if (onSelectSlot !== undefined) {
-        onSelectSlot(slotValue)
-      } else {
-        actions.select(slotValue, { close: config.closeOnSelect })
-      }
-    },
-    [
-      actions,
-      config.closeOnSelect,
-      config.disabled,
-      config.readOnly,
-      onSelectSlot,
-      store,
-    ],
-  )
-
-  const handleGeneratedFocus = useCallback(
-    (slotId: string) => {
-      store.setActiveId(slotId)
-    },
-    [store],
+  const handleGeneratedPick = usePickTimeItem(
+    store,
+    config.disabled,
+    config.readOnly,
+    config.closeOnSelect,
+    actions.select,
+    onSelectSlot,
   )
 
   const handleKeyDown = useCallback(
@@ -1029,17 +1047,11 @@ export function TimePickerSlotsBase({
 
   const renderedChildren: ReactNode =
     typeof children === "function"
-      ? decoratedItems.map(({ entry, disabled, selected, isNextDay }) => {
-          const descriptor: TimeSlotDescriptor = {
-            value: entry.value,
-            parts: entry.parts,
-            label: entry.label,
-            disabled,
-            selected,
-            isNextDay,
-          }
-          return <Fragment key={entry.value}>{children(descriptor)}</Fragment>
-        })
+      ? decoratedItems.map((item) => (
+          <Fragment key={item.entry.value}>
+            {children(toSlotDescriptor(item))}
+          </Fragment>
+        ))
       : children !== undefined
         ? children
         : decoratedItems.map((item) => (
@@ -1053,7 +1065,7 @@ export function TimePickerSlotsBase({
               disabledBehavior={disabledBehavior}
               store={store}
               onPick={handleGeneratedPick}
-              onFocusSlot={handleGeneratedFocus}
+              onFocusSlot={store.setActiveId}
             />
           ))
 
@@ -1120,11 +1132,7 @@ const TimeListOption = memo(function TimeListOption({
 }: TimeListOptionProps) {
   const { entry, decoration, disabled, selected, isNextDay } = item
   const { value, label, isNonexistent } = entry
-  const activeId = useSyncExternalStore(
-    store.subscribe,
-    store.getActiveId,
-    store.getActiveId,
-  )
+  const activeId = useStoreActiveId(store)
   const isActive = activeId === id
 
   return (
@@ -1226,19 +1234,10 @@ export function TimePickerListBase({
   const baseId = useId()
   const listRef = useRef<HTMLDivElement | null>(null)
   const mergedRef = useMergedRefs(listRef, ref)
-  const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
+  const normalizedSurface = normalizeSurfaceKind(config.surface)
+  const isAdapted = normalizedSurface !== "native"
   const slotPrefix = config.dataSlotPrefix ?? "time-picker"
-
-  const claimedRootId = usePickerRootIdOwner(
-    "panel-option",
-    container === "inline" ? undefined : "",
-  )
-  const panelRootId =
-    container === "inline" &&
-    claimedRootId !== undefined &&
-    claimedRootId.length > 0
-      ? claimedRootId
-      : undefined
+  const panelRootId = useInlinePanelRootId(container)
 
   const { items } = useGeneratedTimeEntries({
     enabled: true,
@@ -1370,33 +1369,13 @@ export function TimePickerListBase({
     }
   }, [items.length])
 
-  const selectOption = useCallback(
-    (optionValue: string, optionId: string) => {
-      if (config.disabled || config.readOnly) {
-        return
-      }
-      store.setActiveId(optionId)
-      if (onSelectOption !== undefined) {
-        onSelectOption(optionValue)
-      } else {
-        actions.select(optionValue, { close: config.closeOnSelect })
-      }
-    },
-    [
-      actions,
-      config.closeOnSelect,
-      config.disabled,
-      config.readOnly,
-      onSelectOption,
-      store,
-    ],
-  )
-
-  const handleOptionFocus = useCallback(
-    (optionId: string) => {
-      store.setActiveId(optionId)
-    },
-    [store],
+  const selectOption = usePickTimeItem(
+    store,
+    config.disabled,
+    config.readOnly,
+    config.closeOnSelect,
+    actions.select,
+    onSelectOption,
   )
 
   const handleScroll = useCallback(
@@ -1465,41 +1444,32 @@ export function TimePickerListBase({
       className={cn(
         "relative flex flex-col gap-0.5 overflow-y-auto overscroll-contain px-2 py-1 outline-none",
         isAdapted
-          ? "min-h-0 flex-1 [--_tp-row-h:3rem] data-[surface=drawer]:max-h-72"
+          ? "min-h-0 flex-1 [--_tp-row-h:3rem]"
           : "max-h-60 [--_tp-row-h:2.25rem] any-pointer-coarse:[--_tp-row-h:2.75rem]",
+        normalizedSurface === "drawer" && "max-h-72",
         "[--time-picker-fade-size:calc(var(--time-picker-list-row-height,var(--_tp-row-h))*0.75)]",
         OVERFLOW_FADE_MASK_CLASS,
         className,
       )}
       {...props}
     >
-      {decoratedListItems.map((item) => {
-        const { entry, disabled, selected, isNextDay } = item
-        const customContent =
-          children !== undefined
-            ? children({
-                value: entry.value,
-                parts: entry.parts,
-                label: entry.label,
-                disabled,
-                selected,
-                isNextDay,
-              })
-            : undefined
-        return (
-          <TimeListOption
-            key={entry.value}
-            id={resolveOptionId(entry.value)}
-            slotPrefix={slotPrefix}
-            bound={config.bound}
-            item={item}
-            customContent={customContent}
-            store={store}
-            onPick={selectOption}
-            onFocusOption={handleOptionFocus}
-          />
-        )
-      })}
+      {decoratedListItems.map((item) => (
+        <TimeListOption
+          key={item.entry.value}
+          id={resolveOptionId(item.entry.value)}
+          slotPrefix={slotPrefix}
+          bound={config.bound}
+          item={item}
+          customContent={
+            children !== undefined
+              ? children(toSlotDescriptor(item))
+              : undefined
+          }
+          store={store}
+          onPick={selectOption}
+          onFocusOption={store.setActiveId}
+        />
+      ))}
     </div>
   )
 

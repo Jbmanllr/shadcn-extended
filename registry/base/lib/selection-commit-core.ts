@@ -52,7 +52,7 @@ export interface SelectionCommitActions<T = unknown> {
     next: T | ((prev: T) => T),
     options?: SelectionCommitSelectOptions,
   ) => void
-  readonly commit: () => boolean
+  readonly commit: (onCommitted?: (value: T) => void) => boolean
   readonly clear: () => void
   readonly reset: () => void
   readonly discard: () => void

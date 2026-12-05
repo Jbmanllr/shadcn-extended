@@ -48,9 +48,9 @@ import {
   ResponsiveDateTimePickerTitle,
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
-  resolveWallDateTime,
   useDateTimePicker,
 } from "@/components/ui/responsive-date-time-picker"
+import { resolveWallDateTime } from "@/lib/datetime-helpers"
 
 const FALLBACK_INSTANT = new Date(
   resolveWallDateTime(
@@ -167,7 +167,7 @@ export function SchedulePickerExample() {
 ## Time Zones, DST Disambiguation & `resolveWallDateTime`
 
 - **Explicit `timeZone` for SSR:** pass an explicit IANA `timeZone` (for example `"America/New_York"`) for deterministic server/client rendering. When a valid `timeZone` is active, `onValueChange` emits a read-only `TZDate` (`instanceof Date` with `.timeZone`).
-- **Never mutate emitted `TZDate` with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)`:** compose wall-clock instants and presets with the exported `resolveWallDateTime(parts, { timeZone, disambiguation })` helper (TC39 Temporal-aligned `±24 h` resolver with bit-identical results across host time zones).
+- **Never mutate emitted `TZDate` with `date-fns/set` or wall-clock `new TZDate(y, m, d, ...)`:** compose wall-clock instants and presets with `resolveWallDateTime(parts, { timeZone, disambiguation })` from `@/lib/datetime-helpers` (TC39 Temporal-aligned `±24 h` resolver with bit-identical results across host time zones).
 - **`dstDisambiguation` (`"compatible"` default | `"earlier"` | `"later"` | `"reject"`):** preserves wall-clock intent across spring-forward and fall-back days, disables nonexistent times with `aria-disabled="true"` and `data-dst-nonexistent=""` (snapping partial-hour gaps such as `Australia/Lord_Howe`), drops cleanly to a date-only **Partial Selection** (`state.dst.status === "rejected-nonexistent"`) under `"reject"`, and exposes `state.dst` (`ambiguousCandidates`) plus `actions.setAmbiguousOccurrence("earlier" | "later")` via `useDateTimePicker()`.
 - `actions.setValue(date)` accepts a concrete UTC instant and bypasses **DST Disambiguation**.
 
@@ -186,14 +186,13 @@ export function SchedulePickerExample() {
 
 ## Composable Parts & Exports
 
-Exports 27 composable parts (mirroring `DateTimePicker` omitting `Panel`, plus `Tabs`, `TabsList`, `Tab`, and `TabPanel`), `useDateTimePicker()`, and `resolveWallDateTime`:
+Exports 27 composable parts (mirroring `DateTimePicker` omitting `Panel`, plus `Tabs`, `TabsList`, `Tab`, and `TabPanel`) and `useDateTimePicker()` (import `resolveWallDateTime` canonically from `@/lib/datetime-helpers`):
 
 - `ResponsiveDateTimePicker`, `ResponsiveDateTimePickerTrigger`, `ResponsiveDateTimePickerValue`, `ResponsiveDateTimePickerContent`, `ResponsiveDateTimePickerHeader`, `ResponsiveDateTimePickerTitle`, `ResponsiveDateTimePickerDescription`, `ResponsiveDateTimePickerClose`
 - `ResponsiveDateTimePickerTabs`, `ResponsiveDateTimePickerTabsList`, `ResponsiveDateTimePickerTab`, `ResponsiveDateTimePickerTabPanel`
 - `ResponsiveDateTimePickerCalendar`, `ResponsiveDateTimePickerTimeColumns`, `ResponsiveDateTimePickerTimeColumn`, `ResponsiveDateTimePickerTimeSlots`, `ResponsiveDateTimePickerTimeSlot`, `ResponsiveDateTimePickerTimeList`, `ResponsiveDateTimePickerTimeInput`
 - `ResponsiveDateTimePickerPresets`, `ResponsiveDateTimePickerPreset`, `ResponsiveDateTimePickerFooter`, `ResponsiveDateTimePickerNow`, `ResponsiveDateTimePickerApply`, `ResponsiveDateTimePickerClear`, `ResponsiveDateTimePickerReset`, `ResponsiveDateTimePickerCancel`
 - `useDateTimePicker()` returning `{ state, actions, meta }`
-- `resolveWallDateTime`
 
 ## Base UI Quick Start Peer CSS
 

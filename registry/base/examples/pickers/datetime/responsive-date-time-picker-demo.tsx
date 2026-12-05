@@ -27,9 +27,9 @@ import {
   ResponsiveDateTimePickerTitle,
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
-  resolveWallDateTime,
   useDateTimePicker,
 } from "@/components/ui/responsive-date-time-picker"
+import { resolveWallDateTime } from "@/lib/datetime-helpers"
 
 const DST_FALLBACK_INITIAL = new Date(
   resolveWallDateTime(

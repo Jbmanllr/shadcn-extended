@@ -30,9 +30,9 @@ import {
   ResponsiveDateTimePickerTitle,
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
-  resolveWallDateTime,
   useDateTimePicker,
 } from "@/components/ui/responsive-date-time-picker"
+import { resolveWallDateTime } from "@/lib/datetime-helpers"
 
 const SAMPLE_UTC = new Date(Date.UTC(2026, 6, 15, 13, 30, 0)) // 2026-07-15 09:30 EDT in America/New_York
 
@@ -269,5 +269,60 @@ describe("ResponsiveDateTimePicker Node SSR & contract", () => {
     expect(html).toContain("2026-11-01T05:30:00.000Z")
     expect(html).toContain("2026-07-15T14:00:00.000Z")
     expect(html).not.toContain("data-testid")
+  })
+
+  it("forwards ...props on side-by-side TabPanel and lets consumer className override Header py-2.5 on adapted surfaces (S5, S7a)", () => {
+    const sideBySideHtml = renderToString(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "popover" }}
+        defaultValue={SAMPLE_UTC}
+        timeZone="America/New_York"
+        open
+      >
+        <ResponsiveDateTimePickerTabs layout="side-by-side">
+          <ResponsiveDateTimePickerTabPanel
+            value="date"
+            id="custom-date-panel"
+            aria-label="Custom date pane"
+            data-custom-panel="date"
+          >
+            <ResponsiveDateTimePickerCalendar />
+          </ResponsiveDateTimePickerTabPanel>
+          <ResponsiveDateTimePickerTabPanel
+            value="time"
+            id="custom-time-panel"
+            aria-label="Custom time pane"
+            data-custom-panel="time"
+          >
+            <ResponsiveDateTimePickerTimeColumns />
+          </ResponsiveDateTimePickerTabPanel>
+        </ResponsiveDateTimePickerTabs>
+      </ResponsiveDateTimePicker>,
+    )
+
+    expect(sideBySideHtml).toContain('id="custom-date-panel"')
+    expect(sideBySideHtml).toContain('aria-label="Custom date pane"')
+    expect(sideBySideHtml).toContain('data-custom-panel="date"')
+    expect(sideBySideHtml).toContain('id="custom-time-panel"')
+    expect(sideBySideHtml).toContain('aria-label="Custom time pane"')
+    expect(sideBySideHtml).toContain('data-custom-panel="time"')
+
+    const drawerHeaderHtml = renderToString(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer" }}
+        defaultValue={SAMPLE_UTC}
+        timeZone="America/New_York"
+        open
+      >
+        <ResponsiveDateTimePickerHeader className="py-6">
+          <ResponsiveDateTimePickerTitle>Title</ResponsiveDateTimePickerTitle>
+        </ResponsiveDateTimePickerHeader>
+      </ResponsiveDateTimePicker>,
+    )
+
+    expect(drawerHeaderHtml).toContain("py-6")
+    expect(drawerHeaderHtml).not.toContain("data-[surface=drawer]:py-2.5")
+    expect(drawerHeaderHtml).not.toContain("data-[surface=sheet]:py-2.5")
+    expect(drawerHeaderHtml).not.toMatch(/(?<![:\w-])py-2\.5(?![:\w-])/)
   })
 })

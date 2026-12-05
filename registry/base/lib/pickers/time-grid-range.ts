@@ -203,8 +203,14 @@ export function deriveTimeRangeToGrid(
     })
   }
 
+  const fullDayMaxThreshold =
+    baseGrid.granularity === "second"
+      ? SECONDS_PER_DAY - 1
+      : baseGrid.granularity === "hour"
+        ? SECONDS_PER_DAY - 3_600
+        : SECONDS_PER_DAY - 60
   const isFullDayBase =
-    baseGrid.minSeconds === 0 && baseGrid.maxSeconds >= SECONDS_PER_DAY - 60
+    baseGrid.minSeconds === 0 && baseGrid.maxSeconds >= fullDayMaxThreshold
   return createTimeGrid({
     granularity: baseGrid.granularity,
     hourStep: baseGrid.hourStep,

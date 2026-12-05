@@ -28,8 +28,8 @@ import {
   ResponsiveDateTimePickerTitle,
   ResponsiveDateTimePickerTrigger,
   ResponsiveDateTimePickerValue,
-  resolveWallDateTime,
 } from "@/components/ui/responsive-date-time-picker"
+import { resolveWallDateTime } from "@/lib/datetime-helpers"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { Separator } from "@/components/ui/separator"
 import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"

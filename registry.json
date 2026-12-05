@@ -924,6 +924,11 @@
           "path": "registry/base/ui/pickers/shared/picker-shell.tsx",
           "type": "registry:ui",
           "target": "@ui/picker-shell.tsx"
+        },
+        {
+          "path": "registry/base/ui/pickers/shared/picker-form-field.tsx",
+          "type": "registry:ui",
+          "target": "@ui/picker-form-field.tsx"
         }
       ],
       "categories": [
@@ -2574,6 +2579,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/shadcn-extended/datetime-helpers",
         "Jbmanllr/shadcn-extended/responsive-date-time-picker"
       ],
       "files": [

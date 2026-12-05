@@ -6,6 +6,7 @@
   "dependencies": ["lucide-react"],
   "registryDependencies": [
     "button",
+    "Jbmanllr/shadcn-extended/datetime-helpers",
     "Jbmanllr/shadcn-extended/responsive-date-time-picker"
   ],
   "files": [

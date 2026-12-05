@@ -34,6 +34,7 @@ import {
 import {
   TimePickerContainerContext,
   readCurrentWallTimeParts,
+  useStabilizedFlatLabels,
   useTimeLocaleFormatting,
   useTimeOverlayOpenState,
   type TimePickerActionsContextValue,
@@ -373,7 +374,6 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
 
   const hookActions = useMemo<TimeRangePickerHookActions>(
     () => ({
-      ...actions,
       select: (next, opts) =>
         actions.select(next, { close: opts?.close ?? false }),
       selectBound: (bound, next, opts) =>
@@ -381,6 +381,16 @@ export function useTimeRangePicker(): UseTimeRangePickerResult {
           close: opts?.close ?? false,
           autoAdvance: false,
         }),
+      setValue: actions.setValue,
+      setActiveBound: actions.setActiveBound,
+      applyDuration: actions.applyDuration,
+      now: actions.now,
+      clear: actions.clear,
+      reset: actions.reset,
+      commit: actions.commit,
+      discard: actions.discard,
+      cancel: actions.cancel,
+      setOpen: actions.setOpen,
     }),
     [actions],
   )
@@ -723,6 +733,11 @@ function TimeRangePickerBaseInner({
     shell.actions,
   ])
 
+  const syncProxies = useCallback((from: string, to: string) => {
+    if (startProxyRef.current !== null) startProxyRef.current.value = from
+    if (endProxyRef.current !== null) endProxyRef.current.value = to
+  }, [])
+
   const actionsValue = useMemo<TimeRangePickerActionsContextValue>(() => {
     const clearTransients = () => {
       resetColumnGoal()
@@ -731,10 +746,6 @@ function TimeRangePickerBaseInner({
     const syncFocusTarget = () => {
       const t = regsRef.current.focusTargets
       focusTargetRef.current = t["external-input"] ?? t.trigger ?? t.panel
-    }
-    const syncProxies = (from: string, to: string) => {
-      if (startProxyRef.current !== null) startProxyRef.current.value = from
-      if (endProxyRef.current !== null) endProxyRef.current.value = to
     }
     const announceStickyShift = (nextRange: CompleteTimeRange) => {
       const { cfg } = latestRef.current
@@ -760,30 +771,26 @@ function TimeRangePickerBaseInner({
     ) => {
       const l = latestRef.current
       const norm = normalizeTimeRangeValue(nextRange)
-      if (norm === null) {
-        if (l.cfg.required) return
-        updateExternalPartial(null)
-        const changed = !areTimeRangesEqual(null, l.committedRange)
-        shell.actions.setCommittedValue(null)
-        if (changed) {
-          l.onStrictValueChange?.(null)
-          if (!wasStickyShift) shell.actions.announceValue(null)
-        }
+      const strictNext: CompleteTimeRange | null =
+        norm === null
+          ? null
+          : isCompleteTimeRangeValid(l.cfg.rules, norm)
+            ? { from: norm.from, to: norm.to }
+            : null
+      if (norm !== null && strictNext === null) {
+        updateExternalPartial(norm)
         return
       }
-      if (isCompleteTimeRangeValid(l.cfg.rules, norm)) {
-        updateExternalPartial(null)
-        const strictNext: CompleteTimeRange = { from: norm.from, to: norm.to }
-        const changed = !areTimeRangesEqual(strictNext, l.committedRange)
-        shell.actions.setCommittedValue(strictNext)
-        if (changed) {
-          l.onStrictValueChange?.(strictNext)
-          if (wasStickyShift) announceStickyShift(strictNext)
-          else shell.actions.announceValue(strictNext)
-        }
-        return
+      if (strictNext === null && l.cfg.required) return
+      updateExternalPartial(null)
+      const changed = !areTimeRangesEqual(strictNext, l.committedRange)
+      shell.actions.setCommittedValue(strictNext)
+      if (changed) {
+        l.onStrictValueChange?.(strictNext)
+        if (wasStickyShift && strictNext !== null)
+          announceStickyShift(strictNext)
+        else if (!wasStickyShift) shell.actions.announceValue(strictNext)
       }
-      updateExternalPartial(norm)
     }
     const advanceToBound = (bound: TimeRangeBound) => {
       if (regsRef.current.tabsAdvanceHandler !== null) {
@@ -964,12 +971,15 @@ function TimeRangePickerBaseInner({
       commit: () => {
         const l = latestRef.current
         if (l.cfg.disabled || l.cfg.readOnly) return false
-        const { effectiveRange: nextValue, commitState } = l
-        const ok = commit.actions.commit()
+        let committedValue: TimeRangeValue | undefined
+        const ok = commit.actions.commit((nextValue) => {
+          committedValue = nextValue
+        })
         if (ok) {
           resetColumnGoal()
           updateExternalPartial(null)
-          if (commitState.isDirty) shell.actions.announceValue(nextValue)
+          if (committedValue !== undefined)
+            shell.actions.announceValue(committedValue)
         }
         return ok
       },
@@ -1098,7 +1108,13 @@ function TimeRangePickerBaseInner({
         }
       },
     }
-  }, [commit.actions, resetColumnGoal, shell.actions, updateExternalPartial])
+  }, [
+    commit.actions,
+    resetColumnGoal,
+    shell.actions,
+    syncProxies,
+    updateExternalPartial,
+  ])
 
   const formController = usePickerFormField<TimeRangeValue>({
     form,
@@ -1108,10 +1124,21 @@ function TimeRangePickerBaseInner({
     fallbackElementRef: focusTargetRef,
     resetCommittedValue: shell.actions.setCommittedValue,
     discardPendingInputs: shell.actions.discardPendingInputs,
-    onFormReset: () => {
+    onFormReset: ({ isControlled: controlled, initialDefaultValue }) => {
       resetColumnGoal()
       regsRef.current.stickyDurationSeconds = null
       updateExternalPartial(null)
+      if (controlled) commit.actions.discard()
+      const target = controlled
+        ? latestRef.current.committedRange
+        : initialDefaultValue
+      const complete = isCompleteTimeRangeValid(
+        latestRef.current.cfg.rules,
+        target,
+      )
+        ? target
+        : null
+      syncProxies(complete?.from ?? "", complete?.to ?? "")
     },
   })
 
@@ -1294,22 +1321,9 @@ export function TimeRangePickerRootBase<
     format: props.format,
   })
 
-  const labelsSignature =
-    props.labels === undefined
-      ? ""
-      : JSON.stringify(
-          Object.entries(props.labels).filter(([, v]) => v !== undefined),
-        )
-  const stabilizedLabels = useMemo<Readonly<Required<TimeRangePickerLabels>>>(
-    () =>
-      labelsSignature.length === 0
-        ? resolveTimeRangePickerLabels(undefined)
-        : resolveTimeRangePickerLabels(
-            Object.fromEntries(
-              JSON.parse(labelsSignature) as [string, string][],
-            ) as TimeRangePickerLabels,
-          ),
-    [labelsSignature],
+  const stabilizedLabels = useStabilizedFlatLabels(
+    props.labels,
+    resolveTimeRangePickerLabels,
   )
 
   const resolvedMin = resolveTimeParts(props.min)
@@ -1397,17 +1411,13 @@ export function TimeRangePickerRootBase<
     () => normalizeTimeRangeValue(props.value),
     [props.value],
   )
-  const normalizedDefaultValue = useMemo(
-    () => normalizeTimeRangeValue(props.defaultValue ?? null),
-    [props.defaultValue],
+  const normalizedDefaultValue = normalizeTimeRangeValue(
+    props.defaultValue ?? null,
   )
-  const normalizedResetValue = useMemo(
-    () =>
-      props.resetValue !== undefined
-        ? normalizeTimeRangeValue(props.resetValue)
-        : undefined,
-    [props.resetValue],
-  )
+  const normalizedResetValue =
+    props.resetValue !== undefined
+      ? normalizeTimeRangeValue(props.resetValue)
+      : undefined
   const isDraftValid = useCallback(
     (draft: TimeRangeValue): boolean => {
       const norm = normalizeTimeRangeValue(draft)

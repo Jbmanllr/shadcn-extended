@@ -20,7 +20,11 @@ export interface DatePickerFormatOptions {
 const DATE_TIME_FORMAT_CACHE = new Map<string, Intl.DateTimeFormat>()
 const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
   Intl.DateTimeFormatOptions,
-  string
+  {
+    readonly keys: readonly string[]
+    readonly values: readonly unknown[]
+    readonly serialized: string
+  }
 >()
 
 function normalizeLocaleCode(
@@ -38,13 +42,26 @@ function serializeFormatOptions(
   if (options === undefined) {
     return ""
   }
+  const currentKeys = Object.keys(options)
+  const record = options as Record<string, unknown>
   const cached = FORMAT_OPTIONS_KEY_CACHE.get(options)
-  if (cached !== undefined) {
-    return cached
+  if (cached !== undefined && cached.keys.length === currentKeys.length) {
+    let matches = true
+    for (let i = 0; i < currentKeys.length; i += 1) {
+      const key = currentKeys[i]!
+      if (cached.keys[i] !== key || !Object.is(cached.values[i], record[key])) {
+        matches = false
+        break
+      }
+    }
+    if (matches) {
+      return cached.serialized
+    }
   }
-  const entries = Object.entries(options).sort(([a], [b]) =>
-    a < b ? -1 : a > b ? 1 : 0,
-  )
+  const currentValues = currentKeys.map((key) => record[key])
+  const entries = currentKeys
+    .map((key, index) => [key, currentValues[index]] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
   const parts: string[] = []
   for (const [key, value] of entries) {
     if (value !== undefined) {
@@ -52,7 +69,11 @@ function serializeFormatOptions(
     }
   }
   const serialized = parts.join("&")
-  FORMAT_OPTIONS_KEY_CACHE.set(options, serialized)
+  FORMAT_OPTIONS_KEY_CACHE.set(options, {
+    keys: currentKeys,
+    values: currentValues,
+    serialized,
+  })
   return serialized
 }
 

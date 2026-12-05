@@ -772,11 +772,16 @@ describe("verify-cli-install helpers", () => {
       "ResponsiveDateTimePickerTabs",
       "ResponsiveDateTimePickerCalendar",
       "ResponsiveDateTimePickerTimeColumns",
-      "resolveWallDateTime",
     ]) {
       expect(rdtpSmoke).toContain(sym)
       expect(ResponsiveDateTimePickerPublicExports).toHaveProperty(sym)
     }
+    expect(rdtpSmoke).toContain(
+      `import { resolveWallDateTime } from "${tildeConfig.aliases.lib}/datetime-helpers"`,
+    )
+    expect(ResponsiveDateTimePickerPublicExports).not.toHaveProperty(
+      "resolveWallDateTime",
+    )
 
     for (const source of [tpSmoke, trpSmoke, rtpSmoke, dtpSmoke, rdtpSmoke]) {
       const transpiled = ts.transpileModule(source, {

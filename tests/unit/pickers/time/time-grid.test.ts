@@ -7,6 +7,7 @@ import {
   compareTimeParts,
   computeTimeRangeDurationSeconds,
   createTimeGrid,
+  deriveTimeRangeToGrid,
   DEFAULT_TIME_PICKER_LABELS,
   DEFAULT_TIME_RANGE_PICKER_LABELS,
   formatDisplayTime,
@@ -17,6 +18,7 @@ import {
   isOvernightTimeRange,
   isOvernightWindow,
   isStickyDurationWithinWindow,
+  isTimeEnabled,
   MAX_FORMATTER_CACHE_SIZE,
   normalizeTimeLocaleCode,
   normalizeTimeRangeValue,
@@ -722,5 +724,32 @@ describe("TimeGrid range, overnight, sticky duration, equality, and duration for
     expect(formatDuration(0, "hour")).toBe("0 h")
     expect(formatDuration(-10)).toBe("")
     expect(formatDuration(Number.NaN)).toBe("")
+  })
+
+  it("enforces max bound on overnight deriveTimeRangeToGrid at second granularity (P6)", () => {
+    const baseGrid = createTimeGrid({
+      granularity: "second",
+      max: "23:59:00",
+    })
+    const toGrid = deriveTimeRangeToGrid(
+      {
+        baseGrid,
+        minDurationSeconds: 0,
+        maxDurationSeconds: undefined,
+        effectiveAllowOvernight: true,
+      },
+      { hour: 23, minute: 58, second: 0 },
+    )
+
+    expect(isTimeEnabled(toGrid, { hour: 23, minute: 59, second: 0 })).toBe(
+      true,
+    )
+    expect(isTimeEnabled(toGrid, { hour: 23, minute: 59, second: 1 })).toBe(
+      false,
+    )
+    expect(isTimeEnabled(toGrid, { hour: 23, minute: 59, second: 59 })).toBe(
+      false,
+    )
+    expect(isTimeEnabled(toGrid, { hour: 0, minute: 5, second: 0 })).toBe(true)
   })
 })

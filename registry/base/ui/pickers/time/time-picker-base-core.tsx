@@ -528,15 +528,226 @@ function isTimeEmpty(value: TimeValue): boolean {
   return value === null || value === ""
 }
 
-function createSyntheticOpenDetails(): SelectionCommitOpenChangeDetails {
-  const details = {
-    reason: "none",
-    isCanceled: false,
-    cancel() {
-      details.isCanceled = true
+export function useStabilizedFlatLabels<T extends object>(
+  labels: T | undefined,
+  resolve: (input: T | undefined) => Readonly<Required<T>>,
+): Readonly<Required<T>> {
+  const signature =
+    labels === undefined
+      ? ""
+      : JSON.stringify(
+          Object.entries(labels)
+            .filter(([, value]) => value !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+  return useMemo<Readonly<Required<T>>>(
+    () =>
+      signature.length === 0
+        ? resolve(undefined)
+        : resolve(
+            Object.fromEntries(
+              JSON.parse(signature) as [string, unknown][],
+            ) as T,
+          ),
+    [resolve, signature],
+  )
+}
+
+export function useTimeOverlayOpenState<
+  TDetails extends SelectionCommitOpenChangeDetails,
+>({
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  actionsRef,
+  disabled,
+  readOnly,
+  onBeforeOpen,
+  onAfterClose,
+}: {
+  readonly open: boolean | undefined
+  readonly defaultOpen?: boolean | undefined
+  readonly onOpenChange?:
+    ((open: boolean, details: TDetails) => void) | undefined
+  readonly actionsRef?: RefObject<TimePickerActionsHandle | null> | undefined
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly onBeforeOpen?: ((triggerId?: string) => void) | undefined
+  readonly onAfterClose?: (() => void) | undefined
+}) {
+  const isOpenControlled = openProp !== undefined
+  const [internalOpen, setInternalOpen] = useState(defaultOpen)
+  const open = isOpenControlled ? openProp : internalOpen
+  const openRef = useRef(open)
+  const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
+  const effectiveActionsRef = actionsRef ?? internalActionsRef
+  const latestRef = useRef({
+    onOpenChange,
+    disabledOrReadOnly: disabled || readOnly,
+    onBeforeOpen,
+    onAfterClose,
+  })
+  useIsomorphicLayoutEffect(() => {
+    openRef.current = open
+    latestRef.current = {
+      onOpenChange,
+      disabledOrReadOnly: disabled || readOnly,
+      onBeforeOpen,
+      onAfterClose,
+    }
+  })
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean, details: TDetails) => {
+      latestRef.current.onOpenChange?.(nextOpen, details)
+      if (nextOpen && !details.isCanceled) {
+        const trigger = (
+          details as unknown as { readonly trigger?: { readonly id?: string } }
+        ).trigger
+        latestRef.current.onBeforeOpen?.(
+          typeof trigger?.id === "string" && trigger.id.length > 0
+            ? trigger.id
+            : undefined,
+        )
+      }
     },
+    [],
+  )
+
+  const handleAfterOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      openRef.current = nextOpen
+      if (!isOpenControlled) {
+        setInternalOpen(nextOpen)
+      }
+      if (!nextOpen) {
+        latestRef.current.onAfterClose?.()
+      }
+    },
+    [isOpenControlled],
+  )
+
+  const setOpenImperative = useCallback(
+    (nextOpen: boolean) => {
+      const makeDetails = () => {
+        const d = {
+          reason: "none",
+          isCanceled: false,
+          cancel() {
+            d.isCanceled = true
+          },
+        }
+        return d as unknown as TDetails
+      }
+      if (nextOpen) {
+        if (latestRef.current.disabledOrReadOnly || openRef.current) {
+          return
+        }
+        const details = makeDetails()
+        handleOpenChange(true, details)
+        if (!details.isCanceled && !isOpenControlled) {
+          openRef.current = true
+          setInternalOpen(true)
+        }
+        return
+      }
+      if (!openRef.current) {
+        return
+      }
+      if (effectiveActionsRef.current !== null) {
+        effectiveActionsRef.current.close()
+        return
+      }
+      const details = makeDetails()
+      handleOpenChange(false, details)
+      if (!details.isCanceled && !isOpenControlled) {
+        openRef.current = false
+        setInternalOpen(false)
+        latestRef.current.onAfterClose?.()
+      }
+    },
+    [effectiveActionsRef, handleOpenChange, isOpenControlled],
+  )
+
+  return {
+    open,
+    effectiveActionsRef,
+    handleOpenChange,
+    handleAfterOpenChange,
+    setOpenImperative,
   }
-  return details
+}
+
+export function useTimeLocaleFormatting({
+  locale: localeProp,
+  hourCycle: hourCycleProp,
+  granularity,
+  format: formatProp,
+}: {
+  readonly locale: TimeLocale | undefined
+  readonly hourCycle: TimeHourCycle | undefined
+  readonly granularity: TimeGranularity
+  readonly format: ((value: string, parts: TimeParts) => string) | undefined
+}): {
+  readonly locale: TimeLocale | undefined
+  readonly localeCode: string | undefined
+  readonly hourCycle: TimeHourCycle
+  readonly intlHourCycle: TimeIntlHourCycle
+  readonly periodPosition: TimePeriodPosition
+  readonly format: TimePickerFormatFn
+  readonly formatSegment: TimePickerSegmentFormatFn
+} {
+  const localeCode = normalizeTimeLocaleCode(localeProp)
+  const locale = useMemo<TimeLocale | undefined>(
+    () => (localeCode !== undefined ? localeCode : undefined),
+    [localeCode],
+  )
+  const resolved = useMemo(
+    () => resolveLocaleTimeFormat(locale, hourCycleProp),
+    [hourCycleProp, locale],
+  )
+  const format = useCallback<TimePickerFormatFn>(
+    (input) => {
+      const parts = resolveTimeParts(input)
+      if (parts === null) {
+        return ""
+      }
+      return formatProp !== undefined
+        ? formatProp(formatTimeValue(parts, granularity), parts)
+        : formatDisplayTime(parts, {
+            granularity,
+            hourCycle: resolved.hourCycle,
+            locale,
+          })
+    },
+    [formatProp, granularity, locale, resolved.hourCycle],
+  )
+  const formatSegment = useCallback(
+    (
+      segment: "hour" | "minute" | "second" | "period",
+      val: number | TimePeriod,
+    ) =>
+      segment === "period"
+        ? formatTimeSegment("period", val as TimePeriod, {
+            hourCycle: resolved.hourCycle,
+            locale,
+          })
+        : formatTimeSegment(segment, val as number, {
+            hourCycle: resolved.hourCycle,
+            locale,
+          }),
+    [locale, resolved.hourCycle],
+  ) as TimePickerSegmentFormatFn
+
+  return {
+    locale,
+    localeCode,
+    hourCycle: resolved.hourCycle,
+    intlHourCycle: resolved.intlHourCycle,
+    periodPosition: resolved.periodPosition,
+    format,
+    formatSegment,
+  }
 }
 
 interface TimePickerBaseInnerProps<
@@ -820,14 +1031,10 @@ function TimePickerBaseInner<
     if (latest.disabled || latest.readOnly) {
       return false
     }
-    const nextValue = latest.displayValue
-    const wasDirty = latest.isDirty
-    const committedOk = commit.actions.commit()
-    if (committedOk && wasDirty) {
+    return commit.actions.commit((committedValue) => {
       columnGoalRef.current = null
-      shell.actions.announceValue(nextValue)
-    }
-    return committedOk
+      shell.actions.announceValue(committedValue)
+    })
   }, [commit.actions, shell.actions])
 
   const discard = useCallback(() => {
@@ -852,8 +1059,15 @@ function TimePickerBaseInner<
     fallbackElementRef: focusTargetRef,
     resetCommittedValue: shell.actions.setCommittedValue,
     discardPendingInputs: shell.actions.discardPendingInputs,
-    onFormReset: () => {
+    onFormReset: ({ isControlled: controlled, initialDefaultValue }) => {
+      const latest = latestRef.current
       columnGoalRef.current = null
+      if (controlled) {
+        commit.actions.discard()
+        syncProxyDomValue(latest.committedValue ?? "")
+        return
+      }
+      syncProxyDomValue(initialDefaultValue ?? "")
     },
   })
 
@@ -1093,23 +1307,8 @@ export function TimePickerRootBase<
   } = props
 
   const ariaInvalid = normalizeAriaInvalid(ariaInvalidProp)
-  const isOpenControlled = openProp !== undefined
-  const [internalOpen, setInternalOpen] = useState(defaultOpen)
-  const open = isOpenControlled ? openProp : internalOpen
-  const openRef = useRef(open)
-
-  const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
-  const effectiveActionsRef = actionsRef ?? internalActionsRef
   const flushOnOpenRef = useRef<(() => boolean) | null>(null)
   const resetColumnGoalRef = useRef<(() => void) | null>(null)
-  const onOpenChangeRef = useRef(onOpenChange)
-  const disabledOrReadOnlyRef = useRef(disabled || readOnly)
-
-  useIsomorphicLayoutEffect(() => {
-    openRef.current = open
-    onOpenChangeRef.current = onOpenChange
-    disabledOrReadOnlyRef.current = disabled || readOnly
-  }, [disabled, onOpenChange, open, readOnly])
 
   const bindFlushOnOpen = useCallback((fn: () => boolean) => {
     flushOnOpenRef.current = fn
@@ -1119,141 +1318,32 @@ export function TimePickerRootBase<
     resetColumnGoalRef.current = fn
   }, [])
 
-  const handleOpenChange = useCallback(
-    (nextOpen: boolean, details: TDetails) => {
-      if (nextOpen && !details.isCanceled) {
-        flushOnOpenRef.current?.()
-        resetColumnGoalRef.current?.()
-      }
-      onOpenChangeRef.current?.(nextOpen, details)
+  const openState = useTimeOverlayOpenState<TDetails>({
+    open: openProp,
+    defaultOpen,
+    onOpenChange,
+    actionsRef,
+    disabled,
+    readOnly,
+    onBeforeOpen: () => {
+      flushOnOpenRef.current?.()
+      resetColumnGoalRef.current?.()
     },
-    [],
-  )
-
-  const handleAfterOpenChange = useCallback(
-    (nextOpen: boolean) => {
-      openRef.current = nextOpen
-      if (!isOpenControlled) {
-        setInternalOpen(nextOpen)
-      }
-      if (!nextOpen) {
-        resetColumnGoalRef.current?.()
-      }
+    onAfterClose: () => {
+      resetColumnGoalRef.current?.()
     },
-    [isOpenControlled],
-  )
+  })
 
-  const setOpenImperative = useCallback(
-    (nextOpen: boolean) => {
-      if (nextOpen) {
-        if (disabledOrReadOnlyRef.current) {
-          return
-        }
-        flushOnOpenRef.current?.()
-        if (openRef.current) {
-          return
-        }
-        resetColumnGoalRef.current?.()
-        const details = createSyntheticOpenDetails() as unknown as TDetails
-        onOpenChangeRef.current?.(true, details)
-        if (!details.isCanceled && !isOpenControlled) {
-          openRef.current = true
-          setInternalOpen(true)
-        }
-        return
-      }
-      if (!openRef.current) {
-        return
-      }
-      if (effectiveActionsRef.current !== null) {
-        effectiveActionsRef.current.close()
-        return
-      }
-      const details = createSyntheticOpenDetails() as unknown as TDetails
-      onOpenChangeRef.current?.(false, details)
-      if (!details.isCanceled && !isOpenControlled) {
-        openRef.current = false
-        setInternalOpen(false)
-      }
-    },
-    [effectiveActionsRef, isOpenControlled],
-  )
+  const fmt = useTimeLocaleFormatting({
+    locale: localeProp,
+    hourCycle: hourCycleProp,
+    granularity,
+    format: formatProp,
+  })
 
-  const localeCode = normalizeTimeLocaleCode(localeProp)
-  const stabilizedLocale = useMemo<TimeLocale | undefined>(
-    () => (localeCode !== undefined ? localeCode : undefined),
-    [localeCode],
-  )
-
-  const resolvedFormat = useMemo(
-    () => resolveLocaleTimeFormat(stabilizedLocale, hourCycleProp),
-    [hourCycleProp, stabilizedLocale],
-  )
-
-  const labelHour = labelsProp?.hour
-  const labelMinute = labelsProp?.minute
-  const labelSecond = labelsProp?.second
-  const labelPeriod = labelsProp?.period
-  const labelColumns = labelsProp?.columns
-  const labelSlots = labelsProp?.slots
-  const labelList = labelsProp?.list
-  const labelInput = labelsProp?.input
-  const labelOpenPicker = labelsProp?.openPicker
-  const labelNow = labelsProp?.now
-  const labelApply = labelsProp?.apply
-  const labelClear = labelsProp?.clear
-  const labelReset = labelsProp?.reset
-  const labelCancel = labelsProp?.cancel
-  const labelNextDay = labelsProp?.nextDay
-  const labelInvalidTimeError = labelsProp?.invalidTimeError
-  const labelRequiredError = labelsProp?.requiredError
-  const hasLabelOverrides = labelsProp !== undefined
-
-  const stabilizedLabels = useMemo<Readonly<Required<TimePickerLabels>>>(
-    () =>
-      resolveTimePickerLabels(
-        hasLabelOverrides
-          ? {
-              hour: labelHour,
-              minute: labelMinute,
-              second: labelSecond,
-              period: labelPeriod,
-              columns: labelColumns,
-              slots: labelSlots,
-              list: labelList,
-              input: labelInput,
-              openPicker: labelOpenPicker,
-              now: labelNow,
-              apply: labelApply,
-              clear: labelClear,
-              reset: labelReset,
-              cancel: labelCancel,
-              nextDay: labelNextDay,
-              invalidTimeError: labelInvalidTimeError,
-              requiredError: labelRequiredError,
-            }
-          : undefined,
-      ),
-    [
-      hasLabelOverrides,
-      labelApply,
-      labelCancel,
-      labelClear,
-      labelColumns,
-      labelHour,
-      labelInput,
-      labelInvalidTimeError,
-      labelList,
-      labelMinute,
-      labelNextDay,
-      labelNow,
-      labelOpenPicker,
-      labelPeriod,
-      labelRequiredError,
-      labelReset,
-      labelSecond,
-      labelSlots,
-    ],
+  const stabilizedLabels = useStabilizedFlatLabels(
+    labelsProp,
+    resolveTimePickerLabels,
   )
 
   const resolvedMinParts = resolveTimeParts(min)
@@ -1291,43 +1381,6 @@ export function TimePickerRootBase<
 
   const firstEnabled = useMemo(() => firstEnabledTime(grid), [grid])
 
-  const format = useCallback<TimePickerFormatFn>(
-    (input) => {
-      const parts = resolveTimeParts(input)
-      if (parts === null) {
-        return ""
-      }
-      if (formatProp !== undefined) {
-        return formatProp(formatTimeValue(parts, granularity), parts)
-      }
-      return formatDisplayTime(parts, {
-        granularity,
-        hourCycle: resolvedFormat.hourCycle,
-        locale: stabilizedLocale,
-      })
-    },
-    [formatProp, granularity, resolvedFormat.hourCycle, stabilizedLocale],
-  )
-
-  const formatSegment = useCallback(
-    (
-      segment: "hour" | "minute" | "second" | "period",
-      val: number | TimePeriod,
-    ) => {
-      if (segment === "period") {
-        return formatTimeSegment("period", val as TimePeriod, {
-          hourCycle: resolvedFormat.hourCycle,
-          locale: stabilizedLocale,
-        })
-      }
-      return formatTimeSegment(segment, val as number, {
-        hourCycle: resolvedFormat.hourCycle,
-        locale: stabilizedLocale,
-      })
-    },
-    [resolvedFormat.hourCycle, stabilizedLocale],
-  ) as TimePickerSegmentFormatFn
-
   const isDraftValid = useCallback(
     (draft: TimeValue): boolean => {
       if (draft === null || draft === "") {
@@ -1345,11 +1398,11 @@ export function TimePickerRootBase<
       defaultValue={defaultValue}
       onValueChange={onValueChange}
       granularity={granularity}
-      hourCycle={resolvedFormat.hourCycle}
-      intlHourCycle={resolvedFormat.intlHourCycle}
-      periodPosition={resolvedFormat.periodPosition}
-      locale={stabilizedLocale}
-      localeCode={localeCode}
+      hourCycle={fmt.hourCycle}
+      intlHourCycle={fmt.intlHourCycle}
+      periodPosition={fmt.periodPosition}
+      locale={fmt.locale}
+      localeCode={fmt.localeCode}
       labels={stabilizedLabels}
       grid={grid}
       firstEnabled={firstEnabled}
@@ -1358,8 +1411,8 @@ export function TimePickerRootBase<
       required={required}
       ariaInvalid={ariaInvalid}
       closeOnSelect={closeOnSelect}
-      format={format}
-      formatSegment={formatSegment}
+      format={fmt.format}
+      formatSegment={fmt.formatSegment}
       getNow={getNow}
       onInvalidInput={onInvalidInput}
       scrollBodyAdapter={scrollBodyAdapter}
@@ -1368,7 +1421,7 @@ export function TimePickerRootBase<
       name={name}
       form={form}
       inputRef={inputRef}
-      setOpenImperative={setOpenImperative}
+      setOpenImperative={openState.setOpenImperative}
       bindFlushOnOpen={bindFlushOnOpen}
       bindResetColumnGoal={bindResetColumnGoal}
     >
@@ -1386,12 +1439,12 @@ export function TimePickerRootBase<
     isControlled,
     emptyValue: null,
     onValueChange,
-    open,
-    onOpenChange: handleOpenChange,
+    open: openState.open,
+    onOpenChange: openState.handleOpenChange,
     onOpenChangeComplete,
     preventOpen: disabled || readOnly,
-    onAfterOpenChange: handleAfterOpenChange,
-    actionsRef: effectiveActionsRef,
+    onAfterOpenChange: openState.handleAfterOpenChange,
+    actionsRef: openState.effectiveActionsRef,
     modal,
     triggerId,
     defaultTriggerId,

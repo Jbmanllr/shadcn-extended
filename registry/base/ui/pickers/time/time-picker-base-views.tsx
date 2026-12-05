@@ -672,7 +672,7 @@ export function TimePickerColumnBase({
         onScroll={handleScroll}
         onKeyDown={handleKeyDown}
         className={cn(
-          "relative flex h-[calc(var(--time-picker-option-height)*var(--time-picker-rows))] max-h-full min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
+          "relative flex h-[calc(var(--time-picker-option-height)*var(--time-picker-rows,5))] max-h-full min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain touch-pan-y px-2 py-1 outline-none",
           "[scroll-snap-type:var(--time-picker-scroll-snap,none)] motion-reduce:[--time-picker-scroll-snap:none] motion-reduce:snap-none",
           OVERFLOW_FADE_MASK_CLASS,
           listClassName,
@@ -800,7 +800,7 @@ export function TimePickerColumnsBase({
         aria-labelledby={ariaLabelledByProp}
         className={cn(
           "flex items-start justify-center gap-2 px-3 py-2",
-          "[--time-picker-rows:5] [--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.65)]",
+          "[--time-picker-option-height:2rem] [--time-picker-fade-size:calc(var(--time-picker-option-height)*0.65)]",
           "any-pointer-coarse:[--time-picker-option-height:2.75rem]",
           "data-[surface=drawer]:min-h-0 data-[surface=drawer]:flex-1 data-[surface=drawer]:[--time-picker-option-height:2.75rem] data-[surface=sheet]:min-h-0 data-[surface=sheet]:flex-1 data-[surface=sheet]:[--time-picker-option-height:2.75rem]",
           className,

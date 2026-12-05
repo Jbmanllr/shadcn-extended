@@ -27,11 +27,26 @@ describe("PickerTabs", () => {
     expect(drawerHtml).toContain('data-slot="tabs"')
     expect(drawerHtml).toContain('data-slot="tabs-list"')
     expect(drawerHtml).toContain('data-surface="drawer"')
-    expect(drawerHtml).toContain("data-[surface=drawer]:min-h-11")
-    expect(drawerHtml).toContain("data-[surface=sheet]:min-h-11")
+    expect(drawerHtml).toContain("min-h-11")
+    expect(drawerHtml).not.toContain("data-[surface=drawer]:min-h-11")
+    expect(drawerHtml).not.toContain("data-[surface=sheet]:min-h-11")
     // Both panels stay mounted in SSR/DOM because keepMounted defaults to true
     expect(drawerHtml).toContain("Start panel body")
     expect(drawerHtml).toContain("End panel body")
+
+    // Consumer className overrides min-h-11 cleanly via tailwind-merge (S5)
+    const overriddenDrawerHtml = renderToString(
+      <PickerTabs defaultValue="start" surface="drawer">
+        <PickerTabsList className="min-h-8">
+          <PickerTabsTrigger value="start" className="min-h-8">
+            Start
+          </PickerTabsTrigger>
+        </PickerTabsList>
+        <PickerTabsPanel value="start">Start panel body</PickerTabsPanel>
+      </PickerTabs>,
+    )
+    expect(overriddenDrawerHtml).toContain("min-h-8")
+    expect(overriddenDrawerHtml).not.toMatch(/(?<![:\w-])min-h-11(?![:\w-])/)
 
     const sheetHtml = renderToString(
       <PickerTabs defaultValue="start" surface="sheet">
@@ -42,6 +57,7 @@ describe("PickerTabs", () => {
       </PickerTabs>,
     )
     expect(sheetHtml).toContain('data-surface="sheet"')
+    expect(sheetHtml).toContain("min-h-11")
   })
 
   it("bounds initialFocus strictly to [role=tabpanel]:not([hidden])", () => {

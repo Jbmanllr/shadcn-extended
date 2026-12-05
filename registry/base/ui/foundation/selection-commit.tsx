@@ -557,33 +557,39 @@ export function useSelectionCommit<T>({
     [applyValueTransition],
   )
 
-  const commit = useCallback((): boolean => {
-    if (!flushPendingInputs()) {
-      return false
-    }
-    const { config, snapshot } = readCurrentSnapshot()
-
-    if (!snapshot.canCommit) {
-      return false
-    }
-    if (snapshot.isDirty) {
-      if (!config.isControlled) {
-        updateUncontrolledValue(snapshot.value)
+  const commit = useCallback(
+    (onCommitted?: (value: T) => void): boolean => {
+      if (!flushPendingInputs()) {
+        return false
       }
-      config.onValueChange?.(snapshot.value)
-    }
-    updateDraftBuffer(INACTIVE_DRAFT)
-    if (config.closeOnCommit) {
-      closeExplicitly()
-    }
-    return true
-  }, [
-    closeExplicitly,
-    flushPendingInputs,
-    readCurrentSnapshot,
-    updateDraftBuffer,
-    updateUncontrolledValue,
-  ])
+      const { config, snapshot } = readCurrentSnapshot()
+
+      if (!snapshot.canCommit) {
+        return false
+      }
+      if (snapshot.isDirty) {
+        if (!config.isControlled) {
+          updateUncontrolledValue(snapshot.value)
+        }
+        config.onValueChange?.(snapshot.value)
+        if (typeof onCommitted === "function") {
+          onCommitted(snapshot.value)
+        }
+      }
+      updateDraftBuffer(INACTIVE_DRAFT)
+      if (config.closeOnCommit) {
+        closeExplicitly()
+      }
+      return true
+    },
+    [
+      closeExplicitly,
+      flushPendingInputs,
+      readCurrentSnapshot,
+      updateDraftBuffer,
+      updateUncontrolledValue,
+    ],
+  )
 
   const clear = useCallback(() => {
     const { config, snapshot } = readCurrentSnapshot()
@@ -994,7 +1000,6 @@ function SelectionCommitActionButton({
   surface,
   onAction,
   discardInputGuard = false,
-  type = "button",
   onClick,
   onMouseDown,
   className,
@@ -1030,7 +1035,6 @@ function SelectionCommitActionButton({
           ? ""
           : undefined
       }
-      type={type}
       onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(SELECTION_COMMIT_ACTION_BUTTON_CLASS, className)}

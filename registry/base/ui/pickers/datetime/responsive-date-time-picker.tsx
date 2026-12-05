@@ -112,7 +112,6 @@ import {
   type TimeSlotDisabledBehavior,
 } from "@/components/ui/time-picker-base"
 import {
-  resolveWallDateTime,
   type DstDisambiguation,
   type ResolveWallDateTimeOptions,
   type ResolveWallDateTimeResult,
@@ -129,7 +128,7 @@ import {
   type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 
-export { resolveWallDateTime, useDateTimePicker }
+export { useDateTimePicker }
 
 export type ResponsiveDateTimePickerSurface = ResponsivePopoverSurface
 export type ResponsiveDateTimePickerActions = ResponsivePopoverActions
@@ -557,12 +556,16 @@ export function ResponsiveDateTimePickerHeader({
   className,
   ...props
 }: ResponsiveDateTimePickerHeaderProps) {
+  const config = useDateTimePickerConfig()
+  const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
+
   return (
     <ResponsivePickerShellHeader
       dataSlot="date-time-picker-header"
       data-date-time-picker-part="header"
       className={cn(
-        "data-[surface=drawer]:py-2.5 data-[surface=sheet]:py-2.5 [@media(max-height:600px)]:py-2",
+        isAdapted && "py-2.5",
+        "[@media(max-height:600px)]:py-2",
         className,
       )}
       {...props}
@@ -919,6 +922,7 @@ export function ResponsiveDateTimePickerTabPanel({
   const { layout, surface } = use(ResponsiveDateTimePickerTabsContext)
 
   if (layout === "side-by-side") {
+    const { render: _render, ...divProps } = props
     return (
       <div
         data-slot="date-time-picker-tab-panel"
@@ -930,6 +934,7 @@ export function ResponsiveDateTimePickerTabPanel({
           value === "time" && "flex min-h-0 flex-col",
           className,
         )}
+        {...(divProps as ComponentProps<"div">)}
       >
         {children}
       </div>

@@ -109,12 +109,14 @@ export interface PickerTabsListProps extends Omit<
 
 export function PickerTabsList({ className, ...props }: PickerTabsListProps) {
   const surface = use(PickerTabsSurfaceContext)
+  const isAdapted = surface !== "native"
 
   return (
     <TabsList
       data-surface={surface}
       className={cn(
-        "w-full any-pointer-coarse:min-h-11 data-[surface=drawer]:h-auto data-[surface=drawer]:min-h-11 data-[surface=sheet]:h-auto data-[surface=sheet]:min-h-11",
+        "w-full any-pointer-coarse:min-h-11",
+        isAdapted && "h-auto min-h-11",
         className,
       )}
       {...props}
@@ -134,12 +136,14 @@ export function PickerTabsTrigger({
   ...props
 }: PickerTabsTriggerProps) {
   const surface = use(PickerTabsSurfaceContext)
+  const isAdapted = surface !== "native"
 
   return (
     <TabsTrigger
       data-surface={surface}
       className={cn(
-        "any-pointer-coarse:min-h-11 data-[surface=drawer]:min-h-11 data-[surface=sheet]:min-h-11",
+        "any-pointer-coarse:min-h-11",
+        isAdapted && "min-h-11",
         className,
       )}
       {...props}

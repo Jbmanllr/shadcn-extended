@@ -1176,4 +1176,198 @@ describe("TimePicker List View", () => {
     expect(warnings.some((msg) => msg.includes("288"))).toBe(true)
     expect(warnings.some((msg) => msg.includes("1440"))).toBe(true)
   })
+
+  it("enforces vetoed onOpenChange ordering (S1), controlled form reset symmetry (S2), post-flush commit announcement (S4), and --time-picker-rows cascade (P7)", async () => {
+    // S1: vetoed onOpenChange (`details.cancel()`) must NOT flush dirty external input or fire onValueChange
+    const vetoedOnValueChange = vi.fn()
+    const openImperativelyBox: { current: ((next: boolean) => void) | null } = {
+      current: null,
+    }
+    function VetoProbe() {
+      const { actions } = useTimePicker()
+      openImperativelyBox.current = actions.setOpen
+      return null
+    }
+    const view1 = await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          onValueChange={vetoedOnValueChange}
+          onOpenChange={(nextOpen, details) => {
+            if (nextOpen) {
+              details.cancel()
+            }
+          }}
+        >
+          <VetoProbe />
+          <TimePickerInput aria-label="Veto external time" />
+          <TimePickerTrigger aria-label="Veto open trigger">
+            <TimePickerValue />
+          </TimePickerTrigger>
+          <TimePickerContent>
+            <TimePickerColumns />
+          </TimePickerContent>
+        </TimePicker>
+      </main>,
+    )
+
+    const extInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Veto external time"]',
+    )!
+    await userEvent.click(extInput)
+    await userEvent.clear(extInput)
+    await userEvent.type(extInput, "15:45")
+    // Click trigger programmatically without blurring external input first, and also test imperative setOpen(true)
+    const vetoTrigger = document.querySelector<HTMLButtonElement>(
+      '[aria-label="Veto open trigger"]',
+    )!
+    vetoTrigger.click()
+    openImperativelyBox.current?.(true)
+    await nextFrames(2)
+    expect(vetoedOnValueChange).not.toHaveBeenCalled()
+    expect(
+      document.querySelector('[data-time-picker-part="content"]'),
+    ).toBeNull()
+    expect(extInput.value).toBe("15:45")
+    await view1.unmount()
+
+    // S2: controlled <form> reset restores proxy DOM .value to current controlled value and discards staged draft
+    let latestIsDirty = false
+    const stageDraftBox: { current: ((next: TimeValue) => void) | null } = {
+      current: null,
+    }
+    function ControlledResetHarness() {
+      const [val, setVal] = useState<TimeValue>("09:00")
+      function Probe() {
+        const { state, actions } = useTimePicker()
+        latestIsDirty = state.isDirty
+        stageDraftBox.current = actions.select
+        return null
+      }
+      return (
+        <main>
+          <button
+            type="button"
+            onClick={() => {
+              setVal("14:30")
+            }}
+          >
+            Set controlled 14:30
+          </button>
+          <form id="tp-controlled-reset-form">
+            <TimePicker
+              name="controlledTime"
+              value={val}
+              onValueChange={setVal}
+              commitMode="staged"
+            >
+              <Probe />
+              <TimePickerPanel aria-label="Controlled staged panel">
+                <TimePickerColumns />
+                <TimePickerFooter>
+                  <TimePickerApply />
+                </TimePickerFooter>
+              </TimePickerPanel>
+            </TimePicker>
+          </form>
+        </main>
+      )
+    }
+
+    const view2 = await render(<ControlledResetHarness />)
+    await page.getByRole("button", { name: "Set controlled 14:30" }).click()
+    await nextFrames(2)
+    stageDraftBox.current?.("16:00")
+    await nextFrames(2)
+    expect(latestIsDirty).toBe(true)
+
+    const resetForm = document.getElementById(
+      "tp-controlled-reset-form",
+    ) as HTMLFormElement
+    resetForm.reset()
+    await waitMs(30)
+    await nextFrames(2)
+
+    const controlledProxy = resetForm.querySelector<HTMLInputElement>(
+      'input[name="controlledTime"]',
+    )!
+    expect(controlledProxy.value).toBe("14:30")
+    expect(latestIsDirty).toBe(false)
+    await view2.unmount()
+
+    // S4: typing into TimeInput without prior blur then clicking Apply announces post-flush committed value
+    const announceSpy = vi.fn((v: TimeValue) => `Selected ${v ?? "none"}`)
+    const onApplyCommit = vi.fn()
+    const view3 = await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          commitMode="staged"
+          onValueChange={onApplyCommit}
+          getSelectionAnnouncement={announceSpy}
+        >
+          <TimePickerPanel aria-label="Staged announcement panel">
+            <TimePickerInput aria-label="Direct commit time input" />
+            <TimePickerFooter>
+              <TimePickerApply />
+            </TimePickerFooter>
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+
+    const directInput = document.querySelector<HTMLInputElement>(
+      '[aria-label="Direct commit time input"]',
+    )!
+    await userEvent.click(directInput)
+    await userEvent.clear(directInput)
+    await userEvent.type(directInput, "14:30")
+    announceSpy.mockClear()
+
+    // Trigger Apply directly while input is still focused (no prior blur)
+    const applyBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="selection-commit-apply"]',
+    )!
+    applyBtn.click()
+    await nextFrames(2)
+
+    expect(onApplyCommit).toHaveBeenLastCalledWith("14:30")
+    expect(announceSpy).toHaveBeenLastCalledWith("14:30")
+    expect(
+      document.querySelector('[data-slot="time-picker-live-region"]')
+        ?.textContent,
+    ).toBe("Selected 14:30")
+    await view3.unmount()
+
+    // P7: ancestor --time-picker-rows cascades into TimePickerColumns without shadowing
+    const view4 = await render(
+      <main>
+        <div className="[--time-picker-rows:3]">
+          <TimePicker defaultValue="09:00">
+            <TimePickerPanel aria-label="Compact rows panel">
+              <TimePickerColumns />
+            </TimePickerPanel>
+          </TimePicker>
+        </div>
+        <div>
+          <TimePicker defaultValue="09:00">
+            <TimePickerPanel aria-label="Default rows panel">
+              <TimePickerColumns />
+            </TimePickerPanel>
+          </TimePicker>
+        </div>
+      </main>,
+    )
+    await nextFrames(2)
+
+    const compactList = document.querySelector<HTMLElement>(
+      '[aria-label="Compact rows panel"] [data-slot="time-picker-column-list"]',
+    )!
+    const defaultList = document.querySelector<HTMLElement>(
+      '[aria-label="Default rows panel"] [data-slot="time-picker-column-list"]',
+    )!
+    expect(compactList.getBoundingClientRect().height).toBeCloseTo(96, 0)
+    expect(defaultList.getBoundingClientRect().height).toBeCloseTo(160, 0)
+    await view4.unmount()
+  })
 })

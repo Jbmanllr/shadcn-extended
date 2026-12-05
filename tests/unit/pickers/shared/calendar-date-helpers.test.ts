@@ -57,6 +57,36 @@ describe("calendar-date-helpers", () => {
     expect(recreated).not.toBe(first)
   })
 
+  it("does not return a stale formatter when caller mutates formatOptions in place (S6)", () => {
+    const sample = new Date("2026-07-15T12:00:00.000Z")
+    const opts: Intl.DateTimeFormatOptions = {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }
+
+    const numericFmt = getCachedDateTimeFormat("en-US", "UTC", opts)
+    expect(numericFmt.format(sample)).toBe("7/15/2026")
+
+    // In-place value mutation
+    opts.month = "long"
+    const longMonthFmt = getCachedDateTimeFormat("en-US", "UTC", opts)
+    expect(longMonthFmt).not.toBe(numericFmt)
+    expect(longMonthFmt.format(sample)).toBe("July 15, 2026")
+
+    // In-place key addition
+    opts.weekday = "short"
+    const withWeekdayFmt = getCachedDateTimeFormat("en-US", "UTC", opts)
+    expect(withWeekdayFmt).not.toBe(longMonthFmt)
+    expect(withWeekdayFmt.format(sample)).toBe("Wed, July 15, 2026")
+
+    // In-place key deletion
+    delete opts.weekday
+    const withoutWeekdayFmt = getCachedDateTimeFormat("en-US", "UTC", opts)
+    expect(withoutWeekdayFmt).toBe(longMonthFmt)
+    expect(withoutWeekdayFmt.format(sample)).toBe("July 15, 2026")
+  })
+
   it("guards invalid Date and invalid timeZone inputs in formatDateValue and formatDateRangeValue without throwing RangeError", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
     const invalid = new Date(Number.NaN)

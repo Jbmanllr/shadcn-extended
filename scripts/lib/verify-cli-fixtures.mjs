@@ -417,7 +417,6 @@ export function buildDateTimePickerSmokeSource(componentsJson) {
 export function buildResponsiveDateTimePickerSmokeSource(componentsJson) {
   return [
     "import {",
-    "  resolveWallDateTime,",
     "  ResponsiveDateTimePicker,",
     "  ResponsiveDateTimePickerApply,",
     "  ResponsiveDateTimePickerCalendar,",
@@ -435,6 +434,7 @@ export function buildResponsiveDateTimePickerSmokeSource(componentsJson) {
     "  ResponsiveDateTimePickerTrigger,",
     "  ResponsiveDateTimePickerValue,",
     `} from "${componentsJson.aliases.ui}/responsive-date-time-picker"`,
+    `import { resolveWallDateTime } from "${componentsJson.aliases.lib}/datetime-helpers"`,
     "",
     "const INITIAL_SCHEDULE = new Date(",
     "  resolveWallDateTime(",

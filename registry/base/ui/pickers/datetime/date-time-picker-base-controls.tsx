@@ -955,14 +955,10 @@ export function DateTimePickerBaseInner<
     if (latest.disabled || latest.readOnly) {
       return false
     }
-    const nextDraft = latest.displayDraft
-    const wasDirty = latest.isDirty
-    const committedOk = commit.actions.commit()
-    if (committedOk && wasDirty) {
+    return commit.actions.commit((committedDraft) => {
       columnGoalRef.current = null
-      shell.actions.announceValue(nextDraft)
-    }
-    return committedOk
+      shell.actions.announceValue(committedDraft)
+    })
   }, [commit.actions, shell.actions])
 
   const discard = useCallback(() => {

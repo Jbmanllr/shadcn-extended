@@ -312,9 +312,41 @@ describe("TimeRangePicker Node SSR & contract", () => {
     expect(typeof result.actions.setActiveBound).toBe("function")
     expect(typeof result.actions.applyDuration).toBe("function")
     expect(typeof result.actions.now).toBe("function")
+    // P5: useTimeRangePicker().actions must expose ONLY public TimeRangePickerHookActions keys
+    expect(Object.keys(result.actions).sort()).toEqual([
+      "applyDuration",
+      "cancel",
+      "clear",
+      "commit",
+      "discard",
+      "now",
+      "reset",
+      "select",
+      "selectBound",
+      "setActiveBound",
+      "setOpen",
+      "setValue",
+    ])
     expect(result.meta.id).toBe("range-hook-check")
     expect(result.meta.allowOvernight).toBe(true)
     expect(result.meta.durationPolicy).toBe("preserve")
+
+    // P4: TimeRangePickerNow with render + nativeButton={false} must not leak type="button"
+    const nowHtml = renderToString(
+      <TimeRangePicker defaultValue={{ from: "09:00", to: "10:00" }}>
+        <TimeRangePickerPanel>
+          <TimeRangePickerNow
+            render={<a href="#range-now" />}
+            nativeButton={false}
+          >
+            Now link
+          </TimeRangePickerNow>
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+    const nowAnchor = nowHtml.match(/<a[^>]*href="#range-now"[^>]*>/)?.[0]
+    expect(nowAnchor).toBeDefined()
+    expect(nowAnchor).not.toContain('type="button"')
   })
 })
 

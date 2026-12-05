@@ -1075,9 +1075,11 @@ describe(
             {
               path: "registry/base/lib/pickers/datetime-helpers.ts",
               content: [
+                'import * as React from "react"',
+                'import { flushSync } from "react-dom"',
                 'import { set } from "date-fns/set"',
                 'import { TZDate } from "react-day-picker"',
-                "export { set, TZDate }",
+                "export { React, flushSync, set, TZDate }",
               ].join("\n"),
             },
           ],
@@ -1088,6 +1090,8 @@ describe(
       for (const forbidden of [
         "drawer",
         "responsive-engine",
+        "react",
+        "react-dom",
         "date-fns",
         "date-fns/set",
         "react-day-picker",
