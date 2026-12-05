@@ -3,6 +3,7 @@
 import {
   isValidElement,
   useCallback,
+  useId,
   useMemo,
   type ComponentProps,
   type ReactNode,
@@ -13,6 +14,7 @@ import type { Matcher } from "react-day-picker"
 import { Button } from "@/components/ui/button"
 import {
   CalendarAdapter,
+  type CalendarAdapterSelectionProps,
   type DatePickerCalendarBaseProps,
 } from "@/components/ui/calendar-adapter"
 import {
@@ -22,11 +24,15 @@ import {
   useDateTimePickerConfig,
   useDateTimePickerContainer,
   useDateTimePickerDisplay,
+  useDateTimePickerPartial,
+  useDateTimePickerSelectedDay,
 } from "@/components/ui/date-time-picker-base-content"
 import {
   createNoonAnchorForYmd,
+  deserializeMatcherSignature,
   isDateTimeAllowedForConfig,
   readCurrentDateInstant,
+  serializeMatcherSignature,
   warnExternalTimeInputOnce,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base-core"
@@ -112,7 +118,7 @@ export function DateTimePickerTriggerBase({
 }: DateTimePickerTriggerBaseProps) {
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()
-  const display = useDateTimePickerDisplay()
+  const isPartial = useDateTimePickerPartial()
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
 
   const registerTriggerRef = useCallback(
@@ -137,7 +143,7 @@ export function DateTimePickerTriggerBase({
       data-readonly={config.readOnly ? "" : undefined}
       data-required={config.required ? "" : undefined}
       data-invalid={isInvalid ? "" : undefined}
-      data-incomplete={display.isPartial ? "" : undefined}
+      data-incomplete={isPartial ? "" : undefined}
       disabled={resolvedDisabled}
       {...(resolvedAriaLabel !== undefined
         ? { "aria-label": resolvedAriaLabel }
@@ -207,15 +213,16 @@ export function DateTimePickerContentBase({
   ...props
 }: DateTimePickerContentBaseProps) {
   const config = useDateTimePickerConfig()
-  const display = useDateTimePickerDisplay()
+  const isPartial = useDateTimePickerPartial()
 
   return (
     <PickerShellContent
       data-date-time-picker-part="content"
       data-surface={config.surface}
-      data-incomplete={display.isPartial ? "" : undefined}
+      data-incomplete={isPartial ? "" : undefined}
+      // overflow-y-auto: viewport-capped Popover scrolls on narrow/short screens while inner Calendar, Time views, Header, and Footer own horizontal/vertical padding.
       className={cn(
-        "w-auto p-0 has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
+        "max-h-[calc(100dvh-1rem)] w-auto max-w-[calc(100vw-1rem)] overflow-auto p-0 has-[>[data-presets-layout=side]]:grid has-[>[data-presets-layout=side]]:grid-cols-[auto_1fr]",
         className,
       )}
       {...props}
@@ -245,7 +252,7 @@ export function DateTimePickerPanelBase({
 }: DateTimePickerPanelBaseProps) {
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()
-  const display = useDateTimePickerDisplay()
+  const isPartial = useDateTimePickerPartial()
   const timeConfig = useTimePickerConfig()
 
   const registerPanelRef = useCallback(
@@ -274,7 +281,7 @@ export function DateTimePickerPanelBase({
       data-readonly={config.readOnly ? "" : undefined}
       data-disabled={config.disabled ? "" : undefined}
       data-invalid={config.ariaInvalid ? "" : undefined}
-      data-incomplete={display.isPartial ? "" : undefined}
+      data-incomplete={isPartial ? "" : undefined}
       {...(resolvedAriaLabel !== undefined
         ? { "aria-label": resolvedAriaLabel }
         : {})}
@@ -382,30 +389,54 @@ export function DateTimePickerCalendarBase({
   const config = useDateTimePickerConfig()
   const actions = useDateTimePickerActions()
   const committed = useDateTimePickerCommitted()
-  const display = useDateTimePickerDisplay()
+  const selectedYmd = useDateTimePickerSelectedDay()
   const container = useDateTimePickerContainer()
+  const calendarId = useId()
+
+  const disabledSignature = serializeMatcherSignature(disabledProp)
+  const fallbackDisabled = disabledSignature === null ? disabledProp : undefined
+  const stabilizedDisabledProp = useMemo(
+    () =>
+      disabledSignature === null
+        ? fallbackDisabled
+        : deserializeMatcherSignature(disabledSignature),
+    [disabledSignature, fallbackDisabled],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    actions.setCalendarDisabled(calendarId, stabilizedDisabledProp)
+  }, [actions, calendarId, stabilizedDisabledProp])
 
   useIsomorphicLayoutEffect(
-    () => actions.registerCalendarDisabled(disabledProp),
-    [actions, disabledProp],
+    () => () => {
+      actions.unregisterCalendarDisabled(calendarId)
+    },
+    [actions, calendarId],
   )
 
   const resolvedTimeZone = timeZoneProp ?? config.timeZone
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
 
+  const selectedYmdYear = selectedYmd?.year
+  const selectedYmdMonth = selectedYmd?.month
+  const selectedYmdDay = selectedYmd?.day
   const selectedCalendarDate = useMemo<Date | undefined>(() => {
-    if (isValidDate(display.displayDraft.resolvedDate)) {
-      return display.displayDraft.resolvedDate
-    }
-    if (display.displayDraft.ymd !== null) {
-      return createNoonAnchorForYmd(display.displayDraft.ymd, resolvedTimeZone)
+    if (
+      selectedYmdYear !== undefined &&
+      selectedYmdMonth !== undefined &&
+      selectedYmdDay !== undefined
+    ) {
+      return createNoonAnchorForYmd(
+        {
+          year: selectedYmdYear,
+          month: selectedYmdMonth,
+          day: selectedYmdDay,
+        },
+        resolvedTimeZone,
+      )
     }
     return undefined
-  }, [
-    display.displayDraft.resolvedDate,
-    display.displayDraft.ymd,
-    resolvedTimeZone,
-  ])
+  }, [resolvedTimeZone, selectedYmdDay, selectedYmdMonth, selectedYmdYear])
 
   const mergedDisabled = useMemo<Matcher | Matcher[] | undefined>(() => {
     if (config.disabled) {
@@ -453,15 +484,15 @@ export function DateTimePickerCalendarBase({
       }
     }
     pushMatcher(config.disabledDates)
-    pushMatcher(disabledProp)
+    pushMatcher(stabilizedDisabledProp)
     return matchers.length === 0 ? undefined : matchers
   }, [
     config.disabled,
     config.disabledDates,
     config.maxDateTime,
     config.minDateTime,
-    disabledProp,
     resolvedTimeZone,
+    stabilizedDisabledProp,
   ])
 
   const handleSelect = useCallback(
@@ -477,6 +508,16 @@ export function DateTimePickerCalendarBase({
       onMonthChangeProp?.(nextMonth)
     },
     [actions, onMonthChangeProp],
+  )
+
+  const selection = useMemo<CalendarAdapterSelectionProps>(
+    () => ({
+      mode: "single",
+      required: true,
+      selected: selectedCalendarDate,
+      onSelect: handleSelect,
+    }),
+    [handleSelect, selectedCalendarDate],
   )
 
   const resolvedLocale =
@@ -495,12 +536,7 @@ export function DateTimePickerCalendarBase({
       today={todayProp ?? config.today}
       resolvedToday={config.resolvedToday}
       disabled={mergedDisabled}
-      selection={{
-        mode: "single",
-        required: true,
-        selected: selectedCalendarDate,
-        onSelect: handleSelect,
-      }}
+      selection={selection}
     />
   )
 }
@@ -931,7 +967,7 @@ export function DateTimePickerCancelBase({
 
 const DEFAULT_DATE_TIME_PICKER_FOOTER_ACTIONS = (
   <>
-    <DateTimePickerClearBase className="mr-auto" />
+    <DateTimePickerClearBase className="me-auto" />
     <DateTimePickerApplyBase />
   </>
 )

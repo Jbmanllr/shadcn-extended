@@ -1,6 +1,13 @@
 "use client"
 
-import { createContext, use, useCallback, useMemo } from "react"
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  type ReactNode,
+  type Ref,
+} from "react"
 import type { Locale, Matcher } from "react-day-picker"
 
 import {
@@ -18,6 +25,7 @@ import {
 import type {
   PendingInputController,
   SelectionCommitMode,
+  SelectionCommitOpenChangeDetails,
   SelectionCommitSelectOptions,
 } from "@/components/ui/selection-commit"
 import type {
@@ -161,9 +169,11 @@ export interface DateTimePickerActionsContextValue {
     element: HTMLInputElement | null,
     container: PickerContainerKind,
   ) => () => void
-  readonly registerCalendarDisabled: (
+  readonly setCalendarDisabled: (
+    id: string,
     matcher: Matcher | Matcher[] | undefined,
-  ) => () => void
+  ) => void
+  readonly unregisterCalendarDisabled: (id: string) => void
   readonly registerApplyButton: () => () => void
   readonly isDateTimeAllowed: (date: Date) => boolean
 }
@@ -200,6 +210,11 @@ export const DateTimePickerCommittedContext =
 
 export const DateTimePickerDisplayContext =
   createContext<DateTimePickerDisplayContextValue | null>(null)
+
+export const DateTimePickerPartialContext = createContext<boolean>(false)
+
+export const DateTimePickerSelectedDayContext =
+  createContext<WallDateParts | null>(null)
 
 export const DateTimePickerContainerContext =
   createContext<PickerContainerKind>("external")
@@ -242,6 +257,14 @@ export function useDateTimePickerDisplay(): DateTimePickerDisplayContextValue {
     )
   }
   return ctx
+}
+
+export function useDateTimePickerPartial(): boolean {
+  return use(DateTimePickerPartialContext)
+}
+
+export function useDateTimePickerSelectedDay(): WallDateParts | null {
+  return use(DateTimePickerSelectedDayContext)
 }
 
 export function useDateTimePickerContainer(): PickerContainerKind {
@@ -411,4 +434,73 @@ export function useDateTimePicker(): UseDateTimePickerResult {
     () => ({ state, actions: hookActions, meta }),
     [hookActions, meta, state],
   )
+}
+
+export interface IntentMemory {
+  readonly epochMs: number
+  readonly timeZone: string | undefined
+  readonly ymd: WallDateParts
+  readonly wallTime: TimeParts
+  readonly occurrencePreference: AmbiguousOccurrence | null
+}
+
+export interface DateTimePickerBaseInnerProps<
+  TDetails extends SelectionCommitOpenChangeDetails,
+> {
+  readonly id: string | undefined
+  readonly isControlled: boolean
+  readonly defaultValueDraft: DateTimeDraft
+  readonly onValueChange: ((value: Date | undefined) => void) | undefined
+  readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
+  readonly onApplyCountChange: ((count: number) => void) | undefined
+  readonly month: Date
+  readonly defaultMonth: Date | undefined
+  readonly setMonth: (nextMonth: Date) => void
+  readonly today: Date | undefined
+  readonly resolvedToday: Date
+  readonly timeZone: string | undefined
+  readonly dstDisambiguation: DstDisambiguation
+  readonly defaultTime: TimeValue | undefined
+  readonly granularity: TimeGranularity
+  readonly hourCycle: TimeHourCycle
+  readonly intlHourCycle: TimeIntlHourCycle
+  readonly periodPosition: TimePeriodPosition
+  readonly hourStep: number | undefined
+  readonly minuteStep: number | undefined
+  readonly secondStep: number | undefined
+  readonly minDateTime: Date | undefined
+  readonly maxDateTime: Date | undefined
+  readonly minTime: TimeValue | TimeParts | undefined
+  readonly maxTime: TimeValue | TimeParts | undefined
+  readonly isTimeDisabled: TimeDisabledPredicate | undefined
+  readonly disabledDates: Matcher | Matcher[] | undefined
+  readonly locale: Partial<Locale> | string | undefined
+  readonly localeCode: string | undefined
+  readonly labels: Readonly<Required<DateTimePickerLabels>>
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly required: boolean
+  readonly ariaLabel: string | undefined
+  readonly ariaLabelledBy: string | undefined
+  readonly ariaDescribedBy: string | undefined
+  readonly ariaInvalid: boolean
+  readonly closeOnSelect: boolean
+  readonly formValueFormat: DateTimeFormValueFormat
+  readonly format: DateTimePickerFormatFn
+  readonly formatTime: TimePickerFormatFn
+  readonly formatSegment: TimePickerSegmentFormatFn
+  readonly getNow: (() => Date) | undefined
+  readonly onInvalidInput: ((rawText: string) => void) | undefined
+  readonly scrollBodyAdapter: DateTimePickerScrollBodyAdapter
+  readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
+  readonly componentName: string
+  readonly name: string | undefined
+  readonly form: string | undefined
+  readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly setOpenImperative: (nextOpen: boolean) => void
+  readonly setIntentMemory: (next: IntentMemory | null) => void
+  readonly bindFlushOnOpen: (fn: () => boolean) => void
+  readonly bindResetColumnGoal: (fn: () => void) => void
+  readonly children: ReactNode | undefined
+  readonly _detailsBrand?: TDetails | undefined
 }

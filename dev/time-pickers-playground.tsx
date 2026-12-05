@@ -79,11 +79,17 @@ export function TimePickersPlayground({
     )
 
     if (oskInsetPx === 0) {
+      delete root.dataset.playgroundOskActive
       root.style.removeProperty("--drawer-keyboard-inset")
       return
     }
 
+    root.dataset.playgroundOskActive = "true"
     root.style.setProperty("--drawer-keyboard-inset", `${oskInsetPx}px`)
+    const styleEl = document.createElement("style")
+    styleEl.dataset.playgroundOskStyle = ""
+    styleEl.textContent = `[data-playground-osk-active="true"] [data-slot="drawer-popup"], [data-playground-osk-active="true"] [data-slot="drawer-content"], [data-playground-osk-active="true"] [data-slot="responsive-picker-frame"] { --drawer-keyboard-inset: ${oskInsetPx}px !important; }`
+    document.head.appendChild(styleEl)
     Object.defineProperty(window.navigator, "virtualKeyboard", {
       configurable: true,
       value: { boundingRect: { height: oskInsetPx } },
@@ -91,6 +97,8 @@ export function TimePickersPlayground({
     window.dispatchEvent(new Event("resize"))
 
     return () => {
+      styleEl.remove()
+      delete root.dataset.playgroundOskActive
       root.style.removeProperty("--drawer-keyboard-inset")
       if (previousDescriptor !== undefined) {
         Object.defineProperty(

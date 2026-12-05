@@ -29,8 +29,10 @@ import {
   areDateTimeDraftsEqual,
   buildDefaultDateTimeFormatOptions,
   createDateTimeDraftFromDate,
+  deserializeMatcherSignature,
   isDateTimeDraftEmpty,
   resolveDateTimePickerLabels,
+  serializeMatcherSignature,
   toPublicSelectionDraft,
   type DateTimeDraft,
   type DateTimeFormValueFormat,
@@ -254,9 +256,41 @@ export function DateTimePickerRootBase<
   } = props
 
   const resolvedTimeZone = normalizeTimeZone(timeZoneProp)
-  const validToday = isValidDate(todayProp) ? todayProp : undefined
-  const minDateTime = isValidDate(minDateTimeProp) ? minDateTimeProp : undefined
-  const maxDateTime = isValidDate(maxDateTimeProp) ? maxDateTimeProp : undefined
+  const todayEpochMs = isValidDate(todayProp) ? todayProp.getTime() : undefined
+  const minDateTimeEpochMs = isValidDate(minDateTimeProp)
+    ? minDateTimeProp.getTime()
+    : undefined
+  const maxDateTimeEpochMs = isValidDate(maxDateTimeProp)
+    ? maxDateTimeProp.getTime()
+    : undefined
+  const validToday = useMemo(
+    () => (todayEpochMs !== undefined ? new Date(todayEpochMs) : undefined),
+    [todayEpochMs],
+  )
+  const minDateTime = useMemo(
+    () =>
+      minDateTimeEpochMs !== undefined
+        ? new Date(minDateTimeEpochMs)
+        : undefined,
+    [minDateTimeEpochMs],
+  )
+  const maxDateTime = useMemo(
+    () =>
+      maxDateTimeEpochMs !== undefined
+        ? new Date(maxDateTimeEpochMs)
+        : undefined,
+    [maxDateTimeEpochMs],
+  )
+  const disabledDatesSignature = serializeMatcherSignature(disabledDates)
+  const fallbackDisabledDates =
+    disabledDatesSignature === null ? disabledDates : undefined
+  const stabilizedDisabledDates = useMemo(
+    () =>
+      disabledDatesSignature === null
+        ? fallbackDisabledDates
+        : deserializeMatcherSignature(disabledDatesSignature),
+    [disabledDatesSignature, fallbackDisabledDates],
+  )
   const ariaInvalid = normalizeAriaInvalid(ariaInvalidProp)
 
   const [intentMemory, setIntentMemory] = useState<IntentMemory | null>(null)
@@ -316,7 +350,10 @@ export function DateTimePickerRootBase<
     [resolvedTimeZone, validToday],
   )
 
-  const isMonthControlled = isValidDate(monthProp)
+  const monthPropEpochMs = isValidDate(monthProp)
+    ? monthProp.getTime()
+    : undefined
+  const isMonthControlled = monthPropEpochMs !== undefined
   const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(
     () =>
       startOfMonthInTimeZone(defaultMonth, resolvedTimeZone) ??
@@ -327,17 +364,51 @@ export function DateTimePickerRootBase<
       startOfMonthInTimeZone(resolvedToday, resolvedTimeZone) ??
       resolvedToday,
   )
+
+  // QA-D1: sync displayed month when controlled value or timeZone changes
+  // externally, without overwriting manual user month navigation.
+  const prevControlledSyncRef = useRef<{
+    valueEpochMs: number | undefined
+    timeZone: string | undefined
+  }>({
+    valueEpochMs: isControlled ? valueEpochMs : undefined,
+    timeZone: resolvedTimeZone,
+  })
+  useIsomorphicLayoutEffect(() => {
+    const prev = prevControlledSyncRef.current
+    const nextEpoch = isControlled ? valueEpochMs : undefined
+    const changed =
+      prev.valueEpochMs !== nextEpoch || prev.timeZone !== resolvedTimeZone
+    prev.valueEpochMs = nextEpoch
+    prev.timeZone = resolvedTimeZone
+    if (
+      !changed ||
+      !isControlled ||
+      isMonthControlled ||
+      nextEpoch === undefined
+    ) {
+      return
+    }
+    const synced = startOfMonthInTimeZone(new Date(nextEpoch), resolvedTimeZone)
+    if (synced !== undefined) {
+      setUncontrolledMonth((current) =>
+        current.getTime() === synced.getTime() ? current : synced,
+      )
+    }
+  }, [isControlled, isMonthControlled, resolvedTimeZone, valueEpochMs])
+
   const activeMonth = useMemo(() => {
-    if (isMonthControlled) {
+    if (monthPropEpochMs !== undefined) {
       return (
-        startOfMonthInTimeZone(monthProp, resolvedTimeZone) ?? uncontrolledMonth
+        startOfMonthInTimeZone(new Date(monthPropEpochMs), resolvedTimeZone) ??
+        uncontrolledMonth
       )
     }
     return (
       startOfMonthInTimeZone(uncontrolledMonth, resolvedTimeZone) ??
       uncontrolledMonth
     )
-  }, [isMonthControlled, monthProp, resolvedTimeZone, uncontrolledMonth])
+  }, [monthPropEpochMs, resolvedTimeZone, uncontrolledMonth])
 
   const onMonthChangeRef = useRef(onMonthChange)
   useIsomorphicLayoutEffect(() => {
@@ -392,6 +463,43 @@ export function DateTimePickerRootBase<
     () => (localeCode !== undefined ? localeCode : undefined),
     [localeCode],
   )
+  const isLocaleObject = typeof localeProp === "object"
+  let flatLocaleKey: string | null | undefined =
+    typeof localeProp === "string" ? localeProp : undefined
+  if (isLocaleObject && localeProp !== undefined) {
+    const entries = Object.entries(localeProp).filter(
+      ([, v]) => v !== undefined,
+    )
+    let allPrimitive = true
+    for (const [, val] of entries) {
+      if (
+        typeof val !== "string" &&
+        typeof val !== "number" &&
+        typeof val !== "boolean"
+      ) {
+        allPrimitive = false
+        break
+      }
+    }
+    flatLocaleKey = allPrimitive
+      ? JSON.stringify(entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : null
+  }
+  const complexLocaleObj =
+    flatLocaleKey === null ? (localeProp as Partial<Locale>) : undefined
+  const stabilizedCalendarLocale = useMemo<
+    Partial<Locale> | string | undefined
+  >(() => {
+    if (flatLocaleKey === null) {
+      return complexLocaleObj
+    }
+    if (!isLocaleObject || flatLocaleKey === undefined) {
+      return flatLocaleKey
+    }
+    return Object.freeze(
+      Object.fromEntries(JSON.parse(flatLocaleKey) as [string, unknown][]),
+    ) as Partial<Locale>
+  }, [complexLocaleObj, flatLocaleKey, isLocaleObject])
 
   const resolvedFormat = useMemo(
     () => resolveLocaleTimeFormat(stabilizedLocale, hourCycleProp),
@@ -492,31 +600,69 @@ export function DateTimePickerRootBase<
     ],
   )
 
+  const formatOptionsSignature =
+    formatOptionsProp === undefined
+      ? ""
+      : JSON.stringify(
+          Object.entries(formatOptionsProp)
+            .filter(([, val]) => val !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+  const stabilizedFormatOptions = useMemo<
+    Intl.DateTimeFormatOptions | undefined
+  >(
+    () =>
+      formatOptionsSignature.length === 0
+        ? undefined
+        : (Object.fromEntries(
+            JSON.parse(formatOptionsSignature) as [string, unknown][],
+          ) as Intl.DateTimeFormatOptions),
+    [formatOptionsSignature],
+  )
+
   const defaultFormatOptions = useMemo<Intl.DateTimeFormatOptions>(
     () =>
-      formatOptionsProp ??
+      stabilizedFormatOptions ??
       buildDefaultDateTimeFormatOptions(
         granularity,
         resolvedFormat.intlHourCycle,
       ),
-    [formatOptionsProp, granularity, resolvedFormat.intlHourCycle],
+    [granularity, resolvedFormat.intlHourCycle, stabilizedFormatOptions],
   )
 
+  const callbackRefs = useRef({
+    format: formatProp,
+    onValueChange,
+    onCancel,
+    getSelectionAnnouncement,
+  })
+  useIsomorphicLayoutEffect(() => {
+    callbackRefs.current.format = formatProp
+    callbackRefs.current.onValueChange = onValueChange
+    callbackRefs.current.onCancel = onCancel
+    callbackRefs.current.getSelectionAnnouncement = getSelectionAnnouncement
+  }, [formatProp, getSelectionAnnouncement, onCancel, onValueChange])
+
+  const hasCustomFormat = formatProp !== undefined
   const formatDateTime = useCallback<DateTimePickerFormatFn>(
     (input, overrideOptions) => {
       if (!isValidDate(input)) {
         return ""
       }
-      if (formatProp !== undefined && overrideOptions === undefined) {
-        return formatProp(input)
+      if (
+        hasCustomFormat &&
+        callbackRefs.current.format !== undefined &&
+        overrideOptions === undefined
+      ) {
+        return callbackRefs.current.format(input)
       }
       return formatDateValue(input, {
-        locale: localeProp,
+        locale: stabilizedLocale,
         timeZone: resolvedTimeZone,
         formatOptions: overrideOptions ?? defaultFormatOptions,
       })
     },
-    [defaultFormatOptions, formatProp, localeProp, resolvedTimeZone],
+    [defaultFormatOptions, hasCustomFormat, resolvedTimeZone, stabilizedLocale],
   )
 
   const formatTime = useCallback<TimePickerFormatFn>(
@@ -563,26 +709,27 @@ export function DateTimePickerRootBase<
     [required],
   )
 
-  const handleDraftValueChange = useCallback(
-    (nextDraft: DateTimeDraft) => {
-      onValueChange?.(nextDraft.resolvedDate)
-    },
-    [onValueChange],
-  )
+  const handleDraftValueChange = useCallback((nextDraft: DateTimeDraft) => {
+    callbackRefs.current.onValueChange?.(nextDraft.resolvedDate)
+  }, [])
 
   const handleDraftCancel = useCallback(
     (draft: DateTimeDraft, details?: SelectionCommitOpenChangeDetails) => {
-      onCancel?.(toPublicSelectionDraft(draft), details)
+      callbackRefs.current.onCancel?.(toPublicSelectionDraft(draft), details)
     },
-    [onCancel],
+    [],
   )
 
+  const hasSelectionAnnouncement = getSelectionAnnouncement !== undefined
   const adaptedAnnouncement = useMemo(
     () =>
-      getSelectionAnnouncement !== undefined
-        ? (draft: DateTimeDraft) => getSelectionAnnouncement(draft.resolvedDate)
+      hasSelectionAnnouncement
+        ? (draft: DateTimeDraft) =>
+            callbackRefs.current.getSelectionAnnouncement?.(
+              draft.resolvedDate,
+            ) ?? ""
         : undefined,
-    [getSelectionAnnouncement],
+    [hasSelectionAnnouncement],
   )
 
   return (
@@ -648,8 +795,8 @@ export function DateTimePickerRootBase<
         minTime={minTime}
         maxTime={maxTime}
         isTimeDisabled={isTimeDisabled}
-        disabledDates={disabledDates}
-        locale={localeProp}
+        disabledDates={stabilizedDisabledDates}
+        locale={stabilizedCalendarLocale}
         localeCode={localeCode}
         labels={stabilizedLabels}
         disabled={disabled}

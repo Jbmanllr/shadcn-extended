@@ -133,9 +133,9 @@ const ZONE_PRESETS: readonly ZoneDstPreset[] = [
     zone: "America/Havana",
     shortLabel: "America/Havana",
     notes:
-      "Midnight spring-forward 00:00->01:00 (Mar 8 2026); fall-back 00:00–01:00 (Nov 1 2026).",
+      "Midnight spring-forward 00:00->01:00 (Mar 8 2026); fall-back 00:00–01:00 (Nov 2 2025).",
     springForwardDay: { year: 2026, month: 3, day: 8 },
-    fallBackDay: { year: 2026, month: 11, day: 1 },
+    fallBackDay: { year: 2025, month: 11, day: 2 },
     fallBackHour: 0,
     fallBackMinute: 30,
     standardDay: { year: 2026, month: 6, day: 15 },
@@ -619,7 +619,9 @@ export function DateTimeWorkbenchSection({
                 <Badge variant="secondary">
                   <span className="tabular-nums">
                     UTC ISO:{" "}
-                    {value !== undefined ? value.toISOString() : "empty"}
+                    {value !== undefined
+                      ? Date.prototype.toISOString.call(value)
+                      : "empty"}
                   </span>
                 </Badge>
                 {activeWallParts !== undefined ? (
@@ -670,7 +672,7 @@ export function DateTimeWorkbenchSection({
                         dstDisambiguation=&quot;{dstDisambiguation}&quot;
                       </ResponsiveDateTimePickerDescription>
                     </ResponsiveDateTimePickerHeader>
-                    <div className="px-3">
+                    <div className="col-span-full px-3">
                       <DateTimeDstInspector />
                     </div>
                     <ResponsiveDateTimePickerPresets aria-label="Time Pickers Playground ResponsiveDateTimePicker presets">
@@ -708,7 +710,7 @@ export function DateTimeWorkbenchSection({
                       </ResponsiveDateTimePickerTabPanel>
                     </ResponsiveDateTimePickerTabs>
                     <ResponsiveDateTimePickerFooter visibility="always">
-                      <ResponsiveDateTimePickerNow className="mr-auto" />
+                      <ResponsiveDateTimePickerNow className="me-auto" />
                       <ResponsiveDateTimePickerClear />
                       <ResponsiveDateTimePickerReset />
                       <ResponsiveDateTimePickerCancel />
@@ -753,7 +755,7 @@ export function DateTimeWorkbenchSection({
                           &quot;
                         </DateTimePickerDescription>
                       </DateTimePickerHeader>
-                      <div className="px-3">
+                      <div className="col-span-full px-3">
                         <DateTimeDstInspector />
                       </div>
                       <DateTimePickerPresets aria-label="Time Pickers Playground DateTimePicker presets">
@@ -779,7 +781,7 @@ export function DateTimeWorkbenchSection({
                         {renderNonResponsiveTimeView()}
                       </div>
                       <DateTimePickerFooter visibility="always">
-                        <DateTimePickerNow className="mr-auto" />
+                        <DateTimePickerNow className="me-auto" />
                         <DateTimePickerClear />
                         <DateTimePickerReset />
                         <DateTimePickerCancel />
@@ -800,7 +802,7 @@ export function DateTimeWorkbenchSection({
                     hourCycle={12}
                     minuteStep={15}
                   >
-                    <DateTimePickerPanel>
+                    <DateTimePickerPanel className="min-w-0 max-w-full overflow-x-auto">
                       <DateTimePickerHeader>
                         <DateTimePickerTitle render={<h4 />}>
                           Inline DateTimePickerPanel
@@ -809,7 +811,7 @@ export function DateTimeWorkbenchSection({
                           Embedded panel sharing the active zone and DST policy.
                         </DateTimePickerDescription>
                       </DateTimePickerHeader>
-                      <div className="flex flex-col gap-2 sm:flex-row">
+                      <div className="flex min-w-0 flex-col gap-2 overflow-x-auto sm:flex-row">
                         <DateTimePickerCalendar
                           showWeekNumber={showWeekNumber}
                         />

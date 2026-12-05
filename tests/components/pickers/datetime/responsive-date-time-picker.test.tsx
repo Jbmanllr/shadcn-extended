@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { Profiler, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -854,5 +854,395 @@ describe("ResponsiveDateTimePicker Selection Commit, focus handoff & mobile ergo
     await userEvent.keyboard("{Escape}")
     await waitForPopupClosed()
     await demoView.unmount()
+  })
+
+  it("QA-D1: syncs displayed Calendar month when controlled value jumps externally without overriding manual month navigation", async () => {
+    await emulateFineDesktop(1280, 900)
+
+    const nov1 = new Date(
+      resolveWallDateTime(
+        { year: 2026, month: 11, day: 1, hour: 10, minute: 0, second: 0 },
+        { timeZone: "America/New_York" },
+      ).epochMs!,
+    )
+    const mar8 = new Date(
+      resolveWallDateTime(
+        { year: 2026, month: 3, day: 8, hour: 10, minute: 0, second: 0 },
+        { timeZone: "America/New_York" },
+      ).epochMs!,
+    )
+
+    function ControlledMonthHarness() {
+      const [val, setVal] = useState<Date | undefined>(nov1)
+      const [tick, setTick] = useState(0)
+      return (
+        <div>
+          <button type="button" onClick={() => setVal(mar8)}>
+            Jump to March
+          </button>
+          <button type="button" onClick={() => setTick((t) => t + 1)}>
+            Rerender ({tick})
+          </button>
+          <ResponsiveDateTimePicker
+            responsive={{ base: "popover" }}
+            value={val}
+            onValueChange={setVal}
+            open
+            timeZone="America/New_York"
+            locale="en-US"
+          >
+            <ResponsiveDateTimePickerTrigger>
+              <ResponsiveDateTimePickerValue />
+            </ResponsiveDateTimePickerTrigger>
+            <ResponsiveDateTimePickerContent>
+              <ResponsiveDateTimePickerTabs layout="side-by-side">
+                <ResponsiveDateTimePickerTabPanel value="date">
+                  <ResponsiveDateTimePickerCalendar />
+                </ResponsiveDateTimePickerTabPanel>
+                <ResponsiveDateTimePickerTabPanel value="time">
+                  <ResponsiveDateTimePickerTimeColumns />
+                </ResponsiveDateTimePickerTabPanel>
+              </ResponsiveDateTimePickerTabs>
+            </ResponsiveDateTimePickerContent>
+          </ResponsiveDateTimePicker>
+        </div>
+      )
+    }
+
+    const view = await render(<ControlledMonthHarness />)
+    const popup = await waitForPopupSettled('[data-slot="popover-content"]')
+    expect(popup.textContent).toContain("November 2026")
+
+    // External controlled value jump updates displayed month to March 2026
+    await userEvent.click(
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Jump to March"),
+      )!,
+    )
+    await expect
+      .poll(() => popup.textContent?.includes("March 2026"))
+      .toBe(true)
+
+    // Manual month navigation (Next Month -> April 2026) survives unrelated parent re-renders
+    const nextMonthBtn = popup.querySelector<HTMLButtonElement>(
+      'button[aria-label*="Next Month"]',
+    )!
+    await userEvent.click(nextMonthBtn)
+    await expect
+      .poll(() => popup.textContent?.includes("April 2026"))
+      .toBe(true)
+
+    await userEvent.click(
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Rerender"),
+      )!,
+    )
+    await nextFrames(2)
+    expect(popup.textContent).toContain("April 2026")
+
+    await view.unmount()
+  })
+
+  it("QA-J6: places initial focus on the selected calendar day rather than the previous-month nav button", async () => {
+    await emulateFineDesktop(1280, 900)
+
+    const view = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerTabs layout="side-by-side">
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const trigger = document.querySelector<HTMLElement>(
+      '[data-date-time-picker-part="trigger"]',
+    )!
+    trigger.focus()
+    await userEvent.keyboard("{Enter}")
+
+    const popup = await waitForPopupSettled('[data-slot="popover-content"]')
+    const selectedDay = popup.querySelector<HTMLButtonElement>(
+      '[data-slot="calendar"] button[data-selected-single="true"]',
+    )!
+    await expect.poll(() => document.activeElement).toBe(selectedDay)
+
+    await userEvent.keyboard("{Escape}")
+    await waitForPopupClosed()
+    await view.unmount()
+  })
+
+  it("QA-J10: keeps desktop Popover height steady across 5- vs 6-week months and zero horizontal overflow on 320px Drawer", async () => {
+    // 1. Desktop Popover: June 2026 (5 weeks) -> August 2026 (6 weeks) must have 0px height jump
+    await emulateFineDesktop(1280, 900)
+    const june15 = new Date(
+      resolveWallDateTime(
+        { year: 2026, month: 6, day: 15, hour: 10, minute: 0, second: 0 },
+        { timeZone: "America/New_York" },
+      ).epochMs!,
+    )
+
+    const desktopView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "popover" }}
+        defaultValue={june15}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerTabs layout="side-by-side">
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const popover = await waitForPopupSettled('[data-slot="popover-content"]')
+    const calEl = popover.querySelector<HTMLElement>('[data-slot="calendar"]')!
+    const juneHeight = Math.round(calEl.getBoundingClientRect().height)
+
+    const nextBtn = popover.querySelector<HTMLButtonElement>(
+      'button[aria-label*="Next Month"]',
+    )!
+    await userEvent.click(nextBtn) // July 2026
+    await userEvent.click(nextBtn) // August 2026 (6 weeks)
+    await expect
+      .poll(() => popover.textContent?.includes("August 2026"))
+      .toBe(true)
+
+    const augHeight = Math.round(calEl.getBoundingClientRect().height)
+    expect(augHeight).toBe(juneHeight)
+
+    await desktopView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 2. Narrow 320px Mobile Drawer: 0px horizontal overflow + >= 44px day button height
+    await emulateCoarseTouch(320, 640)
+    const mobileView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={june15}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerHeader>
+            <ResponsiveDateTimePickerTitle>
+              Narrow drawer check
+            </ResponsiveDateTimePickerTitle>
+          </ResponsiveDateTimePickerHeader>
+          <ResponsiveDateTimePickerTabs layout="auto">
+            <ResponsiveDateTimePickerTabsList>
+              <ResponsiveDateTimePickerTab value="date" />
+              <ResponsiveDateTimePickerTab value="time" />
+            </ResponsiveDateTimePickerTabsList>
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const drawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const drawerCal = drawer.querySelector<HTMLElement>(
+      '[data-slot="calendar"]',
+    )!
+    expect(drawerCal.scrollWidth).toBeLessThanOrEqual(drawerCal.clientWidth)
+    const dayBtn = drawerCal.querySelector<HTMLElement>("button[data-day]")!
+    expect(dayBtn.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+
+    await mobileView.unmount()
+  })
+
+  it("QA-R4: clicking a minute option on the same date causes 0 Calendar re-renders", async () => {
+    await emulateFineDesktop(1280, 900)
+    const onCalendarRender = vi.fn()
+
+    const view = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "popover" }}
+        commitMode="staged"
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+        minuteStep={15}
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerTabs layout="side-by-side">
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <Profiler id="datetime-calendar" onRender={onCalendarRender}>
+                <ResponsiveDateTimePickerCalendar />
+              </Profiler>
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const popup = await waitForPopupSettled('[data-slot="popover-content"]')
+
+    // Move focus out of Calendar first so DayPicker's own blur state transition
+    // isn't conflated with time-selection re-renders.
+    const minute45 = popup.querySelector<HTMLElement>(
+      '[data-column="minute"] [data-option-key="45"]',
+    )!
+    await userEvent.click(minute45)
+    await expect.poll(() => minute45.getAttribute("aria-selected")).toBe("true")
+
+    onCalendarRender.mockClear()
+
+    const minute15 = popup.querySelector<HTMLElement>(
+      '[data-column="minute"] [data-option-key="15"]',
+    )!
+    await userEvent.click(minute15)
+    await expect.poll(() => minute15.getAttribute("aria-selected")).toBe("true")
+
+    expect(onCalendarRender).toHaveBeenCalledTimes(0)
+
+    await view.unmount()
+  })
+
+  it("QA-D4 & QA-D5: preserves 44px TabsList on 568x320 Drawer and prevents side-by-side 375px overlap", async () => {
+    // 1. Short landscape 568x320 Drawer: TabsList >= 44px & TimeColumns uncrushed (>= 100px)
+    await emulateCoarseTouch(568, 320)
+    const landscapeView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", sm: "sheet", lg: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        defaultActiveTab="time"
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerHeader>
+            <ResponsiveDateTimePickerTitle>
+              Landscape check
+            </ResponsiveDateTimePickerTitle>
+          </ResponsiveDateTimePickerHeader>
+          <ResponsiveDateTimePickerTabs layout="auto">
+            <ResponsiveDateTimePickerTabsList>
+              <ResponsiveDateTimePickerTab value="date" />
+              <ResponsiveDateTimePickerTab value="time" />
+            </ResponsiveDateTimePickerTabsList>
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const landscapeDrawer = await waitForPopupSettled(
+      '[data-slot="drawer-popup"]',
+    )
+    const tabsList = landscapeDrawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-tabs-list"]',
+    )!
+    expect(tabsList.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+    const timeCols = landscapeDrawer.querySelector<HTMLElement>(
+      '[data-slot="date-time-picker-time-columns"]',
+    )!
+    expect(timeCols.getBoundingClientRect().height).toBeGreaterThanOrEqual(100)
+
+    await landscapeView.unmount()
+    await waitForNoEndingOverlays()
+
+    // 2. Narrow 375x548 Drawer with layout="side-by-side": zero Calendar/TimeColumns overlap & Footer on-screen
+    await emulateCoarseTouch(375, 548)
+    const sideBySideView = await render(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultValue={JULY_15_0930_NY}
+        defaultOpen
+        timeZone="America/New_York"
+        locale="en-US"
+      >
+        <ResponsiveDateTimePickerTrigger>
+          <ResponsiveDateTimePickerValue />
+        </ResponsiveDateTimePickerTrigger>
+        <ResponsiveDateTimePickerContent>
+          <ResponsiveDateTimePickerHeader>
+            <ResponsiveDateTimePickerTitle>
+              Side-by-side drawer
+            </ResponsiveDateTimePickerTitle>
+          </ResponsiveDateTimePickerHeader>
+          <ResponsiveDateTimePickerTabs layout="side-by-side">
+            <ResponsiveDateTimePickerTabPanel value="date">
+              <ResponsiveDateTimePickerCalendar />
+            </ResponsiveDateTimePickerTabPanel>
+            <ResponsiveDateTimePickerTabPanel value="time">
+              <ResponsiveDateTimePickerTimeColumns />
+            </ResponsiveDateTimePickerTabPanel>
+          </ResponsiveDateTimePickerTabs>
+          <ResponsiveDateTimePickerFooter />
+        </ResponsiveDateTimePickerContent>
+      </ResponsiveDateTimePicker>,
+    )
+
+    const sideDrawer = await waitForPopupSettled('[data-slot="drawer-popup"]')
+    const calRect = sideDrawer
+      .querySelector<HTMLElement>('[data-slot="calendar"]')!
+      .getBoundingClientRect()
+    const colsRect = sideDrawer
+      .querySelector<HTMLElement>(
+        '[data-slot="date-time-picker-time-columns"]',
+      )!
+      .getBoundingClientRect()
+    expect(colsRect.left).toBeGreaterThanOrEqual(calRect.right - 1)
+
+    const footerRect = sideDrawer
+      .querySelector<HTMLElement>('[data-picker-zone="footer"]')!
+      .getBoundingClientRect()
+    expect(footerRect.bottom).toBeLessThanOrEqual(549)
+
+    await sideBySideView.unmount()
   })
 })

@@ -1,14 +1,7 @@
 "use client"
 
-import {
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-  type Ref,
-} from "react"
-import type { Locale, Matcher } from "react-day-picker"
+import { useCallback, useMemo, useRef, useState } from "react"
+import type { Matcher } from "react-day-picker"
 
 import {
   DateTimePickerActionsContext,
@@ -16,14 +9,15 @@ import {
   DateTimePickerConfigContext,
   DateTimePickerContainerContext,
   DateTimePickerDisplayContext,
+  DateTimePickerPartialContext,
+  DateTimePickerSelectedDayContext,
   type DateTimePickerActionsContextValue,
+  type DateTimePickerBaseInnerProps,
   type DateTimePickerCommittedContextValue,
   type DateTimePickerConfigContextValue,
   type DateTimePickerDisplayContextValue,
-  type DateTimePickerFormatFn,
-  type DateTimePickerScrollBodyAdapter,
   type DateTimePickerSelectOptions,
-  type DateTimePickerTriggerAdapter,
+  type IntentMemory,
 } from "@/components/ui/date-time-picker-base-content"
 import {
   EMPTY_DATETIME_DRAFT,
@@ -31,6 +25,7 @@ import {
   applyDateTimeDaySelect,
   applyDateTimeTimeEdit,
   areDateTimeDraftsEqual,
+  areMatchersStructurallyEqual,
   buildDateTimeDayGrid,
   computeDateTimeDstState,
   createDateTimeDraftFromDate,
@@ -43,8 +38,6 @@ import {
   toPublicSelectionDraft,
   type AmbiguousOccurrence,
   type DateTimeDraft,
-  type DateTimeFormValueFormat,
-  type DateTimePickerLabels,
 } from "@/components/ui/date-time-picker-base-core"
 import {
   PickerFormField,
@@ -66,8 +59,6 @@ import {
   type TimePickerCommittedContextValue,
   type TimePickerConfigContextValue,
   type TimePickerDisplayContextValue,
-  type TimePickerFormatFn,
-  type TimePickerSegmentFormatFn,
   type TimePickerSelectOptions,
 } from "@/components/ui/time-picker-base"
 import { startOfMonthInTimeZone } from "@/lib/calendar-date-helpers"
@@ -75,7 +66,6 @@ import {
   getWallDateTimeParts,
   isValidDate,
   resolveWallDateTime,
-  type DstDisambiguation,
   type WallDateParts,
 } from "@/lib/datetime-helpers"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
@@ -85,85 +75,13 @@ import {
   nearestEnabledTime,
   truncateTimeParts,
   type ColumnGoal,
-  type TimeDisabledPredicate,
-  type TimeGranularity,
-  type TimeHourCycle,
-  type TimeIntlHourCycle,
   type TimeParts,
-  type TimePeriodPosition,
   type TimeValue,
 } from "@/lib/time-grid"
 
 const NOOP = () => {}
 
-export interface IntentMemory {
-  readonly epochMs: number
-  readonly timeZone: string | undefined
-  readonly ymd: WallDateParts
-  readonly wallTime: TimeParts
-  readonly occurrencePreference: AmbiguousOccurrence | null
-}
-
-export interface DateTimePickerBaseInnerProps<
-  TDetails extends SelectionCommitOpenChangeDetails,
-> {
-  readonly id: string | undefined
-  readonly isControlled: boolean
-  readonly defaultValueDraft: DateTimeDraft
-  readonly onValueChange: ((value: Date | undefined) => void) | undefined
-  readonly onDaySelect: ((ymd: WallDateParts) => void) | undefined
-  readonly onApplyCountChange: ((count: number) => void) | undefined
-  readonly month: Date
-  readonly defaultMonth: Date | undefined
-  readonly setMonth: (nextMonth: Date) => void
-  readonly today: Date | undefined
-  readonly resolvedToday: Date
-  readonly timeZone: string | undefined
-  readonly dstDisambiguation: DstDisambiguation
-  readonly defaultTime: TimeValue | undefined
-  readonly granularity: TimeGranularity
-  readonly hourCycle: TimeHourCycle
-  readonly intlHourCycle: TimeIntlHourCycle
-  readonly periodPosition: TimePeriodPosition
-  readonly hourStep: number | undefined
-  readonly minuteStep: number | undefined
-  readonly secondStep: number | undefined
-  readonly minDateTime: Date | undefined
-  readonly maxDateTime: Date | undefined
-  readonly minTime: TimeValue | TimeParts | undefined
-  readonly maxTime: TimeValue | TimeParts | undefined
-  readonly isTimeDisabled: TimeDisabledPredicate | undefined
-  readonly disabledDates: Matcher | Matcher[] | undefined
-  readonly locale: Partial<Locale> | string | undefined
-  readonly localeCode: string | undefined
-  readonly labels: Readonly<Required<DateTimePickerLabels>>
-  readonly disabled: boolean
-  readonly readOnly: boolean
-  readonly required: boolean
-  readonly ariaLabel: string | undefined
-  readonly ariaLabelledBy: string | undefined
-  readonly ariaDescribedBy: string | undefined
-  readonly ariaInvalid: boolean
-  readonly closeOnSelect: boolean
-  readonly formValueFormat: DateTimeFormValueFormat
-  readonly format: DateTimePickerFormatFn
-  readonly formatTime: TimePickerFormatFn
-  readonly formatSegment: TimePickerSegmentFormatFn
-  readonly getNow: (() => Date) | undefined
-  readonly onInvalidInput: ((rawText: string) => void) | undefined
-  readonly scrollBodyAdapter: DateTimePickerScrollBodyAdapter
-  readonly triggerAdapter: DateTimePickerTriggerAdapter | undefined
-  readonly componentName: string
-  readonly name: string | undefined
-  readonly form: string | undefined
-  readonly inputRef: Ref<HTMLInputElement> | undefined
-  readonly setOpenImperative: (nextOpen: boolean) => void
-  readonly setIntentMemory: (next: IntentMemory | null) => void
-  readonly bindFlushOnOpen: (fn: () => boolean) => void
-  readonly bindResetColumnGoal: (fn: () => void) => void
-  readonly children: ReactNode | undefined
-  readonly _detailsBrand?: TDetails | undefined
-}
+export type { DateTimePickerBaseInnerProps, IntentMemory }
 
 export function DateTimePickerBaseInner<
   TDetails extends SelectionCommitOpenChangeDetails,
@@ -241,12 +159,14 @@ export function DateTimePickerBaseInner<
   const visibleTimeInputsRef = useRef<
     Map<HTMLInputElement, PickerContainerKind>
   >(new Map())
-  const [visibleTimeInputVersion, setVisibleTimeInputVersion] = useState(0)
   const appliedPartialValidityRef = useRef<{
     target: HTMLInputElement | null
     message: string
   }>({ target: null, message: "" })
 
+  const calendarDisabledMapRef = useRef<Map<string, Matcher | Matcher[]>>(
+    new Map(),
+  )
   const [calendarDisabledMatchers, setCalendarDisabledMatchers] = useState<
     readonly (Matcher | Matcher[])[]
   >([])
@@ -279,24 +199,29 @@ export function DateTimePickerBaseInner<
     return combined.length === 0 ? undefined : combined
   }, [calendarDisabledMatchers, rootDisabledDates])
 
-  const registerCalendarDisabled = useCallback(
-    (matcher: Matcher | Matcher[] | undefined) => {
+  const setCalendarDisabled = useCallback(
+    (calendarId: string, matcher: Matcher | Matcher[] | undefined) => {
+      const map = calendarDisabledMapRef.current
+      const prev = map.get(calendarId)
+      if (areMatchersStructurallyEqual(prev, matcher)) {
+        return
+      }
       if (matcher === undefined) {
-        return NOOP
+        map.delete(calendarId)
+      } else {
+        map.set(calendarId, matcher)
       }
-      setCalendarDisabledMatchers((prev) => [...prev, matcher])
-      return () => {
-        setCalendarDisabledMatchers((prev) => {
-          const idx = prev.indexOf(matcher)
-          if (idx === -1) {
-            return prev
-          }
-          return [...prev.slice(0, idx), ...prev.slice(idx + 1)]
-        })
-      }
+      setCalendarDisabledMatchers(Array.from(map.values()))
     },
     [],
   )
+
+  const unregisterCalendarDisabled = useCallback((calendarId: string) => {
+    const map = calendarDisabledMapRef.current
+    if (map.delete(calendarId)) {
+      setCalendarDisabledMatchers(Array.from(map.values()))
+    }
+  }, [])
 
   const registerApplyButton = useCallback(() => {
     applyButtonCountRef.current += 1
@@ -329,23 +254,6 @@ export function DateTimePickerBaseInner<
     [syncResolvedFocusTarget],
   )
 
-  const registerVisibleTimeInput = useCallback(
-    (element: HTMLInputElement | null, container: PickerContainerKind) => {
-      if (element === null) {
-        return NOOP
-      }
-      const map = visibleTimeInputsRef.current
-      map.set(element, container)
-      setVisibleTimeInputVersion((v) => v + 1)
-      return () => {
-        if (map.delete(element)) {
-          setVisibleTimeInputVersion((v) => v + 1)
-        }
-      }
-    },
-    [],
-  )
-
   const resetColumnGoal = useCallback(() => {
     columnGoalRef.current = null
   }, [])
@@ -365,10 +273,27 @@ export function DateTimePickerBaseInner<
   const displayDraft = commit.state.value
   const committedDraft = commit.state.committedValue
 
+  const displayYmdYear = displayDraft.ymd?.year
+  const displayYmdMonth = displayDraft.ymd?.month
+  const displayYmdDay = displayDraft.ymd?.day
+  const stableDisplayYmd = useMemo<WallDateParts | null>(
+    () =>
+      displayYmdYear !== undefined &&
+      displayYmdMonth !== undefined &&
+      displayYmdDay !== undefined
+        ? Object.freeze({
+            year: displayYmdYear,
+            month: displayYmdMonth,
+            day: displayYmdDay,
+          })
+        : null,
+    [displayYmdDay, displayYmdMonth, displayYmdYear],
+  )
+
   const { grid: dayGrid, isTimeNonexistent } = useMemo(
     () =>
       buildDateTimeDayGrid({
-        ymd: displayDraft.ymd,
+        ymd: stableDisplayYmd,
         timeZone,
         granularity,
         hourStep,
@@ -382,7 +307,6 @@ export function DateTimePickerBaseInner<
         disabledDates: effectiveDisabledDates,
       }),
     [
-      displayDraft.ymd,
       effectiveDisabledDates,
       granularity,
       hourStep,
@@ -393,6 +317,7 @@ export function DateTimePickerBaseInner<
       minTime,
       minuteStep,
       secondStep,
+      stableDisplayYmd,
       timeZone,
     ],
   )
@@ -429,9 +354,13 @@ export function DateTimePickerBaseInner<
     isTimeDisabled,
     effectiveDisabledDates,
     getNow,
+    onInvalidInput,
     onValueChange,
     onDaySelect,
     isControlled,
+    isPartial,
+    open: shell.state.open,
+    incompleteDateTimeError: labels.incompleteDateTimeError,
     committedDraft,
     displayDraft,
     resetDraft: commit.state.resetValue,
@@ -468,9 +397,13 @@ export function DateTimePickerBaseInner<
     latest.isTimeDisabled = isTimeDisabled
     latest.effectiveDisabledDates = effectiveDisabledDates
     latest.getNow = getNow
+    latest.onInvalidInput = onInvalidInput
     latest.onValueChange = onValueChange
     latest.onDaySelect = onDaySelect
     latest.isControlled = isControlled
+    latest.isPartial = isPartial
+    latest.open = shell.state.open
+    latest.incompleteDateTimeError = labels.incompleteDateTimeError
     latest.committedDraft = committedDraft
     latest.displayDraft = displayDraft
     latest.resetDraft = commit.state.resetValue
@@ -501,17 +434,14 @@ export function DateTimePickerBaseInner<
   // Apply setCustomValidity(labels.incompleteDateTimeError) on Partial Selection,
   // preferring any visible TimeInput over the sr-only proxy, and clearing both
   // once complete or empty without clobbering TimeInput's own invalidTimeError.
-  useIsomorphicLayoutEffect(() => {
-    void visibleTimeInputVersion
-    const incompleteMessage = labels.incompleteDateTimeError
+  const syncPartialValidity = useCallback(() => {
+    const latest = latestRef.current
+    const incompleteMessage = latest.incompleteDateTimeError
     const prev = appliedPartialValidityRef.current
 
     let visibleInput: HTMLInputElement | null = null
     for (const [el, container] of visibleTimeInputsRef.current) {
-      if (
-        container === "inline" ||
-        (container === "overlay" && shell.state.open)
-      ) {
+      if (container === "inline" || (container === "overlay" && latest.open)) {
         visibleInput = el
         break
       }
@@ -531,7 +461,7 @@ export function DateTimePickerBaseInner<
       }
     }
 
-    if (!isPartial) {
+    if (!latest.isPartial) {
       clearIfOwned(prev.target)
       clearIfOwned(visibleInput)
       if (proxy !== null) {
@@ -557,15 +487,39 @@ export function DateTimePickerBaseInner<
       target.setCustomValidity(incompleteMessage)
       appliedPartialValidityRef.current = { target, message: incompleteMessage }
     }
+  }, [])
+
+  useIsomorphicLayoutEffect(() => {
+    syncPartialValidity()
   }, [
     isPartial,
     labels.incompleteDateTimeError,
     shell.state.open,
-    visibleTimeInputVersion,
+    syncPartialValidity,
   ])
+
+  const registerVisibleTimeInput = useCallback(
+    (element: HTMLInputElement | null, container: PickerContainerKind) => {
+      if (element === null) {
+        return NOOP
+      }
+      const map = visibleTimeInputsRef.current
+      map.set(element, container)
+      syncPartialValidity()
+      return () => {
+        if (map.delete(element)) {
+          syncPartialValidity()
+        }
+      }
+    },
+    [syncPartialValidity],
+  )
 
   const recordIntentFromDraft = useCallback((nextDraft: DateTimeDraft) => {
     const latest = latestRef.current
+    if (!latest.isControlled) {
+      return
+    }
     if (
       nextDraft.ymd !== null &&
       nextDraft.wallTime !== null &&
@@ -1038,6 +992,26 @@ export function DateTimePickerBaseInner<
     timeZone,
   )
 
+  const hasGetNow = getNow !== undefined
+  const stableGetNow = useMemo<(() => Date) | undefined>(
+    () =>
+      hasGetNow
+        ? () => readCurrentDateInstant(latestRef.current.getNow)
+        : undefined,
+    [hasGetNow],
+  )
+
+  const hasOnInvalidInput = onInvalidInput !== undefined
+  const stableOnInvalidInput = useMemo<((rawText: string) => void) | undefined>(
+    () =>
+      hasOnInvalidInput
+        ? (rawText: string) => {
+            latestRef.current.onInvalidInput?.(rawText)
+          }
+        : undefined,
+    [hasOnInvalidInput],
+  )
+
   const configValue = useMemo<DateTimePickerConfigContextValue>(
     () => ({
       id,
@@ -1078,8 +1052,8 @@ export function DateTimePickerBaseInner<
       format,
       formatTime,
       formatSegment,
-      getNow,
-      onInvalidInput,
+      getNow: stableGetNow,
+      onInvalidInput: stableOnInvalidInput,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -1101,7 +1075,6 @@ export function DateTimePickerBaseInner<
       format,
       formatSegment,
       formatTime,
-      getNow,
       granularity,
       hourCycle,
       hourStep,
@@ -1117,7 +1090,6 @@ export function DateTimePickerBaseInner<
       minDateTime,
       minTime,
       minuteStep,
-      onInvalidInput,
       periodPosition,
       readOnly,
       required,
@@ -1127,6 +1099,8 @@ export function DateTimePickerBaseInner<
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
+      stableGetNow,
+      stableOnInvalidInput,
       timeZone,
       today,
       triggerAdapter,
@@ -1160,7 +1134,8 @@ export function DateTimePickerBaseInner<
       discardPendingInputs: shell.actions.discardPendingInputs,
       registerFocusTarget,
       registerVisibleTimeInput,
-      registerCalendarDisabled,
+      setCalendarDisabled,
+      unregisterCalendarDisabled,
       registerApplyButton,
       isDateTimeAllowed,
     }),
@@ -1174,7 +1149,6 @@ export function DateTimePickerBaseInner<
       isDateTimeAllowed,
       now,
       registerApplyButton,
-      registerCalendarDisabled,
       registerFocusTarget,
       registerVisibleTimeInput,
       reset,
@@ -1184,6 +1158,7 @@ export function DateTimePickerBaseInner<
       selectPreset,
       selectTime,
       setAmbiguousOccurrence,
+      setCalendarDisabled,
       setColumnGoal,
       setMonth,
       setOpen,
@@ -1193,6 +1168,7 @@ export function DateTimePickerBaseInner<
       shell.actions.flushPendingInputs,
       shell.actions.registerPendingInput,
       shell.actions.requestClose,
+      unregisterCalendarDisabled,
     ],
   )
 
@@ -1279,7 +1255,7 @@ export function DateTimePickerBaseInner<
       format: formatTime,
       formatSegment,
       getNow: undefined,
-      onInvalidInput,
+      onInvalidInput: stableOnInvalidInput,
       scrollBodyAdapter,
       triggerAdapter,
       componentName,
@@ -1303,7 +1279,6 @@ export function DateTimePickerBaseInner<
       isTimeNonexistent,
       labels,
       localeCode,
-      onInvalidInput,
       periodPosition,
       readOnly,
       required,
@@ -1311,6 +1286,7 @@ export function DateTimePickerBaseInner<
       shell.meta.hasLiveRegion,
       shell.state.edge,
       shell.state.surface,
+      stableOnInvalidInput,
       triggerAdapter,
     ],
   )
@@ -1424,33 +1400,37 @@ export function DateTimePickerBaseInner<
     <DateTimePickerConfigContext value={configValue}>
       <DateTimePickerActionsContext value={actionsValue}>
         <DateTimePickerCommittedContext value={committedValue}>
-          <DateTimePickerDisplayContext value={displayValue}>
-            <DateTimePickerContainerContext value="external">
-              <TimePickerConfigContext value={timeConfigValue}>
-                <TimePickerActionsContext value={timeActionsValue}>
-                  <TimePickerCommittedContext value={timeCommittedValue}>
-                    <TimePickerDisplayContext value={timeDisplayValue}>
-                      <TimePickerContainerContext value="external">
-                        {children}
-                        <PickerFormField
-                          controller={formController}
-                          name={name}
-                          form={form}
-                          value={formattedCommittedFormValue}
-                          disabled={disabled}
-                          readOnly={readOnly}
-                          required={required}
-                          inputRef={mergedProxyRef}
-                          focusTargetRef={focusTargetRef}
-                          dataSlot="date-time-picker-field"
-                        />
-                      </TimePickerContainerContext>
-                    </TimePickerDisplayContext>
-                  </TimePickerCommittedContext>
-                </TimePickerActionsContext>
-              </TimePickerConfigContext>
-            </DateTimePickerContainerContext>
-          </DateTimePickerDisplayContext>
+          <DateTimePickerPartialContext value={isPartial}>
+            <DateTimePickerSelectedDayContext value={stableDisplayYmd}>
+              <DateTimePickerDisplayContext value={displayValue}>
+                <DateTimePickerContainerContext value="external">
+                  <TimePickerConfigContext value={timeConfigValue}>
+                    <TimePickerActionsContext value={timeActionsValue}>
+                      <TimePickerCommittedContext value={timeCommittedValue}>
+                        <TimePickerDisplayContext value={timeDisplayValue}>
+                          <TimePickerContainerContext value="external">
+                            {children}
+                            <PickerFormField
+                              controller={formController}
+                              name={name}
+                              form={form}
+                              value={formattedCommittedFormValue}
+                              disabled={disabled}
+                              readOnly={readOnly}
+                              required={required}
+                              inputRef={mergedProxyRef}
+                              focusTargetRef={focusTargetRef}
+                              dataSlot="date-time-picker-field"
+                            />
+                          </TimePickerContainerContext>
+                        </TimePickerDisplayContext>
+                      </TimePickerCommittedContext>
+                    </TimePickerActionsContext>
+                  </TimePickerConfigContext>
+                </DateTimePickerContainerContext>
+              </DateTimePickerDisplayContext>
+            </DateTimePickerSelectedDayContext>
+          </DateTimePickerPartialContext>
         </DateTimePickerCommittedContext>
       </DateTimePickerActionsContext>
     </DateTimePickerConfigContext>

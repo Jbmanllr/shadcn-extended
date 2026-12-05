@@ -59,7 +59,7 @@ function DstAmbiguityControls() {
   const isLater = currentMs === laterDate.getTime()
 
   return (
-    <div className="mx-3 mb-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs">
+    <div className="mx-3 mb-2 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs">
       <span className="font-medium text-foreground">
         DST fall-back occurrence
       </span>
@@ -148,7 +148,7 @@ export function ResponsiveDateTimePickerDemo() {
                 </ResponsiveDateTimePickerTabPanel>
               </ResponsiveDateTimePickerTabs>
               <ResponsiveDateTimePickerFooter visibility="always">
-                <ResponsiveDateTimePickerNow className="mr-auto" />
+                <ResponsiveDateTimePickerNow className="me-auto" />
                 <ResponsiveDateTimePickerClear />
                 <ResponsiveDateTimePickerCancel />
                 <ResponsiveDateTimePickerApply />
@@ -205,13 +205,13 @@ export function ResponsiveDateTimePickerDemo() {
                   Jul 15 · 9:30 AM
                 </ResponsiveDateTimePickerPreset>
                 <ResponsiveDateTimePickerPreset
-                  resolveOnSelect={({ todayParts, timeZone }) => {
+                  resolveOnSelect={({ timeZone }) => {
                     const resolved = resolveWallDateTime(
                       {
-                        year: todayParts.year,
-                        month: todayParts.month,
-                        day: todayParts.day,
-                        hour: 10,
+                        year: 2026,
+                        month: 7,
+                        day: 17,
+                        hour: 14,
                         minute: 0,
                         second: 0,
                       },
@@ -222,7 +222,7 @@ export function ResponsiveDateTimePickerDemo() {
                       : undefined
                   }}
                 >
-                  Today 10:00 AM
+                  Jul 17 · 2:00 PM
                 </ResponsiveDateTimePickerPreset>
               </ResponsiveDateTimePickerPresets>
               <ResponsiveDateTimePickerTabs layout="auto">
@@ -245,7 +245,7 @@ export function ResponsiveDateTimePickerDemo() {
                 </ResponsiveDateTimePickerTabPanel>
               </ResponsiveDateTimePickerTabs>
               <ResponsiveDateTimePickerFooter visibility="always">
-                <ResponsiveDateTimePickerClear className="mr-auto" />
+                <ResponsiveDateTimePickerClear className="me-auto" />
                 <ResponsiveDateTimePickerCancel />
                 <ResponsiveDateTimePickerApply />
               </ResponsiveDateTimePickerFooter>

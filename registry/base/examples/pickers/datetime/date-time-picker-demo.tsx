@@ -137,7 +137,7 @@ export function DateTimePickerDemo() {
               </DateTimePickerPresets>
               <div className="flex flex-col sm:flex-row">
                 <DateTimePickerCalendar />
-                <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-l">
+                <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">
                   <DateTimePickerTimeInput
                     aria-label="DateTimePicker Popover wall time"
                     containerClassName="w-full sm:w-44"
@@ -146,12 +146,15 @@ export function DateTimePickerDemo() {
                 </div>
               </div>
               <DateTimePickerFooter visibility="always">
-                <DateTimePickerNow className="mr-auto" />
+                <DateTimePickerNow className="me-auto" />
               </DateTimePickerFooter>
             </DateTimePickerContent>
           </DateTimePicker>
           <span className="text-xs text-muted-foreground tabular-nums">
-            UTC: {popoverValue ? popoverValue.toISOString() : "empty"}
+            UTC:{" "}
+            {popoverValue
+              ? Date.prototype.toISOString.call(popoverValue)
+              : "empty"}
           </span>
         </div>
 
@@ -199,7 +202,7 @@ export function DateTimePickerDemo() {
             <DateTimePickerContent align="start">
               <div className="flex flex-col sm:flex-row">
                 <DateTimePickerCalendar />
-                <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-l">
+                <div className="flex flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">
                   <DateTimePickerTimeInput
                     aria-label="DateTimePicker Form wall time"
                     containerClassName="w-full sm:w-44"
@@ -208,7 +211,7 @@ export function DateTimePickerDemo() {
                 </div>
               </div>
               <DateTimePickerFooter visibility="always">
-                <DateTimePickerNow className="mr-auto" />
+                <DateTimePickerNow className="me-auto" />
               </DateTimePickerFooter>
             </DateTimePickerContent>
           </DateTimePicker>
@@ -259,7 +262,7 @@ export function DateTimePickerDemo() {
             </DateTimePickerHeader>
             <div className="flex flex-col sm:flex-row">
               <DateTimePickerCalendar />
-              <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-l">
+              <div className="flex min-w-0 flex-1 flex-col gap-2 border-t border-border p-3 sm:border-t-0 sm:border-s">
                 <DateTimePickerTimeSlots
                   aria-label="DateTimePicker Inline consultation slots"
                   className="grid-cols-2"
@@ -267,13 +270,14 @@ export function DateTimePickerDemo() {
               </div>
             </div>
             <DateTimePickerFooter visibility="always">
-              <DateTimePickerNow className="mr-auto" />
+              <DateTimePickerNow className="me-auto" />
               <DateTimePickerClear />
             </DateTimePickerFooter>
           </DateTimePickerPanel>
         </DateTimePicker>
         <span className="text-xs text-muted-foreground tabular-nums">
-          Inline UTC: {inlineValue ? inlineValue.toISOString() : "empty"}
+          Inline UTC:{" "}
+          {inlineValue ? Date.prototype.toISOString.call(inlineValue) : "empty"}
         </span>
       </div>
     </div>

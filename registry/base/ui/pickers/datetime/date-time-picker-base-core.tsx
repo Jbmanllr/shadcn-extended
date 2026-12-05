@@ -1301,3 +1301,151 @@ export function warnExternalTimeInputOnce(componentName: string): void {
     `[shadcn-extended] ${componentName}TimeInput is supported only inside Content or inline Panel in v1 and returned null outside them.`,
   )
 }
+
+function encodeMatcherNode(value: unknown): unknown {
+  if (value === undefined) {
+    return { $u: true }
+  }
+  if (
+    value === null ||
+    typeof value === "boolean" ||
+    typeof value === "number" ||
+    typeof value === "string"
+  ) {
+    return value
+  }
+  if (typeof value === "function") {
+    return null
+  }
+  if (value instanceof Date) {
+    const time = value.getTime()
+    return { $d: Number.isNaN(time) ? null : time }
+  }
+  if (Array.isArray(value)) {
+    const result: unknown[] = []
+    for (const item of value) {
+      const encoded = encodeMatcherNode(item)
+      if (encoded === null && item !== null) {
+        return null
+      }
+      result.push(encoded)
+    }
+    return result
+  }
+  if (typeof value === "object") {
+    const record = value as Record<string, unknown>
+    const keys = Object.keys(record).sort()
+    const encoded: Record<string, unknown> = {}
+    for (const key of keys) {
+      const val = record[key]
+      if (val === undefined) {
+        continue
+      }
+      const next = encodeMatcherNode(val)
+      if (next === null && val !== null) {
+        return null
+      }
+      encoded[key] = next
+    }
+    return encoded
+  }
+  return null
+}
+
+function decodeMatcherNode(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(decodeMatcherNode)
+  }
+  if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>
+    if (Object.hasOwn(record, "$u")) {
+      return undefined
+    }
+    if (Object.hasOwn(record, "$d")) {
+      const time = record.$d
+      return typeof time === "number" ? new Date(time) : new Date(Number.NaN)
+    }
+    const decoded: Record<string, unknown> = {}
+    for (const key of Object.keys(record)) {
+      decoded[key] = decodeMatcherNode(record[key])
+    }
+    return decoded
+  }
+  return value
+}
+
+/**
+ * Serializes a JSON-representable `Matcher | Matcher[]` into a stable key so
+ * fresh inline objects (e.g. `disabled={{ dayOfWeek: [0, 6] }}`) keep referential
+ * identity across parent renders. Returns `null` when any function matcher is
+ * present (falling back to reference identity).
+ */
+export function serializeMatcherSignature(
+  matcher: Matcher | Matcher[] | undefined,
+): string | null {
+  if (matcher === undefined) {
+    return ""
+  }
+  const encoded = encodeMatcherNode(matcher)
+  if (encoded === null) {
+    return null
+  }
+  return JSON.stringify(encoded)
+}
+
+export function deserializeMatcherSignature(
+  signature: string,
+): Matcher | Matcher[] | undefined {
+  if (signature.length === 0) {
+    return undefined
+  }
+  return decodeMatcherNode(JSON.parse(signature)) as Matcher | Matcher[]
+}
+
+export function areMatchersStructurallyEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true
+  }
+  if (a instanceof Date || b instanceof Date) {
+    if (!(a instanceof Date) || !(b instanceof Date)) {
+      return false
+    }
+    return Object.is(a.getTime(), b.getTime())
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false
+    }
+    for (let i = 0; i < a.length; i += 1) {
+      if (!areMatchersStructurallyEqual(a[i], b[i])) {
+        return false
+      }
+    }
+    return true
+  }
+  if (
+    a !== null &&
+    b !== null &&
+    typeof a === "object" &&
+    typeof b === "object"
+  ) {
+    const recA = a as Record<string, unknown>
+    const recB = b as Record<string, unknown>
+    const keysA = Object.keys(recA)
+    const keysB = Object.keys(recB)
+    if (keysA.length !== keysB.length) {
+      return false
+    }
+    for (let i = 0; i < keysA.length; i += 1) {
+      const key = keysA[i]!
+      if (
+        key !== keysB[i] ||
+        !areMatchersStructurallyEqual(recA[key], recB[key])
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+  return false
+}
