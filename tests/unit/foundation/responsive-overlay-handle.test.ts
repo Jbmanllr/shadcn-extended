@@ -343,4 +343,35 @@ describe("createResponsiveOverlayHandle", () => {
     cleanupLazy()
     unsubState()
   })
+
+  it("seeds defaultTriggerId immediately when a matching trigger is registered eagerly before syncState", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const stateListener = vi.fn()
+    const unsubState = handle.subscribeState(stateListener)
+
+    // Eager trigger registers BEFORE root seeds defaultOpen + defaultTriggerId
+    const cleanupEager = handle.registerTrigger("eager-row", {
+      payload: { label: "Eager payload" },
+    })
+    const registered = handle.getTrigger("eager-row")
+    expect(registered?.payload).toEqual({ label: "Eager payload" })
+
+    handle.syncState({
+      open: true,
+      activeTriggerId: "eager-row",
+      openedWithoutTrigger: false,
+      payload: registered?.payload,
+    })
+
+    expect(handle.getStateSnapshot()).toEqual({
+      open: true,
+      activeTriggerId: "eager-row",
+      openedWithoutTrigger: false,
+      payload: { label: "Eager payload" },
+    })
+    expect(stateListener).toHaveBeenCalledTimes(1)
+
+    cleanupEager()
+    unsubState()
+  })
 })

@@ -61,6 +61,7 @@ import {
   toBooleanModal,
   useAnchoredOverlayController,
   useDetachedOverlayTrigger,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
   useOptionalResponsiveOverlaySurface,
   useResponsiveOverlayActions,
@@ -229,6 +230,13 @@ export function ResponsiveDropdownMenu<
 
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
   const closeOverlay = controller.contextValue.actions.close
+
+  useIsomorphicLayoutEffect(() => {
+    if (disabled && open === undefined && controller.open) {
+      drilldownController.reset()
+      closeOverlay()
+    }
+  }, [closeOverlay, controller.open, disabled, drilldownController, open])
 
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<

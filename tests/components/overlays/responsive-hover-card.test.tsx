@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { memo, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -1829,37 +1829,42 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     }
   })
 
-  it("clears finalFocus via ownership-guarded cleanup when ResponsiveHoverCardContent unmounts", async () => {
+  it("handles ownership-guarded finalFocus handover, prod open isolation, and disabled fn-form entity links", async () => {
     await page.viewport(1200, 800)
 
-    function FinalFocusCleanupHarness() {
-      const [showCustomContent, setShowCustomContent] = useState(true)
+    let prodContentRenders = 0
+    const MemoProdContent = memo(function MemoProdContent() {
+      prodContentRenders += 1
+      return (
+        <ResponsiveHoverCardContent>Prod stable</ResponsiveHoverCardContent>
+      )
+    })
+
+    function FinalFocusAndProdHarness() {
+      const [mode, setMode] = useState<"a" | "b" | "default">("a")
       const [open, setOpen] = useState(false)
-      const staleTargetRef = useRef<HTMLButtonElement | null>(null)
-      const triggerRef = useRef<HTMLButtonElement | null>(null)
+      const targetARef = useRef<HTMLButtonElement | null>(null)
+      const targetBRef = useRef<HTMLButtonElement | null>(null)
 
       return (
-        <main className="flex gap-4 p-12">
+        <main className="flex gap-2 p-8">
           <Button
-            ref={staleTargetRef}
+            ref={targetARef}
             type="button"
-            variant="outline"
             data-testid="stale-final-focus"
           >
-            Stale target
+            Target A
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowCustomContent((prev) => !prev)}
-          >
-            Toggle content
+          <Button ref={targetBRef} type="button" data-testid="handover-b">
+            Target B
           </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setOpen((prev) => !prev)}
-          >
+          <Button type="button" onClick={() => setMode("b")}>
+            Switch B
+          </Button>
+          <Button type="button" onClick={() => setMode("default")}>
+            Switch Default
+          </Button>
+          <Button type="button" onClick={() => setOpen((prev) => !prev)}>
             Toggle open
           </Button>
           <ResponsiveHoverCard
@@ -1867,37 +1872,94 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
             open={open}
             onOpenChange={setOpen}
           >
-            <ResponsiveHoverCardTrigger ref={triggerRef} delay={0}>
+            <ResponsiveHoverCardTrigger delay={0}>
               Hover target
             </ResponsiveHoverCardTrigger>
-            {showCustomContent ? (
-              <ResponsiveHoverCardContent finalFocus={staleTargetRef}>
-                Content with finalFocus
+            {mode === "a" ? (
+              <ResponsiveHoverCardContent key="owner-a" finalFocus={targetARef}>
+                Owner A
+              </ResponsiveHoverCardContent>
+            ) : mode === "b" ? (
+              <ResponsiveHoverCardContent key="owner-b" finalFocus={targetBRef}>
+                Owner B
               </ResponsiveHoverCardContent>
             ) : (
-              <ResponsiveHoverCardContent>
+              <ResponsiveHoverCardContent key="owner-default">
                 Default content
               </ResponsiveHoverCardContent>
             )}
+          </ResponsiveHoverCard>
+          <ResponsiveHoverCard
+            responsive="base"
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <ResponsiveHoverCardTrigger delay={0}>
+              Prod target
+            </ResponsiveHoverCardTrigger>
+            <MemoProdContent />
           </ResponsiveHoverCard>
         </main>
       )
     }
 
-    const view = await render(<FinalFocusCleanupHarness />)
+    vi.stubEnv("NODE_ENV", "production")
+    const view = await render(<FinalFocusAndProdHarness />)
     try {
-      // Unmount Content with finalFocus -> mounts default Content with undefined finalFocus
-      await page.getByRole("button", { name: "Toggle content" }).click()
+      const initialProdRenders = prodContentRenders
+      // Keyed two-owner handover A -> B preserves B's finalFocus
+      await page.getByRole("button", { name: "Switch B" }).click()
+      await page.getByRole("button", { name: "Toggle open" }).click()
+      await expect.element(page.getByText("Owner B")).toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(page.getByTestId("handover-b").element())
+
+      // Unmount Content with finalFocus -> default Content clears stale target
+      await page.getByRole("button", { name: "Switch Default" }).click()
       await page.getByRole("button", { name: "Toggle open" }).click()
       await expect.element(page.getByText("Default content")).toBeVisible()
-
       await userEvent.keyboard("{Escape}")
       await nextFrames(3)
       expect(document.activeElement).not.toBe(
         page.getByTestId("stale-final-focus").element(),
       )
+      expect(prodContentRenders).toBe(initialProdRenders)
     } finally {
+      vi.unstubAllEnvs()
       await view.unmount()
+    }
+
+    // Function-form <a> on disabled rootKind="entity" strips href + disabled and sets aria-disabled
+    for (const surface of ["hover-card", "sheet"] as const) {
+      const entityFnView = await render(
+        <ResponsiveHoverCard responsive={{ base: surface }}>
+          <ResponsiveHoverCardTrigger
+            disabled
+            render={(props) => (
+              <a
+                {...props}
+                href="https://example.com/entity-fn"
+                data-testid={`entity-fn-${surface}`}
+              />
+            )}
+          >
+            Entity fn link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>Never opens</ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>,
+      )
+      try {
+        const el = page.getByTestId(`entity-fn-${surface}`).element()
+        expect(el.tagName).toBe("A")
+        expect(el.getAttribute("href")).toBeNull()
+        expect(el.hasAttribute("disabled")).toBe(false)
+        expect(el.getAttribute("role")).toBe("link")
+        expect(el.getAttribute("aria-disabled")).toBe("true")
+      } finally {
+        await entityFnView.unmount()
+      }
     }
   })
 })

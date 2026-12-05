@@ -735,15 +735,26 @@ interface HoverCardNativeTriggerProps<
   readonly mergedRef: (node: HTMLElement | null) => () => void
 }
 
-function stripElementHref(element: ReactElement): ReactElement {
+function applyDisabledAnchorElementOverrides(
+  element: ReactElement,
+): ReactElement {
   const elementProps = element.props as Record<string, unknown>
-  if (elementProps.href === undefined) {
-    return element
+  const overrides: Record<string, unknown> = {}
+  if (elementProps.href !== undefined) {
+    overrides.href = undefined
   }
-  return cloneElement(
-    element as ReactElement<{ readonly href?: string | undefined }>,
-    { href: undefined },
-  )
+  if (elementProps.disabled !== undefined) {
+    overrides.disabled = undefined
+  }
+  if (element.type === "a" && elementProps.role === undefined) {
+    overrides.role = "link"
+  }
+  if (elementProps["aria-disabled"] === undefined) {
+    overrides["aria-disabled"] = "true"
+  }
+  return Object.keys(overrides).length > 0
+    ? cloneElement(element, overrides)
+    : element
 }
 
 function applyDisabledRenderOverrides(
@@ -756,7 +767,7 @@ function applyDisabledRenderOverrides(
   }
   if (isValidElement(render)) {
     if (isLinkTrigger) {
-      return stripElementHref(render)
+      return applyDisabledAnchorElementOverrides(render)
     }
     if (isNativeButtonEntity) {
       return cloneElement(
@@ -775,8 +786,11 @@ function applyDisabledRenderOverrides(
           ? ({ ...renderProps, disabled: true } as HTMLProps)
           : renderProps
       const rendered = renderFn(nextProps, state)
-      if (isLinkTrigger && isValidElement(rendered)) {
-        return stripElementHref(rendered)
+      if (
+        isValidElement(rendered) &&
+        (isLinkTrigger || rendered.type === "a")
+      ) {
+        return applyDisabledAnchorElementOverrides(rendered)
       }
       return rendered
     }

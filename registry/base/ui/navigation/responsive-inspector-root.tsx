@@ -211,7 +211,9 @@ interface ResponsiveInspectorInternalActionsValue {
   readonly registerPanelTitleId: (id: string) => () => void
   readonly registerPanelDescriptionId: (id: string) => () => void
   readonly registerPanelId: (id: string) => () => void
-  readonly setPanelFinalFocus: (finalFocus: ResponsiveOverlayFinalFocus) => void
+  readonly registerPanelFinalFocus: (
+    finalFocus: ResponsiveOverlayFinalFocus,
+  ) => () => void
   readonly setContentElement: (element: HTMLElement | null) => void
   readonly setFocusInsideContent: (inside: boolean) => void
   readonly getFocusWasInsideOnClose: () => boolean
@@ -406,15 +408,24 @@ export function ResponsiveInspector<
   const contentElementRef = useRef<HTMLElement | null>(null)
   const focusInsideContentRef = useRef<boolean>(false)
   const focusWasInsideOnCloseRef = useRef<boolean>(false)
-  const panelFinalFocusRef = useRef<ResponsiveOverlayFinalFocus>(undefined)
+  const panelFinalFocusEntryRef = useRef<{
+    readonly owner: symbol
+    readonly finalFocus: ResponsiveOverlayFinalFocus
+  } | null>(null)
 
   const setContentElement = useCallback((element: HTMLElement | null) => {
     contentElementRef.current = element
   }, [])
 
-  const setPanelFinalFocus = useCallback(
+  const registerPanelFinalFocus = useCallback(
     (finalFocus: ResponsiveOverlayFinalFocus) => {
-      panelFinalFocusRef.current = finalFocus
+      const owner = Symbol("inspector-panel-final-focus")
+      panelFinalFocusEntryRef.current = { owner, finalFocus }
+      return () => {
+        if (panelFinalFocusEntryRef.current?.owner === owner) {
+          panelFinalFocusEntryRef.current = null
+        }
+      }
     },
     [],
   )
@@ -738,7 +749,7 @@ export function ResponsiveInspector<
       return
     }
 
-    const userFinalFocus = panelFinalFocusRef.current
+    const userFinalFocus = panelFinalFocusEntryRef.current?.finalFocus
     if (userFinalFocus === false) {
       return
     }
@@ -844,7 +855,7 @@ export function ResponsiveInspector<
       registerPanelTitleId,
       registerPanelDescriptionId,
       registerPanelId,
-      setPanelFinalFocus,
+      registerPanelFinalFocus,
       setContentElement,
       setFocusInsideContent,
       getFocusWasInsideOnClose,
@@ -858,7 +869,7 @@ export function ResponsiveInspector<
       setContentElement,
       setFocusInsideContent,
       setOpenAction,
-      setPanelFinalFocus,
+      registerPanelFinalFocus,
     ],
   )
 

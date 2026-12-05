@@ -1,4 +1,4 @@
-import { Profiler, useRef, useState } from "react"
+import { Activity, Profiler, useRef, useState } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
@@ -529,6 +529,44 @@ describe("ScrollProgress browser behavior", () => {
       expect(disabledChildSpy).toHaveBeenCalledTimes(0)
     } finally {
       await view.unmount()
+    }
+
+    // React <Activity> hide/re-show resets hasActiveMetricsRef so re-show emits once (no double-emit)
+    const activityChildSpy = vi.fn()
+    function ActivityHarness({
+      mode,
+    }: {
+      readonly mode: "visible" | "hidden"
+    }) {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <div>
+          <Activity mode={mode}>
+            <ScrollProgress container={containerRef}>
+              <ScrollProgressBar onProgress={activityChildSpy} />
+            </ScrollProgress>
+          </Activity>
+          <div ref={containerRef} style={{ height: 200, overflowY: "auto" }}>
+            <div style={{ height: 600 }} />
+          </div>
+        </div>
+      )
+    }
+
+    const activityView = await render(<ActivityHarness mode="visible" />)
+    try {
+      await nextFrames(3)
+      expect(activityChildSpy).toHaveBeenCalledTimes(1)
+
+      await activityView.rerender(<ActivityHarness mode="hidden" />)
+      await nextFrames(2)
+      expect(activityChildSpy).toHaveBeenCalledTimes(1)
+
+      await activityView.rerender(<ActivityHarness mode="visible" />)
+      await nextFrames(3)
+      expect(activityChildSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      await activityView.unmount()
     }
   })
 })

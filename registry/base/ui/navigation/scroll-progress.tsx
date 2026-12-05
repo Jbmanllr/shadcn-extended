@@ -406,6 +406,12 @@ export function ScrollProgress({
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
   const hasActiveMetricsRef = useRef<boolean>(false)
 
+  useEffect(() => {
+    return () => {
+      hasActiveMetricsRef.current = false
+    }
+  }, [])
+
   useStandaloneScrollProgress({
     active: true,
     container,

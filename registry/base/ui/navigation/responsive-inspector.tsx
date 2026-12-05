@@ -408,8 +408,15 @@ function ResponsiveInspectorPanelContent({
     style: panelStyle,
     ref: panelRef,
     id: panelPropId,
+    "aria-labelledby": panelAriaLabelledBy,
+    "aria-describedby": panelAriaDescribedBy,
+    children: _ignoredPanelChildren,
     ...restPanelProps
-  } = panelMeta.panelProps ?? {}
+  } = (panelMeta.panelProps ?? {}) as NonNullable<
+    typeof panelMeta.panelProps
+  > & {
+    readonly children?: unknown
+  }
 
   const {
     id: contentIdProp,
@@ -471,12 +478,12 @@ function ResponsiveInspectorPanelContent({
 
   const resolvedAriaLabelledBy =
     ariaLabelledByProp ??
-    restPanelProps["aria-labelledby"] ??
+    panelAriaLabelledBy ??
     panelMeta.panelTitleId ??
     undefined
   const resolvedAriaDescribedBy =
     ariaDescribedByProp ??
-    restPanelProps["aria-describedby"] ??
+    panelAriaDescribedBy ??
     panelMeta.panelDescriptionId ??
     undefined
 
@@ -561,8 +568,11 @@ function ResponsiveInspectorContent({
   const { state: overlayState, meta } =
     useResponsiveOverlay<ResponsiveInspectorSurface>()
   const { surface, edge } = useResponsiveInspectorSurface()
-  const { setContentElement, getFocusWasInsideOnClose, setPanelFinalFocus } =
-    useResponsiveInspectorInternalActions()
+  const {
+    setContentElement,
+    getFocusWasInsideOnClose,
+    registerPanelFinalFocus,
+  } = useResponsiveInspectorInternalActions()
   const panelMeta = useResponsiveInspectorPanelMeta()
   const popupElementRef = useRef<HTMLElement | null>(null)
 
@@ -570,11 +580,8 @@ function ResponsiveInspectorContent({
     if (surface !== "panel") {
       return
     }
-    setPanelFinalFocus(finalFocus)
-    return () => {
-      setPanelFinalFocus(undefined)
-    }
-  }, [finalFocus, setPanelFinalFocus, surface])
+    return registerPanelFinalFocus(finalFocus)
+  }, [finalFocus, registerPanelFinalFocus, surface])
 
   const handlePopupRef = useCallback(
     (node: HTMLElement | null) => {

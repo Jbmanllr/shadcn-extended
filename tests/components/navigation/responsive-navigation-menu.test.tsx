@@ -1871,6 +1871,11 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
       await expect
         .element(page.getByRole("link", { name: "Analytics" }))
         .toBeVisible()
+      // Lazy fallback title resolves from trigger text strictly when opened without an explicit section title
+      await expect
+        .element(page.getByRole("heading", { name: "Products" }))
+        .toBeVisible()
+
       await page.getByRole("button", { name: "Back" }).click()
       const productsTrigger = page.getByRole("button", { name: "Products" })
       await expect.element(productsTrigger).toBeVisible()
@@ -1879,6 +1884,22 @@ describe("ResponsiveNavigationMenu in Chromium", () => {
         .toBe(productsTrigger.element())
     } finally {
       await controlledView.unmount()
+    }
+
+    // Controlled value Sheet open WITHOUT prior click also restores focus on Escape
+    const controlledEscapeView = await render(<ControlledValueFocusHarness />)
+    try {
+      await expect
+        .element(page.getByRole("link", { name: "Analytics" }))
+        .toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      const productsTrigger = page.getByRole("button", { name: "Products" })
+      await expect.element(productsTrigger).toBeVisible()
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(productsTrigger.element())
+    } finally {
+      await controlledEscapeView.unmount()
     }
   })
 })

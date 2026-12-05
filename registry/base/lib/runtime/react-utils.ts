@@ -150,8 +150,10 @@ export function useSyncedRenderElementId<
       : typeof render === "function"
         ? "function"
         : "element"
+  const renderElementType = isValidElement(render) ? render.type : null
   const [mountedIdState, setMountedIdState] = useState<{
     readonly renderKind: "function" | "element"
+    readonly renderElementType: unknown
     readonly fallbackId: string
     readonly id: string
   } | null>(null)
@@ -161,6 +163,7 @@ export function useSyncedRenderElementId<
     ready &&
     mountedIdState !== null &&
     mountedIdState.renderKind === renderKind &&
+    mountedIdState.renderElementType === renderElementType &&
     mountedIdState.fallbackId === fallbackId
       ? mountedIdState.id
       : null
@@ -184,14 +187,20 @@ export function useSyncedRenderElementId<
       if (
         prev !== null &&
         prev.renderKind === renderKind &&
+        prev.renderElementType === renderElementType &&
         prev.fallbackId === fallbackId &&
         prev.id === nextMountedId
       ) {
         return prev
       }
-      return { renderKind, fallbackId, id: nextMountedId }
+      return {
+        renderKind,
+        renderElementType,
+        fallbackId,
+        id: nextMountedId,
+      }
     })
-  }, [fallbackId, ready, render, renderKind])
+  }, [fallbackId, ready, render, renderElementType, renderKind])
 
   return {
     fallbackId,

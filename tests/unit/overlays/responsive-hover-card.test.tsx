@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
 import {
@@ -726,5 +726,45 @@ describe("ResponsiveHoverCard & ResponsiveLinkHoverCard SSR", () => {
     expect(entityNonButtonHtml).toContain('data-disabled=""')
     expect(entityNonButtonHtml).toContain('data-trigger-disabled=""')
     expect(entityNonButtonHtml).not.toMatch(/<span[^>]*\sdisabled(?:=|\s|>)/)
+
+    // Function-form <a> on rootKind="entity" strips href + invalid disabled and stamps role="link" + aria-disabled
+    const entityFnLinkHtml = renderToString(
+      <ResponsiveHoverCard>
+        <ResponsiveHoverCardTrigger
+          disabled
+          render={(props) => (
+            <a {...props} href="https://example.com/entity-fn" />
+          )}
+        >
+          Disabled entity fn link
+        </ResponsiveHoverCardTrigger>
+      </ResponsiveHoverCard>,
+    )
+    expect(entityFnLinkHtml).not.toContain("href=")
+    expect(entityFnLinkHtml).toContain('role="link"')
+    expect(entityFnLinkHtml).toContain('aria-disabled="true"')
+    expect(entityFnLinkHtml).not.toMatch(/<a[^>]*\sdisabled(?:=|\s|>)/)
+  })
+
+  it("isolates ResponsiveHoverCardContent from volatile state.open in production SSR", () => {
+    vi.stubEnv("NODE_ENV", "production")
+    try {
+      const closedHtml = renderToString(
+        <ResponsiveHoverCard open={false}>
+          <ResponsiveHoverCardTrigger>Open</ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>Prod Body</ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>,
+      )
+      const openHtml = renderToString(
+        <ResponsiveHoverCard open>
+          <ResponsiveHoverCardTrigger>Open</ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>Prod Body</ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>,
+      )
+      expect(closedHtml).toContain("Open")
+      expect(openHtml).toContain("Open")
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })

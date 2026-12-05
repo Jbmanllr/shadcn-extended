@@ -1870,6 +1870,60 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       } finally {
         await impView.unmount()
       }
+
+      // 4. Toggling disabled false -> true -> false on an open uncontrolled menu resets open state
+      function ToggleDisabledHarness({
+        disabled,
+      }: {
+        readonly disabled: boolean
+      }) {
+        return (
+          <ResponsiveDropdownMenu responsive={responsive} disabled={disabled}>
+            <ResponsiveDropdownMenuTrigger
+              render={<Button variant="outline" />}
+            >
+              Re-enable trigger
+            </ResponsiveDropdownMenuTrigger>
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>
+                Re-enable Secret
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        )
+      }
+
+      const toggleView = await render(
+        <ToggleDisabledHarness disabled={false} />,
+      )
+      try {
+        await page.getByRole("button", { name: "Re-enable trigger" }).click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "Re-enable Secret" }))
+          .toBeVisible()
+
+        await toggleView.rerender(<ToggleDisabledHarness disabled={true} />)
+        await expect
+          .poll(() =>
+            page.getByRole("menuitem", { name: "Re-enable Secret" }).query(),
+          )
+          .toBeNull()
+
+        // Re-enabling must keep the menu closed (not spontaneously pop back open)
+        await toggleView.rerender(<ToggleDisabledHarness disabled={false} />)
+        await nextFrames(3)
+        expect(
+          page.getByRole("menuitem", { name: "Re-enable Secret" }).query(),
+        ).toBeNull()
+
+        // Manual click opens normally again
+        await page.getByRole("button", { name: "Re-enable trigger" }).click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "Re-enable Secret" }))
+          .toBeVisible()
+      } finally {
+        await toggleView.unmount()
+      }
     }
   })
 })

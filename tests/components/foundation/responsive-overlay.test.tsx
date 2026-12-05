@@ -34,6 +34,7 @@ import {
 import {
   ResponsiveAdaptedOverlayFooter,
   ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
@@ -1789,5 +1790,83 @@ describe("responsive-overlay runtime", () => {
     expect(handle.getStateSnapshot().payload).toEqual({ label: "Lazy target" })
 
     await view.unmount()
+  })
+
+  it("avoids sticky element-form id loops when ResponsiveAdaptedOverlayTitle swaps custom render", async () => {
+    function CustomHeading({
+      useCustomId,
+      ...props
+    }: ComponentProps<"h3"> & { readonly useCustomId: boolean }) {
+      return (
+        <h3
+          {...props}
+          {...(useCustomId ? { id: "custom-inner-heading-id" } : {})}
+        />
+      )
+    }
+
+    function TitleSwapHarness({
+      mode,
+    }: {
+      readonly mode: "custom-id" | "custom-no-id" | "h4"
+    }) {
+      const titleRender =
+        mode === "custom-id" ? (
+          <CustomHeading useCustomId />
+        ) : mode === "custom-no-id" ? (
+          <CustomHeading useCustomId={false} />
+        ) : (
+          <h4 />
+        )
+      return (
+        <Dialog open>
+          <ResponsiveSheetContentShell edge="right" modal>
+            <ResponsiveAdaptedOverlayHeader surface="sheet" edge="right">
+              <ResponsiveAdaptedOverlayTitle
+                surface="sheet"
+                edge="right"
+                render={titleRender}
+              >
+                Swapped Title
+              </ResponsiveAdaptedOverlayTitle>
+            </ResponsiveAdaptedOverlayHeader>
+          </ResponsiveSheetContentShell>
+        </Dialog>
+      )
+    }
+
+    const view = await render(<TitleSwapHarness mode="custom-id" />)
+    try {
+      const dialog = page.getByRole("dialog")
+      await expect
+        .element(dialog)
+        .toHaveAttribute("aria-labelledby", "custom-inner-heading-id")
+
+      // Swap to same component type without custom id -> must NOT stick to custom-inner-heading-id
+      await view.rerender(<TitleSwapHarness mode="custom-no-id" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .not.toBe("custom-inner-heading-id")
+      expect(
+        page.getByRole("heading", { name: "Swapped Title" }).element().id,
+      ).not.toBe("custom-inner-heading-id")
+
+      // Swap back to custom-id, then swap to plain element-form <h4 />
+      await view.rerender(<TitleSwapHarness mode="custom-id" />)
+      await expect
+        .element(dialog)
+        .toHaveAttribute("aria-labelledby", "custom-inner-heading-id")
+
+      await view.rerender(<TitleSwapHarness mode="h4" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .not.toBe("custom-inner-heading-id")
+      const h4 = page.getByRole("heading", { name: "Swapped Title" }).element()
+      expect(h4.tagName).toBe("H4")
+      expect(h4.id).not.toBe("custom-inner-heading-id")
+      expect(dialog.element().getAttribute("aria-labelledby")).toBe(h4.id)
+    } finally {
+      await view.unmount()
+    }
   })
 })

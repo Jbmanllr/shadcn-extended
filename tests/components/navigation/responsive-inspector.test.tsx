@@ -1938,5 +1938,39 @@ describe("ResponsiveInspector", () => {
         await adaptedView.unmount()
       }
     }
+
+    // Runtime panelProps.children cannot clobber Content children, and Content aria-labelledby wins over panelProps
+    const runtimePanelView = await render(
+      <ResponsiveInspector
+        open
+        panelProps={
+          {
+            children: "Hijacked children",
+            "aria-labelledby": "panel-prop-label",
+          } as unknown as Record<string, unknown>
+        }
+      >
+        <ResponsiveInspectorContent aria-labelledby="explicit-content-label">
+          <ResponsiveInspectorHeader>
+            <ResponsiveInspectorTitle id="explicit-content-label">
+              Preserved Title
+            </ResponsiveInspectorTitle>
+          </ResponsiveInspectorHeader>
+          <ResponsiveInspectorBody>Preserved Body</ResponsiveInspectorBody>
+        </ResponsiveInspectorContent>
+      </ResponsiveInspector>,
+    )
+    try {
+      const aside = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-inspector-panel"]',
+      )
+      expect(aside?.textContent).toContain("Preserved Body")
+      expect(aside?.textContent).not.toContain("Hijacked children")
+      expect(aside?.getAttribute("aria-labelledby")).toBe(
+        "explicit-content-label",
+      )
+    } finally {
+      await runtimePanelView.unmount()
+    }
   })
 })

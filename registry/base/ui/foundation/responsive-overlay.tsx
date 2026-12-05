@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  cloneElement,
   createContext,
+  isValidElement,
   use,
   useCallback,
   useMemo,
@@ -1761,11 +1763,18 @@ export function useSyncedOverlayTitleProps<
     ref,
   })
 
-  const effectiveRender =
-    typeof render === "function" && syncedId !== fallbackId
-      ? (((renderProps: HTMLProps, state: never) =>
-          render({ ...renderProps, id: fallbackId }, state)) as TRender)
-      : (render as TRender)
+  let effectiveRender: TRender = render as TRender
+  if (syncedId !== fallbackId) {
+    if (typeof render === "function") {
+      effectiveRender = ((renderProps: HTMLProps, state: never) =>
+        render({ ...renderProps, id: fallbackId }, state)) as TRender
+    } else if (isValidElement(render)) {
+      effectiveRender = cloneElement(
+        render as ReactElement<{ readonly id?: string | undefined }>,
+        { id: fallbackId },
+      ) as TRender
+    }
+  }
 
   const resolvedId = render === undefined ? id : syncedId
 
