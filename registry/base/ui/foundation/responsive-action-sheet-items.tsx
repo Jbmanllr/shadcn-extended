@@ -1,7 +1,9 @@
 "use client"
 
 import {
+  cloneElement,
   createContext,
+  isValidElement,
   use,
   useCallback,
   useEffect,
@@ -15,7 +17,9 @@ import {
   type FocusEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactElement,
 } from "react"
+import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { useRender } from "@base-ui/react/use-render"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
@@ -23,6 +27,7 @@ import {
   createOverlayChangeEventDetails,
   useIsomorphicLayoutEffect,
   useMergedRefs,
+  useSyncedRenderElementId,
   type SyntheticOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
 import { Separator } from "@/components/ui/separator"
@@ -69,9 +74,81 @@ export interface ActionSheetRovingStore {
   readonly bindSync: (syncFn: (() => void) | null) => void
 }
 
-function createActionSheetRovingStore(): ActionSheetRovingStore {
+export function resolveActionSheetButtonRenderProps<TState>(
+  render: ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined,
+  nativeButton: boolean | undefined,
+  type: "button" | "submit" | "reset" | undefined,
+  disabled: boolean,
+): {
+  readonly render:
+    ReactElement | ComponentRenderFn<HTMLProps, TState> | undefined
+  readonly defaultButtonProps: Record<string, unknown>
+} {
+  if (render === undefined) {
+    return {
+      render: undefined,
+      defaultButtonProps: {
+        type: type ?? "button",
+        disabled,
+      },
+    }
+  }
+
+  if (isValidElement(render)) {
+    const targetsNativeButton =
+      typeof render.type === "string"
+        ? render.type === "button"
+        : nativeButton === true
+    return {
+      render,
+      defaultButtonProps: targetsNativeButton
+        ? { type: type ?? "button" }
+        : type !== undefined
+          ? { type }
+          : {},
+    }
+  }
+
+  if (nativeButton === true) {
+    return {
+      render,
+      defaultButtonProps: { type: type ?? "button" },
+    }
+  }
+
+  if (nativeButton === false) {
+    return {
+      render,
+      defaultButtonProps: type !== undefined ? { type } : {},
+    }
+  }
+
+  const wrappedRender: ComponentRenderFn<HTMLProps, TState> = (
+    renderProps,
+    renderState,
+  ) => {
+    const element = render(renderProps, renderState)
+    if (
+      isValidElement<{ readonly type?: unknown }>(element) &&
+      element.type === "button" &&
+      element.props.type === undefined
+    ) {
+      return cloneElement(element, { type: type ?? "button" })
+    }
+    return element
+  }
+
+  return {
+    render: wrappedRender,
+    defaultButtonProps: type !== undefined ? { type } : {},
+  }
+}
+
+export function createActionSheetRovingStore(): ActionSheetRovingStore {
   let activeId: string | null = null
   let syncFn: (() => void) | null = null
+  let syncScheduled = false
+  let syncGeneration = 0
   const listeners = new Set<() => void>()
 
   return {
@@ -96,10 +173,25 @@ function createActionSheetRovingStore(): ActionSheetRovingStore {
       }
     },
     requestSync() {
-      syncFn?.()
+      if (syncFn === null || syncScheduled) {
+        return
+      }
+      syncScheduled = true
+      const scheduledGeneration = syncGeneration
+      queueMicrotask(() => {
+        syncScheduled = false
+        if (scheduledGeneration !== syncGeneration || syncFn === null) {
+          return
+        }
+        syncFn()
+      })
     },
     bindSync(nextSyncFn: (() => void) | null) {
       syncFn = nextSyncFn
+      if (nextSyncFn === null) {
+        syncGeneration += 1
+        syncScheduled = false
+      }
     },
   }
 }
@@ -138,9 +230,16 @@ export function useActionSheetRovingTabIndex(
     if (store === null) {
       return
     }
-    store.requestSync()
-    return () => {
+    if (
+      (!disabled && store.getActiveId() === null) ||
+      (disabled && store.getActiveId() === itemId)
+    ) {
       store.requestSync()
+    }
+    return () => {
+      if (store.getActiveId() === itemId) {
+        store.requestSync()
+      }
     }
   }, [disabled, itemId, store])
 
@@ -547,8 +646,15 @@ export function ActionSheetLabel({
 }: ActionSheetLabelProps) {
   const menuContext = useOptionalResponsiveMenuStable()
   const surfaceAttrs = useMenuSurfaceAttrs(menuContext)
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedRef,
+  } = useSyncedRenderElementId<HTMLDivElement>({
+    render,
+    id: idProp,
+    ref,
+  })
   const setLabelId = use(ActionSheetGroupContext)
   const warnedOutsideGroupRef = useRef(false)
 
@@ -556,11 +662,11 @@ export function ActionSheetLabel({
     if (setLabelId === null) {
       return
     }
-    setLabelId(resolvedId)
+    setLabelId(syncedId)
     return () => {
-      setLabelId((current) => (current === resolvedId ? undefined : current))
+      setLabelId((current) => (current === syncedId ? undefined : current))
     }
-  }, [resolvedId, setLabelId])
+  }, [syncedId, setLabelId])
 
   useEffect(() => {
     if (
@@ -579,10 +685,10 @@ export function ActionSheetLabel({
   return useRender<ActionSheetLabelState, HTMLDivElement>({
     defaultTagName: "div",
     render,
-    ref,
+    ref: syncedRef,
     state: EMPTY_ACTION_SHEET_STATE,
     props: {
-      id: resolvedId,
+      id: fallbackId,
       "aria-hidden": setLabelId !== null ? "true" : undefined,
       "data-slot": "action-sheet-label",
       ...surfaceAttrs,
@@ -628,6 +734,7 @@ export interface ActionSheetItemProps extends Omit<
   readonly inset?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly closeOnClick?: boolean | undefined
+  readonly nativeButton?: boolean | undefined
 }
 
 export function ActionSheetItem({
@@ -638,6 +745,7 @@ export function ActionSheetItem({
   inset = false,
   disabled = false,
   closeOnClick = true,
+  nativeButton,
   onClick,
   onKeyDown,
   type,
@@ -684,19 +792,12 @@ export function ActionSheetItem({
     inset,
   }
 
-  const defaultButtonProps =
-    render === undefined
-      ? {
-          type: type ?? "button",
-          disabled,
-        }
-      : {
-          ...(type !== undefined ? { type } : {}),
-        }
+  const { render: resolvedRender, defaultButtonProps } =
+    resolveActionSheetButtonRenderProps(render, nativeButton, type, disabled)
 
   return useRender<ActionSheetItemState, HTMLElement>({
     defaultTagName: "button",
-    render,
+    render: resolvedRender,
     ref,
     state,
     stateAttributesMapping: ACTION_SHEET_ITEM_STATE_MAPPING,
@@ -745,7 +846,7 @@ const ACTION_SHEET_SELECTABLE_STATE_MAPPING = {
 
 interface ActionSheetSelectableRowProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "disabled" | "type" | "className" | "style"
+  "disabled" | "className" | "style"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -758,6 +859,7 @@ interface ActionSheetSelectableRowProps extends Omit<
   readonly checked: boolean
   readonly disabled: boolean
   readonly inset: boolean
+  readonly nativeButton?: boolean | undefined
   readonly onActivate: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
@@ -770,6 +872,8 @@ function ActionSheetSelectableRow({
   checked,
   disabled,
   inset,
+  nativeButton,
+  type,
   onActivate,
   onClick,
   onKeyDown,
@@ -817,17 +921,12 @@ function ActionSheetSelectableRow({
     inset,
   }
 
-  const defaultButtonProps =
-    render === undefined
-      ? {
-          type: "button" as const,
-          disabled,
-        }
-      : {}
+  const { render: resolvedRender, defaultButtonProps } =
+    resolveActionSheetButtonRenderProps(render, nativeButton, type, disabled)
 
   return useRender<ActionSheetSelectableItemState, HTMLElement>({
     defaultTagName: "button",
-    render,
+    render: resolvedRender,
     ref,
     state,
     stateAttributesMapping: ACTION_SHEET_SELECTABLE_STATE_MAPPING,
@@ -869,7 +968,7 @@ export type ActionSheetItemChangeEventDetails =
 
 export interface ActionSheetCheckboxItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "type" | "disabled" | "className" | "style"
+  "disabled" | "className" | "style"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -887,6 +986,7 @@ export interface ActionSheetCheckboxItemProps extends Omit<
   readonly closeOnClick?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly inset?: boolean | undefined
+  readonly nativeButton?: boolean | undefined
 }
 
 export function ActionSheetCheckboxItem({
@@ -1083,7 +1183,7 @@ export function ActionSheetRadioGroup<TValue = unknown>({
 
 export interface ActionSheetRadioItemProps extends Omit<
   useRender.ComponentProps<"button", ActionSheetSelectableItemState>,
-  "type" | "value" | "disabled" | "className" | "style"
+  "value" | "disabled" | "className" | "style"
 > {
   readonly className?: string | undefined
   readonly style?:
@@ -1094,6 +1194,7 @@ export interface ActionSheetRadioItemProps extends Omit<
   readonly closeOnClick?: boolean | undefined
   readonly disabled?: boolean | undefined
   readonly inset?: boolean | undefined
+  readonly nativeButton?: boolean | undefined
 }
 
 export function ActionSheetRadioItem({

@@ -422,4 +422,119 @@ describe("ResponsiveDatePicker SSR", () => {
     expect(invalidHtml).toContain("Safe empty")
     expect(invalidHtml).toContain('data-placeholder=""')
   })
+
+  it("supports layout='bottom', logical RTL me-auto default footer, and omits type='button' on polymorphic non-button presets during SSR", () => {
+    const fixedDate = new Date(2026, 6, 15)
+    const html = renderToString(
+      <ResponsiveDatePicker
+        defaultValue={fixedDate}
+        today={fixedDate}
+        commitMode="staged"
+      >
+        <ResponsiveDatePickerPresets layout="bottom">
+          <ResponsiveDatePickerPreset
+            value={(today) => today}
+            render={<div />}
+            nativeButton={false}
+          >
+            Today chip
+          </ResponsiveDatePickerPreset>
+        </ResponsiveDatePickerPresets>
+        <ResponsiveDatePickerFooter />
+      </ResponsiveDatePicker>,
+    )
+
+    expect(html).toContain('data-presets-layout="bottom"')
+    expect(html).toContain("me-auto")
+    expect(html).not.toContain("mr-auto")
+    const presetTagMatch = html.match(
+      /<div[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(presetTagMatch?.[0]).toBeDefined()
+    expect(presetTagMatch?.[0]).not.toContain('type="button"')
+  })
+
+  it("serializes iso-date in active timeZone (without UTC drift), supports root control props, BCP 47 string locale, and public useDatePicker() while keeping enableLiveRegion internal", async () => {
+    const pickerMod = await import("@/components/ui/responsive-date-picker")
+    const helpersMod = await import("@/lib/date-picker-helpers")
+
+    // 2026-03-15T01:30:00.000Z is Mar 14 in America/New_York and Mar 15 in UTC
+    const utcBoundary = new Date("2026-03-15T01:30:00.000Z")
+    expect(
+      helpersMod.formatDateFormValue(
+        utcBoundary,
+        "iso-date",
+        "America/New_York",
+      ),
+    ).toBe("2026-03-14")
+    expect(
+      helpersMod.formatDateFormValue(utcBoundary, "iso-date", "Asia/Tokyo"),
+    ).toBe("2026-03-15")
+    expect(
+      helpersMod.formatDateFormValue(
+        utcBoundary,
+        "iso-utc",
+        "America/New_York",
+      ),
+    ).toBe("2026-03-15T01:30:00.000Z")
+    expect(
+      helpersMod.formatDateFormValue(
+        utcBoundary,
+        (d, { timeZone }) => `${timeZone ?? "local"}:${d.getUTCDate()}`,
+        "America/New_York",
+      ),
+    ).toBe("America/New_York:15")
+
+    let capturedHook: ReturnType<typeof pickerMod.useDatePicker> | null = null
+    function HookProbe() {
+      capturedHook = pickerMod.useDatePicker()
+      return null
+    }
+
+    const html = renderToString(
+      <ResponsiveDatePicker
+        id="booking-date"
+        name="bookingDate"
+        form="checkout-form"
+        defaultValue={utcBoundary}
+        timeZone="America/New_York"
+        locale="fr-FR"
+        disabled
+        readOnly
+        aria-invalid
+        closeOnCommit={false}
+      >
+        <HookProbe />
+        <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDatePickerValue placeholder="Pick date" />
+        </ResponsiveDatePickerTrigger>
+        <ResponsiveDatePickerCalendar />
+      </ResponsiveDatePicker>,
+    )
+
+    // Hidden proxy serializes iso-date in America/New_York -> 2026-03-14 (not 2026-03-15!)
+    expect(html).toContain('name="bookingDate"')
+    expect(html).toContain('form="checkout-form"')
+    expect(html).toContain('value="2026-03-14"')
+    expect(html).toContain('aria-invalid="true"')
+    expect(html).toContain('data-readonly=""')
+    // BCP 47 string locale formats trigger value in French without crashing CalendarAdapter
+    expect(html).toContain("mars")
+
+    expect(capturedHook).not.toBeNull()
+    expect(capturedHook!.state.disabled).toBe(true)
+    expect(capturedHook!.state.readOnly).toBe(true)
+    expect(capturedHook!.state.invalid).toBe(true)
+    expect(capturedHook!.meta.id).toBe("booking-date")
+    expect(capturedHook!.meta.timeZone).toBe("America/New_York")
+    expect(typeof capturedHook!.actions.select).toBe("function")
+    expect(typeof capturedHook!.actions.setValue).toBe("function")
+    expect(typeof capturedHook!.actions.setMonth).toBe("function")
+    expect(typeof capturedHook!.actions.commit).toBe("function")
+    expect(typeof capturedHook!.actions.clear).toBe("function")
+    expect(typeof capturedHook!.actions.reset).toBe("function")
+    expect(typeof capturedHook!.actions.cancel).toBe("function")
+    expect(typeof capturedHook!.actions.discard).toBe("function")
+    expect(typeof capturedHook!.actions.setOpen).toBe("function")
+  })
 })

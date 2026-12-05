@@ -223,7 +223,7 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-status", "success")
   })
 
-  it("drops stale out-of-order responses and errors even when the fetcher ignores AbortSignal, and silently ignores AbortError", async () => {
+  it("drops stale out-of-order responses and hook-aborted AbortError silently, while surfacing active non-aborted AbortError and recovering via retry()", async () => {
     const deferredByQuery = new Map<
       string,
       Deferred<AsyncFacetFetchResult<FacetOption<string>, string>>[]
@@ -304,13 +304,27 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await expect.element(root).toHaveAttribute("data-error", "")
     await expect.element(root).toHaveAttribute("data-items", "fast-2-item")
 
-    // Trigger another request and reject it with AbortError -> must NOT flip status to "error"
+    // Active non-aborted request rejecting with its own AbortError (e.g. AbortSignal.timeout())
+    // MUST transition to "error" and allow retry() to recover cleanly.
     await input.fill("aborted-req")
     const abortDeferred = deferredByQuery.get("aborted-req")?.at(-1)
-    abortDeferred?.reject(new DOMException("Cancelled", "AbortError"))
-    await waitMs(20)
-    await expect.element(root).not.toHaveAttribute("data-status", "error")
+    const abortSignal = signals.at(-1)
+    expect(abortSignal?.aborted).toBe(false)
+    abortDeferred?.reject(new DOMException("Request timed out", "AbortError"))
+    await expect.element(root).toHaveAttribute("data-status", "error")
+    await expect
+      .element(root)
+      .toHaveAttribute("data-error", "Request timed out")
+
+    await screen.getByTestId("async-facet-retry").click()
+    const retryDeferred = deferredByQuery.get("aborted-req")?.at(-1)
+    expect(retryDeferred).not.toBe(abortDeferred)
+    retryDeferred?.resolve({ items: [makeOption("recovered-after-abort")] })
+    await expect.element(root).toHaveAttribute("data-status", "success")
     await expect.element(root).toHaveAttribute("data-error", "")
+    await expect
+      .element(root)
+      .toHaveAttribute("data-items", "recovered-after-abort")
   })
 
   it("keeps inline fetcher closures stable and preserves filterProps reference across unrelated parent re-renders", async () => {
@@ -858,5 +872,60 @@ describe("useAsyncFacetItems (<StrictMode> Chromium lifecycle)", () => {
     await screen.getByTestId("async-facet-load-more").click()
     await waitMs(20)
     expect(pageCalls.length).toBe(callsWhenExhausted)
+  })
+
+  it("transitions loadMore to loadMoreError and releases in-flight lock when an active pagination request rejects with AbortError, recovering via retryLoadMore()", async () => {
+    let page1Attempts = 0
+    const fetcher: AsyncFacetFetcher<FacetOption<string>, string> = async ({
+      page,
+      signal,
+    }) => {
+      if (page === 0) {
+        return {
+          items: [makeOption("p0-a"), makeOption("p0-b")],
+          nextCursor: "cursor-1",
+          hasMore: true,
+        }
+      }
+      page1Attempts += 1
+      await waitMs(10)
+      if (page1Attempts === 1) {
+        expect(signal.aborted).toBe(false)
+        throw new DOMException("Pagination timed out", "AbortError")
+      }
+      return {
+        items: [makeOption("p1-c")],
+        nextCursor: null,
+        hasMore: false,
+      }
+    }
+
+    const screen = await render(
+      <AsyncFacetHarness
+        testId="load-more-abort"
+        options={{
+          fetcher,
+          debounceMs: 0,
+          maxCacheEntries: 0,
+        }}
+      />,
+    )
+
+    const root = screen.getByTestId("load-more-abort")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+    await expect.element(root).toHaveAttribute("data-items", "p0-a,p0-b")
+
+    await screen.getByTestId("load-more-abort-load-more").click()
+    await expect
+      .element(root)
+      .toHaveAttribute("data-load-more-error", "Pagination timed out")
+    await expect.element(root).toHaveAttribute("data-loading-more", "false")
+    await expect.element(root).toHaveAttribute("data-status", "success")
+
+    await screen.getByTestId("load-more-abort-retry-load-more").click()
+    await expect.element(root).toHaveAttribute("data-items", "p0-a,p0-b,p1-c")
+    await expect.element(root).toHaveAttribute("data-load-more-error", "")
+    await expect.element(root).toHaveAttribute("data-has-more", "false")
+    expect(page1Attempts).toBe(2)
   })
 })

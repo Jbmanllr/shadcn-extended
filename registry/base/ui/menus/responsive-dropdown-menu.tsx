@@ -3,6 +3,7 @@
 import {
   createContext,
   use,
+  useCallback,
   type ComponentProps,
   type CSSProperties,
   type ReactElement,
@@ -60,6 +61,7 @@ import {
   toBooleanModal,
   useAnchoredOverlayController,
   useDetachedOverlayTrigger,
+  useIsomorphicLayoutEffect,
   useOptionalResponsiveOverlayActions,
   useOptionalResponsiveOverlaySurface,
   useResponsiveOverlayActions,
@@ -75,7 +77,7 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -177,6 +179,20 @@ export function ResponsiveDropdownMenu<
   sheetProps,
   children,
 }: ResponsiveDropdownMenuProps<Payload, TBreakpoint>) {
+  const guardedOnOpenChange = useCallback(
+    (
+      nextOpen: boolean,
+      eventDetails: ResponsiveDropdownMenuChangeEventDetails,
+    ) => {
+      if (disabled && nextOpen) {
+        eventDetails.cancel()
+        return
+      }
+      onOpenChange?.(nextOpen, eventDetails)
+    },
+    [disabled, onOpenChange],
+  )
+
   const drilldownController = useActionSheetDrilldownController()
   const {
     controller,
@@ -196,12 +212,13 @@ export function ResponsiveDropdownMenu<
     responsive,
     nativeSurface: "dropdown",
     open,
-    defaultOpen,
-    onOpenChange,
+    defaultOpen: disabled ? false : defaultOpen,
+    onOpenChange: guardedOnOpenChange,
     modal,
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDropdownMenu",
     actionsRef,
@@ -214,6 +231,13 @@ export function ResponsiveDropdownMenu<
   const { resolved, onOpenChange: controllerOnOpenChange } = controller
   const closeOverlay = controller.contextValue.actions.close
 
+  useIsomorphicLayoutEffect(() => {
+    if (disabled && open === undefined && controller.open) {
+      drilldownController.reset()
+      closeOverlay()
+    }
+  }, [closeOverlay, controller.open, disabled, drilldownController, open])
+
   const { handleDrawerOpenChange, handleSheetOpenChange } =
     useMenuAdaptedOpenChangeHandlers<
       DrawerPrimitive.Root.ChangeEventDetails,
@@ -225,6 +249,7 @@ export function ResponsiveDropdownMenu<
     })
 
   const renderedChildren = controller.renderPayloadChildren(children)
+  const effectiveDropdownOpen = disabled ? false : dropdownOpen
   const adaptedOpen = disabled ? false : controller.open
 
   return (
@@ -233,14 +258,18 @@ export function ResponsiveDropdownMenu<
         <ResponsiveMenuProvider
           surface={resolved.surface}
           edge={resolved.surface === "dropdown" ? undefined : resolved.edge}
-          open={resolved.surface === "dropdown" ? dropdownOpen : adaptedOpen}
+          open={
+            resolved.surface === "dropdown"
+              ? effectiveDropdownOpen
+              : adaptedOpen
+          }
           loopFocus={loopFocus}
           closeAll={closeOverlay}
           drilldownController={drilldownController}
         >
           {resolved.surface === "dropdown" ? (
             <DropdownMenu
-              open={dropdownOpen}
+              open={effectiveDropdownOpen}
               modal={toBooleanModal(controller.modal)}
               onOpenChange={controller.onOpenChange}
               onOpenChangeComplete={onOpenChangeComplete}
@@ -344,7 +373,7 @@ export function ResponsiveDropdownMenuTrigger<Payload = unknown>({
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
   const parentDisabled = use(ResponsiveDropdownMenuDisabledContext)
-  const detachedSnapshot = useResponsiveOverlayHandleSnapshot(handleProp)
+  const detachedSnapshot = useResponsiveOverlayHandleSurface(handleProp)
   const {
     triggerId: effectiveId,
     triggerRef: mergedRef,
@@ -434,6 +463,9 @@ export interface ResponsiveDropdownMenuContentProps
     | undefined
 }
 
+const NATIVE_MENU_REDUCED_MOTION_CLASS =
+  "motion-reduce:animate-none motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none motion-reduce:transition-none motion-reduce:duration-0"
+
 export function ResponsiveDropdownMenuContent({
   align = "start",
   alignOffset = 0,
@@ -474,7 +506,7 @@ export function ResponsiveDropdownMenuContent({
         sideOffset={sideOffset}
         finalFocus={meta.resolveFinalFocus(finalFocus)}
         data-surface="dropdown"
-        className={cn("w-auto", className)}
+        className={cn("w-auto", NATIVE_MENU_REDUCED_MOTION_CLASS, className)}
         style={style}
         render={render}
         {...dropdownAriaProps}
@@ -509,6 +541,8 @@ export function ResponsiveDropdownMenuContent({
 
 const dropdownMenuParts = createResponsiveMenuParts({
   nativeSurface: "dropdown",
+  nativeItemClassName: "pointer-coarse:min-h-11",
+  nativeSubContentClassName: NATIVE_MENU_REDUCED_MOTION_CLASS,
   primitives: {
     Group: DropdownMenuGroup,
     Label: DropdownMenuLabel,

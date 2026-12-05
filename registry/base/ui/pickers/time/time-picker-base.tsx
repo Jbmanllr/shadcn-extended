@@ -90,7 +90,9 @@ import {
   PickerShellTitle,
   PickerShellTrigger,
   PickerValue,
+  preventPendingInputBlurMouseDown,
   usePickerContainerActivation,
+  usePickerShellChrome,
   type PickerActionProps,
   type PickerFooterProps,
   type PickerPresetProps,
@@ -987,22 +989,36 @@ type NowButtonClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
 >[0]
 
+type NowButtonMouseDownEvent = Parameters<
+  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
+>[0]
+
 export function TimePickerNowBase({
   variant = "ghost",
   size,
   disabled: disabledProp,
   onClick,
+  onMouseDown,
   className,
   children,
   ...props
 }: TimePickerNowBaseProps) {
   const config = useTimePickerConfig()
   const actions = useTimePickerActions()
+  const shell = usePickerShellChrome()
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
   const resolvedSize = size ?? (isAdapted ? "default" : "sm")
   const isDisabled =
     disabledProp ??
     (config.disabled || config.readOnly || config.firstEnabled === null)
+
+  const handleMouseDown = (event: NowButtonMouseDownEvent) => {
+    onMouseDown?.(event)
+    preventPendingInputBlurMouseDown(
+      event,
+      shell.actions.hasRegisteredPendingInputs,
+    )
+  }
 
   const handleClick = (event: NowButtonClickEvent) => {
     onClick?.(event)
@@ -1015,9 +1031,11 @@ export function TimePickerNowBase({
     <Button
       data-slot="time-picker-now"
       data-surface={config.surface}
+      data-time-picker-discard-input=""
       variant={variant}
       size={resolvedSize}
       disabled={isDisabled}
+      onMouseDown={handleMouseDown}
       onClick={handleClick}
       className={cn(
         "any-pointer-coarse:min-h-11",

@@ -839,4 +839,73 @@ describe("ResponsiveDialog", () => {
       await view.unmount()
     }
   })
+
+  it("scrolls tall ResponsiveDialogBody within a viewport-bounded dialog Native Surface with pinned Header, reachable Footer, and zero extra DOM wrappers", async () => {
+    await page.viewport(1024, 600)
+    const view = await render(
+      <ResponsiveDialog responsive="base" defaultOpen>
+        <ResponsiveDialogContent>
+          <ResponsiveDialogHeader>
+            <ResponsiveDialogTitle>Tall native dialog</ResponsiveDialogTitle>
+            <ResponsiveDialogDescription>
+              Viewport bounded scroll test
+            </ResponsiveDialogDescription>
+          </ResponsiveDialogHeader>
+          <ResponsiveDialogBody tabIndex={0}>
+            <div className="space-y-4">
+              {Array.from({ length: 40 }, (_, idx) => (
+                <p key={idx}>Scrollable paragraph item {idx + 1}</p>
+              ))}
+            </div>
+          </ResponsiveDialogBody>
+          <ResponsiveDialogFooter>
+            <ResponsiveDialogClose render={<Button variant="outline" />}>
+              Dismiss
+            </ResponsiveDialogClose>
+            <Button type="button">Confirm</Button>
+          </ResponsiveDialogFooter>
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>,
+    )
+
+    try {
+      const dialog = document.querySelector<HTMLElement>(
+        '[data-slot="dialog-content"]',
+      )!
+      const header = document.querySelector<HTMLElement>(
+        '[data-slot="dialog-header"]',
+      )!
+      const body = document.querySelector<HTMLElement>(
+        '[data-slot="responsive-dialog-body"]',
+      )!
+      const footer = document.querySelector<HTMLElement>(
+        '[data-slot="dialog-footer"]',
+      )!
+
+      expect(dialog).not.toBeNull()
+      // Zero extra wrapper DOM nodes inside stock DialogContent
+      expect(body.parentElement).toBe(dialog)
+      expect(header.parentElement).toBe(dialog)
+      expect(footer.parentElement).toBe(dialog)
+
+      // Viewport-bounded height: dialog and footer stay inside the viewport
+      const dialogRect = dialog.getBoundingClientRect()
+      const headerRect = header.getBoundingClientRect()
+      const footerRect = footer.getBoundingClientRect()
+      expect(dialogRect.height).toBeLessThanOrEqual(window.innerHeight)
+      expect(headerRect.top).toBeGreaterThanOrEqual(0)
+      expect(footerRect.bottom).toBeLessThanOrEqual(window.innerHeight)
+      expect(getComputedStyle(header).flexShrink).toBe("0")
+      expect(getComputedStyle(footer).flexShrink).toBe("0")
+
+      // Body actually scrolls vertically
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight)
+      body.scrollTop = 200
+      expect(body.scrollTop).toBeGreaterThan(0)
+
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  })
 })

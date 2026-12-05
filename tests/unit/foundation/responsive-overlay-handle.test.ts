@@ -214,4 +214,164 @@ describe("createResponsiveOverlayHandle", () => {
     unsubFirst()
     unsubThird()
   })
+
+  it("isolates surface-slice and state-slice subscriptions from bulk trigger mounts and open/close fan-out", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly id: number }>()
+    const surfaceListener = vi.fn()
+    const stateListener = vi.fn()
+    const fullListener = vi.fn()
+
+    const unsubSurface = handle.subscribeSurface(surfaceListener)
+    const unsubState = handle.subscribeState(stateListener)
+    const unsubFull = handle.subscribe(fullListener)
+
+    const initialSurfaceSnap = handle.getSurfaceSnapshot()
+    const initialStateSnap = handle.getStateSnapshot()
+    expect(Object.isFrozen(initialSurfaceSnap)).toBe(true)
+    expect(Object.isFrozen(initialStateSnap)).toBe(true)
+    expect(handle.getServerSurfaceSnapshot()).toEqual({
+      activeSurface: null,
+      activeEdge: null,
+    })
+    expect(handle.getServerStateSnapshot()).toEqual({
+      open: false,
+      payload: undefined,
+      activeTriggerId: null,
+      openedWithoutTrigger: false,
+    })
+
+    // Bulk-mounting 25 triggers triggers zero surface/state notifications (eliminating O(N^2) storms)
+    const cleanups: Array<() => void> = []
+    for (let i = 0; i < 25; i += 1) {
+      cleanups.push(handle.registerTrigger(`row-${i}`, { payload: { id: i } }))
+    }
+
+    expect(handle.getSnapshot().triggerCount).toBe(25)
+    expect(surfaceListener).toHaveBeenCalledTimes(0)
+    expect(stateListener).toHaveBeenCalledTimes(0)
+    expect(fullListener).toHaveBeenCalledTimes(25)
+    expect(handle.getSurfaceSnapshot()).toBe(initialSurfaceSnap)
+    expect(handle.getStateSnapshot()).toBe(initialStateSnap)
+
+    // Open/close/payload transitions notify state listeners but keep surface slice referentially identical
+    handle.open("row-3")
+    handle.open("row-7")
+    handle.close()
+    expect(surfaceListener).toHaveBeenCalledTimes(0)
+    expect(handle.getSurfaceSnapshot()).toBe(initialSurfaceSnap)
+    expect(stateListener).toHaveBeenCalledTimes(3)
+
+    // Surface/edge change notifies surface listeners once and does NOT notify state listeners
+    handle.setActiveSurface("drawer", "bottom")
+    expect(surfaceListener).toHaveBeenCalledTimes(1)
+    expect(stateListener).toHaveBeenCalledTimes(3)
+    const drawerSurfaceSnap = handle.getSurfaceSnapshot()
+    expect(drawerSurfaceSnap).toEqual({
+      activeSurface: "drawer",
+      activeEdge: "bottom",
+    })
+    expect(Object.isFrozen(drawerSurfaceSnap)).toBe(true)
+
+    // No-op surface update preserves identity and emits zero notifications
+    handle.setActiveSurface("drawer", "bottom")
+    expect(surfaceListener).toHaveBeenCalledTimes(1)
+    expect(handle.getSurfaceSnapshot()).toBe(drawerSurfaceSnap)
+
+    // Unmounting all 25 triggers emits zero surface/state notifications
+    for (const cleanup of cleanups) {
+      cleanup()
+    }
+    expect(surfaceListener).toHaveBeenCalledTimes(1)
+    expect(stateListener).toHaveBeenCalledTimes(3)
+
+    unsubSurface()
+    unsubState()
+    unsubFull()
+  })
+
+  it("preserves initial activeTriggerId before lazy trigger registration and surfaces payload upon registration", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const stateListener = vi.fn()
+    const unsubState = handle.subscribeState(stateListener)
+
+    // Root seeds defaultOpen + defaultTriggerId before the trigger mounts
+    handle.syncState({
+      open: true,
+      activeTriggerId: "lazy-row",
+      openedWithoutTrigger: false,
+      payload: undefined,
+    })
+
+    expect(handle.getStateSnapshot()).toEqual({
+      open: true,
+      activeTriggerId: "lazy-row",
+      openedWithoutTrigger: false,
+      payload: undefined,
+    })
+    expect(stateListener).toHaveBeenCalledTimes(1)
+
+    // Unrelated trigger mounting does not overwrite activeTriggerId or notify state
+    const cleanupOther = handle.registerTrigger("other-row", {
+      payload: { label: "Other" },
+    })
+    expect(handle.getStateSnapshot().activeTriggerId).toBe("lazy-row")
+    expect(handle.getStateSnapshot().payload).toBeUndefined()
+    expect(stateListener).toHaveBeenCalledTimes(1)
+
+    // Matching lazy trigger mounts -> payload becomes available immediately
+    const cleanupLazy = handle.registerTrigger("lazy-row", {
+      payload: { label: "Lazy payload" },
+    })
+    expect(handle.getStateSnapshot()).toEqual({
+      open: true,
+      activeTriggerId: "lazy-row",
+      openedWithoutTrigger: false,
+      payload: { label: "Lazy payload" },
+    })
+    expect(stateListener).toHaveBeenCalledTimes(2)
+
+    // Surface swap preserves activeTriggerId and payload
+    handle.setActiveSurface("sheet", "right")
+    expect(handle.getStateSnapshot()).toEqual({
+      open: true,
+      activeTriggerId: "lazy-row",
+      openedWithoutTrigger: false,
+      payload: { label: "Lazy payload" },
+    })
+
+    cleanupOther()
+    cleanupLazy()
+    unsubState()
+  })
+
+  it("seeds defaultTriggerId immediately when a matching trigger is registered eagerly before syncState", () => {
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const stateListener = vi.fn()
+    const unsubState = handle.subscribeState(stateListener)
+
+    // Eager trigger registers BEFORE root seeds defaultOpen + defaultTriggerId
+    const cleanupEager = handle.registerTrigger("eager-row", {
+      payload: { label: "Eager payload" },
+    })
+    const registered = handle.getTrigger("eager-row")
+    expect(registered?.payload).toEqual({ label: "Eager payload" })
+
+    handle.syncState({
+      open: true,
+      activeTriggerId: "eager-row",
+      openedWithoutTrigger: false,
+      payload: registered?.payload,
+    })
+
+    expect(handle.getStateSnapshot()).toEqual({
+      open: true,
+      activeTriggerId: "eager-row",
+      openedWithoutTrigger: false,
+      payload: { label: "Eager payload" },
+    })
+    expect(stateListener).toHaveBeenCalledTimes(1)
+
+    cleanupEager()
+    unsubState()
+  })
 })

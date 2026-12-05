@@ -1,8 +1,17 @@
-import { startOfDay } from "date-fns/startOfDay"
-import { startOfMonth } from "date-fns/startOfMonth"
 import { TZDate, type Locale } from "react-day-picker"
 
-import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  normalizeTimeZone,
+  resolveWallDateTime,
+} from "@/lib/datetime-helpers"
+
+declare const process: {
+  readonly env: {
+    readonly NODE_ENV?: string
+  }
+}
 
 export const FULL_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions =
   Object.freeze({
@@ -17,6 +26,13 @@ export interface DatePickerFormatOptions {
   readonly formatOptions?: Intl.DateTimeFormatOptions | undefined
 }
 
+const DEFAULT_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = Object.freeze({
+  dateStyle: "medium",
+})
+
+const MAX_WARNED_LOCALES = 256
+const warnedInvalidLocales = new Set<string>()
+
 const DATE_TIME_FORMAT_CACHE = new Map<string, Intl.DateTimeFormat>()
 const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
   Intl.DateTimeFormatOptions,
@@ -27,21 +43,49 @@ const FORMAT_OPTIONS_KEY_CACHE = new WeakMap<
   }
 >()
 
+// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
+// production bundlers statically fold it to `false` without a `process` polyfill.
+function isDevEnvironment(): boolean {
+  try {
+    return process.env.NODE_ENV !== "production"
+  } catch {
+    return false
+  }
+}
+
+function warnDevOnce(key: string, message: string): void {
+  if (!isDevEnvironment() || warnedInvalidLocales.has(key)) {
+    return
+  }
+  if (warnedInvalidLocales.size >= MAX_WARNED_LOCALES) {
+    const oldestKey = warnedInvalidLocales.keys().next().value
+    if (oldestKey !== undefined) {
+      warnedInvalidLocales.delete(oldestKey)
+    }
+  }
+  warnedInvalidLocales.add(key)
+  console.warn(message)
+}
+
 function normalizeLocaleCode(
   locale: string | Partial<Locale> | undefined,
 ): string | undefined {
-  if (typeof locale === "string") {
-    return locale.length > 0 ? locale : undefined
+  const raw = typeof locale === "string" ? locale : locale?.code
+  if (typeof raw !== "string" || raw.length === 0) {
+    return undefined
   }
-  return locale?.code && locale.code.length > 0 ? locale.code : undefined
+  const trimmed = raw.trim()
+  if (trimmed.length === 0) {
+    warnDevOnce(
+      `invalid-locale:${raw}`,
+      `[shadcn-extended] Invalid locale ${JSON.stringify(raw)}; falling back to host locale.`,
+    )
+    return undefined
+  }
+  return trimmed
 }
 
-function serializeFormatOptions(
-  options: Intl.DateTimeFormatOptions | undefined,
-): string {
-  if (options === undefined) {
-    return ""
-  }
+function serializeFormatOptions(options: Intl.DateTimeFormatOptions): string {
   const currentKeys = Object.keys(options)
   const record = options as Record<string, unknown>
   const cached = FORMAT_OPTIONS_KEY_CACHE.get(options)
@@ -77,11 +121,66 @@ function serializeFormatOptions(
   return serialized
 }
 
+function createSafeDateTimeFormat(
+  localeCode: string | undefined,
+  resolvedTimeZone: string | undefined,
+  resolvedOptions: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  let safeLocale = localeCode
+  if (safeLocale !== undefined) {
+    try {
+      Intl.getCanonicalLocales(safeLocale)
+    } catch {
+      warnDevOnce(
+        `invalid-locale:${safeLocale}`,
+        `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+      )
+      safeLocale = undefined
+    }
+  }
+
+  try {
+    return new Intl.DateTimeFormat(safeLocale, resolvedOptions)
+  } catch {
+    if (safeLocale !== undefined) {
+      try {
+        const hostLocaleFormatter = new Intl.DateTimeFormat(
+          undefined,
+          resolvedOptions,
+        )
+        warnDevOnce(
+          `invalid-locale:${safeLocale}`,
+          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+        )
+        return hostLocaleFormatter
+      } catch {
+        // Fall through to safe default options below.
+      }
+    }
+
+    const fallbackOptions: Intl.DateTimeFormatOptions =
+      resolvedTimeZone !== undefined
+        ? { dateStyle: "medium", timeZone: resolvedTimeZone }
+        : DEFAULT_DATE_FORMAT_OPTIONS
+    try {
+      return new Intl.DateTimeFormat(safeLocale, fallbackOptions)
+    } catch {
+      if (safeLocale !== undefined) {
+        warnDevOnce(
+          `invalid-locale:${safeLocale}`,
+          `[shadcn-extended] Invalid locale "${safeLocale}"; falling back to host locale.`,
+        )
+      }
+      return new Intl.DateTimeFormat(undefined, fallbackOptions)
+    }
+  }
+}
+
 /**
  * Returns a cached `Intl.DateTimeFormat` instance keyed by locale, normalized
  * IANA/ISO `timeZone`, and canonicalized format options (bounded to
- * `MAX_FORMATTER_CACHE_SIZE = 64`). Invalid time zones fall back safely to the
- * host time zone via `normalizeTimeZone`.
+ * `MAX_FORMATTER_CACHE_SIZE = 64`). Invalid locales, time zones, and option
+ * combinations fall back safely without throwing `RangeError`.
  */
 export function getCachedDateTimeFormat(
   locale?: string | Partial<Locale>,
@@ -93,10 +192,10 @@ export function getCachedDateTimeFormat(
     formatOptions?.timeZone !== undefined
       ? normalizeTimeZone(formatOptions.timeZone)
       : normalizeTimeZone(timeZone)
-  const optionsSuffix = serializeFormatOptions(formatOptions)
-  const cacheKey = optionsSuffix
-    ? `${localeCode ?? ""}|${resolvedTimeZone ?? ""}|${optionsSuffix}`
-    : `${localeCode ?? ""}|${resolvedTimeZone ?? ""}`
+  const normalizedOptions =
+    formatOptions !== undefined ? formatOptions : DEFAULT_DATE_FORMAT_OPTIONS
+  const optionsSuffix = serializeFormatOptions(normalizedOptions)
+  const cacheKey = `${localeCode ?? ""}|${resolvedTimeZone ?? ""}|${optionsSuffix}`
 
   const cached = DATE_TIME_FORMAT_CACHE.get(cacheKey)
   if (cached !== undefined) {
@@ -124,10 +223,14 @@ export function getCachedDateTimeFormat(
     resolvedOptions =
       resolvedTimeZone !== undefined
         ? { dateStyle: "medium", timeZone: resolvedTimeZone }
-        : { dateStyle: "medium" }
+        : DEFAULT_DATE_FORMAT_OPTIONS
   }
 
-  const formatter = new Intl.DateTimeFormat(localeCode, resolvedOptions)
+  const formatter = createSafeDateTimeFormat(
+    localeCode,
+    resolvedTimeZone,
+    resolvedOptions,
+  )
 
   if (DATE_TIME_FORMAT_CACHE.size >= MAX_FORMATTER_CACHE_SIZE) {
     const oldestKey = DATE_TIME_FORMAT_CACHE.keys().next().value
@@ -159,37 +262,65 @@ export function formatDateValue(
   return formatter.format(date)
 }
 
+function resolveMidnightInTimeZone(
+  year: number,
+  month: number,
+  day: number,
+  resolvedTimeZone: string | undefined,
+): Date {
+  const resolved = resolveWallDateTime(
+    {
+      year,
+      month,
+      day,
+      hour: 0,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (resolved.epochMs !== undefined) {
+    return resolvedTimeZone !== undefined
+      ? new TZDate(resolved.epochMs, resolvedTimeZone)
+      : new Date(resolved.epochMs)
+  }
+  return new Date(year, month - 1, day)
+}
+
 /**
  * Resolves start-of-day for "today" (or an explicit valid reference instant) in
- * the normalized `timeZone`, preserving `TZDate` so downstream `date-fns/*`
- * operations stay anchored in that zone without throwing on invalid inputs.
+ * the normalized `timeZone` using pure wall-clock arithmetic from
+ * `DateTimeHelpers`, returning a `TZDate` when a normalized `timeZone` is
+ * active and a `Date` when omitted without host-TZ DST leakage.
  */
 export function getTodayInTimeZone(
   timeZone?: string,
   referenceDate?: Date,
 ): Date {
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const validReference = isValidDate(referenceDate) ? referenceDate : undefined
-
-  if (resolvedTimeZone !== undefined) {
-    const zoned =
-      validReference !== undefined
-        ? new TZDate(validReference.getTime(), resolvedTimeZone)
-        : TZDate.tz(resolvedTimeZone)
-    return startOfDay(zoned)
+  const validReference = isValidDate(referenceDate) ? referenceDate : new Date()
+  const parts = getWallDateTimeParts(validReference, resolvedTimeZone)
+  if (parts !== undefined) {
+    return resolveMidnightInTimeZone(
+      parts.year,
+      parts.month,
+      parts.day,
+      resolvedTimeZone,
+    )
   }
-
-  return startOfDay(
-    validReference !== undefined
-      ? new Date(validReference.getTime())
-      : new Date(),
+  return new Date(
+    validReference.getFullYear(),
+    validReference.getMonth(),
+    validReference.getDate(),
   )
 }
 
 /**
- * Re-zones a valid `Date` instant into the normalized `timeZone` before
- * computing `startOfMonth`, preventing host-timezone month drift. Returns
- * `undefined` for invalid `Date` inputs.
+ * Resolves start-of-month for a valid `Date` instant in the normalized
+ * `timeZone` using pure wall-clock arithmetic from `DateTimeHelpers`,
+ * preventing host-timezone month and DST drift. Returns `undefined` for invalid
+ * `Date` inputs.
  */
 export function startOfMonthInTimeZone(
   date: Date | undefined,
@@ -199,9 +330,9 @@ export function startOfMonthInTimeZone(
     return undefined
   }
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  return startOfMonth(
-    resolvedTimeZone !== undefined
-      ? new TZDate(date.getTime(), resolvedTimeZone)
-      : new Date(date.getTime()),
-  )
+  const parts = getWallDateTimeParts(date, resolvedTimeZone)
+  if (parts === undefined) {
+    return undefined
+  }
+  return resolveMidnightInTimeZone(parts.year, parts.month, 1, resolvedTimeZone)
 }

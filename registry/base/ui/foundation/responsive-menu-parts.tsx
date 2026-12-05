@@ -34,6 +34,7 @@ import {
   type ActionSheetFooterProps,
   type ActionSheetGroupProps,
   type ActionSheetHeaderProps,
+  type ActionSheetItemChangeEventDetails,
   type ActionSheetItemProps,
   type ActionSheetLabelProps,
   type ActionSheetRadioGroupProps,
@@ -149,16 +150,68 @@ type ResponsiveMenuLabelProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
 type ResponsiveMenuItemProps<TPrimitives extends ResponsiveMenuPrimitivesMap> =
   WithCrossSurfaceState<HostProps<TPrimitives["Item"]>, ResponsiveMenuItemState>
 
+type ExtractCheckboxChangeEventDetails<
+  TCheckboxItem extends MenuPrimitiveComponent,
+> =
+  HostProps<TCheckboxItem> extends {
+    readonly onCheckedChange?:
+      ((checked: boolean, eventDetails: infer TDetails) => void) | undefined
+  }
+    ? TDetails
+    : ActionSheetItemChangeEventDetails
+
+type ExtractRadioGroupChangeEventDetails<
+  TRadioGroup extends MenuPrimitiveComponent,
+> =
+  HostProps<TRadioGroup> extends {
+    readonly onValueChange?:
+      ((value: never, eventDetails: infer TDetails) => void) | undefined
+  }
+    ? TDetails
+    : ActionSheetItemChangeEventDetails
+
+type ExtractRadioGroupValue<TRadioGroup extends MenuPrimitiveComponent> =
+  HostProps<TRadioGroup> extends {
+    readonly onValueChange?:
+      ((value: infer TValue, eventDetails: never) => void) | undefined
+  }
+    ? TValue
+    : unknown
+
 type ResponsiveMenuCheckboxItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithCrossSurfaceState<
-  HostProps<TPrimitives["CheckboxItem"]>,
-  ResponsiveMenuSelectableItemState
->
+> = Omit<
+  WithCrossSurfaceState<
+    HostProps<TPrimitives["CheckboxItem"]>,
+    ResponsiveMenuSelectableItemState
+  >,
+  "onCheckedChange"
+> & {
+  readonly onCheckedChange?:
+    | ((
+        checked: boolean,
+        eventDetails:
+          | ExtractCheckboxChangeEventDetails<TPrimitives["CheckboxItem"]>
+          | ActionSheetItemChangeEventDetails,
+      ) => void)
+    | undefined
+}
 
 type ResponsiveMenuRadioGroupProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
-> = WithStringClassName<HostProps<TPrimitives["RadioGroup"]>>
+> = Omit<
+  WithStringClassName<HostProps<TPrimitives["RadioGroup"]>>,
+  "onValueChange"
+> & {
+  readonly onValueChange?:
+    | ((
+        value: ExtractRadioGroupValue<TPrimitives["RadioGroup"]>,
+        eventDetails:
+          | ExtractRadioGroupChangeEventDetails<TPrimitives["RadioGroup"]>
+          | ActionSheetItemChangeEventDetails,
+      ) => void)
+    | undefined
+}
 
 type ResponsiveMenuRadioItemProps<
   TPrimitives extends ResponsiveMenuPrimitivesMap,
@@ -471,6 +524,7 @@ export function createResponsiveMenuParts<
         variant={variant}
         disabled={effectiveDisabled}
         closeOnClick={closeOnClick}
+        nativeButton={nativeButton}
         data-label={label}
         onClick={onClick}
         className={className}
@@ -482,6 +536,7 @@ export function createResponsiveMenuParts<
           | "variant"
           | "disabled"
           | "closeOnClick"
+          | "nativeButton"
           | "onClick"
           | "className"
           | "render"
@@ -545,6 +600,7 @@ export function createResponsiveMenuParts<
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
+        nativeButton={nativeButton}
         data-label={label}
         onClick={onClick}
         render={render}
@@ -558,6 +614,7 @@ export function createResponsiveMenuParts<
           | "closeOnClick"
           | "inset"
           | "disabled"
+          | "nativeButton"
           | "onClick"
           | "render"
           | "className"
@@ -674,6 +731,7 @@ export function createResponsiveMenuParts<
         closeOnClick={closeOnClick}
         inset={inset}
         disabled={effectiveDisabled}
+        nativeButton={nativeButton}
         data-label={label}
         onClick={onClick}
         render={render}
@@ -685,6 +743,7 @@ export function createResponsiveMenuParts<
           | "closeOnClick"
           | "inset"
           | "disabled"
+          | "nativeButton"
           | "onClick"
           | "render"
           | "className"

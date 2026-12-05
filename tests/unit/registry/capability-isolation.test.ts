@@ -816,6 +816,48 @@ describe(
           ?.allowedTransitiveRegistryDeps,
       ).toEqual(["use-scroll-state"])
 
+      const overlayGraph = resolveTransitiveRegistryGraph(
+        "responsive-overlay",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(overlayGraph.found).toBe(true)
+      expect(overlayGraph.registryDependencies.has("dialog")).toBe(false)
+
+      const sheetGraph = resolveTransitiveRegistryGraph(
+        "responsive-sheet",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(sheetGraph.found).toBe(true)
+      expect(sheetGraph.registryDependencies.has("dialog")).toBe(false)
+
+      const dialogGraph = resolveTransitiveRegistryGraph(
+        "responsive-dialog",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dialogGraph.found).toBe(true)
+      expect(dialogGraph.registryDependencies.has("button")).toBe(true)
+      expect(dialogGraph.registryDependencies.has("dialog")).toBe(true)
+
+      const dropdownGraph = resolveTransitiveRegistryGraph(
+        "responsive-dropdown-menu",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(dropdownGraph.found).toBe(true)
+      expect(
+        dropdownGraph.registryDependencies.has("use-input-capability"),
+      ).toBe(false)
+
+      const datePickerBaseItem = itemsByName.get("date-picker-base") as
+        { readonly dependencies?: readonly string[] } | undefined
+      expect(datePickerBaseItem?.dependencies).toContain("date-fns@^4.0.0")
+      expect(datePickerBaseItem?.dependencies).toContain(
+        "react-day-picker@^10.0.0",
+      )
+
       const poisoned = [
         {
           name: "input-capability-context",
@@ -1328,6 +1370,16 @@ describe(
       expect(Array.from(calDateHelpersGraph.registryDependencies)).toEqual([
         "datetime-helpers",
       ])
+      expect(
+        Array.from(calDateHelpersGraph.directDependencies).some(
+          (dep) => dep === "date-fns" || dep.startsWith("date-fns/"),
+        ),
+      ).toBe(false)
+      expect(
+        Array.from(calDateHelpersGraph.transitiveDependencies).some(
+          (dep) => dep === "date-fns" || dep.startsWith("date-fns/"),
+        ),
+      ).toBe(false)
 
       const calAdapterGraph = resolveTransitiveRegistryGraph(
         "calendar-adapter",
@@ -1366,7 +1418,7 @@ describe(
         {
           name: "calendar-date-helpers",
           type: "registry:lib",
-          dependencies: ["lucide-react"],
+          dependencies: ["lucide-react", "date-fns"],
           registryDependencies: [
             "Jbmanllr/shadcn-extended/datetime-helpers",
             "Jbmanllr/shadcn-extended/responsive-engine",
@@ -1377,7 +1429,13 @@ describe(
             "button",
             "tabs",
           ],
-          files: [],
+          files: [
+            {
+              path: "registry/base/lib/pickers/calendar-date-helpers.ts",
+              content:
+                'import { startOfDay } from "date-fns/startOfDay"\nexport { startOfDay }',
+            },
+          ],
         },
         {
           name: "calendar-adapter",
@@ -1411,6 +1469,8 @@ describe(
         ["calendar-date-helpers", "button"],
         ["calendar-date-helpers", "tabs"],
         ["calendar-date-helpers", "lucide-react"],
+        ["calendar-date-helpers", "date-fns"],
+        ["calendar-date-helpers", "date-fns/startOfDay"],
         ["calendar-adapter", "drawer"],
         ["calendar-adapter", "sheet"],
         ["calendar-adapter", "popover"],
@@ -1675,6 +1735,98 @@ describe(
               e.includes(forbidden),
           ),
           `Expected responsive-date-time-picker isolation error for "${forbidden}"`,
+        ).toBe(true)
+      }
+    })
+
+    it("enforces authored-dependency capability isolation on responsive-combobox and responsive-hover-card while stopping at external stock host items", () => {
+      const itemsByName = getAssembledRegistryMap()
+
+      const comboboxGraph = resolveTransitiveRegistryGraph(
+        "responsive-combobox",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(comboboxGraph.found).toBe(true)
+      for (const forbidden of [
+        "combobox",
+        "responsive-action-sheet",
+        "responsive-command",
+        "use-async-facet-items",
+        "use-virtual-facet-list",
+        "dropdown-menu",
+      ]) {
+        expect(comboboxGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const hoverCardGraph = resolveTransitiveRegistryGraph(
+        "responsive-hover-card",
+        itemsByName,
+        ROOT_DIR,
+      )
+      expect(hoverCardGraph.found).toBe(true)
+      expect(hoverCardGraph.registryDependencies.has("sheet")).toBe(true)
+      // Stock "sheet" imports lucide-react, but traversal stops at external stock host items.
+      expect(hoverCardGraph.transitiveDependencies.has("lucide-react")).toBe(
+        false,
+      )
+      for (const forbidden of [
+        "responsive-action-sheet",
+        "responsive-command",
+        "tooltip",
+        "dropdown-menu",
+      ]) {
+        expect(hoverCardGraph.registryDependencies.has(forbidden)).toBe(false)
+      }
+
+      const poisonedItems = [
+        {
+          name: "responsive-combobox",
+          type: "registry:ui",
+          dependencies: ["cmdk"],
+          registryDependencies: [
+            "combobox",
+            "dropdown-menu",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-command",
+            "Jbmanllr/shadcn-extended/use-async-facet-items",
+            "Jbmanllr/shadcn-extended/use-virtual-facet-list",
+          ],
+          files: [],
+        },
+        {
+          name: "responsive-hover-card",
+          type: "registry:ui",
+          dependencies: ["lucide-react", "vaul"],
+          registryDependencies: [
+            "tooltip",
+            "dropdown-menu",
+            "Jbmanllr/shadcn-extended/responsive-action-sheet",
+            "Jbmanllr/shadcn-extended/responsive-command",
+          ],
+          files: [],
+        },
+      ]
+
+      const errors = validateCapabilityIsolation(poisonedItems)
+      for (const [itemName, forbidden] of [
+        ["responsive-combobox", "combobox"],
+        ["responsive-combobox", "responsive-action-sheet"],
+        ["responsive-combobox", "responsive-command"],
+        ["responsive-combobox", "use-async-facet-items"],
+        ["responsive-combobox", "use-virtual-facet-list"],
+        ["responsive-combobox", "dropdown-menu"],
+        ["responsive-combobox", "cmdk"],
+        ["responsive-hover-card", "responsive-action-sheet"],
+        ["responsive-hover-card", "responsive-command"],
+        ["responsive-hover-card", "tooltip"],
+        ["responsive-hover-card", "dropdown-menu"],
+        ["responsive-hover-card", "lucide-react"],
+        ["responsive-hover-card", "vaul"],
+      ] as const) {
+        expect(
+          errors.some((e) => e.includes(itemName) && e.includes(forbidden)),
+          `Expected ${itemName} isolation error for "${forbidden}"`,
         ).toBe(true)
       }
     })

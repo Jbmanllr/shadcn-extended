@@ -1756,4 +1756,174 @@ describe("ResponsiveDropdownMenu in Playwright Chromium", () => {
       await view.unmount()
     }
   })
+
+  it("enforces disabled parity on dropdown, drawer, and sheet separately for controlled open, uncontrolled defaultOpen, and imperative open", async () => {
+    for (const surface of ["dropdown", "drawer", "sheet"] as const) {
+      await page.viewport(
+        surface === "dropdown" ? 1280 : surface === "sheet" ? 768 : 390,
+        844,
+      )
+      const responsive = { base: surface } as const
+
+      // 1. Controlled open={true} while disabled={true} never opens popup
+      const controlledView = await render(
+        <ResponsiveDropdownMenu responsive={responsive} open disabled>
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            Controlled disabled
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuItem>Secret Item</ResponsiveDropdownMenuItem>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>,
+      )
+      try {
+        await nextFrames(2)
+        expect(
+          document.querySelector('[data-slot="dropdown-menu-content"]'),
+        ).toBeNull()
+        expect(document.querySelector('[data-slot="drawer-popup"]')).toBeNull()
+        expect(document.querySelector('[data-slot="sheet-content"]')).toBeNull()
+        expect(
+          page.getByRole("menuitem", { name: "Secret Item" }).query(),
+        ).toBeNull()
+      } finally {
+        await controlledView.unmount()
+      }
+
+      // 2. Uncontrolled defaultOpen={true} while disabled={true} stays closed even after disabled flips false
+      const defaultOpenView = await render(
+        <ResponsiveDropdownMenu responsive={responsive} defaultOpen disabled>
+          <ResponsiveDropdownMenuTrigger render={<Button variant="outline" />}>
+            DefaultOpen disabled
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenuContent>
+            <ResponsiveDropdownMenuItem>
+              DefaultOpen Secret
+            </ResponsiveDropdownMenuItem>
+          </ResponsiveDropdownMenuContent>
+        </ResponsiveDropdownMenu>,
+      )
+      try {
+        await nextFrames(2)
+        expect(
+          page.getByRole("menuitem", { name: "DefaultOpen Secret" }).query(),
+        ).toBeNull()
+        await defaultOpenView.rerender(
+          <ResponsiveDropdownMenu
+            responsive={responsive}
+            defaultOpen
+            disabled={false}
+          >
+            <ResponsiveDropdownMenuTrigger
+              render={<Button variant="outline" />}
+            >
+              DefaultOpen disabled
+            </ResponsiveDropdownMenuTrigger>
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>
+                DefaultOpen Secret
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>,
+        )
+        await nextFrames(2)
+        expect(
+          page.getByRole("menuitem", { name: "DefaultOpen Secret" }).query(),
+        ).toBeNull()
+      } finally {
+        await defaultOpenView.unmount()
+      }
+
+      // 3. Imperative open via handle.open(...) while disabled={true} is canceled and stays closed
+      const impHandle = createResponsiveOverlayHandle<string>()
+      const onOpenChangeSpy = vi.fn()
+      const impView = await render(
+        <div>
+          <ResponsiveDropdownMenuTrigger
+            id={`imp-trigger-${surface}`}
+            handle={impHandle}
+            render={<Button variant="outline" />}
+          >
+            Imperative trigger
+          </ResponsiveDropdownMenuTrigger>
+          <ResponsiveDropdownMenu
+            responsive={responsive}
+            handle={impHandle}
+            disabled
+            onOpenChange={onOpenChangeSpy}
+          >
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>
+                Imperative Secret
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        </div>,
+      )
+      try {
+        impHandle.open(`imp-trigger-${surface}`)
+        await nextFrames(2)
+        expect(
+          page.getByRole("menuitem", { name: "Imperative Secret" }).query(),
+        ).toBeNull()
+        expect(onOpenChangeSpy).not.toHaveBeenCalled()
+      } finally {
+        await impView.unmount()
+      }
+
+      // 4. Toggling disabled false -> true -> false on an open uncontrolled menu resets open state
+      function ToggleDisabledHarness({
+        disabled,
+      }: {
+        readonly disabled: boolean
+      }) {
+        return (
+          <ResponsiveDropdownMenu responsive={responsive} disabled={disabled}>
+            <ResponsiveDropdownMenuTrigger
+              render={<Button variant="outline" />}
+            >
+              Re-enable trigger
+            </ResponsiveDropdownMenuTrigger>
+            <ResponsiveDropdownMenuContent>
+              <ResponsiveDropdownMenuItem>
+                Re-enable Secret
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        )
+      }
+
+      const toggleView = await render(
+        <ToggleDisabledHarness disabled={false} />,
+      )
+      try {
+        await page.getByRole("button", { name: "Re-enable trigger" }).click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "Re-enable Secret" }))
+          .toBeVisible()
+
+        await toggleView.rerender(<ToggleDisabledHarness disabled={true} />)
+        await expect
+          .poll(() =>
+            page.getByRole("menuitem", { name: "Re-enable Secret" }).query(),
+          )
+          .toBeNull()
+
+        // Re-enabling must keep the menu closed (not spontaneously pop back open)
+        await toggleView.rerender(<ToggleDisabledHarness disabled={false} />)
+        await nextFrames(3)
+        expect(
+          page.getByRole("menuitem", { name: "Re-enable Secret" }).query(),
+        ).toBeNull()
+
+        // Manual click opens normally again
+        await page.getByRole("button", { name: "Re-enable trigger" }).click()
+        await expect
+          .element(page.getByRole("menuitem", { name: "Re-enable Secret" }))
+          .toBeVisible()
+      } finally {
+        await toggleView.unmount()
+      }
+    }
+  })
 })

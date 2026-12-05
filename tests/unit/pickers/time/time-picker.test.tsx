@@ -458,4 +458,46 @@ describe("TimePicker Node SSR & contract", () => {
     expect(html).not.toContain("pr-9 pl-3")
     expect(html).not.toContain("right-3")
   })
+
+  it("survives malformed locale='fr_FR' on SSR, forwards form to non-overlay inputs, adds ADR-0014 blur-discard attributes on Now/Preset, and narrows TimePickerProps API", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const html = renderToString(
+      <TimePicker
+        form="schedule-form"
+        name="meetingTime"
+        locale="fr_FR"
+        defaultValue="09:00"
+      >
+        <TimePickerInput />
+        <TimePickerPanel>
+          <TimePickerColumns />
+          <TimePickerList />
+          <TimePickerPresets>
+            <TimePickerPreset value="10:00">10:00</TimePickerPreset>
+          </TimePickerPresets>
+          <TimePickerNow />
+        </TimePickerPanel>
+      </TimePicker>,
+    )
+    warnSpy.mockRestore()
+
+    // Non-overlay TimePickerInput forwards root form without name
+    expect(html).toContain('form="schedule-form"')
+    const visibleInput = html.match(
+      /<input[^>]*data-slot="input-group-control"[^>]*>/,
+    )?.[0]
+    expect(visibleInput).toBeDefined()
+    expect(visibleInput).toContain('form="schedule-form"')
+    expect(visibleInput).not.toContain('name="meetingTime"')
+
+    // ADR-0014 §2 blur-discard attribute present on TimePickerNow & TimePickerPreset
+    const nowTag = html.match(
+      /<button[^>]*data-slot="time-picker-now"[^>]*>/,
+    )?.[0]
+    expect(nowTag).toContain('data-time-picker-discard-input=""')
+    const presetTag = html.match(
+      /<button[^>]*data-slot="time-picker-preset"[^>]*>/,
+    )?.[0]
+    expect(presetTag).toContain('data-time-picker-discard-input=""')
+  })
 })

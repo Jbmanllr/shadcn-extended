@@ -735,4 +735,101 @@ describe("selection-commit SSR, zero-useEffect invariant, and capability isolati
     expect(flushSpy).toHaveBeenCalledTimes(1)
     expect(onValueChange).toHaveBeenCalledWith("15:00")
   })
+
+  it("enforces cancelable onValueChange veto ordering before uncontrolled mutation and guards re-entrant transitions", () => {
+    const requestClose = vi.fn()
+    let shouldReject = true
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    const onValueChange = vi.fn((next: string | null) => {
+      if (shouldReject) {
+        return false
+      }
+      // Re-entrant override when next === "14:00"
+      if (next === "14:00") {
+        captured!.setCommittedValue("14:30")
+      }
+    })
+
+    function Probe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        onValueChange,
+        surface: "popover",
+        defaultCommitMode: IMMEDIATE_COMMIT_DEFAULTS,
+        closeOnImmediateSelect: true,
+        requestClose,
+      })
+      return null
+    }
+
+    renderToString(<Probe />)
+
+    // 1. Vetoed transition returns false: uncontrolled value must NOT mutate and requestClose must NOT run
+    captured!.actions.select("12:00")
+    expect(onValueChange).toHaveBeenCalledWith("12:00")
+    expect(requestClose).not.toHaveBeenCalled()
+
+    // Confirm internal uncontrolled value is still "09:00" by selecting "09:00" (should NOT call onValueChange)
+    onValueChange.mockClear()
+    captured!.actions.select("09:00", { close: false })
+    expect(onValueChange).not.toHaveBeenCalled()
+
+    // 2. Re-entrant mutation inside onValueChange is NOT clobbered by outer select
+    shouldReject = false
+    captured!.actions.select("14:00")
+    expect(onValueChange).toHaveBeenCalledWith("14:00")
+    // Because onValueChange re-entrantly called setCommittedValue("14:30"), selecting "14:30" is a no-op
+    onValueChange.mockClear()
+    captured!.actions.select("14:30", { close: false })
+    expect(onValueChange).not.toHaveBeenCalled()
+  })
+
+  it("defers controlled open dismissal settlement until open transitions true -> false (W1-b)", () => {
+    const onCancel = vi.fn()
+    const onValueChange = vi.fn()
+    const onDirtyDismissAttempt = vi.fn()
+    const discardInput = vi.fn()
+    let captured: UseSelectionCommitResult<string | null> | null = null
+
+    function ControlledOpenProbe() {
+      captured = useSelectionCommit<string | null>({
+        defaultValue: "09:00",
+        emptyValue: null,
+        open: true,
+        isOpenControlled: true,
+        onValueChange,
+        onCancel,
+        onDirtyDismissAttempt,
+        surface: "drawer",
+        defaultCommitMode: STAGED_ADAPTED_COMMIT_DEFAULTS,
+        dismissPolicy: "discard",
+      })
+      return null
+    }
+
+    renderToString(<ControlledOpenProbe />)
+    captured!.registerPendingInput({
+      flushPendingInput: () => true,
+      discardPendingInput: discardInput,
+    })
+
+    // Stage a draft and fire a dismissal request while controlled open remains true
+    captured!.actions.select("15:00")
+    const escapeDetails = {
+      reason: "escape-key",
+      isCanceled: false,
+      cancel() {
+        this.isCanceled = true
+      },
+    }
+    captured!.handleOpenChange(false, escapeDetails, () => {})
+
+    // Parent kept open={true} -> draft & pending inputs MUST NOT be discarded, zero callbacks!
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(onDirtyDismissAttempt).not.toHaveBeenCalled()
+    expect(discardInput).not.toHaveBeenCalled()
+  })
 })

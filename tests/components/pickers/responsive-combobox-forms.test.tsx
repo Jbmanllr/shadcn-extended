@@ -1,4 +1,5 @@
 import { memo, Profiler, useState } from "react"
+import { Field } from "@base-ui/react/field"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -6,18 +7,27 @@ import { page, userEvent } from "vitest/browser"
 import {
   ResponsiveCombobox,
   ResponsiveComboboxApply,
+  ResponsiveComboboxCancel,
+  ResponsiveComboboxChip,
+  ResponsiveComboboxChips,
+  ResponsiveComboboxChipsInput,
+  ResponsiveComboboxClear,
   ResponsiveComboboxContent,
+  ResponsiveComboboxDescription,
   ResponsiveComboboxFooter,
   ResponsiveComboboxHeader,
   ResponsiveComboboxInput,
   ResponsiveComboboxItem,
   ResponsiveComboboxList,
+  ResponsiveComboboxReset,
   ResponsiveComboboxSearch,
   ResponsiveComboboxTitle,
   ResponsiveComboboxTrigger,
   ResponsiveComboboxValue,
   createComboboxItems,
 } from "@/components/ui/responsive-combobox"
+import { useResponsiveOverlayActions } from "@/components/ui/responsive-overlay"
+import { runAxe } from "../../setup/axe"
 import { nextFrames, resetEmulation } from "../../setup/browser-helpers"
 
 interface FrameworkOption {
@@ -505,6 +515,742 @@ describe("ResponsiveCombobox clearCommitted, form reset, and static context isol
     await userEvent.fill(searchInput, "e")
     await nextFrames(2)
     expect(viteRenderCount).toBe(countAfterOpen)
+
+    await view.unmount()
+  })
+
+  it("syncs Pattern A label across Drawer swap, controlled value, and async items", async () => {
+    await page.viewport(375, 812) // drawer first
+
+    function SyncHarness() {
+      const [val, setVal] = useState<string | null>("vite")
+      const [loadedItems, setLoadedItems] = useState<
+        readonly FrameworkOption[]
+      >([])
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="load-items-btn"
+            onClick={() => setLoadedItems(FRAMEWORKS)}
+          >
+            Load items
+          </button>
+          <button
+            type="button"
+            data-testid="set-astro-btn"
+            onClick={() => setVal("astro")}
+          >
+            Set Astro
+          </button>
+          <ResponsiveCombobox
+            items={createComboboxItems(loadedItems, {
+              getValue: (item) => item.id,
+              getLabel: (item) => item.name,
+            })}
+            value={val}
+            onValueChange={setVal}
+            responsive={{ base: "drawer", lg: "combobox" }}
+          >
+            <ResponsiveComboboxInput
+              aria-label="Framework"
+              placeholder="Select framework..."
+              data-testid="sync-input"
+            />
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxSearch placeholder="Filter..." />
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+        </main>
+      )
+    }
+
+    const view = await render(<SyncHarness />)
+
+    // Open Drawer, close it, then resize live Drawer -> Native combobox
+    await userEvent.click(view.getByTestId("sync-input"))
+    await expect
+      .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+      .toBe("drawer")
+    await userEvent.keyboard("{Escape}")
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+
+    await page.viewport(1280, 800) // live resize to combobox
+    await expect
+      .poll(() => view.getByTestId("sync-input").element().tagName)
+      .toBe("INPUT")
+    expect(
+      (view.getByTestId("sync-input").element() as HTMLInputElement).value,
+    ).toBe("vite")
+
+    // Async items resolve post-mount -> display label updates automatically from "vite" -> "Vite"
+    await userEvent.click(view.getByTestId("load-items-btn"))
+    await expect
+      .poll(
+        () =>
+          (view.getByTestId("sync-input").element() as HTMLInputElement).value,
+      )
+      .toBe("Vite")
+
+    // External controlled value update -> display label updates automatically to "Astro"
+    await userEvent.click(view.getByTestId("set-astro-btn"))
+    await expect
+      .poll(
+        () =>
+          (view.getByTestId("sync-input").element() as HTMLInputElement).value,
+      )
+      .toBe("Astro")
+
+    await view.unmount()
+  })
+
+  it("opens Pattern B with empty form-dissociated filter on mount and reset", async () => {
+    await page.viewport(1280, 800)
+
+    const view = await render(
+      <main className="p-4">
+        <form data-testid="pattern-b-form">
+          <ResponsiveCombobox
+            name="framework"
+            defaultValue="remix"
+            items={FRAMEWORK_ITEMS}
+            responsive={{ base: "drawer", lg: "combobox" }}
+          >
+            <ResponsiveComboboxTrigger data-testid="pattern-b-trigger">
+              <ResponsiveComboboxValue placeholder="Choose framework" />
+            </ResponsiveComboboxTrigger>
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxInput
+                placeholder="Filter frameworks..."
+                data-testid="pattern-b-search"
+              />
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+          <button type="reset" data-testid="pattern-b-reset">
+            Reset
+          </button>
+        </form>
+      </main>,
+    )
+
+    // Initial open: filter input MUST be empty with form="" dissociation
+    await userEvent.click(view.getByTestId("pattern-b-trigger"))
+    const searchEl = view
+      .getByTestId("pattern-b-search")
+      .element() as HTMLInputElement
+    expect(searchEl.value).toBe("")
+    expect(searchEl.getAttribute("form")).toBe("")
+    expect(searchEl.form).toBeNull()
+
+    // Pick Astro, close, reset form, reopen -> still opens empty!
+    await userEvent.click(view.getByRole("option", { name: "Astro" }))
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+    await userEvent.click(view.getByTestId("pattern-b-reset"))
+    await nextFrames(3)
+
+    await userEvent.click(view.getByTestId("pattern-b-trigger"))
+    await expect
+      .poll(
+        () =>
+          (view.getByTestId("pattern-b-search").element() as HTMLInputElement)
+            .value,
+      )
+      .toBe("")
+
+    await view.unmount()
+  })
+
+  it("enforces 4-state HTML form matrix including late-mounted refs", async () => {
+    await page.viewport(375, 812) // drawer
+
+    for (const formMode of [
+      "undefined-late",
+      "empty",
+      "external",
+      "missing",
+    ] as const) {
+      const formProp =
+        formMode === "undefined-late"
+          ? undefined
+          : formMode === "empty"
+            ? ""
+            : formMode === "external"
+              ? "ext-cb-form"
+              : "missing-cb-form"
+
+      function LateFormHarness() {
+        const [showControl, setShowControl] = useState(
+          formMode !== "undefined-late",
+        )
+        return (
+          <main className="p-4">
+            <button
+              type="button"
+              data-testid={`mount-late-${formMode}`}
+              onClick={() => setShowControl(true)}
+            >
+              Mount
+            </button>
+            <form id="ext-cb-form" data-testid={`ext-cb-form-${formMode}`} />
+            <form id="anc-cb-form" data-testid={`anc-cb-form-${formMode}`}>
+              <ResponsiveCombobox
+                name="framework"
+                form={formProp}
+                required
+                items={FRAMEWORK_ITEMS}
+                responsive={{ base: "drawer", lg: "combobox" }}
+              >
+                {showControl ? (
+                  <ResponsiveComboboxInput
+                    aria-label="Framework"
+                    placeholder="Pick..."
+                    data-testid={`cb-matrix-trigger-${formMode}`}
+                  />
+                ) : null}
+                <ResponsiveComboboxContent>
+                  <ResponsiveComboboxSearch placeholder="Filter..." />
+                  <ResponsiveComboboxList>
+                    {(item: FrameworkOption) => (
+                      <ResponsiveComboboxItem key={item.id} value={item.id}>
+                        {item.name}
+                      </ResponsiveComboboxItem>
+                    )}
+                  </ResponsiveComboboxList>
+                </ResponsiveComboboxContent>
+              </ResponsiveCombobox>
+              <button type="reset" data-testid={`anc-cb-reset-${formMode}`}>
+                Reset anc
+              </button>
+            </form>
+            <button
+              type="reset"
+              form="ext-cb-form"
+              data-testid={`ext-cb-reset-${formMode}`}
+            >
+              Reset ext
+            </button>
+          </main>
+        )
+      }
+
+      const view = await render(<LateFormHarness />)
+      if (formMode === "undefined-late") {
+        await userEvent.click(view.getByTestId(`mount-late-${formMode}`))
+        await nextFrames(2)
+      }
+
+      const ancForm = view
+        .getByTestId(`anc-cb-form-${formMode}`)
+        .element() as HTMLFormElement
+      const extForm = view
+        .getByTestId(`ext-cb-form-${formMode}`)
+        .element() as HTMLFormElement
+      const expectedOwner =
+        formMode === "undefined-late"
+          ? ancForm
+          : formMode === "external"
+            ? extForm
+            : null
+
+      expect(ancForm.checkValidity()).toBe(expectedOwner !== ancForm)
+      expect(extForm.checkValidity()).toBe(expectedOwner !== extForm)
+
+      const controls = Array.from(
+        document.querySelectorAll<HTMLInputElement>("input"),
+      ).filter((el) => el.name === "framework" || el.required)
+      expect(controls.length).toBeGreaterThan(0)
+      for (const control of controls) {
+        expect(control.form).toBe(expectedOwner)
+      }
+
+      // Select Vite
+      await userEvent.click(view.getByTestId(`cb-matrix-trigger-${formMode}`))
+      await expect.poll(() => queryComboboxContent()).not.toBeNull()
+      await userEvent.click(view.getByRole("option", { name: "Vite" }))
+      await expect.poll(() => queryComboboxContent()).toBeNull()
+
+      expect(new FormData(ancForm).get("framework")).toBe(
+        expectedOwner === ancForm ? "vite" : null,
+      )
+      expect(new FormData(extForm).get("framework")).toBe(
+        expectedOwner === extForm ? "vite" : null,
+      )
+
+      // Ancestor reset
+      await userEvent.click(view.getByTestId(`anc-cb-reset-${formMode}`))
+      await nextFrames(3)
+      const triggerTextAfterAnc = view
+        .getByTestId(`cb-matrix-trigger-${formMode}`)
+        .element().textContent
+      expect(triggerTextAfterAnc).toContain(
+        expectedOwner === ancForm ? "Pick..." : "Vite",
+      )
+
+      // External reset
+      await userEvent.click(view.getByTestId(`ext-cb-reset-${formMode}`))
+      await nextFrames(3)
+      const triggerTextAfterExt = view
+        .getByTestId(`cb-matrix-trigger-${formMode}`)
+        .element().textContent
+      if (expectedOwner === extForm) {
+        expect(triggerTextAfterExt).toContain("Pick...")
+      } else if (expectedOwner === null) {
+        expect(triggerTextAfterExt).toContain("Vite")
+      }
+
+      await view.unmount()
+    }
+  })
+
+  it("serializes committedValue with required focus redirect and zero Field duplicates", async () => {
+    for (const { width, surface } of [
+      { width: 1280, surface: "combobox" },
+      { width: 700, surface: "sheet" },
+      { width: 375, surface: "drawer" },
+    ] as const) {
+      await page.viewport(width, 812)
+
+      for (const multiple of [false, true] as const) {
+        const tag = `${surface}-${multiple ? "multi" : "single"}`
+        const view = await render(
+          <main className="p-4">
+            <form
+              data-testid={`staged-cb-form-${tag}`}
+              onSubmit={(e) => e.preventDefault()}
+            >
+              <Field.Root name="framework">
+                <ResponsiveCombobox
+                  name="framework"
+                  required
+                  multiple={multiple}
+                  commitMode="staged"
+                  items={FRAMEWORK_ITEMS}
+                  responsive={{ base: "drawer", sm: "sheet", lg: "combobox" }}
+                >
+                  <ResponsiveComboboxInput
+                    aria-label="Framework"
+                    placeholder="Pick..."
+                    data-testid={`staged-cb-trigger-${tag}`}
+                  />
+                  <ResponsiveComboboxContent>
+                    <ResponsiveComboboxSearch placeholder="Filter..." />
+                    <ResponsiveComboboxList>
+                      {(item: FrameworkOption) => (
+                        <ResponsiveComboboxItem key={item.id} value={item.id}>
+                          {item.name}
+                        </ResponsiveComboboxItem>
+                      )}
+                    </ResponsiveComboboxList>
+                    <ResponsiveComboboxFooter>
+                      <ResponsiveComboboxCancel />
+                      <ResponsiveComboboxApply />
+                    </ResponsiveComboboxFooter>
+                  </ResponsiveComboboxContent>
+                </ResponsiveCombobox>
+              </Field.Root>
+              <button type="submit" data-testid={`staged-cb-submit-${tag}`}>
+                Submit
+              </button>
+            </form>
+          </main>,
+        )
+
+        const formEl = view
+          .getByTestId(`staged-cb-form-${tag}`)
+          .element() as HTMLFormElement
+        const triggerEl = view.getByTestId(`staged-cb-trigger-${tag}`).element()
+        expect(triggerEl.getAttribute("aria-required")).toBe("true")
+        expect(triggerEl.hasAttribute("data-required")).toBe(true)
+
+        // Submit empty required -> blocked & focus redirected to visible input/trigger!
+        expect(formEl.checkValidity()).toBe(false)
+        await userEvent.click(view.getByTestId(`staged-cb-submit-${tag}`))
+        await nextFrames(2)
+        expect(document.activeElement).toBe(triggerEl)
+
+        // Open, stage Vite without Apply -> FormData & checkValidity stay committed (empty) with zero Field.Root duplicate!
+        await userEvent.click(view.getByTestId(`staged-cb-trigger-${tag}`))
+        await expect
+          .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+          .toBe(surface)
+        await userEvent.click(view.getByRole("option", { name: "Vite" }))
+        await nextFrames(2)
+        expect(formEl.checkValidity()).toBe(false)
+        expect(new FormData(formEl).getAll("framework")).toEqual(
+          multiple ? [] : [""],
+        )
+
+        // Cancel -> still empty committed value
+        await userEvent.click(view.getByRole("button", { name: "Cancel" }))
+        await expect.poll(() => queryComboboxContent()).toBeNull()
+        expect(formEl.checkValidity()).toBe(false)
+        expect(new FormData(formEl).getAll("framework")).toEqual(
+          multiple ? [] : [""],
+        )
+
+        // Open, stage, Apply -> committed, valid, zero Field.Root duplicate!
+        await userEvent.click(view.getByTestId(`staged-cb-trigger-${tag}`))
+        await expect
+          .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
+          .toBe(surface)
+        await userEvent.click(view.getByRole("option", { name: "Vite" }))
+        if (multiple) {
+          await userEvent.click(view.getByRole("option", { name: "Astro" }))
+        }
+        await userEvent.click(view.getByRole("button", { name: "Apply" }))
+        await expect.poll(() => queryComboboxContent()).toBeNull()
+
+        expect(formEl.checkValidity()).toBe(true)
+        expect(new FormData(formEl).getAll("framework")).toEqual(
+          multiple ? ["vite", "astro"] : ["vite"],
+        )
+
+        await view.unmount()
+      }
+    }
+  })
+
+  it("preserves controlled Staged Draft and honors veto without stale details", async () => {
+    await page.viewport(375, 812) // drawer
+
+    // 1. Controlled open={true} ignored close vs external open: true -> false
+    const onCancel = vi.fn()
+    const onControlledValueChange = vi.fn()
+
+    function ControlledOpenHarness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="cb-ext-close"
+            onClick={() => setOpen(false)}
+          >
+            Ext close
+          </button>
+          <button
+            type="button"
+            data-testid="cb-ext-open"
+            onClick={() => setOpen(true)}
+          >
+            Ext open
+          </button>
+          <ResponsiveCombobox
+            open={open}
+            onOpenChange={() => {
+              // Ignore dismiss requests while parent keeps open={true}
+            }}
+            commitMode="staged"
+            dismissPolicy="commit"
+            defaultValue="vite"
+            onValueChange={onControlledValueChange}
+            onCancel={onCancel}
+            items={FRAMEWORK_ITEMS}
+            responsive={{ base: "drawer", lg: "combobox" }}
+          >
+            <ResponsiveComboboxInput
+              aria-label="Framework"
+              placeholder="Pick..."
+            />
+            <ResponsiveComboboxContent>
+              <ResponsiveComboboxSearch placeholder="Filter..." />
+              <ResponsiveComboboxList>
+                {(item: FrameworkOption) => (
+                  <ResponsiveComboboxItem key={item.id} value={item.id}>
+                    {item.name}
+                  </ResponsiveComboboxItem>
+                )}
+              </ResponsiveComboboxList>
+              <ResponsiveComboboxFooter>
+                <ResponsiveComboboxClear />
+                <ResponsiveComboboxReset />
+                <ResponsiveComboboxApply />
+              </ResponsiveComboboxFooter>
+            </ResponsiveComboboxContent>
+          </ResponsiveCombobox>
+        </main>
+      )
+    }
+
+    const controlledView = await render(<ControlledOpenHarness />)
+    await expect.poll(() => queryComboboxContent()).not.toBeNull()
+    const searchEl = controlledView.getByPlaceholder("Filter...")
+    await userEvent.fill(searchEl, "as")
+    await userEvent.click(controlledView.getByRole("option", { name: "Astro" }))
+    expect(
+      controlledView
+        .getByRole("option", { name: "Astro" })
+        .element()
+        .getAttribute("aria-selected"),
+    ).toBe("true")
+
+    // Escape while parent keeps open={true} -> draft & search stay intact, zero onCancel / onValueChange
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(4)
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onControlledValueChange).not.toHaveBeenCalled()
+    expect((searchEl.element() as HTMLInputElement).value).toBe("as")
+    expect(
+      controlledView
+        .getByRole("option", { name: "Astro" })
+        .element()
+        .getAttribute("aria-selected"),
+    ).toBe("true")
+
+    // Staged Apply MUST receive eventDetails === undefined (never stale item-press ChangeEventDetails!)
+    await userEvent.click(controlledView.getByRole("button", { name: "Apply" }))
+    expect(onControlledValueChange).toHaveBeenCalledTimes(1)
+    expect(onControlledValueChange.mock.calls[0]?.[0]).toBe("astro")
+    expect(onControlledValueChange.mock.calls[0]?.[1]).toBeUndefined()
+
+    // Stage Remix, then external open: true -> false silently discards without onCancel
+    await userEvent.click(controlledView.getByPlaceholder("Filter..."))
+    await userEvent.clear(controlledView.getByPlaceholder("Filter..."))
+    await userEvent.click(controlledView.getByRole("option", { name: "Remix" }))
+    ;(
+      controlledView.getByTestId("cb-ext-close").element() as HTMLButtonElement
+    ).click()
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(onControlledValueChange).toHaveBeenCalledTimes(1)
+
+    await controlledView.unmount()
+
+    // 2. Cancelable onValueChange veto in closed chip-remove fast-path AND immediate select()
+    const vetoCalls: Array<{
+      readonly val: unknown
+      readonly reason: string | undefined
+    }> = []
+    const vetoView = await render(
+      <main className="p-4">
+        <ResponsiveCombobox
+          multiple
+          commitMode="immediate"
+          defaultValue={["next", "vite"]}
+          items={FRAMEWORK_ITEMS}
+          onValueChange={(next, details) => {
+            vetoCalls.push({ val: next, reason: details?.reason })
+            details?.cancel()
+          }}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxValue>
+              {(values: readonly string[]) => (
+                <>
+                  {values.map((v) => (
+                    <ResponsiveComboboxChip key={v}>
+                      {FRAMEWORK_ITEMS.getLabel(v)}
+                    </ResponsiveComboboxChip>
+                  ))}
+                  <ResponsiveComboboxChipsInput
+                    aria-label="Frameworks"
+                    placeholder="Add frameworks..."
+                    data-testid="veto-chips-trigger"
+                  />
+                </>
+              )}
+            </ResponsiveComboboxValue>
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxSearch placeholder="Filter..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    // Closed chip-remove veto MUST keep both chips intact!
+    await userEvent.click(
+      vetoView.getByRole("button", { name: "Remove Next.js" }),
+    )
+    await nextFrames(2)
+    expect(vetoCalls.at(-1)?.reason).toBe("chip-remove-press")
+    expect(
+      document.querySelectorAll('[data-slot="combobox-chip"]').length,
+    ).toBe(2)
+
+    // Open and immediate select() veto MUST keep selection unchanged!
+    await userEvent.click(vetoView.getByTestId("veto-chips-trigger"))
+    await expect.poll(() => queryComboboxContent()).not.toBeNull()
+    await userEvent.click(vetoView.getByRole("option", { name: "Astro" }))
+    await nextFrames(2)
+    expect(vetoCalls.at(-1)?.reason).toBe("item-press")
+    expect(
+      vetoView
+        .getByRole("option", { name: "Astro" })
+        .element()
+        .getAttribute("aria-selected"),
+    ).toBe("false")
+
+    await vetoView.unmount()
+  })
+
+  it("passes WCAG 2.5.3 on ChipsInput, syncs Title ID, and avoids Trigger/Input re-renders", async () => {
+    await page.viewport(375, 812) // drawer
+    let triggerActionsRenders = 0
+    let inputContextRenders = 0
+
+    const OverlayActionsProbe = memo(function OverlayActionsProbe({
+      onRender,
+    }: {
+      readonly onRender: () => void
+    }) {
+      useResponsiveOverlayActions()
+      onRender()
+      return null
+    })
+
+    const view = await render(
+      <main className="flex flex-col gap-4 p-4">
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <OverlayActionsProbe
+            onRender={() => {
+              triggerActionsRenders += 1
+            }}
+          />
+          <ResponsiveComboboxTrigger data-testid="perf-trigger">
+            <ResponsiveComboboxValue placeholder="Pick" />
+          </ResponsiveComboboxTrigger>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxHeader>
+              <ResponsiveComboboxTitle
+                render={(props) => (
+                  <h2 {...props} id="adapted-fn-combobox-title" />
+                )}
+              >
+                Pick framework
+              </ResponsiveComboboxTitle>
+              <ResponsiveComboboxDescription>
+                Choose one
+              </ResponsiveComboboxDescription>
+            </ResponsiveComboboxHeader>
+            <ResponsiveComboboxSearch placeholder="Search..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+
+        <ResponsiveCombobox
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <OverlayActionsProbe
+            onRender={() => {
+              inputContextRenders += 1
+            }}
+          />
+          <ResponsiveComboboxInput
+            aria-label="Framework"
+            placeholder="Pick framework..."
+            data-testid="perf-input"
+          />
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxSearch placeholder="Search input..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+
+        <ResponsiveCombobox
+          multiple
+          items={FRAMEWORK_ITEMS}
+          responsive={{ base: "drawer", lg: "combobox" }}
+        >
+          <ResponsiveComboboxChips>
+            <ResponsiveComboboxChipsInput
+              aria-label="Frameworks"
+              placeholder="Add frameworks..."
+              data-testid="wcag-chips-input"
+            />
+          </ResponsiveComboboxChips>
+          <ResponsiveComboboxContent>
+            <ResponsiveComboboxSearch placeholder="Filter chips..." />
+            <ResponsiveComboboxList>
+              {(item: FrameworkOption) => (
+                <ResponsiveComboboxItem key={item.id} value={item.id}>
+                  {item.name}
+                </ResponsiveComboboxItem>
+              )}
+            </ResponsiveComboboxList>
+          </ResponsiveComboboxContent>
+        </ResponsiveCombobox>
+      </main>,
+    )
+
+    // WCAG 2.5.3 on adapted ChipsInput
+    const chipsTrigger = view.getByTestId("wcag-chips-input").element()
+    expect(chipsTrigger.getAttribute("aria-label")).toBe(
+      "Frameworks: Add frameworks...",
+    )
+    expect((await runAxe(document.body)).violations).toEqual([])
+
+    const triggerCountBefore = triggerActionsRenders
+    await userEvent.click(view.getByTestId("perf-trigger"))
+    await expect.poll(() => queryComboboxContent()).not.toBeNull()
+    // Adapted Title custom render id synced to dialog aria-labelledby + stock drawer-title data-slot preserved
+    const dialog = document.querySelector('[role="dialog"]')!
+    expect(dialog.getAttribute("aria-labelledby")).toBe(
+      "adapted-fn-combobox-title",
+    )
+    expect(
+      document
+        .querySelector('[data-combobox-part="title"]')
+        ?.getAttribute("data-slot"),
+    ).toBe("drawer-title")
+    expect(
+      document
+        .querySelector('[data-combobox-part="header"]')
+        ?.getAttribute("data-slot"),
+    ).toBe("drawer-header")
+    expect(
+      document
+        .querySelector('[data-combobox-part="description"]')
+        ?.getAttribute("data-slot"),
+    ).toBe("drawer-description")
+    await userEvent.keyboard("{Escape}")
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+    expect(triggerActionsRenders).toBe(triggerCountBefore)
+
+    const inputCountBefore = inputContextRenders
+    await userEvent.click(view.getByTestId("perf-input"))
+    await expect.poll(() => queryComboboxContent()).not.toBeNull()
+    await userEvent.keyboard("{Escape}")
+    await expect.poll(() => queryComboboxContent()).toBeNull()
+    expect(inputContextRenders).toBe(inputCountBefore)
 
     await view.unmount()
   })

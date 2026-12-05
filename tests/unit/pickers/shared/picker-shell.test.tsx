@@ -3,6 +3,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import * as pickerShellModule from "@/components/ui/picker-shell"
 import {
   PickerApply,
   PickerCancel,
@@ -22,14 +23,17 @@ import {
   PickerShellTrigger,
   PickerValue,
   attachPickerFormResetListener,
+  canDelegatePartialValidity,
   resolvePickerFormTarget,
   resolvePickerPresetsLayout,
   resolvePickerRootIdOwner,
   usePickerContainerScope,
   usePickerFormField,
   usePickerShell,
+  usePickerShellChrome,
   type PickerFormFieldController,
   type PickerShellContextValue,
+  type PickerShellState,
 } from "@/components/ui/picker-shell"
 import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
 
@@ -505,5 +509,145 @@ describe("PickerShell & PickerFormField", () => {
       </PickerShell>,
     )
     expect(externalPresetsHtml).toContain('data-presets-layout="wrap"')
+  })
+
+  it("enforces strict D1 HTML form='' dissociation, W2 canDelegatePartialValidity matrix, and split-context exports", () => {
+    const formA = {
+      id: "form-a",
+      tagName: "FORM",
+    } as unknown as HTMLFormElement
+    const formB = {
+      id: "form-b",
+      tagName: "FORM",
+    } as unknown as HTMLFormElement
+
+    // D1: full 4-state HTML form attribute matrix
+    // 1. Omitted form -> falls back to proxy.form / ancestor form
+    expect(
+      resolvePickerFormTarget({
+        formAttr: undefined,
+        proxies: [{ form: formA } as unknown as HTMLInputElement],
+        fallbackElement: null,
+        getElementById: () => formB,
+      }),
+    ).toBe(formA)
+    expect(
+      resolvePickerFormTarget({
+        formAttr: undefined,
+        proxies: [],
+        fallbackElement: {
+          closest: () => formA,
+        } as unknown as HTMLElement,
+        getElementById: () => formB,
+      }),
+    ).toBe(formA)
+    // 2. form="" strictly dissociates (returns null, NEVER falls back to ancestor form)
+    expect(
+      resolvePickerFormTarget({
+        formAttr: "",
+        proxies: [{ form: formA } as unknown as HTMLInputElement],
+        fallbackElement: {
+          closest: () => formA,
+        } as unknown as HTMLElement,
+        getElementById: () => formA,
+      }),
+    ).toBeNull()
+    // 3. form="form-b" -> resolves matching form element by id
+    expect(
+      resolvePickerFormTarget({
+        formAttr: "form-b",
+        proxies: [{ form: formA } as unknown as HTMLInputElement],
+        fallbackElement: {
+          closest: () => formA,
+        } as unknown as HTMLElement,
+        getElementById: (id) => (id === "form-b" ? formB : null),
+      }),
+    ).toBe(formB)
+    // 4. form="missing-id" -> returns null (never falls back to ancestor form)
+    expect(
+      resolvePickerFormTarget({
+        formAttr: "missing-id",
+        proxies: [{ form: formA } as unknown as HTMLInputElement],
+        fallbackElement: {
+          closest: () => formA,
+        } as unknown as HTMLElement,
+        getElementById: () => null,
+      }),
+    ).toBeNull()
+
+    // W2: canDelegatePartialValidity full matrix
+    const makeInput = (opts: {
+      isConnected?: boolean
+      willValidate?: boolean
+      form?: HTMLFormElement | null
+      hasFormAttr?: boolean
+    }) =>
+      ({
+        isConnected: opts.isConnected ?? true,
+        willValidate: opts.willValidate ?? true,
+        form: opts.form ?? null,
+        hasAttribute: (attr: string) =>
+          attr === "form" ? Boolean(opts.hasFormAttr) : false,
+      }) as unknown as HTMLInputElement
+
+    expect(canDelegatePartialValidity(null, makeInput({ form: formA }))).toBe(
+      false,
+    )
+    expect(canDelegatePartialValidity(makeInput({ form: formA }), null)).toBe(
+      false,
+    )
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ isConnected: false, form: formA }),
+        makeInput({ form: formA }),
+      ),
+    ).toBe(false)
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ willValidate: false, form: formA }),
+        makeInput({ form: formA }),
+      ),
+    ).toBe(false)
+    // Same form -> true
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ form: formA }),
+        makeInput({ form: formA }),
+      ),
+    ).toBe(true)
+    // Different form -> false
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ form: formA }),
+        makeInput({ form: formB }),
+      ),
+    ).toBe(false)
+    // Portaled overlay input (input.form === null) vs form-owned proxy -> false
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ form: null }),
+        makeInput({ form: formA }),
+      ),
+    ).toBe(false)
+    // Proxy has form="" or form="missing" (proxy.form === null && proxy.hasAttribute("form")) -> false
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ form: null }),
+        makeInput({ form: null, hasFormAttr: true }),
+      ),
+    ).toBe(false)
+    // Neither has form or form attribute -> true
+    expect(
+      canDelegatePartialValidity(
+        makeInput({ form: null }),
+        makeInput({ form: null, hasFormAttr: false }),
+      ),
+    ).toBe(true)
+
+    // Split-context exports & dead field removal
+    expect(typeof usePickerShellChrome).toBe("function")
+    expect("useOptionalPickerShell" in pickerShellModule).toBe(false)
+    const stateKeyCheck: keyof PickerShellState = "surface"
+    expect(stateKeyCheck).toBe("surface")
   })
 })

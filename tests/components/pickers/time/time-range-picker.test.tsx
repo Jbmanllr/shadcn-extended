@@ -436,9 +436,12 @@ describe("TimeRangePicker browser behavior", () => {
     const toPanel = openPopoverContent.querySelector<HTMLElement>(
       '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
     )!
-    expect(fromPanel.hidden).toBe(true)
+    expect(fromPanel.hidden).toBe(false)
+    expect(fromPanel.hasAttribute("data-hidden")).toBe(true)
+    expect(getComputedStyle(fromPanel).visibility).toBe("hidden")
     expect(fromPanel.inert).toBe(true)
     expect(toPanel.hidden).toBe(false)
+    expect(toPanel.hasAttribute("data-hidden")).toBe(false)
     expect(toPanel.contains(document.activeElement)).toBe(true)
 
     // Verify List duration hint on "to" option: 09:30 (30 min) and expectVisuallyChecked after pick
@@ -1084,6 +1087,362 @@ describe("TimeRangePicker browser behavior", () => {
     await userEvent.keyboard("{ArrowRight}")
     await nextFrames(2)
     expect(renders.slots.size).toBe(2)
+
+    await view.unmount()
+  })
+
+  it("enforces per-bound W2 partial validity, split focus refs, both partial directions, unique IDs, and label htmlFor", async () => {
+    function FormHarness() {
+      const [showToInput, setShowToInput] = useState(true)
+      return (
+        <main>
+          <form id="booking" data-testid="booking-form" />
+          <form id="other" data-testid="other-form">
+            {/* Nested inside #other but targeting form="booking" */}
+            <label htmlFor="shift-range">Shift time</label>
+            <TimeRangePicker
+              id="shift-range"
+              form="booking"
+              startName="bookingStart"
+              endName="bookingEnd"
+              defaultValue={{ from: null, to: "10:00" }}
+              minuteStep={15}
+            >
+              <TimeRangePickerTrigger bound="from" data-testid="from-trig">
+                Start
+              </TimeRangePickerTrigger>
+              <TimeRangePickerInput bound="from" data-testid="from-inp" />
+              {showToInput ? (
+                <TimeRangePickerInput bound="to" data-testid="to-inp" />
+              ) : null}
+              <TimeRangePickerContent>
+                <TimeRangePickerTabs>
+                  <TimeRangePickerTabsList />
+                  <TimeRangePickerTabPanel bound="from">
+                    <TimeRangePickerList />
+                  </TimeRangePickerTabPanel>
+                  <TimeRangePickerTabPanel bound="to">
+                    <TimeRangePickerList />
+                  </TimeRangePickerTabPanel>
+                </TimeRangePickerTabs>
+              </TimeRangePickerContent>
+            </TimeRangePicker>
+
+            {/* Dissociated form="" partial range must NOT invalidate #other */}
+            <TimeRangePicker
+              form=""
+              startName="dissocStart"
+              endName="dissocEnd"
+              defaultValue={{ from: "09:00", to: null }}
+            >
+              <TimeRangePickerInput bound="from" data-testid="dissoc-from" />
+              <TimeRangePickerInput bound="to" data-testid="dissoc-to" />
+            </TimeRangePicker>
+          </form>
+
+          {/* Split focus targeting on portaled overlay partial range: invalid endProxy focuses to-trigger */}
+          <form id="split-focus-form" data-testid="split-focus-form">
+            <TimeRangePicker
+              startName="sfStart"
+              endName="sfEnd"
+              defaultValue={{ from: "09:00", to: null }}
+            >
+              <TimeRangePickerTrigger bound="from" data-testid="sf-from-trig">
+                From
+              </TimeRangePickerTrigger>
+              <TimeRangePickerTrigger bound="to" data-testid="sf-to-trig">
+                To
+              </TimeRangePickerTrigger>
+              <TimeRangePickerContent>
+                <TimeRangePickerList bound="to" />
+              </TimeRangePickerContent>
+            </TimeRangePicker>
+          </form>
+
+          <button
+            type="button"
+            data-testid="unmount-to"
+            onClick={() => setShowToInput(false)}
+          >
+            Unmount To
+          </button>
+        </main>
+      )
+    }
+
+    const view = await render(<FormHarness />)
+    await nextFrames(2)
+
+    const bookingForm = document.querySelector<HTMLFormElement>(
+      '[data-testid="booking-form"]',
+    )!
+    const otherForm = document.querySelector<HTMLFormElement>(
+      '[data-testid="other-form"]',
+    )!
+    const fromInp = document.querySelector<HTMLInputElement>(
+      '[data-testid="from-inp"]',
+    )!
+    const toInp = document.querySelector<HTMLInputElement>(
+      '[data-testid="to-inp"]',
+    )!
+
+    // 1. Zero duplicate DOM ids when combining bound Trigger & Input
+    const allIds = Array.from(document.querySelectorAll("[id]")).map(
+      (el) => el.id,
+    )
+    expect(new Set(allIds).size).toBe(allIds.length)
+
+    // 2. <label htmlFor="shift-range"> focuses the owning from-input
+    await userEvent.click(page.getByText("Shift time"))
+    expect(document.activeElement).toBe(fromInp)
+
+    // 3. Both-direction partial validation: { from: null, to: "10:00" } flags ONLY Start invalid,
+    //    leaves filled End input valid, fails bookingForm, and NEVER invalidates unrelated otherForm!
+    expect(fromInp.validity.customError).toBe(true)
+    expect(toInp.validity.valid).toBe(true)
+    expect(bookingForm.checkValidity()).toBe(false)
+    expect(otherForm.checkValidity()).toBe(true)
+
+    // 4. Split focus targeting: invalid endProxy focuses "to" trigger (NOT "from" trigger)
+    const splitForm = document.querySelector<HTMLFormElement>(
+      '[data-testid="split-focus-form"]',
+    )!
+    const sfToTrig = document.querySelector<HTMLElement>(
+      '[data-testid="sf-to-trig"]',
+    )!
+    expect(splitForm.checkValidity()).toBe(false)
+    const sfEndProxy = splitForm.querySelector<HTMLInputElement>(
+      '[data-slot="time-range-picker-field-to"]',
+    )!
+    expect(sfEndProxy.checkValidity()).toBe(false)
+    expect(document.activeElement).toBe(sfToTrig)
+
+    // 5. Dynamic unmount of bound input re-syncs validity cleanly
+    await userEvent.click(page.getByTestId("unmount-to"))
+    await nextFrames(1)
+    expect(otherForm.checkValidity()).toBe(true)
+
+    const axeResults = await runAxe(view.container)
+    expect(axeResults.violations).toHaveLength(0)
+    await view.unmount()
+  })
+
+  it("keeps controlled activeBound rejection inert, skips input focus on touch auto-advance, stabilizes 0px tab height, and guards Now/Preset blur-discard", async () => {
+    const onInvalidInput = vi.fn()
+    const onValueChange = vi.fn()
+
+    function TabsAndDiscardHarness() {
+      const [activeBound] = useState<"from" | "to">("from")
+      return (
+        <main>
+          {/* Controlled activeBound that rejects switching away from "from" */}
+          <TimeRangePicker
+            activeBound={activeBound}
+            onActiveBoundChange={() => {}}
+            defaultValue={{ from: null, to: null }}
+            minuteStep={30}
+          >
+            <TimeRangePickerPanel data-testid="ctrl-tabs-panel">
+              <TimeRangePickerTabs>
+                <TimeRangePickerTabsList />
+                <TimeRangePickerTabPanel bound="from">
+                  <TimeRangePickerList aria-label="Ctrl from list" />
+                </TimeRangePickerTabPanel>
+                <TimeRangePickerTabPanel bound="to">
+                  <TimeRangePickerInput
+                    bound="to"
+                    data-testid="ctrl-to-input"
+                  />
+                </TimeRangePickerTabPanel>
+              </TimeRangePickerTabs>
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+
+          {/* Uncontrolled asymmetric Start/End panels + Now / Preset / DurationPreset blur-discard */}
+          <TimeRangePicker
+            defaultValue={{ from: "09:00", to: "10:00" }}
+            onValueChange={onValueChange}
+            onInvalidInput={onInvalidInput}
+            getNow={() => "11:00"}
+            minuteStep={30}
+          >
+            <TimeRangePickerInput bound="from" data-testid="discard-from-inp" />
+            <TimeRangePickerPanel data-testid="asym-panel">
+              <TimeRangePickerTabs>
+                <TimeRangePickerTabsList />
+                <TimeRangePickerTabPanel bound="from">
+                  <TimeRangePickerList aria-label="Asym from list" />
+                </TimeRangePickerTabPanel>
+                <TimeRangePickerTabPanel bound="to">
+                  <TimeRangePickerInput bound="to" data-testid="asym-to-inp" />
+                  <TimeRangePickerSlots className="grid-cols-2" />
+                </TimeRangePickerTabPanel>
+              </TimeRangePickerTabs>
+              <TimeRangePickerNow bound="from" />
+              <TimeRangePickerPresets>
+                <TimeRangePickerPreset value={{ from: "13:00", to: "14:00" }}>
+                  13:00-14:00
+                </TimeRangePickerPreset>
+                <TimeRangePickerDurationPreset durationSeconds={7200}>
+                  2h
+                </TimeRangePickerDurationPreset>
+                <TimeRangePickerDurationPreset durationSeconds={90_000}>
+                  25h
+                </TimeRangePickerDurationPreset>
+              </TimeRangePickerPresets>
+            </TimeRangePickerPanel>
+          </TimeRangePicker>
+        </main>
+      )
+    }
+
+    const view = await render(<TabsAndDiscardHarness />)
+    await nextFrames(2)
+
+    // 1. Controlled activeBound rejection leaves inactive "to" panel declaratively hidden & inert
+    const ctrlPanel = document.querySelector<HTMLElement>(
+      '[data-testid="ctrl-tabs-panel"]',
+    )!
+    const ctrlToPanel = ctrlPanel.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
+    )!
+    const ctrlFromOpt = page
+      .getByRole("listbox", { name: "Ctrl from list" })
+      .getByRole("option", { name: "09:00" })
+    await ctrlFromOpt.click()
+    await nextFrames(2)
+    expect(ctrlToPanel.inert).toBe(true)
+    expect(ctrlToPanel.hasAttribute("data-hidden")).toBe(true)
+    expect(ctrlToPanel.hidden).toBe(false)
+
+    // 2. Asymmetric Start/End hidden={false} tab height stability (0 px shift)
+    const asymPanel = document.querySelector<HTMLElement>(
+      '[data-testid="asym-panel"]',
+    )!
+    const tabsBox = asymPanel.querySelector<HTMLElement>(
+      '[data-slot="time-range-picker-tabs"]',
+    )!
+    const heightBefore = tabsBox.getBoundingClientRect().height
+    // Simulate touch pointer tap on Start option -> auto-advances to End WITHOUT focusing <input>
+    const asymFromOpt = page
+      .getByRole("listbox", { name: "Asym from list" })
+      .getByRole("option", { name: "09:30" })
+    const asymFromEl = asymFromOpt.element() as HTMLElement
+    asymFromEl.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }),
+    )
+    await asymFromOpt.click()
+    await nextFrames(2)
+    const heightAfter = tabsBox.getBoundingClientRect().height
+    expect(Math.abs(heightAfter - heightBefore)).toBeLessThanOrEqual(1)
+    expect(document.activeElement).not.toBe(
+      document.querySelector('[data-testid="asym-to-inp"]'),
+    )
+
+    // 3. Non-representable 90,000 s duration preset is disabled
+    expect(
+      (page.getByRole("button", { name: "25h" }).element() as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+
+    // 4. ADR-0014 §2 blur-discard on Now, Preset, and DurationPreset
+    const fromInp = document.querySelector<HTMLInputElement>(
+      '[data-testid="discard-from-inp"]',
+    )!
+    for (const btnName of ["Now", "13:00-14:00", "2h"]) {
+      onInvalidInput.mockClear()
+      await userEvent.click(fromInp)
+      await userEvent.clear(fromInp)
+      await userEvent.type(fromInp, "invalid-range-text")
+      await userEvent.click(page.getByRole("button", { name: btnName }))
+      await nextFrames(2)
+      expect(onInvalidInput).not.toHaveBeenCalled()
+    }
+
+    const axeResults = await runAxe(view.container)
+    expect(axeResults.violations).toHaveLength(0)
+    await view.unmount()
+  })
+
+  it("guards controlled handleExternalEnter proxy mutation and staged partial form validity", async () => {
+    await emulateFineDesktop(1280, 800)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main>
+        {/* 1. Controlled TimeRangePicker whose parent ignores onValueChange */}
+        <form data-testid="ctrl-range-form">
+          <TimeRangePicker
+            value={{ from: "09:00", to: "10:00" }}
+            onValueChange={onValueChange}
+            startName="ctrlFrom"
+            endName="ctrlTo"
+            hourCycle={24}
+          >
+            <TimeRangePickerInput
+              bound="from"
+              aria-label="Controlled range start"
+            />
+            <TimeRangePickerInput
+              bound="to"
+              aria-label="Controlled range end"
+            />
+          </TimeRangePicker>
+        </form>
+
+        {/* 2. Staged TimeRangePicker with uncommitted partial draft */}
+        <form data-testid="staged-range-form">
+          <TimeRangePicker
+            commitMode="staged"
+            startName="stagedFrom"
+            endName="stagedTo"
+            hourCycle={24}
+            minuteStep={30}
+          >
+            <TimeRangePickerTrigger data-testid="staged-range-trigger">
+              <TimeRangePickerValue placeholder="Staged range" />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerContent>
+              <TimeRangePickerList
+                bound="from"
+                aria-label="Staged start list"
+              />
+            </TimeRangePickerContent>
+          </TimeRangePicker>
+        </form>
+      </main>,
+    )
+    await nextFrames(3)
+
+    // Pressing Enter in controlled external input must NOT mutate hidden proxies when parent rejects
+    const ctrlFromInput = page
+      .getByLabelText("Controlled range start")
+      .element() as HTMLInputElement
+    await userEvent.click(ctrlFromInput)
+    await userEvent.clear(ctrlFromInput)
+    await userEvent.type(ctrlFromInput, "09:30{Enter}")
+    await nextFrames(2)
+
+    const ctrlForm = page
+      .getByTestId("ctrl-range-form")
+      .element() as HTMLFormElement
+    const ctrlFd = new FormData(ctrlForm)
+    expect(ctrlFd.get("ctrlFrom")).toBe("09:00")
+    expect(ctrlFd.get("ctrlTo")).toBe("10:00")
+
+    // Staging only a start time inside a staged overlay must NOT invalidate <form> before Apply
+    await page.getByTestId("staged-range-trigger").click()
+    await nextFrames(3)
+    await userEvent.click(
+      page
+        .getByRole("listbox", { name: "Staged start list" })
+        .getByRole("option", { name: "09:00" }),
+    )
+    await nextFrames(2)
+    const stagedForm = page
+      .getByTestId("staged-range-form")
+      .element() as HTMLFormElement
+    expect(stagedForm.checkValidity()).toBe(true)
 
     await view.unmount()
   })

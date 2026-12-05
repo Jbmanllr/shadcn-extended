@@ -606,4 +606,71 @@ describe("TimeGrid pure range engine", () => {
     expect(html).toContain("col-start-1 col-end-2 row-start-2 row-end-3")
     expect(html).toContain("mx-3 my-1.5")
   })
+
+  it("rejects non-representable/modulo-24h durationSeconds, avoids duplicate trigger/input IDs, emits blur-discard on Now, and keeps mounted TabPanel hidden=false", () => {
+    const daySet = createTimeRangeGridSet({
+      granularity: "minute",
+      minKey: "00:00",
+      maxKey: "23:45",
+      minuteStep: 15,
+      allowOvernight: false,
+    })
+    for (const invalidDuration of [90_000, -82_800, 86_400, 0, -3600]) {
+      expect(
+        computeAppliedDurationRange({
+          currentRange: { from: "09:00", to: null },
+          durationSeconds: invalidDuration,
+          rules: daySet.rules,
+          granularity: "minute",
+        }),
+      ).toBeNull()
+    }
+
+    const html = renderToString(
+      <TimeRangePicker defaultValue={{ from: "09:00", to: "10:00" }}>
+        <TimeRangePickerTrigger bound="from">Start</TimeRangePickerTrigger>
+        <TimeRangePickerInput bound="from" />
+        <TimeRangePickerPanel>
+          <TimeRangePickerTabs>
+            <TimeRangePickerTabsList />
+            <TimeRangePickerTabPanel bound="from">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+            <TimeRangePickerTabPanel bound="to">
+              <TimeRangePickerList />
+            </TimeRangePickerTabPanel>
+          </TimeRangePickerTabs>
+          <TimeRangePickerNow />
+          <TimeRangePickerDurationPreset durationSeconds={90_000}>
+            25h
+          </TimeRangePickerDurationPreset>
+        </TimeRangePickerPanel>
+      </TimeRangePicker>,
+    )
+
+    // No duplicate DOM ids between Trigger and Input's embedded clock trigger
+    const ids = Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]!)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    // Now button carries ADR-0014 §2 blur-discard attribute
+    const nowTag = html.match(
+      /<button[^>]*data-slot="time-range-picker-now"[^>]*>/,
+    )?.[0]
+    expect(nowTag).toContain('data-time-picker-discard-input=""')
+
+    // Non-representable 90,000 s duration preset is disabled
+    const preset25h = html.match(
+      /<button[^>]*data-slot="time-range-picker-duration-preset"[^>]*>/,
+    )?.[0]
+    expect(preset25h).toContain("disabled")
+
+    // Mounted bound TabPanel keeps hidden={false} (never sets HTML hidden="")
+    const toPanelTag = html.match(
+      /<div[^>]*data-slot="time-range-picker-tab-panel"[^>]*data-bound="to"[^>]*>/,
+    )?.[0]
+    expect(toPanelTag).toBeDefined()
+    expect(toPanelTag).not.toMatch(/\shidden(?:=""|\s|>)/)
+    expect(toPanelTag).toContain('data-hidden=""')
+    expect(toPanelTag).toContain("inert")
+  })
 })

@@ -15,7 +15,6 @@ import {
   type ReactNode,
   type Ref,
   type RefObject,
-  type SyntheticEvent,
 } from "react"
 import { createPortal } from "react-dom"
 import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
@@ -60,6 +59,7 @@ import {
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
   useOptionalResponsiveMenuStable,
+  useSlotRegistrationCounter,
   type ActionSheetPortalTarget,
   type ActionSheetSubChangeEventDetails,
   type ActionSheetSubContentProps,
@@ -242,17 +242,6 @@ type AdaptedMenubarRenderState = {
   readonly hasSubmenuOpen: boolean
 }
 
-function noop(): void {}
-
-function toBaseUIEvent<TEvent extends SyntheticEvent<Element, Event>>(
-  event: TEvent,
-): BaseUIEvent<TEvent> {
-  if (!("preventBaseUIHandler" in event)) {
-    Object.assign(event, { preventBaseUIHandler: noop })
-  }
-  return event as BaseUIEvent<TEvent>
-}
-
 interface ResponsiveMenubarAdaptedContainerProps extends Omit<
   ComponentProps<typeof Menubar>,
   "className" | "modal" | "disabled" | "loopFocus" | "orientation" | "ref"
@@ -281,7 +270,7 @@ function ResponsiveMenubarAdaptedContainer({
   children,
   ...props
 }: ResponsiveMenubarAdaptedContainerProps) {
-  const handleFocus = (event: FocusEvent<HTMLDivElement>) => {
+  const handleFocus = (event: BaseUIEvent<FocusEvent<HTMLDivElement>>) => {
     if (
       portalTarget !== null &&
       event.target instanceof Node &&
@@ -296,10 +285,10 @@ function ResponsiveMenubarAdaptedContainer({
     ) {
       return
     }
-    onFocus?.(toBaseUIEvent(event))
+    onFocus?.(event)
   }
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+  const handleKeyDown = (event: BaseUIEvent<KeyboardEvent<HTMLDivElement>>) => {
     if (
       portalTarget !== null &&
       event.target instanceof Node &&
@@ -314,7 +303,7 @@ function ResponsiveMenubarAdaptedContainer({
     ) {
       return
     }
-    onKeyDown?.(toBaseUIEvent(event))
+    onKeyDown?.(event)
   }
 
   return useRender<AdaptedMenubarRenderState, HTMLDivElement>({
@@ -397,25 +386,14 @@ export function ResponsiveMenubar<TBreakpoint extends string = Breakpoint>({
 }: ResponsiveMenubarProps<TBreakpoint>) {
   const drilldownController = useActionSheetDrilldownController()
   const popupRef = useRef<HTMLDivElement | null>(null)
-  const [customTriggerCount, setCustomTriggerCount] = useState(0)
+  const { count: customTriggerCount, register: registerCustomTrigger } =
+    useSlotRegistrationCounter()
   const [portalTarget, setPortalTarget] =
     useState<ActionSheetPortalTarget | null>(null)
   const isControlled = openProp !== undefined
   const [uncontrolledOpen, setUncontrolledOpen] = useState<boolean>(
     () => defaultOpen ?? false,
   )
-
-  const registerCustomTrigger = useCallback(() => {
-    setCustomTriggerCount((count) => count + 1)
-    let released = false
-    return () => {
-      if (released) {
-        return
-      }
-      released = true
-      setCustomTriggerCount((count) => Math.max(0, count - 1))
-    }
-  }, [])
 
   const handleRootOpenChange = useCallback(
     (nextOpen: boolean, eventDetails: ResponsiveMenubarChangeEventDetails) => {

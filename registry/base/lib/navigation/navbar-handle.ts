@@ -75,18 +75,26 @@ export interface NavbarHandle {
   subscribe(listener: () => void): () => void
   getSnapshot(): NavbarHandleSnapshot
   getServerSnapshot(): NavbarHandleSnapshot
-  attachRoot(bridge: NavbarHandleRootBridge): () => void
-  syncBridgeState(
+}
+
+interface NavbarHandleInternalBridge {
+  readonly attachRoot: (bridge: NavbarHandleRootBridge) => () => void
+  readonly syncBridgeState: (
     bridge: NavbarHandleRootBridge,
     state: NavbarHandleBridgeState,
-  ): void
-  dispatchTriggerPress(
+  ) => void
+  readonly dispatchTriggerPress: (
     trigger: HTMLElement | null,
     event: Event,
     modality: BarOpenInteractionModality,
-  ): void
-  dispatchClosePress(event: Event): void
+  ) => void
+  readonly dispatchClosePress: (event: Event) => void
 }
+
+const navbarHandleInternalBridges = new WeakMap<
+  NavbarHandle,
+  NavbarHandleInternalBridge
+>()
 
 const UNATTACHED_HANDLE_SNAPSHOT: NavbarHandleSnapshot = Object.freeze({
   open: false,
@@ -189,7 +197,7 @@ export function createNavbarHandle(): NavbarHandle {
     })
   }
 
-  return {
+  const handle: NavbarHandle = {
     open(trigger?: HTMLElement | null): void {
       getActiveBridge()?.open(trigger, "imperative-action")
     },
@@ -232,7 +240,9 @@ export function createNavbarHandle(): NavbarHandle {
     getServerSnapshot(): NavbarHandleSnapshot {
       return UNATTACHED_HANDLE_SNAPSHOT
     },
+  }
 
+  navbarHandleInternalBridges.set(handle, {
     attachRoot(bridge: NavbarHandleRootBridge): () => void {
       if (attachedRoots.length > 0 && !attachedRoots.includes(bridge)) {
         warnDevOnce(
@@ -293,7 +303,42 @@ export function createNavbarHandle(): NavbarHandle {
       }
       active.close(undefined, "close-press", event)
     },
-  }
+  })
+
+  return handle
+}
+
+export function attachNavbarHandleRoot(
+  handle: NavbarHandle,
+  bridge: NavbarHandleRootBridge,
+): () => void {
+  return navbarHandleInternalBridges.get(handle)?.attachRoot(bridge) ?? noop
+}
+
+export function syncNavbarHandleBridgeState(
+  handle: NavbarHandle,
+  bridge: NavbarHandleRootBridge,
+  state: NavbarHandleBridgeState,
+): void {
+  navbarHandleInternalBridges.get(handle)?.syncBridgeState(bridge, state)
+}
+
+export function dispatchNavbarHandleTriggerPress(
+  handle: NavbarHandle,
+  trigger: HTMLElement | null,
+  event: Event,
+  modality: BarOpenInteractionModality,
+): void {
+  navbarHandleInternalBridges
+    .get(handle)
+    ?.dispatchTriggerPress(trigger, event, modality)
+}
+
+export function dispatchNavbarHandleClosePress(
+  handle: NavbarHandle,
+  event: Event,
+): void {
+  navbarHandleInternalBridges.get(handle)?.dispatchClosePress(event)
 }
 
 /**

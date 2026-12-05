@@ -56,6 +56,7 @@ export {
   isDateTimeWithinBounds,
   isTimeInDstGaps,
   readCurrentDateInstant,
+  resolveBoundedWallDateTime,
   resolveDateTimePickerLabels,
   serializeMatcherSignature,
   toPublicSelectionDraft,
@@ -73,6 +74,8 @@ export {
   type DateTimePickerLabels,
   type DateTimeSelectionDraft,
   type DateTimeTransitionOptions,
+  type ResolveBoundedWallDateTimeOptions,
+  type ResolveBoundedWallDateTimeResult,
 } from "@/components/ui/date-time-picker-base-core"
 
 export {

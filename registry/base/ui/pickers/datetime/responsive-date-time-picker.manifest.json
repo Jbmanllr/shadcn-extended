@@ -3,7 +3,7 @@
   "type": "registry:ui",
   "title": "Responsive Date Time Picker",
   "description": "3-Surface responsive Date & Time picker (Date | undefined, read-only TZDate with timeZone) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with pure-CSS 0 px ResponsiveDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
-  "dependencies": ["cn"],
+  "dependencies": ["cn", "@base-ui/react"],
   "registryDependencies": [
     "Jbmanllr/shadcn-extended/date-time-picker-base",
     "Jbmanllr/shadcn-extended/datetime-helpers",

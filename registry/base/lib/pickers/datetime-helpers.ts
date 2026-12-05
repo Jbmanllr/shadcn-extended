@@ -1,14 +1,9 @@
 /**
  * Zero-dependency, RSC-safe temporal helpers for wall-clock reading,
  * ECMAScript `TimeClip` validation, IANA/ISO timezone normalization,
- * TC39 Temporal-aligned DST Disambiguation, and spring-forward gap detection.
+ * TC39 Temporal-aligned DST Disambiguation, and spring-forward gap / fall-back
+ * fold detection.
  */
-
-declare const process: {
-  readonly env: {
-    readonly NODE_ENV?: string
-  }
-}
 
 export const MAX_TIME_CLIP_MS = 8.64e15
 export const MAX_FORMATTER_CACHE_SIZE = 64
@@ -95,6 +90,24 @@ export interface DstGap {
   readonly endSecond: number
 }
 
+export interface DstFold {
+  /** Inclusive start of the repeated wall-time fold in seconds from midnight (`0` .. `86400`). */
+  readonly startSecond: number
+  /** Exclusive end of the repeated wall-time fold in seconds from midnight (`0` .. `86400`). */
+  readonly endSecond: number
+  /** Exact UTC epoch timestamp (ms) of the fall-back transition. */
+  readonly transitionMs: number
+  /** UTC offset in milliseconds immediately before the transition (earlier/1st occurrence). */
+  readonly beforeOffsetMs: number
+  /** UTC offset in milliseconds immediately after the transition (later/2nd occurrence). */
+  readonly afterOffsetMs: number
+}
+
+interface CachedDayDstEnvelope {
+  readonly gaps: readonly DstGap[]
+  readonly folds: readonly DstFold[]
+}
+
 const MS_PER_SECOND = 1_000
 const MS_PER_HOUR = 3_600_000
 const MS_PER_DAY = 86_400_000
@@ -105,6 +118,11 @@ const PROBE_MIN_MS = -MAX_TIME_CLIP_MS + MS_PER_DAY
 const PROBE_MAX_MS = MAX_TIME_CLIP_MS - MS_PER_DAY
 const EMPTY_CANDIDATES: readonly [] = Object.freeze([])
 const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
+const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
+const EMPTY_DAY_DST_ENVELOPE: CachedDayDstEnvelope = Object.freeze({
+  gaps: EMPTY_DST_GAPS,
+  folds: EMPTY_DST_FOLDS,
+})
 const INVALID_RESOLUTION: ResolveWallDateTimeInvalidResult = Object.freeze({
   status: "invalid",
   epochMs: undefined,
@@ -113,7 +131,7 @@ const INVALID_RESOLUTION: ResolveWallDateTimeInvalidResult = Object.freeze({
   rejected: true,
 })
 
-const dstGapCache = new Map<string, readonly DstGap[]>()
+const dstDayEnvelopeCache = new Map<string, CachedDayDstEnvelope>()
 
 const MAX_WARNED_TIME_ZONES = 256
 const NEGATIVE_ZERO_OFFSET_RE = /^[-−]00(?::?\d{2}(?::?\d{2}(?:\.\d+)?)?)?$/
@@ -122,8 +140,11 @@ const warnedInvalidTimeZones = new Set<string>()
 const wallPartsFormatterCache = new Map<string, Intl.DateTimeFormat | null>()
 let cachedHostWallPartsFormatter: Intl.DateTimeFormat | undefined
 
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
+
 // Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
-// production bundlers statically fold it to `false` without a `process` polyfill.
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
 function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
@@ -608,7 +629,12 @@ export function resolveWallDateTime(
   }
 }
 
-function bisectSpringForwardGapInRange(
+interface BisectedDstTransition {
+  readonly gap?: DstGap | undefined
+  readonly fold?: DstFold | undefined
+}
+
+function bisectDstTransitionInRange(
   rangeStartMs: number,
   rangeEndMs: number,
   startOffsetMs: number,
@@ -616,7 +642,7 @@ function bisectSpringForwardGapInRange(
   dayStartUtcMs: number,
   dayEndUtcMs: number,
   formatter: Intl.DateTimeFormat,
-): DstGap | undefined {
+): BisectedDstTransition | undefined {
   if (startOffsetMs === endOffsetMs) {
     return undefined
   }
@@ -636,38 +662,56 @@ function bisectSpringForwardGapInRange(
   const beforeOffset = startOffsetMs
   const afterOffset = getOffsetMsAt(transitionMs, formatter)
 
-  // Only positive offset jumps (spring-forward / dateline skip) create nonexistent wall times.
-  if (afterOffset <= beforeOffset) {
-    return undefined
+  if (afterOffset > beforeOffset) {
+    const gapWallStartMs = transitionMs + beforeOffset
+    const gapWallEndMs = transitionMs + afterOffset
+    const clampedStartMs = Math.max(gapWallStartMs, dayStartUtcMs)
+    const clampedEndMs = Math.min(gapWallEndMs, dayEndUtcMs)
+
+    if (clampedStartMs >= clampedEndMs) {
+      return undefined
+    }
+
+    return {
+      gap: Object.freeze({
+        startSecond: Math.floor(
+          (clampedStartMs - dayStartUtcMs) / MS_PER_SECOND,
+        ),
+        endSecond: Math.ceil((clampedEndMs - dayStartUtcMs) / MS_PER_SECOND),
+      }),
+    }
   }
 
-  const gapWallStartMs = transitionMs + beforeOffset
-  const gapWallEndMs = transitionMs + afterOffset
-  const clampedStartMs = Math.max(gapWallStartMs, dayStartUtcMs)
-  const clampedEndMs = Math.min(gapWallEndMs, dayEndUtcMs)
+  if (afterOffset < beforeOffset) {
+    const foldWallStartMs = transitionMs + afterOffset
+    const foldWallEndMs = transitionMs + beforeOffset
+    const clampedStartMs = Math.max(foldWallStartMs, dayStartUtcMs)
+    const clampedEndMs = Math.min(foldWallEndMs, dayEndUtcMs)
 
-  if (clampedStartMs >= clampedEndMs) {
-    return undefined
+    if (clampedStartMs >= clampedEndMs) {
+      return undefined
+    }
+
+    return {
+      fold: Object.freeze({
+        startSecond: Math.floor(
+          (clampedStartMs - dayStartUtcMs) / MS_PER_SECOND,
+        ),
+        endSecond: Math.ceil((clampedEndMs - dayStartUtcMs) / MS_PER_SECOND),
+        transitionMs,
+        beforeOffsetMs: beforeOffset,
+        afterOffsetMs: afterOffset,
+      }),
+    }
   }
 
-  return Object.freeze({
-    startSecond: Math.floor((clampedStartMs - dayStartUtcMs) / MS_PER_SECOND),
-    endSecond: Math.ceil((clampedEndMs - dayStartUtcMs) / MS_PER_SECOND),
-  })
+  return undefined
 }
 
-/**
- * Envelope spring-forward gap detector for a calendar day `(year, month, day)`.
- * Probes `[UTC(J) - 14 h, UTC(J+1) + 12 h]` split at the `+25 h` midpoint
- * (handling up to two transitions), bisects to second precision whenever
- * `offsetMs(a) !== offsetMs(b)`, intersects `[T + beforeOffset, T + afterOffset)`
- * with `[day0, day1)`, and caches results per `(ymd, timeZone)` in a bounded
- * LRU cache (`MAX_DST_GAP_CACHE_SIZE = 128`).
- */
-export function getDstGapsForDay(
+function getDstEnvelopeForDay(
   ymd: WallDateParts,
   timeZone?: string,
-): readonly DstGap[] {
+): CachedDayDstEnvelope {
   const dayStartUtcMs = wallPartsToUtcMs({
     year: ymd.year,
     month: ymd.month,
@@ -678,15 +722,15 @@ export function getDstGapsForDay(
     millisecond: 0,
   })
   if (dayStartUtcMs === undefined) {
-    return EMPTY_DST_GAPS
+    return EMPTY_DAY_DST_ENVELOPE
   }
 
   const resolvedTimeZone = normalizeTimeZone(timeZone)
   const cacheKey = `${ymd.year}-${ymd.month}-${ymd.day}|${resolvedTimeZone ?? ""}`
-  const cached = dstGapCache.get(cacheKey)
+  const cached = dstDayEnvelopeCache.get(cacheKey)
   if (cached !== undefined) {
-    dstGapCache.delete(cacheKey)
-    dstGapCache.set(cacheKey, cached)
+    dstDayEnvelopeCache.delete(cacheKey)
+    dstDayEnvelopeCache.set(cacheKey, cached)
     return cached
   }
 
@@ -701,42 +745,94 @@ export function getDstGapsForDay(
   const endOffset = getOffsetMsAt(envelopeEndMs, formatter)
 
   const gaps: DstGap[] = []
-  const firstGap = bisectSpringForwardGapInRange(
-    envelopeStartMs,
-    envelopeMidMs,
-    startOffset,
-    midOffset,
-    dayStartUtcMs,
-    dayEndUtcMs,
-    formatter,
-  )
-  if (firstGap !== undefined) {
-    gaps.push(firstGap)
-  }
+  const folds: DstFold[] = []
 
-  const secondGap = bisectSpringForwardGapInRange(
-    envelopeMidMs,
-    envelopeEndMs,
-    midOffset,
-    endOffset,
-    dayStartUtcMs,
-    dayEndUtcMs,
-    formatter,
-  )
-  if (secondGap !== undefined) {
-    const previous = gaps[gaps.length - 1]
-    if (previous !== undefined && secondGap.startSecond <= previous.endSecond) {
-      gaps[gaps.length - 1] = Object.freeze({
-        startSecond: previous.startSecond,
-        endSecond: Math.max(previous.endSecond, secondGap.endSecond),
-      })
-    } else {
-      gaps.push(secondGap)
+  const appendTransition = (transition: BisectedDstTransition | undefined) => {
+    if (transition === undefined) {
+      return
+    }
+    if (transition.gap !== undefined) {
+      const previous = gaps[gaps.length - 1]
+      if (
+        previous !== undefined &&
+        transition.gap.startSecond <= previous.endSecond
+      ) {
+        gaps[gaps.length - 1] = Object.freeze({
+          startSecond: previous.startSecond,
+          endSecond: Math.max(previous.endSecond, transition.gap.endSecond),
+        })
+      } else {
+        gaps.push(transition.gap)
+      }
+    }
+    if (transition.fold !== undefined) {
+      folds.push(transition.fold)
     }
   }
 
-  const result: readonly DstGap[] =
-    gaps.length === 0 ? EMPTY_DST_GAPS : Object.freeze(gaps)
-  setBoundedMapEntry(dstGapCache, cacheKey, result, MAX_DST_GAP_CACHE_SIZE)
+  appendTransition(
+    bisectDstTransitionInRange(
+      envelopeStartMs,
+      envelopeMidMs,
+      startOffset,
+      midOffset,
+      dayStartUtcMs,
+      dayEndUtcMs,
+      formatter,
+    ),
+  )
+  appendTransition(
+    bisectDstTransitionInRange(
+      envelopeMidMs,
+      envelopeEndMs,
+      midOffset,
+      endOffset,
+      dayStartUtcMs,
+      dayEndUtcMs,
+      formatter,
+    ),
+  )
+
+  const result: CachedDayDstEnvelope =
+    gaps.length === 0 && folds.length === 0
+      ? EMPTY_DAY_DST_ENVELOPE
+      : Object.freeze({
+          gaps: gaps.length === 0 ? EMPTY_DST_GAPS : Object.freeze(gaps),
+          folds: folds.length === 0 ? EMPTY_DST_FOLDS : Object.freeze(folds),
+        })
+  setBoundedMapEntry(
+    dstDayEnvelopeCache,
+    cacheKey,
+    result,
+    MAX_DST_GAP_CACHE_SIZE,
+  )
   return result
+}
+
+/**
+ * Envelope spring-forward gap detector for a calendar day `(year, month, day)`.
+ * Probes `[UTC(J) - 14 h, UTC(J+1) + 12 h]` split at the `+25 h` midpoint
+ * (handling up to two transitions), bisects to second precision whenever
+ * `offsetMs(a) !== offsetMs(b)`, intersects `[T + beforeOffset, T + afterOffset)`
+ * with `[day0, day1)`, and shares a bounded LRU cache
+ * (`MAX_DST_GAP_CACHE_SIZE = 128`) with `getDstFoldsForDay`.
+ */
+export function getDstGapsForDay(
+  ymd: WallDateParts,
+  timeZone?: string,
+): readonly DstGap[] {
+  return getDstEnvelopeForDay(ymd, timeZone).gaps
+}
+
+/**
+ * Envelope fall-back fold detector for a calendar day `(year, month, day)`.
+ * Shares the cached `±25 h` envelope bisection and 128-entry LRU cache with
+ * `getDstGapsForDay` (zero extra `Intl` calls) to emit repeated wall-time
+ * intervals `[T + afterOffset, T + beforeOffset)` intersected with `[day0, day1)`.
+ */
+export function getDstFoldsForDay(
+  ymd: WallDateParts,
+  timeZone?: string,
+): readonly DstFold[] {
+  return getDstEnvelopeForDay(ymd, timeZone).folds
 }

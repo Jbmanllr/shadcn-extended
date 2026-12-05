@@ -1,5 +1,5 @@
-import { Profiler, useRef, useState } from "react"
-import { describe, expect, it } from "vitest"
+import { Activity, Profiler, useRef, useState } from "react"
+import { describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page } from "vitest/browser"
 
@@ -418,5 +418,155 @@ describe("ScrollProgress browser behavior", () => {
 
     const axeResult = await runAxe(document.body)
     expect(axeResult.violations).toEqual([])
+  })
+
+  it("updates progress from 50% to 20% when a new sibling child increases fixed-height container scrollHeight", async () => {
+    function DynamicSiblingHarness() {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      const [expanded, setExpanded] = useState(false)
+
+      return (
+        <div>
+          <button type="button" onClick={() => setExpanded(true)}>
+            Append sibling
+          </button>
+          <ScrollProgress container={containerRef}>
+            <ScrollProgressBar
+              data-testid="dynamic-bar"
+              aria-label="Dynamic reading progress"
+            />
+          </ScrollProgress>
+          <div
+            ref={containerRef}
+            data-testid="dynamic-scroll-container"
+            style={{ height: 200, overflowY: "auto" }}
+          >
+            <div style={{ height: 200 }}>Block 1</div>
+            <div style={{ height: 200 }}>Block 2</div>
+            {expanded ? <div style={{ height: 300 }}>Block 3</div> : null}
+          </div>
+        </div>
+      )
+    }
+
+    const view = await render(<DynamicSiblingHarness />)
+    try {
+      const container = page
+        .getByTestId("dynamic-scroll-container")
+        .element() as HTMLDivElement
+      const bar = page.getByTestId("dynamic-bar")
+
+      // Initial scrollHeight=400, clientHeight=200, maxScroll=200 -> scrollTop=100 => 50%
+      container.scrollTop = 100
+      container.dispatchEvent(new Event("scroll"))
+      await expect.element(bar).toHaveAttribute("aria-valuenow", "50")
+
+      // Append 300px sibling -> scrollHeight=700, maxScroll=500 -> scrollTop=100 => 20%
+      await page.getByRole("button", { name: "Append sibling" }).click()
+      await expect.element(bar).toHaveAttribute("aria-valuenow", "20")
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("emits exact initial onProgress counts on active mount and stays silent when enabled=false or container=null", async () => {
+    const rootSpy = vi.fn()
+    const childSpy = vi.fn()
+    const disabledRootSpy = vi.fn()
+    const disabledChildSpy = vi.fn()
+    const nullContainerSpy = vi.fn()
+
+    function NotificationHarness({
+      tick,
+      height,
+    }: {
+      readonly tick: number
+      readonly height: number
+    }) {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <div data-tick={tick}>
+          <ScrollProgress container={containerRef} onProgress={rootSpy}>
+            <ScrollProgressBar onProgress={childSpy} />
+          </ScrollProgress>
+          <ScrollProgress
+            container={containerRef}
+            enabled={false}
+            onProgress={disabledRootSpy}
+          >
+            <ScrollProgressBar onProgress={disabledChildSpy} />
+          </ScrollProgress>
+          <ScrollProgressBar container={null} onProgress={nullContainerSpy} />
+          <div ref={containerRef} style={{ height: 200, overflowY: "auto" }}>
+            <div style={{ height }} />
+          </div>
+        </div>
+      )
+    }
+
+    const view = await render(<NotificationHarness tick={0} height={600} />)
+    try {
+      await nextFrames(3)
+      // Exact initial notification count: 1 active, 0 disabled, 0 null container
+      expect(rootSpy).toHaveBeenCalledTimes(1)
+      expect(childSpy).toHaveBeenCalledTimes(1)
+      expect(disabledRootSpy).toHaveBeenCalledTimes(0)
+      expect(disabledChildSpy).toHaveBeenCalledTimes(0)
+      expect(nullContainerSpy).toHaveBeenCalledTimes(0)
+
+      // Unrelated parent re-render must NOT re-emit on active or disabled/null instances
+      await view.rerender(<NotificationHarness tick={1} height={600} />)
+      await nextFrames(3)
+      expect(rootSpy).toHaveBeenCalledTimes(1)
+      expect(childSpy).toHaveBeenCalledTimes(1)
+      expect(disabledRootSpy).toHaveBeenCalledTimes(0)
+      expect(disabledChildSpy).toHaveBeenCalledTimes(0)
+      expect(nullContainerSpy).toHaveBeenCalledTimes(0)
+
+      // Legitimate content resize still notifies active provider and child
+      await view.rerender(<NotificationHarness tick={2} height={1000} />)
+      await expect.poll(() => childSpy.mock.calls.length).toBeGreaterThan(1)
+      expect(disabledChildSpy).toHaveBeenCalledTimes(0)
+    } finally {
+      await view.unmount()
+    }
+
+    // React <Activity> hide/re-show resets hasActiveMetricsRef so re-show emits once (no double-emit)
+    const activityChildSpy = vi.fn()
+    function ActivityHarness({
+      mode,
+    }: {
+      readonly mode: "visible" | "hidden"
+    }) {
+      const containerRef = useRef<HTMLDivElement | null>(null)
+      return (
+        <div>
+          <Activity mode={mode}>
+            <ScrollProgress container={containerRef}>
+              <ScrollProgressBar onProgress={activityChildSpy} />
+            </ScrollProgress>
+          </Activity>
+          <div ref={containerRef} style={{ height: 200, overflowY: "auto" }}>
+            <div style={{ height: 600 }} />
+          </div>
+        </div>
+      )
+    }
+
+    const activityView = await render(<ActivityHarness mode="visible" />)
+    try {
+      await nextFrames(3)
+      expect(activityChildSpy).toHaveBeenCalledTimes(1)
+
+      await activityView.rerender(<ActivityHarness mode="hidden" />)
+      await nextFrames(2)
+      expect(activityChildSpy).toHaveBeenCalledTimes(1)
+
+      await activityView.rerender(<ActivityHarness mode="visible" />)
+      await nextFrames(3)
+      expect(activityChildSpy).toHaveBeenCalledTimes(2)
+    } finally {
+      await activityView.unmount()
+    }
   })
 })

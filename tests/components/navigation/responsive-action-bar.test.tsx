@@ -1180,4 +1180,67 @@ describe("ResponsiveActionBar", () => {
       await verticalView.unmount()
     }
   })
+
+  it("preserves automatic trigger-linked aria-labelledby on dropdown Overflow and syncs custom-render ResponsiveActionBarTitle id", async () => {
+    await page.viewport(1024, 768)
+    const dropdownView = await render(
+      <main className="p-12">
+        <ResponsiveActionBar open>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarOverflow responsive={{ base: "dropdown" }}>
+              <ResponsiveActionBarOverflowTrigger>
+                Bulk overflow
+              </ResponsiveActionBarOverflowTrigger>
+              <ResponsiveActionBarOverflowContent>
+                <ResponsiveActionBarOverflowItem>
+                  Duplicate
+                </ResponsiveActionBarOverflowItem>
+              </ResponsiveActionBarOverflowContent>
+            </ResponsiveActionBarOverflow>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    try {
+      const trigger = page.getByRole("button", { name: "Bulk overflow" })
+      await trigger.click()
+      const menu = page.getByRole("menu")
+      await expect.element(menu).toBeVisible()
+      const labelledBy = menu.element().getAttribute("aria-labelledby")
+      expect(labelledBy).toBeTruthy()
+      expect(document.getElementById(labelledBy!)).toBe(trigger.element())
+      expect((await runPortalAxe(menu.element())).violations).toEqual([])
+    } finally {
+      await dropdownView.unmount()
+    }
+
+    await page.viewport(390, 844)
+    const drawerView = await render(
+      <main className="p-6">
+        <ResponsiveActionBar open responsive={{ base: "drawer" }}>
+          <ResponsiveActionBarContent>
+            <ResponsiveActionBarTitle
+              render={(props) => <h4 {...props} id="custom-ab-title-id" />}
+            >
+              Custom Action Bar Title
+            </ResponsiveActionBarTitle>
+            <ResponsiveActionBarAction>Archive</ResponsiveActionBarAction>
+          </ResponsiveActionBarContent>
+        </ResponsiveActionBar>
+      </main>,
+    )
+
+    try {
+      const toolbar = page.getByRole("toolbar")
+      await expect
+        .poll(() => toolbar.element().getAttribute("aria-labelledby"))
+        .toBe("custom-ab-title-id")
+      expect(document.getElementById("custom-ab-title-id")?.textContent).toBe(
+        "Custom Action Bar Title",
+      )
+    } finally {
+      await drawerView.unmount()
+    }
+  })
 })

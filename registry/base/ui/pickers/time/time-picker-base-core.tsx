@@ -88,31 +88,88 @@ export function DefaultScrollBodyAdapter({
   return <>{children}</>
 }
 
+const EDITABLE_ARIA_ROLES = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+  "spinbutton",
+])
+
+interface EditableElementLike {
+  readonly tagName?: unknown
+  readonly isContentEditable?: unknown
+  readonly parentElement?: unknown
+  readonly getAttribute?: ((name: string) => unknown) | undefined
+  readonly closest?: ((selector: string) => unknown) | undefined
+}
+
 export function isEditableEventTarget(target: EventTarget | null): boolean {
   if (target === null || typeof target !== "object") {
     return false
   }
-  const el = target as {
-    readonly tagName?: unknown
-    readonly isContentEditable?: unknown
-    readonly closest?: ((selector: string) => unknown) | undefined
-  }
-  if (el.isContentEditable === true) {
-    return true
-  }
-  if (typeof el.tagName === "string") {
-    const tag = el.tagName.toUpperCase()
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+  let current: EditableElementLike | null = target as EditableElementLike
+  let contentEditableBlocked = false
+  while (current !== null && typeof current === "object") {
+    if (typeof current.tagName === "string") {
+      const tag = current.tagName.toUpperCase()
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true
+      }
+    }
+    if (typeof current.getAttribute === "function") {
+      const role = current.getAttribute("role")
+      if (
+        typeof role === "string" &&
+        EDITABLE_ARIA_ROLES.has(role.trim().toLowerCase())
+      ) {
+        return true
+      }
+    }
+    if (!contentEditableBlocked) {
+      if (current.isContentEditable === true) {
+        return true
+      }
+      if (typeof current.getAttribute === "function") {
+        const attr = current.getAttribute("contenteditable")
+        if (typeof attr === "string") {
+          const normalized = attr.toLowerCase()
+          if (normalized === "false") {
+            contentEditableBlocked = true
+          } else if (
+            normalized === "" ||
+            normalized === "true" ||
+            normalized === "plaintext-only"
+          ) {
+            return true
+          }
+        }
+      }
+    }
+    if (
+      current.parentElement !== null &&
+      typeof current.parentElement === "object"
+    ) {
+      current = current.parentElement as EditableElementLike
+      continue
+    }
+    if (
+      typeof current.closest === "function" &&
+      current.closest(
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="searchbox"], [role="spinbutton"]',
+      ) !== null
+    ) {
       return true
     }
-  }
-  if (
-    typeof el.closest === "function" &&
-    el.closest(
-      'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-    ) !== null
-  ) {
-    return true
+    if (
+      !contentEditableBlocked &&
+      typeof current.closest === "function" &&
+      current.closest(
+        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ) !== null
+    ) {
+      return true
+    }
+    break
   }
   return false
 }
@@ -195,6 +252,8 @@ export interface TimePickerConfigContextValue {
   readonly incomplete?: boolean | undefined
   readonly inputTriggerId?: string | undefined
   readonly inputValidityMessage?: string | undefined
+  readonly form?: string | undefined
+  readonly canOwnInputValidity?: boolean | undefined
 }
 
 export interface TimePickerExternalEnterDetails {
@@ -455,6 +514,7 @@ export function useTimeOverlayOpenState<
   const [internalOpen, setInternalOpen] = useState(defaultOpen)
   const open = isOpenControlled ? openProp : internalOpen
   const openRef = useRef(open)
+  const prevOpenRef = useRef(open)
   const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const latestRef = useRef({
@@ -464,7 +524,6 @@ export function useTimeOverlayOpenState<
     onAfterClose,
   })
   useIsomorphicLayoutEffect(() => {
-    openRef.current = open
     latestRef.current = {
       onOpenChange,
       disabledOrReadOnly: disabled || readOnly,
@@ -472,6 +531,15 @@ export function useTimeOverlayOpenState<
       onAfterClose,
     }
   })
+
+  useIsomorphicLayoutEffect(() => {
+    const prevOpen = prevOpenRef.current
+    prevOpenRef.current = open
+    openRef.current = open
+    if (isOpenControlled && prevOpen === true && open === false) {
+      latestRef.current.onAfterClose?.()
+    }
+  }, [isOpenControlled, open])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: TDetails) => {
@@ -492,12 +560,12 @@ export function useTimeOverlayOpenState<
 
   const handleAfterOpenChange = useCallback(
     (nextOpen: boolean) => {
-      openRef.current = nextOpen
       if (!isOpenControlled) {
+        openRef.current = nextOpen
         setInternalOpen(nextOpen)
-      }
-      if (!nextOpen) {
-        latestRef.current.onAfterClose?.()
+        if (!nextOpen) {
+          latestRef.current.onAfterClose?.()
+        }
       }
     },
     [isOpenControlled],
@@ -780,6 +848,9 @@ function TimePickerBaseInner<
   }, [])
 
   const syncProxyDomValue = useCallback((canonical: string) => {
+    if (latestRef.current.isControlled) {
+      return
+    }
     if (proxyInputRef.current !== null) {
       proxyInputRef.current.value = canonical
     }
@@ -978,10 +1049,14 @@ function TimePickerBaseInner<
       columnGoalRef.current = null
       if (controlled) {
         commit.actions.discard()
-        syncProxyDomValue(latest.committedValue ?? "")
+        if (proxyInputRef.current !== null) {
+          proxyInputRef.current.value = latest.committedValue ?? ""
+        }
         return
       }
-      syncProxyDomValue(initialDefaultValue ?? "")
+      if (proxyInputRef.current !== null) {
+        proxyInputRef.current.value = initialDefaultValue ?? ""
+      }
     },
   })
 
@@ -1015,6 +1090,7 @@ function TimePickerBaseInner<
       triggerAdapter,
       componentName,
       hasLiveRegion: shell.meta.hasLiveRegion,
+      form,
     }),
     [
       ariaInvalid,
@@ -1022,6 +1098,7 @@ function TimePickerBaseInner<
       componentName,
       disabled,
       firstEnabled,
+      form,
       format,
       formatSegment,
       granularity,

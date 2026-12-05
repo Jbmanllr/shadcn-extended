@@ -22,8 +22,11 @@ import {
   ActionSheetClose,
   ActionSheetDescription,
   ActionSheetFooter,
+  ActionSheetGroup,
   ActionSheetHeader,
   ActionSheetItem,
+  ActionSheetLabel,
+  ActionSheetList,
   ActionSheetSub,
   ActionSheetSubContent,
   ActionSheetSubTrigger,
@@ -32,6 +35,15 @@ import {
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
 } from "@/components/ui/responsive-action-sheet"
+import {
+  ResponsiveDropdownMenu,
+  ResponsiveDropdownMenuCheckboxItem,
+  ResponsiveDropdownMenuContent,
+  ResponsiveDropdownMenuItem,
+  ResponsiveDropdownMenuRadioGroup,
+  ResponsiveDropdownMenuRadioItem,
+  ResponsiveDropdownMenuTrigger,
+} from "@/components/ui/responsive-dropdown-menu"
 import {
   ResponsiveCombobox,
   ResponsiveComboboxChip,
@@ -630,6 +642,223 @@ describe("ActionSheet chrome", () => {
       assertExpandedTarget(chipRemove)
     } finally {
       await comboboxView.unmount()
+    }
+  })
+
+  it("retains pt-12 SheetClose clearance when ActionSheetTitle or ActionSheetDescription is standalone sr-only (zero bounding-box overlap)", async () => {
+    await page.viewport(720, 800)
+    const view = await render(
+      <Sheet open>
+        <ResponsiveMenuProvider surface="sheet" edge="right" open>
+          <ActionSheetSurfaceContent surface="sheet" edge="right" open>
+            <ActionSheetTitle className="sr-only">
+              Hidden Sheet Actions
+            </ActionSheetTitle>
+            <ActionSheetDescription className="sr-only">
+              Screen reader description
+            </ActionSheetDescription>
+            <ActionSheetItem>First action row</ActionSheetItem>
+            <ActionSheetItem>Second action row</ActionSheetItem>
+          </ActionSheetSurfaceContent>
+        </ResponsiveMenuProvider>
+      </Sheet>,
+    )
+
+    try {
+      const sheetClose = document.querySelector<HTMLElement>(
+        '[data-slot="sheet-close"]',
+      )!
+      const firstItem = page
+        .getByRole("menuitem", { name: "First action row" })
+        .element()
+      const closeRect = sheetClose.getBoundingClientRect()
+      const itemRect = firstItem.getBoundingClientRect()
+
+      // First row must sit cleanly below the top-right SheetClose button (no vertical overlap).
+      expect(itemRect.top).toBeGreaterThanOrEqual(closeRect.bottom - 1)
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("microtask-batches ActionSheetList roving tabindex DOM sweeps across bulk item mount and unmount", async () => {
+    let sweepCount = 0
+    const origQuerySelectorAll = Element.prototype.querySelectorAll
+    vi.spyOn(Element.prototype, "querySelectorAll").mockImplementation(
+      function (this: Element, selector: string) {
+        if (
+          this.getAttribute("data-slot") === "action-sheet-list" &&
+          selector.includes('role="menuitem"')
+        ) {
+          sweepCount += 1
+        }
+        return origQuerySelectorAll.call(this, selector)
+      },
+    )
+
+    function BulkListHarness({ count }: { readonly count: number }) {
+      return (
+        <ActionSheetList aria-label="Bulk actions">
+          {Array.from({ length: count }, (_, idx) => (
+            <ActionSheetItem key={idx}>Row {idx + 1}</ActionSheetItem>
+          ))}
+        </ActionSheetList>
+      )
+    }
+
+    const view = await render(<BulkListHarness count={20} />)
+    try {
+      await Promise.resolve()
+      await nextFrames(1)
+      // Bulk-mounting 20 items must coalesce to O(1) DOM sweep, never 20 sweeps.
+      expect(sweepCount).toBeLessThanOrEqual(2)
+
+      const sweepsAfterMount = sweepCount
+      // Bulk-updating 20 -> 35 items (15 new items) must coalesce into 1 microtask sweep.
+      await view.rerender(<BulkListHarness count={35} />)
+      await Promise.resolve()
+      await nextFrames(1)
+      expect(sweepCount - sweepsAfterMount).toBeLessThanOrEqual(1)
+
+      const sweepsBeforeShrink = sweepCount
+      await view.rerender(<BulkListHarness count={5} />)
+      await Promise.resolve()
+      await nextFrames(1)
+      expect(sweepCount - sweepsBeforeShrink).toBeLessThanOrEqual(1)
+
+      // Roving tabindex still tracks the first enabled item cleanly
+      const firstItem = page.getByRole("menuitem", { name: "Row 1" })
+      await expect.element(firstItem).toHaveAttribute("tabindex", "0")
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("defaults native <button> custom renders to type='button' on adapted ActionSheetItem/CheckboxItem/RadioItem while preserving explicit type='submit'", async () => {
+    for (const surface of ["drawer", "sheet"] as const) {
+      await page.viewport(surface === "drawer" ? 390 : 720, 844)
+      let submitCount = 0
+
+      const view = await render(
+        <main className="p-6">
+          <form
+            id="demo-action-sheet-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              submitCount += 1
+            }}
+          />
+          <ResponsiveDropdownMenu responsive={{ base: surface }} defaultOpen>
+            <ResponsiveDropdownMenuTrigger>
+              Open adapted menu
+            </ResponsiveDropdownMenuTrigger>
+            <ResponsiveDropdownMenuContent aria-label="Form menu">
+              <ResponsiveDropdownMenuItem
+                nativeButton
+                closeOnClick={false}
+                render={<button form="demo-action-sheet-form" />}
+              >
+                Safe item button
+              </ResponsiveDropdownMenuItem>
+              <ResponsiveDropdownMenuCheckboxItem
+                nativeButton
+                closeOnClick={false}
+                render={<button form="demo-action-sheet-form" />}
+              >
+                Safe checkbox button
+              </ResponsiveDropdownMenuCheckboxItem>
+              <ResponsiveDropdownMenuRadioGroup defaultValue="a">
+                <ResponsiveDropdownMenuRadioItem
+                  value="b"
+                  nativeButton
+                  closeOnClick={false}
+                  render={<button form="demo-action-sheet-form" />}
+                >
+                  Safe radio button
+                </ResponsiveDropdownMenuRadioItem>
+              </ResponsiveDropdownMenuRadioGroup>
+              <ResponsiveDropdownMenuItem
+                nativeButton
+                closeOnClick={false}
+                render={<button form="demo-action-sheet-form" type="submit" />}
+              >
+                Explicit submit button
+              </ResponsiveDropdownMenuItem>
+            </ResponsiveDropdownMenuContent>
+          </ResponsiveDropdownMenu>
+        </main>,
+      )
+
+      try {
+        await page.getByRole("menuitem", { name: "Safe item button" }).click()
+        await page
+          .getByRole("menuitemcheckbox", { name: "Safe checkbox button" })
+          .click()
+        await page
+          .getByRole("menuitemradio", { name: "Safe radio button" })
+          .click()
+        expect(submitCount).toBe(0)
+
+        await page
+          .getByRole("menuitem", { name: "Explicit submit button" })
+          .click()
+        expect(submitCount).toBe(1)
+      } finally {
+        await view.unmount()
+      }
+    }
+  })
+
+  it("syncs custom-render DOM ids on ActionSheetTitle and ActionSheetLabel and isolates ARIA editable roles from roving menu keys", async () => {
+    await page.viewport(720, 800)
+    const view = await render(
+      <Sheet open>
+        <ResponsiveMenuProvider surface="sheet" edge="right" open>
+          <ActionSheetSurfaceContent surface="sheet" edge="right" open>
+            <ActionSheetHeader>
+              <ActionSheetTitle
+                render={(props) => <h4 {...props} id="custom-as-title-id" />}
+              >
+                Custom Sheet Title
+              </ActionSheetTitle>
+            </ActionSheetHeader>
+            <ActionSheetGroup>
+              <ActionSheetLabel
+                render={(props) => <div {...props} id="custom-as-label-id" />}
+              >
+                Custom Group
+              </ActionSheetLabel>
+              <ActionSheetItem>Alpha</ActionSheetItem>
+              <ActionSheetItem>Beta</ActionSheetItem>
+            </ActionSheetGroup>
+            <div role="textbox" tabIndex={0} aria-label="Inline ARIA textbox">
+              <span data-testid="aria-textbox-child">Editable span</span>
+            </div>
+          </ActionSheetSurfaceContent>
+        </ResponsiveMenuProvider>
+      </Sheet>,
+    )
+
+    try {
+      const menu = page.getByRole("menu").element()
+      const group = page.getByRole("group").element()
+      await expect
+        .poll(() => menu.getAttribute("aria-labelledby"))
+        .toBe("custom-as-title-id")
+      await expect
+        .poll(() => group.getAttribute("aria-labelledby"))
+        .toBe("custom-as-label-id")
+
+      // ArrowDown inside an ARIA role="textbox" descendant must NOT hijack focus onto menu items
+      const ariaTextbox = page.getByRole("textbox", {
+        name: "Inline ARIA textbox",
+      })
+      ariaTextbox.element().focus()
+      await userEvent.keyboard("{ArrowDown}")
+      expect(document.activeElement).toBe(ariaTextbox.element())
+    } finally {
+      await view.unmount()
     }
   })
 })

@@ -1,5 +1,5 @@
 import { renderToString } from "react-dom/server"
-import { TZDate, getDefaultClassNames } from "react-day-picker"
+import { TZDate, getDefaultClassNames, type ClassNames } from "react-day-picker"
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
@@ -196,5 +196,102 @@ describe("CalendarAdapter", () => {
     expectTypeOf<"cellAspect">().not.toExtend<
       keyof DatePickerCalendarBaseProps
     >()
+  })
+
+  it("omits dropdown_root override when consumer omits classNames.dropdown_root and merges consumer dropdown_root when provided", async () => {
+    const defaultClasses = getDefaultClassNames()
+    const capturedCalendarClassNames: Array<Partial<ClassNames> | undefined> =
+      []
+
+    vi.resetModules()
+    vi.doMock("@/components/ui/calendar", async (importOriginal) => {
+      const actual =
+        await importOriginal<typeof import("@/components/ui/calendar")>()
+      return {
+        ...actual,
+        Calendar: (props: React.ComponentProps<typeof actual.Calendar>) => {
+          capturedCalendarClassNames.push(props.classNames)
+          return actual.Calendar(props)
+        },
+      }
+    })
+
+    try {
+      const { CalendarAdapter: IsolatedCalendarAdapter } =
+        await import("@/components/ui/calendar-adapter")
+
+      // 1. Omitted classNames.dropdown_root -> key omitted so stock Calendar preserves preset dropdown_root styling
+      capturedCalendarClassNames.length = 0
+      renderToString(
+        <IsolatedCalendarAdapter
+          captionLayout="dropdown"
+          month={new TZDate(2026, 6, 1, "UTC")}
+          timeZone="UTC"
+          selection={{
+            mode: "single",
+            required: false,
+            selected: undefined,
+            onSelect: () => {},
+          }}
+        />,
+      )
+      expect(capturedCalendarClassNames).toHaveLength(1)
+      expect(
+        Object.hasOwn(capturedCalendarClassNames[0] ?? {}, "dropdown_root"),
+      ).toBe(false)
+
+      // 2. Explicit { dropdown_root: undefined } -> also omits key so stock Calendar's dropdown_root is never wiped
+      capturedCalendarClassNames.length = 0
+      const explicitUndefinedHtml = renderToString(
+        <IsolatedCalendarAdapter
+          captionLayout="dropdown"
+          month={new TZDate(2026, 6, 1, "UTC")}
+          timeZone="UTC"
+          classNames={{ dropdown_root: undefined }}
+          selection={{
+            mode: "single",
+            required: false,
+            selected: undefined,
+            onSelect: () => {},
+          }}
+        />,
+      )
+      expect(
+        Object.hasOwn(capturedCalendarClassNames[0] ?? {}, "dropdown_root"),
+      ).toBe(false)
+      expect(explicitUndefinedHtml).toContain(defaultClasses.dropdown_root)
+      expect(explicitUndefinedHtml).toContain(
+        "relative rounded-(--cell-radius)",
+      )
+
+      // 3. Consumer classNames.dropdown_root -> merged cleanly with base classes and defaultClasses.dropdown_root
+      capturedCalendarClassNames.length = 0
+      const customHtml = renderToString(
+        <IsolatedCalendarAdapter
+          captionLayout="dropdown"
+          month={new TZDate(2026, 6, 1, "UTC")}
+          timeZone="UTC"
+          classNames={{ dropdown_root: "ring-2 border-input" }}
+          selection={{
+            mode: "single",
+            required: false,
+            selected: undefined,
+            onSelect: () => {},
+          }}
+        />,
+      )
+      expect(capturedCalendarClassNames[0]?.dropdown_root).toContain("ring-2")
+      expect(capturedCalendarClassNames[0]?.dropdown_root).toContain(
+        "border-input",
+      )
+      expect(capturedCalendarClassNames[0]?.dropdown_root).toContain(
+        defaultClasses.dropdown_root,
+      )
+      expect(customHtml).toContain("ring-2")
+      expect(customHtml).toContain("border-input")
+    } finally {
+      vi.doUnmock("@/components/ui/calendar")
+      vi.resetModules()
+    }
   })
 })

@@ -6,6 +6,7 @@ import {
   useCallback,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -15,8 +16,9 @@ import {
   PickerContainerScopeProvider,
   PickerShell,
   usePickerRootIdOwner,
-  usePickerShell,
+  usePickerShellChrome,
   useRegisterPickerOverlayContent,
+  useSyncedBaseUiElementProps,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
 } from "@/components/ui/picker-shell"
@@ -49,6 +51,9 @@ import {
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
+  areResponsiveInputsEqual,
+  cloneAndFreezeResponsiveInput,
+  getResolvedSurfaceEdge,
   normalizeSurfaceKind,
   type Breakpoint,
   type EdgeDirection,
@@ -93,34 +98,23 @@ export interface ResponsivePickerShellProps<
     ((popup: HTMLDivElement | null) => HTMLElement | null) | undefined
 }
 
-function canonicalizeResponsiveValue(value: unknown): unknown {
-  if (typeof value !== "object" || value === null) return value
-  const sorted: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>).sort(
-    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0),
-  )) {
-    if (v !== undefined) sorted[k] = canonicalizeResponsiveValue(v)
-  }
-  return sorted
-}
-
 export function useStabilizedResponsiveInput<
   S extends string,
   TBreakpoint extends string = Breakpoint,
 >(
   responsive: ResponsiveOverlayInput<S, TBreakpoint> | undefined,
 ): ResponsiveOverlayInput<S, TBreakpoint> | undefined {
-  const sig =
-    responsive === undefined
-      ? ""
-      : JSON.stringify(canonicalizeResponsiveValue(responsive))
-  return useMemo(
-    () =>
-      sig.length === 0
-        ? undefined
-        : (JSON.parse(sig) as ResponsiveOverlayInput<S, TBreakpoint>),
-    [sig],
-  )
+  const [stabilized, setStabilized] = useState<
+    ResponsiveOverlayInput<S, TBreakpoint> | undefined
+  >(() => cloneAndFreezeResponsiveInput(responsive))
+
+  if (!areResponsiveInputsEqual(stabilized, responsive)) {
+    const next = cloneAndFreezeResponsiveInput(responsive)
+    setStabilized(next)
+    return next
+  }
+
+  return stabilized
 }
 
 export function ResponsivePickerShell<
@@ -141,8 +135,7 @@ export function ResponsivePickerShell<
   const responsive = useStabilizedResponsiveInput(responsiveProp)
   const resolved = useResponsiveSurface(responsive, "popover")
   const surface: ResponsivePopoverSurface = resolved.surface
-  const edge: EdgeDirection | undefined =
-    "edge" in resolved ? resolved.edge : undefined
+  const edge: EdgeDirection | undefined = getResolvedSurfaceEdge(resolved)
 
   const popupRef = useRef<HTMLDivElement | null>(null)
   const internalActionsRef = useRef<ResponsivePopoverActions | null>(null)
@@ -256,7 +249,7 @@ export function ResponsivePickerShellContent({
   children,
   ...props
 }: ResponsivePickerShellContentProps) {
-  const { state } = usePickerShell()
+  const { state } = usePickerShellChrome()
   const {
     surface,
     edge,
@@ -338,10 +331,33 @@ export function ResponsivePickerShellTitle(
 export type ResponsivePickerShellDescriptionProps =
   ResponsivePopoverDescriptionProps
 
-export function ResponsivePickerShellDescription(
-  props: ResponsivePickerShellDescriptionProps,
-) {
-  return <ResponsivePopoverDescription {...props} />
+export function ResponsivePickerShellDescription({
+  id,
+  render,
+  ref,
+  ...props
+}: ResponsivePickerShellDescriptionProps) {
+  const {
+    resolvedId,
+    render: effectiveRender,
+    ref: mergedRef,
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    ResponsivePickerShellDescriptionProps["render"]
+  >({
+    render,
+    id,
+    ref,
+  })
+
+  return (
+    <ResponsivePopoverDescription
+      ref={mergedRef}
+      {...(resolvedId !== undefined ? { id: resolvedId } : {})}
+      render={effectiveRender}
+      {...props}
+    />
+  )
 }
 
 export type ResponsivePickerShellCloseProps = ResponsivePopoverCloseProps

@@ -33,14 +33,15 @@ import {
   formatDateTimeFormValue,
   isDateTimeAllowedForConfig,
   isDateTimeDraftPartial,
-  isDateTimeWithinBounds,
   readCurrentDateInstant,
+  resolveBoundedWallDateTime,
   toPublicSelectionDraft,
   type AmbiguousOccurrence,
   type DateTimeDraft,
 } from "@/components/ui/date-time-picker-base-core"
 import {
   PickerFormField,
+  canDelegatePartialValidity,
   usePickerFormField,
   usePickerShell,
   type PickerContainerKind,
@@ -156,15 +157,16 @@ export function DateTimePickerBaseInner<
     trigger: null,
     panel: null,
   })
-  const focusTargetRef = useRef<HTMLElement | null>(null)
+  const inlineHostRef = useRef<HTMLElement | null>(null)
+  const invalidFocusTargetRef = useRef<HTMLElement | null>(null)
 
   const visibleTimeInputsRef = useRef<
     Map<HTMLInputElement, PickerContainerKind>
   >(new Map())
-  const appliedPartialValidityRef = useRef<{
-    target: HTMLInputElement | null
-    message: string
-  }>({ target: null, message: "" })
+  const openRef = useRef(shell.state.open)
+  const liveDisplayDraftRef = useRef<DateTimeDraft>(commit.state.value)
+  const [validityInputsVersion, setValidityInputsVersion] = useState(0)
+  const [canOwnInputValidity, setCanOwnInputValidity] = useState(false)
 
   const calendarDisabledMapRef = useRef<Map<string, Matcher | Matcher[]>>(
     new Map(),
@@ -236,7 +238,23 @@ export function DateTimePickerBaseInner<
 
   const syncResolvedFocusTarget = useCallback(() => {
     const targets = focusTargetsRef.current
-    focusTargetRef.current = targets.trigger ?? targets.panel
+    inlineHostRef.current = targets.trigger ?? targets.panel
+
+    let activeFocusableVisibleInput: HTMLInputElement | null = null
+    for (const [el, container] of visibleTimeInputsRef.current) {
+      if (
+        el.isConnected &&
+        !el.disabled &&
+        (container === "inline" ||
+          (container === "overlay" && openRef.current)) &&
+        el.closest("[hidden], [inert]") === null
+      ) {
+        activeFocusableVisibleInput = el
+        break
+      }
+    }
+    invalidFocusTargetRef.current =
+      activeFocusableVisibleInput ?? targets.trigger ?? targets.panel
   }, [])
 
   const registerFocusTarget = useCallback(
@@ -327,6 +345,7 @@ export function DateTimePickerBaseInner<
   const firstEnabled = useMemo(() => firstEnabledTime(dayGrid), [dayGrid])
 
   const isPartial = isDateTimeDraftPartial(displayDraft)
+  const isFormPartial = isPartial && commit.state.mode === "immediate"
 
   const partialSelection = useMemo(
     () => toPublicSelectionDraft(displayDraft),
@@ -383,6 +402,8 @@ export function DateTimePickerBaseInner<
   })
 
   useIsomorphicLayoutEffect(() => {
+    openRef.current = shell.state.open
+    liveDisplayDraftRef.current = displayDraft
     const latest = latestRef.current
     latest.disabled = disabled
     latest.readOnly = readOnly
@@ -437,72 +458,51 @@ export function DateTimePickerBaseInner<
     shell.actions.flushPendingInputs,
   ])
 
-  // Apply setCustomValidity(labels.incompleteDateTimeError) on Partial Selection,
-  // preferring any visible TimeInput over the sr-only proxy, and clearing both
-  // once complete or empty without clobbering TimeInput's own invalidTimeError.
-  const syncPartialValidity = useCallback(() => {
-    const latest = latestRef.current
-    const incompleteMessage = latest.incompleteDateTimeError
-    const prev = appliedPartialValidityRef.current
-
-    let visibleInput: HTMLInputElement | null = null
+  // W2 partial-validity form ownership (Coding Standards §8, ADR-0014 §6):
+  // Delegate to a visible TimeInput ONLY when connected, active, not hidden/inert,
+  // and `canDelegatePartialValidity(visibleInput, proxy)` holds. Otherwise keep
+  // partial validity on the form-owning sr-only PickerFormField proxy without
+  // clobbering TimeInput's own invalidTimeError.
+  useIsomorphicLayoutEffect(() => {
+    syncResolvedFocusTarget()
+    const proxy = proxyInputRef.current
+    let canDelegate = false
     for (const [el, container] of visibleTimeInputsRef.current) {
-      if (container === "inline" || (container === "overlay" && latest.open)) {
-        visibleInput = el
+      if (
+        (container === "inline" ||
+          (container === "overlay" && shell.state.open)) &&
+        el.closest("[hidden], [inert]") === null &&
+        canDelegatePartialValidity(el, proxy)
+      ) {
+        canDelegate = true
         break
       }
     }
-    const proxy = proxyInputRef.current
+    setCanOwnInputValidity((prev) =>
+      prev === canDelegate ? prev : canDelegate,
+    )
+    if (proxy !== null) {
+      proxy.setCustomValidity(
+        isFormPartial && !canDelegate ? labels.incompleteDateTimeError : "",
+      )
+    }
+  }, [
+    disabled,
+    form,
+    isFormPartial,
+    labels.incompleteDateTimeError,
+    readOnly,
+    shell.state.open,
+    syncResolvedFocusTarget,
+    validityInputsVersion,
+  ])
 
-    const clearIfOwned = (el: HTMLInputElement | null) => {
-      if (el === null) {
-        return
-      }
-      if (
-        el === proxy ||
-        el.validationMessage === prev.message ||
-        el.validationMessage === incompleteMessage
-      ) {
-        el.setCustomValidity("")
-      }
-    }
-
-    if (!latest.isPartial) {
-      clearIfOwned(prev.target)
-      clearIfOwned(visibleInput)
-      if (proxy !== null) {
-        proxy.setCustomValidity("")
-      }
-      appliedPartialValidityRef.current = { target: null, message: "" }
-      return
-    }
-
-    const target = visibleInput ?? proxy
-    if (prev.target !== null && prev.target !== target) {
-      clearIfOwned(prev.target)
-    }
-    if (proxy !== null && proxy !== target) {
-      proxy.setCustomValidity("")
-    }
-    if (
-      target !== null &&
-      (target.validationMessage === "" ||
-        target.validationMessage === prev.message ||
-        target.validationMessage === incompleteMessage)
-    ) {
-      target.setCustomValidity(incompleteMessage)
-      appliedPartialValidityRef.current = { target, message: incompleteMessage }
+  const handleProxyInputRef = useCallback((node: HTMLInputElement | null) => {
+    if (proxyInputRef.current !== node) {
+      proxyInputRef.current = node
+      setValidityInputsVersion((v) => v + 1)
     }
   }, [])
-
-  useIsomorphicLayoutEffect(() => {
-    syncPartialValidity()
-  }, [
-    isPartial,
-    labels.incompleteDateTimeError,
-    shell.state.open,
-    syncPartialValidity,
-  ])
 
   const registerVisibleTimeInput = useCallback(
     (element: HTMLInputElement | null, container: PickerContainerKind) => {
@@ -511,14 +511,16 @@ export function DateTimePickerBaseInner<
       }
       const map = visibleTimeInputsRef.current
       map.set(element, container)
-      syncPartialValidity()
+      syncResolvedFocusTarget()
+      setValidityInputsVersion((v) => v + 1)
       return () => {
         if (map.delete(element)) {
-          syncPartialValidity()
+          syncResolvedFocusTarget()
+          setValidityInputsVersion((v) => v + 1)
         }
       }
     },
-    [syncPartialValidity],
+    [syncResolvedFocusTarget],
   )
 
   const recordIntentFromDraft = useCallback((nextDraft: DateTimeDraft) => {
@@ -621,14 +623,10 @@ export function DateTimePickerBaseInner<
         timeZone: latest.timeZone,
         granularity: latest.granularity,
         disambiguation: latest.dstDisambiguation,
+        minDateTime: latest.minDateTime,
+        maxDateTime: latest.maxDateTime,
       })
-      if (
-        isValidDate(nextDraft.resolvedDate) &&
-        !isDateTimeWithinBounds(nextDraft.resolvedDate, {
-          minDateTime: latest.minDateTime,
-          maxDateTime: latest.maxDateTime,
-        })
-      ) {
+      if (nextDraft === latest.displayDraft) {
         return
       }
       const isComplete = isValidDate(nextDraft.resolvedDate)
@@ -638,6 +636,7 @@ export function DateTimePickerBaseInner<
         options.container !== "inline" &&
         latest.closeOnSelect
       const changed = !areDateTimeDraftsEqual(nextDraft, latest.displayDraft)
+      liveDisplayDraftRef.current = nextDraft
       recordIntentFromDraft(nextDraft)
       commit.actions.select(nextDraft, { close: shouldClose })
       if (changed && isComplete && options?.suppressAnnouncement !== true) {
@@ -776,13 +775,18 @@ export function DateTimePickerBaseInner<
       const nextDraft = applyDateTimeAmbiguousOccurrence(
         latest.displayDraft,
         occurrence,
-        { timeZone: latest.timeZone },
+        {
+          timeZone: latest.timeZone,
+          minDateTime: latest.minDateTime,
+          maxDateTime: latest.maxDateTime,
+        },
       )
       if (nextDraft === null) {
         return
       }
       columnGoalRef.current = null
       shell.actions.discardPendingInputs()
+      liveDisplayDraftRef.current = nextDraft
       recordIntentFromDraft(nextDraft)
       commit.actions.select(nextDraft, { close: false })
       shell.actions.announceValue(nextDraft)
@@ -830,7 +834,7 @@ export function DateTimePickerBaseInner<
     if (snapped === null) {
       return
     }
-    const resolved = resolveWallDateTime(
+    const bounded = resolveBoundedWallDateTime(
       {
         year: todayYmd.year,
         month: todayYmd.month,
@@ -840,24 +844,21 @@ export function DateTimePickerBaseInner<
         second: snapped.second,
         millisecond: 0,
       },
-      { timeZone: latest.timeZone, disambiguation: latest.dstDisambiguation },
-    )
-    if (resolved.epochMs === undefined) {
-      return
-    }
-    const emitted = createEmittedDate(resolved.epochMs, latest.timeZone)
-    if (
-      !isDateTimeWithinBounds(emitted, {
+      {
+        timeZone: latest.timeZone,
+        disambiguation: latest.dstDisambiguation,
         minDateTime: latest.minDateTime,
         maxDateTime: latest.maxDateTime,
-      })
-    ) {
+      },
+    )
+    if (bounded.epochMs === undefined) {
       return
     }
+    const emitted = createEmittedDate(bounded.epochMs, latest.timeZone)
     const nextDraft: DateTimeDraft = Object.freeze({
       ymd: todayYmd,
       wallTime: Object.freeze(snapped),
-      occurrencePreference: null,
+      occurrencePreference: bounded.occurrencePreference,
       resolvedDate: emitted,
     })
     columnGoalRef.current = null
@@ -952,7 +953,7 @@ export function DateTimePickerBaseInner<
     isControlled,
     defaultValue: defaultValueDraft,
     emptyValue: EMPTY_DATETIME_DRAFT,
-    fallbackElementRef: focusTargetRef,
+    fallbackElementRef: inlineHostRef,
     resetCommittedValue: shell.actions.setCommittedValue,
     discardPendingInputs: shell.actions.discardPendingInputs,
     onFormReset: ({ isControlled: controlled, initialDefaultValue }) => {
@@ -990,7 +991,7 @@ export function DateTimePickerBaseInner<
     },
   })
 
-  const mergedProxyRef = useMergedRefs(proxyInputRef, inputRef)
+  const mergedProxyRef = useMergedRefs(handleProxyInputRef, inputRef)
 
   const formattedCommittedFormValue = formatDateTimeFormValue(
     committedDraft.resolvedDate,
@@ -1042,8 +1043,6 @@ export function DateTimePickerBaseInner<
       hourStep,
       minuteStep,
       secondStep,
-      dayGrid,
-      isTimeNonexistent,
       surface: shell.state.surface,
       edge: shell.state.edge,
       disabled,
@@ -1072,7 +1071,6 @@ export function DateTimePickerBaseInner<
       ariaLabelledBy,
       closeOnSelect,
       componentName,
-      dayGrid,
       defaultTime,
       disabled,
       dstDisambiguation,
@@ -1087,7 +1085,6 @@ export function DateTimePickerBaseInner<
       id,
       intlHourCycle,
       isTimeDisabled,
-      isTimeNonexistent,
       labels,
       locale,
       localeCode,
@@ -1320,20 +1317,30 @@ export function DateTimePickerBaseInner<
       hasLiveRegion: shell.meta.hasLiveRegion,
       isTimeNonexistent,
       dataSlotPrefix: "date-time-picker-time",
+      incomplete: isPartial,
+      inputValidityMessage: isFormPartial
+        ? labels.incompleteDateTimeError
+        : undefined,
+      form,
+      canOwnInputValidity,
     }),
     [
       ariaInvalid,
+      canOwnInputValidity,
       closeOnSelect,
       componentName,
       dayGrid,
       disabled,
       firstEnabled,
+      form,
       formatSegment,
       formatTime,
       granularity,
       hourCycle,
       id,
       intlHourCycle,
+      isFormPartial,
+      isPartial,
       isTimeNonexistent,
       labels,
       localeCode,
@@ -1370,6 +1377,10 @@ export function DateTimePickerBaseInner<
     [registerFocusTarget],
   )
 
+  const bridgedTimeOnConfirm = useCallback((): boolean => {
+    return !isValidDate(liveDisplayDraftRef.current.resolvedDate)
+  }, [])
+
   const timeActionsValue = useMemo<TimePickerActionsContextValue>(
     () => ({
       select: bridgedTimeSelect,
@@ -1393,8 +1404,10 @@ export function DateTimePickerBaseInner<
       discardPendingInputs: shell.actions.discardPendingInputs,
       registerFocusTarget: bridgedTimeRegisterFocusTarget,
       syncProxyDomValue,
+      onConfirm: bridgedTimeOnConfirm,
     }),
     [
+      bridgedTimeOnConfirm,
       bridgedTimeRegisterFocusTarget,
       bridgedTimeSelect,
       cancel,
@@ -1478,7 +1491,9 @@ export function DateTimePickerBaseInner<
                               readOnly={readOnly}
                               required={required}
                               inputRef={mergedProxyRef}
-                              focusTargetRef={focusTargetRef}
+                              focusTargetRef={invalidFocusTargetRef}
+                              onInvalid={syncResolvedFocusTarget}
+                              onFocus={syncResolvedFocusTarget}
                               dataSlot="date-time-picker-field"
                             />
                           </TimePickerContainerContext>

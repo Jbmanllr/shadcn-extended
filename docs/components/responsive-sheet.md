@@ -84,10 +84,10 @@ Allowed **Edge Direction** tokens (`"bottom" | "top" | "left" | "right"`) map lo
 - **Zero-unmount same-Surface Edge Direction morphing**: `ResponsiveSheet` dispatches strictly on `resolved.surface` (never keyed by `resolved.edge`). Resizing across a **Breakpoint** where both tiers resolve to `"drawer"` with different **Edge Directions** (e.g. `{ base: { surface: "drawer", edge: "bottom" }, md: { surface: "drawer", edge: "right" } }`) or both resolve to `"sheet"` with different **Edge Directions** morphs in place on the single mounted primitive with zero DOM unmount, preserving uncontrolled `<input>` values and scroll position.
 - **Live `snapPoints` suspension**: when `drawerProps.snapPoints` is configured on a `ResponsiveSheet` that morphs between a vertical **Drawer** (`"bottom"` | `"top"`) and a horizontal **Drawer** (`"left"` | `"right"`), `snapPoints` apply on vertical edges, suspend cleanly on horizontal edges (clearing snap attributes and overlay minimum opacity), and re-engage when returning to vertical. A dev-only warning fires only if no configured **Breakpoint** resolves to a vertical **Drawer** edge.
 - **Cross-Surface swap (`Drawer ↔ Sheet`)**: renders host `Sheet` on `"sheet"` (zero unwanted desktop swipe gestures) and host `Drawer` on `"drawer"` (authentic drag physics). Uncontrolled `open` state persists and `triggerRef` supplies `finalFocus` recovery.
-- **Scalar `showCloseButton` on `ResponsiveSheetContent`**:
-  - `undefined` (default): **Surface**-native behavior (`true` on **Sheet**, `false` on **Drawer**).
-  - `false`: hides the top-right close button on both **Surfaces**.
-  - `true`: renders an accessible top-right close button on both **Sheet** and **Drawer** (host `Button` + inline close SVG / custom `closeIcon` + `sr-only` label).
+- **Harmonized `showCloseButton`, `closeIcon`, and `innerClassName` on `ResponsiveSheetContent`**:
+  - `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">` (`boolean | Partial<Record<"sheet" | "drawer", boolean>>`): `undefined` defaults to `true` on **Sheet** and `false` on **Drawer**; scalar `boolean` applies to both **Surfaces**; a per-**Surface** map overrides named keys while falling back to each **Surface**'s default.
+  - Opt-in **Drawer** close buttons mount as siblings of the inner shell with a `>= 44×44px` `::after` hit area, logical `end-3` (`end-5` on left-swipe **Drawer**s) RTL alignment, and optional `closeIcon`. Modal **Sheet** applies a preset-aware RTL flip to stock `<SheetContent>` close controls with zero stock edits.
+  - `innerClassName` merges onto the inner scrollable shell on both **Surfaces** (with a zero-specificity `:where(...)` `gap-4` fallback for unstructured **Drawer** content that consumer `innerClassName` overrides cleanly, while structured `ResponsiveSheetBody` spacing remains unchanged).
 - **DOM attributes**: preserves host `data-slot` attributes untouched while stamping `data-surface` (`"sheet" | "drawer"`) and `data-edge`.
 
 ## Composable Parts & Key Props
@@ -96,7 +96,7 @@ Exports 9 composable parts:
 
 - `ResponsiveSheet` — accepts `responsive`, `open`, `defaultOpen`, `onOpenChange`, `onOpenChangeComplete`, `modal` (defaults to `true` on both **Surfaces**), `disablePointerDismissal`, `actionsRef`, `handle` (`createResponsiveOverlayHandle<Payload>()`), `triggerId`, `defaultTriggerId`, `drawerProps`, and `sheetProps`.
 - `ResponsiveSheetTrigger` — preserves Base UI `render` and `nativeButton`; supports detached `handle` + `id` + `payload`.
-- `ResponsiveSheetContent` — accepts scalar `showCloseButton?: boolean` and optional `closeIcon` (no competing `side` prop).
+- `ResponsiveSheetContent` — accepts `showCloseButton?: ResponsiveShowCloseButton<"sheet" | "drawer">`, optional `closeIcon`, and `innerClassName` (no competing `side` prop).
 - `ResponsiveSheetHeader`, `ResponsiveSheetTitle`, `ResponsiveSheetDescription` — semantic header and accessible naming slots.
 - `ResponsiveSheetBody`, `ResponsiveSheetFooter`, `ResponsiveSheetClose` — normalized scrolling, footer layout, and close control across both **Surfaces**.
 

@@ -1,13 +1,6 @@
 "use client"
 
-import {
-  isValidElement,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type Ref,
-} from "react"
+import { useCallback, useId, type ComponentProps, type Ref } from "react"
 import { Combobox } from "@base-ui/react/combobox"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
@@ -31,8 +24,10 @@ import {
   useIsomorphicLayoutEffect,
   useMergedRefs,
   useResponsiveOverlay,
+  useResponsiveOverlayActions,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
+import { useSyncedRenderElementId } from "@/lib/react-utils"
 import {
   PICKER_SCROLL_BODY_CLASS,
   ResponsivePickerFrame,
@@ -55,6 +50,7 @@ import {
   useIsInsideComboboxContent,
   useResponsiveComboboxContext,
   useResponsiveComboboxStatic,
+  useResponsiveComboboxTitleId,
   createBlockedTriggerHandlers,
   AdaptedComboboxSearchHeader,
   type ResponsiveComboboxInputProps,
@@ -195,17 +191,35 @@ export function ResponsiveComboboxInput({
 }: ResponsiveComboboxInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
   const { state, actions, meta } = useResponsiveComboboxContext()
-  const overlay = useResponsiveOverlay()
+  const { setTriggerElement } = useResponsiveOverlayActions().actions
   const valueTextId = useId()
-  const { registerInputElement, clearCommitted, clearSearchQuery } = actions
-  const { setTriggerElement } = overlay.actions
+  const {
+    registerInputElement,
+    registerTriggerElement,
+    clearCommitted,
+    clearSearchQuery,
+  } = actions
   const resolvedId = isInsideContent ? id : (id ?? meta.rootId)
   const resolvedDisabled = disabledProp ?? state.disabled
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
   const showTrigger = showTriggerProp ?? !isInsideContent
 
-  const mergedInputRef = useMergedRefs(registerInputElement, ref)
+  const attachInput = useCallback(
+    (node: HTMLInputElement | null) =>
+      registerInputElement(node, isInsideContent),
+    [isInsideContent, registerInputElement],
+  )
+  const mergedInputRef = useMergedRefs(attachInput, ref)
+
+  const attachAdaptedTrigger = useCallback(
+    (node: HTMLElement | null) => registerTriggerElement(node, false),
+    [registerTriggerElement],
+  )
+  const mergedAdaptedTriggerRef = useMergedRefs(
+    setTriggerElement,
+    attachAdaptedTrigger,
+  )
 
   if (state.surface === "combobox") {
     const showPatternBClear =
@@ -222,10 +236,23 @@ export function ResponsiveComboboxInput({
           aria-label={ariaLabel}
           aria-labelledby={ariaLabelledBy}
           aria-describedby={ariaDescribedBy}
+          aria-required={!isInsideContent && state.required ? true : undefined}
+          data-required={!isInsideContent && state.required ? "" : undefined}
           render={(inputProps) => (
-            <InputGroupInput {...inputProps} id={resolvedId} />
+            <InputGroupInput
+              {...inputProps}
+              id={resolvedId}
+              {...(!isInsideContent
+                ? ({
+                    render: (controlProps: ComponentProps<"input">) => (
+                      <input {...controlProps} name={props.name} />
+                    ),
+                  } as Record<string, unknown>)
+                : {})}
+            />
           )}
           {...props}
+          form={props.form ?? (isInsideContent ? "" : meta.form)}
         />
         {showPatternAClear || showPatternBClear || showTrigger ? (
           <InputGroupAddon align="inline-end">
@@ -279,6 +306,7 @@ export function ResponsiveComboboxInput({
     if (isInsideContent) {
       return (
         <InputGroup
+          data-combobox-part="input-group"
           className={cn(
             "m-1 mb-0 w-auto border-input/30 bg-input/30 shadow-none",
             className,
@@ -291,7 +319,12 @@ export function ResponsiveComboboxInput({
 
     return (
       <Combobox.InputGroup
-        render={<InputGroup className={cn("w-auto", className)} />}
+        render={
+          <InputGroup
+            data-combobox-part="input-group"
+            className={cn("w-auto", className)}
+          />
+        }
       >
         {nativeInputInner}
       </Combobox.InputGroup>
@@ -369,7 +402,9 @@ export function ResponsiveComboboxInput({
       variant="ghost"
       id={resolvedId}
       disabled={resolvedDisabled}
+      aria-required={state.required || undefined}
       data-slot="input-group-control"
+      data-required={state.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       data-placeholder={state.isCommittedEmpty ? "" : undefined}
       {...(adaptedTriggerAriaLabel !== undefined
@@ -395,13 +430,13 @@ export function ResponsiveComboboxInput({
 
   return (
     <InputGroup
-      data-slot="responsive-combobox-input-group"
+      data-combobox-part="input-group"
       className={cn("w-auto", className)}
     >
       <ResponsiveAdaptedOverlayTrigger
         surface={state.surface}
         edge={state.edge}
-        ref={setTriggerElement}
+        ref={mergedAdaptedTriggerRef}
         nativeButton
         disabled={resolvedDisabled}
         render={adaptedTriggerButton}
@@ -448,7 +483,11 @@ export function ResponsiveComboboxSearch({
   const staticState = useResponsiveComboboxStatic()
   const { registerInputElement } = staticState
 
-  const mergedSearchRef = useMergedRefs(registerInputElement, ref)
+  const attachSearchInput = useCallback(
+    (node: HTMLInputElement | null) => registerInputElement(node, true),
+    [registerInputElement],
+  )
+  const mergedSearchRef = useMergedRefs(attachSearchInput, ref)
 
   if (staticState.surface === "combobox") {
     return null
@@ -503,6 +542,7 @@ export function ResponsiveComboboxContent({
   ...props
 }: ResponsiveComboboxContentProps) {
   const { state, actions, meta } = useResponsiveComboboxContext()
+  const activeTitleId = useResponsiveComboboxTitleId()
   const overlay = useResponsiveOverlay()
   const mergedPopupRef = useMergedRefs(actions.registerPopupElement, ref)
 
@@ -510,7 +550,7 @@ export function ResponsiveComboboxContent({
   const checkHasInitialFocusTarget = meta.hasInitialFocusTarget
 
   useDevPostOpenCheck({
-    active: isAdapted && state.open,
+    active: isAdapted && overlay.state.open,
     check: () => {
       if (checkHasInitialFocusTarget()) {
         return false
@@ -526,7 +566,7 @@ export function ResponsiveComboboxContent({
     const edge: EdgeDirection = state.edge ?? "bottom"
     const resolvedAriaLabel =
       ariaLabelProp ??
-      (ariaLabelledByProp === undefined && state.titleId === null
+      (ariaLabelledByProp === undefined && activeTitleId === null
         ? "Combobox"
         : undefined)
 
@@ -568,7 +608,7 @@ export function ResponsiveComboboxContent({
     const edge: EdgeDirection = state.edge ?? "right"
     const resolvedAriaLabel =
       ariaLabelProp ??
-      (ariaLabelledByProp === undefined && state.titleId === null
+      (ariaLabelledByProp === undefined && activeTitleId === null
         ? "Combobox"
         : undefined)
 
@@ -612,8 +652,8 @@ export function ResponsiveComboboxContent({
 
   const nativeAriaLabelledBy =
     ariaLabelledByProp ??
-    (ariaLabelProp === undefined && state.titleId !== null
-      ? state.titleId
+    (ariaLabelProp === undefined && activeTitleId !== null
+      ? activeTitleId
       : undefined)
   const nativeAriaLabel =
     ariaLabelProp ??
@@ -673,7 +713,7 @@ export function ResponsiveComboboxHeader({
       <ResponsiveAdaptedOverlayHeader
         surface="drawer"
         edge={staticState.edge}
-        data-slot="responsive-combobox-header"
+        data-combobox-part="header"
         className={cn("shrink-0 pb-2", className)}
         {...props}
       />
@@ -685,7 +725,7 @@ export function ResponsiveComboboxHeader({
       <ResponsiveAdaptedOverlayHeader
         surface="sheet"
         edge={staticState.edge}
-        data-slot="responsive-combobox-header"
+        data-combobox-part="header"
         className={cn("shrink-0 pe-12", className)}
         {...props}
       />
@@ -695,6 +735,7 @@ export function ResponsiveComboboxHeader({
   return (
     <div
       data-slot="responsive-combobox-header"
+      data-combobox-part="header"
       className={cn(
         "flex shrink-0 flex-col gap-0.5 px-3 pt-2.5 pb-1",
         className,
@@ -705,19 +746,6 @@ export function ResponsiveComboboxHeader({
 }
 
 const EMPTY_COMBOBOX_TEXT_STATE: Record<string, never> = Object.freeze({})
-
-function getRenderElementId(
-  render: ResponsiveComboboxTitleProps["render"],
-): string | undefined {
-  if (
-    isValidElement<{ readonly id?: unknown }>(render) &&
-    typeof render.props.id === "string" &&
-    render.props.id.length > 0
-  ) {
-    return render.props.id
-  }
-  return undefined
-}
 
 export interface ResponsiveComboboxTitleProps extends Omit<
   ComponentProps<typeof ResponsiveAdaptedOverlayTitle>,
@@ -744,6 +772,7 @@ function ResponsiveComboboxNativeTitle({
     state: EMPTY_COMBOBOX_TEXT_STATE,
     props: {
       "data-slot": "responsive-combobox-title",
+      "data-combobox-part": "title",
       ...mergeProps<"h2">(
         {
           id,
@@ -765,58 +794,29 @@ export function ResponsiveComboboxTitle({
 }: ResponsiveComboboxTitleProps) {
   const staticState = useResponsiveComboboxStatic()
   const { registerTitle } = staticState
-  const generatedId = useId()
-  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
-  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedIdState, setMountedIdState] = useState<{
-    readonly render: ResponsiveComboboxTitleProps["render"]
-    readonly fallbackId: string
-    readonly id: string
-  } | null>(null)
-  const activeMountedId =
-    typeof render === "function" &&
-    mountedIdState !== null &&
-    mountedIdState.render === render &&
-    mountedIdState.fallbackId === fallbackId
-      ? mountedIdState.id
-      : null
-  const adaptedId = activeMountedId ?? fallbackId
-  const mergedRef = useMergedRefs(titleNodeRef, ref)
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedTitleRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+  })
 
-  useIsomorphicLayoutEffect(() => {
-    const domId = titleNodeRef.current?.id
-    const nextMountedId =
-      typeof render === "function" &&
-      domId !== undefined &&
-      domId.length > 0 &&
-      domId !== fallbackId
-        ? domId
-        : null
-    setMountedIdState((prev) => {
-      if (nextMountedId === null) {
-        return prev === null ? prev : null
-      }
-      if (
-        prev !== null &&
-        prev.render === render &&
-        prev.fallbackId === fallbackId &&
-        prev.id === nextMountedId
-      ) {
-        return prev
-      }
-      return { render, fallbackId, id: nextMountedId }
-    })
-    return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, registerTitle, render, staticState.surface])
+  useIsomorphicLayoutEffect(
+    () => registerTitle(syncedId),
+    [registerTitle, syncedId],
+  )
 
   if (staticState.surface !== "combobox") {
     return (
       <ResponsiveAdaptedOverlayTitle
         surface={staticState.surface}
         edge={staticState.edge}
-        ref={mergedRef}
-        id={adaptedId}
-        data-slot="responsive-combobox-title"
+        ref={syncedTitleRef}
+        id={fallbackId}
+        data-combobox-part="title"
         className={className}
         render={render}
         {...props}
@@ -826,7 +826,7 @@ export function ResponsiveComboboxTitle({
 
   return (
     <ResponsiveComboboxNativeTitle
-      ref={mergedRef}
+      ref={syncedTitleRef}
       id={fallbackId}
       className={className}
       render={render}
@@ -859,6 +859,7 @@ function ResponsiveComboboxNativeDescription({
     state: EMPTY_COMBOBOX_TEXT_STATE,
     props: {
       "data-slot": "responsive-combobox-description",
+      "data-combobox-part": "description",
       ...mergeProps<"p">(
         {
           className: cn("text-xs text-muted-foreground", className),
@@ -882,7 +883,7 @@ export function ResponsiveComboboxDescription({
       <ResponsiveAdaptedOverlayDescription
         surface={staticState.surface}
         edge={staticState.edge}
-        data-slot="responsive-combobox-description"
+        data-combobox-part="description"
         className={className}
         render={render}
         {...props}
@@ -1237,15 +1238,28 @@ export function ResponsiveComboboxChipsInput({
 }: ResponsiveComboboxChipsInputProps) {
   const isInsideContent = useIsInsideComboboxContent()
   const { state, actions, meta } = useResponsiveComboboxContext()
-  const overlay = useResponsiveOverlay()
-  const { registerInputElement } = actions
-  const { setTriggerElement } = overlay.actions
+  const { setTriggerElement } = useResponsiveOverlayActions().actions
+  const { registerInputElement, registerTriggerElement } = actions
   const resolvedId = isInsideContent ? id : (id ?? meta.rootId)
   const resolvedDisabled = disabledProp ?? state.disabled
   const isReadOnly = state.readOnly
   const isBlocked = resolvedDisabled || isReadOnly
 
-  const mergedChipsInputRef = useMergedRefs(registerInputElement, ref)
+  const attachChipsInput = useCallback(
+    (node: HTMLInputElement | null) =>
+      registerInputElement(node, isInsideContent),
+    [isInsideContent, registerInputElement],
+  )
+  const mergedChipsInputRef = useMergedRefs(attachChipsInput, ref)
+
+  const attachAdaptedChipsTrigger = useCallback(
+    (node: HTMLElement | null) => registerTriggerElement(node, false),
+    [registerTriggerElement],
+  )
+  const mergedAdaptedChipsTriggerRef = useMergedRefs(
+    setTriggerElement,
+    attachAdaptedChipsTrigger,
+  )
 
   if (state.surface === "combobox" || isInsideContent) {
     return (
@@ -1257,11 +1271,14 @@ export function ResponsiveComboboxChipsInput({
         id={resolvedId}
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
+        aria-required={!isInsideContent && state.required ? true : undefined}
+        data-required={!isInsideContent && state.required ? "" : undefined}
         className={cn(
           "min-w-16 flex-1 bg-transparent outline-none any-pointer-coarse:text-base",
           className,
         )}
         {...props}
+        form={props.form ?? (isInsideContent ? "" : meta.form)}
       />
     )
   }
@@ -1280,6 +1297,12 @@ export function ResponsiveComboboxChipsInput({
 
   let resolvedChipsAriaLabel: string | undefined = ariaLabel
   if (
+    ariaLabel !== undefined &&
+    visibleLabel.length > 0 &&
+    !ariaLabel.toLowerCase().includes(visibleLabel.toLowerCase())
+  ) {
+    resolvedChipsAriaLabel = `${ariaLabel}: ${visibleLabel}`
+  } else if (
     resolvedChipsAriaLabel === undefined &&
     visibleLabel.length === 0 &&
     ariaLabelledBy === undefined
@@ -1294,7 +1317,9 @@ export function ResponsiveComboboxChipsInput({
       size="sm"
       id={resolvedId}
       disabled={resolvedDisabled}
+      aria-required={state.required || undefined}
       data-slot="combobox-chip-trigger"
+      data-required={state.required ? "" : undefined}
       data-readonly={isReadOnly ? "" : undefined}
       {...(resolvedChipsAriaLabel !== undefined
         ? { "aria-label": resolvedChipsAriaLabel }
@@ -1318,7 +1343,7 @@ export function ResponsiveComboboxChipsInput({
     <ResponsiveAdaptedOverlayTrigger
       surface={state.surface}
       edge={state.edge}
-      ref={setTriggerElement}
+      ref={mergedAdaptedChipsTriggerRef}
       nativeButton
       disabled={resolvedDisabled}
       render={adaptedButton}

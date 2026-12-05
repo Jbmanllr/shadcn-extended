@@ -1,4 +1,14 @@
+import { execFile } from "node:child_process"
+import fs from "node:fs"
+import { createRequire } from "node:module"
+import os from "node:os"
+import path from "node:path"
+import { pathToFileURL } from "node:url"
+import { promisify } from "node:util"
+import { createElement } from "react"
+import { renderToString } from "react-dom/server"
 import { TZDate } from "react-day-picker"
+import ts from "typescript"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -15,6 +25,10 @@ import {
   resolveDateRangePresetMonth,
 } from "@/lib/date-picker-helpers"
 import { areDatesEqual } from "@/lib/selection-commit-core"
+import { ROOT_DIR } from "../../../../scripts/lib/registry-scan.mjs"
+
+const execFileAsync = promisify(execFile)
+const nodeRequire = createRequire(import.meta.url)
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -233,4 +247,325 @@ describe("calendar-date-helpers", () => {
     expect(areDatesEqual(new Date(Number.NaN), undefined)).toBe(false)
     expect(areDatesEqual(undefined, new Date(Number.NaN))).toBe(false)
   })
+
+  it("never collides omitted formatOptions (default dateStyle: medium) with explicit {} in either call order or during SSR", () => {
+    const sample = new Date("2026-07-15T12:00:00.000Z")
+    const expectedMedium = new Intl.DateTimeFormat("en-US", {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).format(sample)
+    const expectedEmpty = new Intl.DateTimeFormat("en-US", {
+      timeZone: "UTC",
+    }).format(sample)
+
+    expect(expectedMedium).not.toBe(expectedEmpty)
+
+    // Order A: omitted (undefined) first, then explicit {}
+    const omittedFirst = getCachedDateTimeFormat("en-US", "+01:00")
+    const emptySecond = getCachedDateTimeFormat("en-US", "+01:00", {})
+    expect(omittedFirst).not.toBe(emptySecond)
+    expect(omittedFirst.format(sample)).toBe(expectedMedium)
+    expect(emptySecond.format(sample)).toBe(expectedEmpty)
+
+    // Order B: explicit {} first, then omitted (undefined)
+    const emptyFirst = getCachedDateTimeFormat("en-US", "+02:00", {})
+    const omittedSecond = getCachedDateTimeFormat("en-US", "+02:00")
+    expect(emptyFirst).not.toBe(omittedSecond)
+    expect(emptyFirst.format(sample)).toBe(expectedEmpty)
+    expect(omittedSecond.format(sample)).toBe(expectedMedium)
+
+    // SSR determinism for both omitted and explicit {}
+    const html = renderToString(
+      createElement(
+        "div",
+        null,
+        createElement(
+          "span",
+          { "data-mode": "omitted" },
+          formatDateValue(sample, { locale: "en-US", timeZone: "+03:00" }),
+        ),
+        createElement(
+          "span",
+          { "data-mode": "empty" },
+          formatDateValue(sample, {
+            locale: "en-US",
+            timeZone: "+03:00",
+            formatOptions: {},
+          }),
+        ),
+      ),
+    )
+    expect(html).toContain(`data-mode="omitted">${expectedMedium}</span>`)
+    expect(html).toContain(`data-mode="empty">${expectedEmpty}</span>`)
+  })
+
+  it("trims locale tags, isolates invalid locale fallback from invalid formatOptions, warns once, and caches under the original key", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const sample = new Date("2026-07-15T12:00:00.000Z")
+
+    // Leading/trailing whitespace around valid locale trims cleanly without warning
+    const expectedFr = new Intl.DateTimeFormat("fr-FR", {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).format(sample)
+    expect(
+      formatDateValue(sample, { locale: "  fr-FR  ", timeZone: "UTC" }),
+    ).toBe(expectedFr)
+    expect(
+      formatDateValue(sample, {
+        locale: { code: "  fr-FR  " },
+        timeZone: "UTC",
+      }),
+    ).toBe(expectedFr)
+    expect(warnSpy).not.toHaveBeenCalled()
+
+    // Whitespace-only locale falls back safely without RangeError
+    const expectedHost = new Intl.DateTimeFormat(undefined, {
+      dateStyle: "medium",
+      timeZone: "UTC",
+    }).format(sample)
+    expect(formatDateValue(sample, { locale: "   ", timeZone: "UTC" })).toBe(
+      expectedHost,
+    )
+    expect(
+      formatDateValue(sample, { locale: { code: "   " }, timeZone: "UTC" }),
+    ).toBe(expectedHost)
+
+    warnSpy.mockClear()
+
+    // Malformed locale emits a single deduplicated dev warning and caches fallback under original key
+    const malformed1 = getCachedDateTimeFormat("fr_FR_test1", "UTC", {
+      month: "long",
+      day: "numeric",
+    })
+    const malformed2 = getCachedDateTimeFormat("fr_FR_test1", "UTC", {
+      month: "long",
+      day: "numeric",
+    })
+    expect(malformed2).toBe(malformed1)
+    expect(malformed1.format(sample)).toBe(
+      new Intl.DateTimeFormat(undefined, {
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(sample),
+    )
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    warnSpy.mockClear()
+
+    // Invalid locale + invalid formatOptions must NOT throw a second RangeError or TypeError
+    const invalidBoth1 = getCachedDateTimeFormat("bad_locale_combo", "UTC", {
+      dateStyle: "bogus" as never,
+    })
+    const invalidBoth2 = getCachedDateTimeFormat("bad_locale_combo", "UTC", {
+      dateStyle: "bogus" as never,
+    })
+    expect(invalidBoth2).toBe(invalidBoth1)
+    expect(invalidBoth1.format(sample)).toBe(expectedHost)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
+
+    // Invalid locale + conflicting dateStyle/year (TypeError in Intl) also falls back cleanly during SSR
+    const ssrHtml = renderToString(
+      createElement(
+        "span",
+        null,
+        formatDateValue(sample, {
+          locale: "bad_locale_ssr",
+          timeZone: "UTC",
+          formatOptions: { dateStyle: "medium", year: "numeric" },
+        }),
+      ),
+    )
+    expect(ssrHtml).toContain(expectedHost)
+  })
+
+  it(
+    "produces host-TZ-independent getTodayInTimeZone and startOfMonthInTimeZone wall dates across TZ=Australia/Lord_Howe, TZ=America/New_York, and TZ=UTC",
+    { timeout: 20_000 },
+    async () => {
+      const hostTimeZones = [
+        "UTC",
+        "America/New_York",
+        "Australia/Lord_Howe",
+      ] as const
+      const cases = [
+        {
+          label: "America/Santiago DST spring-forward 2026-09-06",
+          timeZone: "America/Santiago",
+          instant: "2026-09-06T12:00:00.000Z",
+          expectedTodayYmd: [2026, 9, 6],
+          expectedMonthYmd: [2026, 9, 1],
+        },
+        {
+          label: "America/Santiago fall-back + Lord Howe DST day 2026-04-05",
+          timeZone: "America/Santiago",
+          instant: "2026-04-05T12:00:00.000Z",
+          expectedTodayYmd: [2026, 4, 5],
+          expectedMonthYmd: [2026, 4, 1],
+        },
+        {
+          label: "America/Santiago fall-back 2026-04-04",
+          timeZone: "America/Santiago",
+          instant: "2026-04-04T18:00:00.000Z",
+          expectedTodayYmd: [2026, 4, 4],
+          expectedMonthYmd: [2026, 4, 1],
+        },
+        {
+          label: "America/Santiago standard day 2026-10-15",
+          timeZone: "America/Santiago",
+          instant: "2026-10-15T15:00:00.000Z",
+          expectedTodayYmd: [2026, 10, 15],
+          expectedMonthYmd: [2026, 10, 1],
+        },
+        {
+          label: "America/Havana midnight spring-forward 2027-03-14",
+          timeZone: "America/Havana",
+          instant: "2027-03-14T12:00:00.000Z",
+          expectedTodayYmd: [2027, 3, 14],
+          expectedMonthYmd: [2027, 3, 1],
+        },
+        {
+          label: "America/New_York UTC month boundary 2026-12-01T00:00:00Z",
+          timeZone: "America/New_York",
+          instant: "2026-12-01T00:00:00.000Z",
+          expectedTodayYmd: [2026, 11, 30],
+          expectedMonthYmd: [2026, 11, 1],
+        },
+        {
+          label: "Asia/Tokyo UTC month boundary 2026-12-01T00:00:00Z",
+          timeZone: "Asia/Tokyo",
+          instant: "2026-12-01T00:00:00.000Z",
+          expectedTodayYmd: [2026, 12, 1],
+          expectedMonthYmd: [2026, 12, 1],
+        },
+      ] as const
+
+      const tmpDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), "shadcn-calendar-date-tz-matrix-"),
+      )
+      try {
+        const dtSourcePath = path.join(
+          ROOT_DIR,
+          "registry/base/lib/pickers/datetime-helpers.ts",
+        )
+        const calSourcePath = path.join(
+          ROOT_DIR,
+          "registry/base/lib/pickers/calendar-date-helpers.ts",
+        )
+
+        const dtOut = path.join(tmpDir, "datetime-helpers.mjs")
+        const calOut = path.join(tmpDir, "calendar-date-helpers.mjs")
+
+        const transpileToEsm = (srcPath: string) =>
+          ts.transpileModule(fs.readFileSync(srcPath, "utf8"), {
+            fileName: srcPath,
+            compilerOptions: {
+              module: ts.ModuleKind.ESNext,
+              target: ts.ScriptTarget.ES2022,
+            },
+          }).outputText
+
+        fs.writeFileSync(dtOut, transpileToEsm(dtSourcePath), "utf8")
+
+        const resolveSpecUrl = (spec: string) => {
+          if (spec === "@/lib/datetime-helpers") {
+            return pathToFileURL(dtOut).href
+          }
+          const resolved = nodeRequire.resolve(spec, { paths: [ROOT_DIR] })
+          return pathToFileURL(resolved).href
+        }
+
+        const calJs = transpileToEsm(calSourcePath).replace(
+          /from\s+["']([^"']+)["']/g,
+          (_match, spec: string) =>
+            `from ${JSON.stringify(resolveSpecUrl(spec))}`,
+        )
+        fs.writeFileSync(calOut, calJs, "utf8")
+
+        const runnerPath = path.join(tmpDir, "runner.mjs")
+        const runnerCode = `
+import { getTodayInTimeZone, startOfMonthInTimeZone } from ${JSON.stringify(pathToFileURL(calOut).href)};
+import { getWallDateTimeParts } from ${JSON.stringify(pathToFileURL(dtOut).href)};
+
+const cases = ${JSON.stringify(cases)};
+const results = cases.map((c) => {
+  const ref = new Date(c.instant);
+  const today = getTodayInTimeZone(c.timeZone, ref);
+  const monthStart = startOfMonthInTimeZone(ref, c.timeZone);
+  const todayParts = getWallDateTimeParts(today, c.timeZone);
+  const monthParts = getWallDateTimeParts(monthStart, c.timeZone);
+  return {
+    label: c.label,
+    todayEpochMs: today.getTime(),
+    todayYmd: [todayParts.year, todayParts.month, todayParts.day],
+    todayTz: today.timeZone ?? null,
+    monthEpochMs: monthStart.getTime(),
+    monthYmd: [monthParts.year, monthParts.month, monthParts.day],
+    monthTz: monthStart.timeZone ?? null,
+  };
+});
+const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+process.stdout.write(JSON.stringify({ hostTimeZone, results }));
+`
+        fs.writeFileSync(runnerPath, runnerCode, "utf8")
+
+        const outputs = await Promise.all(
+          hostTimeZones.map(async (hostTz) => {
+            const { stdout } = await execFileAsync(
+              process.execPath,
+              [runnerPath],
+              { env: { ...process.env, TZ: hostTz } },
+            )
+            return {
+              hostTz,
+              data: JSON.parse(stdout) as {
+                readonly hostTimeZone: string
+                readonly results: ReadonlyArray<{
+                  readonly label: string
+                  readonly todayEpochMs: number
+                  readonly todayYmd: readonly [number, number, number]
+                  readonly todayTz: string | null
+                  readonly monthEpochMs: number
+                  readonly monthYmd: readonly [number, number, number]
+                  readonly monthTz: string | null
+                }>
+              },
+            }
+          }),
+        )
+
+        for (const { hostTz, data } of outputs) {
+          if (hostTz === "UTC") {
+            expect(["UTC", "Etc/UTC"]).toContain(data.hostTimeZone)
+          } else {
+            expect(data.hostTimeZone).toBe(hostTz)
+          }
+        }
+
+        const baseline = outputs[0]!.data.results
+        for (const { hostTz, data } of outputs.slice(1)) {
+          expect(
+            data.results,
+            `Host TZ=${hostTz} diverged from TZ=UTC baseline`,
+          ).toEqual(baseline)
+        }
+
+        for (let i = 0; i < cases.length; i += 1) {
+          const spec = cases[i]!
+          const actual = baseline[i]!
+          expect(actual.todayYmd, `${spec.label} todayYmd`).toEqual(
+            spec.expectedTodayYmd,
+          )
+          expect(actual.monthYmd, `${spec.label} monthYmd`).toEqual(
+            spec.expectedMonthYmd,
+          )
+          expect(actual.todayTz).toBe(spec.timeZone)
+          expect(actual.monthTz).toBe(spec.timeZone)
+        }
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true })
+      }
+    },
+  )
 })

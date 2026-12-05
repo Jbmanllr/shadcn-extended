@@ -1143,4 +1143,84 @@ describe("PickerRovingNavigation — React compatibility, modifier guards, and D
     }
     expect(typeof checkDomTypes).toBe("function")
   })
+
+  it("handles malformed locale in getTypeaheadCollator safely and short-circuits ignored/horizontal grid keys without DOM or layout reads", () => {
+    // 1. Malformed locales never throw RangeError and cache fallback collator
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const badCollator = getTypeaheadCollator("fr_FR")
+    expect(badCollator.compare("abc", "ABC")).toBe(0)
+    expect(getTypeaheadCollator("fr_FR")).toBe(badCollator)
+    const wsCollator = getTypeaheadCollator("   ")
+    expect(wsCollator.compare("a", "A")).toBe(0)
+    warnSpy.mockRestore()
+
+    // 2. O(1) key pre-check skips querySelectorAll on ignored keys and non-Space chars without typeahead
+    let queryCount = 0
+    let rectCount = 0
+    const makeGridItem = (id: string, top: number, left: number) => {
+      const base = createMockItem({
+        id,
+        text: id,
+        rect: { top, left, width: 60, height: 32 },
+      })
+      return {
+        ...base,
+        getBoundingClientRect() {
+          rectCount += 1
+          return { top, left, width: 60, height: 32 }
+        },
+      }
+    }
+    const items = [
+      makeGridItem("g-0", 0, 0),
+      makeGridItem("g-1", 0, 70),
+      makeGridItem("g-2", 40, 0),
+      makeGridItem("g-3", 40, 70),
+    ]
+    const container = createMockContainer(() => {
+      queryCount += 1
+      return items
+    })
+
+    for (const key of ["Tab", "Escape", "Shift", "Backspace", "a"]) {
+      const ev = createMockKeyEvent(key)
+      const res = handleRovingKeyDown(ev, {
+        container,
+        mode: "grid",
+        getActiveElement: () => items[0],
+      })
+      expect(res.handled).toBe(false)
+    }
+    expect(queryCount).toBe(0)
+    expect(rectCount).toBe(0)
+
+    // 3. In grid mode, Home / End / ArrowRight / ArrowLeft perform ZERO getBoundingClientRect() calls
+    for (const [key, expectedIdx] of [
+      ["ArrowRight", 1],
+      ["ArrowLeft", 0],
+      ["End", 3],
+      ["Home", 0],
+    ] as const) {
+      const ev = createMockKeyEvent(key)
+      const res = handleRovingKeyDown(ev, {
+        container,
+        mode: "grid",
+        getActiveElement: () => items[key === "ArrowLeft" ? 1 : 0],
+      })
+      expect(res.handled).toBe(true)
+      expect(res.index).toBe(expectedIdx)
+    }
+    expect(rectCount).toBe(0)
+
+    // 4. Vertical ArrowDown invokes spatial getBoundingClientRect() and lands on row below
+    const downEv = createMockKeyEvent("ArrowDown")
+    const downRes = handleRovingKeyDown(downEv, {
+      container,
+      mode: "grid",
+      getActiveElement: () => items[0],
+    })
+    expect(downRes.handled).toBe(true)
+    expect(downRes.index).toBe(2)
+    expect(rectCount).toBeGreaterThan(0)
+  })
 })

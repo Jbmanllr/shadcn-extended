@@ -61,8 +61,8 @@ export function ResponsiveHoverCardDemo() {
       ? "popover"
       : inheritedStage1.surface
 
-  const nativeLinkSurface: ResponsiveHoverCardSurface = inheritedStage1.surface
-  const isNativeLinkDirectTouch = nativeLinkSurface === "hover-card" && isCoarse
+  const nativeLinkSurface: ResponsiveHoverCardSurface = "hover-card"
+  const isNativeLinkDirectTouch = isCoarse
 
   const optedLinkSurface: ResponsiveHoverCardSurface =
     explicitMdStage1.surface === "hover-card" && isCoarse

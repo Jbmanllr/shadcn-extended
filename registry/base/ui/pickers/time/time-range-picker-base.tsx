@@ -29,7 +29,10 @@ import {
   PickerShellPanel,
   PickerShellTitle,
   PickerShellTrigger,
+  preventPendingInputBlurMouseDown,
   usePickerContainerScope,
+  usePickerRootIdOwner,
+  usePickerShellChrome,
   type PickerActionProps,
   type PickerContainerKind,
   type PickerFooterProps,
@@ -93,6 +96,7 @@ import {
   type TimeRangeSlotDescriptor,
   type TimeRangeTabsContextValue,
 } from "@/components/ui/time-range-picker-base-core"
+import { InputCapabilityContext } from "@/lib/input-capability-context"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import { normalizeSurfaceKind, warnDevOnce } from "@/lib/responsive-engine"
 import {
@@ -143,6 +147,8 @@ export {
 const DEFAULT_TRIGGER_RENDER = <Button variant="outline" />
 const ACTIVE_FOCUSABLE_SELECTOR =
   '[tabindex="0"]:not([disabled]):not([aria-disabled="true"]), input:not([disabled]), button:not([disabled]):not([aria-disabled="true"]), select:not([disabled]), textarea:not([disabled])'
+const NON_INPUT_FOCUSABLE_SELECTOR =
+  '[tabindex="0"]:not(input):not(textarea):not(select):not([disabled]):not([aria-disabled="true"]), button:not([disabled]):not([aria-disabled="true"])'
 
 function NextDayBadge(p: {
   readonly show: boolean
@@ -182,13 +188,8 @@ export function TimeRangePickerTriggerBase({
   const actions = useTimeRangeActions()
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
   const fallbackId = useId()
-  const triggerId =
-    idProp ??
-    (bound === "from"
-      ? config.defaultFromTriggerId
-      : bound === "to"
-        ? config.defaultToTriggerId
-        : fallbackId)
+  const claimedRootId = usePickerRootIdOwner("trigger", idProp, bound !== "to")
+  const triggerId = idProp ?? claimedRootId ?? fallbackId
 
   const registerRef = useCallback(
     (node: HTMLElement | null) => {
@@ -526,11 +527,33 @@ export function TimeRangePickerTabsBase({
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
+  const inputCapabilityCtx = use(InputCapabilityContext)
 
   const tabsRootRef = useRef<HTMLDivElement | null>(null)
   const panelsRef = useRef<Map<TimeRangeBound, HTMLElement>>(new Map())
   const triggersRef = useRef<Map<TimeRangeBound, HTMLElement>>(new Map())
   const pendingFocusBoundRef = useRef<TimeRangeBound | null>(null)
+  const pendingFocusCoarseRef = useRef(false)
+  const pendingFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  )
+  const lastPointerTypeRef = useRef<string | null>(null)
+  const activeBoundRef = useRef<TimeRangeBound>(display.activeBound)
+
+  useIsomorphicLayoutEffect(() => {
+    activeBoundRef.current = display.activeBound
+  }, [display.activeBound])
+
+  const clearPendingFocus = useCallback(() => {
+    pendingFocusBoundRef.current = null
+    pendingFocusCoarseRef.current = false
+    if (pendingFocusTimerRef.current !== null) {
+      clearTimeout(pendingFocusTimerRef.current)
+      pendingFocusTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearPendingFocus, [clearPendingFocus])
 
   const registerTabPanel = useCallback(
     (bound: TimeRangeBound, el: HTMLElement | null) =>
@@ -546,23 +569,39 @@ export function TimeRangePickerTabsBase({
   const focusBoundBeforeSwitch = useCallback(
     (nextBound: TimeRangeBound) => {
       actions.flushPendingInputs()
-      const targetPanel = panelsRef.current.get(nextBound)
-      if (targetPanel !== undefined) {
-        // Focus target strictly BEFORE the departing panel becomes hidden & inert.
-        targetPanel.hidden = false
-        targetPanel.removeAttribute("data-hidden")
-        targetPanel.inert = false
-        const target =
-          targetPanel.querySelector<HTMLElement>(ACTIVE_FOCUSABLE_SELECTOR) ??
-          targetPanel
-        target.focus({ preventScroll: true })
-      } else {
-        triggersRef.current.get(nextBound)?.focus({ preventScroll: true })
-        pendingFocusBoundRef.current = nextBound
+      clearPendingFocus()
+
+      // Move focus cleanly out of the departing panel before declarative
+      // `inert` engages without mutating inactive panel DOM attributes.
+      const departingPanel = panelsRef.current.get(activeBoundRef.current)
+      if (
+        typeof document !== "undefined" &&
+        departingPanel !== undefined &&
+        departingPanel.contains(document.activeElement)
+      ) {
+        ;(
+          triggersRef.current.get(nextBound) ??
+          triggersRef.current.get(activeBoundRef.current)
+        )?.focus({ preventScroll: true })
       }
+
+      pendingFocusBoundRef.current = nextBound
+      pendingFocusCoarseRef.current =
+        inputCapabilityCtx.inputCapability === "coarse" ||
+        (inputCapabilityCtx.inputCapability !== "fine" &&
+          (lastPointerTypeRef.current === "touch" ||
+            (lastPointerTypeRef.current === null &&
+              typeof navigator !== "undefined" &&
+              navigator.maxTouchPoints > 0)))
+      pendingFocusTimerRef.current = setTimeout(() => {
+        pendingFocusTimerRef.current = null
+        pendingFocusBoundRef.current = null
+        pendingFocusCoarseRef.current = false
+      }, 0)
+
       actions.setActiveBound(nextBound)
     },
-    [actions],
+    [actions, clearPendingFocus, inputCapabilityCtx.inputCapability],
   )
 
   useIsomorphicLayoutEffect(
@@ -574,11 +613,26 @@ export function TimeRangePickerTabsBase({
     if (pendingFocusBoundRef.current !== display.activeBound) {
       return
     }
-    pendingFocusBoundRef.current = null
-    findPickerTabsInitialFocusTarget(tabsRootRef.current)?.focus({
-      preventScroll: true,
-    })
-  }, [display.activeBound])
+    const isCoarse = pendingFocusCoarseRef.current
+    clearPendingFocus()
+    const activePanel = panelsRef.current.get(display.activeBound)
+    if (activePanel !== undefined) {
+      const target = isCoarse
+        ? (activePanel.querySelector<HTMLElement>(
+            NON_INPUT_FOCUSABLE_SELECTOR,
+          ) ?? triggersRef.current.get(display.activeBound))
+        : (activePanel.querySelector<HTMLElement>(ACTIVE_FOCUSABLE_SELECTOR) ??
+          findPickerTabsInitialFocusTarget(tabsRootRef.current) ??
+          activePanel)
+      target?.focus({ preventScroll: true })
+      return
+    }
+    if (!isCoarse) {
+      findPickerTabsInitialFocusTarget(tabsRootRef.current)?.focus({
+        preventScroll: true,
+      })
+    }
+  }, [clearPendingFocus, display.activeBound])
 
   const tabsContext = useMemo<TimeRangeTabsContextValue>(
     () => ({ isInsideTabs: true, registerTabPanel, registerTabTrigger }),
@@ -588,11 +642,12 @@ export function TimeRangePickerTabsBase({
   const handleTabChange = useCallback(
     (nextValue: unknown) => {
       if (nextValue === "from" || nextValue === "to") {
+        clearPendingFocus()
         actions.flushPendingInputs()
         actions.setActiveBound(nextValue)
       }
     },
-    [actions],
+    [actions, clearPendingFocus],
   )
 
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
@@ -603,6 +658,12 @@ export function TimeRangePickerTabsBase({
         ref={tabsRootRef}
         data-slot="time-range-picker-tabs"
         data-responsive-overlay-body={isAdapted ? "" : undefined}
+        onPointerDownCapture={(event) => {
+          lastPointerTypeRef.current = event.pointerType
+        }}
+        onKeyDownCapture={() => {
+          lastPointerTypeRef.current = "keyboard"
+        }}
         className={cn(
           "w-full",
           isAdapted && "flex min-h-0 flex-1 flex-col",
@@ -731,6 +792,7 @@ export function TimeRangePickerTabPanelBase({
   )
   const mergedRef = useMergedRefs(registerRef, ref)
   const resolvedBound = bound ?? display.activeBound
+  const isKeepMounted = keepMounted ?? bound !== undefined
   const panelClass = cn(
     "col-start-1 col-end-2 row-start-2 row-end-3 flex min-h-0 flex-col data-[hidden]:pointer-events-none data-[hidden]:invisible",
     className,
@@ -740,7 +802,8 @@ export function TimeRangePickerTabPanelBase({
     <PickerTabsPanel
       ref={mergedRef}
       value={resolvedBound}
-      keepMounted={keepMounted ?? bound !== undefined}
+      keepMounted={isKeepMounted}
+      hidden={bound !== undefined && isKeepMounted ? false : undefined}
       inert={
         bound !== undefined && display.activeBound !== bound ? true : undefined
       }
@@ -810,8 +873,15 @@ function TimeRangeBoundBridge({
   )
   const boundParts = useMemo(() => parseTimeValue(boundVal), [boundVal])
   const isMissingThisBound =
-    display.isPartial &&
-    (boundVal === null || (bound === "to" && !display.isComplete))
+    display.isFormPartial &&
+    (boundVal === null ||
+      (bound === "to" && display.value?.from != null && !display.isComplete))
+  const canOwnInputValidity =
+    container === "overlay"
+      ? false
+      : bound === "from"
+        ? display.canOwnFromInputValidity
+        : display.canOwnToInputValidity
 
   const boundConfig = useMemo<TimePickerConfigContextValue>(
     () => ({
@@ -828,15 +898,17 @@ function TimeRangeBoundBridge({
       incomplete: display.isPartial,
       inputTriggerId:
         bound === "from"
-          ? config.defaultFromTriggerId
-          : config.defaultToTriggerId,
+          ? config.defaultFromInputTriggerId
+          : config.defaultToInputTriggerId,
       inputValidityMessage: isMissingThisBound
         ? config.labels.incompleteRangeError
         : undefined,
+      canOwnInputValidity,
     }),
     [
       bound,
       boundLabels,
+      canOwnInputValidity,
       config,
       display.isPartial,
       display.partialBlurError,
@@ -913,11 +985,12 @@ function TimeRangeBoundBridge({
       },
       onExternalEnter: (details) => actions.handleExternalEnter(bound, details),
       onExternalBlur: (event) => actions.handleExternalBlur(bound, event),
-      registerInputElement: isExternalBound
-        ? (el) => actions.registerExternalInputElement(bound, el)
-        : undefined,
+      registerInputElement:
+        container !== "overlay"
+          ? (el) => actions.registerBoundInputElement(bound, container, el)
+          : undefined,
     }),
-    [actions, autoAdvance, bound, container, isExternalBound],
+    [actions, autoAdvance, bound, container],
   )
 
   return (
@@ -1352,12 +1425,17 @@ type NowClickEvent = Parameters<
   NonNullable<ComponentProps<typeof Button>["onClick"]>
 >[0]
 
+type NowMouseDownEvent = Parameters<
+  NonNullable<ComponentProps<typeof Button>["onMouseDown"]>
+>[0]
+
 export function TimeRangePickerNowBase({
   bound,
   variant = "ghost",
   size,
   disabled: disabledProp,
   onClick,
+  onMouseDown,
   className,
   children,
   ...props
@@ -1365,6 +1443,7 @@ export function TimeRangePickerNowBase({
   const config = useTimeRangeConfig()
   const display = useTimeRangeDisplay()
   const actions = useTimeRangeActions()
+  const shell = usePickerShellChrome()
   const panelBound = use(TimeRangeTabPanelBoundContext)
   const resolvedBound = bound ?? panelBound ?? display.activeBound
   const targetGrid =
@@ -1372,16 +1451,26 @@ export function TimeRangePickerNowBase({
   const isAdapted = normalizeSurfaceKind(config.surface) !== "native"
   const hasEnabled = useMemo(() => hasEnabledTime(targetGrid), [targetGrid])
 
+  const handleMouseDown = (event: NowMouseDownEvent) => {
+    onMouseDown?.(event)
+    preventPendingInputBlurMouseDown(
+      event,
+      shell.actions.hasRegisteredPendingInputs,
+    )
+  }
+
   return (
     <Button
       data-slot="time-range-picker-now"
       data-surface={config.surface}
       data-bound={resolvedBound}
+      data-time-picker-discard-input=""
       variant={variant}
       size={size ?? (isAdapted ? "default" : "sm")}
       disabled={
         disabledProp ?? (config.disabled || config.readOnly || !hasEnabled)
       }
+      onMouseDown={handleMouseDown}
       onClick={(event: NowClickEvent) => {
         onClick?.(event)
         if (!event.defaultPrevented) {

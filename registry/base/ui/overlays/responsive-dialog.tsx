@@ -13,6 +13,7 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
 import { cn } from "cn"
 
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogClose,
@@ -35,6 +36,7 @@ import {
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
   ResponsiveSheetContentShell,
+  resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   useAccessibleDialogNameWarning,
   useDetachedOverlayTrigger,
@@ -46,8 +48,10 @@ import {
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
+  useSyncedOverlayTitleProps,
   type ResponsiveDrawerOptions,
   type ResponsiveSheetOptions,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import type {
   Breakpoint,
@@ -55,7 +59,7 @@ import type {
   ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -112,14 +116,13 @@ export type ResponsiveDialogContentState = Pick<
   "open" | "transitionStatus"
 >
 
-export type ResponsiveDialogContentShowCloseButton =
-  boolean | Partial<Record<"dialog" | "sheet", boolean>>
-
 export interface ResponsiveDialogContentProps extends Omit<
   DialogPrimitive.Popup.Props,
   "className" | "render" | "style"
 > {
-  readonly showCloseButton?: ResponsiveDialogContentShowCloseButton | undefined
+  readonly showCloseButton?:
+    ResponsiveShowCloseButton<ResponsiveDialogSurface> | undefined
+  readonly closeIcon?: ReactNode | undefined
   readonly className?: string | undefined
   readonly innerClassName?: string | undefined
   readonly style?:
@@ -146,23 +149,17 @@ export type ResponsiveDialogDescriptionProps = DialogPrimitive.Description.Props
 
 export type ResponsiveDialogCloseProps = DialogPrimitive.Close.Props
 
+const DIALOG_RTL_CLOSE_FLIP_CLASS =
+  "rtl:[&>:where([data-slot=dialog-close].right-2)]:right-auto rtl:[&>:where([data-slot=dialog-close].right-2)]:left-2 rtl:[&>:where([data-slot=dialog-close].right-4)]:right-auto rtl:[&>:where([data-slot=dialog-close].right-4)]:left-4"
+
+const DIALOG_CUSTOM_CLOSE_BUTTON_RENDER = (
+  <Button variant="ghost" size="icon-sm" className="absolute top-2 end-2" />
+)
+
 function isResponsiveDialogSurface(
   value: string | null | undefined,
 ): value is ResponsiveDialogSurface {
   return value === "dialog" || value === "drawer" || value === "sheet"
-}
-
-function resolveContentShowCloseButton(
-  showCloseButton: ResponsiveDialogContentShowCloseButton | undefined,
-  surface: "dialog" | "sheet",
-): boolean {
-  if (showCloseButton === undefined) {
-    return true
-  }
-  if (typeof showCloseButton === "boolean") {
-    return showCloseButton
-  }
-  return showCloseButton[surface] ?? true
 }
 
 function ResponsiveDialog<
@@ -201,6 +198,7 @@ function ResponsiveDialog<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     drawerSnapPoints: drawerProps,
     componentName: "ResponsiveDialog",
     actionsRef,
@@ -281,7 +279,7 @@ function ResponsiveDialogTrigger<Payload = unknown>({
 }: ResponsiveDialogTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,
@@ -342,6 +340,7 @@ function ResponsiveDialogTrigger<Payload = unknown>({
 
 function ResponsiveDialogContent({
   showCloseButton,
+  closeIcon,
   finalFocus,
   className,
   innerClassName,
@@ -360,19 +359,33 @@ function ResponsiveDialogContent({
   })
 
   if (state.resolved.surface === "dialog") {
+    const resolvedDialogShowClose = resolveOverlayShowCloseButton(
+      showCloseButton,
+      "dialog",
+    )
+    const hasCustomCloseControl = closeIcon !== undefined
     return (
       <DialogContent
         ref={mergedDialogRef}
         data-surface="dialog"
-        showCloseButton={resolveContentShowCloseButton(
-          showCloseButton,
-          "dialog",
-        )}
+        showCloseButton={
+          hasCustomCloseControl ? false : resolvedDialogShowClose
+        }
         finalFocus={meta.resolveFinalFocus(finalFocus)}
-        className={className}
+        className={cn(
+          "flex max-h-[calc(100dvh-2rem)] flex-col motion-reduce:transition-none motion-reduce:duration-0 motion-reduce:animate-none",
+          !hasCustomCloseControl && DIALOG_RTL_CLOSE_FLIP_CLASS,
+          className,
+        )}
         {...props}
       >
         {children}
+        {hasCustomCloseControl && resolvedDialogShowClose ? (
+          <DialogClose render={DIALOG_CUSTOM_CLOSE_BUTTON_RENDER}>
+            {closeIcon}
+            <span className="sr-only">Close</span>
+          </DialogClose>
+        ) : null}
       </DialogContent>
     )
   }
@@ -382,6 +395,11 @@ function ResponsiveDialogContent({
       <ResponsiveDrawerContentShell
         ref={ref}
         edge={state.resolved.edge}
+        showCloseButton={resolveOverlayShowCloseButton(
+          showCloseButton,
+          "drawer",
+        )}
+        closeIcon={closeIcon}
         innerDataSlot="responsive-dialog-inner"
         padUnstructured
         innerClassName={innerClassName}
@@ -400,7 +418,8 @@ function ResponsiveDialogContent({
       ref={ref}
       edge={state.resolved.edge}
       modal={state.modal}
-      showCloseButton={resolveContentShowCloseButton(showCloseButton, "sheet")}
+      showCloseButton={resolveOverlayShowCloseButton(showCloseButton, "sheet")}
+      closeIcon={closeIcon}
       innerDataSlot="responsive-dialog-inner"
       padUnstructured
       innerClassName={cn("gap-4", innerClassName)}
@@ -414,16 +433,26 @@ function ResponsiveDialogContent({
   )
 }
 
-function ResponsiveDialogHeader(props: ResponsiveDialogHeaderProps) {
+function ResponsiveDialogHeader({
+  className,
+  ...props
+}: ResponsiveDialogHeaderProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
 
   if (resolved.surface === "dialog") {
-    return <DialogHeader data-surface="dialog" {...props} />
+    return (
+      <DialogHeader
+        data-surface="dialog"
+        className={cn("shrink-0", className)}
+        {...props}
+      />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayHeader
       surface={resolved.surface}
       edge={resolved.edge}
+      className={className}
       {...props}
     />
   )
@@ -441,7 +470,7 @@ function ResponsiveDialogBody({
         data-slot="responsive-dialog-body"
         data-surface="dialog"
         className={cn(
-          "-mx-4 -my-1 min-h-0 overflow-y-auto overscroll-contain px-4 py-1",
+          "-mx-4 -my-1 min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-1",
           className,
         )}
         {...props}
@@ -467,6 +496,7 @@ function ResponsiveDialogBody({
 
 function ResponsiveDialogFooter({
   showCloseButton = false,
+  className,
   children,
   ...props
 }: ResponsiveDialogFooterProps) {
@@ -477,6 +507,7 @@ function ResponsiveDialogFooter({
       <DialogFooter
         data-surface="dialog"
         showCloseButton={showCloseButton}
+        className={cn("shrink-0", className)}
         {...props}
       >
         {children}
@@ -489,6 +520,7 @@ function ResponsiveDialogFooter({
       surface={resolved.surface}
       edge={resolved.edge}
       showCloseButton={showCloseButton}
+      className={className}
       {...props}
     >
       {children}
@@ -496,16 +528,27 @@ function ResponsiveDialogFooter({
   )
 }
 
-function ResponsiveDialogTitle(props: ResponsiveDialogTitleProps) {
+function ResponsiveDialogTitle({
+  id,
+  render,
+  ref,
+  ...props
+}: ResponsiveDialogTitleProps) {
   const { resolved } = useResponsiveOverlaySurface<ResponsiveDialogSurface>()
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "dialog") {
-    return <DialogTitle data-surface="dialog" {...props} />
+    return (
+      <DialogTitle data-surface="dialog" {...props} {...syncedTitleProps} />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
+      id={id}
+      render={render}
+      ref={ref}
       {...props}
     />
   )

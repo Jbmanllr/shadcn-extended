@@ -730,4 +730,151 @@ describe("FacetedFilter & FacetedFilterInline SSR", () => {
     expect(fnRenderHtml).toContain('data-slot="faceted-filter-description"')
     expect(fnRenderHtml).toContain("color:blue")
   })
+
+  it("emits Base UI presence attributes (data-checked/data-indeterminate/data-unchecked) on FacetedFilterSelectAll instead of Radix data-state", () => {
+    const uncheckedHtml = renderToString(
+      <FacetedFilterInline title="Status" items={STATUS_ITEMS} value={[]}>
+        <FacetedFilterSelectAll />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(uncheckedHtml).toContain("data-unchecked=")
+    expect(uncheckedHtml).not.toContain("data-checked=")
+    expect(uncheckedHtml).not.toContain("data-indeterminate=")
+    expect(uncheckedHtml).not.toContain("data-state=")
+
+    const indeterminateHtml = renderToString(
+      <FacetedFilterInline title="Status" items={STATUS_ITEMS} value={["todo"]}>
+        <FacetedFilterSelectAll />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(indeterminateHtml).toContain("data-indeterminate=")
+    expect(indeterminateHtml).not.toContain("data-checked=")
+    expect(indeterminateHtml).not.toContain("data-unchecked=")
+    expect(indeterminateHtml).not.toContain("data-state=")
+
+    const checkedHtml = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        value={["backlog", "todo", "in-progress", "done"]}
+      >
+        <FacetedFilterSelectAll />
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(checkedHtml).toContain("data-checked=")
+    expect(checkedHtml).not.toContain("data-indeterminate=")
+    expect(checkedHtml).not.toContain("data-unchecked=")
+    expect(checkedHtml).not.toContain("data-state=")
+  })
+
+  it("keeps root disabled authoritative over child disabled={false} across Trigger, Input, Retry, Clear, and Reset", () => {
+    const triggerHtml = renderToString(
+      <FacetedFilter
+        title="Status"
+        items={STATUS_ITEMS}
+        defaultValue={["todo"]}
+        disabled
+      >
+        <FacetedFilterTrigger disabled={false} />
+      </FacetedFilter>,
+    )
+    expect(triggerHtml).toMatch(
+      /<button(?=[^>]*data-faceted-filter-part="trigger")(?=[^>]*\bdisabled="")[^>]*>/,
+    )
+
+    const inlineHtml = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        defaultValue={["todo"]}
+        resetValue={["done"]}
+        error={new Error("Failed")}
+        onRetry={() => {}}
+        disabled
+      >
+        <FacetedFilterInput disabled={false} placeholder="Filter..." />
+        <FacetedFilterError>
+          Failed
+          <FacetedFilterRetry disabled={false} />
+        </FacetedFilterError>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+        <FacetedFilterFooter>
+          <FacetedFilterClear disabled={false} />
+          <FacetedFilterReset disabled={false} />
+        </FacetedFilterFooter>
+      </FacetedFilterInline>,
+    )
+    expect(inlineHtml).toMatch(
+      /<input(?=[^>]*data-faceted-filter-part="input")(?=[^>]*\bdisabled="")[^>]*>/,
+    )
+    expect(inlineHtml).toMatch(
+      /<button(?=[^>]*data-slot="faceted-filter-retry")(?=[^>]*\bdisabled="")[^>]*>/,
+    )
+    expect(inlineHtml).toMatch(
+      /<button(?=[^>]*data-slot="faceted-filter-clear")(?=[^>]*\bdisabled="")[^>]*>/,
+    )
+    expect(inlineHtml).toMatch(
+      /<button(?=[^>]*data-slot="faceted-filter-reset")(?=[^>]*\bdisabled="")[^>]*>/,
+    )
+  })
+
+  it("includes coarse-pointer 44px touch-target classes on standalone Item, SelectAll, and Retry", () => {
+    const html = renderToString(
+      <FacetedFilterInline
+        title="Status"
+        items={STATUS_ITEMS}
+        error={new Error("Failed")}
+        onRetry={() => {}}
+      >
+        <FacetedFilterSelectAll />
+        <FacetedFilterError>
+          Failed
+          <FacetedFilterRetry />
+        </FacetedFilterError>
+        <FacetedFilterList>
+          {(item) => (
+            <FacetedFilterItem key={item.value} value={item.value}>
+              {item.label}
+            </FacetedFilterItem>
+          )}
+        </FacetedFilterList>
+      </FacetedFilterInline>,
+    )
+    expect(html).toMatch(
+      /data-slot="faceted-filter-select-all"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
+    )
+    expect(html).toMatch(
+      /data-slot="faceted-filter-item"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
+    )
+    expect(html).toMatch(
+      /data-slot="faceted-filter-retry"[^>]*class="[^"]*any-pointer-coarse:min-h-11/,
+    )
+  })
 })

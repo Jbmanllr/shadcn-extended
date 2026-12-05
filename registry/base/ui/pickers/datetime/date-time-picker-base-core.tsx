@@ -4,14 +4,18 @@ import { TZDate, type Matcher } from "react-day-picker"
 
 import { areDatesEqual } from "@/components/ui/selection-commit"
 import {
+  getDstFoldsForDay,
   getDstGapsForDay,
   getWallDateTimeParts,
   isValidDate,
   normalizeTimeZone,
   resolveWallDateTime,
   type DstDisambiguation,
+  type DstFold,
   type DstGap,
+  type ResolveWallDateTimeResult,
   type WallDateParts,
+  type WallDateTimeInput,
   type WallDateTimeParts,
 } from "@/lib/datetime-helpers"
 import { warnDevOnce } from "@/lib/responsive-engine"
@@ -150,6 +154,10 @@ const DST_STATE_REJECTED_NONEXISTENT: DateTimeDstState = Object.freeze({
 })
 
 const EMPTY_DST_GAPS: readonly DstGap[] = Object.freeze([])
+const EMPTY_DST_FOLDS: readonly DstFold[] = Object.freeze([])
+const EMPTY_BOUNDED_CANDIDATES: readonly Date[] = Object.freeze([])
+const MS_PER_SECOND = 1_000
+const MS_PER_DAY = 86_400_000
 
 export function areWallDatesEqual(
   a: WallDateParts | null | undefined,
@@ -509,6 +517,11 @@ export function isDateDisabledByMatcher(
           return true
         }
       } else if (
+        toYmd !== undefined &&
+        compareWallDates(targetYmd, toYmd) === 0
+      ) {
+        return true
+      } else if (
         fromYmd !== undefined &&
         compareWallDates(targetYmd, fromYmd) === 0
       ) {
@@ -542,6 +555,251 @@ export interface DateTimeDayGridResult {
   readonly dayFullyDisabled: boolean
 }
 
+export interface ResolveBoundedWallDateTimeOptions {
+  readonly timeZone?: string | undefined
+  readonly disambiguation?: DstDisambiguation | undefined
+  readonly minDateTime?: Date | undefined
+  readonly maxDateTime?: Date | undefined
+}
+
+export interface ResolveBoundedWallDateTimeResult {
+  readonly resolution: ResolveWallDateTimeResult
+  readonly epochMs: number | undefined
+  readonly occurrencePreference: AmbiguousOccurrence | null
+  readonly outOfBounds: boolean
+  readonly inBoundsCandidates: readonly Date[]
+}
+
+/**
+ * Resolves a wall date-time against `[minDateTime, maxDateTime]` bounds:
+ * - On an ambiguous fall-back wall time, auto-selects the sole in-bounds
+ *   occurrence when bounds leave 1 legal instant, follows `disambiguation`
+ *   when both occurrences are in bounds, and rejects cleanly (`outOfBounds: true`)
+ *   when neither occurrence is in bounds.
+ * - On unique or shifted nonexistent wall times, rejects cleanly when the
+ *   resolved instant falls outside bounds (or when `minDateTime > maxDateTime`).
+ */
+export function resolveBoundedWallDateTime(
+  parts: WallDateTimeInput,
+  options: ResolveBoundedWallDateTimeOptions = {},
+): ResolveBoundedWallDateTimeResult {
+  const resolvedTimeZone = normalizeTimeZone(options.timeZone)
+  const disambiguation = options.disambiguation ?? "compatible"
+  const minMs = isValidDate(options.minDateTime)
+    ? options.minDateTime.getTime()
+    : Number.NEGATIVE_INFINITY
+  const maxMs = isValidDate(options.maxDateTime)
+    ? options.maxDateTime.getTime()
+    : Number.POSITIVE_INFINITY
+
+  const resolution = resolveWallDateTime(parts, {
+    timeZone: resolvedTimeZone,
+    disambiguation,
+  })
+
+  if (minMs > maxMs) {
+    return {
+      resolution,
+      epochMs: undefined,
+      occurrencePreference: null,
+      outOfBounds: true,
+      inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+    }
+  }
+
+  const isInBounds = (ms: number) => ms >= minMs && ms <= maxMs
+
+  if (resolution.status === "ambiguous") {
+    const first = resolution.candidates[0]
+    const second = resolution.candidates[1]
+    const firstIn = isInBounds(first.getTime())
+    const secondIn = isInBounds(second.getTime())
+
+    if (!firstIn && !secondIn) {
+      return {
+        resolution,
+        epochMs: undefined,
+        occurrencePreference: null,
+        outOfBounds: true,
+        inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+      }
+    }
+    if (firstIn && !secondIn) {
+      return {
+        resolution,
+        epochMs: first.getTime(),
+        occurrencePreference: "earlier",
+        outOfBounds: false,
+        inBoundsCandidates: Object.freeze([first]),
+      }
+    }
+    if (!firstIn && secondIn) {
+      return {
+        resolution,
+        epochMs: second.getTime(),
+        occurrencePreference: "later",
+        outOfBounds: false,
+        inBoundsCandidates: Object.freeze([second]),
+      }
+    }
+    return {
+      resolution,
+      epochMs: resolution.epochMs,
+      occurrencePreference: null,
+      outOfBounds: false,
+      inBoundsCandidates: resolution.candidates,
+    }
+  }
+
+  if (resolution.status === "unique") {
+    if (isInBounds(resolution.epochMs)) {
+      return {
+        resolution,
+        epochMs: resolution.epochMs,
+        occurrencePreference: null,
+        outOfBounds: false,
+        inBoundsCandidates: resolution.candidates,
+      }
+    }
+    return {
+      resolution,
+      epochMs: undefined,
+      occurrencePreference: null,
+      outOfBounds: true,
+      inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+    }
+  }
+
+  if (resolution.status === "nonexistent") {
+    if (resolution.rejected || resolution.epochMs === undefined) {
+      return {
+        resolution,
+        epochMs: undefined,
+        occurrencePreference: null,
+        outOfBounds: false,
+        inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+      }
+    }
+    if (isInBounds(resolution.epochMs)) {
+      return {
+        resolution,
+        epochMs: resolution.epochMs,
+        occurrencePreference: null,
+        outOfBounds: false,
+        inBoundsCandidates: Object.freeze([
+          resolution.date ?? new Date(resolution.epochMs),
+        ]),
+      }
+    }
+    return {
+      resolution,
+      epochMs: undefined,
+      occurrencePreference: null,
+      outOfBounds: true,
+      inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+    }
+  }
+
+  return {
+    resolution,
+    epochMs: undefined,
+    occurrencePreference: null,
+    outOfBounds: false,
+    inBoundsCandidates: EMPTY_BOUNDED_CANDIDATES,
+  }
+}
+
+interface WallSecondInterval {
+  readonly startSecond: number
+  readonly endSecond: number
+}
+
+function computeFoldAllowedWallIntervals(
+  ymd: WallDateParts,
+  folds: readonly DstFold[],
+  minMs: number,
+  maxMs: number,
+  minTimeSec: number,
+  maxTimeSec: number,
+): readonly WallSecondInterval[] {
+  const dayStartUtcMs = wallPartsToUtcMs({
+    year: ymd.year,
+    month: ymd.month,
+    day: ymd.day,
+    hour: 0,
+    minute: 0,
+    second: 0,
+    millisecond: 0,
+  })
+  const dayEndUtcMs = dayStartUtcMs + MS_PER_DAY
+
+  // Build piecewise-constant UTC offset segments across the day's fall-back transitions.
+  const segments: { startMs: number; endMs: number; offsetMs: number }[] = []
+  let segStart = Number.NEGATIVE_INFINITY
+  for (let i = 0; i < folds.length; i += 1) {
+    const fold = folds[i]!
+    segments.push({
+      startMs: segStart,
+      endMs: fold.transitionMs,
+      offsetMs: fold.beforeOffsetMs,
+    })
+    segStart = fold.transitionMs
+  }
+  const lastFold = folds[folds.length - 1]!
+  segments.push({
+    startMs: segStart,
+    endMs: Number.POSITIVE_INFINITY,
+    offsetMs: lastFold.afterOffsetMs,
+  })
+
+  const rawIntervals: WallSecondInterval[] = []
+  for (const seg of segments) {
+    const daySegStart = Math.max(seg.startMs, dayStartUtcMs - seg.offsetMs)
+    const daySegEnd = Math.min(seg.endMs, dayEndUtcMs - seg.offsetMs)
+    if (daySegStart >= daySegEnd) {
+      continue
+    }
+
+    const loMs = Math.max(daySegStart, minMs)
+    const hiMs = Math.min(daySegEnd - 1, maxMs)
+    if (loMs > hiMs) {
+      continue
+    }
+
+    const wallLoSec = Math.max(
+      minTimeSec,
+      Math.ceil((loMs + seg.offsetMs - dayStartUtcMs) / MS_PER_SECOND),
+    )
+    const wallHiSec = Math.min(
+      maxTimeSec,
+      Math.floor((hiMs + seg.offsetMs - dayStartUtcMs) / MS_PER_SECOND),
+    )
+    if (wallLoSec <= wallHiSec) {
+      rawIntervals.push({ startSecond: wallLoSec, endSecond: wallHiSec })
+    }
+  }
+
+  if (rawIntervals.length <= 1) {
+    return rawIntervals
+  }
+
+  rawIntervals.sort((a, b) => a.startSecond - b.startSecond)
+  const merged: WallSecondInterval[] = [rawIntervals[0]!]
+  for (let i = 1; i < rawIntervals.length; i += 1) {
+    const next = rawIntervals[i]!
+    const prev = merged[merged.length - 1]!
+    if (next.startSecond <= prev.endSecond + 1) {
+      merged[merged.length - 1] = {
+        startSecond: prev.startSecond,
+        endSecond: Math.max(prev.endSecond, next.endSecond),
+      }
+    } else {
+      merged.push(next)
+    }
+  }
+  return merged
+}
+
 export function buildDateTimeDayGrid({
   ymd,
   timeZone,
@@ -559,10 +817,19 @@ export function buildDateTimeDayGrid({
   const resolvedTimeZone = normalizeTimeZone(timeZone)
   const dstGaps =
     ymd !== null ? getDstGapsForDay(ymd, resolvedTimeZone) : EMPTY_DST_GAPS
+  const dstFolds =
+    ymd !== null ? getDstFoldsForDay(ymd, resolvedTimeZone) : EMPTY_DST_FOLDS
   const isTimeNonexistent =
     dstGaps.length > 0
       ? (parts: TimeParts) => isTimeInDstGaps(parts, dstGaps)
       : undefined
+
+  const minMs = isValidDate(minDateTime)
+    ? minDateTime.getTime()
+    : Number.NEGATIVE_INFINITY
+  const maxMs = isValidDate(maxDateTime)
+    ? maxDateTime.getTime()
+    : Number.POSITIVE_INFINITY
 
   const minTimeParts = resolveTimeParts(minTime)
   const maxTimeParts = resolveTimeParts(maxTime)
@@ -572,43 +839,68 @@ export function buildDateTimeDayGrid({
       ? timePartsToSeconds(maxTimeParts)
       : SECONDS_PER_DAY - 1
 
-  let dayFullyDisabled = false
+  let dayFullyDisabled = minMs > maxMs || lowerSec > upperSec
+  let allowedIntervals: readonly WallSecondInterval[] | undefined
 
-  if (ymd !== null) {
-    if (isValidDate(minDateTime)) {
-      const minParts = getWallDateTimeParts(minDateTime, resolvedTimeZone)
-      if (minParts !== undefined) {
-        const cmp = compareWallDates(ymd, minParts)
-        if (cmp < 0) {
-          dayFullyDisabled = true
-        } else if (cmp === 0) {
-          const minSec =
-            timePartsToSeconds(minParts) + (minParts.millisecond > 0 ? 1 : 0)
-          lowerSec = Math.max(lowerSec, minSec)
-        }
-      }
-    }
-
-    if (isValidDate(maxDateTime)) {
-      const maxParts = getWallDateTimeParts(maxDateTime, resolvedTimeZone)
-      if (maxParts !== undefined) {
-        const cmp = compareWallDates(ymd, maxParts)
-        if (cmp > 0) {
-          dayFullyDisabled = true
-        } else if (cmp === 0) {
-          const maxSec = timePartsToSeconds(maxParts)
-          upperSec = Math.min(upperSec, maxSec)
-        }
-      }
-    }
-
-    if (!dayFullyDisabled && disabledDates !== undefined) {
+  if (!dayFullyDisabled && ymd !== null) {
+    if (disabledDates !== undefined) {
       const anchor = createNoonAnchorForYmd(ymd, resolvedTimeZone)
       if (
         anchor !== undefined &&
         isDateDisabledByMatcher(anchor, disabledDates, resolvedTimeZone)
       ) {
         dayFullyDisabled = true
+      }
+    }
+
+    if (
+      !dayFullyDisabled &&
+      dstFolds.length > 0 &&
+      (Number.isFinite(minMs) || Number.isFinite(maxMs))
+    ) {
+      const intervals = computeFoldAllowedWallIntervals(
+        ymd,
+        dstFolds,
+        minMs,
+        maxMs,
+        lowerSec,
+        upperSec,
+      )
+      if (intervals.length === 0) {
+        dayFullyDisabled = true
+      } else {
+        lowerSec = intervals[0]!.startSecond
+        upperSec = intervals[intervals.length - 1]!.endSecond
+        if (intervals.length > 1) {
+          allowedIntervals = intervals
+        }
+      }
+    } else if (!dayFullyDisabled) {
+      if (isValidDate(minDateTime)) {
+        const minParts = getWallDateTimeParts(minDateTime, resolvedTimeZone)
+        if (minParts !== undefined) {
+          const cmp = compareWallDates(ymd, minParts)
+          if (cmp < 0) {
+            dayFullyDisabled = true
+          } else if (cmp === 0) {
+            const minSec =
+              timePartsToSeconds(minParts) + (minParts.millisecond > 0 ? 1 : 0)
+            lowerSec = Math.max(lowerSec, minSec)
+          }
+        }
+      }
+
+      if (!dayFullyDisabled && isValidDate(maxDateTime)) {
+        const maxParts = getWallDateTimeParts(maxDateTime, resolvedTimeZone)
+        if (maxParts !== undefined) {
+          const cmp = compareWallDates(ymd, maxParts)
+          if (cmp > 0) {
+            dayFullyDisabled = true
+          } else if (cmp === 0) {
+            const maxSec = timePartsToSeconds(maxParts)
+            upperSec = Math.min(upperSec, maxSec)
+          }
+        }
       }
     }
   }
@@ -632,10 +924,25 @@ export function buildDateTimeDayGrid({
   }
 
   const combinedDisabled: TimeDisabledPredicate | undefined =
-    isTimeNonexistent !== undefined || consumerIsTimeDisabled !== undefined
+    isTimeNonexistent !== undefined ||
+    allowedIntervals !== undefined ||
+    consumerIsTimeDisabled !== undefined
       ? (parts, formatted) => {
           if (isTimeNonexistent !== undefined && isTimeNonexistent(parts)) {
             return true
+          }
+          if (allowedIntervals !== undefined) {
+            const sec = timePartsToSeconds(parts)
+            let inAnyInterval = false
+            for (const interval of allowedIntervals) {
+              if (sec >= interval.startSecond && sec <= interval.endSecond) {
+                inAnyInterval = true
+                break
+              }
+            }
+            if (!inAnyInterval) {
+              return true
+            }
           }
           if (
             consumerIsTimeDisabled !== undefined &&
@@ -882,7 +1189,7 @@ export function applyDateTimeDaySelect(
     }
   }
 
-  const resolved = resolveWallDateTime(
+  const bounded = resolveBoundedWallDateTime(
     {
       year: clickedYmd.year,
       month: clickedYmd.month,
@@ -892,10 +1199,18 @@ export function applyDateTimeDaySelect(
       second: candidateWallTime.second,
       millisecond: preservedMillisecond,
     },
-    { timeZone: resolvedTimeZone, disambiguation },
+    {
+      timeZone: resolvedTimeZone,
+      disambiguation,
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    },
   )
 
-  if (resolved.status === "nonexistent" && resolved.rejected) {
+  if (
+    bounded.resolution.status === "nonexistent" &&
+    bounded.resolution.rejected
+  ) {
     return {
       changed: true,
       draft: Object.freeze({
@@ -908,7 +1223,12 @@ export function applyDateTimeDaySelect(
     }
   }
 
-  if (resolved.status === "ambiguous" && resolved.rejected) {
+  if (
+    bounded.epochMs === undefined &&
+    bounded.resolution.status === "ambiguous" &&
+    bounded.resolution.rejected &&
+    !bounded.outOfBounds
+  ) {
     return {
       changed: true,
       draft: Object.freeze({
@@ -920,28 +1240,21 @@ export function applyDateTimeDaySelect(
     }
   }
 
-  if (resolved.epochMs === undefined) {
+  if (bounded.epochMs !== undefined) {
     return {
       changed: true,
       draft: Object.freeze({
         ymd: clickedYmd,
-        wallTime: null,
-        occurrencePreference: null,
-        resolvedDate: undefined,
+        wallTime: candidateWallTime,
+        occurrencePreference: bounded.occurrencePreference,
+        resolvedDate: createEmittedDate(bounded.epochMs, resolvedTimeZone),
       }),
     }
   }
 
-  let emitted = createEmittedDate(resolved.epochMs, resolvedTimeZone)
-
   // If the preserved wall time falls outside minDateTime/maxDateTime on a limit
   // day, snap within that day's TimeGrid so day clicks never produce out-of-bounds instants.
-  if (
-    !isDateTimeWithinBounds(emitted, {
-      minDateTime: options.minDateTime,
-      maxDateTime: options.maxDateTime,
-    })
-  ) {
+  if (bounded.outOfBounds) {
     const { grid, dayFullyDisabled } = buildDateTimeDayGrid({
       ymd: clickedYmd,
       timeZone: resolvedTimeZone,
@@ -974,7 +1287,7 @@ export function applyDateTimeDaySelect(
         }),
       }
     }
-    const snappedRes = resolveWallDateTime(
+    const snappedBounded = resolveBoundedWallDateTime(
       {
         year: clickedYmd.year,
         month: clickedYmd.month,
@@ -984,9 +1297,30 @@ export function applyDateTimeDaySelect(
         second: snapped.second,
         millisecond: 0,
       },
-      { timeZone: resolvedTimeZone, disambiguation },
+      {
+        timeZone: resolvedTimeZone,
+        disambiguation,
+        minDateTime: options.minDateTime,
+        maxDateTime: options.maxDateTime,
+      },
     )
-    if (snappedRes.epochMs === undefined) {
+    if (
+      snappedBounded.epochMs === undefined &&
+      snappedBounded.resolution.status === "ambiguous" &&
+      snappedBounded.resolution.rejected &&
+      !snappedBounded.outOfBounds
+    ) {
+      return {
+        changed: true,
+        draft: Object.freeze({
+          ymd: clickedYmd,
+          wallTime: Object.freeze(snapped),
+          occurrencePreference: null,
+          resolvedDate: undefined,
+        }),
+      }
+    }
+    if (snappedBounded.epochMs === undefined) {
       return {
         changed: true,
         draft: Object.freeze({
@@ -994,20 +1328,23 @@ export function applyDateTimeDaySelect(
           wallTime: null,
           occurrencePreference: null,
           resolvedDate: undefined,
-          ...(snappedRes.status === "nonexistent" && snappedRes.rejected
+          ...(snappedBounded.resolution.status === "nonexistent" &&
+          snappedBounded.resolution.rejected
             ? { rejectedNonexistent: true }
             : {}),
         }),
       }
     }
-    emitted = createEmittedDate(snappedRes.epochMs, resolvedTimeZone)
     return {
       changed: true,
       draft: Object.freeze({
         ymd: clickedYmd,
         wallTime: Object.freeze(snapped),
-        occurrencePreference: null,
-        resolvedDate: emitted,
+        occurrencePreference: snappedBounded.occurrencePreference,
+        resolvedDate: createEmittedDate(
+          snappedBounded.epochMs,
+          resolvedTimeZone,
+        ),
       }),
     }
   }
@@ -1016,9 +1353,9 @@ export function applyDateTimeDaySelect(
     changed: true,
     draft: Object.freeze({
       ymd: clickedYmd,
-      wallTime: candidateWallTime,
+      wallTime: null,
       occurrencePreference: null,
-      resolvedDate: emitted,
+      resolvedDate: undefined,
     }),
   }
 }
@@ -1033,7 +1370,11 @@ export function applyDateTimeTimeEdit(
   nextTime: TimeParts | TimeValue | null,
   options: Pick<
     DateTimeTransitionOptions,
-    "timeZone" | "granularity" | "disambiguation"
+    | "timeZone"
+    | "granularity"
+    | "disambiguation"
+    | "minDateTime"
+    | "maxDateTime"
   >,
 ): DateTimeDraft {
   const granularity = options.granularity ?? "minute"
@@ -1070,7 +1411,7 @@ export function applyDateTimeTimeEdit(
     })
   }
 
-  const resolved = resolveWallDateTime(
+  const bounded = resolveBoundedWallDateTime(
     {
       year: currentDraft.ymd.year,
       month: currentDraft.ymd.month,
@@ -1080,10 +1421,18 @@ export function applyDateTimeTimeEdit(
       second: truncated.second,
       millisecond: 0,
     },
-    { timeZone: resolvedTimeZone, disambiguation },
+    {
+      timeZone: resolvedTimeZone,
+      disambiguation,
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    },
   )
 
-  if (resolved.status === "nonexistent" && resolved.rejected) {
+  if (
+    bounded.resolution.status === "nonexistent" &&
+    bounded.resolution.rejected
+  ) {
     return Object.freeze({
       ymd: currentDraft.ymd,
       wallTime: null,
@@ -1093,7 +1442,12 @@ export function applyDateTimeTimeEdit(
     })
   }
 
-  if (resolved.status === "ambiguous" && resolved.rejected) {
+  if (
+    bounded.epochMs === undefined &&
+    bounded.resolution.status === "ambiguous" &&
+    bounded.resolution.rejected &&
+    !bounded.outOfBounds
+  ) {
     return Object.freeze({
       ymd: currentDraft.ymd,
       wallTime: truncated,
@@ -1102,7 +1456,11 @@ export function applyDateTimeTimeEdit(
     })
   }
 
-  if (resolved.epochMs === undefined) {
+  if (bounded.outOfBounds) {
+    return currentDraft
+  }
+
+  if (bounded.epochMs === undefined) {
     return Object.freeze({
       ymd: currentDraft.ymd,
       wallTime: null,
@@ -1114,19 +1472,24 @@ export function applyDateTimeTimeEdit(
   return Object.freeze({
     ymd: currentDraft.ymd,
     wallTime: truncated,
-    occurrencePreference: null,
-    resolvedDate: createEmittedDate(resolved.epochMs, resolvedTimeZone),
+    occurrencePreference: bounded.occurrencePreference,
+    resolvedDate: createEmittedDate(bounded.epochMs, resolvedTimeZone),
   })
 }
 
 /**
  * Switches between `"earlier"` and `"later"` DST fall-back occurrences on the
- * current draft without duplicating rows in the 24 h `TimeGrid`.
+ * current draft without duplicating rows in the 24 h `TimeGrid`, rejecting
+ * switches whose target occurrence lies outside `[minDateTime, maxDateTime]`.
  */
 export function applyDateTimeAmbiguousOccurrence(
   currentDraft: DateTimeDraft,
   occurrence: AmbiguousOccurrence,
-  options: { readonly timeZone?: string | undefined },
+  options: {
+    readonly timeZone?: string | undefined
+    readonly minDateTime?: Date | undefined
+    readonly maxDateTime?: Date | undefined
+  },
 ): DateTimeDraft | null {
   if (currentDraft.ymd === null || currentDraft.wallTime === null) {
     return null
@@ -1137,7 +1500,7 @@ export function applyDateTimeAmbiguousOccurrence(
         ?.millisecond ?? 0)
     : 0
 
-  const resolved = resolveWallDateTime(
+  const bounded = resolveBoundedWallDateTime(
     {
       year: currentDraft.ymd.year,
       month: currentDraft.ymd.month,
@@ -1147,9 +1510,19 @@ export function applyDateTimeAmbiguousOccurrence(
       second: currentDraft.wallTime.second,
       millisecond: existingMs,
     },
-    { timeZone: resolvedTimeZone, disambiguation: occurrence },
+    {
+      timeZone: resolvedTimeZone,
+      disambiguation: occurrence,
+      minDateTime: options.minDateTime,
+      maxDateTime: options.maxDateTime,
+    },
   )
-  if (resolved.status !== "ambiguous" || resolved.epochMs === undefined) {
+  if (
+    bounded.resolution.status !== "ambiguous" ||
+    bounded.epochMs === undefined ||
+    (bounded.occurrencePreference !== null &&
+      bounded.occurrencePreference !== occurrence)
+  ) {
     return null
   }
 
@@ -1157,7 +1530,7 @@ export function applyDateTimeAmbiguousOccurrence(
     ymd: currentDraft.ymd,
     wallTime: currentDraft.wallTime,
     occurrencePreference: occurrence,
-    resolvedDate: createEmittedDate(resolved.epochMs, resolvedTimeZone),
+    resolvedDate: createEmittedDate(bounded.epochMs, resolvedTimeZone),
   })
 }
 
@@ -1338,9 +1711,6 @@ function encodeMatcherNode(value: unknown): unknown {
     const encoded: Record<string, unknown> = {}
     for (const key of keys) {
       const val = record[key]
-      if (val === undefined) {
-        continue
-      }
       const next = encodeMatcherNode(val)
       if (next === null && val !== null) {
         return null

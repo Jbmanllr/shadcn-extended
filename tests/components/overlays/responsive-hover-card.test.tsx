@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { memo, useRef, useState } from "react"
 import { hydrateRoot } from "react-dom/client"
 import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -63,6 +63,9 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
 
+    // Ensure the pointer starts outside the top-left trigger before hovering so
+    // a prior file's final click near (0, 0) cannot suppress pointerenter.
+    await userEvent.hover(document.body, { position: { x: 400, y: 400 } })
     await userEvent.hover(page.getByRole("button", { name: "Hydrate fine" }))
     await expect.element(page.getByText("Hydrated fine body")).toBeVisible()
     expect(
@@ -1708,6 +1711,258 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
       await page.getByRole("button", { name: "Close" }).click()
     } finally {
       await view.unmount()
+    }
+  })
+
+  it("blocks hover-card opening and navigation on disabled custom link triggers across click, Enter, and auxclick with valid ARIA", async () => {
+    await page.viewport(1200, 800)
+    const onElClick = vi.fn()
+    const onFnClick = vi.fn()
+    const onBtnClick = vi.fn()
+
+    const view = await render(
+      <main className="flex flex-wrap gap-6 p-12">
+        <ResponsiveLinkHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onElClick}
+            render={<a href="#blocked-el-link" tabIndex={0} />}
+          >
+            Blocked element link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown element link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+
+        <ResponsiveLinkHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onFnClick}
+            render={(props) => (
+              <a {...props} href="#blocked-fn-link" tabIndex={0} />
+            )}
+          >
+            Blocked function link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown function link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+
+        <ResponsiveHoverCard responsive="base">
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            onClick={onBtnClick}
+            render={<Button variant="outline" />}
+          >
+            Blocked entity button
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown entity card
+          </ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>
+
+        <ResponsiveLinkHoverCard
+          responsive={{ base: "drawer" }}
+          coarseSurface="popover"
+        >
+          <ResponsiveHoverCardTrigger
+            disabled
+            delay={0}
+            render={<a href="#blocked-drawer-link" tabIndex={0} />}
+          >
+            Blocked drawer link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>
+            Never shown drawer link card
+          </ResponsiveHoverCardContent>
+        </ResponsiveLinkHoverCard>
+      </main>,
+    )
+
+    try {
+      const elLink = page.getByRole("link", { name: "Blocked element link" })
+      const fnLink = page.getByRole("link", { name: "Blocked function link" })
+      const drawerLink = page.getByRole("link", { name: "Blocked drawer link" })
+      const entityBtn = page.getByRole("button", {
+        name: "Blocked entity button",
+      })
+
+      for (const link of [elLink, fnLink, drawerLink]) {
+        const el = link.element()
+        expect(el.hasAttribute("href")).toBe(false)
+        expect(el.hasAttribute("disabled")).toBe(false)
+        expect(el.getAttribute("aria-disabled")).toBe("true")
+        expect(el.getAttribute("data-disabled")).toBe("")
+        expect(el.getAttribute("data-trigger-disabled")).toBe("")
+
+        await link.hover()
+        await link.click({ force: true })
+        el.focus()
+        await userEvent.keyboard("{Enter}")
+        const auxEvent = new MouseEvent("auxclick", {
+          bubbles: true,
+          cancelable: true,
+          button: 1,
+        })
+        el.dispatchEvent(auxEvent)
+        expect(auxEvent.defaultPrevented).toBe(true)
+      }
+
+      expect((entityBtn.element() as HTMLButtonElement).disabled).toBe(true)
+      expect(entityBtn.element().getAttribute("data-disabled")).toBe("")
+      expect(entityBtn.element().getAttribute("data-trigger-disabled")).toBe("")
+
+      await nextFrames(3)
+      expect(window.location.hash).toBe("")
+      expect(onElClick).not.toHaveBeenCalled()
+      expect(onFnClick).not.toHaveBeenCalled()
+      expect(onBtnClick).not.toHaveBeenCalled()
+      expect(
+        document.querySelector('[data-slot="hover-card-content"]'),
+      ).toBeNull()
+      expect(document.querySelector('[data-slot="drawer-content"]')).toBeNull()
+      expect((await runAxe(document.body)).violations).toEqual([])
+    } finally {
+      await view.unmount()
+    }
+  })
+
+  it("handles ownership-guarded finalFocus handover, prod open isolation, and disabled fn-form entity links", async () => {
+    await page.viewport(1200, 800)
+
+    let prodContentRenders = 0
+    const MemoProdContent = memo(function MemoProdContent() {
+      prodContentRenders += 1
+      return (
+        <ResponsiveHoverCardContent>Prod stable</ResponsiveHoverCardContent>
+      )
+    })
+
+    function FinalFocusAndProdHarness() {
+      const [mode, setMode] = useState<"a" | "b" | "default">("a")
+      const [open, setOpen] = useState(false)
+      const targetARef = useRef<HTMLButtonElement | null>(null)
+      const targetBRef = useRef<HTMLButtonElement | null>(null)
+
+      return (
+        <main className="flex gap-2 p-8">
+          <Button
+            ref={targetARef}
+            type="button"
+            data-testid="stale-final-focus"
+          >
+            Target A
+          </Button>
+          <Button ref={targetBRef} type="button" data-testid="handover-b">
+            Target B
+          </Button>
+          <Button type="button" onClick={() => setMode("b")}>
+            Switch B
+          </Button>
+          <Button type="button" onClick={() => setMode("default")}>
+            Switch Default
+          </Button>
+          <Button type="button" onClick={() => setOpen((prev) => !prev)}>
+            Toggle open
+          </Button>
+          <ResponsiveHoverCard
+            responsive="base"
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <ResponsiveHoverCardTrigger delay={0}>
+              Hover target
+            </ResponsiveHoverCardTrigger>
+            {mode === "a" ? (
+              <ResponsiveHoverCardContent key="owner-a" finalFocus={targetARef}>
+                Owner A
+              </ResponsiveHoverCardContent>
+            ) : mode === "b" ? (
+              <ResponsiveHoverCardContent key="owner-b" finalFocus={targetBRef}>
+                Owner B
+              </ResponsiveHoverCardContent>
+            ) : (
+              <ResponsiveHoverCardContent key="owner-default">
+                Default content
+              </ResponsiveHoverCardContent>
+            )}
+          </ResponsiveHoverCard>
+          <ResponsiveHoverCard
+            responsive="base"
+            open={open}
+            onOpenChange={setOpen}
+          >
+            <ResponsiveHoverCardTrigger delay={0}>
+              Prod target
+            </ResponsiveHoverCardTrigger>
+            <MemoProdContent />
+          </ResponsiveHoverCard>
+        </main>
+      )
+    }
+
+    vi.stubEnv("NODE_ENV", "production")
+    const view = await render(<FinalFocusAndProdHarness />)
+    try {
+      const initialProdRenders = prodContentRenders
+      // Keyed two-owner handover A -> B preserves B's finalFocus
+      await page.getByRole("button", { name: "Switch B" }).click()
+      await page.getByRole("button", { name: "Toggle open" }).click()
+      await expect.element(page.getByText("Owner B")).toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.activeElement)
+        .toBe(page.getByTestId("handover-b").element())
+
+      // Unmount Content with finalFocus -> default Content clears stale target
+      await page.getByRole("button", { name: "Switch Default" }).click()
+      await page.getByRole("button", { name: "Toggle open" }).click()
+      await expect.element(page.getByText("Default content")).toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await nextFrames(3)
+      expect(document.activeElement).not.toBe(
+        page.getByTestId("stale-final-focus").element(),
+      )
+      expect(prodContentRenders).toBe(initialProdRenders)
+    } finally {
+      vi.unstubAllEnvs()
+      await view.unmount()
+    }
+
+    // Function-form <a> on disabled rootKind="entity" strips href + disabled and sets aria-disabled
+    for (const surface of ["hover-card", "sheet"] as const) {
+      const entityFnView = await render(
+        <ResponsiveHoverCard responsive={{ base: surface }}>
+          <ResponsiveHoverCardTrigger
+            disabled
+            render={(props) => (
+              <a
+                {...props}
+                href="https://example.com/entity-fn"
+                data-testid={`entity-fn-${surface}`}
+              />
+            )}
+          >
+            Entity fn link
+          </ResponsiveHoverCardTrigger>
+          <ResponsiveHoverCardContent>Never opens</ResponsiveHoverCardContent>
+        </ResponsiveHoverCard>,
+      )
+      try {
+        const el = page.getByTestId(`entity-fn-${surface}`).element()
+        expect(el.tagName).toBe("A")
+        expect(el.getAttribute("href")).toBeNull()
+        expect(el.hasAttribute("disabled")).toBe(false)
+        expect(el.getAttribute("role")).toBe("link")
+        expect(el.getAttribute("aria-disabled")).toBe("true")
+      } finally {
+        await entityFnView.unmount()
+      }
     }
   })
 })

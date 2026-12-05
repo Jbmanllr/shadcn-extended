@@ -1,6 +1,16 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
+import type { ResponsiveInspectorContentProps } from "@/components/ui/responsive-inspector"
+import type { ResponsiveAlertDialogContentProps } from "@/components/ui/responsive-alert-dialog"
+import type { ResponsiveCommandDialogContentProps } from "@/components/ui/responsive-command"
+import type { ResponsiveDialogContentProps } from "@/components/ui/responsive-dialog"
+import type { ResponsiveFacetedFilterContentProps } from "@/components/ui/responsive-faceted-filter"
+import type { ResponsiveFiltersContentProps } from "@/components/ui/responsive-filters"
+import type { ResponsiveHoverCardContentProps } from "@/components/ui/responsive-hover-card"
+import type { ResponsivePickerShellContentProps } from "@/components/ui/responsive-picker-shell"
+import type { ResponsivePopoverContentProps } from "@/components/ui/responsive-popover"
+import type { ResponsiveSheetContentProps } from "@/components/ui/responsive-sheet"
 import {
   ResponsiveOverlayProvider,
   createOverlayChangeEventDetails,
@@ -8,6 +18,7 @@ import {
   resolveAndFocusTarget,
   resolveDrawerSnapPoints,
   resolveFinalFocusTarget,
+  resolveOverlayShowCloseButton,
   resolveOverlayTriggerSurface,
   resolveSurfaceModal,
   toBooleanModal,
@@ -18,7 +29,9 @@ import {
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useTitleRegistry,
+  type ResponsiveDrawerContentShellProps,
   type ResponsiveOverlayContextValue,
+  type ResponsiveShowCloseButton,
 } from "@/components/ui/responsive-overlay"
 import {
   mergeRefs,
@@ -649,5 +662,187 @@ describe("resolveFinalFocusTarget and resolveAndFocusTarget", () => {
 
     // Boolean true with null fallback -> does not throw, returns null
     expect(resolveAndFocusTarget(true, null)).toBeNull()
+  })
+})
+
+describe("resolveOverlayShowCloseButton and harmonized overlay chrome contracts", () => {
+  it("resolves omitted, scalar boolean, and per-Surface map showCloseButton defaults consistently", () => {
+    // Omitted (undefined): true on Native Surface ("dialog", "panel") and "sheet", false on "drawer".
+    expect(resolveOverlayShowCloseButton(undefined, "dialog")).toBe(true)
+    expect(resolveOverlayShowCloseButton(undefined, "panel")).toBe(true)
+    expect(resolveOverlayShowCloseButton(undefined, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(undefined, "drawer")).toBe(false)
+
+    // Scalar boolean applies uniformly across all Surfaces (true opts Drawer in, false hides everywhere).
+    expect(resolveOverlayShowCloseButton(true, "dialog")).toBe(true)
+    expect(resolveOverlayShowCloseButton(true, "panel")).toBe(true)
+    expect(resolveOverlayShowCloseButton(true, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(true, "drawer")).toBe(true)
+
+    expect(resolveOverlayShowCloseButton(false, "dialog")).toBe(false)
+    expect(resolveOverlayShowCloseButton(false, "panel")).toBe(false)
+    expect(resolveOverlayShowCloseButton(false, "sheet")).toBe(false)
+    expect(resolveOverlayShowCloseButton(false, "drawer")).toBe(false)
+
+    // Per-Surface map overrides named keys and falls back to that Surface's default for omitted keys.
+    const optInDrawerMap: ResponsiveShowCloseButton<
+      "dialog" | "drawer" | "sheet"
+    > = { drawer: true }
+    expect(resolveOverlayShowCloseButton(optInDrawerMap, "drawer")).toBe(true)
+    expect(resolveOverlayShowCloseButton(optInDrawerMap, "sheet")).toBe(true)
+    expect(resolveOverlayShowCloseButton(optInDrawerMap, "dialog")).toBe(true)
+
+    const hideSheetMap: ResponsiveShowCloseButton<"drawer" | "sheet"> = {
+      sheet: false,
+    }
+    expect(resolveOverlayShowCloseButton(hideSheetMap, "sheet")).toBe(false)
+    expect(resolveOverlayShowCloseButton(hideSheetMap, "drawer")).toBe(false)
+    expect(resolveOverlayShowCloseButton({ dialog: false }, "dialog")).toBe(
+      false,
+    )
+    expect(resolveOverlayShowCloseButton({ panel: false }, "panel")).toBe(false)
+
+    const undefinedEntriesMap: ResponsiveShowCloseButton<"drawer" | "sheet"> = {
+      drawer: undefined,
+      sheet: undefined,
+    }
+    expect(resolveOverlayShowCloseButton(undefinedEntriesMap, "drawer")).toBe(
+      false,
+    )
+    expect(resolveOverlayShowCloseButton(undefinedEntriesMap, "sheet")).toBe(
+      true,
+    )
+  })
+
+  it("narrows showCloseButton map keys per overlay and enforces closeIcon/innerClassName contracts", () => {
+    expectTypeOf<
+      ResponsiveDialogContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"dialog" | "drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveCommandDialogContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"dialog" | "drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveSheetContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"sheet" | "drawer"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveInspectorContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"panel" | "drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsivePopoverContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsivePickerShellContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveHoverCardContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveFiltersContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+    expectTypeOf<
+      ResponsiveFacetedFilterContentProps["showCloseButton"]
+    >().toEqualTypeOf<
+      ResponsiveShowCloseButton<"drawer" | "sheet"> | undefined
+    >()
+
+    // Invalid surface keys are rejected at compile time.
+    const invalidDialogMap: ResponsiveDialogContentProps = {
+      // @ts-expect-error "popover" is not a ResponsiveDialog surface
+      showCloseButton: { popover: true },
+    }
+    const invalidPopoverMap: ResponsivePopoverContentProps = {
+      // @ts-expect-error "popover" does not own a built-in close button
+      showCloseButton: { popover: true },
+    }
+    const invalidHoverCardMap: ResponsiveHoverCardContentProps = {
+      // @ts-expect-error "hover-card" does not own a built-in close button
+      showCloseButton: { "hover-card": true },
+    }
+    const invalidInspectorMap: ResponsiveInspectorContentProps = {
+      // @ts-expect-error "dialog" is not a ResponsiveInspector surface
+      showCloseButton: { dialog: true },
+    }
+    const invalidFiltersMap: ResponsiveFiltersContentProps = {
+      // @ts-expect-error "bar" does not own a built-in close button
+      showCloseButton: { bar: true },
+    }
+    const invalidFacetedMap: ResponsiveFacetedFilterContentProps = {
+      // @ts-expect-error "popover" is not valid on ResponsiveFacetedFilterContent
+      showCloseButton: { popover: true },
+    }
+    expect([
+      invalidDialogMap,
+      invalidPopoverMap,
+      invalidHoverCardMap,
+      invalidInspectorMap,
+      invalidFiltersMap,
+      invalidFacetedMap,
+    ]).toHaveLength(6)
+
+    // Drawer shell, harmonized Content closeIcon, and innerClassName contracts.
+    const drawerShellProps: ResponsiveDrawerContentShellProps = {
+      edge: "bottom",
+      showCloseButton: true,
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const dialogWithIcon: ResponsiveDialogContentProps = {
+      showCloseButton: { dialog: true, drawer: true, sheet: false },
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const commandWithIcon: ResponsiveCommandDialogContentProps = {
+      showCloseButton: { drawer: true },
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const popoverWithIcon: ResponsivePopoverContentProps = {
+      showCloseButton: { drawer: true, sheet: false },
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const hoverCardWithIcon: ResponsiveHoverCardContentProps = {
+      showCloseButton: { drawer: true },
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const inspectorWithIcon: ResponsiveInspectorContentProps = {
+      showCloseButton: { panel: true, drawer: true, sheet: false },
+      closeIcon: <span aria-hidden="true">×</span>,
+    }
+    const filtersWithChrome: ResponsiveFiltersContentProps = {
+      showCloseButton: { drawer: true, sheet: true },
+      closeIcon: <span aria-hidden="true">×</span>,
+      innerClassName: "gap-2",
+    }
+    const alertWithInnerClass: ResponsiveAlertDialogContentProps = {
+      innerClassName: "gap-2",
+    }
+    expect([
+      drawerShellProps,
+      dialogWithIcon,
+      commandWithIcon,
+      popoverWithIcon,
+      hoverCardWithIcon,
+      inspectorWithIcon,
+      filtersWithChrome,
+      alertWithInnerClass,
+    ]).toHaveLength(8)
+
+    // ResponsiveAlertDialogContent keeps showCloseButton and closeIcon omitted.
+    type AlertContentKeys = keyof ResponsiveAlertDialogContentProps
+    expectTypeOf<"showCloseButton">().not.toExtend<AlertContentKeys>()
+    expectTypeOf<"closeIcon">().not.toExtend<AlertContentKeys>()
   })
 })

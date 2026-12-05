@@ -471,4 +471,76 @@ describe("ResponsiveBreadcrumb SSR & zero-listener invariants", () => {
     expect(html).toContain("Components")
     expect(html).toContain('aria-current="page"')
   })
+
+  it("enforces ResponsiveBreadcrumbEllipsisTrigger accessible-name precedence across nested text elements, icon-only children, aria-label, and aria-labelledby", () => {
+    const renderTrigger = (trigger: React.ReactNode) =>
+      renderToString(
+        <ResponsiveBreadcrumb>
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItem>
+              <ResponsiveBreadcrumbMenu>{trigger}</ResponsiveBreadcrumbMenu>
+            </ResponsiveBreadcrumbItem>
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>,
+      )
+
+    // Omitted children -> default aria-label
+    const implicitIconHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger />,
+    )
+    expect(implicitIconHtml).toContain('aria-label="Toggle breadcrumb menu"')
+
+    // Explicit aria-hidden icon-only child -> default aria-label
+    const ariaHiddenOnlyHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger>
+        <span aria-hidden="true">...</span>
+      </ResponsiveBreadcrumbEllipsisTrigger>,
+    )
+    expect(ariaHiddenOnlyHtml).toContain('aria-label="Toggle breadcrumb menu"')
+
+    // Whitespace-only nested element -> default aria-label
+    const whitespaceNestedHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger>
+        <span> </span>
+      </ResponsiveBreadcrumbEllipsisTrigger>,
+    )
+    expect(whitespaceNestedHtml).toContain(
+      'aria-label="Toggle breadcrumb menu"',
+    )
+
+    // Nested visible JSX text element -> omits default aria-label (WCAG 2.5.3)
+    const nestedTextHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger>
+        <span>More</span>
+      </ResponsiveBreadcrumbEllipsisTrigger>,
+    )
+    expect(nestedTextHtml).toContain("<span>More</span>")
+    expect(nestedTextHtml).not.toContain('aria-label="Toggle breadcrumb menu"')
+
+    // Mixed aria-hidden icon + visible nested span -> omits default aria-label
+    const mixedIconAndTextHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger>
+        <svg aria-hidden="true" />
+        <span>More</span>
+      </ResponsiveBreadcrumbEllipsisTrigger>,
+    )
+    expect(mixedIconAndTextHtml).not.toContain(
+      'aria-label="Toggle breadcrumb menu"',
+    )
+
+    // Explicit aria-labelledby -> forwards aria-labelledby and omits default aria-label
+    const labelledByHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger aria-labelledby="custom-crumb-label" />,
+    )
+    expect(labelledByHtml).toContain('aria-labelledby="custom-crumb-label"')
+    expect(labelledByHtml).not.toContain('aria-label="Toggle breadcrumb menu"')
+
+    // Explicit aria-label -> preserved even when visible text children exist
+    const explicitLabelHtml = renderTrigger(
+      <ResponsiveBreadcrumbEllipsisTrigger aria-label="More path segments">
+        <span>More</span>
+      </ResponsiveBreadcrumbEllipsisTrigger>,
+    )
+    expect(explicitLabelHtml).toContain('aria-label="More path segments"')
+  })
 })

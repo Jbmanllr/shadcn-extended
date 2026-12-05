@@ -33,6 +33,8 @@ export function ResponsiveDateRangePickerDemo() {
   return (
     <ResponsiveDateRangePicker
       responsive={THREE_WAY_RESPONSIVE}
+      startName="periodStart"
+      endName="periodEnd"
       value={range}
       onValueChange={setRange}
     >

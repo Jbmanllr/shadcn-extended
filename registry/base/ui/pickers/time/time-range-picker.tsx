@@ -1,6 +1,9 @@
 "use client"
 
-import { IMMEDIATE_COMMIT_DEFAULTS } from "@/components/ui/selection-commit"
+import {
+  IMMEDIATE_COMMIT_DEFAULTS,
+  type SelectionCommitMode,
+} from "@/components/ui/selection-commit"
 import {
   TimeRangePickerApplyBase,
   TimeRangePickerCancelBase,
@@ -84,18 +87,22 @@ export type {
   UseTimeRangePickerResult,
 }
 
-export type TimeRangePickerProps = Omit<
+export interface TimeRangePickerProps extends Omit<
   TimeRangePickerRootBaseProps,
   | "isControlled"
   | "surface"
   | "edge"
   | "renderOverlay"
+  | "shellComponent"
   | "scrollBodyAdapter"
   | "triggerAdapter"
   | "componentName"
   | "enableLiveRegion"
   | "defaultCommitMode"
->
+  | "commitMode"
+> {
+  readonly commitMode?: SelectionCommitMode | undefined
+}
 
 export function TimeRangePicker(props: TimeRangePickerProps) {
   const isControlled = Object.hasOwn(props, "value")

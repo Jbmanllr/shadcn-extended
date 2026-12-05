@@ -33,7 +33,6 @@
       "title": "Calendar Date Helpers",
       "description": "Acyclic neutral calendar date helper library exporting FULL_DATE_FORMAT_OPTIONS, bounded-cache getCachedDateTimeFormat (MAX_FORMATTER_CACHE_SIZE = 64), formatDateValue, getTodayInTimeZone, and startOfMonthInTimeZone with TimeClip and IANA/ISO timezone guards.",
       "dependencies": [
-        "date-fns",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
@@ -51,7 +50,7 @@
         "picker",
         "date"
       ],
-      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `datetime-helpers`, subpath `date-fns/*` imports, and `react-day-picker` (`TZDate`) with zero responsive-engine or UI imports.",
+      "docs": "Requires a shadcn/ui Base UI project (`base-*` style). Acyclic neutral calendar formatting and timezone date library depending solely on `datetime-helpers` and `react-day-picker` (`TZDate`) with zero direct `date-fns`, responsive-engine, or UI imports.",
       "meta": {
         "base": "base",
         "tier": 2
@@ -207,7 +206,7 @@
       "name": "react-utils",
       "type": "registry:lib",
       "title": "React Ref & Layout Effect Utilities",
-      "description": "Zero-dependency React 19 ref and layout-effect utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+      "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and title-registry utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistry) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
       "dependencies": [],
       "registryDependencies": [],
       "files": [
@@ -600,7 +599,7 @@
       "title": "Date Picker Base",
       "description": "Internal shared date-picker foundation composing props-driven CalendarAdapter, acyclic CalendarDateHelpers, PickerShell, and ResponsivePickerShell with lifted timezone-aware month alignment, adaptive presets, and Selection Commit orchestration.",
       "dependencies": [
-        "date-fns",
+        "date-fns@^4.0.0",
         "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
@@ -646,7 +645,7 @@
       "dependencies": [
         "@base-ui/react",
         "cn",
-        "react-day-picker"
+        "react-day-picker@^10.0.0"
       ],
       "registryDependencies": [
         "button",
@@ -794,6 +793,7 @@
       "registryDependencies": [
         "tooltip",
         "popover",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/use-input-capability"
       ],
       "files": [
@@ -975,7 +975,6 @@
       "description": "Bulk-selection floating or sticky action bar encapsulating @base-ui/react/toolbar across bar Native Surface (hoisted zero-listener default), non-modal Drawer, and zero-backdrop non-modal Sheet with a responsive Overflow menu (DropdownMenu, Drawer Action Sheet, or Sheet Action Sheet).",
       "dependencies": [
         "@base-ui/react",
-        "class-variance-authority",
         "cn",
         "lucide-react"
       ],
@@ -1157,6 +1156,7 @@
       "registryDependencies": [
         "input-group",
         "button",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/use-input-capability",
         "Jbmanllr/shadcn-extended/selection-commit",
@@ -1344,7 +1344,8 @@
       "title": "Responsive Date Time Picker",
       "description": "3-Surface responsive Date & Time picker (Date | undefined, read-only TZDate with timeZone) adapting across Popover (Native Surface), Drawer, and Sheet via Resolution Cascade with pure-CSS 0 px ResponsiveDateTimePickerTabs (auto side-by-side on Popover, tabs on Drawer/Sheet), uniform 44 px adapted CalendarAdapter cells, all four Time* views, STAGED_ADAPTED_COMMIT_DEFAULTS, wall-intent DST Disambiguation, focus-safe Date -> Time auto-advance, Presets, Now, native HTML form integration, and useDateTimePicker() with zero date-picker-base or use-input-capability dependencies.",
       "dependencies": [
-        "cn"
+        "cn",
+        "@base-ui/react"
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/date-time-picker-base",
@@ -1389,6 +1390,7 @@
         "cn"
       ],
       "registryDependencies": [
+        "button",
         "dialog",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
@@ -1455,6 +1457,7 @@
       ],
       "registryDependencies": [
         "Jbmanllr/shadcn-extended/faceted-filter",
+        "Jbmanllr/shadcn-extended/react-utils",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-popover",
         "Jbmanllr/shadcn-extended/use-input-capability",
@@ -1576,7 +1579,6 @@
       ],
       "registryDependencies": [
         "sheet",
-        "button",
         "Jbmanllr/shadcn-extended/responsive-overlay",
         "Jbmanllr/shadcn-extended/responsive-engine"
       ],
@@ -1878,7 +1880,7 @@
       "name": "responsive-sheet",
       "type": "registry:ui",
       "title": "Responsive Sheet",
-      "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, scalar showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
+      "description": "2-way responsive side panel ('sheet' Native Surface | 'drawer') defaulting to responsive='md' (bottom Drawer below md, right Sheet at md+) with zero-unmount same-Surface Edge Direction morphing, vertical-only snapPoints suspension, harmonized showCloseButton, bottom-Drawer virtual-keyboard/safe-area hygiene, and detached handle support.",
       "dependencies": [
         "@base-ui/react",
         "cn"
@@ -2128,6 +2130,7 @@
       ],
       "registryDependencies": [
         "button",
+        "Jbmanllr/shadcn-extended/input-capability-context",
         "Jbmanllr/shadcn-extended/picker-shell",
         "Jbmanllr/shadcn-extended/picker-tabs",
         "Jbmanllr/shadcn-extended/react-utils",

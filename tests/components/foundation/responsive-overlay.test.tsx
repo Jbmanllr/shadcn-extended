@@ -32,10 +32,14 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 import {
+  ResponsiveAdaptedOverlayFooter,
+  ResponsiveAdaptedOverlayHeader,
+  ResponsiveAdaptedOverlayTitle,
   ResponsiveDrawerContentShell,
   ResponsiveNonModalSheetContent,
   ResponsiveOverlayBody,
   ResponsiveOverlayProvider,
+  ResponsiveSheetContentShell,
   useAccessibleDialogNameWarning,
   useResponsiveOverlay,
   useResponsiveOverlayActions,
@@ -44,6 +48,12 @@ import {
   type DrawerSnapPointsConfig,
   type ResponsiveOverlayChangeEventDetails,
 } from "@/components/ui/responsive-overlay"
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogTitle,
+  ResponsiveDialogTrigger,
+} from "@/components/ui/responsive-dialog"
 import { mergeRefs } from "@/lib/react-utils"
 import {
   Sheet,
@@ -59,6 +69,7 @@ import type {
 import {
   createResponsiveOverlayHandle,
   useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -1553,5 +1564,309 @@ describe("responsive-overlay runtime", () => {
     expect(counts.surface).toBe(initialSurfaceRenders)
     expect(counts.actions).toBe(initialActionsRenders)
     await view.unmount()
+  })
+
+  it("lets consumer innerClassName utilities and --responsive-overlay-bottom-inset override zero-specificity unstructured Drawer and Sheet defaults", async () => {
+    const view = await render(
+      <div>
+        <Drawer open modal={false} swipeDirection="down">
+          <ResponsiveDrawerContentShell
+            edge="bottom"
+            padUnstructured
+            innerDataSlot="drawer-override-inner"
+            innerClassName="p-0 gap-2"
+            aria-label="Unstructured drawer override"
+          >
+            <div>Drawer row A</div>
+            <div>Drawer row B</div>
+          </ResponsiveDrawerContentShell>
+        </Drawer>
+        <Sheet open modal={false}>
+          <ResponsiveSheetContentShell
+            edge="right"
+            modal={false}
+            padUnstructured
+            innerDataSlot="sheet-override-inner"
+            innerClassName="px-6 pt-2 pb-0 gap-2"
+            aria-label="Unstructured sheet override"
+          >
+            <div>Sheet row A</div>
+            <div>Sheet row B</div>
+          </ResponsiveSheetContentShell>
+        </Sheet>
+        <Sheet open modal={false}>
+          <ResponsiveSheetContentShell
+            edge="right"
+            modal={false}
+            padUnstructured
+            innerDataSlot="sheet-inset-inner"
+            innerClassName="[--responsive-overlay-bottom-inset:24px]"
+            aria-label="Unstructured sheet inset"
+          >
+            <div>Inset row</div>
+          </ResponsiveSheetContentShell>
+        </Sheet>
+      </div>,
+    )
+
+    const drawerInner = document.querySelector<HTMLElement>(
+      '[data-slot="drawer-override-inner"]',
+    )!
+    const drawerStyle = getComputedStyle(drawerInner)
+    expect(drawerStyle.paddingTop).toBe("0px")
+    expect(drawerStyle.paddingRight).toBe("0px")
+    expect(drawerStyle.paddingBottom).toBe("0px")
+    expect(drawerStyle.paddingLeft).toBe("0px")
+    expect(drawerStyle.rowGap).toBe("8px")
+
+    const sheetInner = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-override-inner"]',
+    )!
+    const sheetStyle = getComputedStyle(sheetInner)
+    expect(sheetStyle.paddingLeft).toBe("24px")
+    expect(sheetStyle.paddingRight).toBe("24px")
+    expect(sheetStyle.paddingTop).toBe("8px")
+    expect(sheetStyle.paddingBottom).toBe("0px")
+    expect(sheetStyle.rowGap).toBe("8px")
+
+    const insetInner = document.querySelector<HTMLElement>(
+      '[data-slot="sheet-inset-inner"]',
+    )!
+    const insetStyle = getComputedStyle(insetInner)
+    // 1rem (16px) + --responsive-overlay-bottom-inset (24px) = 40px
+    expect(insetStyle.paddingBottom).toBe("40px")
+
+    await view.unmount()
+  })
+
+  it("preserves adapted Sheet Header and Footer shrink-0 when body content overflows", async () => {
+    const view = await render(
+      <Sheet open modal={false}>
+        <ResponsiveSheetContentShell
+          edge="right"
+          modal={false}
+          className="h-60"
+          aria-label="Overflowing adapted sheet"
+        >
+          <ResponsiveAdaptedOverlayHeader
+            surface="sheet"
+            edge="right"
+            data-testid="adapted-sheet-header"
+            className="h-14"
+          >
+            <SheetTitle>Overflow sheet</SheetTitle>
+          </ResponsiveAdaptedOverlayHeader>
+          <ResponsiveOverlayBody>
+            <div className="h-[800px]">Tall body</div>
+          </ResponsiveOverlayBody>
+          <ResponsiveAdaptedOverlayFooter
+            surface="sheet"
+            edge="right"
+            data-testid="adapted-sheet-footer"
+            className="h-14"
+          >
+            <Button variant="outline">Confirm</Button>
+          </ResponsiveAdaptedOverlayFooter>
+        </ResponsiveSheetContentShell>
+      </Sheet>,
+    )
+
+    const header = page.getByTestId("adapted-sheet-header").element()
+    const footer = page.getByTestId("adapted-sheet-footer").element()
+    expect(getComputedStyle(header).flexShrink).toBe("0")
+    expect(getComputedStyle(footer).flexShrink).toBe("0")
+    expect(header.getBoundingClientRect().height).toBeGreaterThanOrEqual(55)
+    expect(footer.getBoundingClientRect().height).toBeGreaterThanOrEqual(55)
+
+    await view.unmount()
+  })
+
+  it("preserves defaultTriggerId across lazy trigger mount and live Surface swaps, with zero unrelated detached trigger re-renders on open/close", async () => {
+    const handle = createResponsiveOverlayHandle<{ readonly label: string }>()
+    const triggerRenderCounts = new Map<string, number>()
+
+    const DetachedRowTrigger = memo(function DetachedRowTrigger({
+      id,
+      label,
+    }: {
+      readonly id: string
+      readonly label: string
+    }) {
+      const surfaceSlice = useResponsiveOverlayHandleSurface(handle)
+      useEffect(() => {
+        triggerRenderCounts.set(id, (triggerRenderCounts.get(id) ?? 0) + 1)
+      })
+      return (
+        <ResponsiveDialogTrigger
+          handle={handle}
+          id={id}
+          payload={{ label }}
+          data-slice={surfaceSlice.activeSurface ?? "none"}
+          render={<Button variant="outline" />}
+        >
+          {label}
+        </ResponsiveDialogTrigger>
+      )
+    })
+
+    function DefaultTriggerIdHarness({
+      mountLazy,
+    }: {
+      readonly mountLazy: boolean
+    }) {
+      return (
+        <div>
+          <DetachedRowTrigger id="row-1" label="Row 1" />
+          <DetachedRowTrigger id="row-2" label="Row 2" />
+          <DetachedRowTrigger id="row-3" label="Row 3" />
+          {mountLazy ? (
+            <DetachedRowTrigger id="lazy-target" label="Lazy target" />
+          ) : null}
+          <ResponsiveDialog
+            responsive={{ base: "drawer", md: "dialog" }}
+            handle={handle}
+            defaultOpen
+            defaultTriggerId="lazy-target"
+          >
+            {({ payload }) => (
+              <ResponsiveDialogContent>
+                <ResponsiveDialogTitle>
+                  {payload?.label ?? "Awaiting payload"}
+                </ResponsiveDialogTitle>
+              </ResponsiveDialogContent>
+            )}
+          </ResponsiveDialog>
+        </div>
+      )
+    }
+
+    await page.viewport(1024, 768)
+    const view = await render(<DefaultTriggerIdHarness mountLazy={false} />)
+
+    // Before lazy trigger mounts: activeTriggerId is preserved as "lazy-target"
+    await expect
+      .poll(() => handle.getStateSnapshot().activeTriggerId)
+      .toBe("lazy-target")
+    expect(handle.getStateSnapshot().open).toBe(true)
+    expect(handle.getStateSnapshot().openedWithoutTrigger).toBe(false)
+    await expect.element(page.getByText("Awaiting payload")).toBeVisible()
+
+    // Mount lazy trigger -> payload surfaces immediately without losing activeTriggerId
+    await view.rerender(<DefaultTriggerIdHarness mountLazy={true} />)
+    await expect
+      .element(page.getByRole("heading", { name: "Lazy target" }))
+      .toBeVisible()
+    expect(handle.getStateSnapshot().activeTriggerId).toBe("lazy-target")
+
+    const rendersBeforeOpenClose = {
+      row1: triggerRenderCounts.get("row-1") ?? 0,
+      row2: triggerRenderCounts.get("row-2") ?? 0,
+      row3: triggerRenderCounts.get("row-3") ?? 0,
+    }
+
+    // Open/close/switch triggers -> zero unrelated detached trigger re-renders when surface is unchanged
+    handle.close()
+    await expect.poll(() => handle.isOpen).toBe(false)
+    handle.open("row-1")
+    await expect.poll(() => handle.isOpen).toBe(true)
+    handle.open("lazy-target")
+    await expect
+      .element(page.getByRole("heading", { name: "Lazy target" }))
+      .toBeVisible()
+
+    expect(triggerRenderCounts.get("row-1")).toBe(rendersBeforeOpenClose.row1)
+    expect(triggerRenderCounts.get("row-2")).toBe(rendersBeforeOpenClose.row2)
+    expect(triggerRenderCounts.get("row-3")).toBe(rendersBeforeOpenClose.row3)
+
+    // Live Surface swap (dialog -> drawer) preserves activeTriggerId and lazy payload
+    await page.viewport(375, 812)
+    await expect
+      .poll(() => handle.getSurfaceSnapshot().activeSurface)
+      .toBe("drawer")
+    await expect
+      .element(page.getByRole("heading", { name: "Lazy target" }))
+      .toBeVisible()
+    expect(handle.getStateSnapshot().activeTriggerId).toBe("lazy-target")
+    expect(handle.getStateSnapshot().payload).toEqual({ label: "Lazy target" })
+
+    await view.unmount()
+  })
+
+  it("avoids sticky element-form id loops when ResponsiveAdaptedOverlayTitle swaps custom render", async () => {
+    function CustomHeading({
+      useCustomId,
+      ...props
+    }: ComponentProps<"h3"> & { readonly useCustomId: boolean }) {
+      return (
+        <h3
+          {...props}
+          {...(useCustomId ? { id: "custom-inner-heading-id" } : {})}
+        />
+      )
+    }
+
+    function TitleSwapHarness({
+      mode,
+    }: {
+      readonly mode: "custom-id" | "custom-no-id" | "h4"
+    }) {
+      const titleRender =
+        mode === "custom-id" ? (
+          <CustomHeading useCustomId />
+        ) : mode === "custom-no-id" ? (
+          <CustomHeading useCustomId={false} />
+        ) : (
+          <h4 />
+        )
+      return (
+        <Dialog open>
+          <ResponsiveSheetContentShell edge="right" modal>
+            <ResponsiveAdaptedOverlayHeader surface="sheet" edge="right">
+              <ResponsiveAdaptedOverlayTitle
+                surface="sheet"
+                edge="right"
+                render={titleRender}
+              >
+                Swapped Title
+              </ResponsiveAdaptedOverlayTitle>
+            </ResponsiveAdaptedOverlayHeader>
+          </ResponsiveSheetContentShell>
+        </Dialog>
+      )
+    }
+
+    const view = await render(<TitleSwapHarness mode="custom-id" />)
+    try {
+      const dialog = page.getByRole("dialog")
+      await expect
+        .element(dialog)
+        .toHaveAttribute("aria-labelledby", "custom-inner-heading-id")
+
+      // Swap to same component type without custom id -> must NOT stick to custom-inner-heading-id
+      await view.rerender(<TitleSwapHarness mode="custom-no-id" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .not.toBe("custom-inner-heading-id")
+      expect(
+        page.getByRole("heading", { name: "Swapped Title" }).element().id,
+      ).not.toBe("custom-inner-heading-id")
+
+      // Swap back to custom-id, then swap to plain element-form <h4 />
+      await view.rerender(<TitleSwapHarness mode="custom-id" />)
+      await expect
+        .element(dialog)
+        .toHaveAttribute("aria-labelledby", "custom-inner-heading-id")
+
+      await view.rerender(<TitleSwapHarness mode="h4" />)
+      await expect
+        .poll(() => dialog.element().getAttribute("aria-labelledby"))
+        .not.toBe("custom-inner-heading-id")
+      const h4 = page.getByRole("heading", { name: "Swapped Title" }).element()
+      expect(h4.tagName).toBe("H4")
+      expect(h4.id).not.toBe("custom-inner-heading-id")
+      expect(dialog.element().getAttribute("aria-labelledby")).toBe(h4.id)
+    } finally {
+      await view.unmount()
+    }
   })
 })

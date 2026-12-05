@@ -846,9 +846,12 @@ describe("responsive-action-sheet", () => {
       .element(page.getByRole("menuitem", { name: "In Progress" }))
       .toBeVisible()
 
-    // Escape pops initial section back to root and fires onRootSectionChange(null)
+    // Escape pops initial section back to root and fires onRootSectionChange(null, closeDetails)
     await userEvent.keyboard("{Escape}")
-    expect(onInitialSectionChange).toHaveBeenCalledWith(null)
+    expect(onInitialSectionChange).toHaveBeenCalledWith(
+      null,
+      expect.objectContaining({ reason: "escape-key" }),
+    )
     await expect
       .element(page.getByRole("menuitem", { name: "Status" }))
       .toBeVisible()

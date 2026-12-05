@@ -2,7 +2,7 @@
   "name": "react-utils",
   "type": "registry:lib",
   "title": "React Ref & Layout Effect Utilities",
-  "description": "Zero-dependency React 19 ref and layout-effect utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
+  "description": "Zero-dependency React 19 ref, layout-effect, custom-render DOM ID sync, and title-registry utility module (mergeRefs, useMergedRefs, useIsomorphicLayoutEffect, getRenderElementId, useSyncedRenderElementId, useTitleRegistry) preserving React 19 callback ref cleanups and SSR-safe layout effects.",
   "dependencies": [],
   "registryDependencies": [],
   "files": [

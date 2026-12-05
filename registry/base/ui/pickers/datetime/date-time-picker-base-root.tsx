@@ -354,8 +354,13 @@ export function DateTimePickerRootBase<
     ? monthProp.getTime()
     : undefined
   const isMonthControlled = monthPropEpochMs !== undefined
-  const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(
-    () =>
+  const controlledSyncEpochMs = isControlled ? valueEpochMs : undefined
+  const [uncontrolledMonthState, setUncontrolledMonthState] = useState<{
+    readonly month: Date
+    readonly syncValueEpochMs: number | undefined
+    readonly syncTimeZone: string | undefined
+  }>(() => ({
+    month:
       startOfMonthInTimeZone(defaultMonth, resolvedTimeZone) ??
       startOfMonthInTimeZone(
         isControlled ? value : defaultValue,
@@ -363,39 +368,32 @@ export function DateTimePickerRootBase<
       ) ??
       startOfMonthInTimeZone(resolvedToday, resolvedTimeZone) ??
       resolvedToday,
-  )
+    syncValueEpochMs: controlledSyncEpochMs,
+    syncTimeZone: resolvedTimeZone,
+  }))
 
-  // QA-D1: sync displayed month when controlled value or timeZone changes
-  // externally, without overwriting manual user month navigation.
-  const prevControlledSyncRef = useRef<{
-    valueEpochMs: number | undefined
-    timeZone: string | undefined
-  }>({
-    valueEpochMs: isControlled ? valueEpochMs : undefined,
-    timeZone: resolvedTimeZone,
-  })
-  useIsomorphicLayoutEffect(() => {
-    const prev = prevControlledSyncRef.current
-    const nextEpoch = isControlled ? valueEpochMs : undefined
-    const changed =
-      prev.valueEpochMs !== nextEpoch || prev.timeZone !== resolvedTimeZone
-    prev.valueEpochMs = nextEpoch
-    prev.timeZone = resolvedTimeZone
-    if (
-      !changed ||
-      !isControlled ||
-      isMonthControlled ||
-      nextEpoch === undefined
-    ) {
-      return
-    }
-    const synced = startOfMonthInTimeZone(new Date(nextEpoch), resolvedTimeZone)
-    if (synced !== undefined) {
-      setUncontrolledMonth((current) =>
-        current.getTime() === synced.getTime() ? current : synced,
-      )
-    }
-  }, [isControlled, isMonthControlled, resolvedTimeZone, valueEpochMs])
+  // Render-time state adjustment keyed on controlled epoch & normalized timeZone
+  // without overwriting manual user month navigation (Coding Standards §6).
+  let uncontrolledMonth = uncontrolledMonthState.month
+  if (
+    uncontrolledMonthState.syncValueEpochMs !== controlledSyncEpochMs ||
+    uncontrolledMonthState.syncTimeZone !== resolvedTimeZone
+  ) {
+    const synced =
+      isControlled && !isMonthControlled && controlledSyncEpochMs !== undefined
+        ? startOfMonthInTimeZone(
+            new Date(controlledSyncEpochMs),
+            resolvedTimeZone,
+          )
+        : undefined
+    const nextMonth = synced ?? uncontrolledMonthState.month
+    uncontrolledMonth = nextMonth
+    setUncontrolledMonthState({
+      month: nextMonth,
+      syncValueEpochMs: controlledSyncEpochMs,
+      syncTimeZone: resolvedTimeZone,
+    })
+  }
 
   const activeMonth = useMemo(() => {
     if (monthPropEpochMs !== undefined) {
@@ -422,7 +420,15 @@ export function DateTimePickerRootBase<
         return
       }
       if (!isMonthControlled) {
-        setUncontrolledMonth(normalized)
+        setUncontrolledMonthState((prev) =>
+          prev.month.getTime() === normalized.getTime()
+            ? prev
+            : {
+                month: normalized,
+                syncValueEpochMs: prev.syncValueEpochMs,
+                syncTimeZone: prev.syncTimeZone,
+              },
+        )
       }
       onMonthChangeRef.current?.(normalized)
     },
@@ -631,30 +637,23 @@ export function DateTimePickerRootBase<
   )
 
   const callbackRefs = useRef({
-    format: formatProp,
     onValueChange,
     onCancel,
     getSelectionAnnouncement,
   })
   useIsomorphicLayoutEffect(() => {
-    callbackRefs.current.format = formatProp
     callbackRefs.current.onValueChange = onValueChange
     callbackRefs.current.onCancel = onCancel
     callbackRefs.current.getSelectionAnnouncement = getSelectionAnnouncement
-  }, [formatProp, getSelectionAnnouncement, onCancel, onValueChange])
+  }, [getSelectionAnnouncement, onCancel, onValueChange])
 
-  const hasCustomFormat = formatProp !== undefined
   const formatDateTime = useCallback<DateTimePickerFormatFn>(
     (input, overrideOptions) => {
       if (!isValidDate(input)) {
         return ""
       }
-      if (
-        hasCustomFormat &&
-        callbackRefs.current.format !== undefined &&
-        overrideOptions === undefined
-      ) {
-        return callbackRefs.current.format(input)
+      if (formatProp !== undefined && overrideOptions === undefined) {
+        return formatProp(input)
       }
       return formatDateValue(input, {
         locale: stabilizedLocale,
@@ -662,7 +661,7 @@ export function DateTimePickerRootBase<
         formatOptions: overrideOptions ?? defaultFormatOptions,
       })
     },
-    [defaultFormatOptions, hasCustomFormat, resolvedTimeZone, stabilizedLocale],
+    [defaultFormatOptions, formatProp, resolvedTimeZone, stabilizedLocale],
   )
 
   const formatTime = useCallback<TimePickerFormatFn>(

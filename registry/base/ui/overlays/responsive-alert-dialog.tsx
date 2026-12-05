@@ -53,10 +53,11 @@ import {
   useResponsiveOverlay,
   useResponsiveOverlayController,
   useResponsiveOverlaySurface,
+  useSyncedOverlayTitleProps,
 } from "@/components/ui/responsive-overlay"
 import type { Breakpoint, ResponsiveInput } from "@/lib/responsive-engine"
 import {
-  useResponsiveOverlayHandleSnapshot,
+  useResponsiveOverlayHandleSurface,
   type ResponsiveOverlayHandle,
   type ResponsiveOverlayPayloadRenderFn,
 } from "@/lib/responsive-overlay-handle"
@@ -114,6 +115,7 @@ export interface ResponsiveAlertDialogContentProps extends Omit<
 > {
   readonly size?: ResponsiveAlertDialogContentSize | undefined
   readonly className?: string | undefined
+  readonly innerClassName?: string | undefined
   readonly style?:
     | CSSProperties
     | ((state: ResponsiveAlertDialogContentState) => CSSProperties | undefined)
@@ -215,6 +217,7 @@ function ResponsiveAlertDialog<
     defaultModal: true,
     handle,
     triggerId,
+    defaultTriggerId,
     componentName: "ResponsiveAlertDialog",
     actionsRef,
     primitiveHandleAdapter: primitiveHandleBridge.adapter,
@@ -303,7 +306,7 @@ function ResponsiveAlertDialogTrigger<Payload = unknown>({
 }: ResponsiveAlertDialogTriggerProps<Payload>) {
   const overlaySurface = useOptionalResponsiveOverlaySurface()
   const overlayActions = useOptionalResponsiveOverlayActions()
-  const handleSnapshot = useResponsiveOverlayHandleSnapshot(handle)
+  const handleSnapshot = useResponsiveOverlayHandleSurface(handle)
   const {
     triggerId: resolvedId,
     triggerRef: mergedTriggerRef,
@@ -367,6 +370,7 @@ function ResponsiveAlertDialogContent({
   initialFocus,
   finalFocus,
   className,
+  innerClassName,
   children,
   ref,
   ...props
@@ -450,6 +454,7 @@ function ResponsiveAlertDialogContent({
         edge={state.resolved.edge}
         innerDataSlot="responsive-alert-dialog-inner"
         padUnstructured
+        innerClassName={innerClassName}
         initialFocus={resolvedInitialFocus}
         finalFocus={finalFocus}
         componentName="ResponsiveAlertDialog"
@@ -475,6 +480,7 @@ function ResponsiveAlertDialogContent({
       showCloseButton={false}
       innerDataSlot="responsive-alert-dialog-inner"
       padUnstructured
+      innerClassName={innerClassName}
       data-size={size}
       initialFocus={resolvedInitialFocus}
       finalFocus={finalFocus}
@@ -554,17 +560,32 @@ function ResponsiveAlertDialogMedia({
   )
 }
 
-function ResponsiveAlertDialogTitle(props: ResponsiveAlertDialogTitleProps) {
+function ResponsiveAlertDialogTitle({
+  id,
+  render,
+  ref,
+  ...props
+}: ResponsiveAlertDialogTitleProps) {
   const { resolved } =
     useResponsiveOverlaySurface<ResponsiveAlertDialogSurface>()
+  const syncedTitleProps = useSyncedOverlayTitleProps({ render, id, ref })
 
   if (resolved.surface === "alert-dialog") {
-    return <AlertDialogTitle data-surface="alert-dialog" {...props} />
+    return (
+      <AlertDialogTitle
+        data-surface="alert-dialog"
+        {...props}
+        {...syncedTitleProps}
+      />
+    )
   }
   return (
     <ResponsiveAdaptedOverlayTitle
       surface={resolved.surface}
       edge={resolved.edge}
+      id={id}
+      render={render}
+      ref={ref}
       {...props}
     />
   )

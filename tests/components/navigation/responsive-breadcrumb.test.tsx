@@ -1009,4 +1009,59 @@ describe("ResponsiveBreadcrumb", () => {
 
     await view.unmount()
   })
+
+  it("preserves segment href when collapsed render element or function props carry undefined href", async () => {
+    await page.viewport(1024, 768)
+
+    const segments: readonly ResponsiveBreadcrumbSegment[] = [
+      { key: "home", label: "Home", href: "/home" },
+      {
+        key: "docs",
+        label: "Docs",
+        href: "/docs",
+        render: <a href={undefined} data-custom-link="undef-href" />,
+      },
+      {
+        key: "guides",
+        label: "Guides",
+        href: "/guides",
+        render: <a href="/guides-override" data-custom-link="explicit-href" />,
+      },
+      {
+        key: "api",
+        label: "API",
+        href: "/api",
+        render: (props) => <a {...props} data-custom-link="fn-render" />,
+      },
+      { key: "current", label: "Current" },
+    ]
+
+    const view = await render(
+      <main className="p-8">
+        <ResponsiveBreadcrumb>
+          <ResponsiveBreadcrumbList>
+            <ResponsiveBreadcrumbItems collapse={2} items={segments} />
+          </ResponsiveBreadcrumbList>
+        </ResponsiveBreadcrumb>
+      </main>,
+    )
+
+    await page.getByRole("button", { name: "Toggle breadcrumb menu" }).click()
+
+    const docsItem = page.getByRole("menuitem", { name: "Docs" })
+    await expect.element(docsItem).toBeVisible()
+    expect(docsItem.element().getAttribute("href")).toBe("/docs")
+    expect(docsItem.element().getAttribute("data-custom-link")).toBe(
+      "undef-href",
+    )
+
+    const guidesItem = page.getByRole("menuitem", { name: "Guides" })
+    expect(guidesItem.element().getAttribute("href")).toBe("/guides-override")
+
+    const apiItem = page.getByRole("menuitem", { name: "API" })
+    expect(apiItem.element().getAttribute("href")).toBe("/api")
+    expect(apiItem.element().getAttribute("data-custom-link")).toBe("fn-render")
+
+    await view.unmount()
+  })
 })

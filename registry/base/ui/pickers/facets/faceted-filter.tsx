@@ -1,14 +1,15 @@
 "use client"
 
 import {
+  cloneElement,
   isValidElement,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
   type ComponentProps,
+  type ReactElement,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -29,8 +30,10 @@ import {
   useFacetedFilterActions,
   useFacetedFilterBridge,
   useFacetedFilterMeta,
+  useFacetedFilterQueryState,
   useFacetedFilterState,
   type FacetedFilterActions,
+  type FacetedFilterCoreActions,
   type FacetedFilterOpenChangeDetails,
   type FacetedFilterRenderAdapter,
 } from "@/components/ui/faceted-filter-core"
@@ -99,7 +102,10 @@ import {
   type FacetedFilterSurfaceKind,
   type FacetedFilterVirtualScrollAlign,
 } from "@/lib/faceted-filter-helpers"
-import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
+import {
+  useIsomorphicLayoutEffect,
+  useSyncedRenderElementId,
+} from "@/lib/react-utils"
 import {
   createFacetItems,
   flattenFacetVirtualRows,
@@ -435,6 +441,7 @@ export function FacetedFilter<
   const internalActionsRef = useRef<FacetedFilterActions | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const effectiveActionsRefHolder = useRef(effectiveActionsRef)
+  const coreActionsRef = useRef<FacetedFilterCoreActions | null>(null)
 
   useIsomorphicLayoutEffect(() => {
     effectiveActionsRefHolder.current = effectiveActionsRef
@@ -448,6 +455,9 @@ export function FacetedFilter<
       }
       if (!isOpenControlled) {
         setUncontrolledOpen(nextOpen)
+        if (!nextOpen) {
+          coreActionsRef.current?.resetInputOnClose()
+        }
       }
     },
     [isOpenControlled, onOpenChange],
@@ -461,6 +471,7 @@ export function FacetedFilter<
     }
     if (!isOpenControlled) {
       setUncontrolledOpen(false)
+      coreActionsRef.current?.resetInputOnClose()
     }
   }, [isOpenControlled])
 
@@ -512,6 +523,7 @@ export function FacetedFilter<
       commitMode="immediate"
       onRequestClose={handleRequestClose}
       adapter={POPOVER_RENDER_ADAPTER}
+      coreActionsRef={coreActionsRef}
     >
       <Popover
         open={isOpen}
@@ -687,8 +699,8 @@ export function FacetedFilterTriggerGroup({
   className,
   ...props
 }: FacetedFilterTriggerGroupProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
   return (
@@ -908,7 +920,7 @@ export function FacetedFilterTrigger({
   }
 
   const count = state.committedValues.length
-  const resolvedDisabled = disabledProp ?? state.disabled
+  const resolvedDisabled = Boolean(disabledProp) || state.disabled
 
   const defaultContent = (
     <>
@@ -1037,11 +1049,11 @@ export function FacetedFilterHeader({
   className,
   ...props
 }: FacetedFilterHeaderProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return (
       <div
         data-slot="faceted-filter-header"
@@ -1064,19 +1076,6 @@ export function FacetedFilterHeader({
 }
 
 const EMPTY_INLINE_TEXT_STATE: Record<string, never> = Object.freeze({})
-
-function getRenderElementId(
-  render: PopoverPrimitive.Title.Props["render"],
-): string | undefined {
-  if (
-    isValidElement<{ readonly id?: unknown }>(render) &&
-    typeof render.props.id === "string" &&
-    render.props.id.length > 0
-  ) {
-    return render.props.id
-  }
-  return undefined
-}
 
 export interface FacetedFilterTitleProps extends Omit<
   PopoverPrimitive.Title.Props,
@@ -1123,55 +1122,27 @@ export function FacetedFilterTitle({
   ref,
   ...props
 }: FacetedFilterTitleProps) {
-  const state = useFacetedFilterState()
+  const meta = useFacetedFilterMeta()
   const { registerTitle } = useFacetedFilterActions()
-  const { isHubAdapted, isInline } = state
-  const generatedId = useId()
-  const fallbackId = getRenderElementId(render) ?? idProp ?? generatedId
-  const titleNodeRef = useRef<HTMLHeadingElement | null>(null)
-  const [mountedIdState, setMountedIdState] = useState<{
-    readonly render: FacetedFilterTitleProps["render"]
-    readonly fallbackId: string
-    readonly id: string
-  } | null>(null)
-  const activeMountedId =
-    typeof render === "function" &&
-    mountedIdState !== null &&
-    mountedIdState.render === render &&
-    mountedIdState.fallbackId === fallbackId
-      ? mountedIdState.id
-      : null
-  const popoverId = activeMountedId ?? fallbackId
-  const mergedRef = useMergedRefs(titleNodeRef, ref)
+  const isHubAdapted = meta.adapter.isHubAdapted ?? false
+  const isInline = meta.adapter.surface === "inline"
+  const {
+    fallbackId,
+    syncedId,
+    ref: mergedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: !isHubAdapted,
+  })
 
   useIsomorphicLayoutEffect(() => {
     if (isHubAdapted) {
       return
     }
-    const domId = titleNodeRef.current?.id
-    const nextMountedId =
-      typeof render === "function" &&
-      domId !== undefined &&
-      domId.length > 0 &&
-      domId !== fallbackId
-        ? domId
-        : null
-    setMountedIdState((prev) => {
-      if (nextMountedId === null) {
-        return prev === null ? prev : null
-      }
-      if (
-        prev !== null &&
-        prev.render === render &&
-        prev.fallbackId === fallbackId &&
-        prev.id === nextMountedId
-      ) {
-        return prev
-      }
-      return { render, fallbackId, id: nextMountedId }
-    })
-    return registerTitle(nextMountedId ?? fallbackId)
-  }, [fallbackId, isHubAdapted, isInline, registerTitle, render])
+    return registerTitle(syncedId)
+  }, [isHubAdapted, registerTitle, syncedId])
 
   if (isHubAdapted) {
     return null
@@ -1187,13 +1158,27 @@ export function FacetedFilterTitle({
       />
     )
   }
+
+  let effectiveRender: FacetedFilterTitleProps["render"] = render
+  if (syncedId !== fallbackId) {
+    if (typeof render === "function") {
+      effectiveRender = (renderProps, state) =>
+        render({ ...renderProps, id: fallbackId }, state)
+    } else if (isValidElement(render)) {
+      effectiveRender = cloneElement(
+        render as ReactElement<{ readonly id?: string | undefined }>,
+        { id: fallbackId },
+      )
+    }
+  }
+
   return (
     <PopoverTitle
       ref={mergedRef}
-      id={popoverId}
+      id={syncedId}
       data-faceted-filter-part="title"
       className={className}
-      render={render}
+      render={effectiveRender}
       {...props}
     />
   )
@@ -1240,11 +1225,11 @@ export function FacetedFilterDescription({
   render,
   ...props
 }: FacetedFilterDescriptionProps) {
-  const state = useFacetedFilterState()
-  if (state.isHubAdapted) {
+  const meta = useFacetedFilterMeta()
+  if (meta.adapter.isHubAdapted) {
     return null
   }
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return (
       <FacetedFilterInlineDescription
         className={className}
@@ -1270,9 +1255,8 @@ export type FacetedFilterCloseProps = PopoverPrimitive.Close.Props
  * Returns `null` inside `<FacetedFilterInline>`.
  */
 export function FacetedFilterClose(props: FacetedFilterCloseProps) {
-  const state = useFacetedFilterState()
   const meta = useFacetedFilterMeta()
-  if (state.isInline) {
+  if (meta.adapter.surface === "inline") {
     return null
   }
   if (meta.adapter.renderClosePrimitive !== undefined) {
@@ -1348,7 +1332,7 @@ export function useFacetedFilterVirtualSync<
     estimateItemHeight = DEFAULT_VIRTUAL_ITEM_HEIGHT,
   } = options
 
-  const state = useFacetedFilterState()
+  const queryState = useFacetedFilterQueryState()
   const { registerHighlightListener } = useFacetedFilterActions()
   const meta = useFacetedFilterMeta()
   const bridge = useFacetedFilterBridge()
@@ -1366,7 +1350,7 @@ export function useFacetedFilterVirtualSync<
   const scrollToOffsetRef = useRef(scrollToOffset)
   const leafItemsRef = useRef(leafItems)
   const leafCountRef = useRef(resolvedLeafCount)
-  const inputValueRef = useRef(state.inputValue)
+  const inputValueRef = useRef(queryState.inputValue)
   const pageSizeRef = useRef(pageSize)
   const estimateItemHeightRef = useRef(estimateItemHeight)
   const activeSyncCleanupRef = useRef<(() => void) | null>(null)
@@ -1376,17 +1360,17 @@ export function useFacetedFilterVirtualSync<
     scrollToOffsetRef.current = scrollToOffset
     leafItemsRef.current = leafItems
     leafCountRef.current = resolvedLeafCount
-    inputValueRef.current = state.inputValue
+    inputValueRef.current = queryState.inputValue
     pageSizeRef.current = pageSize
     estimateItemHeightRef.current = estimateItemHeight
   }, [
     estimateItemHeight,
     leafItems,
     pageSize,
+    queryState.inputValue,
     resolvedLeafCount,
     scrollToIndex,
     scrollToOffset,
-    state.inputValue,
   ])
 
   const jumpToLeafIndex = useCallback(
@@ -1454,18 +1438,18 @@ export function useFacetedFilterVirtualSync<
     }
   }, [registerHighlightListener])
 
-  const prevInputValueRef = useRef(state.inputValue)
+  const prevInputValueRef = useRef(queryState.inputValue)
   useEffect(() => {
-    if (prevInputValueRef.current === state.inputValue) {
+    if (prevInputValueRef.current === queryState.inputValue) {
       return
     }
-    prevInputValueRef.current = state.inputValue
+    prevInputValueRef.current = queryState.inputValue
     scrollToOffsetRef.current?.(0)
     const scrollEl = bridge.getScrollElement()
     if (scrollEl !== null && scrollEl.scrollTop !== 0) {
       scrollEl.scrollTop = 0
     }
-  }, [bridge, state.inputValue])
+  }, [bridge, queryState.inputValue])
 
   useEffect(() => {
     return bridge.registerVirtualKeyDown((event, source) => {

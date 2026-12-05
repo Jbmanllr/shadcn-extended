@@ -6,6 +6,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -49,7 +50,10 @@ export interface ScrollProgressProps extends ScrollProgressConfigProps {
   readonly children?: ReactNode | undefined
 }
 
-type MetricsSubscriber = (metrics: ScrollMetrics) => void
+type MetricsSubscriber = (
+  metrics: ScrollMetrics,
+  notifyConsumer: boolean,
+) => void
 
 interface ScrollProgressContextValue {
   readonly subscribe: (subscriber: MetricsSubscriber) => () => void
@@ -145,14 +149,16 @@ function useStandaloneScrollProgress({
   enabled,
   onMetrics,
 }: UseStandaloneScrollProgressOptions): void {
-  const onMetricsRef = useRef(onMetrics)
+  const onMetricsEvent = useEffectEvent(onMetrics)
   const activeSubRef = useRef<{
+    synced: boolean
     container: ResolvedScrollContainer | null
     enabled: boolean
     rangeStart: number | undefined
     rangeEnd: number | undefined
     cleanup: (() => void) | null
   }>({
+    synced: false,
     container: null,
     enabled: false,
     rangeStart: undefined,
@@ -161,21 +167,20 @@ function useStandaloneScrollProgress({
   })
 
   useEffect(() => {
-    onMetricsRef.current = onMetrics
-
     const sub = activeSubRef.current
     if (!active) {
       if (sub.cleanup !== null) {
         sub.cleanup()
         sub.cleanup = null
-        sub.container = null
       }
+      sub.container = null
+      sub.synced = false
       return
     }
 
     const resolved = enabled ? resolveScrollContainer(container) : null
     if (
-      sub.cleanup !== null &&
+      sub.synced &&
       sub.container === resolved &&
       sub.enabled === enabled &&
       sub.rangeStart === rangeStart &&
@@ -189,13 +194,14 @@ function useStandaloneScrollProgress({
       sub.cleanup = null
     }
 
+    sub.synced = true
     sub.container = resolved
     sub.enabled = enabled
     sub.rangeStart = rangeStart
     sub.rangeEnd = rangeEnd
 
     if (!enabled || resolved === null) {
-      onMetricsRef.current(ZERO_METRICS, false)
+      onMetricsEvent(ZERO_METRICS, false)
       return
     }
 
@@ -205,10 +211,10 @@ function useStandaloneScrollProgress({
         : undefined
 
     const initial = readScrollMetrics(resolved, effectiveRange)
-    onMetricsRef.current(initial, true)
+    onMetricsEvent(initial, true)
     sub.cleanup = subscribeScrollProgress(
       (metrics) => {
-        onMetricsRef.current(metrics, true)
+        onMetricsEvent(metrics, true)
       },
       { container: resolved, range: effectiveRange, immediate: false },
     )
@@ -220,8 +226,9 @@ function useStandaloneScrollProgress({
       if (sub.cleanup !== null) {
         sub.cleanup()
         sub.cleanup = null
-        sub.container = null
       }
+      sub.container = null
+      sub.synced = false
     }
   }, [])
 }
@@ -252,37 +259,27 @@ function useScrollProgressSubscription(
   const useAmbient = ambient !== null && !hasExplicitSourceOverride
 
   const enabled = enabledProp ?? true
-  const onMetricsRef = useRef(onMetrics)
-  const onProgressRef = useRef(onProgressProp)
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
 
-  useEffect(() => {
-    onMetricsRef.current = onMetrics
-    onProgressRef.current = onProgressProp
-  })
+  const applyMetrics = (metrics: ScrollMetrics, notifyConsumer: boolean) => {
+    latestMetricsRef.current = metrics
+    onMetrics(metrics)
+    if (notifyConsumer) {
+      onProgressProp?.(metrics)
+    }
+  }
+
+  const handleAmbientMetrics = useEffectEvent(applyMetrics)
 
   // Ambient context subscription path
   useEffect(() => {
     if (!useAmbient || ambient === null) {
       return
     }
-    return ambient.subscribe((metrics) => {
-      latestMetricsRef.current = metrics
-      onMetricsRef.current(metrics)
-      onProgressRef.current?.(metrics)
+    return ambient.subscribe((metrics, notifyConsumer) => {
+      handleAmbientMetrics(metrics, notifyConsumer)
     })
   }, [ambient, useAmbient])
-
-  const handleStandaloneMetrics = useCallback(
-    (metrics: ScrollMetrics, notifyConsumer: boolean) => {
-      latestMetricsRef.current = metrics
-      onMetricsRef.current(metrics)
-      if (notifyConsumer) {
-        onProgressRef.current?.(metrics)
-      }
-    },
-    [],
-  )
 
   useStandaloneScrollProgress({
     active: !useAmbient,
@@ -290,7 +287,7 @@ function useScrollProgressSubscription(
     rangeStart,
     rangeEnd,
     enabled,
-    onMetrics: handleStandaloneMetrics,
+    onMetrics: applyMetrics,
   })
 
   return useCallback(
@@ -407,26 +404,13 @@ export function ScrollProgress({
 }: ScrollProgressProps) {
   const [subscribers] = useState(() => new Set<MetricsSubscriber>())
   const latestMetricsRef = useRef<ScrollMetrics>(ZERO_METRICS)
-  const onProgressRef = useRef(onProgress)
+  const hasActiveMetricsRef = useRef<boolean>(false)
 
   useEffect(() => {
-    onProgressRef.current = onProgress
-  })
-
-  const emitMetrics = useCallback(
-    (metrics: ScrollMetrics, notifyConsumer: boolean) => {
-      latestMetricsRef.current = metrics
-      for (const subscriber of [...subscribers]) {
-        if (subscribers.has(subscriber)) {
-          subscriber(metrics)
-        }
-      }
-      if (notifyConsumer) {
-        onProgressRef.current?.(metrics)
-      }
-    },
-    [subscribers],
-  )
+    return () => {
+      hasActiveMetricsRef.current = false
+    }
+  }, [])
 
   useStandaloneScrollProgress({
     active: true,
@@ -434,14 +418,25 @@ export function ScrollProgress({
     rangeStart: range?.start,
     rangeEnd: range?.end,
     enabled,
-    onMetrics: emitMetrics,
+    onMetrics: (metrics, notifyConsumer) => {
+      latestMetricsRef.current = metrics
+      hasActiveMetricsRef.current = notifyConsumer
+      for (const subscriber of [...subscribers]) {
+        if (subscribers.has(subscriber)) {
+          subscriber(metrics, notifyConsumer)
+        }
+      }
+      if (notifyConsumer) {
+        onProgress?.(metrics)
+      }
+    },
   })
 
   const contextValue = useMemo<ScrollProgressContextValue>(
     () => ({
       subscribe: (subscriber: MetricsSubscriber) => {
         subscribers.add(subscriber)
-        subscriber(latestMetricsRef.current)
+        subscriber(latestMetricsRef.current, hasActiveMetricsRef.current)
         return () => {
           subscribers.delete(subscriber)
         }

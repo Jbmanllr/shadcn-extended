@@ -38,6 +38,7 @@ export function ResponsiveDatePickerDemo() {
   return (
     <ResponsiveDatePicker
       responsive={THREE_WAY_RESPONSIVE}
+      name="scheduledDate"
       value={date}
       onValueChange={setDate}
     >

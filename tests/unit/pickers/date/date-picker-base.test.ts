@@ -16,6 +16,7 @@ import {
   getCachedDateTimeFormat,
   getTodayInTimeZone,
 } from "@/lib/calendar-date-helpers"
+import * as datePickerHelpers from "@/lib/date-picker-helpers"
 import {
   DATE_RANGE_DEFAULT_MONTHS,
   SINGLE_DATE_DEFAULT_MONTHS,
@@ -26,10 +27,12 @@ import {
 } from "@/lib/date-picker-helpers"
 import type {
   ResponsiveDatePickerCalendarProps,
+  ResponsiveDatePickerPresetsProps,
   ResponsiveDatePickerProps,
 } from "@/components/ui/responsive-date-picker"
 import type {
   ResponsiveDateRangePickerCalendarProps,
+  ResponsiveDateRangePickerPresetsProps,
   ResponsiveDateRangePickerProps,
 } from "@/components/ui/responsive-date-range-picker"
 
@@ -365,6 +368,16 @@ describe("date-picker-base pure helpers", () => {
       expect(invalidBaseProps).toBeDefined()
       expect(invalidSingleProps).toBeDefined()
       expect(invalidRangeProps).toBeDefined()
+    })
+
+    it("supports layout='bottom' on both date picker Presets props and removes dead resolveDatePickerPresetsLayout", () => {
+      expectTypeOf<"bottom">().toExtend<
+        NonNullable<ResponsiveDatePickerPresetsProps["layout"]>
+      >()
+      expectTypeOf<"bottom">().toExtend<
+        NonNullable<ResponsiveDateRangePickerPresetsProps["layout"]>
+      >()
+      expect("resolveDatePickerPresetsLayout" in datePickerHelpers).toBe(false)
     })
   })
 })

@@ -1282,4 +1282,265 @@ describe("ResponsiveDateRangePicker", () => {
       .toEqual(["December 2026", "January 2027"])
     await tzRangeView.unmount()
   })
+
+  it("announces immediate half-range completion/deselection once, anchors westward timeZone months, aligns RTL footer, and memoizes CalendarAdapter", async () => {
+    await page.viewport(1280, 800)
+
+    // 1. Immediate-mode half-range completion back to committed range emits exactly 1 announcement
+    const onCommittedChange = vi.fn()
+    const committedRangeView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultValue={{
+          from: new Date(2026, 6, 5),
+          to: new Date(2026, 6, 8),
+        }}
+        defaultMonth={new Date(2026, 6, 1)}
+        closeOnSelect={false}
+        onValueChange={onCommittedChange}
+        getSelectionAnnouncement={(r) => {
+          if (r?.from && r.to) {
+            return `Range:${r.from.getDate()}-${r.to.getDate()}`
+          }
+          if (r?.from) {
+            return `Half:${r.from.getDate()}`
+          }
+          return "Empty"
+        }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const live1 = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+    expect(live1.getAttribute("data-announcement-seq")).toBe("0")
+
+    // Start half-range on July 5 -> Half:5 (seq 1)
+    await userEvent.click(findDayButton("5", 0)!)
+    expect(onCommittedChange).not.toHaveBeenCalled()
+    expect(live1.getAttribute("data-announcement-seq")).toBe("1")
+    expect(live1.textContent).toBe("Half:5")
+
+    // Complete range back to already-committed July 5-8 -> Range:5-8 (seq 2, single announcement)
+    await userEvent.click(findDayButton("8", 0)!)
+    expect(onCommittedChange).not.toHaveBeenCalled()
+    expect(live1.getAttribute("data-announcement-seq")).toBe("2")
+    expect(live1.textContent).toBe("Range:5-8")
+
+    // Now start half-range on July 10 and complete to NEW range July 10-14 -> single announcement (seq 4)
+    await userEvent.click(findDayButton("10", 0)!)
+    expect(live1.getAttribute("data-announcement-seq")).toBe("3")
+    expect(live1.textContent).toBe("Half:10")
+
+    await userEvent.click(findDayButton("14", 0)!)
+    expect(onCommittedChange).toHaveBeenCalledTimes(1)
+    expect(live1.getAttribute("data-announcement-seq")).toBe("4")
+    expect(live1.textContent).toBe("Range:10-14")
+
+    await committedRangeView.unmount()
+
+    // 2. Immediate-mode half-range deselection back to empty when committed is already undefined emits 1 announcement
+    const onEmptyChange = vi.fn()
+    const emptyDeselectView = await render(
+      <ResponsiveDateRangePicker
+        responsive={{ base: "drawer", lg: "popover" }}
+        defaultOpen
+        defaultMonth={new Date(2026, 6, 1)}
+        closeOnSelect={false}
+        onValueChange={onEmptyChange}
+        getSelectionAnnouncement={(r) => {
+          if (r?.from && r.to) {
+            return `Range:${r.from.getDate()}-${r.to.getDate()}`
+          }
+          if (r?.from) {
+            return `Half:${r.from.getDate()}`
+          }
+          return "Empty"
+        }}
+      >
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Pick range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerContent>
+          <ResponsiveDateRangePickerCalendar min={1} />
+        </ResponsiveDateRangePickerContent>
+      </ResponsiveDateRangePicker>,
+    )
+
+    await expect
+      .poll(() => document.querySelector('[data-slot="calendar"]'))
+      .not.toBeNull()
+
+    const live2 = document.querySelector<HTMLElement>(
+      '[data-slot="date-picker-live-region"]',
+    )!
+
+    // Click July 12 -> Half:12 (seq 1)
+    await userEvent.click(findDayButton("12", 0)!)
+    expect(onEmptyChange).not.toHaveBeenCalled()
+    expect(live2.getAttribute("data-announcement-seq")).toBe("1")
+    expect(live2.textContent).toBe("Half:12")
+
+    // Click July 12 again to deselect back to undefined -> Empty (seq 2, single announcement)
+    await userEvent.click(findDayButton("12", 0)!)
+    expect(onEmptyChange).not.toHaveBeenCalled()
+    expect(live2.getAttribute("data-announcement-seq")).toBe("2")
+    expect(live2.textContent).toBe("Empty")
+
+    await emptyDeselectView.unmount()
+
+    // 3. Westward timeZone month stability + RTL me-auto footer + layout="bottom" + polymorphic preset + memoized CalendarAdapter + axe
+    const dayRenders = vi.fn()
+    const stableComponents = {
+      Day: (
+        dayProps: Parameters<
+          NonNullable<import("react-day-picker").CustomComponents["Day"]>
+        >[0],
+      ) => {
+        dayRenders()
+        const { day: _day, modifiers: _modifiers, ...tdProps } = dayProps
+        return <td {...tdProps} />
+      },
+    }
+
+    function RangeHardeningHarness() {
+      const [tz, setTz] = useState("Asia/Tokyo")
+      const [tick, setTick] = useState(0)
+      const range: DateRange = {
+        from: new Date("2026-07-05T12:00:00.000Z"),
+        to: new Date("2026-07-08T12:00:00.000Z"),
+      }
+
+      return (
+        <div dir="rtl" className="p-4">
+          <ResponsiveDateRangePicker
+            responsive={{ base: "drawer", lg: "popover" }}
+            defaultOpen
+            value={range}
+            onValueChange={() => {}}
+            defaultMonth={new Date("2026-07-01T00:00:00.000+09:00")}
+            today={new Date("2026-07-15T12:00:00.000Z")}
+            timeZone={tz}
+            commitMode="staged"
+          >
+            <ResponsiveDateRangePickerTrigger
+              render={<Button variant="outline" />}
+            >
+              <ResponsiveDateRangePickerValue placeholder="Range" />
+            </ResponsiveDateRangePickerTrigger>
+            <ResponsiveDateRangePickerContent>
+              <ResponsiveDateRangePickerHeader>
+                <ResponsiveDateRangePickerTitle>
+                  RTL range
+                </ResponsiveDateRangePickerTitle>
+                <button
+                  type="button"
+                  data-testid="range-switch-ny"
+                  onClick={() => setTz("America/New_York")}
+                >
+                  Switch NY
+                </button>
+                <button
+                  type="button"
+                  data-testid="range-memo-tick"
+                  onClick={() => setTick((n) => n + 1)}
+                >
+                  Tick {tick}
+                </button>
+              </ResponsiveDateRangePickerHeader>
+              <ResponsiveDateRangePickerPresets layout="bottom">
+                <ResponsiveDateRangePickerPreset
+                  data-testid="range-poly-preset"
+                  value={{
+                    from: new Date("2026-07-10T12:00:00.000Z"),
+                    to: new Date("2026-07-14T12:00:00.000Z"),
+                  }}
+                  render={<div />}
+                  nativeButton={false}
+                >
+                  July 10–14
+                </ResponsiveDateRangePickerPreset>
+              </ResponsiveDateRangePickerPresets>
+              <ResponsiveDateRangePickerCalendar
+                components={stableComponents}
+              />
+              <ResponsiveDateRangePickerFooter />
+            </ResponsiveDateRangePickerContent>
+          </ResponsiveDateRangePicker>
+        </div>
+      )
+    }
+
+    document.documentElement.dir = "rtl"
+    const rangeHardeningView = await render(<RangeHardeningHarness />)
+    try {
+      await expect
+        .poll(() => getMonthCaptions())
+        .toEqual(["July 2026", "August 2026"])
+      await nextFrames(3)
+
+      // Focus the unrelated button first so DayPicker's initial-focus onBlur settles,
+      // then verify unrelated parent re-renders with fresh DateRange objects of identical
+      // timestamps trigger 0 CalendarAdapter re-renders!
+      await page.getByTestId("range-memo-tick").click()
+      await expect
+        .element(page.getByTestId("range-memo-tick"))
+        .toHaveTextContent("Tick 1")
+      const rendersBeforeTick = dayRenders.mock.calls.length
+      expect(rendersBeforeTick).toBeGreaterThan(0)
+      await page.getByTestId("range-memo-tick").click()
+      await expect
+        .element(page.getByTestId("range-memo-tick"))
+        .toHaveTextContent("Tick 2")
+      expect(dayRenders.mock.calls.length).toBe(rendersBeforeTick)
+
+      // Westward timeZone switch preserves July 2026 + August 2026
+      await page.getByTestId("range-switch-ny").click()
+      await nextFrames(2)
+      expect(getMonthCaptions()).toEqual(["July 2026", "August 2026"])
+
+      // RTL me-auto footer alignment
+      const clearBtn = document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-clear"]',
+      )!
+      const applyBtn = document.querySelector<HTMLButtonElement>(
+        '[data-slot="selection-commit-apply"]',
+      )!
+      expect(clearBtn.className).toContain("me-auto")
+      expect(clearBtn.className).not.toContain("mr-auto")
+      expect(clearBtn.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+        applyBtn.getBoundingClientRect().right - 1,
+      )
+
+      // layout="bottom" and polymorphic non-button preset
+      expect(
+        document
+          .querySelector('[data-slot="date-picker-presets"]')
+          ?.getAttribute("data-presets-layout"),
+      ).toBe("bottom")
+      const polyPreset = document.querySelector<HTMLElement>(
+        '[data-testid="range-poly-preset"]',
+      )!
+      expect(polyPreset.tagName).toBe("DIV")
+      expect(polyPreset.hasAttribute("type")).toBe(false)
+
+      const axeResults = await runAxe()
+      expect(axeResults.violations).toEqual([])
+    } finally {
+      document.documentElement.dir = ""
+      await rangeHardeningView.unmount()
+    }
+  })
 })

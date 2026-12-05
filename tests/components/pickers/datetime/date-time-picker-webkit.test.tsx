@@ -5,8 +5,12 @@ import { page, userEvent } from "vitest/browser"
 import {
   DateTimePicker,
   DateTimePickerCalendar,
+  DateTimePickerNow,
   DateTimePickerPanel,
+  DateTimePickerPreset,
+  DateTimePickerPresets,
   DateTimePickerTimeColumns,
+  DateTimePickerTimeInput,
   useDateTimePicker,
 } from "@/components/ui/date-time-picker"
 import {
@@ -440,6 +444,65 @@ describe("DateTimePicker WebKit parity", () => {
     )!
     expect(springHour2.getAttribute("aria-disabled")).toBe("true")
     expect(springHour2.hasAttribute("data-dst-nonexistent")).toBe(true)
+
+    await view.unmount()
+  })
+
+  it("enforces ADR-0014 §2 blur-discard safety on DateTimePickerNow and DateTimePickerPreset in WebKit", async () => {
+    const onInvalidInput = vi.fn()
+    const onValueChange = vi.fn()
+    const nowInstant = new Date("2026-06-18T09:30:00.000Z")
+    const presetInstant = new Date("2026-06-20T14:00:00.000Z")
+
+    const view = await render(
+      <DateTimePicker
+        timeZone="UTC"
+        locale="en-US"
+        hourCycle={24}
+        getNow={() => nowInstant}
+        onInvalidInput={onInvalidInput}
+        onValueChange={onValueChange}
+      >
+        <DateTimePickerPanel>
+          <DateTimePickerPresets aria-label="WebKit blur discard presets">
+            <DateTimePickerPreset
+              value={presetInstant}
+              data-testid="webkit-preset"
+            >
+              June 20
+            </DateTimePickerPreset>
+          </DateTimePickerPresets>
+          <DateTimePickerTimeInput aria-label="WebKit time input" />
+          <DateTimePickerNow data-testid="webkit-now" />
+        </DateTimePickerPanel>
+      </DateTimePicker>,
+    )
+    await nextFrames(2)
+
+    const input = page
+      .getByLabelText("WebKit time input")
+      .element() as HTMLInputElement
+
+    await userEvent.click(input)
+    await userEvent.type(input, "invalid-text")
+    await page.getByTestId("webkit-now").click()
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenCalledTimes(1)
+    expect((onValueChange.mock.calls[0]?.[0] as Date).getTime()).toBe(
+      nowInstant.getTime(),
+    )
+
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "still-invalid")
+    await page.getByTestId("webkit-preset").click()
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenCalledTimes(2)
+    expect((onValueChange.mock.calls[1]?.[0] as Date).getTime()).toBe(
+      presetInstant.getTime(),
+    )
 
     await view.unmount()
   })

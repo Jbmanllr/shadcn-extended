@@ -261,8 +261,10 @@ function sanitizeDateForTimeZone(
  *   keyboard navigation, and adding `data-base-ui-swipe-ignore` on dropdowns).
  * - Composes full base stock classes + `getDefaultClassNames()[key]` via `cn`
  *   on every overridden `classNames` key (`root`, `nav`, `button_previous`,
- *   `button_next`, `caption_label`, `dropdown`, `dropdown_root`, `day`,
- *   `day_button`) without stripping stock positioning or `buttonVariants`.
+ *   `button_next`, `caption_label`, `dropdown`, `day`, `day_button`, plus
+ *   `dropdown_root` only when consumers explicitly supply it so stock
+ *   `Calendar` preset styling survives untouched) without stripping stock
+ *   positioning or `buttonVariants`.
  * - Standardizes uniform `44 px` adapted mobile cells (`aspect-auto
  *   h-(--cell-size) min-h-11` on `day_button` and `showWeekNumber`-branched
  *   left selection border-radius on `day`) while preserving `aspect-square` on
@@ -293,9 +295,7 @@ export const CalendarAdapter = memo(function CalendarAdapter({
   showWeekNumber,
   ...props
 }: CalendarAdapterProps) {
-  const normalizedTimeZone = normalizeTimeZone(timeZoneProp)
-  const resolvedTimeZone =
-    typeof normalizedTimeZone === "string" ? `${normalizedTimeZone}` : undefined
+  const resolvedTimeZone = normalizeTimeZone(timeZoneProp)
   const todayEpochMs = isValidDate(todayProp) ? todayProp.getTime() : undefined
   const monthEpochMs = isValidDate(monthProp) ? monthProp.getTime() : undefined
   const startMonthEpochMs = isValidDate(startMonthProp)
@@ -340,6 +340,9 @@ export const CalendarAdapter = memo(function CalendarAdapter({
   )
 
   const mergedClassNames = useMemo<Partial<ClassNames>>(() => {
+    const { dropdown_root: consumerDropdownRoot, ...restClassNames } =
+      classNames ?? {}
+
     const baseOverrides: Partial<ClassNames> = {
       root: cn(
         "w-fit",
@@ -373,11 +376,15 @@ export const CalendarAdapter = memo(function CalendarAdapter({
         DEFAULT_CALENDAR_CLASS_NAMES.caption_label,
         classNames?.caption_label,
       ),
-      dropdown_root: cn(
-        "relative rounded-(--cell-radius)",
-        DEFAULT_CALENDAR_CLASS_NAMES.dropdown_root,
-        classNames?.dropdown_root,
-      ),
+      ...(consumerDropdownRoot !== undefined
+        ? {
+            dropdown_root: cn(
+              "relative rounded-(--cell-radius)",
+              DEFAULT_CALENDAR_CLASS_NAMES.dropdown_root,
+              consumerDropdownRoot,
+            ),
+          }
+        : {}),
       dropdown: cn(
         "absolute inset-0 bg-popover opacity-0 any-pointer-coarse:text-base",
         DEFAULT_CALENDAR_CLASS_NAMES.dropdown,
@@ -400,7 +407,7 @@ export const CalendarAdapter = memo(function CalendarAdapter({
     }
 
     return {
-      ...classNames,
+      ...restClassNames,
       ...baseOverrides,
     }
   }, [adapted, buttonVariant, captionLayout, classNames, showWeekNumber])

@@ -1,9 +1,11 @@
 import { renderToString } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 
+import responsiveDateTimePickerManifest from "../../../../registry/base/ui/pickers/datetime/responsive-date-time-picker.manifest.json"
 import { ResponsiveDateTimePickerDemo } from "../../../../registry/base/examples/pickers/datetime/responsive-date-time-picker-demo"
 import {
   ResponsiveDateTimePicker,
+  type ResponsiveDateTimePickerProps,
   ResponsiveDateTimePickerApply,
   ResponsiveDateTimePickerCalendar,
   ResponsiveDateTimePickerCancel,
@@ -324,5 +326,49 @@ describe("ResponsiveDateTimePicker Node SSR & contract", () => {
     expect(drawerHeaderHtml).not.toContain("data-[surface=drawer]:py-2.5")
     expect(drawerHeaderHtml).not.toContain("data-[surface=sheet]:py-2.5")
     expect(drawerHeaderHtml).not.toMatch(/(?<![:\w-])py-2\.5(?![:\w-])/)
+  })
+
+  it("honors element-form and function-form custom render on side-by-side TabPanel, omits leaked onDaySelect, and declares @base-ui/react on manifest", () => {
+    const _omitsOnDaySelect: ResponsiveDateTimePickerProps = {
+      // @ts-expect-error internal onDaySelect must be omitted from public ResponsiveDateTimePickerProps
+      onDaySelect: () => {},
+    }
+    expect(_omitsOnDaySelect).toBeDefined()
+    expect(responsiveDateTimePickerManifest.dependencies).toContain(
+      "@base-ui/react",
+    )
+
+    const html = renderToString(
+      <ResponsiveDateTimePicker
+        responsive={{ base: "popover" }}
+        defaultValue={SAMPLE_UTC}
+        timeZone="America/New_York"
+        open
+      >
+        <ResponsiveDateTimePickerTabs layout="side-by-side">
+          <ResponsiveDateTimePickerTabPanel
+            value="date"
+            render={<section data-el-render="date-pane" />}
+          >
+            <ResponsiveDateTimePickerCalendar />
+          </ResponsiveDateTimePickerTabPanel>
+          <ResponsiveDateTimePickerTabPanel
+            value="time"
+            render={(props) => (
+              <article data-fn-render="time-pane" {...props} />
+            )}
+          >
+            <ResponsiveDateTimePickerTimeColumns />
+          </ResponsiveDateTimePickerTabPanel>
+        </ResponsiveDateTimePickerTabs>
+      </ResponsiveDateTimePicker>,
+    )
+
+    expect(html).toContain("<section")
+    expect(html).toContain('data-el-render="date-pane"')
+    expect(html).toContain('data-tab-value="date"')
+    expect(html).toContain("<article")
+    expect(html).toContain('data-fn-render="time-pane"')
+    expect(html).toContain('data-tab-value="time"')
   })
 })

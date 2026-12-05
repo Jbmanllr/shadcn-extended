@@ -1215,6 +1215,58 @@ export interface ResolveTypedTimeOptions {
   readonly snapToGrid?: boolean | undefined
 }
 
+export interface DisambiguateBare12HourOptions {
+  readonly grid: TimeGrid
+  readonly referenceTime?: TimeValue | TimeParts | undefined
+}
+
+/**
+ * Disambiguates a bare `1..12` hour input in a 12-hour display cycle against
+ * the active `TimeGrid`, checking enabled status first (`amEnabled !== pmEnabled`),
+ * then window membership (`amInWindow !== pmInWindow`), and finally falling
+ * back to `referenceTime`'s period (defaulting `12` to PM and `1..11` to AM).
+ * Returns `null` when neither AM nor PM falls inside the grid window.
+ */
+export function disambiguateBare12HourParts(
+  truncated: TimeParts,
+  options: DisambiguateBare12HourOptions,
+): TimeParts | null {
+  if (truncated.hour < 1 || truncated.hour > 12) {
+    return truncated
+  }
+  const { grid } = options
+  const amCandidate: TimeParts = {
+    hour: truncated.hour === 12 ? 0 : truncated.hour,
+    minute: truncated.minute,
+    second: truncated.second,
+  }
+  const pmCandidate: TimeParts = {
+    hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
+    minute: truncated.minute,
+    second: truncated.second,
+  }
+
+  const amEnabled = isTimeEnabled(grid, amCandidate)
+  const pmEnabled = isTimeEnabled(grid, pmCandidate)
+  const amInWindow = isTimeInWindow(grid, amCandidate)
+  const pmInWindow = isTimeInWindow(grid, pmCandidate)
+
+  if (amEnabled !== pmEnabled) {
+    return amEnabled ? amCandidate : pmCandidate
+  }
+  if (amInWindow !== pmInWindow) {
+    return amInWindow ? amCandidate : pmCandidate
+  }
+  if (amInWindow && pmInWindow) {
+    const refParts = resolveTimeParts(options.referenceTime)
+    if (refParts !== null) {
+      return refParts.hour >= 12 ? pmCandidate : amCandidate
+    }
+    return truncated.hour === 12 ? pmCandidate : amCandidate
+  }
+  return null
+}
+
 export function resolveTypedTime(
   raw: string,
   options: ResolveTypedTimeOptions,
@@ -1242,36 +1294,14 @@ export function resolveTypedTime(
     truncated.hour >= 1 &&
     truncated.hour <= 12
   ) {
-    const amCandidate: TimeParts = {
-      hour: truncated.hour === 12 ? 0 : truncated.hour,
-      minute: truncated.minute,
-      second: truncated.second,
-    }
-    const pmCandidate: TimeParts = {
-      hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
-      minute: truncated.minute,
-      second: truncated.second,
-    }
-
-    const amEnabled = isTimeEnabled(grid, amCandidate)
-    const pmEnabled = isTimeEnabled(grid, pmCandidate)
-    const amInWindow = isTimeInWindow(grid, amCandidate)
-    const pmInWindow = isTimeInWindow(grid, pmCandidate)
-
-    if (amEnabled !== pmEnabled) {
-      candidate = amEnabled ? amCandidate : pmCandidate
-    } else if (amInWindow !== pmInWindow) {
-      candidate = amInWindow ? amCandidate : pmCandidate
-    } else if (amInWindow && pmInWindow) {
-      const refParts = resolveTimeParts(options.referenceTime)
-      if (refParts !== null) {
-        candidate = refParts.hour >= 12 ? pmCandidate : amCandidate
-      } else {
-        candidate = truncated.hour === 12 ? pmCandidate : amCandidate
-      }
-    } else {
+    const disambiguated = disambiguateBare12HourParts(truncated, {
+      grid,
+      referenceTime: options.referenceTime,
+    })
+    if (disambiguated === null) {
       return null
     }
+    candidate = disambiguated
   }
 
   if (!isTimeInWindow(grid, candidate)) {

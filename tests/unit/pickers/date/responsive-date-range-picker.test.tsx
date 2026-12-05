@@ -351,4 +351,86 @@ describe("ResponsiveDateRangePicker SSR", () => {
     expect(invalidHtml).toContain("Safe range empty")
     expect(invalidHtml).toContain('data-placeholder=""')
   })
+
+  it("supports layout='bottom' and omits type='button' on polymorphic non-button range presets during SSR", () => {
+    const today = new Date(2026, 6, 20)
+    const html = renderToString(
+      <ResponsiveDateRangePicker
+        defaultValue={{ from: subDays(today, 6), to: today }}
+        today={today}
+        commitMode="staged"
+      >
+        <ResponsiveDateRangePickerPresets layout="bottom">
+          <ResponsiveDateRangePickerPreset
+            value={(d) => ({ from: subDays(d, 6), to: d })}
+            render={<div />}
+            nativeButton={false}
+          >
+            Last 7 days chip
+          </ResponsiveDateRangePickerPreset>
+        </ResponsiveDateRangePickerPresets>
+        <ResponsiveDateRangePickerFooter />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain('data-presets-layout="bottom"')
+    expect(html).toContain("me-auto")
+    expect(html).not.toContain("mr-auto")
+    const presetTagMatch = html.match(
+      /<div[^>]*data-slot="date-picker-preset"[^>]*>/,
+    )
+    expect(presetTagMatch?.[0]).toBeDefined()
+    expect(presetTagMatch?.[0]).not.toContain('type="button"')
+  })
+
+  it("wires dual PickerFormField proxies, iso-date serialization, BCP 47 string locale, root control props, and public useDateRangePicker()", async () => {
+    const rangeMod =
+      await import("@/components/ui/responsive-date-range-picker")
+
+    const from = new Date("2026-03-15T01:30:00.000Z") // Mar 14 in America/New_York
+    const to = new Date("2026-03-20T01:30:00.000Z") // Mar 19 in America/New_York
+
+    let capturedHook: ReturnType<typeof rangeMod.useDateRangePicker> | null =
+      null
+    function HookProbe() {
+      capturedHook = rangeMod.useDateRangePicker()
+      return null
+    }
+
+    const html = renderToString(
+      <ResponsiveDateRangePicker
+        id="trip-range"
+        startName="startDate"
+        endName="endDate"
+        form="trip-form"
+        defaultValue={{ from, to }}
+        timeZone="America/New_York"
+        locale="fr-FR"
+        readOnly
+        aria-invalid
+      >
+        <HookProbe />
+        <ResponsiveDateRangePickerTrigger render={<Button variant="outline" />}>
+          <ResponsiveDateRangePickerValue placeholder="Select range" />
+        </ResponsiveDateRangePickerTrigger>
+        <ResponsiveDateRangePickerCalendar />
+      </ResponsiveDateRangePicker>,
+    )
+
+    expect(html).toContain('name="startDate"')
+    expect(html).toContain('name="endDate"')
+    expect(html).toContain('form="trip-form"')
+    expect(html).toContain('value="2026-03-14"')
+    expect(html).toContain('value="2026-03-19"')
+    expect(html).toContain('aria-invalid="true"')
+    expect(html).toContain('data-readonly=""')
+
+    expect(capturedHook).not.toBeNull()
+    expect(capturedHook!.state.isPartial).toBe(false)
+    expect(capturedHook!.state.readOnly).toBe(true)
+    expect(capturedHook!.state.invalid).toBe(true)
+    expect(capturedHook!.meta.id).toBe("trip-range")
+    expect(typeof capturedHook!.actions.commit).toBe("function")
+    expect(typeof capturedHook!.actions.setMonth).toBe("function")
+  })
 })

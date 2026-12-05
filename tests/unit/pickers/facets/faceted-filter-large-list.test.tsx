@@ -233,6 +233,8 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
     // FacetedFilterLoadMore defaults to mode="load-more" with >= 44px touch target (min-h-11)
     expect(html).toContain('data-slot="faceted-filter-load-more"')
     expect(html).toContain('data-mode="load-more"')
+    expect(html).toContain('data-status="idle"')
+    expect(html).not.toContain('data-state="')
     expect(html).toContain("min-h-11")
     expect(html).toContain("Load more")
 
@@ -264,6 +266,9 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
         </FacetedFilterViewport>
       </FacetedFilterInline>,
     )
+    expect(loadingHtml).toContain('data-status="loading"')
+    expect(loadingHtml).toContain("data-loading=")
+    expect(loadingHtml).not.toContain('data-state="')
     expect(loadingHtml).toContain("disabled")
     expect(loadingHtml).toContain('aria-busy="true"')
     expect(loadingHtml).toContain("Fetching next page...")
@@ -293,8 +298,12 @@ describe("FacetedFilter large-list & pagination SSR contracts", () => {
       </FacetedFilterInline>,
     )
     expect(errorHtml).toContain("Option 0")
+    expect(errorHtml).toContain('data-status="error"')
+    expect(errorHtml).toContain("data-error=")
+    expect(errorHtml).not.toContain('data-state="')
     expect(errorHtml).toContain('data-slot="faceted-filter-load-more-error"')
     expect(errorHtml).toContain('data-slot="faceted-filter-load-more-retry"')
+    expect(errorHtml).toContain("any-pointer-coarse:min-h-11")
     expect(errorHtml).toContain('aria-live="polite"')
     expect(errorHtml).toContain("Error: Timeout")
     expect(errorHtml).toContain("Retry")

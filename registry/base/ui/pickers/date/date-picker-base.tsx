@@ -4,6 +4,7 @@ import {
   createContext,
   use,
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -24,14 +25,18 @@ import {
   PickerCancel,
   PickerClear,
   PickerFooter,
+  PickerFormField,
   PickerPreset,
   PickerPresets,
   PickerReset,
   PickerValue,
+  usePickerFormField,
   usePickerShell,
   type PickerActionProps,
   type PickerFooterProps,
   type PickerPresetProps,
+  type PickerPresetsLayout,
+  type PickerPresetsPopoverPlacement,
 } from "@/components/ui/picker-shell"
 import {
   ResponsivePickerScrollBody,
@@ -65,6 +70,7 @@ import {
   type SelectionCommitInput,
   type SelectionCommitMode,
   type SelectionCommitOpenChangeDetails,
+  type SelectionCommitSelectOptions,
   type SelectionCommitSurfaceKind,
   type StagedDismissPolicy,
 } from "@/components/ui/selection-commit"
@@ -74,44 +80,83 @@ import {
   type DatePickerFormatOptions,
 } from "@/lib/calendar-date-helpers"
 import {
+  formatDateFormValue,
   isPresetResolver,
   resolveNumberOfMonths,
+  type DatePickerFormValueFormat,
   type DatePickerMode,
   type DatePickerModeValueMap,
-  type DatePickerPresetsLayout,
-  type DatePickerPresetsPopoverPlacement,
 } from "@/lib/date-picker-helpers"
-import { isValidDate, normalizeTimeZone } from "@/lib/datetime-helpers"
+import {
+  getWallDateTimeParts,
+  isValidDate,
+  normalizeTimeZone,
+  resolveWallDateTime,
+} from "@/lib/datetime-helpers"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
-import type {
-  Breakpoint,
-  EdgeDirection,
-  ResponsiveModalProp,
-  ResponsiveOverlayInput,
+import {
+  warnDevOnce,
+  type Breakpoint,
+  type EdgeDirection,
+  type ResponsiveModalProp,
+  type ResponsiveOverlayInput,
 } from "@/lib/responsive-engine"
+
+export type { DatePickerFormValueFormat }
+export type DatePickerLocale = Partial<Locale> | string | undefined
+
+const INCOMPLETE_DATE_RANGE_ERROR = "Select both a start and end date."
+const warnedDateRangeMisuse = new Set<string>()
+
+type AriaInvalidProp =
+  boolean | "true" | "false" | "grammar" | "spelling" | undefined
+
+function isAriaInvalidActive(value: AriaInvalidProp): boolean {
+  return (
+    value === true ||
+    value === "true" ||
+    value === "grammar" ||
+    value === "spelling"
+  )
+}
 
 export interface DatePickerBaseState {
   readonly surface: ResponsivePopoverSurface
   readonly edge: EdgeDirection | undefined
   readonly open: boolean
   readonly month: Date
-  readonly locale: Partial<Locale> | undefined
+  readonly locale: Partial<Locale> | string | undefined
+  readonly calendarLocale: Partial<Locale> | undefined
   readonly timeZone: string | undefined
   readonly today: Date | undefined
   readonly resolvedToday: Date
   readonly required: boolean
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly ariaInvalid: boolean
 }
 
 export interface DatePickerBaseActions<TValue = unknown> {
   readonly setMonth: (nextMonth: Date) => void
+  readonly select: (
+    nextValue: TValue,
+    options?: SelectionCommitSelectOptions,
+  ) => void
+  readonly setValue: (nextValue: TValue) => void
   readonly applyPreset: (
     presetValue: TValue | ((today: Date) => TValue),
   ) => void
+  readonly clear: () => void
+  readonly reset: () => void
+  readonly commit: () => boolean
+  readonly discard: () => void
+  readonly cancel: () => void
+  readonly setOpen: (nextOpen: boolean) => void
   readonly announce: (value: TValue) => void
   readonly announceCommitted: () => void
   readonly announceClear: () => void
   readonly announceReset: () => void
-  readonly syncNumberOfMonths: (months: number) => void
+  readonly syncNumberOfMonths: (months: number | undefined) => void
   readonly close: () => void
 }
 
@@ -119,8 +164,14 @@ export interface DatePickerBaseMeta<
   TValue = unknown,
   TMode extends DatePickerMode = DatePickerMode,
 > {
+  readonly id: string | undefined
   readonly mode: TMode
   readonly emptyValue: TValue
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly required: boolean
+  readonly ariaInvalidProp: AriaInvalidProp
+  readonly registerTriggerElement: (node: HTMLElement | null) => void
   readonly popupRef: RefObject<HTMLDivElement | null>
   readonly initialFocus: PickerInitialFocusFn
   readonly defaultNumberOfMonths:
@@ -199,19 +250,38 @@ interface DatePickerShellBridge<TValue> {
 }
 
 interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
+  readonly id: string | undefined
   readonly mode: TMode
+  readonly isControlled: boolean
   readonly emptyValue: DatePickerModeValueMap[TMode]
   readonly initialValue: DatePickerModeValueMap[TMode]
   readonly defaultValue: DatePickerModeValueMap[TMode] | undefined
   readonly resetValue: DatePickerModeValueMap[TMode] | undefined
   readonly required: boolean
+  readonly disabled: boolean
+  readonly readOnly: boolean
+  readonly ariaInvalidProp: AriaInvalidProp
+  readonly form: string | undefined
+  readonly formValueFormat: DatePickerFormValueFormat
+  readonly name: string | undefined
+  readonly inputRef: Ref<HTMLInputElement> | undefined
+  readonly startName: string | undefined
+  readonly endName: string | undefined
+  readonly startInputRef: Ref<HTMLInputElement> | undefined
+  readonly endInputRef: Ref<HTMLInputElement> | undefined
+  readonly onValueChange:
+    ((value: DatePickerModeValueMap[TMode]) => void) | undefined
+  readonly onResetUncontrolledMonth: (
+    nextValue: DatePickerModeValueMap[TMode],
+  ) => void
+  readonly onRequestOpen: () => void
   readonly month: Date
   readonly onMonthChange: (nextMonth: Date) => void
-  readonly locale: Partial<Locale> | undefined
+  readonly locale: Partial<Locale> | string | undefined
   readonly timeZone: string | undefined
   readonly today: Date | undefined
   readonly resolvedToday: Date
-  readonly numberOfMonthsRef: RefObject<number>
+  readonly numberOfMonthsRef: RefObject<number | undefined>
   readonly defaultNumberOfMonths:
     number | Readonly<Record<ResponsivePopoverSurface, number>>
   readonly isEqual: (
@@ -235,12 +305,28 @@ interface DatePickerBaseBridgeProps<TMode extends DatePickerMode> {
 }
 
 function DatePickerBaseBridge<TMode extends DatePickerMode>({
+  id,
   mode,
+  isControlled,
   emptyValue,
   initialValue,
   defaultValue,
   resetValue,
   required,
+  disabled,
+  readOnly,
+  ariaInvalidProp,
+  form,
+  formValueFormat,
+  name,
+  inputRef,
+  startName,
+  endName,
+  startInputRef,
+  endInputRef,
+  onValueChange,
+  onResetUncontrolledMonth,
+  onRequestOpen,
   month,
   onMonthChange,
   locale,
@@ -262,12 +348,33 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const commit = useSelectionCommitContext<TValue>()
   const { surface, edge, popupRef, initialFocus } = responsiveShell
 
+  const focusTargetRef = useRef<HTMLElement | null>(null)
+  const startProxyRef = useRef<HTMLInputElement | null>(null)
+  const endProxyRef = useRef<HTMLInputElement | null>(null)
+  const mergedStartProxyRef = useMergedRefs(startProxyRef, startInputRef)
+  const mergedEndProxyRef = useMergedRefs(endProxyRef, endInputRef)
+
+  const registerTriggerElement = useCallback((node: HTMLElement | null) => {
+    focusTargetRef.current = node
+  }, [])
+
+  const ariaInvalid = isAriaInvalidActive(ariaInvalidProp)
+  const calendarLocale: Partial<Locale> | undefined =
+    typeof locale === "object" && locale !== null ? locale : undefined
+
   const commitSnapshotRef = useRef<{
+    surface: ResponsivePopoverSurface
     mode: SelectionCommitMode
     isDirty: boolean
     committedValue: TValue
     resetValue: TValue
+    disabled: boolean
+    readOnly: boolean
+    onValueChange: ((value: TValue) => void) | undefined
+    onResetUncontrolledMonth: (nextValue: TValue) => void
+    onRequestOpen: () => void
   }>({
+    surface,
     mode: "immediate",
     isDirty: false,
     committedValue: initialValue,
@@ -277,14 +384,25 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
         : defaultValue !== undefined
           ? defaultValue
           : emptyValue,
+    disabled,
+    readOnly,
+    onValueChange,
+    onResetUncontrolledMonth,
+    onRequestOpen,
   })
 
   useIsomorphicLayoutEffect(() => {
     const snap = commitSnapshotRef.current
+    snap.surface = surface
     snap.mode = commit.state.mode
     snap.isDirty = commit.state.isDirty
     snap.committedValue = commit.state.committedValue
     snap.resetValue = commit.state.resetValue
+    snap.disabled = disabled
+    snap.readOnly = readOnly
+    snap.onValueChange = onValueChange
+    snap.onResetUncontrolledMonth = onResetUncontrolledMonth
+    snap.onRequestOpen = onRequestOpen
 
     const bridge = shellBridgeRef.current
     bridge.announceValue = shell.actions.announceValue
@@ -294,23 +412,113 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     commit.state.isDirty,
     commit.state.mode,
     commit.state.resetValue,
+    disabled,
+    onRequestOpen,
+    onResetUncontrolledMonth,
+    onValueChange,
+    readOnly,
     shell.actions.announceValue,
     shellBridgeRef,
+    surface,
+  ])
+
+  useEffect(() => {
+    if (mode === "range" && Boolean(startName) !== Boolean(endName)) {
+      warnDevOnce(
+        warnedDateRangeMisuse,
+        "ResponsiveDateRangePicker:partial-form-names",
+        "[shadcn-extended] ResponsiveDateRangePicker received only one of startName/endName. Supply both startName and endName for dual form submission.",
+      )
+    }
+  }, [endName, mode, startName])
+
+  const initialDefaultFormValue: TValue =
+    defaultValue !== undefined ? defaultValue : emptyValue
+
+  const formController = usePickerFormField<TValue>({
+    form,
+    isControlled,
+    defaultValue: initialDefaultFormValue,
+    emptyValue,
+    fallbackElementRef: focusTargetRef,
+    resetCommittedValue: shell.actions.setCommittedValue,
+    discardPendingInputs: shell.actions.discardPendingInputs,
+    onFormReset: ({ isControlled: controlled, initialDefaultValue }) => {
+      if (controlled) {
+        commit.actions.discard()
+        commitSnapshotRef.current.onResetUncontrolledMonth(
+          commitSnapshotRef.current.committedValue,
+        )
+        return
+      }
+      commitSnapshotRef.current.onResetUncontrolledMonth(initialDefaultValue)
+    },
+  })
+
+  // Range mode committed-value serialization & Partial Selection validity sync
+  const committedRange =
+    mode === "range"
+      ? (commit.state.committedValue as DateRange | undefined)
+      : undefined
+  const activeRange =
+    mode === "range" ? (commit.state.value as DateRange | undefined) : undefined
+  const isCommittedRangeComplete =
+    mode === "range" &&
+    isValidDate(committedRange?.from) &&
+    isValidDate(committedRange?.to)
+  const isCommittedRangePartial =
+    mode === "range" &&
+    committedRange !== undefined &&
+    isValidDate(committedRange.from) !== isValidDate(committedRange.to)
+  const isActiveRangePartial =
+    mode === "range" &&
+    activeRange !== undefined &&
+    isValidDate(activeRange.from) !== isValidDate(activeRange.to)
+
+  useIsomorphicLayoutEffect(() => {
+    if (mode !== "range") {
+      return
+    }
+    if (
+      !isCommittedRangeComplete &&
+      (isCommittedRangePartial || isActiveRangePartial)
+    ) {
+      const partialSource = isCommittedRangePartial
+        ? committedRange
+        : activeRange
+      const missingFrom = !isValidDate(partialSource?.from)
+      const missingTo = !isValidDate(partialSource?.to)
+      startProxyRef.current?.setCustomValidity(
+        missingFrom ? INCOMPLETE_DATE_RANGE_ERROR : "",
+      )
+      endProxyRef.current?.setCustomValidity(
+        missingTo ? INCOMPLETE_DATE_RANGE_ERROR : "",
+      )
+      return
+    }
+    startProxyRef.current?.setCustomValidity("")
+    endProxyRef.current?.setCustomValidity("")
+  }, [
+    activeRange,
+    committedRange,
+    disabled,
+    form,
+    isActiveRangePartial,
+    isCommittedRangeComplete,
+    isCommittedRangePartial,
+    mode,
+    readOnly,
   ])
 
   const announce = shell.actions.announceValue
 
-  const applyPreset = useCallback(
-    (presetValue: TValue | ((today: Date) => TValue)) => {
-      const clickToday = getTodayInTimeZone(timeZone, today)
-      const nextValue = isPresetResolver(presetValue)
-        ? presetValue(clickToday)
-        : presetValue
-      const {
-        mode: currentMode,
-        isDirty,
-        committedValue,
-      } = commitSnapshotRef.current
+  const selectValue = useCallback(
+    (nextValue: TValue, options?: SelectionCommitSelectOptions) => {
+      const snap = commitSnapshotRef.current
+      if (snap.disabled || snap.readOnly) {
+        return
+      }
+      const { mode: currentMode, isDirty, committedValue } = snap
       const nextValid =
         isDraftValid !== undefined ? isDraftValid(nextValue) : true
       const willEmitCommittedChange =
@@ -318,7 +526,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
         nextValid &&
         !isEqual(nextValue, committedValue)
 
-      commit.actions.select(nextValue)
+      commit.actions.select(nextValue, options)
       if (
         currentMode === "staged" ||
         !nextValid ||
@@ -326,9 +534,50 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       ) {
         announce(nextValue)
       }
+    },
+    [announce, commit.actions, isDraftValid, isEqual],
+  )
 
+  const setValue = useCallback(
+    (nextValue: TValue) => {
+      const snap = commitSnapshotRef.current
+      if (snap.disabled || snap.readOnly) {
+        return
+      }
+      if (isDraftValid !== undefined && !isDraftValid(nextValue)) {
+        return
+      }
+      const changed = !isEqual(nextValue, snap.committedValue)
+      shell.actions.setCommittedValue(nextValue)
+      if (changed) {
+        snap.onValueChange?.(nextValue)
+        announce(nextValue)
+      }
+    },
+    [announce, isDraftValid, isEqual, shell.actions],
+  )
+
+  const applyPreset = useCallback(
+    (presetValue: TValue | ((today: Date) => TValue)) => {
+      const snap = commitSnapshotRef.current
+      if (snap.disabled || snap.readOnly) {
+        return
+      }
+      const clickToday = getTodayInTimeZone(timeZone, today)
+      const nextValue = isPresetResolver(presetValue)
+        ? presetValue(clickToday)
+        : presetValue
+      selectValue(nextValue)
+
+      const activeNumberOfMonths =
+        numberOfMonthsRef.current ??
+        resolveNumberOfMonths(
+          undefined,
+          commitSnapshotRef.current.surface,
+          defaultNumberOfMonths,
+        )
       const alignedMonth = resolvePresetMonth(nextValue, {
-        numberOfMonths: numberOfMonthsRef.current,
+        numberOfMonths: activeNumberOfMonths,
         today: clickToday,
         timeZone,
       })
@@ -337,16 +586,61 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       }
     },
     [
-      announce,
-      commit.actions,
-      isDraftValid,
-      isEqual,
+      defaultNumberOfMonths,
       numberOfMonthsRef,
       onMonthChange,
       resolvePresetMonth,
+      selectValue,
       timeZone,
       today,
     ],
+  )
+
+  const clear = useCallback(() => {
+    const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly) {
+      return
+    }
+    commit.actions.clear()
+  }, [commit.actions])
+
+  const reset = useCallback(() => {
+    const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly) {
+      return
+    }
+    commit.actions.reset()
+  }, [commit.actions])
+
+  const commitDraft = useCallback(() => {
+    const snap = commitSnapshotRef.current
+    if (snap.disabled || snap.readOnly) {
+      return false
+    }
+    return commit.actions.commit()
+  }, [commit.actions])
+
+  const discard = useCallback(() => {
+    commit.actions.discard()
+  }, [commit.actions])
+
+  const cancel = useCallback(() => {
+    commit.actions.cancel()
+  }, [commit.actions])
+
+  const setOpen = useCallback(
+    (nextOpen: boolean) => {
+      const snap = commitSnapshotRef.current
+      if (nextOpen) {
+        if (snap.disabled || snap.readOnly) {
+          return
+        }
+        snap.onRequestOpen()
+        return
+      }
+      shell.actions.requestClose()
+    },
+    [shell.actions],
   )
 
   const baseState = useMemo<DatePickerBaseState>(
@@ -356,15 +650,23 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       open: shell.state.open,
       month,
       locale,
+      calendarLocale,
       timeZone,
       today,
       resolvedToday,
       required,
+      disabled,
+      readOnly,
+      ariaInvalid,
     }),
     [
+      ariaInvalid,
+      calendarLocale,
+      disabled,
       edge,
       locale,
       month,
+      readOnly,
       required,
       resolvedToday,
       shell.state.open,
@@ -375,7 +677,7 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   )
 
   const syncNumberOfMonths = useCallback(
-    (months: number) => {
+    (months: number | undefined) => {
       numberOfMonthsRef.current = months
     },
     [numberOfMonthsRef],
@@ -409,7 +711,15 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
   const baseActions = useMemo<DatePickerBaseActions<TValue>>(
     () => ({
       setMonth: onMonthChange,
+      select: selectValue,
+      setValue,
       applyPreset,
+      clear,
+      reset,
+      commit: commitDraft,
+      discard,
+      cancel,
+      setOpen,
       announce,
       announceCommitted,
       announceClear,
@@ -423,7 +733,15 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
       announceCommitted,
       announceReset,
       applyPreset,
+      cancel,
+      clear,
+      commitDraft,
+      discard,
       onMonthChange,
+      reset,
+      selectValue,
+      setOpen,
+      setValue,
       shell.actions.requestClose,
       syncNumberOfMonths,
     ],
@@ -431,14 +749,33 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
 
   const baseMeta = useMemo<DatePickerBaseMeta<TValue, TMode>>(
     () => ({
+      id,
       mode,
       emptyValue,
+      disabled,
+      readOnly,
+      required,
+      ariaInvalidProp,
+      registerTriggerElement,
       popupRef,
       initialFocus,
       defaultNumberOfMonths,
       isValueEqual: isEqual,
     }),
-    [defaultNumberOfMonths, emptyValue, initialFocus, isEqual, mode, popupRef],
+    [
+      ariaInvalidProp,
+      defaultNumberOfMonths,
+      disabled,
+      emptyValue,
+      id,
+      initialFocus,
+      isEqual,
+      mode,
+      popupRef,
+      readOnly,
+      registerTriggerElement,
+      required,
+    ],
   )
 
   const baseContextValue = useMemo<DatePickerBaseContextValue<TValue, TMode>>(
@@ -450,12 +787,70 @@ function DatePickerBaseBridge<TMode extends DatePickerMode>({
     [baseActions, baseMeta, baseState],
   )
 
+  const singleFormValue =
+    mode === "single"
+      ? formatDateFormValue(
+          commit.state.committedValue as Date | undefined,
+          formValueFormat,
+          timeZone,
+        )
+      : ""
+  const rangeStartFormValue =
+    mode === "range" && isCommittedRangeComplete
+      ? formatDateFormValue(committedRange?.from, formValueFormat, timeZone)
+      : ""
+  const rangeEndFormValue =
+    mode === "range" && isCommittedRangeComplete
+      ? formatDateFormValue(committedRange?.to, formValueFormat, timeZone)
+      : ""
+
   return (
     <DatePickerBaseMetaContext value={baseMeta as AnyDatePickerBaseMeta}>
       <DatePickerBaseContext
         value={baseContextValue as AnyDatePickerBaseContextValue}
       >
         {children}
+        {mode === "single" ? (
+          <PickerFormField
+            controller={formController}
+            name={name}
+            form={form}
+            value={singleFormValue}
+            disabled={disabled}
+            readOnly={readOnly}
+            required={required}
+            inputRef={inputRef}
+            focusTargetRef={focusTargetRef}
+            dataSlot="date-picker-field"
+          />
+        ) : (
+          <>
+            <PickerFormField
+              controller={formController}
+              name={startName}
+              form={form}
+              value={rangeStartFormValue}
+              disabled={disabled}
+              readOnly={readOnly}
+              required={required}
+              inputRef={mergedStartProxyRef}
+              focusTargetRef={focusTargetRef}
+              dataSlot="date-range-picker-field-from"
+            />
+            <PickerFormField
+              controller={formController}
+              name={endName}
+              form={form}
+              value={rangeEndFormValue}
+              disabled={disabled}
+              readOnly={readOnly}
+              required={required}
+              inputRef={mergedEndProxyRef}
+              focusTargetRef={focusTargetRef}
+              dataSlot="date-range-picker-field-to"
+            />
+          </>
+        )}
       </DatePickerBaseContext>
     </DatePickerBaseMetaContext>
   )
@@ -465,6 +860,7 @@ export interface DatePickerRootSharedProps<
   TValue,
   TBreakpoint extends string = Breakpoint,
 > {
+  readonly id?: string | undefined
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
   readonly value?: TValue | undefined
@@ -472,6 +868,11 @@ export interface DatePickerRootSharedProps<
   readonly resetValue?: TValue | undefined
   readonly onValueChange?: ((value: TValue) => void) | undefined
   readonly required?: boolean | undefined
+  readonly disabled?: boolean | undefined
+  readonly readOnly?: boolean | undefined
+  readonly "aria-invalid"?: AriaInvalidProp
+  readonly form?: string | undefined
+  readonly formValueFormat?: DatePickerFormValueFormat | undefined
   readonly open?: boolean | undefined
   readonly defaultOpen?: boolean | undefined
   readonly onOpenChange?:
@@ -482,17 +883,20 @@ export interface DatePickerRootSharedProps<
     | undefined
   readonly onOpenChangeComplete?: ((open: boolean) => void) | undefined
   readonly actionsRef?: RefObject<ResponsivePopoverActions | null> | undefined
+  readonly triggerId?: string | null | undefined
+  readonly defaultTriggerId?: string | null | undefined
   readonly modal?: ResponsiveModalProp<ResponsivePopoverSurface> | undefined
   readonly drawerProps?: ResponsivePopoverDrawerProps | undefined
   readonly sheetProps?: ResponsivePopoverSheetProps | undefined
   readonly month?: Date | undefined
   readonly defaultMonth?: Date | undefined
   readonly onMonthChange?: ((month: Date) => void) | undefined
-  readonly locale?: Partial<Locale> | undefined
+  readonly locale?: Partial<Locale> | string | undefined
   readonly timeZone?: string | undefined
   readonly today?: Date | undefined
   readonly commitMode?: SelectionCommitInput | undefined
   readonly dismissPolicy?: StagedDismissPolicy | undefined
+  readonly closeOnCommit?: boolean | undefined
   readonly closeOnSelect?: boolean | undefined
   readonly onCancel?:
     | ((draft: TValue, details?: SelectionCommitOpenChangeDetails) => void)
@@ -513,6 +917,12 @@ export interface DatePickerRootBaseProps<
   readonly mode: TMode
   readonly isControlled: boolean
   readonly emptyValue: DatePickerModeValueMap[TMode]
+  readonly name?: string | undefined
+  readonly inputRef?: Ref<HTMLInputElement> | undefined
+  readonly startName?: string | undefined
+  readonly endName?: string | undefined
+  readonly startInputRef?: Ref<HTMLInputElement> | undefined
+  readonly endInputRef?: Ref<HTMLInputElement> | undefined
   readonly defaultCommitMode:
     | SelectionCommitMode
     | Readonly<Record<SelectionCommitSurfaceKind, SelectionCommitMode>>
@@ -539,10 +949,55 @@ export interface DatePickerRootBaseProps<
   ) => Date | undefined
 }
 
+interface WallYearMonth {
+  readonly year: number
+  /** 1-based calendar month (`1` .. `12`). */
+  readonly month: number
+}
+
+function toWallYearMonth(
+  date: Date | undefined,
+  resolvedTimeZone: string | undefined,
+): WallYearMonth | undefined {
+  if (!isValidDate(date)) {
+    return undefined
+  }
+  const parts = getWallDateTimeParts(date, resolvedTimeZone)
+  return parts !== undefined
+    ? { year: parts.year, month: parts.month }
+    : undefined
+}
+
+function resolveWallYearMonthDate(
+  year: number,
+  month: number,
+  resolvedTimeZone: string | undefined,
+): Date {
+  const resolved = resolveWallDateTime(
+    {
+      year,
+      month,
+      day: 1,
+      hour: 0,
+      minute: 0,
+      second: 0,
+      millisecond: 0,
+    },
+    { timeZone: resolvedTimeZone, disambiguation: "compatible" },
+  )
+  if (resolved.epochMs !== undefined) {
+    return resolvedTimeZone !== undefined
+      ? new TZDate(resolved.epochMs, resolvedTimeZone)
+      : new Date(resolved.epochMs)
+  }
+  return new Date(year, month - 1, 1)
+}
+
 export function DatePickerRootBase<
   TMode extends DatePickerMode,
   TBreakpoint extends string = Breakpoint,
 >({
+  id,
   mode,
   responsive,
   value,
@@ -552,11 +1007,24 @@ export function DatePickerRootBase<
   emptyValue,
   onValueChange,
   required = false,
-  open,
+  disabled = false,
+  readOnly = false,
+  "aria-invalid": ariaInvalidProp,
+  form,
+  formValueFormat = "iso-date",
+  name,
+  inputRef,
+  startName,
+  endName,
+  startInputRef,
+  endInputRef,
+  open: openProp,
   defaultOpen = false,
   onOpenChange,
   onOpenChangeComplete,
   actionsRef,
+  triggerId,
+  defaultTriggerId,
   modal,
   drawerProps,
   sheetProps,
@@ -570,6 +1038,7 @@ export function DatePickerRootBase<
   defaultCommitMode,
   defaultNumberOfMonths,
   dismissPolicy = "discard",
+  closeOnCommit,
   closeOnSelect = true,
   isEqual,
   isEmpty,
@@ -583,8 +1052,56 @@ export function DatePickerRootBase<
 }: DatePickerRootBaseProps<TMode, TBreakpoint>) {
   type TValue = DatePickerModeValueMap[TMode]
 
+  const isOpenControlled = openProp !== undefined
+  const [internalOpen, setInternalOpen] = useState(defaultOpen)
+  const effectiveOpen = isOpenControlled ? openProp : internalOpen
+
+  const onOpenChangeRef = useRef(onOpenChange)
+  const disabledOrReadOnlyRef = useRef(disabled || readOnly)
+  const effectiveOpenRef = useRef(effectiveOpen)
+  useIsomorphicLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+    disabledOrReadOnlyRef.current = disabled || readOnly
+    effectiveOpenRef.current = effectiveOpen
+  }, [disabled, effectiveOpen, onOpenChange, readOnly])
+
+  const handleOpenChange = useCallback(
+    (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
+      onOpenChangeRef.current?.(nextOpen, details)
+      if (!details.isCanceled && !isOpenControlled) {
+        effectiveOpenRef.current = nextOpen
+        setInternalOpen(nextOpen)
+      }
+    },
+    [isOpenControlled],
+  )
+
+  const handleRequestOpen = useCallback(() => {
+    if (disabledOrReadOnlyRef.current || effectiveOpenRef.current) {
+      return
+    }
+    const rawDetails = {
+      reason: "none",
+      isCanceled: false,
+      cancel() {
+        rawDetails.isCanceled = true
+      },
+    }
+    const details = rawDetails as unknown as ResponsivePopoverChangeEventDetails
+    onOpenChangeRef.current?.(true, details)
+    if (!details.isCanceled && !isOpenControlled) {
+      effectiveOpenRef.current = true
+      setInternalOpen(true)
+    }
+  }, [isOpenControlled])
+
   const resolvedTimeZone = normalizeTimeZone(timeZone)
-  const validToday = isValidDate(today) ? today : undefined
+  const validTodayEpochMs = isValidDate(today) ? today.getTime() : undefined
+  const validToday = useMemo(
+    () =>
+      validTodayEpochMs !== undefined ? new Date(validTodayEpochMs) : undefined,
+    [validTodayEpochMs],
+  )
   const todayAnchor = getTodayInTimeZone(resolvedTimeZone, validToday)
   const resolvedTodayTime = todayAnchor.getTime()
   const resolvedToday = useMemo(
@@ -608,36 +1125,79 @@ export function DatePickerRootBase<
   const initialValue: TValue =
     rawInitialValue !== undefined ? rawInitialValue : emptyValue
 
-  // Lift uncontrolled month state above `ResponsivePickerShell` so it survives
-  // live Breakpoint Surface swaps (`popover <-> drawer <-> sheet`), re-zoning
-  // instants in `resolvedTimeZone` before `startOfMonth`.
-  const [uncontrolledMonth, setUncontrolledMonth] = useState<Date>(() => {
-    const fromDefault = startOfMonthInTimeZone(defaultMonth, resolvedTimeZone)
+  // Lift uncontrolled calendar month as a timezone-agnostic wall year-month
+  // tuple above `ResponsivePickerShell` so it survives live Breakpoint Surface
+  // swaps (`popover <-> drawer <-> sheet`) and westward `timeZone` switches.
+  const [initialWallMonth] = useState<WallYearMonth>(() => {
+    const fromDefault = toWallYearMonth(defaultMonth, resolvedTimeZone)
     if (fromDefault !== undefined) {
       return fromDefault
     }
     const seedDate = getInitialMonthDate(initialValue)
-    const fromSeed = startOfMonthInTimeZone(seedDate, resolvedTimeZone)
+    const fromSeed = toWallYearMonth(seedDate, resolvedTimeZone)
     if (fromSeed !== undefined) {
       return fromSeed
     }
-    return startOfMonthInTimeZone(todayAnchor, resolvedTimeZone) ?? todayAnchor
+    return (
+      toWallYearMonth(todayAnchor, resolvedTimeZone) ?? {
+        year: todayAnchor.getFullYear(),
+        month: todayAnchor.getMonth() + 1,
+      }
+    )
   })
+  const [uncontrolledWallMonth, setUncontrolledWallMonth] =
+    useState<WallYearMonth>(initialWallMonth)
+
+  const handleResetUncontrolledMonth = useCallback(
+    (nextValue: TValue) => {
+      if (controlledMonth !== undefined) {
+        return
+      }
+      const seedDate = getInitialMonthDate(nextValue)
+      const fromSeed = toWallYearMonth(seedDate, resolvedTimeZone)
+      const target = fromSeed ?? initialWallMonth
+      setUncontrolledWallMonth((prev) =>
+        prev.year === target.year && prev.month === target.month
+          ? prev
+          : target,
+      )
+    },
+    [controlledMonth, getInitialMonthDate, initialWallMonth, resolvedTimeZone],
+  )
+
+  const uncontrolledYear = uncontrolledWallMonth.year
+  const uncontrolledMonthNumber = uncontrolledWallMonth.month
+  const uncontrolledMonth = useMemo(
+    () =>
+      resolveWallYearMonthDate(
+        uncontrolledYear,
+        uncontrolledMonthNumber,
+        resolvedTimeZone,
+      ),
+    [resolvedTimeZone, uncontrolledMonthNumber, uncontrolledYear],
+  )
   const month = controlledMonth ?? uncontrolledMonth
 
-  const numberOfMonthsRef = useRef<number>(
-    resolveNumberOfMonths(undefined, "popover", defaultNumberOfMonths),
-  )
+  const numberOfMonthsRef = useRef<number | undefined>(undefined)
 
   const handleMonthChange = useCallback(
     (nextMonth: Date) => {
-      const normalized = startOfMonthInTimeZone(nextMonth, resolvedTimeZone)
-      if (normalized === undefined) {
+      const wallMonth = toWallYearMonth(nextMonth, resolvedTimeZone)
+      if (wallMonth === undefined) {
         return
       }
       if (controlledMonth === undefined) {
-        setUncontrolledMonth(normalized)
+        setUncontrolledWallMonth((prev) =>
+          prev.year === wallMonth.year && prev.month === wallMonth.month
+            ? prev
+            : wallMonth,
+        )
       }
+      const normalized = resolveWallYearMonthDate(
+        wallMonth.year,
+        wallMonth.month,
+        resolvedTimeZone,
+      )
       onMonthChange?.(normalized)
     },
     [controlledMonth, onMonthChange, resolvedTimeZone],
@@ -684,6 +1244,7 @@ export function DatePickerRootBase<
 
   return (
     <ResponsivePickerShell<TValue, TBreakpoint>
+      id={id}
       responsive={responsive}
       value={value}
       defaultValue={defaultValue}
@@ -691,17 +1252,21 @@ export function DatePickerRootBase<
       isControlled={isControlled}
       emptyValue={emptyValue}
       onValueChange={handleCommitValueChange}
-      open={open}
+      open={effectiveOpen}
       defaultOpen={defaultOpen}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       onOpenChangeComplete={onOpenChangeComplete}
+      preventOpen={disabled || readOnly}
       actionsRef={actionsRef}
+      triggerId={triggerId}
+      defaultTriggerId={defaultTriggerId}
       modal={modal}
       drawerProps={drawerProps}
       sheetProps={sheetProps}
       commitMode={commitMode}
       defaultCommitMode={defaultCommitMode}
       dismissPolicy={dismissPolicy}
+      closeOnCommit={closeOnCommit}
       closeOnSelect={closeOnSelect}
       isEqual={isEqual}
       isEmpty={isEmpty}
@@ -714,12 +1279,28 @@ export function DatePickerRootBase<
       getInitialFocusTarget={getCalendarInitialFocusTarget}
     >
       <DatePickerBaseBridge<TMode>
+        id={id}
         mode={mode}
+        isControlled={isControlled}
         emptyValue={emptyValue}
         initialValue={initialValue}
         defaultValue={defaultValue}
         resetValue={resetValue}
         required={required}
+        disabled={disabled}
+        readOnly={readOnly}
+        ariaInvalidProp={ariaInvalidProp}
+        form={form}
+        formValueFormat={formValueFormat}
+        name={name}
+        inputRef={inputRef}
+        startName={startName}
+        endName={endName}
+        startInputRef={startInputRef}
+        endInputRef={endInputRef}
+        onValueChange={onValueChange}
+        onResetUncontrolledMonth={handleResetUncontrolledMonth}
+        onRequestOpen={handleRequestOpen}
         month={month}
         onMonthChange={handleMonthChange}
         locale={locale}
@@ -754,13 +1335,26 @@ function getDatePickerPartAttr(
 
 export function DatePickerTriggerBase({
   mode,
+  disabled: disabledProp,
+  "aria-invalid": ariaInvalidProp,
+  ref,
   ...props
 }: DatePickerTriggerBaseProps) {
   const meta = useDatePickerBaseMeta(mode)
+  const mergedRef = useMergedRefs(meta.registerTriggerElement, ref)
+  const resolvedDisabled = disabledProp ?? meta.disabled
+  const resolvedAriaInvalid = ariaInvalidProp ?? meta.ariaInvalidProp
+  const isInvalid = isAriaInvalidActive(resolvedAriaInvalid)
 
   return (
     <ResponsivePickerShellTrigger
+      ref={mergedRef}
       {...getDatePickerPartAttr(meta.mode, "trigger")}
+      disabled={resolvedDisabled}
+      data-readonly={meta.readOnly ? "" : undefined}
+      data-required={meta.required ? "" : undefined}
+      data-invalid={isInvalid ? "" : undefined}
+      aria-invalid={resolvedAriaInvalid}
       {...props}
     />
   )
@@ -852,7 +1446,7 @@ export function DatePickerContentBase({
   children,
   ...props
 }: DatePickerContentBaseProps) {
-  const { meta } = useDatePickerBase(mode)
+  const meta = useDatePickerBaseMeta(mode)
 
   return (
     <ResponsivePickerShellContent
@@ -879,7 +1473,7 @@ export function DatePickerHeaderBase({
   className,
   ...props
 }: DatePickerHeaderBaseProps) {
-  useDatePickerBase()
+  useDatePickerBaseMeta()
 
   return (
     <ResponsivePickerShellHeader
@@ -945,8 +1539,8 @@ export function DatePickerCloseBase({
 }
 
 export interface DatePickerPresetsBaseProps extends ComponentProps<"div"> {
-  readonly layout?: DatePickerPresetsLayout | undefined
-  readonly popoverPlacement?: DatePickerPresetsPopoverPlacement | undefined
+  readonly layout?: PickerPresetsLayout | undefined
+  readonly popoverPlacement?: PickerPresetsPopoverPlacement | undefined
 }
 
 export function DatePickerPresetsBase({
@@ -959,7 +1553,7 @@ export function DatePickerPresetsBase({
   children,
   ...props
 }: DatePickerPresetsBaseProps) {
-  useDatePickerBase()
+  useDatePickerBaseMeta()
 
   return (
     <PickerPresets
@@ -1002,7 +1596,7 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
   value,
   variant,
   size,
-  type = "button",
+  disabled: disabledProp,
   onClick,
   className,
   ...props
@@ -1021,10 +1615,10 @@ export function DatePickerPresetBase<TMode extends DatePickerMode>({
     <PickerPreset<TValue>
       dataSlot="date-picker-preset"
       isActive={isActive}
+      disabled={disabledProp ?? (state.disabled || state.readOnly)}
       onSelectPreset={() => {
         actions.applyPreset(value)
       }}
-      type={type}
       variant={variant}
       size={size}
       onClick={onClick}
@@ -1054,14 +1648,16 @@ export function DatePickerCalendarAdapter({
   locale: localeProp,
   timeZone: timeZoneProp,
   today: todayProp,
+  disabled: disabledProp,
   ref,
   wrapperRef,
   ...props
 }: DatePickerCalendarAdapterProps) {
   const { state, actions, meta } = useDatePickerBase()
   const isAdapted = state.surface !== "popover"
-  const resolvedLocale = localeProp ?? state.locale
+  const resolvedLocale = localeProp ?? state.calendarLocale
   const resolvedTimeZone = normalizeTimeZone(timeZoneProp ?? state.timeZone)
+  const resolvedDisabled = state.disabled ? true : disabledProp
   const resolvedMonths = resolveNumberOfMonths(
     numberOfMonthsProp,
     state.surface,
@@ -1073,6 +1669,9 @@ export function DatePickerCalendarAdapter({
 
   useIsomorphicLayoutEffect(() => {
     syncNumberOfMonths(resolvedMonths)
+    return () => {
+      syncNumberOfMonths(undefined)
+    }
   }, [resolvedMonths, syncNumberOfMonths])
 
   const handleMonthChange = useCallback(
@@ -1083,10 +1682,49 @@ export function DatePickerCalendarAdapter({
     [onMonthChangeProp, setMonth],
   )
 
-  const effectiveResolvedToday =
-    todayProp !== undefined || timeZoneProp !== undefined
-      ? getTodayInTimeZone(resolvedTimeZone, todayProp ?? state.today)
-      : state.resolvedToday
+  const effectiveTodayInput = todayProp ?? state.today
+  const effectiveTodayInputEpochMs = isValidDate(effectiveTodayInput)
+    ? effectiveTodayInput.getTime()
+    : undefined
+  const stableToday = useMemo(
+    () =>
+      effectiveTodayInputEpochMs !== undefined
+        ? new Date(effectiveTodayInputEpochMs)
+        : undefined,
+    [effectiveTodayInputEpochMs],
+  )
+
+  const hasTodayOverride = todayProp !== undefined || timeZoneProp !== undefined
+  const overrideTodayAnchor = hasTodayOverride
+    ? getTodayInTimeZone(resolvedTimeZone, stableToday)
+    : undefined
+  const overrideTodayEpochMs = overrideTodayAnchor?.getTime()
+  const effectiveResolvedToday = useMemo(() => {
+    if (!hasTodayOverride || overrideTodayEpochMs === undefined) {
+      return state.resolvedToday
+    }
+    return resolvedTimeZone !== undefined
+      ? new TZDate(overrideTodayEpochMs, resolvedTimeZone)
+      : new Date(overrideTodayEpochMs)
+  }, [
+    hasTodayOverride,
+    overrideTodayEpochMs,
+    resolvedTimeZone,
+    state.resolvedToday,
+  ])
+
+  const monthPropEpochMs = isValidDate(monthProp)
+    ? monthProp.getTime()
+    : undefined
+  const effectiveMonth = useMemo(() => {
+    if (monthPropEpochMs === undefined) {
+      return state.month
+    }
+    return (
+      startOfMonthInTimeZone(new Date(monthPropEpochMs), resolvedTimeZone) ??
+      state.month
+    )
+  }, [monthPropEpochMs, resolvedTimeZone, state.month])
 
   return (
     <ResponsivePickerScrollBody
@@ -1097,19 +1735,15 @@ export function DatePickerCalendarAdapter({
     >
       <CalendarAdapter
         {...props}
+        disabled={resolvedDisabled}
         selection={selection}
         adapted={isAdapted}
         numberOfMonths={resolvedMonths}
-        month={
-          monthProp !== undefined
-            ? (startOfMonthInTimeZone(monthProp, resolvedTimeZone) ??
-              state.month)
-            : state.month
-        }
+        month={effectiveMonth}
         onMonthChange={handleMonthChange}
         locale={resolvedLocale}
         timeZone={resolvedTimeZone}
-        today={todayProp ?? state.today}
+        today={stableToday}
         resolvedToday={effectiveResolvedToday}
       />
     </ResponsivePickerScrollBody>
@@ -1121,10 +1755,11 @@ export type DatePickerFooterBaseProps = PickerFooterProps
 export type DatePickerActionBaseProps = PickerActionProps
 
 export function DatePickerApplyBase({
+  disabled,
   onClick,
   ...props
 }: DatePickerActionBaseProps) {
-  const { actions } = useDatePickerBase()
+  const { state, actions } = useDatePickerBase()
   const commit = useSelectionCommitContext()
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
@@ -1140,7 +1775,13 @@ export function DatePickerApplyBase({
     }
   }
 
-  return <PickerApply onClick={handleClick} {...props} />
+  return (
+    <PickerApply
+      disabled={disabled ?? (state.disabled || state.readOnly || undefined)}
+      onClick={handleClick}
+      {...props}
+    />
+  )
 }
 
 export function DatePickerClearBase({
@@ -1148,7 +1789,7 @@ export function DatePickerClearBase({
   onClick,
   ...props
 }: DatePickerActionBaseProps) {
-  const { actions } = useDatePickerBase()
+  const { state, actions } = useDatePickerBase()
   const commit = useSelectionCommitContext()
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
@@ -1160,7 +1801,9 @@ export function DatePickerClearBase({
 
   return (
     <PickerClear
-      disabled={disabled ?? !commit.state.canClear}
+      disabled={
+        disabled ?? (state.disabled || state.readOnly || !commit.state.canClear)
+      }
       onClick={handleClick}
       {...props}
     />
@@ -1168,10 +1811,11 @@ export function DatePickerClearBase({
 }
 
 export function DatePickerResetBase({
+  disabled,
   onClick,
   ...props
 }: DatePickerActionBaseProps) {
-  const { actions } = useDatePickerBase()
+  const { state, actions } = useDatePickerBase()
   const commit = useSelectionCommitContext()
 
   const handleClick: DatePickerActionBaseProps["onClick"] = (event) => {
@@ -1181,7 +1825,13 @@ export function DatePickerResetBase({
     }
   }
 
-  return <PickerReset onClick={handleClick} {...props} />
+  return (
+    <PickerReset
+      disabled={disabled ?? (state.disabled || state.readOnly || undefined)}
+      onClick={handleClick}
+      {...props}
+    />
+  )
 }
 
 export function DatePickerCancelBase({
@@ -1202,7 +1852,7 @@ export function DatePickerCancelBase({
 
 const DEFAULT_DATE_PICKER_FOOTER_ACTIONS = (
   <>
-    <DatePickerClearBase className="mr-auto" />
+    <DatePickerClearBase className="me-auto" />
     <DatePickerApplyBase />
   </>
 )

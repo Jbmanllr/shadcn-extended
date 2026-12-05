@@ -28,7 +28,7 @@ import {
   NavbarLayoutScopeContext,
   NavbarMinimizedContext,
   useNavbarLayout,
-  useNavbarScroll,
+  useNavbarNavState,
   useOptionalNavbarDisclosure,
   useOptionalNavbarLayout,
   useOptionalNavbarRuntime,
@@ -43,6 +43,8 @@ import type {
 } from "@/lib/bar-axis-engine"
 import { useIsomorphicLayoutEffect } from "@/lib/bar-hiding"
 import {
+  dispatchNavbarHandleClosePress,
+  dispatchNavbarHandleTriggerPress,
   useNavbarHandleSnapshot,
   type BarOpenInteractionModality,
   type NavbarHandle,
@@ -365,21 +367,24 @@ export function NavbarNav({
   ...props
 }: NavbarNavProps) {
   const layout = useNavbarLayout()
-  const scroll = useNavbarScroll()
+  const navState = useNavbarNavState()
 
   const resolvedActivePolicy: NavIndicatorActivePolicy =
     indicatorActivePolicy ?? (layout.edge === "top" ? "separate" : "rest")
 
   const deduplicateLandmark = layout.landmark === "navigation"
 
-  if (
-    isDevEnvironment() &&
-    !deduplicateLandmark &&
-    ariaLabel !== undefined &&
-    ariaLabel.trim().length > 0
-  ) {
+  useEffect(() => {
+    if (
+      !isDevEnvironment() ||
+      deduplicateLandmark ||
+      ariaLabel === undefined ||
+      ariaLabel.trim().length === 0
+    ) {
+      return
+    }
     warnRedundantNavigationLabel("NavbarNav", ariaLabel)
-  }
+  }, [ariaLabel, deduplicateLandmark])
 
   const navRef = useRef<HTMLElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
@@ -431,7 +436,7 @@ export function NavbarNav({
   const indicatorHandle = useNavIndicator({
     listRef,
     measureContainerRef: hasCustomIndicator ? navRef : undefined,
-    enabled: indicator && !scroll.minimized,
+    enabled: indicator && !navState.minimized,
     activePolicy: resolvedActivePolicy,
     syncKey: indicatorSyncKey,
     onIndicatorChange,
@@ -444,8 +449,8 @@ export function NavbarNav({
     edge: layout.edge,
     orientation: layout.orientation,
     railMode: layout.railMode,
-    itemDisplay: scroll.itemDisplay,
-    minimized: scroll.minimized,
+    itemDisplay: navState.itemDisplay,
+    minimized: navState.minimized,
   })
 
   useIsomorphicLayoutEffect(() => {
@@ -456,8 +461,8 @@ export function NavbarNav({
         edge: layout.edge,
         orientation: layout.orientation,
         railMode: layout.railMode,
-        itemDisplay: scroll.itemDisplay,
-        minimized: scroll.minimized,
+        itemDisplay: navState.itemDisplay,
+        minimized: navState.minimized,
       }
       return
     }
@@ -465,8 +470,8 @@ export function NavbarNav({
       prev.edge !== layout.edge ||
       prev.orientation !== layout.orientation ||
       prev.railMode !== layout.railMode ||
-      prev.itemDisplay !== scroll.itemDisplay ||
-      prev.minimized !== scroll.minimized
+      prev.itemDisplay !== navState.itemDisplay ||
+      prev.minimized !== navState.minimized
     if (!changed) {
       return
     }
@@ -474,8 +479,8 @@ export function NavbarNav({
       edge: layout.edge,
       orientation: layout.orientation,
       railMode: layout.railMode,
-      itemDisplay: scroll.itemDisplay,
-      minimized: scroll.minimized,
+      itemDisplay: navState.itemDisplay,
+      minimized: navState.minimized,
     }
     if (indicator) {
       indicatorHandle.sync({ instant: true })
@@ -486,13 +491,13 @@ export function NavbarNav({
     layout.edge,
     layout.orientation,
     layout.railMode,
-    scroll.itemDisplay,
-    scroll.minimized,
+    navState.itemDisplay,
+    navState.minimized,
   ])
 
   const navContextValue = useMemo<NavbarNavContextValue>(
     () => ({
-      indicatorEnabled: indicator && !scroll.minimized,
+      indicatorEnabled: indicator && !navState.minimized,
       activePolicy: resolvedActivePolicy,
       hasCustomIndicator,
       setListElement,
@@ -503,9 +508,9 @@ export function NavbarNav({
       hasCustomIndicator,
       indicator,
       indicatorHandle.store,
+      navState.minimized,
       registerCustomIndicator,
       resolvedActivePolicy,
-      scroll.minimized,
       setListElement,
     ],
   )
@@ -719,7 +724,7 @@ export interface NavbarLinkProps extends useRender.ComponentProps<
   readonly active?: boolean | undefined
 }
 
-const NAVBAR_LINK_COARSE_HIT_AREA_CLASS =
+const NAVBAR_COARSE_HIT_AREA_CLASS =
   "pointer-coarse:after:absolute pointer-coarse:after:top-1/2 pointer-coarse:after:left-1/2 pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 pointer-coarse:after:size-full pointer-coarse:after:-translate-x-1/2 pointer-coarse:after:-translate-y-1/2 pointer-coarse:after:content-['']"
 
 function warnUnnamedIconOnlyLink(key: string): void {
@@ -820,7 +825,7 @@ export function NavbarLink({
         "group-[[data-minimized][data-item-display=icon-label]]/navbar:px-2.5",
         "group-data-[orientation=vertical]/navbar:min-w-0 group-data-[orientation=vertical]/navbar:max-w-full",
         "group-data-[rail-mode=expanded]/navbar:w-full group-data-[rail-mode=expanded]/navbar:justify-start",
-        NAVBAR_LINK_COARSE_HIT_AREA_CLASS,
+        NAVBAR_COARSE_HIT_AREA_CLASS,
         className,
       ),
       ...props,
@@ -1146,8 +1151,10 @@ export type NavbarCloseState = {
   readonly toggleable: boolean
 }
 
-const DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+const DEFAULT_NAVBAR_CONTROL_BUTTON_CLASS = [
+  "relative inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg px-2.5 text-sm font-medium whitespace-nowrap text-foreground transition-colors outline-none select-none hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  NAVBAR_COARSE_HIT_AREA_CLASS,
+].join(" ")
 
 export interface NavbarTriggerProps extends useRender.ComponentProps<
   "button",
@@ -1344,7 +1351,7 @@ function NavbarDetachedTrigger({
       nativeEvent: Event,
       modality: BarOpenInteractionModality,
     ) => {
-      handle.dispatchTriggerPress(triggerEl, nativeEvent, modality)
+      dispatchNavbarHandleTriggerPress(handle, triggerEl, nativeEvent, modality)
     },
     [handle],
   )
@@ -1415,7 +1422,7 @@ function NavbarDetachedClose({
   const handleSnapshot = useNavbarHandleSnapshot(handle)
   const activate = useCallback(
     (_el: HTMLElement | null, nativeEvent: Event) => {
-      handle.dispatchClosePress(nativeEvent)
+      dispatchNavbarHandleClosePress(handle, nativeEvent)
     },
     [handle],
   )

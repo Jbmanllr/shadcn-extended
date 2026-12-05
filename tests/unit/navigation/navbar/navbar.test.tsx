@@ -143,7 +143,7 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(rightHtml).toContain('data-item-display="icon"')
   })
 
-  it("handles static landmarks (navigation, banner, none), <nav> deduplication, role='group', and dev warnings", () => {
+  it("handles static landmarks (navigation, banner, none), <nav> deduplication, role='group', and zero warnings during Node SSR", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     // 1. landmark="banner" -> <header> + NavbarNav renders <nav> (NOT role="group")
@@ -218,23 +218,17 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
     expect(dedupNoLabelHtml).toMatch(/<div [^>]*data-slot="navbar-nav"/)
     expect(dedupNoLabelHtml).not.toContain('role="group"')
 
-    // 5. Missing accessible name on landmark="navigation" warns once in dev
+    // 5. Dev warnings run in client-mounted effects, so Node SSR renderToString stays strictly pure with zero warnings
     renderToString(
       <Navbar landmark="navigation">
         <NavbarContent>Content</NavbarContent>
       </Navbar>,
     )
-    expect(warnSpy).toHaveBeenCalledTimes(1)
-
-    // 6. Redundant "navigation" word in aria-label warns once in dev
     renderToString(
       <Navbar landmark="navigation" aria-label="Primary Navigation">
         <NavbarContent>Content</NavbarContent>
       </Navbar>,
     )
-    expect(warnSpy).toHaveBeenCalledTimes(2)
-
-    // 7. Redundant "navigation" word on <nav>-rendering NavbarNav warns once in dev
     renderToString(
       <Navbar landmark="banner">
         <NavbarContent>
@@ -244,10 +238,10 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
         </NavbarContent>
       </Navbar>,
     )
-    expect(warnSpy).toHaveBeenCalledTimes(3)
+    expect(warnSpy).not.toHaveBeenCalled()
   })
 
-  it("warns once when nested Navbar passes ignored config props and isolates BarRetractionLockContext to Navbar subtree", () => {
+  it("emits zero SSR warnings for nested Navbar ignored config props and isolates BarRetractionLockContext to Navbar subtree", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
     function InsideProbe() {
@@ -292,7 +286,7 @@ describe("Navbar deterministic Node SSR, landmarks, contexts, and parts", () => 
       </NavbarProvider>,
     )
 
-    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy).not.toHaveBeenCalled()
     expect(html).toContain(
       'data-probe="inside" data-lock="true" data-popup-side="right" data-lock-orientation="vertical" data-inside-nav="true" data-pos="fixed" data-open="true" data-has-reveal="true" data-layout-edge="left" data-scroll-chrome="full"',
     )

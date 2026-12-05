@@ -829,7 +829,7 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
       .toBe("combobox")
 
     const heading = document.querySelector(
-      '[data-slot="responsive-combobox-title"]',
+      '[data-combobox-part="title"]',
     ) as HTMLElement | null
     expect(heading?.tagName).toBe("H4")
     expect(heading?.id).toBe("fn-combobox-title")
@@ -838,30 +838,36 @@ describe("ResponsiveCombobox input & trigger ARIA", () => {
       "fn-combobox-title",
     )
     const description = document.querySelector(
-      '[data-slot="responsive-combobox-description"]',
+      '[data-combobox-part="description"]',
     )
     expect(description?.tagName).toBe("SPAN")
 
     // Removing function-form render must not stay stuck on "fn-combobox-title"
     await view.rerender(<RenderTitleHarness useFnRender={false} />)
     await expect
-      .poll(
-        () =>
-          document.querySelector('[data-slot="responsive-combobox-title"]')?.id,
-      )
+      .poll(() => document.querySelector('[data-combobox-part="title"]')?.id)
       .toBe("next-static-title")
     expect(queryComboboxContent()?.getAttribute("aria-labelledby")).toBe(
       "next-static-title",
     )
 
-    // Switch to Sheet and verify SheetHeader renders directly with logical pe-12 (no wrapper div)
+    // Switch to Sheet and verify SheetHeader preserves stock data-slot="sheet-header" with logical pe-12
     await page.viewport(700, 800)
     await expect
       .poll(() => queryComboboxContent()?.getAttribute("data-surface"))
       .toBe("sheet")
-    const sheetHeader = document.querySelector(
-      '[data-slot="responsive-combobox-header"]',
-    )
+    const sheetHeader = document.querySelector('[data-combobox-part="header"]')
+    expect(sheetHeader?.getAttribute("data-slot")).toBe("sheet-header")
+    expect(
+      document
+        .querySelector('[data-combobox-part="title"]')
+        ?.getAttribute("data-slot"),
+    ).toBe("sheet-title")
+    expect(
+      document
+        .querySelector('[data-combobox-part="description"]')
+        ?.getAttribute("data-slot"),
+    ).toBe("sheet-description")
     expect(sheetHeader?.className).toContain("pe-12")
     expect(sheetHeader?.parentElement?.getAttribute("data-slot")).toBe(
       "responsive-picker-frame",

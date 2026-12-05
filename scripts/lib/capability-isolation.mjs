@@ -88,6 +88,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     forbiddenTransitiveRegistryDeps: [
       "use-input-capability",
       "responsive-action-sheet",
+      "dialog",
     ],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
@@ -113,7 +114,7 @@ export const TIER1_CAPABILITY_ISOLATION_RULES = {
     ],
   },
   "responsive-sheet": {
-    forbiddenTransitiveRegistryDeps: ["use-input-capability"],
+    forbiddenTransitiveRegistryDeps: ["use-input-capability", "dialog"],
     forbiddenTransitivePackages: [
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
@@ -150,6 +151,7 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
       "use-input-capability",
     ],
     forbiddenTransitivePackages: [
+      "date-fns",
       ...ICON_LIBRARY_PACKAGES,
       ...FORBIDDEN_PACKAGES,
     ],
@@ -599,6 +601,17 @@ const TIER2_CAPABILITY_ISOLATION_RULES = {
   "responsive-context-menu": {
     forbiddenTransitiveRegistryDeps: ["dropdown-menu"],
   },
+  "responsive-combobox": {
+    forbiddenTransitiveRegistryDeps: [
+      "combobox",
+      "responsive-action-sheet",
+      "responsive-command",
+      "use-async-facet-items",
+      "use-virtual-facet-list",
+      "dropdown-menu",
+    ],
+    forbiddenTransitivePackages: FORBIDDEN_PACKAGES,
+  },
   "use-async-facet-items": {
     forbidAllNonReactPackages: true,
     forbiddenTransitiveRegistryTypes: ["registry:ui"],
@@ -677,6 +690,18 @@ const TIER3_CAPABILITY_ISOLATION_RULES = {
   "responsive-alert-dialog": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],
     forbiddenTransitivePackages: ICON_LIBRARY_PACKAGES,
+  },
+  "responsive-hover-card": {
+    forbiddenTransitiveRegistryDeps: [
+      "responsive-action-sheet",
+      "responsive-command",
+      "tooltip",
+      "dropdown-menu",
+    ],
+    forbiddenTransitivePackages: [
+      ...ICON_LIBRARY_PACKAGES,
+      ...FORBIDDEN_PACKAGES,
+    ],
   },
   "responsive-breadcrumb": {
     forbiddenTransitiveRegistryDeps: ["use-input-capability"],

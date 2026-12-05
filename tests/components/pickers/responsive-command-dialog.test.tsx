@@ -24,6 +24,7 @@ import {
   type ResponsiveCommandDialogProps,
 } from "@/components/ui/responsive-command"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
+import { createResponsiveOverlayHandle } from "@/lib/responsive-overlay-handle"
 import { ResponsiveCommandDemo } from "../../../registry/base/examples/pickers/responsive-command-demo"
 import { runAxe } from "../../setup/axe"
 import {
@@ -1263,5 +1264,288 @@ describe("ResponsiveCommandDialog", () => {
 
       await view.unmount()
     }
+  })
+
+  it("preserves pages and search on ignored controlled close, resets once on real close, and keeps declined controlled pages aligned", async () => {
+    const pagesResetCalls: (readonly string[])[] = []
+    const searchResetCalls: string[] = []
+
+    function ControlledIgnoreCloseHarness() {
+      const [open, setOpen] = useState(true)
+      const [ignoreClose, setIgnoreClose] = useState(true)
+      const [rejectPagesReset, setRejectPagesReset] = useState(false)
+      const [pages, setPages] = useState<readonly string[]>(["theme"])
+
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="allow-ctrl-close"
+            onClick={() => setIgnoreClose(false)}
+          >
+            Allow Close
+          </button>
+          <button
+            type="button"
+            data-testid="force-ctrl-close"
+            onClick={() => setOpen(false)}
+          >
+            Force Close
+          </button>
+          <button
+            type="button"
+            data-testid="reopen-ctrl"
+            onClick={() => setOpen(true)}
+          >
+            Reopen
+          </button>
+          <button
+            type="button"
+            data-testid="toggle-reject-pages"
+            onClick={() => setRejectPagesReset((v) => !v)}
+          >
+            Toggle Reject Pages
+          </button>
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen && ignoreClose) {
+                return
+              }
+              setOpen(nextOpen)
+            }}
+            pages={pages}
+            onPagesChange={(next) => {
+              pagesResetCalls.push(next)
+              if (rejectPagesReset) {
+                return
+              }
+              setPages(next)
+            }}
+            onValueChange={(val) => {
+              searchResetCalls.push(val)
+            }}
+            shortcut="mod+k"
+          >
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput
+                data-testid="ctrl-ignore-input"
+                placeholder="Search..."
+              />
+              <ResponsiveCommandBreadcrumb />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage>
+                  <ResponsiveCommandItem value="root-item">
+                    Root Item
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem value="dark">
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+          <output data-testid="ctrl-ignore-pages">{pages.join(",")}</output>
+        </main>
+      )
+    }
+
+    const view = await render(<ControlledIgnoreCloseHarness />)
+    await expect.element(page.getByText("Dark")).toBeVisible()
+
+    const input = page
+      .getByTestId("ctrl-ignore-input")
+      .element() as HTMLInputElement
+    await userEvent.type(input, "dar")
+    await expect
+      .element(page.getByTestId("ctrl-ignore-input"))
+      .toHaveValue("dar")
+
+    // 1. Ignored controlled close via mod+k while open={true} MUST preserve both pages and search
+    pagesResetCalls.length = 0
+    searchResetCalls.length = 0
+    dispatchModK()
+    await nextFrames(3)
+    await expect.element(page.getByText("Dark")).toBeVisible()
+    await expect
+      .element(page.getByTestId("ctrl-ignore-input"))
+      .toHaveValue("dar")
+    expect(pagesResetCalls).toEqual([])
+    expect(searchResetCalls).toEqual([])
+
+    // 2. Subsequent external close (open: true -> false) MUST still reset once cleanly (no sticky latch!)
+    const forceCloseBtn = page
+      .getByTestId("force-ctrl-close")
+      .element() as HTMLButtonElement
+    forceCloseBtn.click()
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+    expect(pagesResetCalls).toEqual([[]])
+    expect(searchResetCalls).toEqual([""])
+
+    await view.unmount()
+
+    // 3. Controlled pages rejecting onPagesChange([]) keeps pagesRef aligned so non-root Escape pops instead of closing
+    const escapeCalls: (readonly string[])[] = []
+    function DeclinedPagesHarness() {
+      const [open, setOpen] = useState(true)
+      return (
+        <main className="p-4">
+          <button
+            type="button"
+            data-testid="declined-close"
+            onClick={() => setOpen(false)}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            data-testid="declined-open"
+            onClick={() => setOpen(true)}
+          >
+            Open
+          </button>
+          <ResponsiveCommandDialog
+            open={open}
+            onOpenChange={setOpen}
+            pages={["theme"]}
+            onPagesChange={(next) => {
+              escapeCalls.push(next)
+              // Decline reset to []
+            }}
+          >
+            <ResponsiveCommandDialogContent>
+              <ResponsiveCommandInput placeholder="Search..." />
+              <ResponsiveCommandList>
+                <ResponsiveCommandPage page="theme">
+                  <ResponsiveCommandItem value="dark">
+                    Dark
+                  </ResponsiveCommandItem>
+                </ResponsiveCommandPage>
+              </ResponsiveCommandList>
+            </ResponsiveCommandDialogContent>
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    const declinedView = await render(<DeclinedPagesHarness />)
+    await expect.element(page.getByText("Dark")).toBeVisible()
+
+    // Close externally -> triggers resetPages() -> onPagesChange([]) declined by parent
+    ;(page.getByTestId("declined-close").element() as HTMLButtonElement).click()
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+    expect(escapeCalls).toEqual([[]])
+
+    // Reopen -> pages is still ["theme"]; Escape must pop via details.cancel() and keep dialog OPEN!
+    ;(page.getByTestId("declined-open").element() as HTMLButtonElement).click()
+    await expect.element(page.getByText("Dark")).toBeVisible()
+    escapeCalls.length = 0
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(3)
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+    expect(escapeCalls).toEqual([[]])
+
+    await declinedView.unmount()
+  })
+
+  it("coordinates detached handle with global shortcut, close reset, controlled open, and payload render-function children", async () => {
+    function DetachedHandleHarness({
+      controlled = false,
+    }: {
+      controlled?: boolean
+    }) {
+      const [handle] = useState(() =>
+        createResponsiveOverlayHandle<{ label: string }>(),
+      )
+      const [open, setOpen] = useState(false)
+
+      return (
+        <main className="p-4">
+          <ResponsiveCommandTrigger
+            handle={handle}
+            payload={{ label: "Row A" }}
+            data-testid="detached-cmd-trigger"
+            render={<Button variant="outline" />}
+          >
+            Open Detached
+          </ResponsiveCommandTrigger>
+          <ResponsiveCommandDialog
+            handle={handle}
+            open={controlled ? open : undefined}
+            onOpenChange={controlled ? setOpen : undefined}
+            shortcut="mod+k"
+          >
+            {({ payload }) => (
+              <ResponsiveCommandDialogContent>
+                <div data-testid="detached-payload">
+                  {payload?.label ?? "Shortcut"}
+                </div>
+                <ResponsiveCommandInput
+                  data-testid="detached-input"
+                  placeholder="Search..."
+                />
+                <ResponsiveCommandList>
+                  <ResponsiveCommandPage>
+                    <ResponsiveCommandPageTrigger
+                      data-testid="detached-push"
+                      page="sub"
+                    >
+                      Go Sub
+                    </ResponsiveCommandPageTrigger>
+                  </ResponsiveCommandPage>
+                  <ResponsiveCommandPage page="sub">
+                    <ResponsiveCommandItem value="leaf">
+                      Leaf Item
+                    </ResponsiveCommandItem>
+                  </ResponsiveCommandPage>
+                </ResponsiveCommandList>
+              </ResponsiveCommandDialogContent>
+            )}
+          </ResponsiveCommandDialog>
+        </main>
+      )
+    }
+
+    // 1. Standalone detached handle + payload render-fn + shortcut toggle + close reset
+    const standaloneView = await render(<DetachedHandleHarness />)
+    await userEvent.click(page.getByTestId("detached-cmd-trigger"))
+    await expect
+      .element(page.getByTestId("detached-payload"))
+      .toHaveTextContent("Row A")
+    await userEvent.click(page.getByTestId("detached-push"))
+    await expect.element(page.getByText("Leaf Item")).toBeVisible()
+    await userEvent.type(page.getByTestId("detached-input"), "le")
+
+    // Toggle closed via mod+k -> closes & resets pages + search
+    dispatchModK()
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+
+    // Toggle open via mod+k -> lands on root page with empty search
+    dispatchModK()
+    await expect.element(page.getByTestId("detached-push")).toBeVisible()
+    await expect.element(page.getByTestId("detached-input")).toHaveValue("")
+    await standaloneView.unmount()
+
+    // 2. Detached handle paired with controlled open
+    const controlledView = await render(<DetachedHandleHarness controlled />)
+    dispatchModK()
+    await expect.element(page.getByTestId("detached-push")).toBeVisible()
+    await userEvent.click(page.getByTestId("detached-push"))
+    await expect.element(page.getByText("Leaf Item")).toBeVisible()
+    dispatchModK()
+    await expect
+      .poll(() => document.querySelector('[role="dialog"]'))
+      .toBeNull()
+    dispatchModK()
+    await expect.element(page.getByTestId("detached-push")).toBeVisible()
+    await controlledView.unmount()
   })
 })

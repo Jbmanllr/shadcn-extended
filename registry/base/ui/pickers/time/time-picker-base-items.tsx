@@ -142,13 +142,7 @@ const RANGE_MIDDLE_SLOT_CLASS =
   "border border-primary/30 bg-primary/15 text-foreground hover:bg-primary/20 dark:bg-primary/25 dark:hover:bg-primary/30"
 
 export function useInlinePanelRootId(container: string): string | undefined {
-  const claimed = usePickerRootIdOwner(
-    "panel-option",
-    container === "inline" ? undefined : "",
-  )
-  return container === "inline" && claimed !== undefined && claimed.length > 0
-    ? claimed
-    : undefined
+  return usePickerRootIdOwner("panel-option", undefined, container === "inline")
 }
 
 export function toSlotDescriptor({

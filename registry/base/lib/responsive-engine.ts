@@ -56,6 +56,23 @@ export type OverlayModalMode = boolean | "trap-focus"
 export type ResponsiveModalProp<S extends string> =
   OverlayModalMode | Partial<Record<S, OverlayModalMode>>
 
+export type ResponsiveShowCloseButton<S extends string = "drawer" | "sheet"> =
+  boolean | Partial<Record<S, boolean>>
+
+export function resolveOverlayShowCloseButton<S extends string>(
+  showCloseButton: ResponsiveShowCloseButton<S> | undefined,
+  surface: S,
+): boolean {
+  const defaultShow = surface !== "drawer"
+  if (showCloseButton === undefined) {
+    return defaultShow
+  }
+  if (typeof showCloseButton === "boolean") {
+    return showCloseButton
+  }
+  return showCloseButton[surface] ?? defaultShow
+}
+
 export interface CompiledBreakpointTable<
   TValue,
   TBreakpoints extends Readonly<Record<string, string>> =

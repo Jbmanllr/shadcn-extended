@@ -1675,4 +1675,37 @@ describe("scroll-state-store imperative reveal() and retract()", () => {
 
     controller.dispose()
   })
+
+  it("detects in-place thresholds record mutations, additions, and deletions without stale fast-path skips", () => {
+    const { win } = createFakeWindow({
+      scrollY: 60,
+      scrollHeight: 2000,
+      innerHeight: 800,
+    })
+    const thresholds: Record<string, number> = { hero: 50 }
+    const controller = createScrollStateController(
+      createInitialScrollSnapshot(["hero"], []),
+    )
+
+    controller.sync({ enabled: true, thresholds })
+    expect(controller.getSnapshot().thresholds).toEqual({ hero: true })
+
+    // Mutate hero value in place and add footer on the SAME object reference
+    thresholds.hero = 100
+    thresholds.footer = 20
+    controller.sync({ enabled: true, thresholds })
+    expect(controller.getSnapshot().thresholds).toEqual({
+      hero: false,
+      footer: true,
+    })
+
+    // Delete hero in place -> zero phantom key in snapshot.thresholds
+    delete thresholds.hero
+    win.scrollY = 60
+    controller.sync({ enabled: true, thresholds })
+    expect(controller.getSnapshot().thresholds).toEqual({ footer: true })
+    expect(Object.keys(controller.getSnapshot().thresholds)).toEqual(["footer"])
+
+    controller.dispose()
+  })
 })

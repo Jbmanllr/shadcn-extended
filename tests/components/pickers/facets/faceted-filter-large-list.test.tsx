@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react"
+import { Profiler, useCallback, useEffect, useState } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
 import { page, userEvent } from "vitest/browser"
@@ -7,13 +7,16 @@ import {
   FacetedFilter,
   FacetedFilterContent,
   FacetedFilterEmpty,
+  FacetedFilterFooter,
   FacetedFilterGroupLabel,
+  FacetedFilterHeader,
   FacetedFilterInline,
   FacetedFilterInput,
   FacetedFilterItem,
   FacetedFilterList,
   FacetedFilterLoadMore,
   FacetedFilterSelectAll,
+  FacetedFilterTitle,
   FacetedFilterTrigger,
   FacetedFilterViewport,
   createFacetItems,
@@ -822,7 +825,7 @@ describe("FacetedFilter large-list", () => {
       .poll(() =>
         container
           .querySelector('[data-slot="faceted-filter-load-more"]')
-          ?.getAttribute("data-state"),
+          ?.getAttribute("data-status"),
       )
       .toBe("idle")
     await nextFrames(2)
@@ -973,7 +976,7 @@ describe("FacetedFilter large-list", () => {
       .poll(() =>
         container
           .querySelector('[data-slot="faceted-filter-load-more"]')
-          ?.getAttribute("data-state"),
+          ?.getAttribute("data-status"),
       )
       .toBe("idle")
     await nextFrames(2)
@@ -1311,6 +1314,398 @@ describe("FacetedFilter large-list", () => {
       )
       .toBeNull()
     expect(openReasons).toContain("swipe")
+
+    await view.unmount()
+  })
+
+  it("Scenario 5: coarse-pointer virtualized keyboard nav, typeahead, and LoadMore highlight sync keep touch hover off", async () => {
+    await emulateCoarseTouch(1024, 800)
+
+    const alphaItems: readonly FacetOption<string>[] = Array.from(
+      { length: 60 },
+      (_, idx) => ({
+        value: `item-${idx}`,
+        label:
+          idx === 35
+            ? "Zebra Target"
+            : `Option ${String(idx).padStart(3, "0")}`,
+      }),
+    )
+
+    function CoarseKeyboardVirtualBody({
+      searchless = false,
+      showLoadMore = false,
+    }: {
+      readonly searchless?: boolean
+      readonly showLoadMore?: boolean
+    }) {
+      const { meta } = useFacetedFilter()
+      const filteredItems = useFacetedFilterFilteredItems()
+      const virtual = useVirtualFacetList({
+        items: filteredItems,
+        getScrollElement: meta.getScrollElement,
+        estimateItemHeight: 44,
+        overscan: 6,
+      })
+
+      useFacetedFilterVirtualSync({
+        ...virtual,
+        estimateItemHeight: 44,
+        pageSize: 10,
+      })
+
+      return (
+        <>
+          {!searchless ? (
+            <ResponsiveFacetedFilterInput placeholder="Search coarse..." />
+          ) : null}
+          <FacetedFilterViewport
+            data-testid="coarse-kb-viewport"
+            className="h-64"
+          >
+            <FacetedFilterList
+              data-testid="coarse-kb-list"
+              className="block p-0"
+            >
+              <div
+                role="presentation"
+                className="relative w-full"
+                style={{ height: virtual.totalSize }}
+              >
+                {virtual.virtualRows.map((entry) =>
+                  entry.row.kind === "item" ? (
+                    <div
+                      key={entry.key}
+                      role="presentation"
+                      className="absolute inset-x-0 top-0 px-1"
+                      style={{
+                        transform: `translateY(${entry.start}px)`,
+                        height: entry.size,
+                      }}
+                    >
+                      <FacetedFilterItem
+                        value={entry.row.item.value}
+                        index={entry.row.leafIndex}
+                      >
+                        {entry.row.item.label}
+                      </FacetedFilterItem>
+                    </div>
+                  ) : null,
+                )}
+              </div>
+            </FacetedFilterList>
+            {showLoadMore ? <FacetedFilterLoadMore mode="load-more" /> : null}
+          </FacetedFilterViewport>
+        </>
+      )
+    }
+
+    function CoarseKeyboardHarness() {
+      const [items, setItems] = useState<readonly FacetOption<string>[]>(
+        () => alphaItems,
+      )
+      const [hasMore, setHasMore] = useState(true)
+      const handleLoadMore = useCallback(() => {
+        setItems((prev) => [
+          ...prev,
+          ...Array.from({ length: 10 }, (_, idx) => ({
+            value: `item-${prev.length + idx}`,
+            label: `Appended ${prev.length + idx}`,
+          })),
+        ])
+        setHasMore(false)
+      }, [])
+
+      return (
+        <main className="p-4">
+          <ResponsiveFacetedFilter
+            title="Coarse KB"
+            responsive={{ base: "popover" }}
+            items={items}
+            virtualized
+            hasMore={hasMore}
+            onLoadMore={handleLoadMore}
+            defaultOpen
+          >
+            <ResponsiveFacetedFilterTrigger data-testid="coarse-kb-trigger" />
+            <ResponsiveFacetedFilterContent className="w-80">
+              <CoarseKeyboardVirtualBody showLoadMore />
+            </ResponsiveFacetedFilterContent>
+          </ResponsiveFacetedFilter>
+        </main>
+      )
+    }
+
+    const view = await render(<CoarseKeyboardHarness />)
+    await nextFrames(4)
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    expect(input).not.toBeNull()
+    input.focus()
+    await nextFrames(2)
+
+    // 1. Real hover on coarse pointer MUST stay suppressed (option-3 must NOT highlight)
+    const option3 = document.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="3"]',
+    )!
+    expect(option3).not.toBeNull()
+    option3.dispatchEvent(
+      new MouseEvent("mousemove", { bubbles: true, cancelable: true }),
+    )
+    await nextFrames(2)
+    expect(option3.hasAttribute("data-highlighted")).toBe(false)
+
+    // 2. Hardware keyboard PageDown -> End -> Home -> PageUp highlight target options
+    await userEvent.keyboard("{PageDown}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("10")
+
+    await userEvent.keyboard("{End}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("59")
+
+    await userEvent.keyboard("{Home}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("0")
+
+    await userEvent.keyboard("{PageDown}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("10")
+    await userEvent.keyboard("{PageUp}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("0")
+
+    // 3. Post-LoadMore keyboard activation transfers highlight to first new item (index 60)
+    const loadMoreBtn = document.querySelector<HTMLButtonElement>(
+      '[data-slot="faceted-filter-load-more-button"]',
+    )!
+    loadMoreBtn.focus()
+    await userEvent.keyboard("{Enter}")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("60")
+
+    await view.unmount()
+
+    // 4. Searchless coarse-pointer virtualized typeahead highlights target option ("Zebra Target" at index 35)
+    const searchlessView = await render(
+      <main className="p-4">
+        <ResponsiveFacetedFilter
+          title="Coarse Searchless"
+          responsive={{ base: "popover" }}
+          items={alphaItems}
+          virtualized
+          defaultOpen
+        >
+          <ResponsiveFacetedFilterTrigger />
+          <ResponsiveFacetedFilterContent className="w-80">
+            <CoarseKeyboardVirtualBody searchless />
+          </ResponsiveFacetedFilterContent>
+        </ResponsiveFacetedFilter>
+      </main>,
+    )
+    await nextFrames(4)
+    const list = document.querySelector<HTMLElement>(
+      '[data-testid="coarse-kb-list"]',
+    )!
+    list.focus()
+    await nextFrames(2)
+    await userEvent.keyboard("z")
+    await expect
+      .poll(() =>
+        document
+          .querySelector('[role="option"][data-highlighted]')
+          ?.getAttribute("data-faceted-filter-index"),
+      )
+      .toBe("35")
+
+    await searchlessView.unmount()
+  })
+
+  it("Scenario 6: checkbox toggles keep filteredItems/virtual layout stable and typing, clicking, or live-region announcements do not re-render unrelated Trigger/Header/Footer", async () => {
+    const items = createFacetItems(buildFlatOptions(200, 0))
+    const seenFilteredRefs = new Set<unknown>()
+    let triggerRenders = 0
+    let headerRenders = 0
+    let footerRenders = 0
+
+    function VirtualStabilityProbe() {
+      const { meta } = useFacetedFilter()
+      const filteredItems = useFacetedFilterFilteredItems()
+      useEffect(() => {
+        seenFilteredRefs.add(filteredItems)
+      }, [filteredItems])
+
+      const virtual = useVirtualFacetList({
+        items: filteredItems,
+        getScrollElement: meta.getScrollElement,
+        estimateItemHeight: 32,
+        overscan: 4,
+      })
+      useFacetedFilterVirtualSync({ ...virtual, estimateItemHeight: 32 })
+
+      return (
+        <FacetedFilterViewport className="h-48">
+          <FacetedFilterList className="block p-0">
+            <div
+              role="presentation"
+              className="relative w-full"
+              style={{ height: virtual.totalSize }}
+            >
+              {virtual.virtualRows.map((entry) =>
+                entry.row.kind === "item" ? (
+                  <div
+                    key={entry.key}
+                    role="presentation"
+                    className="absolute inset-x-0 top-0 px-1"
+                    style={{
+                      transform: `translateY(${entry.start}px)`,
+                      height: entry.size,
+                    }}
+                  >
+                    <FacetedFilterItem
+                      value={entry.row.item.value}
+                      index={entry.row.leafIndex}
+                    >
+                      {entry.row.item.label}
+                    </FacetedFilterItem>
+                  </div>
+                ) : null,
+              )}
+            </div>
+          </FacetedFilterList>
+        </FacetedFilterViewport>
+      )
+    }
+
+    const view = await render(
+      <main className="p-4">
+        <FacetedFilter
+          title="Perf"
+          items={items}
+          virtualized
+          maxSelection={1}
+          defaultOpen
+        >
+          <Profiler
+            id="trigger"
+            onRender={() => {
+              triggerRenders += 1
+            }}
+          >
+            <FacetedFilterTrigger />
+          </Profiler>
+          <FacetedFilterContent className="w-72">
+            <Profiler
+              id="header"
+              onRender={() => {
+                headerRenders += 1
+              }}
+            >
+              <FacetedFilterHeader>
+                <FacetedFilterTitle>Perf Header</FacetedFilterTitle>
+              </FacetedFilterHeader>
+            </Profiler>
+            <FacetedFilterInput placeholder="Filter perf..." />
+            <VirtualStabilityProbe />
+            <Profiler
+              id="footer"
+              onRender={() => {
+                footerRenders += 1
+              }}
+            >
+              <FacetedFilterFooter>
+                <span data-testid="static-footer-note">Static footer</span>
+              </FacetedFilterFooter>
+            </Profiler>
+          </FacetedFilterContent>
+        </FacetedFilter>
+      </main>,
+    )
+    await nextFrames(4)
+
+    const initialFilteredRefCount = seenFilteredRefs.size
+    const triggerAfterMount = triggerRenders
+    const headerAfterMount = headerRenders
+    const footerAfterMount = footerRenders
+
+    // 1. Typing in search input MUST NOT re-render Trigger, Header, or custom Footer
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-faceted-filter-part="input"]',
+    )!
+    await userEvent.type(input, "Option 00")
+    await nextFrames(2)
+    expect(triggerRenders).toBe(triggerAfterMount)
+    expect(headerRenders).toBe(headerAfterMount)
+    expect(footerRenders).toBe(footerAfterMount)
+
+    // Clear query back to empty so all items are visible
+    await userEvent.clear(input)
+    await nextFrames(2)
+    const filteredRefsBeforeClick = seenFilteredRefs.size
+    const headerBeforeClick = headerRenders
+    const footerBeforeClick = footerRenders
+
+    // 2. Clicking a checkbox MUST NOT rebuild comboboxItems/filteredItems or re-render Header/custom Footer
+    const firstOption = document.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="0"]',
+    )!
+    await userEvent.click(firstOption)
+    await nextFrames(2)
+    expect(seenFilteredRefs.size).toBe(filteredRefsBeforeClick)
+    expect(headerRenders).toBe(headerBeforeClick)
+    expect(footerRenders).toBe(footerBeforeClick)
+
+    // 3. Triggering a live-region selection-limit announcement (clicking 2nd option at maxSelection=1)
+    // MUST NOT re-render Trigger, Header, or Footer while updating the sr-only live region
+    const triggerBeforeAnnounce = triggerRenders
+    const headerBeforeAnnounce = headerRenders
+    const footerBeforeAnnounce = footerRenders
+    const secondOption = document.querySelector<HTMLElement>(
+      '[role="option"][data-faceted-filter-index="1"]',
+    )!
+    secondOption.click()
+    await nextFrames(2)
+    expect(
+      document.querySelector('[data-slot="faceted-filter-live-region"]')
+        ?.textContent,
+    ).toContain("at most 1")
+    expect(triggerRenders).toBe(triggerBeforeAnnounce)
+    expect(headerRenders).toBe(headerBeforeAnnounce)
+    expect(footerRenders).toBe(footerBeforeAnnounce)
+    expect(seenFilteredRefs.size).toBe(filteredRefsBeforeClick)
+    expect(initialFilteredRefCount).toBeGreaterThanOrEqual(1)
 
     await view.unmount()
   })

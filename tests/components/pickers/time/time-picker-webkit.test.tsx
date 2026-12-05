@@ -35,9 +35,21 @@ import {
   TimePickerFooter,
   TimePickerInput,
   TimePickerList,
+  TimePickerNow,
   TimePickerPanel,
+  TimePickerPreset,
+  TimePickerPresets,
   TimePickerReset,
 } from "@/components/ui/time-picker"
+import {
+  TimeRangePicker,
+  TimeRangePickerDurationPreset,
+  TimeRangePickerInput,
+  TimeRangePickerNow,
+  TimeRangePickerPanel,
+  TimeRangePickerPreset,
+  TimeRangePickerPresets,
+} from "@/components/ui/time-range-picker"
 import {
   emulateFineDesktop,
   nextFrames,
@@ -411,7 +423,10 @@ describe("TimePicker WebKit parity", () => {
       '[data-slot="time-range-picker-tab-panel"][data-bound="to"]',
     )!
     expect(fromPanel.hidden).toBe(false)
-    expect(toPanel.hidden).toBe(true)
+    expect(fromPanel.hasAttribute("data-hidden")).toBe(false)
+    expect(toPanel.hidden).toBe(false)
+    expect(toPanel.hasAttribute("data-hidden")).toBe(true)
+    expect(getComputedStyle(toPanel).visibility).toBe("hidden")
     expect(toPanel.inert).toBe(true)
 
     const fromOption = drawer.querySelector<HTMLElement>(
@@ -421,9 +436,12 @@ describe("TimePicker WebKit parity", () => {
     await nextFrames(3)
 
     // Focus-before-hidden auto-advance hands focus into "to" panel before "from" turns inert
-    expect(fromPanel.hidden).toBe(true)
+    expect(fromPanel.hidden).toBe(false)
+    expect(fromPanel.hasAttribute("data-hidden")).toBe(true)
+    expect(getComputedStyle(fromPanel).visibility).toBe("hidden")
     expect(fromPanel.inert).toBe(true)
     expect(toPanel.hidden).toBe(false)
+    expect(toPanel.hasAttribute("data-hidden")).toBe(false)
     expect(toPanel.inert).toBe(false)
     expect(toPanel.contains(document.activeElement)).toBe(true)
 
@@ -440,6 +458,94 @@ describe("TimePicker WebKit parity", () => {
       from: "09:00",
       to: "09:30",
     })
+
+    await view.unmount()
+  })
+
+  it("enforces ADR-0014 blur-discard on Now and Preset in WebKit without spurious onInvalidInput", async () => {
+    const onInvalidInput = vi.fn()
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main>
+        <TimePicker
+          defaultValue="09:00"
+          onValueChange={onValueChange}
+          onInvalidInput={onInvalidInput}
+          getNow={() => "11:30"}
+          minuteStep={15}
+        >
+          <TimePickerInput data-testid="wk-input" />
+          <TimePickerPanel>
+            <TimePickerNow />
+            <TimePickerPresets>
+              <TimePickerPreset value="14:00">2:00 PM</TimePickerPreset>
+            </TimePickerPresets>
+          </TimePickerPanel>
+        </TimePicker>
+      </main>,
+    )
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-testid="wk-input"]',
+    )!
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "not-a-time")
+    await userEvent.click(page.getByRole("button", { name: "Now" }))
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenLastCalledWith("11:30")
+
+    await userEvent.click(input)
+    await userEvent.clear(input)
+    await userEvent.type(input, "still-bad")
+    await userEvent.click(page.getByRole("button", { name: "2:00 PM" }))
+    await nextFrames(2)
+    expect(onInvalidInput).not.toHaveBeenCalled()
+    expect(onValueChange).toHaveBeenLastCalledWith("14:00")
+
+    await view.unmount()
+  })
+
+  it("enforces ADR-0014 blur-discard on TimeRangePicker Now, Preset, and DurationPreset in WebKit", async () => {
+    const onInvalidInput = vi.fn()
+    const view = await render(
+      <main>
+        <TimeRangePicker
+          defaultValue={{ from: "09:00", to: "10:00" }}
+          onInvalidInput={onInvalidInput}
+          getNow={() => "11:00"}
+          minuteStep={30}
+        >
+          <TimeRangePickerInput bound="from" data-testid="wk-range-from" />
+          <TimeRangePickerPanel>
+            <TimeRangePickerNow bound="from" />
+            <TimeRangePickerPresets>
+              <TimeRangePickerPreset value={{ from: "13:00", to: "14:00" }}>
+                13:00-14:00
+              </TimeRangePickerPreset>
+              <TimeRangePickerDurationPreset durationSeconds={7200}>
+                2h
+              </TimeRangePickerDurationPreset>
+            </TimeRangePickerPresets>
+          </TimeRangePickerPanel>
+        </TimeRangePicker>
+      </main>,
+    )
+
+    const input = document.querySelector<HTMLInputElement>(
+      '[data-testid="wk-range-from"]',
+    )!
+    for (const label of ["Now", "13:00-14:00", "2h"]) {
+      onInvalidInput.mockClear()
+      await userEvent.click(input)
+      await userEvent.clear(input)
+      await userEvent.type(input, "bad-webkit-range")
+      await userEvent.click(page.getByRole("button", { name: label }))
+      await nextFrames(2)
+      expect(onInvalidInput).not.toHaveBeenCalled()
+    }
 
     await view.unmount()
   })

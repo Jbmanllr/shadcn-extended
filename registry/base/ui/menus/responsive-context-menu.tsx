@@ -10,6 +10,7 @@ import {
   useState,
   type ComponentProps,
   type CSSProperties,
+  type KeyboardEvent,
   type MouseEvent,
   type ReactElement,
   type ReactNode,
@@ -44,6 +45,8 @@ import {
 } from "@/components/ui/context-menu"
 import {
   ActionSheetSurfaceContent,
+  isEditableElement,
+  resolveActionSheetButtonRenderProps,
   ResponsiveMenuProvider,
   useActionSheetDrilldownController,
   useMenuAdaptedOpenChangeHandlers,
@@ -122,6 +125,20 @@ export interface ResponsiveContextMenuTriggerState {
   readonly open: boolean
 }
 
+export type ResponsiveContextMenuMobileTriggerState = {
+  readonly open: boolean
+  readonly disabled: boolean
+}
+
+const MOBILE_TRIGGER_STATE_MAPPING = {
+  open(value: boolean) {
+    return value ? { "data-popup-open": "" } : null
+  },
+  disabled(value: boolean) {
+    return value ? { "data-disabled": "" } : null
+  },
+}
+
 export type ResponsiveContextMenuPositioningProps = Pick<
   ContextMenuPrimitive.Positioner.Props,
   "align" | "alignOffset" | "side" | "sideOffset"
@@ -198,7 +215,9 @@ interface ResponsiveContextMenuInternalActions {
     nativeEvent: Event,
     triggerElement: HTMLElement,
   ) => void
-  readonly setMobileTriggerElement: (element: HTMLElement | null) => void
+  readonly setMobileTriggerElement: (
+    element: HTMLElement | null,
+  ) => (() => void) | undefined
   readonly handleFallbackDrawerOpenChange: (
     nextOpen: boolean,
     eventDetails: DrawerPrimitive.Root.ChangeEventDetails,
@@ -207,6 +226,7 @@ interface ResponsiveContextMenuInternalActions {
     nextOpen: boolean,
     eventDetails: DialogPrimitive.Root.ChangeEventDetails,
   ) => void
+  readonly handleFallbackOpenChangeComplete: (nextOpen: boolean) => void
 }
 
 const ResponsiveContextMenuConfigContext =
@@ -326,9 +346,8 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   const focusRestoreTargetRef = useRef<HTMLElement | null>(null)
 
   const surfaceRef = useRef<ResponsiveContextMenuSurface>("context-menu")
-  const openSourceRef = useRef<ResponsiveContextMenuOpenSource>(
-    "adapted-context-menu",
-  )
+  const openSourceRef = useRef<ResponsiveContextMenuOpenSource>("context-menu")
+  const effectiveOpenRef = useRef<boolean>(false)
 
   const getActivePrimitiveActions =
     useCallback((): ResponsiveOverlayPrimitiveActions | null => {
@@ -438,7 +457,10 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     readonly lastOpen: boolean
     readonly lastSurface: ResponsiveContextMenuSurface
   }>(() => ({
-    source: "adapted-context-menu",
+    source:
+      surface === "context-menu" && !effectiveOpen
+        ? "context-menu"
+        : "adapted-context-menu",
     pendingSource: null,
     lastOpen: effectiveOpen,
     lastSurface: surface,
@@ -454,10 +476,14 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
 
     if (surfaceChanged) {
       const candidate = sourceState.pendingSource ?? sourceState.source
-      nextSource =
-        surface !== "context-menu" && candidate === "context-menu"
-          ? "adapted-context-menu"
-          : candidate
+      if (surface !== "context-menu") {
+        nextSource =
+          candidate === "context-menu" ? "adapted-context-menu" : candidate
+      } else if (!effectiveOpen) {
+        nextSource = "context-menu"
+      } else {
+        nextSource = candidate
+      }
     } else if (effectiveOpen) {
       if (sourceState.pendingSource !== null) {
         nextSource =
@@ -469,9 +495,10 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
         nextSource = "adapted-context-menu"
       }
     } else if (hasPendingSource) {
-      // Controlled parent ignored the open request; clear pending intent so
-      // subsequent programmatic opens never inherit stale right-click state.
-      nextSource = "adapted-context-menu"
+      // Controlled parent ignored the open request; clear pending intent without
+      // spuriously mounting the fallback portal on idle "context-menu".
+      nextSource =
+        surface === "context-menu" ? "context-menu" : "adapted-context-menu"
     }
 
     activeOpenSource = nextSource
@@ -486,7 +513,8 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
   useIsomorphicLayoutEffect(() => {
     surfaceRef.current = surface
     openSourceRef.current = activeOpenSource
-  }, [activeOpenSource, surface])
+    effectiveOpenRef.current = effectiveOpen
+  }, [activeOpenSource, effectiveOpen, surface])
 
   const unmountImperative = useCallback(() => {
     getActivePrimitiveActions()?.unmount()
@@ -521,8 +549,33 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
     [controllerSetOpen, disabled],
   )
 
-  const setMobileTriggerElement = useCallback((element: HTMLElement | null) => {
-    mobileTriggerRef.current = element
+  const setMobileTriggerElement = useCallback(
+    (element: HTMLElement | null): (() => void) | undefined => {
+      if (element === null) {
+        return undefined
+      }
+      mobileTriggerRef.current = element
+      return () => {
+        if (mobileTriggerRef.current === element) {
+          mobileTriggerRef.current = null
+        }
+      }
+    },
+    [],
+  )
+
+  const defaultFinalFocus = useCallback((): HTMLElement | boolean => {
+    if (openSourceRef.current === "mobile-trigger") {
+      const primary = focusRestoreTargetRef.current
+      if (primary !== null && primary.isConnected) {
+        return primary
+      }
+      const fallback = mobileTriggerRef.current
+      if (fallback !== null && fallback.isConnected) {
+        return fallback
+      }
+    }
+    return true
   }, [])
 
   const resolveFinalFocus = useCallback(
@@ -532,18 +585,9 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       if (userFinalFocus !== undefined) {
         return userFinalFocus
       }
-      return () => {
-        if (openSourceRef.current === "mobile-trigger") {
-          const target =
-            focusRestoreTargetRef.current ?? mobileTriggerRef.current
-          if (target !== null && target.isConnected) {
-            return target
-          }
-        }
-        return true
-      }
+      return defaultFinalFocus
     },
-    [],
+    [defaultFinalFocus],
   )
 
   const openFromAdaptedContextMenu = useCallback(
@@ -614,10 +658,20 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
 
   const handleNativeContextMenuOpenChangeComplete = useCallback(
     (nextOpen: boolean) => {
-      if (!nextOpen) {
+      onOpenChangeComplete?.(nextOpen)
+    },
+    [onOpenChangeComplete],
+  )
+
+  const handleFallbackOpenChangeComplete = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && !effectiveOpenRef.current) {
         setSourceState((prev) =>
-          prev.source === "context-menu" && prev.pendingSource === null
-            ? { ...prev, source: "adapted-context-menu" }
+          prev.lastSurface === "context-menu" &&
+          !prev.lastOpen &&
+          prev.pendingSource === null &&
+          prev.source !== "context-menu"
+            ? { ...prev, source: "context-menu" }
             : prev,
         )
       }
@@ -745,11 +799,13 @@ export function ResponsiveContextMenu<TBreakpoint extends string = Breakpoint>({
       setMobileTriggerElement,
       handleFallbackDrawerOpenChange: handleDrawerOpenChange,
       handleFallbackSheetOpenChange: handleSheetOpenChange,
+      handleFallbackOpenChangeComplete,
     }),
     [
       closeOverlay,
       drilldownController,
       handleDrawerOpenChange,
+      handleFallbackOpenChangeComplete,
       handleSheetOpenChange,
       openFromAdaptedContextMenu,
       openFromMobileTrigger,
@@ -936,16 +992,19 @@ export function ResponsiveContextMenuTrigger({
 
 export interface ResponsiveContextMenuMobileTriggerProps extends Omit<
   ComponentProps<"button">,
-  "className" | "onClick" | "ref"
+  "className" | "onClick" | "onKeyDown" | "ref"
 > {
   readonly ref?: Ref<HTMLButtonElement> | undefined
   readonly visibility?: ResponsiveContextMenuMobileTriggerVisibility | undefined
+  readonly nativeButton?: boolean | undefined
   readonly className?: string | undefined
   readonly onClick?:
     ((event: MouseEvent<HTMLButtonElement>) => void) | undefined
+  readonly onKeyDown?:
+    ((event: KeyboardEvent<HTMLButtonElement>) => void) | undefined
   readonly render?:
     | ReactElement
-    | ComponentRenderFn<HTMLProps, ResponsiveContextMenuTriggerState>
+    | ComponentRenderFn<HTMLProps, ResponsiveContextMenuMobileTriggerState>
     | undefined
 }
 
@@ -966,12 +1025,16 @@ export interface ResponsiveContextMenuMobileTriggerProps extends Omit<
 export function ResponsiveContextMenuMobileTrigger({
   visibility = "auto",
   disabled: disabledProp,
+  nativeButton = true,
   type,
+  role: roleProp,
+  tabIndex: tabIndexProp,
   className,
   children,
   "aria-label": ariaLabelProp,
   "aria-labelledby": ariaLabelledByProp,
   onClick,
+  onKeyDown,
   render,
   ref,
   ...props
@@ -1019,6 +1082,25 @@ export function ResponsiveContextMenuMobileTrigger({
     }
   }
 
+  const handleCustomKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    onKeyDown?.(event)
+    if (
+      event.defaultPrevented ||
+      nativeButton ||
+      !(event.target instanceof Node) ||
+      !event.currentTarget.contains(event.target) ||
+      isEditableElement(event.target)
+    ) {
+      return
+    }
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      if (!isDisabled) {
+        event.currentTarget.click()
+      }
+    }
+  }
+
   const defaultContent = isIconOnly ? MORE_VERTICAL_ICON : children
   const customChildrenProps = children !== undefined ? { children } : {}
   const visibilityClass = useCssCoarseOnly
@@ -1034,24 +1116,50 @@ export function ResponsiveContextMenuMobileTrigger({
       : {}),
   }
 
-  const customRendered = useRender({
+  const { render: resolvedCustomRender, defaultButtonProps } =
+    resolveActionSheetButtonRenderProps<ResponsiveContextMenuMobileTriggerState>(
+      render,
+      nativeButton,
+      type,
+      isDisabled,
+    )
+
+  const nonNativeProps = nativeButton
+    ? {
+        ...(roleProp !== undefined ? { role: roleProp } : {}),
+        ...(tabIndexProp !== undefined ? { tabIndex: tabIndexProp } : {}),
+        ...(isDisabled ? { disabled: true } : {}),
+      }
+    : {
+        role: roleProp ?? "button",
+        tabIndex: tabIndexProp ?? (isDisabled ? -1 : 0),
+        ...(isDisabled ? { "aria-disabled": "true" as const } : {}),
+      }
+
+  const customRendered = useRender<
+    ResponsiveContextMenuMobileTriggerState,
+    HTMLElement,
+    boolean
+  >({
     enabled: render !== undefined,
     defaultTagName: "button",
-    render,
-    ref: mergedMobileTriggerRef,
-    state: { open: isExpanded },
+    render: resolvedCustomRender,
+    ref: mergedMobileTriggerRef as Ref<HTMLElement>,
+    state: { open: isExpanded, disabled: isDisabled },
+    stateAttributesMapping: MOBILE_TRIGGER_STATE_MAPPING,
     props: {
       "data-context-menu-part": "mobile-trigger",
       "data-surface": state.surface,
       "data-visibility": visibility,
       "aria-haspopup": "dialog",
       "aria-expanded": isExpanded,
-      ...(type !== undefined ? { type } : {}),
-      ...(isDisabled ? { disabled: true } : {}),
+      ...defaultButtonProps,
+      ...nonNativeProps,
       className: cn("min-h-11 min-w-11", visibilityClass, className),
       ...ariaProps,
       ...props,
       onClick: handleClick,
+      onKeyDown: handleCustomKeyDown,
       ...customChildrenProps,
     },
   })
@@ -1064,12 +1172,16 @@ export function ResponsiveContextMenuMobileTrigger({
     <Button
       ref={mergedMobileTriggerRef}
       type={type ?? "button"}
+      role={roleProp}
+      tabIndex={tabIndexProp}
       variant="ghost"
       size={isIconOnly ? "icon" : "default"}
       disabled={isDisabled}
       data-context-menu-part="mobile-trigger"
       data-surface={state.surface}
       data-visibility={visibility}
+      data-popup-open={isExpanded ? "" : undefined}
+      data-disabled={isDisabled ? "" : undefined}
       aria-haspopup="dialog"
       aria-expanded={isExpanded}
       className={cn(
@@ -1078,6 +1190,7 @@ export function ResponsiveContextMenuMobileTrigger({
         className,
       )}
       onClick={handleClick}
+      onKeyDown={onKeyDown}
       {...ariaProps}
       {...props}
     >
@@ -1220,7 +1333,7 @@ export function ResponsiveContextMenuContent({
         }
         onDrawerOpenChange={internalActions.handleFallbackDrawerOpenChange}
         onSheetOpenChange={internalActions.handleFallbackSheetOpenChange}
-        onOpenChangeComplete={config.onOpenChangeComplete}
+        onOpenChangeComplete={internalActions.handleFallbackOpenChangeComplete}
         actionsRef={internalActions.fallbackActionsRef}
         snapPointsProps={internalState.fallbackSnapPointsProps}
       >

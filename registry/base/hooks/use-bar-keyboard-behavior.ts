@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import {
   isElementInsideBar,
@@ -48,6 +48,7 @@ export function useBarKeyboardBehavior({
 }: UseBarKeyboardBehaviorOptions): boolean {
   const [editableFocusScope, setEditableFocusScope] =
     useState<EditableFocusScope>("none")
+  const editableFocusScopeRef = useRef<EditableFocusScope>("none")
 
   useEffect(() => {
     if (keyboardBehavior !== "hide" || typeof document === "undefined") {
@@ -63,7 +64,11 @@ export function useBarKeyboardBehavior({
         navbarElementRef.current,
         accessoryElementsRef.current,
       )
-      setEditableFocusScope((prev) => (prev === next ? prev : next))
+      if (editableFocusScopeRef.current === next) {
+        return
+      }
+      editableFocusScopeRef.current = next
+      setEditableFocusScope(next)
     }
     queueMicrotask(() => syncScope(document.activeElement))
     const handleFocusIn = (event: globalThis.FocusEvent) => {

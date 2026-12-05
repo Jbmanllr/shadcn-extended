@@ -1,7 +1,8 @@
 import { renderToString } from "react-dom/server"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
+import * as NavbarPublicModule from "@/components/ui/navbar"
 import {
   createNavbarHandle,
   Navbar,
@@ -18,6 +19,7 @@ import {
   NavbarNav,
   NavbarProvider,
   NavbarTrigger,
+  type NavbarHandle,
 } from "@/components/ui/navbar"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import {
@@ -26,7 +28,9 @@ import {
 } from "@/hooks/use-bar-focus-guard"
 import { compileBarTable } from "@/lib/bar-axis-engine"
 import {
+  attachNavbarHandleRoot,
   createNavbarOpenChangeEventDetails,
+  syncNavbarHandleBridgeState,
   useNavbarHandleSnapshot,
   type NavbarCloseOptions,
   type NavbarHandleRootBridge,
@@ -38,6 +42,33 @@ afterEach(() => {
 })
 
 describe("createNavbarHandle external store & LIFO root attachment", () => {
+  it("exposes strictly the public imperative/external-store NavbarHandle surface and hides internal bridge methods behind a module-private WeakMap", () => {
+    expectTypeOf<keyof NavbarHandle>().toEqualTypeOf<
+      | "open"
+      | "close"
+      | "toggle"
+      | "reveal"
+      | "expand"
+      | "minimize"
+      | "isOpen"
+      | "subscribe"
+      | "getSnapshot"
+      | "getServerSnapshot"
+    >()
+
+    const handle = createNavbarHandle()
+    expect("attachRoot" in handle).toBe(false)
+    expect("syncBridgeState" in handle).toBe(false)
+    expect("dispatchTriggerPress" in handle).toBe(false)
+    expect("dispatchClosePress" in handle).toBe(false)
+
+    // Internal bridge helpers are never re-exported from the public Navbar entry point
+    expect("attachNavbarHandleRoot" in NavbarPublicModule).toBe(false)
+    expect("syncNavbarHandleBridgeState" in NavbarPublicModule).toBe(false)
+    expect("dispatchNavbarHandleTriggerPress" in NavbarPublicModule).toBe(false)
+    expect("dispatchNavbarHandleClosePress" in NavbarPublicModule).toBe(false)
+  })
+
   it("exposes a deterministic unattached server/initial snapshot and supports useSyncExternalStore on SSR", () => {
     const handle = createNavbarHandle()
 
@@ -124,7 +155,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
           return
         }
         openA = true
-        handle.syncBridgeState(bridgeA, {
+        syncNavbarHandleBridgeState(handle, bridgeA, {
           open: openA,
           toggleable: true,
           barId: "navbar-a",
@@ -140,7 +171,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
           return
         }
         openA = false
-        handle.syncBridgeState(bridgeA, {
+        syncNavbarHandleBridgeState(handle, bridgeA, {
           open: openA,
           toggleable: true,
           barId: "navbar-a",
@@ -164,7 +195,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       },
     }
 
-    const detachA = handle.attachRoot(bridgeA)
+    const detachA = attachNavbarHandleRoot(handle, bridgeA)
     expect(warnSpy).not.toHaveBeenCalled()
     expect(handle.getSnapshot()).toEqual({
       open: false,
@@ -240,7 +271,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
       },
     }
 
-    const detachB = handle.attachRoot(bridgeB)
+    const detachB = attachNavbarHandleRoot(handle, bridgeB)
     expect(warnSpy).toHaveBeenCalledTimes(1)
     expect(handle.getSnapshot()).toEqual({
       open: false,
@@ -250,7 +281,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     })
 
     // Syncing inactive bridgeA does NOT clobber active LIFO bridgeB
-    handle.syncBridgeState(bridgeA, {
+    syncNavbarHandleBridgeState(handle, bridgeA, {
       open: true,
       toggleable: true,
       barId: "navbar-a",
@@ -271,7 +302,7 @@ describe("createNavbarHandle external store & LIFO root attachment", () => {
     })
 
     // Re-attaching a second provider to the SAME handle deduplicates the warning
-    const detachB2 = handle.attachRoot(bridgeB)
+    const detachB2 = attachNavbarHandleRoot(handle, bridgeB)
     expect(warnSpy).toHaveBeenCalledTimes(1)
     detachB2()
 
@@ -380,10 +411,10 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(openHtml).not.toMatch(/ hidden=""/)
   })
 
-  it("warns once when both open and defaultOpen are provided, warns on explicit flow='inline' with toggleable, and allows scrollBehavior on responsive toggleable maps without false warnings", () => {
+  it("emits zero SSR warnings for dual open+defaultOpen (effect-guarded on client), allows scrollBehavior on responsive toggleable maps without false warnings, and warns on explicit flow='inline' compile-table normalization", () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-    // 1. Both open and defaultOpen emits deduplicated dev warning
+    // 1. Both open and defaultOpen emits ZERO warnings during Node SSR renderToString (runs in client useEffect)
     renderToString(
       <Navbar
         edge="top"
@@ -395,23 +426,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
         <NavbarContent>Body</NavbarContent>
       </Navbar>,
     )
-    expect(warnSpy).toHaveBeenCalledTimes(1)
-    expect(warnSpy.mock.calls[0]?.[0]).toContain("open")
-    expect(warnSpy.mock.calls[0]?.[0]).toContain("defaultOpen")
-
-    // Second render deduplicates
-    renderToString(
-      <Navbar
-        edge="top"
-        behavior="toggleable"
-        open={true}
-        defaultOpen={false}
-        aria-label="Dual open 2"
-      >
-        <NavbarContent>Body</NavbarContent>
-      </Navbar>,
-    )
-    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy).not.toHaveBeenCalled()
 
     // 2. Responsive Breakpoint map with toggleable on base + scrollBehavior="retractable" emits ZERO warnings
     const compiled = compileBarTable({
@@ -423,7 +438,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
     expect(compiled.table.base.scrollBehavior).toBe("retractable")
     expect(compiled.table.md.behavior).toBe("pinned")
     expect(compiled.table.md.scrollBehavior).toBe("pinned")
-    expect(warnSpy).toHaveBeenCalledTimes(1)
+    expect(warnSpy).not.toHaveBeenCalled()
 
     // 3. Explicit flow="inline" on toggleable normalizes to "overlay" and warns once across all edges
     const forcedOverlayHtml = renderToString(
@@ -438,7 +453,7 @@ describe("Navbar toggleable SSR, offsets, warnings, NavbarTrigger, and NavbarClo
       </Navbar>,
     )
     expect(forcedOverlayHtml).toContain('data-flow="overlay"')
-    expect(warnSpy).toHaveBeenCalledTimes(2)
+    expect(warnSpy).toHaveBeenCalledTimes(1)
   })
 
   it("resolves ambient NavbarTrigger and NavbarClose deterministically via ssrBreakpoint (returning null off toggleable tiers) while keeping handle-wired controls mounted across SSR and overriding ambient providers", () => {

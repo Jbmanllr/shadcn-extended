@@ -160,6 +160,13 @@ describe("ResponsiveInspectorDemo 3-stage peek", () => {
     try {
       await expect.element(page.getByText(/Surface: Panel/i)).toBeVisible()
       await expect.element(page.getByText(/Mobile Drawer only/i)).toBeVisible()
+      await page.getByRole("button", { name: "Inspect Edge Gateway" }).click()
+      const titleHeading = page.getByRole("heading", {
+        level: 4,
+        name: "Edge Gateway",
+      })
+      await expect.element(titleHeading).toBeVisible()
+      expect(titleHeading.element().tagName).toBe("H4")
       expect((await runAxe(document.body)).violations).toEqual([])
     } finally {
       await view.unmount()

@@ -240,6 +240,11 @@ export interface NavbarScrollContextValue<
   readonly visibility: BarVisibility
 }
 
+export interface NavbarNavStateContextValue {
+  readonly minimized: boolean
+  readonly itemDisplay: BarItemDisplay
+}
+
 interface NavbarRuntimeContextValue {
   readonly tierUsesGlass: boolean
   readonly barLockController: BarRetractionLockController
@@ -266,6 +271,9 @@ const NavbarActionsContext = createContext<NavbarActionsContextValue | null>(
   null,
 )
 const NavbarScrollContext = createContext<NavbarScrollContextValue | null>(null)
+const NavbarNavStateContext = createContext<NavbarNavStateContextValue | null>(
+  null,
+)
 const NavbarRuntimeContext = createContext<NavbarRuntimeContextValue | null>(
   null,
 )
@@ -336,6 +344,16 @@ export function useNavbarScroll<
     )
   }
   return scroll as NavbarScrollContextValue<TThresholds, TLandmarks>
+}
+
+export function useNavbarNavState(): NavbarNavStateContextValue {
+  const navState = use(NavbarNavStateContext)
+  if (navState === null) {
+    throw new Error(
+      "NavbarNav must be used within <NavbarProvider> or <Navbar>.",
+    )
+  }
+  return navState
 }
 
 export function useNavbarRuntime(): NavbarRuntimeContextValue {
@@ -460,14 +478,72 @@ const warnedIgnoredNavbarProps = new Set<string>()
 const warnedNavbarLandmarks = new Set<string>()
 const REDUNDANT_NAVIGATION_WORD_RE = /\bnavigation\b/i
 
-function warnIgnoredNestedConfigProps(propNames: readonly string[]): void {
-  if (propNames.length === 0) {
+const NAVBAR_CONFIG_PROP_KEY_MAP = {
+  edge: true,
+  preset: true,
+  behavior: true,
+  flow: true,
+  chrome: true,
+  fill: true,
+  border: true,
+  shadow: true,
+  edgeOffset: true,
+  density: true,
+  itemDisplay: true,
+  visibility: true,
+  railMode: true,
+  scrollBehavior: true,
+  keyboardBehavior: true,
+  landmark: true,
+  container: true,
+  scrollThreshold: true,
+  thresholds: true,
+  landmarks: true,
+  trackDirection: true,
+  directionDeadband: true,
+  retract: true,
+  minimize: true,
+  retractionLocked: true,
+  range: true,
+  scrollCssVars: true,
+  onScrollProgress: true,
+  safeArea: true,
+  syncDocumentScrollPadding: true,
+  handle: true,
+  open: true,
+  defaultOpen: true,
+  onOpenChange: true,
+  onOpenChangeComplete: true,
+  shortcut: true,
+  closeOnEscape: true,
+  focusOnOpen: true,
+} as const satisfies Record<keyof NavbarConfigProps, true>
+
+const NAVBAR_CONFIG_PROP_KEYS = Object.keys(
+  NAVBAR_CONFIG_PROP_KEY_MAP,
+) as readonly (keyof NavbarConfigProps)[]
+
+function getIgnoredNestedConfigKey(
+  props: Readonly<Partial<Record<keyof NavbarConfigProps, unknown>>>,
+): string {
+  let key = ""
+  for (let i = 0; i < NAVBAR_CONFIG_PROP_KEYS.length; i += 1) {
+    const name = NAVBAR_CONFIG_PROP_KEYS[i]
+    if (name !== undefined && props[name] !== undefined) {
+      key = key.length === 0 ? name : `${key},${name}`
+    }
+  }
+  return key
+}
+
+function warnIgnoredNestedConfigProps(ignoredKey: string): void {
+  if (ignoredKey.length === 0) {
     return
   }
   warnDevOnce(
     warnedIgnoredNavbarProps,
-    propNames.join(","),
-    `[shadcn-extended] <Navbar> ignored config prop(s) (${propNames.join(", ")}) because it is rendered inside <NavbarProvider>. Pass configuration props on <NavbarProvider> instead.`,
+    ignoredKey,
+    `[shadcn-extended] <Navbar> ignored config prop(s) (${ignoredKey.replaceAll(",", ", ")}) because it is rendered inside <NavbarProvider>. Pass configuration props on <NavbarProvider> instead.`,
     MAX_WARNED_ENTRIES,
   )
 }
@@ -804,18 +880,26 @@ function NavbarProviderCore({
   } | null>(null)
   const scrollSignatureRef = useRef("")
 
+  const revealScrollAction = useCallback(() => {
+    scrollSnapshotRef.current?.reveal()
+  }, [])
+
   const revealAction = useCallback(() => {
     scrollSnapshotRef.current?.reveal()
-    setManualRevealState({
-      active: true,
-      signature: scrollSignatureRef.current,
+    setManualRevealState((prev) => {
+      const signature = scrollSignatureRef.current
+      return prev.active && prev.signature === signature
+        ? prev
+        : { active: true, signature }
     })
   }, [])
 
   const retractAction = useCallback(() => {
-    setManualRevealState({
-      active: false,
-      signature: scrollSignatureRef.current,
+    setManualRevealState((prev) => {
+      const signature = scrollSignatureRef.current
+      return !prev.active && prev.signature === signature
+        ? prev
+        : { active: false, signature }
     })
     scrollSnapshotRef.current?.retract()
   }, [])
@@ -839,6 +923,7 @@ function NavbarProviderCore({
     navbarElementRef,
     accessoryElementsRef,
     revealAction,
+    revealScrollAction,
     retractAction,
   })
   const { effectiveOpen } = toggleableController
@@ -899,7 +984,12 @@ function NavbarProviderCore({
   let manualRevealActive = manualRevealState.active
   if (toggleableController.reopenedInRender) {
     manualRevealActive = true
-    setManualRevealState({ active: true, signature: scrollSignature })
+    if (
+      !manualRevealState.active ||
+      manualRevealState.signature !== scrollSignature
+    ) {
+      setManualRevealState({ active: true, signature: scrollSignature })
+    }
   } else if (
     manualRevealState.active &&
     manualRevealState.signature !== scrollSignature
@@ -1178,6 +1268,15 @@ function NavbarProviderCore({
     ],
   )
 
+  const navStateValue = useMemo<NavbarNavStateContextValue>(
+    () =>
+      Object.freeze({
+        minimized,
+        itemDisplay: visualAxes.itemDisplay,
+      }),
+    [minimized, visualAxes.itemDisplay],
+  )
+
   const runtimeValue = useMemo<NavbarRuntimeContextValue>(
     () => ({
       tierUsesGlass: tier.tierUsesGlass,
@@ -1213,9 +1312,11 @@ function NavbarProviderCore({
         <NavbarDisclosureContext value={disclosureValue}>
           <NavbarActionsContext value={actionsValue}>
             <NavbarScrollContext value={scrollValue}>
-              <NavbarMinimizedContext value={minimized}>
-                {children}
-              </NavbarMinimizedContext>
+              <NavbarNavStateContext value={navStateValue}>
+                <NavbarMinimizedContext value={minimized}>
+                  {children}
+                </NavbarMinimizedContext>
+              </NavbarNavStateContext>
             </NavbarScrollContext>
           </NavbarActionsContext>
         </NavbarDisclosureContext>
@@ -1382,7 +1483,10 @@ function NavbarLandmarkShell({
     return registerBarId(explicitId)
   }, [explicitId, registerBarId])
 
-  if (isDevEnvironment() && layout.landmark === "navigation") {
+  useEffect(() => {
+    if (!isDevEnvironment() || layout.landmark !== "navigation") {
+      return
+    }
     if (
       (ariaLabel === undefined || ariaLabel.trim().length === 0) &&
       (ariaLabelledBy === undefined || ariaLabelledBy.trim().length === 0)
@@ -1391,7 +1495,7 @@ function NavbarLandmarkShell({
     } else if (ariaLabel !== undefined) {
       warnRedundantNavigationLabel("Navbar", ariaLabel)
     }
-  }
+  }, [ariaLabel, ariaLabelledBy, layout.landmark])
 
   useEffect(() => {
     return () => {
@@ -1613,109 +1717,77 @@ export function Navbar<
     undefined,
   TBehavior extends BarBreakpointValue<BarBehavior, TBreakpoint> | undefined =
     undefined,
->({
-  edge,
-  preset,
-  behavior,
-  flow,
-  chrome,
-  fill,
-  border,
-  shadow,
-  edgeOffset,
-  density,
-  itemDisplay,
-  visibility,
-  railMode,
-  scrollBehavior,
-  keyboardBehavior,
-  landmark,
-  container,
-  scrollThreshold,
-  thresholds,
-  landmarks,
-  trackDirection,
-  directionDeadband,
-  retract,
-  minimize,
-  retractionLocked,
-  range,
-  scrollCssVars,
-  onScrollProgress,
-  safeArea,
-  syncDocumentScrollPadding,
-  handle,
-  open,
-  defaultOpen,
-  onOpenChange,
-  onOpenChangeComplete,
-  shortcut,
-  closeOnEscape,
-  focusOnOpen,
-  ...domProps
-}: NavbarProps<
-  TBreakpoint,
-  TThresholds,
-  TLandmarks,
-  TEdge,
-  TPreset,
-  TFlow,
-  TBehavior
->) {
+>(
+  props: NavbarProps<
+    TBreakpoint,
+    TThresholds,
+    TLandmarks,
+    TEdge,
+    TPreset,
+    TFlow,
+    TBehavior
+  >,
+) {
   const existingLayout = use(NavbarLayoutContext)
   const insideInset = use(NavbarInsetScopeContext)
+  const isNested = existingLayout !== null && !insideInset
+  const ignoredConfigKey =
+    isDevEnvironment() && isNested ? getIgnoredNestedConfigKey(props) : ""
+
+  useEffect(() => {
+    if (!isDevEnvironment() || ignoredConfigKey.length === 0) {
+      return
+    }
+    warnIgnoredNestedConfigProps(ignoredConfigKey)
+  }, [ignoredConfigKey])
+
+  const {
+    edge,
+    preset,
+    behavior,
+    flow,
+    chrome,
+    fill,
+    border,
+    shadow,
+    edgeOffset,
+    density,
+    itemDisplay,
+    visibility,
+    railMode,
+    scrollBehavior,
+    keyboardBehavior,
+    landmark,
+    container,
+    scrollThreshold,
+    thresholds,
+    landmarks,
+    trackDirection,
+    directionDeadband,
+    retract,
+    minimize,
+    retractionLocked,
+    range,
+    scrollCssVars,
+    onScrollProgress,
+    safeArea,
+    syncDocumentScrollPadding,
+    handle,
+    open,
+    defaultOpen,
+    onOpenChange,
+    onOpenChangeComplete,
+    shortcut,
+    closeOnEscape,
+    focusOnOpen,
+    ...domProps
+  } = props
 
   // Only bind to an ambient `<NavbarProvider>` when directly paired with it
   // (not when rendered inside a parent bar's `<NavbarInset>`, where a
   // standalone `<Navbar>` is a second dual-bar instance that needs its own
   // nested `<NavbarProvider>` to merge `--navbar-offset-*` tokens).
-  if (existingLayout !== null && !insideInset) {
-    if (isDevEnvironment()) {
-      const configEntries: ReadonlyArray<readonly [string, unknown]> = [
-        ["edge", edge],
-        ["preset", preset],
-        ["behavior", behavior],
-        ["flow", flow],
-        ["chrome", chrome],
-        ["fill", fill],
-        ["border", border],
-        ["shadow", shadow],
-        ["edgeOffset", edgeOffset],
-        ["density", density],
-        ["itemDisplay", itemDisplay],
-        ["visibility", visibility],
-        ["railMode", railMode],
-        ["scrollBehavior", scrollBehavior],
-        ["keyboardBehavior", keyboardBehavior],
-        ["landmark", landmark],
-        ["container", container],
-        ["scrollThreshold", scrollThreshold],
-        ["thresholds", thresholds],
-        ["landmarks", landmarks],
-        ["trackDirection", trackDirection],
-        ["directionDeadband", directionDeadband],
-        ["retract", retract],
-        ["minimize", minimize],
-        ["retractionLocked", retractionLocked],
-        ["range", range],
-        ["scrollCssVars", scrollCssVars],
-        ["onScrollProgress", onScrollProgress],
-        ["safeArea", safeArea],
-        ["syncDocumentScrollPadding", syncDocumentScrollPadding],
-        ["handle", handle],
-        ["open", open],
-        ["defaultOpen", defaultOpen],
-        ["onOpenChange", onOpenChange],
-        ["onOpenChangeComplete", onOpenChangeComplete],
-        ["shortcut", shortcut],
-        ["closeOnEscape", closeOnEscape],
-        ["focusOnOpen", focusOnOpen],
-      ]
-      const ignored = configEntries
-        .filter(([, value]) => value !== undefined)
-        .map(([name]) => name)
-      warnIgnoredNestedConfigProps(ignored)
-    }
+  if (isNested) {
     return <NavbarLandmarkShell {...domProps} />
   }
 

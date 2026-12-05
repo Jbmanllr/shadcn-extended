@@ -55,6 +55,7 @@ import {
 } from "@/lib/picker-roving-navigation"
 import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
+  disambiguateBare12HourParts,
   formatTimeValue,
   hasEnabledTime,
   isTimeInWindow,
@@ -243,14 +244,11 @@ export function TimePickerColumnBase({
     isVisibleColumn &&
     container === "inline" &&
     (group?.isFirstColumn(type) ?? false)
-  const claimedRootId = usePickerRootIdOwner(
+  const panelRootId = usePickerRootIdOwner(
     "panel-option",
-    claimPanelRootId ? undefined : "",
+    undefined,
+    claimPanelRootId,
   )
-  const panelRootId =
-    claimPanelRootId && claimedRootId !== undefined && claimedRootId.length > 0
-      ? claimedRootId
-      : undefined
 
   const displayParts = display.displayParts
   const displayPartsRef = useRef(displayParts)
@@ -861,6 +859,7 @@ export interface TimePickerInputBaseProps extends Omit<
 
 export function TimePickerInputBase({
   id: idProp,
+  form: formProp,
   inputMode: inputModeProp,
   placeholder: placeholderProp,
   disabled: disabledProp,
@@ -889,13 +888,11 @@ export function TimePickerInputBase({
   const generatedId = useId()
   const claimedExternalId = usePickerRootIdOwner(
     "external-input",
-    isExternal ? idProp : "",
+    idProp,
+    isExternal && config.bound !== "to",
   )
   const resolvedId = isExternal
-    ? (idProp ??
-      (claimedExternalId !== undefined && claimedExternalId.length > 0
-        ? claimedExternalId
-        : generatedId))
+    ? (idProp ?? claimedExternalId ?? generatedId)
     : (idProp ?? generatedId)
 
   const showExternalTrigger = usePickerExternalInputTriggerGuard({
@@ -912,6 +909,7 @@ export function TimePickerInputBase({
       : null,
   )
   const [localInvalid, setLocalInvalid] = useState(false)
+  const [hasExternalLabel, setHasExternalLabel] = useState(false)
   const editTextRef = useRef<string | null>(editText)
   const localInvalidRef = useRef(false)
   const lastFlushedInvalidRef = useRef<string | null>(null)
@@ -975,8 +973,11 @@ export function TimePickerInputBase({
     }
     setEditText(null)
     setLocalInvalid(false)
+    const { config: latestConfig } = latestRef.current
     inputElRef.current?.setCustomValidity(
-      latestRef.current.config.inputValidityMessage ?? "",
+      latestConfig.canOwnInputValidity !== false
+        ? (latestConfig.inputValidityMessage ?? "")
+        : "",
     )
   }, [])
 
@@ -1039,47 +1040,34 @@ export function TimePickerInputBase({
           parsedRaw.parts,
           latest.config.grid.granularity,
         )
-        let candidate = truncated
+        let candidate: TimeParts | null = truncated
         if (
           parsedRaw.explicitPeriod === null &&
           latest.config.hourCycle === 12 &&
           truncated.hour >= 1 &&
           truncated.hour <= 12
         ) {
-          const amCandidate: TimeParts = {
-            hour: truncated.hour === 12 ? 0 : truncated.hour,
-            minute: truncated.minute,
-            second: truncated.second,
-          }
-          const pmCandidate: TimeParts = {
-            hour: truncated.hour === 12 ? 12 : truncated.hour + 12,
-            minute: truncated.minute,
-            second: truncated.second,
-          }
-          const refParts = latest.activeParts
-          candidate =
-            refParts !== null
-              ? refParts.hour >= 12
-                ? pmCandidate
-                : amCandidate
-              : truncated.hour === 12
-                ? pmCandidate
-                : amCandidate
+          candidate = disambiguateBare12HourParts(truncated, {
+            grid: latest.config.grid,
+            referenceTime: latest.activeParts,
+          })
         }
-        const customResult = latest.config.onResolveTypedWallTime(
-          candidate,
-          currentEdit,
-        )
-        if (customResult === "reject") {
-          markInvalid(currentEdit, latest.config.labels.invalidTimeError)
-          return {
-            valid: false,
-            nextCanonical: latest.activeValue,
-            mutated: false,
+        if (candidate !== null) {
+          const customResult = latest.config.onResolveTypedWallTime(
+            candidate,
+            currentEdit,
+          )
+          if (customResult === "reject") {
+            markInvalid(currentEdit, latest.config.labels.invalidTimeError)
+            return {
+              valid: false,
+              nextCanonical: latest.activeValue,
+              mutated: false,
+            }
           }
-        }
-        if (customResult !== null) {
-          resolved = customResult
+          if (customResult !== null) {
+            resolved = customResult
+          }
         }
       }
     }
@@ -1132,6 +1120,9 @@ export function TimePickerInputBase({
     return actions.registerPendingInput(pendingController)
   }, [actions, pendingController])
 
+  const resolvedForm =
+    container !== "overlay" ? (formProp ?? config.form) : formProp
+
   useIsomorphicLayoutEffect(() => {
     const inputEl = inputElRef.current
     if (
@@ -1141,8 +1132,37 @@ export function TimePickerInputBase({
     ) {
       return
     }
-    inputEl.setCustomValidity(config.inputValidityMessage ?? "")
-  }, [config.inputValidityMessage])
+    inputEl.setCustomValidity(
+      config.canOwnInputValidity !== false
+        ? (config.inputValidityMessage ?? "")
+        : "",
+    )
+  }, [
+    config.canOwnInputValidity,
+    config.inputValidityMessage,
+    isDisabled,
+    isReadOnly,
+    resolvedForm,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (
+      !isExternal ||
+      ariaLabelProp !== undefined ||
+      ariaLabelledByProp !== undefined
+    ) {
+      setHasExternalLabel(false)
+      return
+    }
+    const inputEl = inputElRef.current
+    const labels = inputEl?.labels
+    const hasAssociated =
+      labels != null &&
+      Array.from(labels).some(
+        (label) => (label.textContent ?? "").trim().length > 0,
+      )
+    setHasExternalLabel(hasAssociated)
+  }, [ariaLabelProp, ariaLabelledByProp, isExternal, resolvedId])
 
   const registerExternalFocusRef = useCallback(
     (node: HTMLInputElement | null) => {
@@ -1204,7 +1224,11 @@ export function TimePickerInputBase({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     onKeyDown?.(event)
-    if (event.defaultPrevented) {
+    if (
+      event.defaultPrevented ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    ) {
       return
     }
 
@@ -1280,9 +1304,15 @@ export function TimePickerInputBase({
           nextCanonical: activeValue,
           mutated: false,
         }
-        flushSync(() => {
+        const needsSyncFlush =
+          editTextRef.current !== null && inputElRef.current?.form != null
+        if (needsSyncFlush) {
+          flushSync(() => {
+            flushResult = evaluateAndFlush()
+          })
+        } else {
           flushResult = evaluateAndFlush()
-        })
+        }
         if (
           actions.onExternalEnter?.({
             valid: flushResult.valid,
@@ -1331,7 +1361,9 @@ export function TimePickerInputBase({
 
   const resolvedAriaLabel =
     ariaLabelProp ??
-    (ariaLabelledByProp === undefined ? config.labels.input : undefined)
+    (ariaLabelledByProp === undefined && !(isExternal && hasExternalLabel)
+      ? config.labels.input
+      : undefined)
 
   const TriggerComponent = config.triggerAdapter ?? PickerShellTrigger
   const slotPrefix = config.dataSlotPrefix ?? "time-picker"
@@ -1351,6 +1383,7 @@ export function TimePickerInputBase({
       <InputGroupInput
         ref={mergedInputRef}
         id={resolvedId}
+        form={resolvedForm}
         type="text"
         inputMode={
           inputModeProp ?? (config.hourCycle === 24 ? "numeric" : "text")

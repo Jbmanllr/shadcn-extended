@@ -22,12 +22,11 @@ import {
   type FacetVirtualModel,
 } from "@/lib/facet-items"
 
-declare const process: {
-  readonly env: {
-    readonly NODE_ENV?: string
-  }
-}
+declare const process: { readonly env: { readonly NODE_ENV?: string } }
 
+// Must read `process.env.NODE_ENV` directly (not behind `typeof process`) so
+// production bundlers (Vite/Next/Webpack) statically fold it to `false` without
+// requiring a global `process` polyfill.
 export function isDevEnvironment(): boolean {
   try {
     return process.env.NODE_ENV !== "production"
@@ -122,65 +121,6 @@ export function attachInlineScrollIntoViewGuard(
     } else {
       Reflect.deleteProperty(node, "scrollIntoView")
     }
-  }
-}
-
-interface TitleRegistrationEntry {
-  readonly id?: string | undefined
-}
-
-export interface TitleRegistryResult {
-  readonly titleIds: readonly string[]
-  readonly titleId: string | null
-  readonly hasMountedTitle: boolean
-  readonly registerTitle: (id?: string) => () => void
-}
-
-export function useTitleRegistry(): TitleRegistryResult {
-  const [entries, setEntries] = useState<readonly TitleRegistrationEntry[]>(
-    () => [],
-  )
-
-  const registerTitle = useCallback((id?: string) => {
-    const entry: TitleRegistrationEntry = { id }
-    setEntries((previous) => {
-      if (id !== undefined && previous.some((item) => item.id === id)) {
-        return previous
-      }
-      return [...previous, entry]
-    })
-
-    let unregistered = false
-    return () => {
-      if (unregistered) {
-        return
-      }
-      unregistered = true
-      setEntries((previous) => {
-        const next =
-          id !== undefined
-            ? previous.filter((item) => item.id !== id)
-            : previous.filter((item) => item !== entry)
-        return next.length === previous.length ? previous : next
-      })
-    }
-  }, [])
-
-  const titleIds = useMemo<readonly string[]>(() => {
-    const ids: string[] = []
-    for (const entry of entries) {
-      if (entry.id !== undefined) {
-        ids.push(entry.id)
-      }
-    }
-    return ids
-  }, [entries])
-
-  return {
-    titleIds,
-    titleId: titleIds[0] ?? null,
-    hasMountedTitle: entries.length > 0,
-    registerTitle,
   }
 }
 
@@ -942,6 +882,7 @@ export interface FacetedFilterInternalBridge {
   readonly focusFallbackTarget: () => void
   readonly getScrollElement: () => HTMLDivElement | null
   readonly getActiveIndex: () => number
+  readonly isProgrammaticHighlightSync: () => boolean
   readonly syncActiveIndex: (
     targetIndex: number,
     options?: FacetedFilterSyncActiveIndexOptions,
@@ -1062,6 +1003,10 @@ export function useFacetedFilterBridgeController(
 
   const getScrollElement = useCallback(() => scrollContainerRef.current, [])
   const getActiveIndex = useCallback(() => activeIndexRef.current, [])
+  const isProgrammaticHighlightSync = useCallback(
+    () => programmaticHighlightRef.current !== null,
+    [],
+  )
 
   const syncActiveIndex = useCallback(
     (
@@ -1292,6 +1237,7 @@ export function useFacetedFilterBridgeController(
       focusFallbackTarget,
       getScrollElement,
       getActiveIndex,
+      isProgrammaticHighlightSync,
       syncActiveIndex,
       registerVirtualScroller,
       scrollToLeafIndex,
@@ -1314,6 +1260,7 @@ export function useFacetedFilterBridgeController(
       getLastVirtualWindow,
       getListElement,
       getScrollElement,
+      isProgrammaticHighlightSync,
       notifyVirtualWindow,
       registerSearchlessTypeahead,
       registerVirtualKeyDown,

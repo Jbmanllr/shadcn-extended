@@ -341,6 +341,7 @@ class ScrollStateControllerImpl<
       prev.cssVars === options.cssVars &&
       prev.cssVarsElement === cssVarsEl &&
       prev.onProgress === options.onProgress &&
+      this.thresholdsUnchanged(options.thresholds) &&
       this.landmarksUnchanged(resolvedContainer, options.landmarks)
     ) {
       return
@@ -665,6 +666,35 @@ class ScrollStateControllerImpl<
         }),
       )
     }
+  }
+
+  private thresholdsUnchanged(
+    rawThresholds:
+      Readonly<Record<TThresholds, ScrollThresholdConfig>> | undefined,
+  ): boolean {
+    if (rawThresholds === undefined) {
+      return this.thresholdKeys.length === 0
+    }
+    const rawKeys = Object.keys(rawThresholds)
+    if (rawKeys.length !== this.thresholdKeys.length) {
+      return false
+    }
+    for (let i = 0; i < rawKeys.length; i += 1) {
+      const key = rawKeys[i]
+      if (key === undefined || key !== this.thresholdKeys[i]) {
+        return false
+      }
+      const rawCfg = rawThresholds[key as TThresholds]
+      if (rawCfg === undefined) {
+        return false
+      }
+      const normalized = normalizeThresholdConfig(rawCfg)
+      const existing = this.namedThresholds[key]
+      if (!normalizedThresholdEqual(existing ?? null, normalized)) {
+        return false
+      }
+    }
+    return true
   }
 
   private landmarksUnchanged(

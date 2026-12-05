@@ -82,7 +82,9 @@ export interface UseSelectionCommitOptions<T> {
   readonly resetValue?: T | undefined
   readonly isControlled?: boolean | undefined
   readonly emptyValue: T
-  readonly onValueChange?: ((value: T) => void) | undefined
+  readonly onValueChange?: ((value: T) => boolean | void) | undefined
+  readonly open?: boolean | undefined
+  readonly isOpenControlled?: boolean | undefined
   readonly surface: string
   readonly edge?: EdgeDirection | undefined
   readonly commitMode?: SelectionCommitInput | undefined
@@ -282,6 +284,8 @@ export function useSelectionCommit<T>({
   isControlled: isControlledProp,
   emptyValue,
   onValueChange,
+  open,
+  isOpenControlled = false,
   surface,
   edge,
   commitMode,
@@ -317,6 +321,13 @@ export function useSelectionCommit<T>({
   const uncontrolledValueRef = useRef<T>(initialUncontrolledValue)
   const draftBufferRef = useRef<DraftBuffer<T>>(INACTIVE_DRAFT)
   const explicitCloseRef = useRef(false)
+  const transitionSeqRef = useRef(0)
+  const prevOpenRef = useRef<boolean | undefined>(open)
+  const pendingControlledCloseRef = useRef<{
+    readonly details: SelectionCommitOpenChangeDetails
+    readonly explicit: boolean
+    readonly timerId: ReturnType<typeof setTimeout> | null
+  } | null>(null)
   const pendingInputsRef = useRef<Set<PendingInputController>>(new Set())
   const [hasPendingInputRegistrations, setHasPendingInputRegistrations] =
     useState(false)
@@ -349,6 +360,7 @@ export function useSelectionCommit<T>({
 
   const latestConfigRef = useRef({
     isControlled,
+    isOpenControlled,
     controlledCommittedValue,
     emptyValue,
     resolvedResetValue,
@@ -369,6 +381,7 @@ export function useSelectionCommit<T>({
   useIsomorphicLayoutEffect(() => {
     const cfg = latestConfigRef.current
     cfg.isControlled = isControlled
+    cfg.isOpenControlled = isOpenControlled
     cfg.controlledCommittedValue = controlledCommittedValue
     cfg.emptyValue = emptyValue
     cfg.resolvedResetValue = resolvedResetValue
@@ -386,12 +399,53 @@ export function useSelectionCommit<T>({
     cfg.onDirtyDismissAttempt = onDirtyDismissAttempt
   })
 
+  const clearPendingControlledClose = useCallback(() => {
+    const pending = pendingControlledCloseRef.current
+    if (pending !== null) {
+      if (pending.timerId !== null) {
+        clearTimeout(pending.timerId)
+      }
+      pendingControlledCloseRef.current = null
+    }
+  }, [])
+
+  const schedulePendingControlledClose = useCallback(
+    (details: SelectionCommitOpenChangeDetails, explicit: boolean) => {
+      clearPendingControlledClose()
+      const record: {
+        readonly details: SelectionCommitOpenChangeDetails
+        readonly explicit: boolean
+        timerId: ReturnType<typeof setTimeout> | null
+      } = {
+        details,
+        explicit,
+        timerId: null,
+      }
+      record.timerId = setTimeout(() => {
+        if (pendingControlledCloseRef.current === record) {
+          pendingControlledCloseRef.current = null
+        }
+      }, 0)
+      pendingControlledCloseRef.current = record
+    },
+    [clearPendingControlledClose],
+  )
+
+  useIsomorphicLayoutEffect(
+    () => () => {
+      clearPendingControlledClose()
+    },
+    [clearPendingControlledClose],
+  )
+
   const updateDraftBuffer = useCallback((next: DraftBuffer<T>) => {
+    transitionSeqRef.current += 1
     draftBufferRef.current = next
     setDraftBuffer(next)
   }, [])
 
   const updateUncontrolledValue = useCallback((next: T) => {
+    transitionSeqRef.current += 1
     uncontrolledValueRef.current = next
     setUncontrolledValue(next)
   }, [])
@@ -435,6 +489,7 @@ export function useSelectionCommit<T>({
 
   const applyValueTransition = useCallback(
     (next: T | ((prev: T) => T), shouldCloseOnImmediate: boolean) => {
+      clearPendingControlledClose()
       const { config, currentCommitted, snapshot } = readCurrentSnapshot()
       const nextValue = isUpdater(next) ? next(snapshot.value) : next
 
@@ -459,18 +514,28 @@ export function useSelectionCommit<T>({
         return
       }
 
-      updateDraftBuffer(INACTIVE_DRAFT)
       if (!config.isEqual(nextValue, currentCommitted)) {
+        const seq = ++transitionSeqRef.current
+        const vetoResult = config.onValueChange?.(nextValue)
+        if (vetoResult === false) {
+          return
+        }
+        if (transitionSeqRef.current !== seq) {
+          return
+        }
+        updateDraftBuffer(INACTIVE_DRAFT)
         if (!config.isControlled) {
           updateUncontrolledValue(nextValue)
         }
-        config.onValueChange?.(nextValue)
+      } else {
+        updateDraftBuffer(INACTIVE_DRAFT)
       }
       if (shouldCloseOnImmediate) {
         closeExplicitly()
       }
     },
     [
+      clearPendingControlledClose,
       closeExplicitly,
       readCurrentSnapshot,
       updateDraftBuffer,
@@ -536,6 +601,7 @@ export function useSelectionCommit<T>({
 
   const setCommittedValue = useCallback(
     (next: T | ((prev: T) => T)) => {
+      clearPendingControlledClose()
       discardPendingInputs()
       updateDraftBuffer(INACTIVE_DRAFT)
       if (!latestConfigRef.current.isControlled) {
@@ -545,7 +611,12 @@ export function useSelectionCommit<T>({
         updateUncontrolledValue(nextValue)
       }
     },
-    [discardPendingInputs, updateDraftBuffer, updateUncontrolledValue],
+    [
+      clearPendingControlledClose,
+      discardPendingInputs,
+      updateDraftBuffer,
+      updateUncontrolledValue,
+    ],
   )
 
   const select = useCallback(
@@ -559,6 +630,7 @@ export function useSelectionCommit<T>({
 
   const commit = useCallback(
     (onCommitted?: (value: T) => void): boolean => {
+      clearPendingControlledClose()
       if (!flushPendingInputs()) {
         return false
       }
@@ -568,10 +640,17 @@ export function useSelectionCommit<T>({
         return false
       }
       if (snapshot.isDirty) {
+        const seq = ++transitionSeqRef.current
+        const vetoResult = config.onValueChange?.(snapshot.value)
+        if (vetoResult === false) {
+          return false
+        }
+        if (transitionSeqRef.current !== seq) {
+          return true
+        }
         if (!config.isControlled) {
           updateUncontrolledValue(snapshot.value)
         }
-        config.onValueChange?.(snapshot.value)
         if (typeof onCommitted === "function") {
           onCommitted(snapshot.value)
         }
@@ -583,6 +662,7 @@ export function useSelectionCommit<T>({
       return true
     },
     [
+      clearPendingControlledClose,
       closeExplicitly,
       flushPendingInputs,
       readCurrentSnapshot,
@@ -592,6 +672,7 @@ export function useSelectionCommit<T>({
   )
 
   const clear = useCallback(() => {
+    clearPendingControlledClose()
     const { config, snapshot } = readCurrentSnapshot()
     if (!snapshot.canClear) {
       if (hasDirtyPendingInputs()) {
@@ -603,12 +684,14 @@ export function useSelectionCommit<T>({
     applyValueTransition(config.emptyValue, false)
   }, [
     applyValueTransition,
+    clearPendingControlledClose,
     discardPendingInputs,
     hasDirtyPendingInputs,
     readCurrentSnapshot,
   ])
 
   const reset = useCallback(() => {
+    clearPendingControlledClose()
     const { config, snapshot } = readCurrentSnapshot()
     if (!snapshot.canReset) {
       if (hasDirtyPendingInputs()) {
@@ -620,17 +703,20 @@ export function useSelectionCommit<T>({
     applyValueTransition(config.resolvedResetValue, false)
   }, [
     applyValueTransition,
+    clearPendingControlledClose,
     discardPendingInputs,
     hasDirtyPendingInputs,
     readCurrentSnapshot,
   ])
 
   const discard = useCallback(() => {
+    clearPendingControlledClose()
     discardPendingInputs()
     updateDraftBuffer(INACTIVE_DRAFT)
-  }, [discardPendingInputs, updateDraftBuffer])
+  }, [clearPendingControlledClose, discardPendingInputs, updateDraftBuffer])
 
   const cancel = useCallback(() => {
+    clearPendingControlledClose()
     const { config, snapshot } = readCurrentSnapshot()
 
     discardPendingInputs()
@@ -640,46 +726,16 @@ export function useSelectionCommit<T>({
     updateDraftBuffer(INACTIVE_DRAFT)
     closeExplicitly()
   }, [
+    clearPendingControlledClose,
     closeExplicitly,
     discardPendingInputs,
     readCurrentSnapshot,
     updateDraftBuffer,
   ])
 
-  const handleOpenChange = useCallback<SelectionCommitOpenChangeHandler>(
-    (nextOpen, details, notifyOpenChange) => {
-      if (details.isCanceled) {
-        return
-      }
-
-      if (nextOpen || explicitCloseRef.current) {
-        notifyOpenChange?.(nextOpen, details)
-        return
-      }
-
+  const settleDismissal = useCallback(
+    (details: SelectionCommitOpenChangeDetails) => {
       const { config, currentDraft, snapshot } = readCurrentSnapshot()
-
-      if (snapshot.mode === "staged" && details.reason === "item-press") {
-        details.cancel()
-        return
-      }
-
-      const hasDirtyInput = hasDirtyPendingInputs()
-
-      if (
-        config.dismissPolicy === "prevent" &&
-        PREVENTABLE_DISMISS_REASONS.has(details.reason) &&
-        ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
-      ) {
-        details.cancel()
-        config.onDirtyDismissAttempt?.(details)
-        return
-      }
-
-      notifyOpenChange?.(nextOpen, details)
-      if (details.isCanceled) {
-        return
-      }
 
       if (snapshot.mode === "immediate") {
         if (currentDraft.active) {
@@ -706,10 +762,15 @@ export function useSelectionCommit<T>({
           postFlush.snapshot.isDirty &&
           postFlush.snapshot.canCommit
         ) {
-          if (!postFlush.config.isControlled) {
-            updateUncontrolledValue(postFlush.snapshot.value)
+          const seq = ++transitionSeqRef.current
+          const vetoResult = postFlush.config.onValueChange?.(
+            postFlush.snapshot.value,
+          )
+          if (vetoResult !== false && transitionSeqRef.current === seq) {
+            if (!postFlush.config.isControlled) {
+              updateUncontrolledValue(postFlush.snapshot.value)
+            }
           }
-          postFlush.config.onValueChange?.(postFlush.snapshot.value)
         } else {
           if (postFlush.snapshot.isDirty) {
             postFlush.config.onCancel?.(postFlush.snapshot.value, details)
@@ -731,10 +792,105 @@ export function useSelectionCommit<T>({
     [
       discardPendingInputs,
       flushPendingInputs,
-      hasDirtyPendingInputs,
       readCurrentSnapshot,
       updateDraftBuffer,
       updateUncontrolledValue,
+    ],
+  )
+
+  useIsomorphicLayoutEffect(() => {
+    const prevOpen = prevOpenRef.current
+    prevOpenRef.current = open
+
+    if (!isOpenControlled) {
+      return
+    }
+
+    if (prevOpen === true && open === false) {
+      const pending = pendingControlledCloseRef.current
+      clearPendingControlledClose()
+      if (pending !== null) {
+        if (!pending.explicit) {
+          settleDismissal(pending.details)
+        }
+        return
+      }
+      // External `open: true -> false` transition: silently discard draft &
+      // pending inputs without emitting `onCancel`, `onValueChange`, or
+      // `onDirtyDismissAttempt`.
+      discardPendingInputs()
+      if (draftBufferRef.current.active) {
+        updateDraftBuffer(INACTIVE_DRAFT)
+      }
+    } else if (open === true) {
+      clearPendingControlledClose()
+    }
+  }, [
+    clearPendingControlledClose,
+    discardPendingInputs,
+    isOpenControlled,
+    open,
+    settleDismissal,
+    updateDraftBuffer,
+  ])
+
+  const handleOpenChange = useCallback<SelectionCommitOpenChangeHandler>(
+    (nextOpen, details, notifyOpenChange) => {
+      if (details.isCanceled) {
+        return
+      }
+
+      if (nextOpen) {
+        clearPendingControlledClose()
+        notifyOpenChange?.(nextOpen, details)
+        return
+      }
+
+      if (explicitCloseRef.current) {
+        if (latestConfigRef.current.isOpenControlled) {
+          schedulePendingControlledClose(details, true)
+        }
+        notifyOpenChange?.(nextOpen, details)
+        return
+      }
+
+      const { config, snapshot } = readCurrentSnapshot()
+
+      if (snapshot.mode === "staged" && details.reason === "item-press") {
+        details.cancel()
+        return
+      }
+
+      const hasDirtyInput = hasDirtyPendingInputs()
+
+      if (
+        config.dismissPolicy === "prevent" &&
+        PREVENTABLE_DISMISS_REASONS.has(details.reason) &&
+        ((snapshot.mode === "staged" && snapshot.isDirty) || hasDirtyInput)
+      ) {
+        details.cancel()
+        config.onDirtyDismissAttempt?.(details)
+        return
+      }
+
+      notifyOpenChange?.(nextOpen, details)
+      if (details.isCanceled) {
+        return
+      }
+
+      if (config.isOpenControlled) {
+        schedulePendingControlledClose(details, false)
+        return
+      }
+
+      settleDismissal(details)
+    },
+    [
+      clearPendingControlledClose,
+      hasDirtyPendingInputs,
+      readCurrentSnapshot,
+      schedulePendingControlledClose,
+      settleDismissal,
     ],
   )
 

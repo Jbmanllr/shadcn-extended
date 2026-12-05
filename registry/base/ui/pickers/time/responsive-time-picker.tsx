@@ -11,7 +11,6 @@ import {
   ResponsivePickerShellHeader,
   ResponsivePickerShellTitle,
   ResponsivePickerShellTrigger,
-  useStabilizedResponsiveInput,
   type ResponsivePickerShellCloseProps,
   type ResponsivePickerShellContentProps,
   type ResponsivePickerShellDescriptionProps,
@@ -172,6 +171,7 @@ export interface ResponsiveTimePickerProps<
   | "componentName"
   | "enableLiveRegion"
   | "defaultCommitMode"
+  | "onResolveTypedWallTime"
 > {
   readonly responsive?:
     ResponsiveOverlayInput<"popover", TBreakpoint> | undefined
@@ -187,7 +187,7 @@ export function ResponsiveTimePicker<TBreakpoint extends string = Breakpoint>(
 ) {
   const isControlled = Object.hasOwn(props, "value")
   const {
-    responsive: responsiveProp,
+    responsive,
     modal,
     drawerProps,
     sheetProps,
@@ -195,7 +195,6 @@ export function ResponsiveTimePicker<TBreakpoint extends string = Breakpoint>(
     closeOnSelect = true,
     ...rest
   } = props
-  const responsive = useStabilizedResponsiveInput(responsiveProp)
 
   const shellConfig = useMemo<ResponsiveTimePickerShellConfig>(
     () => ({

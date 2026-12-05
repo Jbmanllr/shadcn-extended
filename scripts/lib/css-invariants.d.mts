@@ -76,7 +76,7 @@ export declare function validateNoTestId(
   parsedSourceFile?: ts.SourceFile,
 ): string[]
 
-export declare function validateNoMergePropsUndefinedStyle(
+export declare function validateNoMergePropsUndefinedKeys(
   source: string,
   relPath: string,
   parsedSourceFile?: ts.SourceFile,
@@ -88,5 +88,14 @@ export declare function validateActionSheetRowClassSync(
   options?: {
     readonly corePath?: string | undefined
     readonly sheetPath?: string | undefined
+  },
+): string[]
+
+export declare function validateNonModalSheetClassSync(
+  stockSheetSource: string,
+  overlaySource: string,
+  options?: {
+    readonly stockSheetPath?: string | undefined
+    readonly overlayPath?: string | undefined
   },
 ): string[]

@@ -720,6 +720,25 @@ export function buildIsolatedCapabilityFixtures({
       })
     }
 
+    if (targetOverlaySet.has("responsive-combobox")) {
+      fixtures.push({
+        name: "responsive-combobox",
+        itemName: "responsive-combobox",
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "standard",
+        requiredBasenames: deriveRequiredBasenames(
+          ["responsive-combobox"],
+          itemsByName,
+        ),
+        forbiddenBasenames: deriveForbiddenBasenames(
+          ["responsive-combobox"],
+          itemsByName,
+        ),
+        forbidPackageJsonDeps: THIRD_PARTY_FORBIDDEN_PACKAGES,
+      })
+    }
+
     if (targetOverlaySet.has("hybrid-tooltip")) {
       fixtures.push({
         name: "hybrid-tooltip",
@@ -754,6 +773,30 @@ export function buildIsolatedCapabilityFixtures({
           itemsByName,
         ),
         forbidPackageJsonDeps: ICON_LIBRARY_PACKAGES,
+        installHostIconLibraryForTypecheck: true,
+        forbidIconImportsInBasenames: [...authoredBasenames],
+      })
+    }
+
+    if (targetOverlaySet.has("responsive-hover-card")) {
+      fixtures.push({
+        name: "responsive-hover-card",
+        itemName: "responsive-hover-card",
+        itemKind: "ui",
+        style: "base-nova",
+        aliasMode: "standard",
+        requiredBasenames: deriveRequiredBasenames(
+          ["responsive-hover-card"],
+          itemsByName,
+        ),
+        forbiddenBasenames: deriveForbiddenBasenames(
+          ["responsive-hover-card"],
+          itemsByName,
+        ),
+        forbidPackageJsonDeps: [
+          ...ICON_LIBRARY_PACKAGES,
+          ...THIRD_PARTY_FORBIDDEN_PACKAGES,
+        ],
         installHostIconLibraryForTypecheck: true,
         forbidIconImportsInBasenames: [...authoredBasenames],
       })

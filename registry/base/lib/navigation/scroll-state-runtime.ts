@@ -633,23 +633,30 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
       return
     }
     const cleanups: Array<() => void> = []
+    const handleLayoutChange = () => {
+      const { y, maxScroll } = readClampedPosition(store.container)
+      if (y === store.lastY && maxScroll === store.maxScroll) {
+        return
+      }
+      store.handleScroll()
+    }
     if (isWindowScrollContainer(store.container)) {
-      store.container.addEventListener("resize", store.handleScroll, {
+      store.container.addEventListener("resize", handleLayoutChange, {
         passive: true,
       })
       cleanups.push(() => {
-        store.container.removeEventListener("resize", store.handleScroll)
+        store.container.removeEventListener("resize", handleLayoutChange)
       })
       if (
         typeof ResizeObserver === "function" &&
         store.container.document?.documentElement !== undefined
       ) {
-        const ro = new ResizeObserver(store.handleScroll)
+        const ro = new ResizeObserver(handleLayoutChange)
         ro.observe(store.container.document.documentElement)
         cleanups.push(() => ro.disconnect())
       }
     } else if (typeof ResizeObserver === "function") {
-      const ro = new ResizeObserver(store.handleScroll)
+      const ro = new ResizeObserver(handleLayoutChange)
       ro.observe(store.container)
       if (store.container.children !== undefined) {
         for (const child of store.container.children) {
@@ -659,6 +666,29 @@ function syncStoreProgressResizeObserver(store: ContainerScrollStore): void {
         ro.observe(store.container.firstElementChild)
       }
       cleanups.push(() => ro.disconnect())
+      if (
+        typeof MutationObserver === "function" &&
+        typeof Node !== "undefined" &&
+        store.container instanceof Node
+      ) {
+        const mo = new MutationObserver((records) => {
+          for (const record of records) {
+            for (const removed of record.removedNodes) {
+              if (removed instanceof Element) {
+                ro.unobserve(removed)
+              }
+            }
+            for (const added of record.addedNodes) {
+              if (added instanceof Element) {
+                ro.observe(added)
+              }
+            }
+          }
+          handleLayoutChange()
+        })
+        mo.observe(store.container, { childList: true })
+        cleanups.push(() => mo.disconnect())
+      }
     }
     store.resizeCleanup = () => {
       for (const fn of cleanups) {

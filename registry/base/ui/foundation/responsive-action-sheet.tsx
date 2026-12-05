@@ -58,6 +58,7 @@ import {
   useOptionalActionSheetDrilldown,
 } from "@/components/ui/responsive-action-sheet-core"
 import {
+  resolveActionSheetButtonRenderProps,
   resolveActionSheetRowTabIndex,
   useActionSheetRovingTabIndex,
   ActionSheetList,
@@ -72,6 +73,8 @@ const CHEVRON_LEFT_ICON = (
 )
 
 export {
+  isEditableElement,
+  useSlotRegistrationCounter,
   type ActionSheetEscapeDismissTarget,
   type ActionSheetDrilldownControllerBinding,
   type ActionSheetDrilldownController,
@@ -100,6 +103,7 @@ export {
   ActionSheetDrilldownProvider,
 } from "@/components/ui/responsive-action-sheet-core"
 export {
+  resolveActionSheetButtonRenderProps,
   type ActionSheetListState,
   type ActionSheetListProps,
   ActionSheetList,
@@ -706,6 +710,7 @@ interface ActionSheetSheetSubTriggerProps extends Omit<
   readonly open: boolean
   readonly disabled: boolean
   readonly inset: boolean
+  readonly nativeButton?: boolean | undefined
   readonly itemId: string
   readonly tabIndex: number | undefined
   readonly surfaceAttrs: {
@@ -725,6 +730,7 @@ function ActionSheetSheetSubTrigger({
   open,
   disabled,
   inset,
+  nativeButton,
   itemId,
   tabIndex,
   surfaceAttrs,
@@ -739,19 +745,12 @@ function ActionSheetSheetSubTrigger({
     disabled,
   }
 
-  const defaultButtonProps =
-    render === undefined
-      ? {
-          type: type ?? "button",
-          disabled,
-        }
-      : {
-          ...(type !== undefined ? { type } : {}),
-        }
+  const { render: resolvedRender, defaultButtonProps } =
+    resolveActionSheetButtonRenderProps(render, nativeButton, type, disabled)
 
   return useRender<ActionSheetSubTriggerState, HTMLElement>({
     defaultTagName: "button",
-    render,
+    render: resolvedRender,
     ref: mergedRef as Ref<HTMLElement>,
     state,
     stateAttributesMapping: ACTION_SHEET_SUB_TRIGGER_STATE_MAPPING,
@@ -918,6 +917,7 @@ export function ActionSheetSubTrigger({
       open={subState.open}
       disabled={isDisabled}
       inset={inset}
+      nativeButton={nativeButton}
       itemId={itemId}
       tabIndex={tabIndex}
       surfaceAttrs={surfaceAttrs}

@@ -16,7 +16,8 @@ import {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
-  validateNoMergePropsUndefinedStyle,
+  validateNoMergePropsUndefinedKeys,
+  validateNonModalSheetClassSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -52,7 +53,8 @@ export {
   validateNoAsNever,
   validateNoBaseUiDataSelectedVariant,
   validateNoDirectMatchMedia,
-  validateNoMergePropsUndefinedStyle,
+  validateNoMergePropsUndefinedKeys,
+  validateNonModalSheetClassSync,
   validateNoOverlayShellDataSlotOverride,
   validateNoStaticJsxInspection,
   validateNoTestId,
@@ -864,7 +866,7 @@ function main() {
       errors.push(...validateNoAsNever(content, relPath, parsedSource))
       errors.push(...validateNoTestId(content, relPath, parsedSource))
       errors.push(
-        ...validateNoMergePropsUndefinedStyle(content, relPath, parsedSource),
+        ...validateNoMergePropsUndefinedKeys(content, relPath, parsedSource),
       )
     }
   }
@@ -886,6 +888,28 @@ function main() {
       ...validateActionSheetRowClassSync(
         fs.readFileSync(actionSheetCorePath, "utf8"),
         fs.readFileSync(actionSheetPath, "utf8"),
+      ),
+    )
+  }
+
+  const stockSheetPath = path.join(
+    rootDir,
+    "src",
+    "components",
+    "ui",
+    "sheet.tsx",
+  )
+  const responsiveOverlayPath = path.join(
+    registryBaseDir,
+    "ui",
+    "foundation",
+    "responsive-overlay.tsx",
+  )
+  if (fs.existsSync(stockSheetPath) && fs.existsSync(responsiveOverlayPath)) {
+    errors.push(
+      ...validateNonModalSheetClassSync(
+        fs.readFileSync(stockSheetPath, "utf8"),
+        fs.readFileSync(responsiveOverlayPath, "utf8"),
       ),
     )
   }
