@@ -63,6 +63,9 @@ describe("ResponsiveHoverCard in Playwright Chromium", () => {
     expect(errorSpy).not.toHaveBeenCalled()
     expect(warnSpy).not.toHaveBeenCalled()
 
+    // Ensure the pointer starts outside the top-left trigger before hovering so
+    // a prior file's final click near (0, 0) cannot suppress pointerenter.
+    await userEvent.hover(document.body, { position: { x: 400, y: 400 } })
     await userEvent.hover(page.getByRole("button", { name: "Hydrate fine" }))
     await expect.element(page.getByText("Hydrated fine body")).toBeVisible()
     expect(
