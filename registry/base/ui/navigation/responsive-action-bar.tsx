@@ -17,10 +17,9 @@ import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
-import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { MoreHorizontalIcon } from "lucide-react"
-import { buttonVariants } from "@/components/ui/button"
+import { type Button, buttonVariants } from "@/components/ui/button"
 import { DrawerTrigger } from "@/components/ui/drawer"
 import {
   DropdownMenu,
@@ -415,7 +414,7 @@ export function ResponsiveActionBarOverflow<
 export interface ResponsiveActionBarOverflowTriggerProps
   extends
     Omit<ToolbarPrimitive.Button.Props, "className" | "render" | "ref">,
-    VariantProps<typeof buttonVariants> {
+    Pick<ComponentProps<typeof Button>, "variant" | "size"> {
   readonly ref?: Ref<HTMLButtonElement> | undefined
   readonly className?: string | undefined
 }
@@ -498,6 +497,7 @@ export function ResponsiveActionBarOverflowContent({
   finalFocus,
   "aria-label": ariaLabel,
   "aria-labelledby": ariaLabelledBy,
+  "aria-describedby": ariaDescribedBy,
   className,
   style,
   render,
@@ -512,6 +512,18 @@ export function ResponsiveActionBarOverflowContent({
     useResponsiveMenu<ResponsiveActionBarOverflowSurface>()
 
   if (state.resolved.surface === "dropdown") {
+    const dropdownAriaProps = {
+      ...(ariaLabelledBy !== undefined
+        ? { "aria-labelledby": ariaLabelledBy }
+        : {}),
+      ...(ariaDescribedBy !== undefined
+        ? { "aria-describedby": ariaDescribedBy }
+        : {}),
+      ...(ariaLabelledBy === undefined && ariaLabel !== undefined
+        ? { "aria-label": ariaLabel }
+        : {}),
+    }
+
     return (
       <DropdownMenuContent
         ref={ref}
@@ -524,8 +536,7 @@ export function ResponsiveActionBarOverflowContent({
         className={cn("w-auto", className)}
         style={style}
         render={render}
-        aria-labelledby={ariaLabelledBy}
-        aria-label={ariaLabelledBy === undefined ? ariaLabel : undefined}
+        {...dropdownAriaProps}
         {...props}
       >
         {children}
@@ -550,6 +561,7 @@ export function ResponsiveActionBarOverflowContent({
       finalFocus={finalFocus}
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
+      aria-describedby={ariaDescribedBy}
       className={className}
       style={style}
       render={render}

@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  isValidElement,
   use,
   useCallback,
   useEffect,
@@ -35,6 +36,55 @@ import {
 const warnedStandaloneActionSheetChrome = new Set<string>()
 const SR_ONLY_TOKEN_RE = /(?:^|\s)sr-only(?=$|\s)/
 const NOT_SR_ONLY_TOKEN_RE = /(?:^|\s)not-sr-only(?=$|\s)/
+const EDITABLE_ARIA_ROLES = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+  "spinbutton",
+])
+
+function hasSrOnlyClassString(className: unknown): boolean {
+  return (
+    typeof className === "string" &&
+    SR_ONLY_TOKEN_RE.test(className) &&
+    !NOT_SR_ONLY_TOKEN_RE.test(className)
+  )
+}
+
+export function isVisuallyHiddenActionSheetChrome(
+  element: HTMLElement | null,
+  className: unknown,
+  hidden?: boolean | undefined,
+  render?: unknown,
+): boolean {
+  if (hidden === true) {
+    return true
+  }
+  if (element !== null) {
+    return (
+      element.hidden ||
+      (element.classList.contains("sr-only") &&
+        !element.classList.contains("not-sr-only"))
+    )
+  }
+  if (hasSrOnlyClassString(className)) {
+    return true
+  }
+  if (
+    isValidElement<{
+      readonly className?: unknown
+      readonly hidden?: unknown
+    }>(render)
+  ) {
+    if (render.props.hidden === true) {
+      return true
+    }
+    if (hasSrOnlyClassString(render.props.className)) {
+      return true
+    }
+  }
+  return false
+}
 
 export function renderInOptionalActionSheetSlot(
   content: ReactNode,
@@ -81,19 +131,7 @@ export function useWarnStandaloneActionSheetChrome(
       return
     }
     const element = elementRef.current
-    if (
-      element !== null &&
-      ((element.classList.contains("sr-only") &&
-        !element.classList.contains("not-sr-only")) ||
-        element.hidden)
-    ) {
-      return
-    }
-    if (
-      typeof className === "string" &&
-      SR_ONLY_TOKEN_RE.test(className) &&
-      !NOT_SR_ONLY_TOKEN_RE.test(className)
-    ) {
+    if (isVisuallyHiddenActionSheetChrome(element, className)) {
       return
     }
     warnDevOnce(
@@ -123,28 +161,28 @@ export function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof Node)) {
     return false
   }
-  const startElement = target instanceof Element ? target : target.parentElement
-  if (startElement === null) {
-    return false
-  }
-  const tagName = startElement.tagName.toUpperCase()
-  if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
-    return true
-  }
-  let current: Element | null = startElement
+  let current: Element | null =
+    target instanceof Element ? target : target.parentElement
+  let contentEditableBlocked = false
   while (current !== null) {
-    if (current instanceof HTMLElement && current.isContentEditable) {
+    const tagName = current.tagName.toUpperCase()
+    if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
       return true
     }
-    const attr = current.getAttribute("contenteditable")?.toLowerCase()
-    if (attr === "false") {
-      return false
-    }
-    if (attr === "" || attr === "true" || attr === "plaintext-only") {
+    const role = current.getAttribute("role")?.trim().toLowerCase()
+    if (role !== undefined && EDITABLE_ARIA_ROLES.has(role)) {
       return true
     }
-    if (current instanceof HTMLElement && current.isContentEditable === false) {
-      return false
+    if (!contentEditableBlocked) {
+      if (current instanceof HTMLElement && current.isContentEditable) {
+        return true
+      }
+      const attr = current.getAttribute("contenteditable")?.toLowerCase()
+      if (attr === "false") {
+        contentEditableBlocked = true
+      } else if (attr === "" || attr === "true" || attr === "plaintext-only") {
+        return true
+      }
     }
     current = current.parentElement
   }

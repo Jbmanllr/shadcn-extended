@@ -976,7 +976,6 @@
       "description": "Bulk-selection floating or sticky action bar encapsulating @base-ui/react/toolbar across bar Native Surface (hoisted zero-listener default), non-modal Drawer, and zero-backdrop non-modal Sheet with a responsive Overflow menu (DropdownMenu, Drawer Action Sheet, or Sheet Action Sheet).",
       "dependencies": [
         "@base-ui/react",
-        "class-variance-authority",
         "cn",
         "lucide-react"
       ],

@@ -4,7 +4,6 @@ import {
   createContext,
   use,
   useCallback,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -19,10 +18,9 @@ import type { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import type { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
 import { Toolbar as ToolbarPrimitive } from "@base-ui/react/toolbar"
 import type { ComponentRenderFn, HTMLProps } from "@base-ui/react/types"
-import type { VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { type Button, buttonVariants } from "@/components/ui/button"
 import { DrawerHeader } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import {
@@ -40,6 +38,7 @@ import {
   useMergedRefs,
   useNativeOverlayLifecycle,
   useResponsiveOverlayController,
+  useSyncedRenderElementId,
   useTitleRegistry,
   type DrawerSnapPointsConfig,
   type ResponsiveDrawerOptions,
@@ -843,7 +842,7 @@ export function ResponsiveActionBarCount({
 export interface ResponsiveActionBarClearProps
   extends
     Omit<ToolbarPrimitive.Button.Props, "className">,
-    VariantProps<typeof buttonVariants> {
+    Pick<ComponentProps<typeof Button>, "variant" | "size"> {
   readonly className?: string | undefined
 }
 
@@ -918,7 +917,7 @@ export function ResponsiveActionBarGroup({
 export interface ResponsiveActionBarActionProps
   extends
     Omit<ToolbarPrimitive.Button.Props, "className">,
-    VariantProps<typeof buttonVariants> {
+    Pick<ComponentProps<typeof Button>, "variant" | "size"> {
   readonly className?: string | undefined
 }
 
@@ -953,7 +952,7 @@ export function ResponsiveActionBarAction({
 export interface ResponsiveActionBarLinkProps
   extends
     Omit<ToolbarPrimitive.Link.Props, "className">,
-    VariantProps<typeof buttonVariants> {
+    Pick<ComponentProps<typeof Button>, "variant" | "size"> {
   readonly className?: string | undefined
 }
 
@@ -1053,13 +1052,24 @@ function renderInActionBarSlot(
 
 export function ResponsiveActionBarTitle({
   id: idProp,
+  render,
+  ref,
   ...props
 }: ResponsiveActionBarTitleProps) {
   const config = useResponsiveActionBarConfig()
   const slots = use(ResponsiveActionBarSlotsContext)
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
   const isAdapted = config.surface !== "bar"
+  const canRender = isAdapted && (slots === null || slots.leadingSlot !== null)
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: canRender,
+  })
   const registerTitle = slots?.registerTitle
   const registerLeading = slots?.registerLeading
 
@@ -1071,22 +1081,24 @@ export function ResponsiveActionBarTitle({
     ) {
       return
     }
-    const unregisterTitle = registerTitle(resolvedId)
+    const unregisterTitle = registerTitle(syncedId)
     const unregisterLeading = registerLeading()
     return () => {
       unregisterLeading()
       unregisterTitle()
     }
-  }, [isAdapted, registerLeading, registerTitle, resolvedId])
+  }, [isAdapted, registerLeading, registerTitle, syncedId])
 
   if (config.surface === "bar") {
     return null
   }
   return renderInActionBarSlot(
     <ResponsiveAdaptedOverlayTitle
+      ref={syncedRef}
       surface={config.surface}
       edge={config.edge}
-      id={resolvedId}
+      id={fallbackId}
+      render={render}
       {...props}
     />,
     slots,

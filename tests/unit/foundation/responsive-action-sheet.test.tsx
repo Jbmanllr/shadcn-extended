@@ -1,5 +1,6 @@
 import { renderToString } from "react-dom/server"
-import { describe, expect, it, vi } from "vitest"
+import type { Menu as MenuPrimitive } from "@base-ui/react/menu"
+import { describe, expect, expectTypeOf, it, vi } from "vitest"
 
 import {
   ActionSheetCheckboxItem,
@@ -20,8 +21,16 @@ import {
   ActionSheetSubTrigger,
   ResponsiveMenuProvider,
   useResponsiveMenu,
+  useSlotRegistrationCounter,
+  type ActionSheetItemChangeEventDetails,
 } from "@/components/ui/responsive-action-sheet"
 import { interceptActionSheetEscapeDismiss } from "@/components/ui/responsive-action-sheet-core"
+import { createActionSheetRovingStore } from "@/components/ui/responsive-action-sheet-items"
+import type {
+  ResponsiveDropdownMenuCheckboxItemProps,
+  ResponsiveDropdownMenuRadioGroupProps,
+} from "@/components/ui/responsive-dropdown-menu"
+import { isEditableEventTarget } from "@/components/ui/time-picker-base-core"
 import {
   ResponsiveOverlayProvider,
   type ResponsiveOverlayChangeEventDetails,
@@ -512,5 +521,157 @@ describe("responsive-action-sheet unit contract", () => {
     expect(html).toContain('data-slot="drawer-header"')
     expect(html).toContain('data-surface="drawer"')
     expect(html).not.toContain('data-surface="sheet"')
+  })
+
+  it("exports useSlotRegistrationCounter cleanly from responsive-action-sheet", () => {
+    expect(typeof useSlotRegistrationCounter).toBe("function")
+  })
+
+  it("defaults native <button> custom renders to type='button' while preserving explicit type='submit' and avoiding non-button type leakage", () => {
+    const html = renderToString(
+      <ResponsiveMenuProvider surface="drawer" edge="bottom">
+        <ActionSheetList>
+          <ActionSheetItem nativeButton render={<button form="demo-form" />}>
+            Element button item
+          </ActionSheetItem>
+          <ActionSheetItem
+            render={(props) => <button form="demo-form" {...props} />}
+          >
+            Function button item
+          </ActionSheetItem>
+          <ActionSheetItem
+            nativeButton
+            render={<button form="demo-form" type="submit" />}
+          >
+            Submit element item
+          </ActionSheetItem>
+          <ActionSheetItem
+            nativeButton
+            type="submit"
+            render={<button form="demo-form" />}
+          >
+            Submit prop item
+          </ActionSheetItem>
+          <ActionSheetItem render={<a href="/docs" />}>
+            Anchor link item
+          </ActionSheetItem>
+          <ActionSheetCheckboxItem
+            nativeButton
+            render={<button form="demo-form" />}
+          >
+            Checkbox button
+          </ActionSheetCheckboxItem>
+          <ActionSheetRadioGroup defaultValue="a">
+            <ActionSheetRadioItem
+              value="a"
+              nativeButton
+              render={<button form="demo-form" />}
+            >
+              Radio button
+            </ActionSheetRadioItem>
+          </ActionSheetRadioGroup>
+        </ActionSheetList>
+      </ResponsiveMenuProvider>,
+    )
+
+    expect(html).toContain('form="demo-form"')
+    expect(html).toContain('type="button"')
+    expect(html).toContain('type="submit"')
+    // Anchor link must not receive type="button"
+    expect(html).not.toMatch(/<a[^>]*type="button"/)
+  })
+
+  it("widens ResponsiveMenuParts CheckboxItem and RadioGroup eventDetails unions", () => {
+    type CheckboxOnChange = NonNullable<
+      ResponsiveDropdownMenuCheckboxItemProps["onCheckedChange"]
+    >
+    type RadioOnChange = NonNullable<
+      ResponsiveDropdownMenuRadioGroupProps["onValueChange"]
+    >
+
+    expectTypeOf<Parameters<CheckboxOnChange>[1]>().toEqualTypeOf<
+      | MenuPrimitive.CheckboxItem.ChangeEventDetails
+      | ActionSheetItemChangeEventDetails
+    >()
+    expectTypeOf<Parameters<RadioOnChange>[1]>().toEqualTypeOf<
+      | MenuPrimitive.RadioGroup.ChangeEventDetails
+      | ActionSheetItemChangeEventDetails
+    >()
+  })
+
+  it("microtask-batches ActionSheetRovingStore.requestSync and cancels pending syncs on bindSync(null)", async () => {
+    const store = createActionSheetRovingStore()
+    const syncSpy = vi.fn()
+    store.bindSync(syncSpy)
+
+    for (let index = 0; index < 20; index += 1) {
+      store.requestSync()
+    }
+    expect(syncSpy).toHaveBeenCalledTimes(0)
+
+    await Promise.resolve()
+    expect(syncSpy).toHaveBeenCalledTimes(1)
+
+    // Cancelling via bindSync(null) before the microtask flushes suppresses the stale sweep
+    store.requestSync()
+    store.bindSync(null)
+    await Promise.resolve()
+    expect(syncSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it("recognizes ARIA editable roles and traverses ancestors past isContentEditable === false", () => {
+    const makeMockEl = (opts: {
+      readonly tagName?: string
+      readonly role?: string
+      readonly contentEditable?: string
+      readonly isContentEditable?: boolean
+      readonly parentElement?: unknown
+    }) => ({
+      tagName: opts.tagName ?? "DIV",
+      isContentEditable: opts.isContentEditable ?? false,
+      parentElement: opts.parentElement ?? null,
+      getAttribute(name: string) {
+        if (name === "role") return opts.role ?? null
+        if (name === "contenteditable") return opts.contentEditable ?? null
+        return null
+      },
+    })
+
+    for (const role of ["textbox", "combobox", "searchbox", "spinbutton"]) {
+      const roleHost = makeMockEl({ role, isContentEditable: false })
+      const childSpan = makeMockEl({
+        tagName: "SPAN",
+        isContentEditable: false,
+        parentElement: roleHost,
+      })
+      expect(isEditableEventTarget(childSpan as unknown as EventTarget)).toBe(
+        true,
+      )
+    }
+
+    // contenteditable="false" island blocks ancestor contenteditable="true"
+    const editableRoot = makeMockEl({
+      contentEditable: "true",
+      isContentEditable: true,
+    })
+    const blockedIsland = makeMockEl({
+      contentEditable: "false",
+      isContentEditable: false,
+      parentElement: editableRoot,
+    })
+    const innerText = makeMockEl({
+      tagName: "SPAN",
+      isContentEditable: false,
+      parentElement: blockedIsland,
+    })
+    expect(isEditableEventTarget(innerText as unknown as EventTarget)).toBe(
+      false,
+    )
+
+    // Non-editable hierarchy returns false
+    const plainDiv = makeMockEl({ tagName: "DIV", isContentEditable: false })
+    expect(isEditableEventTarget(plainDiv as unknown as EventTarget)).toBe(
+      false,
+    )
   })
 })

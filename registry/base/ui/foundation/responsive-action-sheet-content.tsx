@@ -3,7 +3,6 @@
 import {
   createContext,
   use,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -34,6 +33,7 @@ import {
   useMergedRefs,
   useOptionalResponsiveOverlay,
   useOptionalResponsiveOverlaySurface,
+  useSyncedRenderElementId,
   useTitleRegistry,
   type ResponsiveOverlayFinalFocus,
 } from "@/components/ui/responsive-overlay"
@@ -48,6 +48,7 @@ import {
   ActionSheetDrilldownContext,
   ActionSheetDrilldownProvider,
   ActionSheetDrilldownStableContext,
+  isVisuallyHiddenActionSheetChrome,
   renderInOptionalActionSheetSlot,
   useOptionalActionSheetDrilldown,
   useOptionalResponsiveMenu,
@@ -492,6 +493,7 @@ export function ActionSheetTitle({
   edge: edgeProp,
   id: idProp,
   className,
+  render,
   ref,
   ...props
 }: ActionSheetTitleProps) {
@@ -501,29 +503,53 @@ export function ActionSheetTitle({
   )
   const slots = use(ActionSheetSurfaceSlotsContext)
   const insideHeader = use(ActionSheetInsideHeaderContext)
-  const generatedId = useId()
-  const resolvedId = idProp ?? generatedId
   const localRef = useRef<HTMLHeadingElement | null>(null)
-  const mergedRef = useMergedRefs<HTMLHeadingElement>(localRef, ref)
 
   const registerTitle = slots?.registerTitle
   const registerLeading = slots?.registerLeading
   const needsSlotPortal = !insideHeader && slots !== null
   const canRender = !needsSlotPortal || slots.leadingSlot !== null
+  const {
+    fallbackId,
+    syncedId,
+    ref: syncedRef,
+  } = useSyncedRenderElementId<HTMLHeadingElement>({
+    render,
+    id: idProp,
+    ref,
+    ready: canRender,
+  })
+  const mergedRef = useMergedRefs<HTMLHeadingElement>(localRef, syncedRef)
 
   useIsomorphicLayoutEffect(() => {
     if (registerTitle === undefined) {
       return
     }
-    return registerTitle(resolvedId)
-  }, [registerTitle, resolvedId])
+    return registerTitle(syncedId)
+  }, [registerTitle, syncedId])
 
   useIsomorphicLayoutEffect(() => {
-    if (insideHeader || registerLeading === undefined) {
+    if (
+      insideHeader ||
+      registerLeading === undefined ||
+      isVisuallyHiddenActionSheetChrome(
+        localRef.current,
+        className,
+        props.hidden,
+        render,
+      )
+    ) {
       return
     }
     return registerLeading()
-  }, [insideHeader, registerLeading])
+  }, [
+    canRender,
+    className,
+    insideHeader,
+    props.hidden,
+    registerLeading,
+    render,
+  ])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetTitle",
@@ -538,7 +564,8 @@ export function ActionSheetTitle({
       ref={mergedRef}
       surface={surface}
       edge={edge}
-      id={resolvedId}
+      id={fallbackId}
+      render={render}
       className={className}
       {...props}
     />
@@ -561,6 +588,7 @@ export function ActionSheetDescription({
   surface: surfaceProp,
   edge: edgeProp,
   className,
+  render,
   ref,
   ...props
 }: ActionSheetDescriptionProps) {
@@ -577,11 +605,27 @@ export function ActionSheetDescription({
   const canRender = !needsSlotPortal || slots.leadingSlot !== null
 
   useIsomorphicLayoutEffect(() => {
-    if (insideHeader || registerLeading === undefined) {
+    if (
+      insideHeader ||
+      registerLeading === undefined ||
+      isVisuallyHiddenActionSheetChrome(
+        localRef.current,
+        className,
+        props.hidden,
+        render,
+      )
+    ) {
       return
     }
     return registerLeading()
-  }, [insideHeader, registerLeading])
+  }, [
+    canRender,
+    className,
+    insideHeader,
+    props.hidden,
+    registerLeading,
+    render,
+  ])
 
   useWarnStandaloneActionSheetChrome(
     "ActionSheetDescription",
@@ -596,6 +640,7 @@ export function ActionSheetDescription({
       ref={mergedRef}
       surface={surface}
       edge={edge}
+      render={render}
       className={className}
       {...props}
     />

@@ -88,31 +88,88 @@ export function DefaultScrollBodyAdapter({
   return <>{children}</>
 }
 
+const EDITABLE_ARIA_ROLES = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+  "spinbutton",
+])
+
+interface EditableElementLike {
+  readonly tagName?: unknown
+  readonly isContentEditable?: unknown
+  readonly parentElement?: unknown
+  readonly getAttribute?: ((name: string) => unknown) | undefined
+  readonly closest?: ((selector: string) => unknown) | undefined
+}
+
 export function isEditableEventTarget(target: EventTarget | null): boolean {
   if (target === null || typeof target !== "object") {
     return false
   }
-  const el = target as {
-    readonly tagName?: unknown
-    readonly isContentEditable?: unknown
-    readonly closest?: ((selector: string) => unknown) | undefined
-  }
-  if (el.isContentEditable === true) {
-    return true
-  }
-  if (typeof el.tagName === "string") {
-    const tag = el.tagName.toUpperCase()
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+  let current: EditableElementLike | null = target as EditableElementLike
+  let contentEditableBlocked = false
+  while (current !== null && typeof current === "object") {
+    if (typeof current.tagName === "string") {
+      const tag = current.tagName.toUpperCase()
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true
+      }
+    }
+    if (typeof current.getAttribute === "function") {
+      const role = current.getAttribute("role")
+      if (
+        typeof role === "string" &&
+        EDITABLE_ARIA_ROLES.has(role.trim().toLowerCase())
+      ) {
+        return true
+      }
+    }
+    if (!contentEditableBlocked) {
+      if (current.isContentEditable === true) {
+        return true
+      }
+      if (typeof current.getAttribute === "function") {
+        const attr = current.getAttribute("contenteditable")
+        if (typeof attr === "string") {
+          const normalized = attr.toLowerCase()
+          if (normalized === "false") {
+            contentEditableBlocked = true
+          } else if (
+            normalized === "" ||
+            normalized === "true" ||
+            normalized === "plaintext-only"
+          ) {
+            return true
+          }
+        }
+      }
+    }
+    if (
+      current.parentElement !== null &&
+      typeof current.parentElement === "object"
+    ) {
+      current = current.parentElement as EditableElementLike
+      continue
+    }
+    if (
+      typeof current.closest === "function" &&
+      current.closest(
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="searchbox"], [role="spinbutton"]',
+      ) !== null
+    ) {
       return true
     }
-  }
-  if (
-    typeof el.closest === "function" &&
-    el.closest(
-      'input, textarea, select, [contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
-    ) !== null
-  ) {
-    return true
+    if (
+      !contentEditableBlocked &&
+      typeof current.closest === "function" &&
+      current.closest(
+        '[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]',
+      ) !== null
+    ) {
+      return true
+    }
+    break
   }
   return false
 }

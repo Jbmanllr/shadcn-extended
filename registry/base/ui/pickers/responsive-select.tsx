@@ -126,6 +126,13 @@ const ITEM_CHECK_ICON = (
   <CheckIcon aria-hidden="true" className="pointer-events-none" />
 )
 
+const EDITABLE_ARIA_ROLES = new Set([
+  "textbox",
+  "combobox",
+  "searchbox",
+  "spinbutton",
+])
+
 function isEditableTarget(target: EventTarget | null): boolean {
   let node: Element | null =
     target instanceof Element
@@ -133,21 +140,32 @@ function isEditableTarget(target: EventTarget | null): boolean {
       : target instanceof Node
         ? target.parentElement
         : null
+  let contentEditableBlocked = false
   while (node !== null) {
-    const tagName = node.tagName
+    const tagName = node.tagName.toUpperCase()
     if (tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT") {
       return true
     }
-    if (node instanceof HTMLElement && node.isContentEditable) {
+    const role = node.getAttribute("role")?.trim().toLowerCase()
+    if (role !== undefined && EDITABLE_ARIA_ROLES.has(role)) {
       return true
     }
-    const contentEditableAttr = node.getAttribute("contenteditable")
-    if (
-      contentEditableAttr === "" ||
-      contentEditableAttr === "true" ||
-      contentEditableAttr === "plaintext-only"
-    ) {
-      return true
+    if (!contentEditableBlocked) {
+      if (node instanceof HTMLElement && node.isContentEditable) {
+        return true
+      }
+      const contentEditableAttr = node
+        .getAttribute("contenteditable")
+        ?.toLowerCase()
+      if (contentEditableAttr === "false") {
+        contentEditableBlocked = true
+      } else if (
+        contentEditableAttr === "" ||
+        contentEditableAttr === "true" ||
+        contentEditableAttr === "plaintext-only"
+      ) {
+        return true
+      }
     }
     node = node.parentElement
   }

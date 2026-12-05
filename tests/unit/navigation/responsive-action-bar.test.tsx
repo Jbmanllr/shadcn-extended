@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { createRef } from "react"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
@@ -412,5 +414,38 @@ describe("ResponsiveActionBar SSR", () => {
     )
     // Top-level Drawer Content doesn't portal on SSR, so verify SSR succeeds without throwing
     expect(html).toContain('data-slot="responsive-action-bar-live-region"')
+  })
+
+  it("has zero direct class-variance-authority imports or manifest dependencies", () => {
+    const repoRoot = resolve(import.meta.dirname, "../../..")
+    const barSource = readFileSync(
+      resolve(
+        repoRoot,
+        "registry/base/ui/navigation/responsive-action-bar.tsx",
+      ),
+      "utf8",
+    )
+    const coreSource = readFileSync(
+      resolve(
+        repoRoot,
+        "registry/base/ui/navigation/responsive-action-bar-core.tsx",
+      ),
+      "utf8",
+    )
+    const manifest = JSON.parse(
+      readFileSync(
+        resolve(
+          repoRoot,
+          "registry/base/ui/navigation/responsive-action-bar.manifest.json",
+        ),
+        "utf8",
+      ),
+    ) as { readonly dependencies?: readonly string[] }
+
+    expect(barSource).not.toContain("class-variance-authority")
+    expect(coreSource).not.toContain("class-variance-authority")
+    expect(manifest.dependencies ?? []).not.toContain(
+      "class-variance-authority",
+    )
   })
 })
