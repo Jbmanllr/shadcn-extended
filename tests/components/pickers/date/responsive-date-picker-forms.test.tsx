@@ -554,4 +554,30 @@ describe("DatePicker form & control parity", () => {
     const axeResults = await runAxe(document.body)
     expect(axeResults.violations).toHaveLength(0)
   })
+
+  it("keeps useDatePicker actions.setOpen(true) idempotent when already open", async () => {
+    const onOpenChange = vi.fn()
+    let setOpenAction: ((next: boolean) => void) | undefined
+
+    function OpenIdempotencyProbe() {
+      const picker = useDatePicker()
+      setOpenAction = picker.actions.setOpen
+      return null
+    }
+
+    await render(
+      <main>
+        <ResponsiveDatePicker open onOpenChange={onOpenChange}>
+          <OpenIdempotencyProbe />
+          <ResponsiveDatePickerTrigger render={<Button variant="outline" />}>
+            <ResponsiveDatePickerValue placeholder="Already open" />
+          </ResponsiveDatePickerTrigger>
+        </ResponsiveDatePicker>
+      </main>,
+    )
+
+    setOpenAction?.(true)
+    await waitForTick()
+    expect(onOpenChange).not.toHaveBeenCalled()
+  })
 })

@@ -90,6 +90,7 @@ import {
   PickerShellTitle,
   PickerShellTrigger,
   PickerValue,
+  preventPendingInputBlurMouseDown,
   usePickerContainerActivation,
   usePickerShellChrome,
   type PickerActionProps,
@@ -1013,13 +1014,10 @@ export function TimePickerNowBase({
 
   const handleMouseDown = (event: NowButtonMouseDownEvent) => {
     onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      event.button === 0 &&
-      shell.actions.hasRegisteredPendingInputs()
-    ) {
-      event.preventDefault()
-    }
+    preventPendingInputBlurMouseDown(
+      event,
+      shell.actions.hasRegisteredPendingInputs,
+    )
   }
 
   const handleClick = (event: NowButtonClickEvent) => {

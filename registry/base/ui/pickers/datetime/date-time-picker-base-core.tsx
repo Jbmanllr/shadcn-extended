@@ -1224,6 +1224,7 @@ export function applyDateTimeDaySelect(
   }
 
   if (
+    bounded.epochMs === undefined &&
     bounded.resolution.status === "ambiguous" &&
     bounded.resolution.rejected &&
     !bounded.outOfBounds
@@ -1304,6 +1305,7 @@ export function applyDateTimeDaySelect(
       },
     )
     if (
+      snappedBounded.epochMs === undefined &&
       snappedBounded.resolution.status === "ambiguous" &&
       snappedBounded.resolution.rejected &&
       !snappedBounded.outOfBounds
@@ -1441,6 +1443,7 @@ export function applyDateTimeTimeEdit(
   }
 
   if (
+    bounded.epochMs === undefined &&
     bounded.resolution.status === "ambiguous" &&
     bounded.resolution.rejected &&
     !bounded.outOfBounds

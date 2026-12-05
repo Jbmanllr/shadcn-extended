@@ -200,6 +200,7 @@ export interface TimeRangePickerDisplayContextValue extends Omit<
   readonly canClear: boolean
   readonly canReset: boolean
   readonly derivedToGrid: TimeGrid
+  readonly isFormPartial: boolean
   readonly canOwnFromInputValidity: boolean
   readonly canOwnToInputValidity: boolean
 }
@@ -255,10 +256,6 @@ export interface TimeRangePickerActionsContextValue extends Pick<
     element: HTMLElement | null,
   ) => () => void
   readonly getLastTriggerElement: () => HTMLElement | null
-  readonly registerExternalInputElement: (
-    bound: TimeRangeBound,
-    element: HTMLInputElement | null,
-  ) => () => void
   readonly registerBoundInputElement: (
     bound: TimeRangeBound,
     container: "external" | "inline",
@@ -646,6 +643,8 @@ function TimeRangePickerBaseInner<
   const isPartial =
     isTimeRangeHalf(effectiveRange) ||
     (externalPartial !== null && effectiveRange !== null && !isComplete)
+  const isFormPartial =
+    isPartial && (commit.state.mode === "immediate" || externalPartial !== null)
   const derivedToGrid = useMemo(
     () => deriveTimeRangeToGrid(staticConfig.rules, displayParts?.from ?? null),
     [displayParts?.from, staticConfig.rules],
@@ -666,6 +665,7 @@ function TimeRangePickerBaseInner<
 
   const latestSnapshot = {
     cfg: staticConfig,
+    isControlled,
     derivedToGrid,
     onStrictValueChange,
     effectiveRange,
@@ -730,9 +730,9 @@ function TimeRangePickerBaseInner<
         : { from: canDelegateFrom, to: canDelegateTo },
     )
 
-    const missingFrom = isPartial && effectiveRange?.from == null
+    const missingFrom = isFormPartial && effectiveRange?.from == null
     const missingTo =
-      isPartial &&
+      isFormPartial &&
       (effectiveRange?.to == null ||
         (effectiveRange?.from != null && !isComplete))
     const msg = staticConfig.labels.incompleteRangeError
@@ -743,7 +743,7 @@ function TimeRangePickerBaseInner<
     effectiveRange,
     form,
     isComplete,
-    isPartial,
+    isFormPartial,
     staticConfig.disabled,
     staticConfig.labels.incompleteRangeError,
     staticConfig.readOnly,
@@ -1125,21 +1125,6 @@ function TimeRangePickerBaseInner<
                 ? document.getElementById(id)
                 : null))
       },
-      registerExternalInputElement: (bound, el) => {
-        regsRef.current.externalInputs[bound] = el
-        if (el !== null) {
-          regsRef.current.boundInputs[bound].add(el)
-          setBoundInputsVersion((v) => v + 1)
-        }
-        return () => {
-          if (regsRef.current.externalInputs[bound] === el) {
-            regsRef.current.externalInputs[bound] = null
-          }
-          if (el !== null && regsRef.current.boundInputs[bound].delete(el)) {
-            setBoundInputsVersion((v) => v + 1)
-          }
-        }
-      },
       registerBoundInputElement: (bound, container, el) => {
         if (el === null) return NOOP
         if (container === "external") {
@@ -1176,10 +1161,14 @@ function TimeRangePickerBaseInner<
             other.focus()
             return true
           }
-          syncProxies("", "")
+          if (!l.isControlled) {
+            syncProxies("", "")
+          }
           return true
         }
-        syncProxies(action.from, action.to)
+        if (!l.isControlled) {
+          syncProxies(action.from, action.to)
+        }
         return true
       },
       handleExternalBlur: (bound, event) => {
@@ -1341,6 +1330,7 @@ function TimeRangePickerBaseInner<
           isPartial),
       canReset: commit.state.canReset,
       derivedToGrid,
+      isFormPartial,
       canOwnFromInputValidity: boundValidityOwnership.from,
       canOwnToInputValidity: boundValidityOwnership.to,
     }),
@@ -1356,6 +1346,7 @@ function TimeRangePickerBaseInner<
       durationSeconds,
       effectiveRange,
       isComplete,
+      isFormPartial,
       isOvernight,
       isPartial,
       partialBlurError,

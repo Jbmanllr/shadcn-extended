@@ -675,6 +675,59 @@ describe("DateTimePickerBase draft invariants and DST state machine", () => {
     })
     expect(edited0130).toBe(edited0115)
 
+    // disambiguation="reject" STILL auto-selects sole in-bounds fold occurrence across edit & day-select (initial + post-snap)
+    const edited0115Reject = applyDateTimeTimeEdit(nov1Partial, "01:15", {
+      timeZone: "America/New_York",
+      granularity: "minute",
+      disambiguation: "reject",
+      minDateTime: minTight,
+      maxDateTime: maxTight,
+    })
+    expect(toUtcIso(edited0115Reject.resolvedDate)).toBe(
+      "2026-11-01T06:15:00.000Z",
+    )
+    expect(edited0115Reject.occurrencePreference).toBe("later")
+
+    const initialDayReject = applyDateTimeDaySelect(
+      EMPTY_DATETIME_DRAFT,
+      new Date("2026-11-01T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        defaultTime: "01:45",
+        disambiguation: "reject",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(toUtcIso(initialDayReject.draft.resolvedDate)).toBe(
+      "2026-11-01T05:45:00.000Z",
+    )
+    expect(initialDayReject.draft.occurrencePreference).toBe("earlier")
+
+    const snappedDayReject = applyDateTimeDaySelect(
+      createDateTimeDraftFromDate(
+        new Date("2026-10-31T16:00:00.000Z"),
+        "America/New_York",
+      ),
+      new Date("2026-11-01T12:00:00.000Z"),
+      {
+        timeZone: "America/New_York",
+        granularity: "minute",
+        minuteStep: 15,
+        disambiguation: "reject",
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      },
+    )
+    expect(snappedDayReject.draft.resolvedDate).toBeDefined()
+    expect(
+      isDateTimeWithinBounds(snappedDayReject.draft.resolvedDate, {
+        minDateTime: minTight,
+        maxDateTime: maxTight,
+      }),
+    ).toBe(true)
+
     // applyDateTimeAmbiguousOccurrence rejects out-of-bounds occurrence switch
     expect(
       applyDateTimeAmbiguousOccurrence(edited0115, "earlier", {

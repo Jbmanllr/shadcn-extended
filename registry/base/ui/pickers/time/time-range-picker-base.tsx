@@ -29,6 +29,7 @@ import {
   PickerShellPanel,
   PickerShellTitle,
   PickerShellTrigger,
+  preventPendingInputBlurMouseDown,
   usePickerContainerScope,
   usePickerRootIdOwner,
   usePickerShellChrome,
@@ -587,10 +588,11 @@ export function TimeRangePickerTabsBase({
       pendingFocusBoundRef.current = nextBound
       pendingFocusCoarseRef.current =
         inputCapabilityCtx.inputCapability === "coarse" ||
-        lastPointerTypeRef.current === "touch" ||
-        (lastPointerTypeRef.current === null &&
-          typeof navigator !== "undefined" &&
-          navigator.maxTouchPoints > 0)
+        (inputCapabilityCtx.inputCapability !== "fine" &&
+          (lastPointerTypeRef.current === "touch" ||
+            (lastPointerTypeRef.current === null &&
+              typeof navigator !== "undefined" &&
+              navigator.maxTouchPoints > 0)))
       pendingFocusTimerRef.current = setTimeout(() => {
         pendingFocusTimerRef.current = null
         pendingFocusBoundRef.current = null
@@ -871,7 +873,7 @@ function TimeRangeBoundBridge({
   )
   const boundParts = useMemo(() => parseTimeValue(boundVal), [boundVal])
   const isMissingThisBound =
-    display.isPartial &&
+    display.isFormPartial &&
     (boundVal === null ||
       (bound === "to" && display.value?.from != null && !display.isComplete))
   const canOwnInputValidity =
@@ -1451,13 +1453,10 @@ export function TimeRangePickerNowBase({
 
   const handleMouseDown = (event: NowMouseDownEvent) => {
     onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      event.button === 0 &&
-      shell.actions.hasRegisteredPendingInputs()
-    ) {
-      event.preventDefault()
-    }
+    preventPendingInputBlurMouseDown(
+      event,
+      shell.actions.hasRegisteredPendingInputs,
+    )
   }
 
   return (

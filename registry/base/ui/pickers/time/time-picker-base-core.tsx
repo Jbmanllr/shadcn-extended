@@ -514,6 +514,7 @@ export function useTimeOverlayOpenState<
   const [internalOpen, setInternalOpen] = useState(defaultOpen)
   const open = isOpenControlled ? openProp : internalOpen
   const openRef = useRef(open)
+  const prevOpenRef = useRef(open)
   const internalActionsRef = useRef<TimePickerActionsHandle | null>(null)
   const effectiveActionsRef = actionsRef ?? internalActionsRef
   const latestRef = useRef({
@@ -523,7 +524,6 @@ export function useTimeOverlayOpenState<
     onAfterClose,
   })
   useIsomorphicLayoutEffect(() => {
-    openRef.current = open
     latestRef.current = {
       onOpenChange,
       disabledOrReadOnly: disabled || readOnly,
@@ -531,6 +531,15 @@ export function useTimeOverlayOpenState<
       onAfterClose,
     }
   })
+
+  useIsomorphicLayoutEffect(() => {
+    const prevOpen = prevOpenRef.current
+    prevOpenRef.current = open
+    openRef.current = open
+    if (isOpenControlled && prevOpen === true && open === false) {
+      latestRef.current.onAfterClose?.()
+    }
+  }, [isOpenControlled, open])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: TDetails) => {
@@ -551,12 +560,12 @@ export function useTimeOverlayOpenState<
 
   const handleAfterOpenChange = useCallback(
     (nextOpen: boolean) => {
-      openRef.current = nextOpen
       if (!isOpenControlled) {
+        openRef.current = nextOpen
         setInternalOpen(nextOpen)
-      }
-      if (!nextOpen) {
-        latestRef.current.onAfterClose?.()
+        if (!nextOpen) {
+          latestRef.current.onAfterClose?.()
+        }
       }
     },
     [isOpenControlled],

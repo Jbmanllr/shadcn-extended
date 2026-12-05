@@ -834,4 +834,75 @@ describe("DateTimePicker hardening", () => {
 
     await mobileScreen.unmount()
   })
+
+  it("keeps controlled openRef intact on ignored close and never leaks staged partial draft into form validity", async () => {
+    const onOpenChange = vi.fn()
+
+    function ControlledOpenAndStagedHarness() {
+      return (
+        <main>
+          <form data-testid="staged-dt-form">
+            <DateTimePicker
+              name="stagedAt"
+              commitMode="staged"
+              timeZone="UTC"
+              locale="en-US"
+              hourCycle={24}
+              defaultMonth={new Date("2026-06-01T12:00:00.000Z")}
+              open
+              onOpenChange={onOpenChange}
+            >
+              <CloseHookButton />
+              <DateTimePickerTrigger data-testid="staged-dt-trigger">
+                <DateTimePickerValue placeholder="Staged datetime" />
+              </DateTimePickerTrigger>
+              <DateTimePickerContent>
+                <DateTimePickerCalendar />
+                <DateTimePickerTimeInput aria-label="Staged time" />
+              </DateTimePickerContent>
+            </DateTimePicker>
+          </form>
+        </main>
+      )
+    }
+
+    function CloseHookButton() {
+      const { actions } = useDateTimePicker()
+      return (
+        <button
+          type="button"
+          data-testid="imperative-close-dt"
+          onClick={() => actions.setOpen(false)}
+        >
+          Imperative close
+        </button>
+      )
+    }
+
+    const screen = await render(<ControlledOpenAndStagedHarness />)
+    await nextFrames(3)
+
+    // 1. Stage a day-only partial draft in staged mode -> <form> stays valid before Apply
+    await userEvent.click(findCalendarDayButton(15))
+    await nextFrames(2)
+    const stagedForm = page
+      .getByTestId("staged-dt-form")
+      .element() as HTMLFormElement
+    expect(stagedForm.checkValidity()).toBe(true)
+
+    // 2. Ignored controlled close (Escape while parent keeps open={true}) must NOT corrupt openRef
+    onOpenChange.mockClear()
+    await userEvent.keyboard("{Escape}")
+    await nextFrames(2)
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+
+    onOpenChange.mockClear()
+    ;(
+      page.getByTestId("imperative-close-dt").element() as HTMLButtonElement
+    ).click()
+    await nextFrames(2)
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+
+    await screen.unmount()
+  })
 })

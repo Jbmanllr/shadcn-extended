@@ -52,6 +52,7 @@ import {
   PickerShellTitle,
   PickerShellTrigger,
   PickerValue,
+  preventPendingInputBlurMouseDown,
   usePickerShellChrome,
   type PickerActionProps,
   type PickerFooterProps,
@@ -815,13 +816,10 @@ export function DateTimePickerNowBase({
 
   const handleMouseDown = (event: NowButtonMouseDownEvent) => {
     onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      event.button === 0 &&
-      shell.actions.hasRegisteredPendingInputs()
-    ) {
-      event.preventDefault()
-    }
+    preventPendingInputBlurMouseDown(
+      event,
+      shell.actions.hasRegisteredPendingInputs,
+    )
   }
 
   const handleClick = (event: NowButtonClickEvent) => {

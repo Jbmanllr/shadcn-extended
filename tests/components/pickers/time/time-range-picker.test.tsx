@@ -1363,4 +1363,87 @@ describe("TimeRangePicker browser behavior", () => {
     expect(axeResults.violations).toHaveLength(0)
     await view.unmount()
   })
+
+  it("guards controlled handleExternalEnter proxy mutation and staged partial form validity", async () => {
+    await emulateFineDesktop(1280, 800)
+    const onValueChange = vi.fn()
+
+    const view = await render(
+      <main>
+        {/* 1. Controlled TimeRangePicker whose parent ignores onValueChange */}
+        <form data-testid="ctrl-range-form">
+          <TimeRangePicker
+            value={{ from: "09:00", to: "10:00" }}
+            onValueChange={onValueChange}
+            startName="ctrlFrom"
+            endName="ctrlTo"
+            hourCycle={24}
+          >
+            <TimeRangePickerInput
+              bound="from"
+              aria-label="Controlled range start"
+            />
+            <TimeRangePickerInput
+              bound="to"
+              aria-label="Controlled range end"
+            />
+          </TimeRangePicker>
+        </form>
+
+        {/* 2. Staged TimeRangePicker with uncommitted partial draft */}
+        <form data-testid="staged-range-form">
+          <TimeRangePicker
+            commitMode="staged"
+            startName="stagedFrom"
+            endName="stagedTo"
+            hourCycle={24}
+            minuteStep={30}
+          >
+            <TimeRangePickerTrigger data-testid="staged-range-trigger">
+              <TimeRangePickerValue placeholder="Staged range" />
+            </TimeRangePickerTrigger>
+            <TimeRangePickerContent>
+              <TimeRangePickerList
+                bound="from"
+                aria-label="Staged start list"
+              />
+            </TimeRangePickerContent>
+          </TimeRangePicker>
+        </form>
+      </main>,
+    )
+    await nextFrames(3)
+
+    // Pressing Enter in controlled external input must NOT mutate hidden proxies when parent rejects
+    const ctrlFromInput = page
+      .getByLabelText("Controlled range start")
+      .element() as HTMLInputElement
+    await userEvent.click(ctrlFromInput)
+    await userEvent.clear(ctrlFromInput)
+    await userEvent.type(ctrlFromInput, "09:30{Enter}")
+    await nextFrames(2)
+
+    const ctrlForm = page
+      .getByTestId("ctrl-range-form")
+      .element() as HTMLFormElement
+    const ctrlFd = new FormData(ctrlForm)
+    expect(ctrlFd.get("ctrlFrom")).toBe("09:00")
+    expect(ctrlFd.get("ctrlTo")).toBe("10:00")
+
+    // Staging only a start time inside a staged overlay must NOT invalidate <form> before Apply
+    await page.getByTestId("staged-range-trigger").click()
+    await nextFrames(3)
+    await userEvent.click(
+      page
+        .getByRole("listbox", { name: "Staged start list" })
+        .getByRole("option", { name: "09:00" }),
+    )
+    await nextFrames(2)
+    const stagedForm = page
+      .getByTestId("staged-range-form")
+      .element() as HTMLFormElement
+    expect(stagedForm.checkValidity()).toBe(true)
+
+    await view.unmount()
+  })
 })

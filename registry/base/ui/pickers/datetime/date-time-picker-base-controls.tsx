@@ -345,6 +345,7 @@ export function DateTimePickerBaseInner<
   const firstEnabled = useMemo(() => firstEnabledTime(dayGrid), [dayGrid])
 
   const isPartial = isDateTimeDraftPartial(displayDraft)
+  const isFormPartial = isPartial && commit.state.mode === "immediate"
 
   const partialSelection = useMemo(
     () => toPublicSelectionDraft(displayDraft),
@@ -482,13 +483,13 @@ export function DateTimePickerBaseInner<
     )
     if (proxy !== null) {
       proxy.setCustomValidity(
-        isPartial && !canDelegate ? labels.incompleteDateTimeError : "",
+        isFormPartial && !canDelegate ? labels.incompleteDateTimeError : "",
       )
     }
   }, [
     disabled,
     form,
-    isPartial,
+    isFormPartial,
     labels.incompleteDateTimeError,
     readOnly,
     shell.state.open,
@@ -1317,7 +1318,7 @@ export function DateTimePickerBaseInner<
       isTimeNonexistent,
       dataSlotPrefix: "date-time-picker-time",
       incomplete: isPartial,
-      inputValidityMessage: isPartial
+      inputValidityMessage: isFormPartial
         ? labels.incompleteDateTimeError
         : undefined,
       form,
@@ -1338,6 +1339,7 @@ export function DateTimePickerBaseInner<
       hourCycle,
       id,
       intlHourCycle,
+      isFormPartial,
       isPartial,
       isTimeNonexistent,
       labels,

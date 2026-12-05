@@ -1070,7 +1070,27 @@ export function PickerShellHeader({
   )
 }
 
-function useSyncedBaseUiElementProps<TElement extends HTMLElement, TRender>({
+export function preventPendingInputBlurMouseDown(
+  event: {
+    readonly defaultPrevented: boolean
+    readonly button: number
+    preventDefault: () => void
+  },
+  hasRegisteredPendingInputs: (() => boolean) | undefined,
+): void {
+  if (
+    !event.defaultPrevented &&
+    event.button === 0 &&
+    hasRegisteredPendingInputs?.()
+  ) {
+    event.preventDefault()
+  }
+}
+
+export function useSyncedBaseUiElementProps<
+  TElement extends HTMLElement,
+  TRender,
+>({
   render,
   id,
   ref,
@@ -1572,13 +1592,7 @@ function PickerPresetButton<TValue>({
     event,
   ) => {
     onMouseDown?.(event)
-    if (
-      !event.defaultPrevented &&
-      event.button === 0 &&
-      hasRegisteredPendingInputs?.()
-    ) {
-      event.preventDefault()
-    }
+    preventPendingInputBlurMouseDown(event, hasRegisteredPendingInputs)
   }
 
   const handleClick = (event: PresetButtonClickEvent) => {

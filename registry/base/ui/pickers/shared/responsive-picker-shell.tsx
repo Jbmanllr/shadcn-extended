@@ -1,15 +1,12 @@
 "use client"
 
 import {
-  cloneElement,
   createContext,
-  isValidElement,
   use,
   useCallback,
   useMemo,
   useRef,
   useState,
-  type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react"
@@ -21,6 +18,7 @@ import {
   usePickerRootIdOwner,
   usePickerShellChrome,
   useRegisterPickerOverlayContent,
+  useSyncedBaseUiElementProps,
   type PickerShellOverlayRenderProps,
   type PickerShellProps,
 } from "@/components/ui/picker-shell"
@@ -51,11 +49,7 @@ import {
   type ResponsivePopoverTriggerProps,
 } from "@/components/ui/responsive-popover"
 import { useResponsiveSurface } from "@/hooks/use-responsive-surface"
-import {
-  useIsomorphicLayoutEffect,
-  useMergedRefs,
-  useSyncedRenderElementId,
-} from "@/lib/react-utils"
+import { useIsomorphicLayoutEffect, useMergedRefs } from "@/lib/react-utils"
 import {
   areResponsiveInputsEqual,
   cloneAndFreezeResponsiveInput,
@@ -344,35 +338,17 @@ export function ResponsivePickerShellDescription({
   ...props
 }: ResponsivePickerShellDescriptionProps) {
   const {
-    fallbackId,
-    syncedId,
+    resolvedId,
+    render: effectiveRender,
     ref: mergedRef,
-  } = useSyncedRenderElementId<HTMLParagraphElement>({
+  } = useSyncedBaseUiElementProps<
+    HTMLParagraphElement,
+    ResponsivePickerShellDescriptionProps["render"]
+  >({
     render,
     id,
     ref,
   })
-
-  let effectiveRender = render
-  if (syncedId !== fallbackId) {
-    if (typeof render === "function") {
-      effectiveRender = ((
-        renderProps: Record<string, unknown>,
-        state: unknown,
-      ) =>
-        (render as (p: Record<string, unknown>, s: unknown) => ReactNode)(
-          { ...renderProps, id: fallbackId },
-          state,
-        )) as typeof render
-    } else if (isValidElement(render)) {
-      effectiveRender = cloneElement(
-        render as ReactElement<{ readonly id?: string | undefined }>,
-        { id: fallbackId },
-      ) as typeof render
-    }
-  }
-
-  const resolvedId = render === undefined ? id : syncedId
 
   return (
     <ResponsivePopoverDescription

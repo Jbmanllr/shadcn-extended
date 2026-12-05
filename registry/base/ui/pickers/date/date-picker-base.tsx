@@ -1058,15 +1058,18 @@ export function DatePickerRootBase<
 
   const onOpenChangeRef = useRef(onOpenChange)
   const disabledOrReadOnlyRef = useRef(disabled || readOnly)
+  const effectiveOpenRef = useRef(effectiveOpen)
   useIsomorphicLayoutEffect(() => {
     onOpenChangeRef.current = onOpenChange
     disabledOrReadOnlyRef.current = disabled || readOnly
-  }, [disabled, onOpenChange, readOnly])
+    effectiveOpenRef.current = effectiveOpen
+  }, [disabled, effectiveOpen, onOpenChange, readOnly])
 
   const handleOpenChange = useCallback(
     (nextOpen: boolean, details: ResponsivePopoverChangeEventDetails) => {
       onOpenChangeRef.current?.(nextOpen, details)
       if (!details.isCanceled && !isOpenControlled) {
+        effectiveOpenRef.current = nextOpen
         setInternalOpen(nextOpen)
       }
     },
@@ -1074,7 +1077,7 @@ export function DatePickerRootBase<
   )
 
   const handleRequestOpen = useCallback(() => {
-    if (disabledOrReadOnlyRef.current) {
+    if (disabledOrReadOnlyRef.current || effectiveOpenRef.current) {
       return
     }
     const rawDetails = {
@@ -1087,6 +1090,7 @@ export function DatePickerRootBase<
     const details = rawDetails as unknown as ResponsivePopoverChangeEventDetails
     onOpenChangeRef.current?.(true, details)
     if (!details.isCanceled && !isOpenControlled) {
+      effectiveOpenRef.current = true
       setInternalOpen(true)
     }
   }, [isOpenControlled])
