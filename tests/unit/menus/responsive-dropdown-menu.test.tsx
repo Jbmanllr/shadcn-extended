@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/responsive-dropdown-menu"
 import {
   ResponsiveOverlayProvider,
+  useResponsiveOverlay,
   type ResponsiveOverlayContextValue,
 } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
@@ -343,5 +344,69 @@ describe("ResponsiveDropdownMenu SSR", () => {
 
     // Close renders null inside native role="menu" on "dropdown"
     expect(closeHtml).toBe("")
+  })
+
+  it("enforces disabled open-state parity on dropdown, drawer, and sheet for controlled open, defaultOpen, and imperative setOpen", () => {
+    for (const surface of ["dropdown", "drawer", "sheet"] as const) {
+      const responsive = { base: surface } as const
+
+      let controlledOpen: boolean | undefined
+      let defaultOpenState: boolean | undefined
+      let onOpenChangeCalls = 0
+
+      function OpenProbe({
+        capture,
+      }: {
+        readonly capture: (open: boolean) => void
+      }) {
+        const menu = useResponsiveMenu()
+        capture(menu.state.open)
+        return null
+      }
+
+      renderToString(
+        <ResponsiveDropdownMenu responsive={responsive} open disabled>
+          <OpenProbe
+            capture={(val) => {
+              controlledOpen = val
+            }}
+          />
+        </ResponsiveDropdownMenu>,
+      )
+      expect(controlledOpen).toBe(false)
+
+      renderToString(
+        <ResponsiveDropdownMenu responsive={responsive} defaultOpen disabled>
+          <OpenProbe
+            capture={(val) => {
+              defaultOpenState = val
+            }}
+          />
+        </ResponsiveDropdownMenu>,
+      )
+      expect(defaultOpenState).toBe(false)
+
+      let capturedSetOpen: ((next: boolean) => boolean | void) | undefined
+      function ImperativeProbe() {
+        const { actions } = useResponsiveOverlay()
+        capturedSetOpen = actions.setOpen
+        return null
+      }
+
+      renderToString(
+        <ResponsiveDropdownMenu
+          responsive={responsive}
+          disabled
+          onOpenChange={() => {
+            onOpenChangeCalls += 1
+          }}
+        >
+          <ImperativeProbe />
+        </ResponsiveDropdownMenu>,
+      )
+      const imperativeAccepted = capturedSetOpen?.(true)
+      expect(imperativeAccepted).toBe(false)
+      expect(onOpenChangeCalls).toBe(0)
+    }
   })
 })

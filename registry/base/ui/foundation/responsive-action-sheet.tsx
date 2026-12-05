@@ -73,6 +73,7 @@ const CHEVRON_LEFT_ICON = (
 )
 
 export {
+  isEditableElement,
   useSlotRegistrationCounter,
   type ActionSheetEscapeDismissTarget,
   type ActionSheetDrilldownControllerBinding,
@@ -102,6 +103,7 @@ export {
   ActionSheetDrilldownProvider,
 } from "@/components/ui/responsive-action-sheet-core"
 export {
+  resolveActionSheetButtonRenderProps,
   type ActionSheetListState,
   type ActionSheetListProps,
   ActionSheetList,

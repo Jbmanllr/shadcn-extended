@@ -32,6 +32,7 @@ import {
   type ResponsiveContextMenuActions,
   type ResponsiveContextMenuProps,
 } from "@/components/ui/responsive-context-menu"
+import { useResponsiveOverlay } from "@/components/ui/responsive-overlay"
 import { ResponsiveProvider } from "@/components/ui/responsive-provider"
 import { runPortalAxe } from "../../setup/axe"
 import {
@@ -1228,5 +1229,269 @@ describe("ResponsiveContextMenu in Playwright Chromium", () => {
       .toBeVisible()
 
     await view.unmount()
+  })
+
+  it("hardens MobileTrigger focus fallback, custom render parity, and lazy idle fallback portal", async () => {
+    await emulateFineDesktop(1200, 800)
+
+    // 1. Lazy idle fallback mounting + rapid reopen before close animation completes
+    const fallbackMountCount = { current: 0 }
+    function FallbackMountProbe() {
+      const { state } = useResponsiveOverlay()
+      useEffect(() => {
+        if (state.surface !== "context-menu") {
+          fallbackMountCount.current += 1
+        }
+      }, [state.surface])
+      return null
+    }
+
+    const lazyView = await render(
+      <ResponsiveContextMenu
+        responsive={{ base: "drawer", lg: "context-menu" }}
+      >
+        <ResponsiveContextMenuTrigger>
+          <div className="p-6">Idle desktop row</div>
+          <ResponsiveContextMenuMobileTrigger visibility="always" />
+        </ResponsiveContextMenuTrigger>
+        <ResponsiveContextMenuPortal>
+          <ResponsiveContextMenuContent>
+            <FallbackMountProbe />
+            <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+          </ResponsiveContextMenuContent>
+        </ResponsiveContextMenuPortal>
+      </ResponsiveContextMenu>,
+    )
+    try {
+      await nextFrames(2)
+      // Idle closed row on "context-menu" must NOT mount fallback Drawer/Sheet root or providers
+      expect(fallbackMountCount.current).toBe(0)
+
+      // Open via MobileTrigger -> lazily activates fallback Action Sheet
+      const mobileBtn = page.getByRole("button", { name: "Open menu" })
+      const mobileBtnEl = mobileBtn.element()
+      await mobileBtn.click()
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toBeVisible()
+      expect(fallbackMountCount.current).toBeGreaterThanOrEqual(1)
+
+      // Rapid close + immediate reopen before close animation completes keeps fallback open
+      await userEvent.keyboard("{Escape}")
+      await mobileBtn.click()
+      await nextFrames(4)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Rename" }))
+        .toBeVisible()
+      expect(mobileBtnEl.getAttribute("data-popup-open")).toBe("")
+
+      // Final close + settle
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+    } finally {
+      await lazyView.unmount()
+    }
+
+    // 2. Custom-render MobileTrigger: native <button> safe inside <form>, and nativeButton={false} keyboard/ARIA/disabled/editable parity
+    let formSubmits = 0
+    const customTriggerView = await render(
+      <main className="p-6">
+        <form
+          id="ctx-mobile-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            formSubmits += 1
+          }}
+        >
+          <ResponsiveContextMenu
+            responsive={{ base: "drawer", lg: "context-menu" }}
+          >
+            <ResponsiveContextMenuTrigger>
+              <span>Row inside form</span>
+              <ResponsiveContextMenuMobileTrigger
+                visibility="always"
+                render={<button form="ctx-mobile-form" />}
+              >
+                Native trigger
+              </ResponsiveContextMenuMobileTrigger>
+            </ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuPortal>
+              <ResponsiveContextMenuContent>
+                <ResponsiveContextMenuItem>Edit</ResponsiveContextMenuItem>
+              </ResponsiveContextMenuContent>
+            </ResponsiveContextMenuPortal>
+          </ResponsiveContextMenu>
+        </form>
+
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+        >
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              visibility="always"
+              nativeButton={false}
+              render={<div data-testid="non-native-mobile-trigger" />}
+            >
+              Non-native trigger
+              <input aria-label="Nested inline filter" />
+            </ResponsiveContextMenuMobileTrigger>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuPortal>
+            <ResponsiveContextMenuContent>
+              <ResponsiveContextMenuItem>Inspect</ResponsiveContextMenuItem>
+            </ResponsiveContextMenuContent>
+          </ResponsiveContextMenuPortal>
+        </ResponsiveContextMenu>
+
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", lg: "context-menu" }}
+        >
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              visibility="always"
+              nativeButton={false}
+              disabled
+              render={<div data-testid="disabled-non-native-trigger" />}
+            >
+              Disabled non-native
+            </ResponsiveContextMenuMobileTrigger>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuPortal>
+            <ResponsiveContextMenuContent>
+              <ResponsiveContextMenuItem>Blocked</ResponsiveContextMenuItem>
+            </ResponsiveContextMenuContent>
+          </ResponsiveContextMenuPortal>
+        </ResponsiveContextMenu>
+      </main>,
+    )
+    try {
+      const nativeBtn = page.getByRole("button", { name: "Native trigger" })
+      const nativeBtnEl = nativeBtn.element()
+      expect(nativeBtnEl.getAttribute("type")).toBe("button")
+      await nativeBtn.click()
+      expect(formSubmits).toBe(0)
+      await expect
+        .element(page.getByRole("menuitem", { name: "Edit" }))
+        .toBeVisible()
+      expect(nativeBtnEl.getAttribute("data-popup-open")).toBe("")
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+
+      // Non-native trigger emits role="button", tabIndex="0", opens on Enter & Space, ignores nested input
+      const nonNative = page.getByTestId("non-native-mobile-trigger")
+      await expect.element(nonNative).toHaveAttribute("role", "button")
+      await expect.element(nonNative).toHaveAttribute("tabindex", "0")
+      expect(nonNative.element().hasAttribute("type")).toBe(false)
+
+      const nestedInput = page.getByRole("textbox", {
+        name: "Nested inline filter",
+      })
+      nestedInput.element().focus()
+      await userEvent.keyboard(" ")
+      await nextFrames(2)
+      expect(document.querySelector('[data-slot="drawer-popup"]')).toBeNull()
+
+      nonNative.element().focus()
+      await userEvent.keyboard("{Enter}")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Inspect" }))
+        .toBeVisible()
+      expect(nonNative.element().getAttribute("data-popup-open")).toBe("")
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+
+      nonNative.element().focus()
+      await userEvent.keyboard(" ")
+      await expect
+        .element(page.getByRole("menuitem", { name: "Inspect" }))
+        .toBeVisible()
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+
+      // Disabled non-native emits aria-disabled="true", data-disabled="", tabIndex="-1", never HTML disabled
+      const disabledNonNative = page.getByTestId("disabled-non-native-trigger")
+      await expect
+        .element(disabledNonNative)
+        .toHaveAttribute("aria-disabled", "true")
+      await expect
+        .element(disabledNonNative)
+        .toHaveAttribute("data-disabled", "")
+      await expect.element(disabledNonNative).toHaveAttribute("tabindex", "-1")
+      expect(disabledNonNative.element().hasAttribute("disabled")).toBe(false)
+    } finally {
+      await customTriggerView.unmount()
+    }
+
+    // 3. Disconnecting the first MobileTrigger (focusRestoreTargetRef) while a replacement MobileTrigger is connected restores focus to the connected MobileTrigger
+    function SwapMobileTriggerHarness() {
+      const [swapTrigger, setSwapTrigger] = useState(false)
+      return (
+        <main className="p-6">
+          <ResponsiveContextMenu
+            responsive={{ base: "drawer", lg: "context-menu" }}
+          >
+            <ResponsiveContextMenuTrigger>
+              {swapTrigger ? (
+                <ResponsiveContextMenuMobileTrigger
+                  key="second"
+                  visibility="always"
+                >
+                  Replacement Trigger
+                </ResponsiveContextMenuMobileTrigger>
+              ) : (
+                <ResponsiveContextMenuMobileTrigger
+                  key="first"
+                  visibility="always"
+                >
+                  Original Trigger
+                </ResponsiveContextMenuMobileTrigger>
+              )}
+            </ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuPortal>
+              <ResponsiveContextMenuContent>
+                <ResponsiveContextMenuItem
+                  closeOnClick={false}
+                  onClick={() => setSwapTrigger(true)}
+                >
+                  Swap Trigger
+                </ResponsiveContextMenuItem>
+              </ResponsiveContextMenuContent>
+            </ResponsiveContextMenuPortal>
+          </ResponsiveContextMenu>
+        </main>
+      )
+    }
+
+    const swapView = await render(<SwapMobileTriggerHarness />)
+    try {
+      await page.getByRole("button", { name: "Original Trigger" }).click()
+      await page.getByRole("menuitem", { name: "Swap Trigger" }).click()
+      await expect
+        .poll(() =>
+          document
+            .querySelector('[data-context-menu-part="mobile-trigger"]')
+            ?.textContent?.trim(),
+        )
+        .toBe("Replacement Trigger")
+      const replacementEl = document.querySelector<HTMLElement>(
+        '[data-context-menu-part="mobile-trigger"]',
+      )!
+
+      await userEvent.keyboard("{Escape}")
+      await expect
+        .poll(() => document.querySelector('[data-slot="drawer-popup"]'))
+        .toBeNull()
+      await expect.poll(() => document.activeElement).toBe(replacementEl)
+    } finally {
+      await swapView.unmount()
+    }
   })
 })

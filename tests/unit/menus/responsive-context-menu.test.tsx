@@ -466,4 +466,52 @@ describe("ResponsiveContextMenu SSR", () => {
     // Close renders null inside native role="menu" on "context-menu"
     expect(closeHtml).toBe("")
   })
+
+  it("enforces MobileTrigger custom-render ARIA/button parity and idle lazy fallback defaults on context-menu", () => {
+    const html = renderToString(
+      <ResponsiveProvider ssrBreakpoint="md" inputCapability="fine">
+        <ResponsiveContextMenu
+          responsive={{ base: "drawer", md: "context-menu" }}
+        >
+          <ResponsiveContextMenuTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              visibility="always"
+              render={<button form="row-form" />}
+            >
+              Native custom
+            </ResponsiveContextMenuMobileTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              visibility="always"
+              nativeButton={false}
+              render={<div />}
+            >
+              Non-native custom
+            </ResponsiveContextMenuMobileTrigger>
+            <ResponsiveContextMenuMobileTrigger
+              visibility="always"
+              nativeButton={false}
+              disabled
+              render={<div />}
+            >
+              Disabled non-native
+            </ResponsiveContextMenuMobileTrigger>
+          </ResponsiveContextMenuTrigger>
+          <ResponsiveContextMenuPortal>
+            <ResponsiveContextMenuContent>
+              <ResponsiveContextMenuItem>Rename</ResponsiveContextMenuItem>
+            </ResponsiveContextMenuContent>
+          </ResponsiveContextMenuPortal>
+        </ResponsiveContextMenu>
+      </ResponsiveProvider>,
+    )
+
+    expect(html).toMatch(/<button[^>]*form="row-form"[^>]*type="button"/)
+    expect(html).toMatch(/<div[^>]*role="button"[^>]*tabindex="0"/)
+    expect(html).toMatch(
+      /<div[^>]*role="button"[^>]*tabindex="-1"[^>]*aria-disabled="true"/,
+    )
+    expect(html).toContain('data-disabled=""')
+    expect(html).not.toContain('data-slot="drawer-popup"')
+    expect(html).not.toContain('data-slot="action-sheet-list"')
+  })
 })

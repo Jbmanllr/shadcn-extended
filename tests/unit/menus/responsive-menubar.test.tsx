@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { renderToString } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 
@@ -681,5 +683,17 @@ describe("ResponsiveMenubar SSR", () => {
       )
       expect(defaultTypeHtml).toContain('type="button"')
     }
+  })
+
+  it("removes the toBaseUIEvent shim and reuses useSlotRegistrationCounter from responsive-action-sheet", () => {
+    const source = readFileSync(
+      resolve(
+        import.meta.dirname,
+        "../../../registry/base/ui/menus/responsive-menubar.tsx",
+      ),
+      "utf8",
+    )
+    expect(source).not.toContain("toBaseUIEvent")
+    expect(source).toContain("useSlotRegistrationCounter")
   })
 })
