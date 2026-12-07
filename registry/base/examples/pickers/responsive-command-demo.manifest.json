@@ -4,7 +4,10 @@
   "title": "Responsive Command Demo",
   "description": "Runnable demo showcasing standalone embedded ResponsiveCommand with grouped filtering, keyboard shortcuts, and zero overlay dependencies.",
   "dependencies": ["lucide-react"],
-  "registryDependencies": ["Jbmanllr/shadcn-extended/responsive-command"],
+  "registryDependencies": [
+    "button",
+    "Jbmanllr/shadcn-extended/responsive-command"
+  ],
   "files": [
     {
       "path": "registry/base/examples/pickers/responsive-command-demo.tsx",

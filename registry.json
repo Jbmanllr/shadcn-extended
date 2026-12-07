@@ -2705,6 +2705,7 @@
         "lucide-react"
       ],
       "registryDependencies": [
+        "button",
         "Jbmanllr/shadcn-extended/responsive-command"
       ],
       "files": [

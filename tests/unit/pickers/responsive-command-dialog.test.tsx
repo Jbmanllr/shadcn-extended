@@ -121,7 +121,9 @@ describe("ResponsiveCommandDialog SSR, navigation, sub-pages, and manifest", () 
 
     const demoHtml = renderToString(<ResponsiveCommandDialogDemo />)
     expect(demoHtml).toContain("Open Command Palette")
-    expect(demoHtml).toContain('data-slot="kbd"')
+    const kbdTag = demoHtml.match(/<kbd[^>]*data-slot="kbd"[^>]*>/)?.[0] ?? ""
+    expect(kbdTag).toContain('dir="ltr"')
+    expect(kbdTag).toContain("[unicode-bidi:isolate]")
   })
 
   it("renders ResponsiveCommandBreadcrumb with host Breadcrumb primitives and stock Button controls and filters active ResponsiveCommandPage", () => {
@@ -176,6 +178,11 @@ describe("ResponsiveCommandDialog SSR, navigation, sub-pages, and manifest", () 
     )
     expect(html).not.toContain("ml-auto")
     expect(html).toContain("any-pointer-coarse:min-h-11")
+    expect(html).toContain("any-pointer-coarse:min-w-11")
+    expect(html).toContain("data-[surface=drawer]:min-h-11")
+    expect(html).toContain("data-[surface=drawer]:min-w-11")
+    expect(html).toContain("data-[surface=sheet]:min-h-11")
+    expect(html).toContain("data-[surface=sheet]:min-w-11")
     expect(html).not.toMatch(/class="[^"]*(?:^|\s)min-h-11(?:\s|")/)
   })
 

@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  use,
   useCallback,
   useEffect,
   useMemo,
@@ -12,7 +13,6 @@ import {
 } from "react"
 import {
   Autocomplete,
-  type AutocompleteRootActions,
   type AutocompleteRootChangeEventDetails,
   type AutocompleteRootHighlightEventDetails,
   type AutocompleteRootProps,
@@ -35,6 +35,19 @@ const warnedCommandKeys = new Set<string>()
 
 const VIRTUALIZED_WITHOUT_ITEMS_WARNING =
   "[shadcn-extended] ResponsiveCommand: `virtualized={true}` requires passing `items` (or `filteredItems`) so Base UI `Autocomplete.Root` can register virtualized indices and keyboard navigation. Pass `items` (and optional `filteredItems` / `itemToStringValue`) alongside `ResponsiveCommandItem index={virtualRow.index}`."
+
+const ITEMS_WITH_STATIC_CHILDREN_WARNING =
+  "[shadcn-extended] ResponsiveCommand: Passing `items` alongside static JSX `ResponsiveCommandItem` children without `ResponsiveCommandCollection` (or `useCommandFilteredItems`) bypasses `items`-driven rendering. Wrap item templates in `<ResponsiveCommandCollection>{(item) => ...}</ResponsiveCommandCollection>` or omit `items` for declarative JSX filtering."
+
+const ALWAYS_MATCH_ITEM = (): boolean => true
+
+function warnItemsWithStaticChildren(): void {
+  warnDevOnce(
+    warnedCommandKeys,
+    "items-with-static-children",
+    ITEMS_WITH_STATIC_CHILDREN_WARNING,
+  )
+}
 
 function resetCommandListScroll(listEl: HTMLDivElement | null): void {
   if (listEl !== null) {
@@ -96,7 +109,7 @@ function countCommandLeafItems<ItemValue>(
   return items.length
 }
 
-function stringifyCommandItem<ItemValue>(
+export function stringifyCommandItem<ItemValue>(
   item: ItemValue,
   itemToStringValue?: ((item: ItemValue) => string) | undefined,
 ): string {
@@ -451,7 +464,6 @@ export interface ResponsiveCommandMeta {
   readonly isDialog: boolean
   readonly visibilityStore: CommandVisibilityStore
   readonly hasItemsProp: boolean
-  readonly itemsEmptyState: boolean | undefined
   readonly hasActivePage: boolean
   readonly inputRef: RefObject<HTMLInputElement | null>
   readonly listRef: RefObject<HTMLDivElement | null>
@@ -463,7 +475,7 @@ export interface ResponsiveCommandContextValue {
   readonly meta: ResponsiveCommandMeta
 }
 
-type ResponsiveCommandStableActions = Omit<
+export type ResponsiveCommandStableActions = Omit<
   ResponsiveCommandActions,
   "matchesItem"
 >
@@ -472,7 +484,17 @@ interface ResponsiveCommandFilterState {
   readonly shouldFilter: boolean
   readonly virtualized: boolean
   readonly hasItemsProp: boolean
+  readonly hasExternalFilteredItems: boolean
+  readonly itemToStringValue: ((item: unknown) => string) | undefined
   readonly matchesItem: (value: string, keywords?: readonly string[]) => boolean
+}
+
+export interface ResponsiveCommandInternalBridge {
+  readonly shouldHighlightItemOnHover: () => boolean
+  readonly isProgrammaticHighlightSync: () => boolean
+  readonly registerFilteredItemsConsumer: () => () => void
+  readonly hasFilteredItemsConsumer: () => boolean
+  readonly warnItemsWithStaticChildren: () => void
 }
 
 const ResponsiveCommandContext =
@@ -486,6 +508,13 @@ const ResponsiveCommandActionsContext =
 
 const ResponsiveCommandFilterContext =
   createContext<ResponsiveCommandFilterState | null>(null)
+
+const ResponsiveCommandItemsEmptyContext = createContext<boolean | undefined>(
+  undefined,
+)
+
+const ResponsiveCommandInternalContext =
+  createContext<ResponsiveCommandInternalBridge | null>(null)
 
 export function useResponsiveCommand(): ResponsiveCommandContextValue {
   return useRequiredContext(
@@ -517,6 +546,22 @@ export function useCommandFilter(): ResponsiveCommandFilterState {
     "ResponsiveCommand sub-components",
     "<ResponsiveCommand>",
   )
+}
+
+export function useCommandItemsEmptyState(): boolean | undefined {
+  return use(ResponsiveCommandItemsEmptyContext)
+}
+
+export function useCommandInternal(): ResponsiveCommandInternalBridge {
+  return useRequiredContext(
+    ResponsiveCommandInternalContext,
+    "ResponsiveCommand sub-components",
+    "<ResponsiveCommand>",
+  )
+}
+
+export function useOptionalCommandInternal(): ResponsiveCommandInternalBridge | null {
+  return use(ResponsiveCommandInternalContext)
 }
 
 export interface ResponsiveCommandProps<ItemValue = string> extends Omit<
@@ -627,9 +672,11 @@ export function ResponsiveCommandBody<ItemValue = string>({
   ...divProps
 }: ResponsiveCommandBodyProps<ItemValue>) {
   const [visibilityStore] = useState(createCommandVisibilityStore)
-  const autocompleteActionsRef = useRef<AutocompleteRootActions | null>(null)
   const lastHighlightedIndexRef = useRef<number>(-1)
-  const [autocompleteOpen, setAutocompleteOpen] = useState(true)
+  const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
+  const highlightItemOnHoverRef = useRef<boolean>(resolvedHighlightItemOnHover)
+  const isProgrammaticHighlightSyncRef = useRef<boolean>(false)
+  const filteredItemsConsumerCountRef = useRef<number>(0)
 
   const collatorFilter = Autocomplete.useFilter({
     locale,
@@ -638,8 +685,13 @@ export function ResponsiveCommandBody<ItemValue = string>({
   })
 
   const isDialog = surface !== "embedded"
-  const { setSearch, resetScroll } = nav
+  const { listRef, setSearch, resetScroll } = nav
   const hasItemsProp = items !== undefined || filteredItems !== undefined
+  const hasExternalFilteredItems = filteredItems !== undefined
+
+  useIsomorphicLayoutEffect(() => {
+    highlightItemOnHoverRef.current = resolvedHighlightItemOnHover
+  }, [resolvedHighlightItemOnHover])
 
   useEffect(() => {
     if (virtualized && !hasItemsProp) {
@@ -651,82 +703,71 @@ export function ResponsiveCommandBody<ItemValue = string>({
     }
   }, [hasItemsProp, virtualized])
 
-  useIsomorphicLayoutEffect(() => {
-    visibilityStore.markCommitted()
-  }, [visibilityStore])
-
-  useIsomorphicLayoutEffect(() => {
-    visibilityStore.flush()
-  }, [visibilityStore, nav.search, shouldFilter, customFilter, pageKey])
-
-  // Reset Base UI's internal `activeIndex` pre-paint on sub-page switch or when
-  // declarative visible items shrink below the active index (preventing dangling
-  // `aria-activedescendant` and dead `Enter` selection without unmounting input).
-  const prevPageKeyRef = useRef<string>(pageKey)
-  useIsomorphicLayoutEffect(() => {
-    if (!autocompleteOpen) {
-      autocompleteActionsRef.current?.unmount()
-      lastHighlightedIndexRef.current = -1
-      setAutocompleteOpen(true)
+  // Resync Base UI's internal `activeIndex` to option 0 in one synchronous
+  // pre-paint step without flipping `open` or calling `unmount()`.
+  const resyncActiveIndexToFirstOption = useCallback(() => {
+    const listEl = listRef.current
+    if (listEl === null) {
       return
     }
-    const pageChanged = prevPageKeyRef.current !== pageKey
-    prevPageKeyRef.current = pageKey
-    if (pageChanged && lastHighlightedIndexRef.current >= 0) {
-      setAutocompleteOpen(false)
-    }
-  }, [autocompleteOpen, pageKey])
-
-  useIsomorphicLayoutEffect(() => {
-    if (hasItemsProp) {
+    const firstOption = listEl.querySelector<HTMLElement>('[role="option"]')
+    if (firstOption === null || !firstOption.isConnected) {
       return
     }
-    return visibilityStore.subscribe(() => {
-      const visibleCount = visibilityStore.getVisibleItemCount()
-      if (
-        lastHighlightedIndexRef.current >= 0 &&
-        lastHighlightedIndexRef.current >= visibleCount
-      ) {
-        setAutocompleteOpen(false)
-      }
-    })
-  }, [hasItemsProp, visibilityStore])
+    isProgrammaticHighlightSyncRef.current = true
+    try {
+      firstOption.dispatchEvent(
+        new MouseEvent("mousemove", {
+          bubbles: true,
+          cancelable: true,
+          movementX: 1,
+          movementY: 0,
+        }),
+      )
+    } finally {
+      isProgrammaticHighlightSyncRef.current = false
+    }
+  }, [listRef])
 
   const trimmedSearch = nav.search.trim()
   const strippedSearch =
     trimmedSearch.length > 0 ? trimmedSearch.replace(PUNCTUATION_RE, "") : ""
 
-  const matchesItem = useCallback(
-    (itemValue: string, keywords?: readonly string[]): boolean => {
-      if (!shouldFilter || trimmedSearch.length === 0) {
-        return true
-      }
-      if (customFilter !== undefined) {
+  const matchesItem = useMemo<
+    (itemValue: string, keywords?: readonly string[]) => boolean
+  >(() => {
+    if (!shouldFilter || trimmedSearch.length === 0) {
+      return ALWAYS_MATCH_ITEM
+    }
+    if (customFilter !== undefined) {
+      return (itemValue: string, keywords?: readonly string[]) => {
         const result = customFilter(itemValue, trimmedSearch, keywords)
         return typeof result === "number" ? result > 0 : Boolean(result)
       }
+    }
 
-      const matchesCandidate = (candidate: string): boolean => {
-        if (candidate.length === 0) {
-          return false
-        }
-        if (collatorFilter.contains(candidate, trimmedSearch)) {
-          return true
-        }
-        if (strippedSearch.length > 0) {
-          const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
-          if (
-            strippedCandidate.length > 0 &&
-            (strippedCandidate !== candidate ||
-              strippedSearch !== trimmedSearch) &&
-            collatorFilter.contains(strippedCandidate, strippedSearch)
-          ) {
-            return true
-          }
-        }
+    const matchesCandidate = (candidate: string): boolean => {
+      if (candidate.length === 0) {
         return false
       }
+      if (collatorFilter.contains(candidate, trimmedSearch)) {
+        return true
+      }
+      if (strippedSearch.length > 0) {
+        const strippedCandidate = candidate.replace(PUNCTUATION_RE, "")
+        if (
+          strippedCandidate.length > 0 &&
+          (strippedCandidate !== candidate ||
+            strippedSearch !== trimmedSearch) &&
+          collatorFilter.contains(strippedCandidate, strippedSearch)
+        ) {
+          return true
+        }
+      }
+      return false
+    }
 
+    return (itemValue: string, keywords?: readonly string[]) => {
       if (matchesCandidate(itemValue)) {
         return true
       }
@@ -738,9 +779,14 @@ export function ResponsiveCommandBody<ItemValue = string>({
         }
       }
       return false
-    },
-    [collatorFilter, customFilter, shouldFilter, strippedSearch, trimmedSearch],
-  )
+    }
+  }, [
+    collatorFilter,
+    customFilter,
+    shouldFilter,
+    strippedSearch,
+    trimmedSearch,
+  ])
 
   const effectiveItems = hasItemsProp ? (items ?? filteredItems) : undefined
   const effectiveFilteredItems = useMemo<
@@ -769,9 +815,55 @@ export function ResponsiveCommandBody<ItemValue = string>({
     trimmedSearch,
   ])
 
-  const itemsEmptyState = hasItemsProp
-    ? countCommandLeafItems(effectiveFilteredItems) === 0
+  const filteredLeafCount = hasItemsProp
+    ? countCommandLeafItems(effectiveFilteredItems)
     : undefined
+  const itemsEmptyState =
+    filteredLeafCount !== undefined ? filteredLeafCount === 0 : undefined
+
+  const prevPageKeyRef = useRef<string>(pageKey)
+  useIsomorphicLayoutEffect(() => {
+    visibilityStore.markCommitted()
+    const pageChanged = prevPageKeyRef.current !== pageKey
+    prevPageKeyRef.current = pageKey
+
+    const visibleCount =
+      filteredLeafCount !== undefined
+        ? filteredLeafCount
+        : visibilityStore.getVisibleItemCount()
+
+    if (
+      visibleCount > 0 &&
+      lastHighlightedIndexRef.current >= 0 &&
+      (pageChanged || lastHighlightedIndexRef.current >= visibleCount)
+    ) {
+      resyncActiveIndexToFirstOption()
+    }
+  }, [
+    customFilter,
+    filteredLeafCount,
+    nav.search,
+    pageKey,
+    resyncActiveIndexToFirstOption,
+    shouldFilter,
+    visibilityStore,
+  ])
+
+  useIsomorphicLayoutEffect(() => {
+    if (hasItemsProp) {
+      return
+    }
+    return visibilityStore.subscribe(() => {
+      const visibleCount = visibilityStore.getVisibleItemCount()
+      if (
+        visibleCount > 0 &&
+        lastHighlightedIndexRef.current >= 0 &&
+        lastHighlightedIndexRef.current >= visibleCount
+      ) {
+        resyncActiveIndexToFirstOption()
+      }
+    })
+  }, [hasItemsProp, resyncActiveIndexToFirstOption, visibilityStore])
 
   const handleItemHighlighted = useCallback(
     (
@@ -790,7 +882,6 @@ export function ResponsiveCommandBody<ItemValue = string>({
       isDialog,
       visibilityStore,
       hasItemsProp,
-      itemsEmptyState,
       hasActivePage,
       inputRef: nav.inputRef,
       listRef: nav.listRef,
@@ -799,7 +890,6 @@ export function ResponsiveCommandBody<ItemValue = string>({
       hasActivePage,
       hasItemsProp,
       isDialog,
-      itemsEmptyState,
       nav.inputRef,
       nav.listRef,
       surface,
@@ -822,9 +912,38 @@ export function ResponsiveCommandBody<ItemValue = string>({
       shouldFilter,
       virtualized,
       hasItemsProp,
+      hasExternalFilteredItems,
+      itemToStringValue: itemToStringValue as
+        ((item: unknown) => string) | undefined,
       matchesItem,
     }),
-    [hasItemsProp, matchesItem, shouldFilter, virtualized],
+    [
+      hasExternalFilteredItems,
+      hasItemsProp,
+      itemToStringValue,
+      matchesItem,
+      shouldFilter,
+      virtualized,
+    ],
+  )
+
+  const internalBridge = useMemo<ResponsiveCommandInternalBridge>(
+    () => ({
+      shouldHighlightItemOnHover: () => highlightItemOnHoverRef.current,
+      isProgrammaticHighlightSync: () => isProgrammaticHighlightSyncRef.current,
+      registerFilteredItemsConsumer: () => {
+        filteredItemsConsumerCountRef.current += 1
+        return () => {
+          filteredItemsConsumerCountRef.current = Math.max(
+            0,
+            filteredItemsConsumerCountRef.current - 1,
+          )
+        }
+      },
+      hasFilteredItemsConsumer: () => filteredItemsConsumerCountRef.current > 0,
+      warnItemsWithStaticChildren,
+    }),
+    [],
   )
 
   const contextValue = useMemo<ResponsiveCommandContextValue>(
@@ -852,50 +971,51 @@ export function ResponsiveCommandBody<ItemValue = string>({
     ],
   )
 
-  const resolvedHighlightItemOnHover = highlightItemOnHoverProp ?? !isCoarse
-
   return (
-    <ResponsiveCommandMetaContext value={meta}>
-      <ResponsiveCommandActionsContext value={stableActions}>
-        <ResponsiveCommandFilterContext value={filterState}>
-          <ResponsiveCommandContext value={contextValue}>
-            <Autocomplete.Root<ItemValue>
-              inline
-              open={autocompleteOpen}
-              actionsRef={autocompleteActionsRef}
-              items={effectiveItems as readonly ItemValue[] | undefined}
-              filteredItems={
-                effectiveFilteredItems as Autocomplete.Root.Props<ItemValue>["filteredItems"]
-              }
-              itemToStringValue={itemToStringValue}
-              autoHighlight={autoHighlight}
-              highlightItemOnHover={resolvedHighlightItemOnHover}
-              loopFocus={loopFocus}
-              virtualized={virtualized}
-              disabled={disabled}
-              value={nav.search}
-              onValueChange={nav.handleSearchChange}
-              onItemHighlighted={handleItemHighlighted}
-              filter={null}
-            >
-              <div
-                data-slot="responsive-command"
-                data-surface={surface}
-                data-virtualized={virtualized ? "" : undefined}
-                className={cn(
-                  "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",
-                  !isDialog && "rounded-xl",
-                  className,
-                )}
-                {...divProps}
-              >
-                {children}
-              </div>
-            </Autocomplete.Root>
-          </ResponsiveCommandContext>
-        </ResponsiveCommandFilterContext>
-      </ResponsiveCommandActionsContext>
-    </ResponsiveCommandMetaContext>
+    <ResponsiveCommandInternalContext value={internalBridge}>
+      <ResponsiveCommandMetaContext value={meta}>
+        <ResponsiveCommandItemsEmptyContext value={itemsEmptyState}>
+          <ResponsiveCommandActionsContext value={stableActions}>
+            <ResponsiveCommandFilterContext value={filterState}>
+              <ResponsiveCommandContext value={contextValue}>
+                <Autocomplete.Root<ItemValue>
+                  inline
+                  open
+                  items={effectiveItems as readonly ItemValue[] | undefined}
+                  filteredItems={
+                    effectiveFilteredItems as Autocomplete.Root.Props<ItemValue>["filteredItems"]
+                  }
+                  itemToStringValue={itemToStringValue}
+                  autoHighlight={autoHighlight}
+                  highlightItemOnHover
+                  loopFocus={loopFocus}
+                  virtualized={virtualized}
+                  disabled={disabled}
+                  value={nav.search}
+                  onValueChange={nav.handleSearchChange}
+                  onItemHighlighted={handleItemHighlighted}
+                  filter={null}
+                >
+                  <div
+                    data-slot="responsive-command"
+                    data-surface={surface}
+                    data-virtualized={virtualized ? "" : undefined}
+                    className={cn(
+                      "flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-popover p-1 text-popover-foreground",
+                      !isDialog && "rounded-xl",
+                      className,
+                    )}
+                    {...divProps}
+                  >
+                    {children}
+                  </div>
+                </Autocomplete.Root>
+              </ResponsiveCommandContext>
+            </ResponsiveCommandFilterContext>
+          </ResponsiveCommandActionsContext>
+        </ResponsiveCommandItemsEmptyContext>
+      </ResponsiveCommandMetaContext>
+    </ResponsiveCommandInternalContext>
   )
 }
 
